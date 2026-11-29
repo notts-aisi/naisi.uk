@@ -472,6 +472,14 @@ const READERS = {
       "tab's Group column read each person's group as Publish told it, so a seat Publish has not told them about is " +
       "in no group, and no answer is counted under a group its person has not been told",
   },
+  "lib/applications/handover/run.ts": {
+    kind: "staff",
+    proof: ['return seat.uid === uid && seat.runId === runId && seat.role === "learner" && seat.status === "active";'],
+    why:
+      "whether one person holds an active learner's seat on a run, a yes or no for the second place " +
+      "(lib/applications/intake/secondPlace.ts), which is an admin's alone and asks canRunTerm first: it names no group " +
+      "and shows nobody a placement",
+  },
   "lib/applications/programmes/list.ts": {
     kind: "staff",
     proof: ['if (programme.closed || !decided || !opensProgrammeGroups(role) || !read || read === "gone") continue;'],

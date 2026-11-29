@@ -185,19 +185,21 @@ async function readPlaces() {
  * handed over, placed and told on both runs, and Group T's registers for
  * weeks 1 and 2 taken and finished. The clock is then week 3.
  */
-async function startingState() {
+async function startingState({ notOnAgi = null } = {}) {
   at(PLACED_ON);
   reset(secondPlaceSeed(), { now: () => new Date() });
   assert.equal((await join_.press("zach", AGI)).status, 200);
-  const agi = await placeOn(RUN.agi, [
-    { uid: "amara", groupId: B },
-    { uid: "dev", groupId: C },
-    { uid: "bea", groupId: A },
-    { uid: "tariq", groupId: C },
-  ]);
-  assert.deepEqual(agi.body, { ok: true, placed: 4, rejected: [] });
-  const agiPublished = await publishRun(RUN.agi);
-  assert.equal(agiPublished.status, 200, JSON.stringify(agiPublished.body));
+  if (notOnAgi === null) {
+    const agi = await placeOn(RUN.agi, [
+      { uid: "amara", groupId: B },
+      { uid: "dev", groupId: C },
+      { uid: "bea", groupId: A },
+      { uid: "tariq", groupId: C },
+    ]);
+    assert.deepEqual(agi.body, { ok: true, placed: 4, rejected: [] });
+    const agiPublished = await publishRun(RUN.agi);
+    assert.equal(agiPublished.status, 200, JSON.stringify(agiPublished.body));
+  }
 
   const tais = await join_.press("zach", TAIS);
   assert.deepEqual(tais.body.receipt, { handedOver: 2, alreadyThere: 0 });
@@ -275,7 +277,7 @@ for (const [label, X, rankedTais] of [
       const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON } });
       assert.equal(given.status, 200, JSON.stringify(given.body));
       assert.deepEqual(
-        given.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.onRun]),
+        given.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.seated]),
         [[TAIS, REASON, false]],
       );
       const stored = normalise.normaliseDecision(`${ROUND}__${X}`, world.db.read(decisionPath(X)));
@@ -576,3 +578,105 @@ for (const [label, X, rankedTais] of [
     });
   });
 }
+
+/**
+ * The second place, given and Published on Group T as the steps above do it,
+ * from the starting state: X then holds a seat in Group T they have been told
+ * about.
+ */
+async function inGroupT(X) {
+  const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON } });
+  assert.equal(given.status, 200, JSON.stringify(given.body));
+  assert.equal((await join_.press("zach", TAIS)).status, 200);
+  assert.deepEqual((await placeOn(RUN.tais, [{ uid: X, groupId: T }])).body, { ok: true, placed: 1, rejected: [] });
+  const published = await publishRun(RUN.tais);
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.ok(seat(X).allocatedEmailAt instanceof Date);
+  world.mail.length = 0;
+  world.pushes.length = 0;
+}
+
+/**
+ * The store's transactions, failing while `failing` is true for any that
+ * reads a seat on Technical AI Safety's run: the leave of the second place,
+ * and nothing the reply or the first leave reads.
+ */
+function failTaisSeats() {
+  const original = world.db.runTransaction.bind(world.db);
+  const state = { failing: true };
+  world.db.runTransaction = (fn, ...rest) =>
+    original(
+      (tx) =>
+        fn(
+          new Proxy(tx, {
+            get(target, key) {
+              const value = target[key];
+              if (key !== "get" || !state.failing) return typeof value === "function" ? value.bind(target) : value;
+              return (ref, ...args) => {
+                if (String(ref?.path ?? "").startsWith(`courseEnrolments/${RUN.tais}__`)) throw new Error("the store is unavailable");
+                return target.get(ref, ...args);
+              };
+            },
+          }),
+        ),
+      ...rest,
+    );
+  return state;
+}
+
+describe("giving the first place back, when leaving the second place's group fails", () => {
+  const X = "dev";
+  before(async () => {
+    await startingState();
+    await inGroupT(X);
+  });
+
+  test("the answer is the reply's own, the first place is given back, and the second seat stays until the next press", async () => {
+    const state = failTaisSeats();
+    const errors = mock.method(console, "error", () => {});
+    const replied = await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
+    errors.mock.restore();
+    assert.equal(replied.status, 200, JSON.stringify(replied.body));
+    assert.equal(replied.body.application.status, "withdrawn");
+    assert.equal(world.db.read(seatPath(RUN.agi, X)).status, "withdrawn");
+    assert.equal(seat(X).status, "active");
+    assert.ok(errors.mock.calls.some((call) => String(call.arguments[0]).includes("second place")));
+    assert.deepEqual(mailNow(), [[`${X}@example.com`, "You've left AGI Strategy Fellowship"]]);
+
+    // The same reply again, with the store back: it finishes the leave the failure left, and nothing else.
+    state.failing = false;
+    world.mail.length = 0;
+    const again = await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
+    assert.ok(again.status < 500, JSON.stringify(again.body));
+    assert.equal(seat(X).status, "withdrawn");
+    assert.equal(world.db.read(seatPath(RUN.agi, X)).status, "withdrawn");
+    assert.deepEqual(mailNow(), [[`${X}@example.com`, "You've left Technical AI Safety Fellowship"]]);
+
+    // And a third press leaves nothing more.
+    world.mail.length = 0;
+    await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
+    assert.deepEqual(mailNow(), []);
+  });
+});
+
+describe("giving the first place back before its group went out, with the second place in a told group", () => {
+  const X = "dev";
+  before(async () => {
+    // AGI Strategy's people are handed over and nobody is placed or told there.
+    await startingState({ notOnAgi: X });
+    await inGroupT(X);
+  });
+
+  test("the reply gives the place back on the form, and the seat in Group T is left the same way", async () => {
+    assert.equal(world.db.read(seatPath(RUN.agi, X)), undefined);
+    const replied = await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
+    assert.equal(replied.status, 200, JSON.stringify(replied.body));
+    assert.equal(replied.body.application.status, "withdrawn");
+    assert.deepEqual([seat(X).status, seat(X).groupId], ["withdrawn", T]);
+    assert.ok(seat(X).droppedOutAt instanceof Date);
+    assert.deepEqual(mailNow(), [[`${X}@example.com`, "You've left Technical AI Safety Fellowship"]]);
+    const places = await readPlaces();
+    assert.equal(places.holdingOf(X), null);
+    assert.ok(!places.holdersOn(TAIS).includes(X));
+  });
+});
