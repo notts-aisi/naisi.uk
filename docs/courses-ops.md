@@ -4795,6 +4795,23 @@ occurrence?, marks: [{ uid, status|null, online? }], reason, notes? }`.
   group is told "A finished register is corrected by an admin or the
   programme's lead. Ask for a correction on the line instead."; anybody else
   is the register gate's one 403.
+- **The roster floor**: a line for somebody whose place says they joined the
+  group after the week (`joinedWeekNumber`) is refused ("Dev Patel hadn't
+  joined the group in week 1."). The board stamps the week the group's clock
+  is in when it places somebody, so a person placed in week 3 has no line on
+  weeks 1 and 2. An admin who knows they have been there from earlier sets
+  it on their page under the programme: "In the group since week N"
+  (`POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week`
+  with `{ weekNumber, reason }`, `src/lib/courses/joinedWeek.ts`), any week
+  from 1 to the one the group's clock is in, for an active place in a group
+  of the run. It writes the place's `joinedWeekNumber` and one
+  `member-joined-week` row on the group's History (the week before and
+  after, and the reason, which only the programme's lead and admins read),
+  and emails nobody. The registers of the earlier weeks then list them with
+  no mark, and a correction saves. Until each of those weeks is corrected,
+  the next finish or correction of one of the group's registers counts it
+  absent in their figures while the screens show it as not marked, so fill
+  every one.
 - **The reason**: one line, no link, at most 300 characters. A body with no
   `reason` at all (a page from before reasons were asked) is told "A
   correction needs a reason now. Reload the page, and say why."; `held` is
