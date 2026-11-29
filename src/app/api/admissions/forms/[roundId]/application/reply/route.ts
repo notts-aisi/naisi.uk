@@ -1,3 +1,4 @@
+import type { Firestore } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { requireApplicant } from "@/lib/admissions/applicantSession";
@@ -109,6 +110,21 @@ import { ENROLMENT_LIMITS } from "@/lib/firestore/courseEnrolments";
 
 type Ctx = { params: Promise<{ roundId: string }> };
 
+/**
+ * The groups of a second place, left after the reply has committed. The
+ * reply's own answer never depends on them: a failure is logged, the answer
+ * is the reply's, and the next press of the same reply asks again. Safe to
+ * repeat, because `leaveSecondPlaces` acts only on a seat that is somebody's
+ * active learner seat in a group they have been told about.
+ */
+async function leaveSecondPlacesQuietly(db: Firestore, input: Parameters<typeof leaveSecondPlaces>[1]): Promise<void> {
+  try {
+    await leaveSecondPlaces(db, input);
+  } catch (err) {
+    console.error("[applications] reply: leaving a second place's group failed", input.form.round.id, input.user.uid, err);
+  }
+}
+
 export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
@@ -151,10 +167,9 @@ export async function POST(req: Request, ctx: Ctx) {
     if (request.reply === "cant-make-it") {
       const held = await loadOwnApplication(db, form, user.uid);
       const standing = held ? standingOf(held) : null;
-      const onRun =
-        standing?.kind === "place" && standing.programmeId
-          ? await readPlaceOnRun(db, form, standing.programmeId, user.uid, now)
-          : null;
+      // The programme their place is on, from the one member of the standing that carries a place.
+      const placeOn = standing?.kind === "place" ? standing.programmeId : null;
+      const onRun = placeOn ? await readPlaceOnRun(db, form, placeOn, user.uid, now) : null;
       if (onRun?.kind === "in-a-group") {
         if ("closed" in onRun.leave) {
           return NextResponse.json(
@@ -173,8 +188,7 @@ export async function POST(req: Request, ctx: Ctx) {
         if (left.kind === "left") {
           const mine = await loadOwnApplication(db, form, user.uid);
           if (mine && !isInTerm(mine)) {
-            const reason = said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null;
-            await leaveSecondPlaces(db, { form, user, leftProgrammeId: standing?.programmeId ?? null, reason, now });
+            await leaveSecondPlacesQuietly(db, { form, user, leftProgrammeId: placeOn, reason: said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null, now });
           }
           return NextResponse.json({
             ok: true,
@@ -189,12 +203,13 @@ export async function POST(req: Request, ctx: Ctx) {
     }
 
     const recorded = await recordReply(db, form, user.uid, request, now);
-    // Out of the term by this reply: any group of the form's other runs goes with it.
-    if (recorded.changed && request.reply === "cant-make-it") {
+    // Out of the term, by this reply or by one before it: any told group of the form's other runs goes with it.
+    // Asked whether or not this reply changed anything, so pressing again finishes a leave that failed.
+    if (request.reply === "cant-make-it") {
       const after = await loadOwnApplication(db, form, user.uid);
       if (after && !isInTerm(after)) {
         const said = reasonInWords(request.reason);
-        await leaveSecondPlaces(db, { form, user, leftProgrammeId: null, reason: said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null, now });
+        await leaveSecondPlacesQuietly(db, { form, user, leftProgrammeId: null, reason: said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null, now });
       }
     }
     // After the reply has committed. It answers, and never throws.
