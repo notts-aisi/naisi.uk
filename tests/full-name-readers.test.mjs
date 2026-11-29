@@ -384,6 +384,11 @@ const READERS = new Map([
     proof: ["!canReadApplication(user, form, ranked, joinedByInvitation(application))"],
     why: "a decision's answer names the applicant to the lead or admin deciding, once the read path's own question has said they may read it",
   }],
+  ["src/lib/applications/intake/secondPlace.ts", {
+    who: "committee",
+    proof: ["if (!canRunTerm(user)) return refuse(403, ONLY_ADMINS_SECOND_PLACE);"],
+    why: "a second place names the applicant, in its box and in its refusals, to an admin alone, asked before anything is read",
+  }],
   ["src/lib/courses/facilitatorAsks/people.ts", {
     who: "committee",
     why: "the list of people who would facilitate, for the programme's lead and admins, read behind the programme's own gate",

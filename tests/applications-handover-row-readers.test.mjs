@@ -220,7 +220,10 @@ const READERS = {
   "lib/applications/handover/run.ts": {
     kind: "admin",
     proof: ["if (!canRunTerm(actor)) return refuse(403, NOT_AN_ADMIN);"],
-    why: "the writer of a programme's run reads the run's rows to see that it has none of its own, and that nobody has been handed over",
+    why:
+      "the writer of a programme's run reads the run's rows to see that it has none of its own, and that nobody has " +
+      "been handed over; and hasRunRow answers whether one person has a row, reading none of it, for the second place " +
+      "(lib/applications/intake/secondPlace.ts), which asks canRunTerm before it is called",
   },
   "lib/applications/handover/handOver.ts": {
     kind: "admin",

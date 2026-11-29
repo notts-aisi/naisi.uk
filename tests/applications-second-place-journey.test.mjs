@@ -7,20 +7,19 @@
  * ## What this records
  *
  * Somebody holds a place on AGI Strategy by their own ranking, is in a group
- * on its run and has been told it. An admin's exception then gives them a
- * place on Technical AI Safety as well, whose run is in its third week: its
- * groups went out weeks ago and its one group has met twice, with both
- * registers finished. The exception is written straight onto the decision
- * document, in the shape the decision route writes an Accept and the
- * exception's own reader takes. From there the site's own buttons do the
- * rest, each as an admin: the hand-over for Technical AI Safety, a placement
- * on its board, the joining week set to 1 on the new seat, Publish, and the
- * register of each week already met.
+ * on its run and has been told it. An admin then gives them a second place
+ * on Technical AI Safety ("Give a second place", the box beside their
+ * application), whose run is in its third week: its groups went out weeks
+ * ago and its one group has met twice, with both registers finished. From
+ * there the site's own buttons do the rest, each as an admin: the hand-over
+ * for Technical AI Safety, a placement on its board, "In the group since
+ * week 1" on their page under the programme, Publish, and the register of
+ * each week already met. Then they give their first place back, and the
+ * second goes with it.
  *
- * Each step asserts what the site does NOW. Where that is something the
- * person running the term would not choose, a comment beside the assertion
- * says so plainly. Run twice: by somebody who ranked Technical AI Safety
- * below AGI Strategy, and by somebody who did not rank it at all.
+ * Each step asserts what the site does. Run twice: by somebody who ranked
+ * Technical AI Safety below AGI Strategy, and by somebody who did not rank it
+ * at all.
  *
  * Real: every handler and the libraries behind them, the email templates.
  * Stubbed: what `tests/lib/handoverWorld.mjs` stubs.
@@ -51,6 +50,8 @@ const push = await courseRoute("groups", "[groupId]", "attendance", "push");
 const overview = await courseRoute("runs", "[runId]", "overview");
 const ownApplication = await formRoute("application");
 const ownApplications = await loadTs("app/api/admissions/applications/me/route.ts");
+const secondPlace = await formRoute("applications", "[uid]", "second-place");
+const joinedWeek = await formRoute("programmes", "[programmeId]", "people", "[uid]", "joined-week");
 const decisions = await loadTs("lib/applications/decisions.ts");
 const holders = await loadTs("lib/applications/handover/holders.ts");
 const staffRepo = await loadTs("lib/applications/staffRepo.ts");
@@ -78,6 +79,7 @@ const at = (when) => mock.timers.setTime(new Date(when).getTime());
 const REASON = "Placed on a second programme by the committee, joining in week 3.";
 const CORRECTION = "Caught up on week 1 with the facilitator.";
 
+const formPathOf = () => `admissionRounds/${ROUND}`;
 const seatPath = (runId, uid) => `courseEnrolments/${runId}__${uid}`;
 const registerPath = (week) => `courseAttendance/${RUN.tais}__${T}__w0${week}`;
 const seat = (uid) => world.db.read(seatPath(RUN.tais, uid));
@@ -262,21 +264,40 @@ for (const [label, X, rankedTais] of [
       assert.equal(seat(X), undefined);
     });
 
-    test("1. the exception, written to the decision document: the readers say AGI Strategy and Technical AI Safety", async () => {
+    test("1. Give a second place: the readers say AGI Strategy and Technical AI Safety, and nobody is emailed", async () => {
       const agiBefore = structuredClone(world.db.read(decisionPath(X)).programmes[AGI]);
-      await world.db.collection("admissionDecisions").doc(`${ROUND}__${X}`).set(
-        {
-          programmes: {
-            [TAIS]: { decision: "accept", poolReason: null, couldSuitProgrammeId: null, decidedByUid: "zach", decidedAt: new Date() },
-          },
-          exception: { programmeIds: [TAIS], reason: REASON, setByUid: "zach", setAt: new Date() },
-          updatedAt: new Date(),
-        },
-        { merge: true },
+      const application = JSON.stringify(world.db.read(applicationPath(X)));
+      const read = await call("zach", secondPlace.GET, { roundId: ROUND, uid: X });
+      assert.equal(read.status, 200, JSON.stringify(read.body));
+      assert.deepEqual(read.body.secondPlace.holds, { programmeId: AGI, shortName: world.db.read(formPathOf()).programmes[AGI].shortName });
+      assert.deepEqual(read.body.secondPlace.given, []);
+      assert.ok(read.body.secondPlace.choices.some((choice) => choice.programmeId === TAIS));
+      const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON } });
+      assert.equal(given.status, 200, JSON.stringify(given.body));
+      assert.deepEqual(
+        given.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.onRun]),
+        [[TAIS, REASON, false]],
       );
       const stored = normalise.normaliseDecision(`${ROUND}__${X}`, world.db.read(decisionPath(X)));
-      assert.deepEqual([stored.exception.programmeIds, stored.exception.reason], [[TAIS], REASON]);
+      assert.deepEqual([stored.exception.programmeIds, stored.exception.reason, stored.exception.setByUid], [[TAIS], REASON, "zach"]);
+      assert.deepEqual(
+        [stored.programmes[TAIS].decision, stored.programmes[TAIS].poolReason, stored.programmes[TAIS].couldSuitProgrammeId, stored.programmes[TAIS].decidedByUid],
+        ["accept", null, null, "zach"],
+      );
       assert.deepEqual(world.db.read(decisionPath(X)).programmes[AGI], agiBefore, "AGI Strategy's entry is untouched");
+      // The person's own application is never written.
+      assert.equal(JSON.stringify(world.db.read(applicationPath(X))), application);
+      // One line in the log, about them by id, naming nobody.
+      const lines = world.db
+        .paths()
+        .filter((path) => path.startsWith("courseAudit/"))
+        .map((path) => world.db.read(path))
+        .filter((row) => row.kind === "application-exception");
+      assert.equal(lines.length, 1);
+      assert.deepEqual([lines[0].subjectUid, lines[0].roundId, lines[0].runId, lines[0].programmeId, lines[0].reason], [X, ROUND, "", TAIS, REASON]);
+      assert.ok(!JSON.stringify(lines[0]).includes(name()), "the line does not name them");
+      assert.deepEqual(mailNow(), []);
+      assert.deepEqual(world.pushes, []);
 
       const places = await readPlaces();
       assert.deepEqual(places.holdingOf(X).places, [AGI, TAIS]);
@@ -346,9 +367,29 @@ for (const [label, X, rankedTais] of [
       assert.equal(JSON.stringify(world.db.read(registerPath(1))), register);
     });
 
-    test("4. the joining week set to 1 on the seat", async () => {
-      await world.db.collection("courseEnrolments").doc(`${RUN.tais}__${X}`).update({ joinedWeekNumber: 1 });
+    test("4. \"In the group since week 1\" on their page under the programme: the seat and one History row, nobody emailed", async () => {
+      const params = { roundId: ROUND, programmeId: TAIS, uid: X };
+      const page = await personPage.loadTeamPersonPage(world.db, sessionOf("zach"), ROUND, TAIS, X);
+      assert.equal(page.status, "ok");
+      assert.deepEqual([page.view.joinedWeek.weekNumber, page.view.joinedWeek.reached], [3, 3]);
+      // The group's clock is in week 3: a later week is refused, with nothing written.
+      const later = await call("zach", joinedWeek.POST, params, { body: { weekNumber: 4, reason: CORRECTION }, course: true });
+      assert.deepEqual([later.status, later.body.error], [409, "Group T is in week 3, so choose a week from 1 to 3."]);
+      assert.equal(seat(X).joinedWeekNumber, 3);
+      const set = await call("zach", joinedWeek.POST, params, { body: { weekNumber: 1, reason: CORRECTION }, course: true });
+      assert.equal(set.status, 200, JSON.stringify(set.body));
       assert.equal(seat(X).joinedWeekNumber, 1);
+      const rows = world.db
+        .paths()
+        .filter((path) => path.startsWith("courseAudit/"))
+        .map((path) => world.db.read(path))
+        .filter((row) => row.kind === "member-joined-week");
+      assert.equal(rows.length, 1);
+      assert.deepEqual(
+        [rows[0].runId, rows[0].groupId, rows[0].subjectUid, rows[0].before, rows[0].after, rows[0].reason, rows[0].emailed],
+        [RUN.tais, T, X, { joinedWeekNumber: 3 }, { joinedWeekNumber: 1 }, CORRECTION, 0],
+      );
+      assert.deepEqual(mailNow(), []);
     });
 
     test("5. Publish emails X their group and Group T's facilitator who has joined, and nobody else", async () => {
@@ -438,6 +479,7 @@ for (const [label, X, rankedTais] of [
       const page = await personPage.loadTeamPersonPage(world.db, sessionOf("zach"), ROUND, TAIS, X);
       assert.equal(page.status, "ok");
       assert.deepEqual(page.view.attendance.lines.slice(0, 3).map((line) => line.said), ["Not marked", "Not marked", "In the room"]);
+      assert.deepEqual([page.view.joinedWeek.weekNumber, page.view.joinedWeek.reached], [1, 3]);
       at("2026-11-19T10:00:00Z");
     });
 
@@ -494,6 +536,8 @@ for (const [label, X, rankedTais] of [
       if (rankedTais) {
         assert.deepEqual(asLead.view.rows.map((row) => row.uid), [X, "hana", "wen"].sort());
         assert.equal(page.status, "ok");
+        // "In the group since week N" is an admin's alone.
+        assert.equal(page.view.joinedWeek, undefined);
       } else {
         // A lead reads only the applications that ranked their programme, so
         // the lead does not see X on the People tab, and X's person page
@@ -503,22 +547,32 @@ for (const [label, X, rankedTais] of [
       }
     });
 
-    test("9. X says they can't make it: they leave AGI Strategy's run, and keep their seat in Group T", async () => {
+    test("9. X says they can't make it: they leave AGI Strategy's run, and their seat in Group T goes with it", async () => {
+      const memberCount = world.db.read(`courseGroups/${T}`).memberCount;
       const replied = await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
       assert.equal(replied.status, 200, JSON.stringify(replied.body));
       assert.equal(replied.body.application.status, "withdrawn");
       assert.equal(world.db.read(seatPath(RUN.agi, X)).status, "withdrawn");
-      assert.deepEqual(mailNow(), [[`${X}@example.com`, "You've left AGI Strategy Fellowship"]]);
-      // The reply takes X out of the term, so X holds no place anywhere,
-      // Technical AI Safety's included, and drops off its People tab, while
-      // the seat in Group T stays active.
+      // The reply takes X out of the term, so X holds no place anywhere, and
+      // the seat in Group T is left by the same leave, with the same email.
+      assert.deepEqual(mailNow().sort(), [
+        [`${X}@example.com`, "You've left AGI Strategy Fellowship"],
+        [`${X}@example.com`, "You've left Technical AI Safety Fellowship"],
+      ]);
       const places = await readPlaces();
       assert.equal(places.holdingOf(X), null);
       assert.deepEqual(places.holdersOn(TAIS), ["hana", "wen"]);
       assert.deepEqual([places.tally(TAIS).placed, places.free(TAIS)], [2, 0]);
-      assert.deepEqual([seat(X).status, seat(X).groupId], ["active", T]);
+      assert.deepEqual([seat(X).status, seat(X).groupId], ["withdrawn", T]);
+      assert.ok(seat(X).droppedOutAt instanceof Date);
+      assert.equal(world.db.read(`courseGroups/${T}`).memberCount, memberCount - 1);
       const asAdmin = await peopleLoad.loadProgrammePeople(world.db, sessionOf("zach"), ROUND, TAIS);
       assert.deepEqual(asAdmin.view.rows.map((row) => row.uid), ["hana", "wen"]);
+      // A second press of the same reply leaves nothing more and emails nobody.
+      world.mail.length = 0;
+      const again = await join_.reply(X, { reply: "cant-make-it", reason: { kind: "times" } });
+      assert.ok(again.status < 500, JSON.stringify(again.body));
+      assert.deepEqual(mailNow(), []);
     });
   });
 }

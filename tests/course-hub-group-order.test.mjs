@@ -474,6 +474,16 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "programmes in the order the person ranked them, and no group.",
   ],
   [
+    "src/features/applications/intake/SecondPlaceBox.tsx",
+    "One person's second place, at the second place route under the form address it is handed: it draws the " +
+      "form's programmes, and no group.",
+  ],
+  [
+    "src/features/courses/personPage/JoinedWeekControl.tsx",
+    "In the group since week N on a person's page under the programme, at the address the page hands it: it draws " +
+      "a list of week numbers and the person's own group is named by the page around it, so it lists no group.",
+  ],
+  [
     "src/features/applications/intake/PlacementPanel.tsx",
     "Reads one person's placement for the box beside their application, at the placement route under the " +
       "form address it is handed: no group is in what it draws.",

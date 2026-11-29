@@ -773,6 +773,14 @@ const READERS = {
       "a session called off ends the visits to it of people whose own session that week is still to come, and emails them " +
       "and their own group's facilitators: only a seat Publish has told is one, as only such a seat can hold a visit",
   },
+  "lib/courses/joinedWeek.ts": {
+    kind: "writer",
+    proof: ["tx.update(seatRef, { joinedWeekNumber: weekNumber, updatedAt: FieldValue.serverTimestamp() });"],
+    why:
+      "setting the week somebody has been in their group since, an admin's alone: it reads the one place, told or not, " +
+      "because an admin is shown every placement, writes its joined week and one history row, and answers the week " +
+      "and a sentence. It changes nobody's group and shows nobody a placement",
+  },
   "lib/courses/visit/save.ts": {
     kind: "writer",
     proof: ["visits: storedVisits(visits),", "tx.set(write.ref, { attendance: write.rollup }, { merge: true });"],

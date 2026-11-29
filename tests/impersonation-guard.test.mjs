@@ -504,6 +504,10 @@ const MUST_GUARD = [
     "arranges or calls off one person's one-week visit to another group's session on the run a programme names, and emails them and both groups' facilitators",
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week/route.ts",
+    "sets the week one person has been in their group since on the run a programme names, and writes a row of the group's History as the admin",
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
     "sets the room a group meets in every week on the run a programme names, from the Groups tab",
   ],
@@ -605,6 +609,10 @@ const MUST_GUARD = [
   [
     "src/app/api/admissions/forms/[roundId]/applications/[uid]/placement/route.ts",
     "places one person by writing their per-programme decisions as the admin",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/applications/[uid]/second-place/route.ts",
+    "gives one person a second place on another programme, or takes it back, by writing their decision document as the admin",
   ],
   [
     "src/app/api/admissions/forms/[roundId]/intake/fill/route.ts",
