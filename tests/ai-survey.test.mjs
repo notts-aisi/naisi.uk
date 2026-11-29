@@ -305,8 +305,8 @@ describe("the definition", () => {
     assert.equal(publicSurvey().end.newsletterHref, "https://naisi.uk/stay-in-touch", "the newsletter link carries something after its address");
   });
 
-  test("it closes as the clock leaves 23:59 in London on Sunday 29 November 2026", () => {
-    assert.equal(closesAtInstant().toISOString(), "2026-11-30T00:00:00.000Z");
+  test("it closes as the clock leaves 23:59 in London on Sunday 6 December 2026", () => {
+    assert.equal(closesAtInstant().toISOString(), "2026-12-07T00:00:00.000Z");
     // A summer close is worked out, not assumed: London is an hour ahead of UTC in July.
     const summer = { ...AI_SURVEY, values: { ...AI_SURVEY.values, closesAt: "2027-07-01T23:59" } };
     assert.equal(closesAtInstant(summer).toISOString(), "2027-07-01T23:00:00.000Z");
