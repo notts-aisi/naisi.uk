@@ -323,7 +323,7 @@ describe("policy versions", () => {
   test("privacy v23 is dated the day its words last changed", () => {
     // The day v23 reaches the site, as v22's, v21's, v20's, v19's, v18's, v17's, v16's and v15's were dated.
     const twentyThree = POLICIES.privacy.versions.find((v) => v.version === 23);
-    assert.equal(twentyThree?.lastUpdated, "24 November 2026");
+    assert.equal(twentyThree?.lastUpdated, "29 November 2026");
     assert.equal(POLICIES.privacy.versions.filter((v) => v.version === 23).length, 1);
     // v22 reached the site the same day as v21.
     const twentyTwo = POLICIES.privacy.versions.find((v) => v.version === 22);
@@ -12947,7 +12947,7 @@ describe("v23 says what we record and who may be emailed when we take somebody o
       assert.equal(acceptance.needsPolicyAcceptance(stored), false, stored);
     }
     // It changes how information is used, so Home's one short line says the policy changed, for a week from its date.
-    assert.deepEqual(POLICIES.privacy.versions.find((v) => v.version === 23), { version: 23, lastUpdated: "24 November 2026", toldOnHome: true });
+    assert.deepEqual(POLICIES.privacy.versions.find((v) => v.version === 23), { version: 23, lastUpdated: "29 November 2026", toldOnHome: true });
     // The week, the words and the dismissal are run in tests/policy-update-line.test.mjs.
     assert.ok(existsSync(join(REPO_ROOT, "tests", "policy-update-line.test.mjs")));
   });

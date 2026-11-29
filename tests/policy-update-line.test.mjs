@@ -165,9 +165,10 @@ describe("a week from a told version's date, on the real policy list", () => {
     // list is newest first and the product takes the first that is due.
     assert.equal(from22, "2026-11-22");
     assert.equal(from22, from21);
-    // The day version 23 reaches the site, two days after version 22's, inside version 22's week.
-    assert.equal(from23, "2026-11-24");
-    assert.ok(from22 < from23 && from23 < end22);
+    // The day version 23 reaches the site, a week after version 22's: the day version 22's week ends.
+    assert.equal(from23, "2026-11-29");
+    assert.ok(from22 < from23);
+    assert.equal(from23, end22);
     const numbers = policies.POLICIES.privacy.versions.map((v) => v.version);
     assert.deepEqual(numbers, [...numbers].sort((a, b) => b - a), "the privacy list is not newest first by number");
   });
@@ -203,13 +204,13 @@ describe("a week from a told version's date, on the real policy list", () => {
     assert.equal(last(from22), 20);
     assert.ok(from22 < end20);
     // Version 22's line, from its date, in place of version 21's for the whole of the time they share,
-    // until version 23's, which takes it before version 22's seventh day.
+    // until version 23's, which begins the day version 22's week ends.
     assert.equal(told(from22, "00:00"), 22);
     // Version 20's week ends inside version 22's, or on version 23's date: no earlier line comes back.
     assert.equal(told(end20, "00:00"), end20 < from23 ? 22 : 23);
     assert.equal(end21, end22);
     assert.equal(last(from23), 22);
-    assert.ok(from23 < end22);
+    assert.equal(from23, end22);
     // Version 23's line, from its date to its seventh day; then nothing, and no earlier line comes back.
     assert.equal(told(from23, "00:00"), 23);
     assert.equal(told(end22, "00:00"), 23);
@@ -645,11 +646,12 @@ describe("the browser suite reads the same rule", () => {
     assert.equal(settled("2026-11-20", "00:00"), true);
     assert.equal(settled(dayAt(from23, 1), "23:59"), true);
     assert.equal(settled(dayAt(from23, 2), "00:00"), true);
-    // Version 22's own week ends inside version 23's, and changes nothing.
+    // Version 22's own week ends as version 23's begins: one midnight, the change held above.
     const end22 = dayAt(updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 22).lastUpdated), 7);
-    assert.ok(from23 < end22 && end22 < end23);
-    assert.equal(settled(dayAt(end22, -1), "23:59"), true);
-    assert.equal(settled(end22, "00:00"), true);
+    assert.equal(from23, end22);
+    assert.ok(end22 < end23);
+    assert.equal(settled(dayAt(end22, -1), "23:59"), false);
+    assert.equal(settled(end22, "00:00"), false);
   });
 
   test("what it looks for is what Home draws: the sentence, the link, the button's name and the key", async () => {

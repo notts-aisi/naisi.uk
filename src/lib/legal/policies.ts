@@ -251,7 +251,7 @@ export const POLICIES: Record<
     // so a comment sitting there leaves the guard unable to read the very
     // number it exists to pin. Anywhere else in the file is fine.
     versions: [
-      { version: 23, lastUpdated: "24 November 2026", toldOnHome: true },
+      { version: 23, lastUpdated: "29 November 2026", toldOnHome: true },
       { version: 22, lastUpdated: "22 November 2026", toldOnHome: true },
       { version: 21, lastUpdated: "22 November 2026", toldOnHome: true },
       { version: 20, lastUpdated: "17 November 2026", toldOnHome: true },
