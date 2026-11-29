@@ -29,8 +29,8 @@ export const AI_SURVEY: AiSurveyDefinition = {
   "values": {
     "unionCoBadged": false,
     "unionDataProtectionContact": null,
-    "closesAt": "2026-11-29T23:59",
-    "closingDate": "Sunday 29 November 2026",
+    "closesAt": "2026-12-06T23:59",
+    "closingDate": "Sunday 6 December 2026",
     "resultsBy": "Friday 11 December 2026",
     "surveyAddress": "naisi.uk/ai-survey",
     "noticeAddress": "naisi.uk/ai-survey/privacy",
