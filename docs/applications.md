@@ -1431,12 +1431,25 @@ first.
   programme whose run cannot take people, in the hand-over's own words
   (`handOverBlocker`). Ranking the programme lower, or not at all, makes no
   other difference.
-- **Taking one back** is the same admin's act with a reason, while the person
-  has no row on that programme's run: the programme leaves the exception (and
-  the exception goes once it names nothing), the Accept goes, and one
-  `application-exception-taken-back` line is written. Once they are on the
-  run, a place is taken back where the run's places are: Take off the run on
-  the programme's Groups tab.
+- **A lead's own decision is never lost.** What the programme's entry was
+  when the second place was given is kept beside the exception (`grants`, by
+  programme, with that programme's own reason and giver): nothing, in which
+  case the Accept is the second place's own; the lead's own Accept, which is
+  left exactly as it is; or a Pool or Decline, kept and written over. An
+  exception written before this was kept reads as nothing found, with the
+  exception's one reason and giver.
+- **Taking one back** is the same admin's act with a reason, whenever the
+  person holds no active seat on that programme's run (not handed over,
+  handed over and not yet in a group, or taken off the run): the programme
+  leaves the exception (and the exception goes once it names nothing), the
+  entry is put back as it was found (the Accept goes, the lead's Accept
+  stays, a Pool or Decline comes back field for field), and one
+  `application-exception-taken-back` line is written. The run's own row is
+  left as it is: Course run lists somebody handed over who no longer holds a
+  place. While they are in a group of the run it is refused: take them off
+  the run first (Take off the run, on the Groups tab), then take the second
+  place back. Taking somebody off the run gives no second place back by
+  itself.
 - **Who reads them.** The programme's lead and reviewers read the
   applications that ranked it and those of anybody who joined it by an
   invitation (`canReadApplication`), and nobody else's: the privacy policy
@@ -1457,6 +1470,10 @@ first.
   (`src/lib/courses/leaveSecondPlaces.ts`): the same writes and the same one
   email to them, "You've left ...", for each. A placement nobody has told
   them about is left as it is: every reader already answers it as no seat.
+  It acts only on an active learner's seat in a group they have been told
+  about, so it is safe to repeat: the reply's answer never depends on it (a
+  failure is logged), and every later "I can't make it" from somebody out of
+  the term asks again, so pressing again finishes what a failure left.
 - **Joining a group that has already met.** The board gives somebody it
   places the week their group's clock is in as the week they joined. An
   admin sets an earlier one on their page under the programme ("In the group
