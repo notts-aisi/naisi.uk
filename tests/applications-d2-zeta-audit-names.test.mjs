@@ -71,6 +71,7 @@ const audit = await loadTs(join("lib", "applications", "review", "audit.ts"));
 const decide = await loadTs(join("lib", "applications", "review", "decide.ts"));
 const pool = await loadTs(join("lib", "applications", "decisionDay", "pool.ts"));
 const send = await loadTs(join("lib", "applications", "decisionDay", "send.ts"));
+const secondPlace = await loadTs(join("lib", "applications", "intake", "secondPlace.ts"));
 const { COURSE_AUDIT_KINDS, COURSE_AUDIT_COLLECTION } = await loadTs(
   join("lib", "firestore", "courseAudit.ts"),
 );
@@ -105,6 +106,8 @@ const KIND_CONSTANTS = [
   "POOLED_OUTCOME_AUDIT_KIND",
   "DECISIONS_SENT_AUDIT_KIND",
   "FREED_PLACES_AUDIT_KIND",
+  "EXCEPTION_AUDIT_KIND",
+  "EXCEPTION_TAKEN_BACK_AUDIT_KIND",
 ];
 
 function namesAKind(code) {
@@ -136,7 +139,7 @@ const NAMES_AN_APPLICATION_KIND = new Map([
     "src/lib/applications/review/audit.ts",
     {
       role: "declares",
-      why: "names the two kinds a decision writes, and builds their sentences, neither of which is handed a name",
+      why: "names the kinds a decision and a second place write, and builds their sentences, none of which is handed a name",
     },
   ],
   [
@@ -174,6 +177,14 @@ const NAMES_AN_APPLICATION_KIND = new Map([
     },
   ],
   [
+    "src/lib/applications/intake/secondPlace.ts",
+    {
+      role: "writes",
+      why: "one row for a second place an admin gives, and one for a second place taken back, each about one applicant by id",
+      ran: "a second place given, and the same place taken back",
+    },
+  ],
+  [
     "src/lib/applications/freedPlaces/offer.ts",
     {
       role: "writes",
@@ -192,12 +203,13 @@ const NAMES_AN_APPLICATION_KIND = new Map([
 ]);
 
 describe("who names an application kind", () => {
-  test("the six kinds are the ones this file was written for", () => {
+  test("the seven kinds are the ones this file was written for", () => {
     assert.deepEqual([...APPLICATION_KINDS].sort(), [
       "application-decision",
       "application-decision-revoked",
       "application-decisions-sent",
       "application-exception",
+      "application-exception-taken-back",
       "application-freed-places-offered",
       "application-pooled-outcome",
     ]);
@@ -236,14 +248,13 @@ describe("who names an application kind", () => {
     }
   });
 
-  test("nothing writes the exception kind yet, and the day something does it is caught above", () => {
-    // The kind is declared for an action no route offers. Its writer, when
-    // one is written, names the kind and so lands in the walk.
+  test("a second place's two kinds are written by the second place alone", () => {
+    // Named through their constants, so the walk finds the writer whichever way it names them.
     const writers = sourceFiles().filter((file) => {
       const code = codeOf(file);
-      return /["'`]application-exception["'`]/.test(code) && WRITES_A_ROW.test(code);
+      return /\bEXCEPTION_(TAKEN_BACK_)?AUDIT_KIND\b|["'`]application-exception(-taken-back)?["'`]/.test(code) && WRITES_A_ROW.test(code);
     });
-    assert.deepEqual(writers.map(rel), []);
+    assert.deepEqual(writers.map(rel), ["src/lib/applications/intake/secondPlace.ts"]);
   });
 });
 
@@ -355,6 +366,42 @@ describe("an acceptance taken back", () => {
     assert.equal(rows[0].kind, "application-decision-revoked");
     assert.equal(rows[0].reason, "The place was offered by mistake.");
     assertNamesNobody(rows[0], "amara");
+  });
+});
+
+describe("a second place, given and taken back", () => {
+  test("each row holds the applicant's id, the reason as typed, and not their name", async () => {
+    // Decision day has gone out, Amara holds AGI Strategy, and Technical AI
+    // Safety names a run that can take people.
+    const seed = seedTerm({
+      round: { status: "deciding", decisionsSentAt: WHILE_DECIDING },
+      over: {
+        [decisionPath("amara")]: { roundId: ROUND, uid: "amara", programmes: { [AGI]: accepted("claudia") }, pooledOutcome: null },
+        "courses/course-tais": { title: "Technical AI Safety Fellowship", status: "published" },
+        "courseRuns/run-tais": {
+          courseId: "course-tais",
+          courseTitle: "Technical AI Safety Fellowship",
+          label: "Autumn 2026",
+          status: "running",
+          enrolMode: "admissions",
+          startDate: "2026-10-26",
+          weekPlan: [{ kind: "week", weekNumber: 1, weekId: "w01" }],
+          archived: false,
+        },
+      },
+    });
+    seed[`admissionRounds/${ROUND}`].programmes[TAIS].runId = "run-tais";
+    seed[`admissionRounds/${ROUND}`].programmes[TAIS].courseId = "course-tais";
+    const db = makeDb(seed, { now: WHILE_DECIDING });
+    const reason = "Agreed at the committee meeting to join the technical track too.";
+    const given = await secondPlace.giveSecondPlace(db, CAST.zach, ROUND, "amara", { programmeId: TAIS, reason });
+    assert.equal(given.ok, true, JSON.stringify(given));
+    const back = await secondPlace.takeSecondPlaceBack(db, CAST.zach, ROUND, "amara", { programmeId: TAIS, reason: "Given by mistake." });
+    assert.equal(back.ok, true, JSON.stringify(back));
+    const rows = auditRows(db);
+    assert.deepEqual(rows.map((row) => row.kind), ["application-exception", "application-exception-taken-back"]);
+    assert.deepEqual(rows.map((row) => row.reason), [reason, "Given by mistake."]);
+    for (const row of rows) assertNamesNobody(row, "amara");
   });
 });
 

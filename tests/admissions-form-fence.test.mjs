@@ -804,6 +804,12 @@ const ROUND_SURFACES = {
       "one person's placement goes through loadIntake, which starts from the form's own loader and " +
       "answers 404 for a round that is not a form, before anybody's application is read",
   },
+  "/api/admissions/forms/[roundId]/applications/[uid]/second-place": {
+    kind: "form",
+    why:
+      "one person's second place starts from the form's own loader (loadForm), and not found answers a round that " +
+      "is not a form, before their application or their decisions are read",
+  },
   "/api/admissions/forms/[roundId]/intake/fill": {
     kind: "form",
     why:
@@ -909,6 +915,12 @@ const ROUND_SURFACES = {
       "arranging or calling off a one-week visit for one person on the programme, for its lead and admins, through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' (a 404) for a round that is not " +
       "a form, before anything about the person is read",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
+    kind: "form",
+    why:
+      "setting the week one person has been in their group since, for an admin, through loadProgrammeRun, which " +
+      "starts from the form's own loader and answers 'none' (a 404) for a round that is not a form, before the seat is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes": {
     kind: "form",
@@ -1964,6 +1976,18 @@ const ROUND_READERS = new Map([
         "the decision writers and the reviewers' switch. A decision and a revocation are each a " +
         "transaction that reads the round and asks before it writes anything. The gate in front " +
         "of them and the switch load the round through the form's own loader, which asks too",
+    },
+  ],
+  [
+    "src/lib/applications/intake/secondPlace.ts",
+    {
+      kind: "form",
+      asks: 2,
+      proof: ["const form = await loadForm(db, roundId);"],
+      why:
+        "a second place, given and taken back. Each is a transaction that reads the round and asks before it " +
+        "writes anything; the read and the gate in front of them load the round through the form's own loader, " +
+        "which asks too",
     },
   ],
   [

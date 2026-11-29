@@ -92,7 +92,7 @@ export type CourseAuditKind =
    */
   | "access-needs-read"
   /**
-   * The six below belong to an APPLICATION FORM (`src/lib/applications/`).
+   * The seven below belong to an APPLICATION FORM (`src/lib/applications/`).
    * They are about a form and the people who applied to it rather than about
    * a run, so a row of one of these kinds stores "" in `runId` and names the
    * form in `roundId`.
@@ -107,6 +107,11 @@ export type CourseAuditKind =
   | "application-pooled-outcome"
   /** An admin gave one person a second place, as a named exception. */
   | "application-exception"
+  /**
+   * An admin took a second place back, with a reason, while its person had
+   * no row on that programme's run (`src/lib/applications/intake/secondPlace.ts`).
+   */
+  | "application-exception-taken-back"
   /** An admin sent decision day: the outcomes were published and the emails went. */
   | "application-decisions-sent"
   /**
@@ -234,7 +239,14 @@ export type CourseAuditKind =
    * saying who took them off and how many were emailed. Never a reason: the
    * line staff may type for the person goes in their own email alone.
    */
-  | "member-taken-off";
+  | "member-taken-off"
+  /**
+   * An admin set the week somebody has been in their group since (the seat's
+   * `joinedWeekNumber`, the register's roster floor), with a reason: ONE ROW
+   * ON THE GROUP, about the person (`subjectUid`), with the week before and
+   * after. Nobody is emailed (`src/lib/courses/joinedWeek.ts`).
+   */
+  | "member-joined-week";
 
 export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "attendance-edit",
@@ -253,6 +265,7 @@ export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "application-decision-revoked",
   "application-pooled-outcome",
   "application-exception",
+  "application-exception-taken-back",
   "application-decisions-sent",
   "application-freed-places-offered",
   "session-moved",
@@ -284,6 +297,7 @@ export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "member-visits",
   "member-visit-off",
   "member-taken-off",
+  "member-joined-week",
 ];
 
 /** The label for a kind this build does not know. See `courseAuditKindLabel`. */
@@ -306,6 +320,7 @@ export const COURSE_AUDIT_KIND_LABEL: Record<CourseAuditKind, string> = {
   "application-decision-revoked": "Acceptance revoked",
   "application-pooled-outcome": "Pooled applicant’s outcome picked",
   "application-exception": "Placement exception made",
+  "application-exception-taken-back": "Placement exception taken back",
   "application-decisions-sent": "Decisions sent",
   "application-freed-places-offered": "Freed places offered",
   "session-moved": "Session moved for one week",
@@ -337,6 +352,7 @@ export const COURSE_AUDIT_KIND_LABEL: Record<CourseAuditKind, string> = {
   "member-visits": "Visit to another group for one week",
   "member-visit-off": "Visit to another group called off",
   "member-taken-off": "Taken off the run",
+  "member-joined-week": "Week they joined the group set",
 };
 
 /**
@@ -381,6 +397,7 @@ const COURSE_AUDIT_CATEGORY: Partial<Record<CourseAuditKind, CourseAuditCategory
   "member-visits": "people",
   "member-visit-off": "people",
   "member-taken-off": "people",
+  "member-joined-week": "people",
 };
 
 /**
@@ -410,12 +427,18 @@ export const LEAD_ONLY_AUDIT_KINDS: readonly CourseAuditKind[] = ["facilitator-r
  * The kinds whose REASON a group's history shows to admins and the people
  * leading the programme only: why a facilitator's register was taken or
  * their session given to somebody is about that facilitator, and why
- * somebody was moved to another group is about that person (kept with their
+ * somebody was moved to another group, or their joining week set, is about that person (kept with their
  * record, never emailed, never shown to them or to a facilitator), so a
  * history drawn for anybody else keeps the row and leaves its reason out,
  * the rule `LEAD_ONLY_AUDIT_KINDS` follows for the record of who was there.
  */
-export const LEAD_ONLY_REASON_KINDS: readonly CourseAuditKind[] = ["register-covered", "register-given", "member-moved", "member-visits"];
+export const LEAD_ONLY_REASON_KINDS: readonly CourseAuditKind[] = [
+  "register-covered",
+  "register-given",
+  "member-moved",
+  "member-visits",
+  "member-joined-week",
+];
 
 export function courseAuditCategory(kind: CourseAuditKind | string): CourseAuditCategory {
   return isCourseAuditKind(kind) ? (COURSE_AUDIT_CATEGORY[kind] ?? "other") : "other";

@@ -1048,6 +1048,26 @@ export const ROUTES = {
         "body check, which an empty body fails before anything is read or written.",
     },
   },
+  "/api/admissions/forms/[roundId]/applications/[uid]/second-place": {
+    GET: {
+      expect: adminOnly(404),
+      why:
+        "One person's second place is an admin's alone, decided on the session before anything is read; " +
+        "the admin is then told the form is missing.",
+    },
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Giving a second place is admin only, decided before the body is read; the admin then meets the " +
+        "body check, which an empty body fails (no programme) before anything is read or written.",
+    },
+    DELETE: {
+      expect: adminOnly(400),
+      why:
+        "Taking a second place back is admin only, decided before the body is read; the admin then meets " +
+        "the same body check, which an empty body fails before anything is read or written.",
+    },
+  },
   "/api/admissions/forms/[roundId]/intake/fill": {
     POST: {
       expect: adminOnly(400),
@@ -1542,6 +1562,15 @@ export const ROUTES = {
         "then the role from the form. Only the programme's lead and admins arrange visits; a preview answers ok and " +
         "preview, a press ok, the week, the host, the message and what the emails did, and a 409 the error with the " +
         "count and the full flag as they now are.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Setting the week one person has been in their group since: view-as is refused first, then the " +
+        "session, then anybody but an admin, before the body is read; the admin then meets the body check " +
+        "(a week and a reason), which an empty body fails before anything is read or written.",
     },
   },
   "/api/courses/runs/[runId]/visit/cancel": {
@@ -7032,6 +7061,12 @@ export const REAL_ROUTES = {
         participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
       },
     },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
+    POST: adminAlone(
+      "Setting the week somebody has been in their group since",
+      c(400, "An admin meets the body check: an empty body names no week and no reason, so nothing is read or written."),
+    ),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     PUT: {

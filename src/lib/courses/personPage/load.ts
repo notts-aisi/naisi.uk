@@ -28,6 +28,7 @@ import { buildRunAttendance, groupSessions, readRunRecords, type GroupSessionFac
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import { MOVE_LINK } from "@/lib/courses/staffMove/words";
 import { VISIT_LINK } from "@/lib/courses/visit/words";
+import { joinedWeekFacts } from "@/lib/courses/joinedWeek";
 import { runEndOf } from "@/lib/courses/finishing/runEnd";
 import { copiesOf, readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { addDaysToKey, isValidDateKey, londonDateKey, londonWallClockToInstant, weekOpensOn } from "@/lib/courses/weekPlan";
@@ -694,12 +695,23 @@ export async function loadTeamPersonPage(
   };
   if (!isAdmin) return { status: "ok", view: out };
 
+  // "In the group since week N": an admin's alone, for an active seat in the group shown.
+  const joined = shownGroup ? joinedWeekFacts(run, seat, shownGroup, uid, now) : null;
+  const joinedWeek = joined
+    ? {
+        weekNumber: joined.joined,
+        reached: Math.max(joined.reached, joined.joined),
+        action: `/api/admissions/forms/${encodeURIComponent(gate.view.roundId)}/programmes/${encodeURIComponent(gate.view.programmeId)}/people/${encodeURIComponent(uid)}/joined-week`,
+      }
+    : null;
+
   // An admin's alone: read for nobody else.
   const [events, history] = await Promise.all([eventsOfPersonInTerm(db, uid, now, termOf(run, liveGroups, now)), visitHistoryOf(db, run.id, uid)]);
   return {
     status: "ok",
     view: {
       ...out,
+      ...(joinedWeek ? { joinedWeek } : {}),
       ...(events ? { events: events.view } : {}),
       ...(events && events.signedUp !== null ? { signedUp: signedUpWords(events.signedUp.signedUp, events.signedUp.counted, events.signedUp.came) } : {}),
       activity: activityOf({

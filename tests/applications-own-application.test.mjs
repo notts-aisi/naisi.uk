@@ -500,6 +500,7 @@ const DECISION_WRITERS = {
   "lib/applications/review/decide.ts": "a lead's decision for a programme, and an admin taking an acceptance back",
   "lib/applications/decisionDay/pool.ts": "the outcome an admin picks for a pooled applicant",
   "lib/applications/decisionDay/send.ts": "decision day: it reads each decision and writes the result onto its applicant's own document",
+  "lib/applications/intake/secondPlace.ts": "an admin's second place on another programme: an Accept and the exception, and taking both back",
   "lib/applications/freedPlaces/term.ts": "reads every application and decision on the form inside the freed-place writer's transaction, to count free places; it writes no decision",
 };
 

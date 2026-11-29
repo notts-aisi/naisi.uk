@@ -193,7 +193,7 @@ an application said before".
 
 **3. One place a term.** A person is placed on the highest programme in their
 own ranking that accepted them (`placementFor`). A second place exists only as
-an admin's named exception.
+an admin's named exception, given after decision day (see "A second place").
 
 **4. Nothing is stored that can be worked out.** Section scores, choice
 numbers, who is pooled, free places and whether decision day is ready are all
@@ -1401,6 +1401,89 @@ whether they are in.
 Every caller of `tallyTerm()` hands each applicant over with its application.
 `tests/applications-wave-h-places.test.mjs` runs one stored term, in which
 every kind of reply has been made, through each of them.
+
+### A second place
+
+One place a term is the rule. Once decisions have gone out, an admin can give
+somebody a second place on another programme of the form, and take it back.
+Both are in the box beside their application, where the Placement box stood
+before decision day (`src/lib/applications/intake/secondPlace.ts`, through
+`.../applications/[uid]/second-place`: `GET`, `PUT { programmeId, reason }`
+to give, `DELETE { programmeId, reason }` to take back). Admin only
+(`canRunTerm`), refused before anything is read; a view-as session is refused
+first.
+
+- **Giving one writes exactly what the readers above read**, in one
+  transaction: an Accept for the programme in the decision route's own shape,
+  the exception naming it beside any it named already (with the reason and
+  who gave it), and one `application-exception` line naming nobody. Nothing
+  is emailed and the person's own application is not written: their page and
+  their list go on speaking of the place decision day told them about. The
+  programme's hand-over (the Course run panel on its Settings tab), its board
+  and Publish then do what they do for anybody holding a place there.
+- **Refused**, each with what can be done instead: before decision day; their
+  own application; a person who has withdrawn, or who holds no place by their
+  own ranking (an invitation accepted is not one, because an exception is
+  read only beside the place `placementFor` gives); the place they hold, one
+  the exception already names, one not on the form; one they ranked ABOVE
+  the place they hold, because an Accept there would make it the place their
+  ranking gives them and move their place rather than add one; and a
+  programme whose run cannot take people, in the hand-over's own words
+  (`handOverBlocker`). Ranking the programme lower, or not at all, makes no
+  other difference.
+- **A lead's own decision is never lost.** What the programme's entry was
+  when the second place was given is kept beside the exception (`grants`, by
+  programme, with that programme's own reason and giver): nothing, in which
+  case the Accept is the second place's own; the lead's own Accept, which is
+  left exactly as it is; or a Pool or Decline, kept and written over. An
+  exception written before this was kept reads as nothing found, with the
+  exception's one reason and giver.
+- **Taking one back** is the same admin's act with a reason, whenever the
+  person holds no active seat on that programme's run (not handed over,
+  handed over and not yet in a group, or taken off the run): the programme
+  leaves the exception (and the exception goes once it names nothing), the
+  entry is put back as it was found (the Accept goes, the lead's Accept
+  stays, a Pool or Decline comes back field for field), and one
+  `application-exception-taken-back` line is written. The run's own row is
+  left as it is: Course run lists somebody handed over who no longer holds a
+  place. While they are in a group of the run it is refused: take them off
+  the run first (Take off the run, on the Groups tab), then take the second
+  place back. Taking somebody off the run gives no second place back by
+  itself.
+- **Who reads them.** The programme's lead and reviewers read the
+  applications that ranked it and those of anybody who joined it by an
+  invitation (`canReadApplication`), and nobody else's: the privacy policy
+  and the form itself name exactly those readers. So the lead of a programme
+  somebody holds a second place on without having ranked it sees them on the
+  run (its board, its groups and registers) and not on the People tab, whose
+  number counts them, and their page under the programme answers that they
+  are not here. Admins read everybody.
+- **The counts.** `placed` counts a second place, so free places and the
+  hand-over agree with it; `applications` and `accepted` count the
+  programmes a person ranked, so a second place on one they did not rank is
+  in `placed` and in neither of those.
+- **Giving the first place back gives the second back too.** A reply that
+  takes them out of the term leaves the application withdrawn, and somebody
+  withdrawn holds nothing on any programme of the form, so the reply route
+  also leaves every group of the form's other runs they have been told
+  about, through the one leave and with the same reason
+  (`src/lib/courses/leaveSecondPlaces.ts`): the same writes and the same one
+  email to them, "You've left ...", for each. A placement nobody has told
+  them about is left as it is: every reader already answers it as no seat.
+  It acts only on an active learner's seat in a group they have been told
+  about, so it is safe to repeat: the reply's answer never depends on it (a
+  failure is logged), and every later "I can't make it" from somebody out of
+  the term asks again, so pressing again finishes what a failure left.
+- **Joining a group that has already met.** The board gives somebody it
+  places the week their group's clock is in as the week they joined. An
+  admin sets an earlier one on their page under the programme ("In the group
+  since week N", `src/lib/courses/joinedWeek.ts`): see "When a register is
+  wrong" in `docs/courses-ops.md`.
+
+`tests/applications-second-place.test.mjs` holds who may and every refusal;
+`tests/applications-second-place-journey.test.mjs` runs the whole path on a
+run in its third week, both when the person ranked the second programme and
+when they did not.
 
 ## A place given back after decision day
 

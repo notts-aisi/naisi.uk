@@ -763,6 +763,8 @@ const LEAVE_CALLERS = {
   "app/api/courses/runs/[runId]/enrol/route.ts": "the first door: Leave the programme, behind the course's title typed to confirm",
   "app/api/admissions/forms/[roundId]/application/reply/route.ts":
     "the second door: I can’t make it from somebody in a group Publish has told them about",
+  "lib/courses/leaveSecondPlaces.ts":
+    "the second door again, for the groups of a second place: once the reply has taken somebody out of the term, each other run of the form they are in a told group of is left the same way",
 };
 
 /** Every caller of the one answer to "in a group Publish has told them about", and why. */
@@ -770,6 +772,7 @@ const PLACE_READERS = {
   "app/api/admissions/forms/[roundId]/application/reply/route.ts": "whether the reply is leaving the programme",
   "lib/applications/status/load.ts": "what the person's own application page, and the list of their applications, say",
   "lib/applications/status/whenFree.ts": "whether the week a place painted is still theirs to change: until Publish has told them their group",
+  "lib/courses/leaveSecondPlaces.ts": "which of the form's other runs somebody who has just left the term is in a told group of, and their way out of each",
 };
 
 describe("7. the tree: one leave and one answer, each asked where this file says", () => {

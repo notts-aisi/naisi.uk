@@ -12,6 +12,7 @@ import {
   normalizeCourseApplication,
   type CourseApplicationDoc,
 } from "@/lib/firestore/courseApplications";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import {
   COURSE_FIELD_LIMITS,
   EMPTY_APPLICATION_COUNTS,
@@ -102,6 +103,25 @@ export type RunRead = { run: CourseRunDoc; destroying: boolean };
 export function readRun(id: string, data: DocumentData | undefined): RunRead | null {
   if (!data) return null;
   return { run: normalizeCourseRun(id, data), destroying: data.destroying === true };
+}
+
+/** A run, read in the caller's transaction, as `readRun` reads it, or null when there is none. */
+export async function readRunIn(tx: Transaction, db: Firestore, runId: string): Promise<RunRead | null> {
+  const snap = await tx.get(runRef(db, runId));
+  return snap.exists ? readRun(snap.id, snap.data()) : null;
+}
+
+/**
+ * Whether one person holds an ACTIVE learner's seat on a run, read in the
+ * caller's transaction or, with none, alone: their one seat, at the id that
+ * is theirs, asked of its status and role and of nothing else.
+ */
+export async function hasActiveSeat(db: Firestore, runId: string, uid: string, tx?: Transaction): Promise<boolean> {
+  const ref = db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid));
+  const snap = tx ? await tx.get(ref) : await ref.get();
+  if (!snap.exists) return false;
+  const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+  return seat.uid === uid && seat.runId === runId && seat.role === "learner" && seat.status === "active";
 }
 
 export type RunStanding =

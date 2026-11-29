@@ -472,6 +472,14 @@ const READERS = {
       "tab's Group column read each person's group as Publish told it, so a seat Publish has not told them about is " +
       "in no group, and no answer is counted under a group its person has not been told",
   },
+  "lib/applications/handover/run.ts": {
+    kind: "staff",
+    proof: ['return seat.uid === uid && seat.runId === runId && seat.role === "learner" && seat.status === "active";'],
+    why:
+      "whether one person holds an active learner's seat on a run, a yes or no for the second place " +
+      "(lib/applications/intake/secondPlace.ts), which is an admin's alone and asks canRunTerm first: it names no group " +
+      "and shows nobody a placement",
+  },
   "lib/applications/programmes/list.ts": {
     kind: "staff",
     proof: ['if (programme.closed || !decided || !opensProgrammeGroups(role) || !read || read === "gone") continue;'],
@@ -772,6 +780,14 @@ const READERS = {
     why:
       "a session called off ends the visits to it of people whose own session that week is still to come, and emails them " +
       "and their own group's facilitators: only a seat Publish has told is one, as only such a seat can hold a visit",
+  },
+  "lib/courses/joinedWeek.ts": {
+    kind: "writer",
+    proof: ["tx.update(seatRef, { joinedWeekNumber: weekNumber, updatedAt: FieldValue.serverTimestamp() });"],
+    why:
+      "setting the week somebody has been in their group since, an admin's alone: it reads the one place, told or not, " +
+      "because an admin is shown every placement, writes its joined week and one history row, and answers the week " +
+      "and a sentence. It changes nobody's group and shows nobody a placement",
   },
   "lib/courses/visit/save.ts": {
     kind: "writer",

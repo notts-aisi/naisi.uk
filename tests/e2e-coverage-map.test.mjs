@@ -629,6 +629,18 @@ const NOT_COVERED = {
     coverWhen:
       "With the intake page's spec: a term with decisions, a pick on the Placement box beside an application, then the programme lists agree.",
   },
+  "/api/admissions/forms/[roundId]/applications/[uid]/second-place": {
+    reason:
+      "A second place, given and taken back by an admin once decisions have gone out: who may, every refusal and that nothing is emailed are executed by tests/applications-second-place.test.mjs, and the whole path through the hand-over, the board, Publish and the registers by tests/applications-second-place-journey.test.mjs.",
+    coverWhen:
+      "With a spec of a term after decision day: Give a second place in the box beside an application, then the hand-over and the board on the second programme.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
+    reason:
+      "\"In the group since week N\" on a person's page under the programme, an admin's alone: who may and every refusal are executed by tests/applications-second-place.test.mjs, and the week then filled on a past register by tests/applications-second-place-journey.test.mjs.",
+    coverWhen:
+      "With a spec of the person's page on a run under way: set the week, then correct an earlier register for them.",
+  },
   "/api/admissions/forms/[roundId]/intake/fill": {
     reason:
       "The one-button fill: that it places only people nobody has placed and never overrides are executed by tests/applications-intake-plan.test.mjs.",

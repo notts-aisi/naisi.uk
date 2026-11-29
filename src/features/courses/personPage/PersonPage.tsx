@@ -48,6 +48,7 @@ import {
   YOUR_FEEDBACK,
   YOUR_FEEDBACK_NONE,
 } from "@/lib/courses/personPage/words";
+import JoinedWeekControl from "./JoinedWeekControl";
 import styles from "./personPage.module.css";
 
 /**
@@ -431,6 +432,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
                 ) : null}
               </div>
             ) : null}
+            {view.joinedWeek ? <JoinedWeekControl {...view.joinedWeek} /> : null}
           </Card>
 
           {view.application ? (
