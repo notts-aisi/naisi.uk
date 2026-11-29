@@ -322,7 +322,7 @@ describe("what a second place finds on the programme is what taking it back leav
     });
   }
 
-  test("an exception written as the live site holds them, with no grants kept, reads and is taken back as before", async () => {
+  test("an exception with no grants kept reads and is taken back as before", async () => {
     const seed = leadSeed();
     const live = {
       ...seed[decisionPath("dev")],
