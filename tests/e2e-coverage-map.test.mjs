@@ -566,6 +566,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the first round publishes its decisions, because this is the screen an applicant refreshes.",
   },
+  "/api/admissions/programmes/menu": {
+    reason:
+      "The programmes the menu lists under Programmes: a read the shell asks once, whose failure leaves today's menu; tests/programmes-menu-home.test.mjs runs the route and the loader behind it as every kind of reader, with its reads counted, and the menu with no answer, a failed one and a slow one.",
+    coverWhen:
+      "When a browser spec walks a lead from the menu into their programme, which is the journey these entries start.",
+  },
   "/api/admissions/forms": {
     reason:
       "Application forms: /api/admissions/forms is pressed by an admin who reads the outcome on the screen in front of them, and tests/applications-editor-routes.test.mjs executes it as every kind of caller.",
@@ -636,14 +642,51 @@ const NOT_COVERED = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     reason:
-      "An admin's proposed arrangement into groups, with Claude's facilitators and moves. It writes nothing; the plan and the checks on Claude's advice are executed by tests/applications-arrange-plan.test.mjs and tests/applications-arrange-advice.test.mjs.",
+      "An admin's proposed arrangement into groups, with Claude's facilitators and moves, and the programme's lead's without Claude. It writes nothing; the plan and the checks on Claude's advice are executed by tests/applications-arrange-plan.test.mjs and tests/applications-arrange-advice.test.mjs, and who is answered, that Claude is never asked for a lead and that a lead's suggestion is built from no row or week the lead may not read by tests/course-hub-suggest-for-the-lead.test.mjs.",
     coverWhen:
       "With the assessment route's spec, once the harness can stand in for Anthropic: a course hub world after the hand-over, Suggest, then Apply through the site's own routes.",
   },
+  "/api/courses/runs/[runId]/week-plan": {
+    reason:
+      "The week plan's one route, from a programme's Weeks tab: add a week, add a break, move or remove one. It emails nobody; who may change it, every refusal of the owner's rule, the guide check and each move of a week's page with its history are executed by tests/course-week-plan.test.mjs.",
+    coverWhen:
+      "With a course hub spec that opens a draft run's Weeks tab before decision day as its lead: add a break after week 2, move it, remove it, and see the list after each reload.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details": {
+    reason:
+      "An admin's save of the run's label, year, cohort and start date from a programme's Settings. It emails nobody; who may save, each check in order and the start date held once the groups have gone out are executed by tests/course-run-stands.test.mjs.",
+    coverWhen:
+      "With a course hub spec that opens a programme's Settings as an admin: save a new label, see it in the Course run section after a reload.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new": {
+    reason:
+      "An admin's new run of the programme's course, named on the programme in the same transaction. It emails nobody; who may make one, each refusal in order, two presses at once and the fields against the older New run's are executed by tests/course-run-careful.test.mjs.",
+    coverWhen:
+      "With a course hub spec that opens, as an admin, the Settings of a programme that names no run: make a run, see it named after a reload.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles": {
+    reason:
+      "An admin taking one person off a run's track leads or run facilitators. It emails nobody; who may, one person on both lists, the last person and somebody not on the list are executed by tests/course-run-careful.test.mjs.",
+    coverWhen:
+      "With a course hub spec whose run names a track lead: remove them from the Course run section, see the list empty after a reload.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/arranging": {
+    reason:
+      "The programme's lead's arranging, which the lead opens with Suggest groups on People in groups, and again after a change. It writes nothing and asks Claude nothing; who may read it, that it carries nothing of Claude, Pangram or a week the lead may not read, and the lead's Apply through the site's own routes are executed by tests/course-hub-lead-arranging.test.mjs.",
+    coverWhen:
+      "With a course hub spec that signs in as a programme's lead, once the harness can make one (a lead must be SU-recognised committee, which the harness never makes).",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     reason:
-      "Circles reading the run's groups again after a change. It writes nothing; who may read it, who is on the screen and that a second Apply sends nothing are executed by tests/applications-circles.test.mjs.",
-    coverWhen: "With a course hub spec after the hand-over: open Circles, move one person, see them in the new ring.",
+      "Circles' arranging reading the run's groups, which an admin opens with Suggest groups on People in groups shown as Rings, and again after a change. It writes nothing; who may read it, who is on the screen and that a second Apply sends nothing are executed by tests/applications-circles.test.mjs, and that the lead reads the lead's own route instead by tests/course-hub-board-rings.test.mjs and tests/course-hub-lead-arranging.test.mjs.",
+    coverWhen:
+      "When the Rings spec (scripts/e2e-fixtures/course-hub-board-rings.mjs) is verified and also drives an admin's Suggest groups, which reads this route and asks the arrangement route for a suggestion without Claude.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/panel": {
+    reason:
+      "The person's panel on People in groups, read once a name is pressed, and at once when the board is shown as Rings, whose marks come from it alone. It writes and emails nothing; who may read it, what each reader is sent of each person (a week only where the application may be read, Claude and Pangram for admins alone) and every panel state are executed by tests/course-hub-board-panel.test.mjs, and what Rings draws from it for each reader by tests/course-hub-board-rings.test.mjs.",
+    coverWhen:
+      "With the groups page's spec after the hand-over, or the Rings spec (scripts/e2e-fixtures/course-hub-board-rings.mjs) once it is verified: press a name as the lead, see the week, move them from the panel, and see Claude and Pangram only as an admin.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/assessments": {
     reason:
@@ -893,13 +936,23 @@ const NOT_COVERED = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     reason:
-      "Course hub: a group's weekly room, beside its campus on Circles and the Sessions view. tests/course-group-room-field.test.mjs executes it as every kind of caller, with what it writes and what it leaves alone.",
-    coverWhen: "When the groups-go-out spec sets a group's room on the Sessions view before it presses Publish.",
+      "Course hub: a group's weekly room, from the Room panel of the group's page and beside its campus on Circles. tests/course-group-room-field.test.mjs executes it as every kind of caller, with what it writes and what it leaves alone.",
+    coverWhen: "When the groups-go-out spec sets a group's room on the group's page before it presses Publish.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
+    reason:
+      "Course hub: a group's own places, from the group's page under its programme. tests/course-group-places-and-name.test.mjs executes it as every kind of caller, with each refusal (the capacity rule, the people in the group, a freed place offered and not answered, a group already below its people), the History row it writes and the transaction's own count. No browser spec opens the Places panel.",
+    coverWhen: "When a browser spec opens a group's page as the programme's lead and changes its places.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
+    reason:
+      "Course hub: renaming a group, from the group's page under its programme. tests/course-group-places-and-name.test.mjs executes it as every kind of caller, with each refusal (blank, too long, another live group's name, an archived group), the History row it writes and the transaction's own read of the run's groups. No browser spec opens the Name panel.",
+    coverWhen: "When a browser spec opens a group's page as the programme's lead and renames the group.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus": {
     reason:
-      "Course hub: a group's campus, from the Sessions view of a programme's Groups tab. tests/course-hub-time-answer.test.mjs executes it as every kind of caller, before Publish and after, with the board's columns carrying it.",
-    coverWhen: "When the groups-go-out spec sets a group's campus on the Sessions view before it presses Publish.",
+      "Course hub: a group's campus, from the Room panel of the group's page under a programme's Groups tab. tests/course-hub-time-answer.test.mjs executes it as every kind of caller, before Publish and after, with the board's columns carrying it.",
+    coverWhen: "When the groups-go-out spec sets a group's campus on the group's page before it presses Publish.",
   },
   "/api/courses/runs/[runId]/enrolments/[uid]/time-answer": {
     reason:
@@ -1017,7 +1070,7 @@ const NOT_COVERED = {
   },
   "/api/courses/[courseId]/facilitator-guide/[slot]": {
     reason:
-      "Course hub: /api/courses/[courseId]/facilitator-guide/[slot] loads a course's facilitator guide for admins and the lead of a programme naming a live run of it (the Weeks tab's guide box), and every answer it gives is driven as each kind of caller in tests/course-facilitator-guide.test.mjs and, as the lead, in tests/course-hub-weeks-tab-week.test.mjs.",
+      "Course hub: /api/courses/[courseId]/facilitator-guide/[slot] loads a course's facilitator guide for admins, every place, and for the lead of a programme naming a live run of it, a week's session plan and notes alone (the Weeks tab's guide box), and every answer it gives is driven as each kind of caller in tests/course-facilitator-guide.test.mjs and, as the lead, in tests/course-hub-weeks-tab-week.test.mjs.",
     coverWhen:
       "When a browser spec signs in as a programme's lead and loads a week's session plan from the Weeks tab, because a mistake then reaches a run's facilitators before an admin sees it.",
   },
@@ -1065,7 +1118,7 @@ const NOT_COVERED = {
   },
   "/api/courses/[courseId]/templates": {
     reason:
-      "Courses: /api/courses/[courseId]/templates is staff-facing, taken deliberately, and answered on the screen that called it.",
+      "Courses: /api/courses/[courseId]/templates is staff-facing, taken deliberately, and answered on the screen that called it. Listed and saved from the Weeks tab's copy page as well: every caller, the programme's lead's list for the run their programme names, and that a saved template holds nobody's work are executed by tests/course-hub-weeks-templates.test.mjs.",
     coverWhen:
       "When the run that opens on 21 September is administered through these routes with real applicants in it, because a mistake then costs a member their group rather than an admin a retry.",
   },
@@ -1124,7 +1177,7 @@ const NOT_COVERED = {
   },
   "/api/courses/groups/[groupId]/archive": {
     reason:
-      "Archiving or restoring a group, from the run editor's switch and the group's page: pressed as every kind of caller and in every state it refuses (people still in it, a move or a visit still to come, an unfinished register, a facilitator sitting elsewhere, a run being destroyed) against the real route by tests/course-group-archive.test.mjs, the page's Archive and Restore by tests/course-group-page.test.mjs, and the field's pin by scripts/rules-tests/tests/course-group-archived.test.mjs. No spec archives a group, and no verified spec reaches the group's page with a group it could empty.",
+      "Archiving or restoring a group, from the group's page (an admin or the programme's lead) and the older run editor's switch (an admin), and its GET, the restore question All groups reads as its Restore is pressed (asked as every kind of caller by tests/course-hub-sessions-pages.test.mjs, its words against the archived page's): pressed as every kind of caller and in every state it refuses (a run that is over or being destroyed, the run's last live group, people still in it, a freed place unanswered, a move, a visit or a given cover still to come, an unfinished register, another live group with the name) against the real route by tests/course-group-archive.test.mjs, which also restores a group whose facilitator now sits elsewhere and holds every route behind the six rows to refusing an archived group; the page's question, its archived state and the facilitator's sentence by tests/course-group-page.test.mjs; and the four fields' pins by scripts/rules-tests/tests/course-group-archived.test.mjs. No spec archives a group, and no verified spec reaches the group's page with a group it could empty.",
     coverWhen: "When a browser spec drives a programme's group page through a term's end with an emptied group, the term the owner first archives groups in.",
   },
   "/api/courses/groups/[groupId]/rooms-email": {
@@ -1188,7 +1241,7 @@ const NOT_COVERED = {
   },
   "/api/courses/runs/[runId]/apply-template": {
     reason:
-      "Courses: /api/courses/runs/[runId]/apply-template is staff-facing, taken deliberately, and answered on the screen that called it.",
+      "Courses: /api/courses/runs/[runId]/apply-template is staff-facing, taken deliberately, and answered on the screen that called it. Its fill, which the Weeks tab's copy page always asks for and the programme's lead may: every caller, an empty run, written, titled-only and group-copied weeks left as they are, a started run, a longer template and the same copy twice are executed by tests/course-hub-weeks-templates.test.mjs.",
     coverWhen:
       "When the run that opens on 21 September is administered through these routes with real applicants in it, because a mistake then costs a member their group rather than an admin a retry.",
   },
@@ -1359,12 +1412,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the page that shows a lead somebody's reflections exists and a browser spec opens it.",
   },
-  "/api/courses/runs/[runId]/retrospective": {
-    reason:
-      "Learn hub: /api/courses/runs/[runId]/retrospective belongs to the curriculum surface being rebuilt in October.",
-    coverWhen:
-      "When the October curriculum rebuild lands, because a spec written against today's shape would be thrown away with it.",
-  },
   "/api/courses/runs/[runId]/roles": {
     reason:
       "Courses: /api/courses/runs/[runId]/roles is staff-facing, taken deliberately, and answered on the screen that called it.",
@@ -1383,6 +1430,11 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in as a programme's lead on the Weeks tab.",
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/published": {
+    reason:
+      "The older week editor's way to take a published week back, refused once anybody has ticked or written in the week, or a live group's session for it has passed: every caller, every refusal, its words and that a refusal writes nothing are executed against the real route by tests/older-editor-locks.test.mjs, and the browser write it replaces is refused by scripts/rules-tests/tests/course-older-editor-locks.test.mjs. No spec opens the older week editor.",
+    coverWhen: "When a browser spec opens the older week editor; it goes with that editor in the step that retires it.",
+  },
   "/api/courses/runs/[runId]/weeks/[weekId]/mode": {
     reason:
       "Course hub: In person or Online for a whole week on the Weeks tab, written as the groups' own week mode; every caller, the groups it leaves alone, the link it needs and that it emails nobody are executed by tests/course-hub-weeks-tab-week.test.mjs.",
@@ -1391,7 +1443,7 @@ const NOT_COVERED = {
   },
   "/api/courses/templates/[templateId]": {
     reason:
-      "Courses: /api/courses/templates/[templateId] is staff-facing, taken deliberately, and answered on the screen that called it.",
+      "Courses: /api/courses/templates/[templateId] is staff-facing, taken deliberately, and answered on the screen that called it. Deleted from the Weeks tab's copy page by an admin: every other caller refused, and a run made from the template keeping its weeks, are executed by tests/course-hub-weeks-templates.test.mjs.",
     coverWhen:
       "When the run that opens on 21 September is administered through these routes with real applicants in it, because a mistake then costs a member their group rather than an admin a retry.",
   },
@@ -1546,6 +1598,11 @@ const NOT_COVERED = {
       "Scheduler: /api/scheduler/tick is executed against a fake database in tests/scheduler.test.mjs, which reaches branches a browser run cannot schedule.",
     coverWhen:
       "When a marker or cursor change has to be proven against real Firestore rather than the fake.",
+  },
+  "/api/search": {
+    reason:
+      "Search from the sidebar: its browser journey is the spec course-hub-search, unverified since its programmes step was added and not yet run in a browser; who may search and what every kind of reader finds, programmes included, is run against a real term by tests/search.test.mjs, and every persona's answer by the standing red team.",
+    coverWhen: "When course-hub-search passes locally again, all seven steps, with a teardown manifest of zero and its status becomes verified, in the same diff as this entry goes.",
   },
   "/api/subscriptions": {
     reason:
@@ -1927,6 +1984,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the first application form is opened to applicants, alongside the spec that walks an applicant through it.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
+    reason:
+      "A programme's own address, with no tab: it draws nothing of its own and forwards an admin or the lead to the Overview and a reviewer to the applications, or draws the tabs' 'there is no programme here'. tests/programmes-page.test.mjs renders it as every kind of caller, and the persona battery asks it in both passes.",
+    coverWhen:
+      "When a browser spec follows a link to a programme itself (the menu's programme entries, or Home's), since that link is the journey this address serves.",
+  },
+  "/(app)/admin/admissions/programmes": {
+    reason:
+      "The Programmes page: a committee screen whose every card, count and line comes from src/lib/applications/programmes/list.ts, which tests/programmes-page.test.mjs runs and renders as every kind of caller against a whole term; a fault in it is seen by the lead or admin using it.",
+    coverWhen:
+      "When a browser spec walks a lead from the menu into their programme, which is the journey this page starts.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/pool": {
     reason:
       "Application system: /(app)/admin/admissions/forms/[roundId]/pool is an admin's page whose every number is worked out by modules the unit suite executes; nobody has applied through the new form yet, so there is no term to drive it against.",
@@ -1963,8 +2032,8 @@ const NOT_COVERED = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": {
     reason:
-      "An admin's Circles. Its read, its suggestions and Apply's differences are executed by tests/applications-circles.test.mjs and tests/applications-arrange-changes.test.mjs; the page's gate by the persona battery.",
-    coverWhen: "With a course hub spec after the hand-over: open Circles, move one person, see them in the new ring.",
+      "Circles' old address, which forwards an admin and the programme's lead to People in groups shown as Rings: the forward, and what a reviewer and somebody with no role are drawn, are executed by tests/course-hub-board-rings.test.mjs; every reader's answer by the persona battery.",
+    coverWhen: "When the Rings spec (scripts/e2e-fixtures/course-hub-board-rings.mjs), which opens this address and lands on Rings, has run green under the harness and is marked verified.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/publish": {
     reason:
@@ -1974,19 +2043,19 @@ const NOT_COVERED = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     reason:
-      "Course hub: Copy weeks from the course, a page of the Weeks tab; its every caller and the copy it sends (never an overwrite) are executed by tests/course-hub-weeks-tab.test.mjs.",
+      "Course hub: Copy weeks from the course, a page of the Weeks tab; its every caller and the copy it sends (never an overwrite) are executed by tests/course-hub-weeks-tab.test.mjs, and its saved templates (listed, copied into empty weeks only, saved and deleted by admins) by tests/course-hub-weeks-templates.test.mjs.",
     coverWhen:
       "When a course has two runs on dev and a browser spec copies one's weeks into the other as its programme's lead.",
   },
   "/(app)/admin/courses": {
     reason:
-      "Course authoring: /(app)/admin/courses is admin-only, and a mistake there is visible to its author before a member reaches it.",
+      "Course authoring: the Courses list is for admins and course drafters and approvers, and a mistake there is visible to its author before a member reaches it; its words are executed, and its New course and its run column are held against its source, by tests/course-pages-redrawn.test.mjs.",
     coverWhen:
       "When a second person authors a course, because the cover today is the author reading back their own screen.",
   },
   "/(app)/admin/courses/[courseId]": {
     reason:
-      "Course authoring: /(app)/admin/courses/[courseId] is admin-only, and a mistake there is visible to its author before a member reaches it.",
+      "Course authoring: a course's page is for admins and course drafters and approvers, and a mistake there is visible to its author before a member reaches it; what its Runs card is handed and what each run's row offers are executed for every kind of reader, and each card's read and write is held against its source, by tests/course-pages-redrawn.test.mjs.",
     coverWhen:
       "When a second person authors a course, because the cover today is the author reading back their own screen.",
   },
@@ -2160,6 +2229,12 @@ const NOT_COVERED = {
       "Course hub: an incubator team's one hand-in; the tick, the 200 words, the due day's 23:59 and every caller are executed by tests/course-hub-team-page-routes.test.mjs; handed in on the preview kit before and after the deadline.",
     coverWhen:
       "When the incubator's browser spec can seed a run whose hand-in is due, and a person in a team hands in for it.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week": {
+    reason:
+      "Course hub: pitching week's settings, saved from the card on a programme's Groups, Pitches by its lead or an admin; every caller, every field's check, the stored fields, a save with teams made and each kind of programme are executed by tests/course-hub-pitching-week-settings.test.mjs.",
+    coverWhen:
+      "When the incubator's browser spec sets pitching week's settings on Pitches before anybody pitches, in place of the seed that writes them today.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/hand-in": {
     reason:

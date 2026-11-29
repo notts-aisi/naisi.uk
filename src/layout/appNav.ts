@@ -17,13 +17,17 @@
  * To add an entry: one line in `APP_NAV` naming an address and a rule. To put
  * it in the phone's bottom bar as well: one more line in `BOTTOM_BAR`.
  *
- * One part of the menu is not a fixed list: Facilitating, whose entries are
+ * Two parts of the menu are not a fixed list: Facilitating, whose entries are
  * the groups the person facilitates and the guide to their courses, made
- * from what `GET /api/messages` answers (`menuFor`). Its addresses are
- * written here as shapes (`FACILITATING_ADDRESSES`), which the same test
- * holds to page files.
+ * from what `GET /api/messages` answers; and the programmes listed under
+ * Programmes, term by term, made from what `GET
+ * /api/admissions/programmes/menu` answers (`menuFor` puts both in). Their
+ * addresses are written here as shapes (`FACILITATING_ADDRESSES`,
+ * `PROGRAMME_ADDRESSES`), which the same test holds to page files.
  */
 
+import type { MenuTerm } from "@/lib/applications/programmes/menu";
+import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { FACILITATOR_GUIDE } from "@/lib/courses/facilitatorGuide/words";
 import { UNNAMED_GROUP_WORDS, facilitatingCourses, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
 
@@ -52,7 +56,7 @@ export type NavRule =
   | "messages"
   | "facilitating";
 
-export type AdminSectionId = "people" | "programmes" | "publicity" | "surveys" | "reports" | "site";
+export type AdminSectionId = "people" | "programmes" | "courses" | "publicity" | "surveys" | "reports" | "site";
 
 export type NavEntry = {
   label: string;
@@ -82,6 +86,21 @@ export type NavEntry = {
    * the group's address.
    */
   also?: string[];
+  /**
+   * A term's heading ("Spring 2027 · applying"), drawn above this entry: set
+   * on the first programme of each term under Programmes.
+   */
+  heading?: string;
+  /** Drawn in from the edge, under the entry above it: the programmes under Programmes. */
+  nested?: boolean;
+  /** "Review 3" beside the name: applications waiting for this reader's reading on the programme. */
+  review?: number;
+  /**
+   * Said after the name to a screen reader only, as ", Spring 2027 ·
+   * applying": a programme's term, set when a programme of the same name is
+   * listed under another term too, so the two links are told apart.
+   */
+  spoken?: string;
 };
 
 export type NavGroup = {
@@ -105,14 +124,13 @@ export const APP_NAV: NavGroup[] = [
   {
     label: "Run NAISI",
     entries: [
-      // Admins, and anybody named on a term's form or an older round.
-      { label: "Programmes", href: "/admin/admissions/forms", rule: "admissions", section: "programmes" },
-      // Somebody who is not an admin and holds a course grant reaches the
-      // course pages and nothing else in the admin area, so they get their own
-      // way in. An admin finds the same pages inside Programmes. It is this
-      // person's way into the section too: a course approver also authors
-      // rounds, and reaches them from the strip on the course pages.
-      { label: "Courses", href: "/admin/courses", rule: "courseAdmin", section: "programmes" },
+      // Admins, and anybody named on a term's form or an older round: the
+      // Programmes page, every programme of a term that is not over that the
+      // person may open.
+      { label: "Programmes", href: PROGRAMMES_PATH, rule: "admissions", section: "programmes" },
+      // The course pages, a section of their own since a course outlives its
+      // terms: for admins, and for somebody who holds a course grant.
+      { label: "Courses", href: "/admin/courses", rule: "courseAdmin", section: "courses" },
       { label: "People", href: "/admin/members", rule: "adminOnly", section: "people", count: "joinRequests" },
       // The same word for somebody who is not an admin and looks after SU
       // membership: the one page of People they can open. Nobody is shown both.
@@ -232,14 +250,74 @@ export function facilitatingPartOf(groups: readonly FacilitatingGroup[]): NavGro
   };
 }
 
+// ---------------------------------------------------------------------------
+// The programmes under Programmes
+// ---------------------------------------------------------------------------
+
 /**
- * The whole menu for somebody facilitating these groups: `APP_NAV` with the
- * Facilitating part after the first group. With no groups, `APP_NAV` itself,
- * so somebody who facilitates nothing is drawn exactly the menu they had.
+ * The addresses the programmes under Programmes lead to, as shapes, held to
+ * page files by `tests/app-frame.test.mjs`:
+ *
+ *  - `overview`: a programme's Overview, which each entry opens;
+ *  - `programme`: the programme's own address, under which every one of its
+ *    pages sits, so the entry is lit on all of them.
  */
-export function menuFor(groups: readonly FacilitatingGroup[]): NavGroup[] {
+export const PROGRAMME_ADDRESSES = {
+  overview: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/overview",
+  programme: "/admin/admissions/forms/[roundId]/programmes/[programmeId]",
+} as const;
+
+/** "Review 3": the words beside a programme with applications waiting for the reader. */
+export function reviewWords(count: number): string {
+  return `Review ${count}`;
+}
+
+/**
+ * The entries under Programmes for these terms, in the answer's order: each
+ * programme by its name, opening its Overview, lit anywhere under its own
+ * address, the first of each term carrying the term's heading. Each is the
+ * way into the Programmes section, and drawn by the Programmes entry's own
+ * rule, so nobody the entry is not drawn for is drawn these.
+ */
+export function programmeEntriesOf(terms: readonly MenuTerm[]): NavEntry[] {
+  const termsNaming = (name: string) => terms.filter((term) => term.programmes.some((each) => each.name === name)).length;
+  return terms.flatMap((term) =>
+    term.programmes.map(
+      (programme, index): NavEntry => ({
+        label: programme.name,
+        href: programme.href,
+        rule: "admissions",
+        section: "programmes",
+        nested: true,
+        also: [programme.href.replace(/\/overview$/, "")],
+        ...(index === 0 ? { heading: term.heading } : {}),
+        ...(programme.review > 0 ? { review: programme.review } : {}),
+        ...(termsNaming(programme.name) > 1 ? { spoken: term.heading } : {}),
+      }),
+    ),
+  );
+}
+
+/**
+ * The whole menu for somebody facilitating these groups, with these terms'
+ * programmes: `APP_NAV` with the Facilitating part after the first group,
+ * and the programmes straight after the Programmes entry. With neither,
+ * `APP_NAV` itself, so somebody who facilitates nothing and has no
+ * programme listed (or whose answer has not come) is drawn exactly the menu
+ * they had.
+ */
+export function menuFor(groups: readonly FacilitatingGroup[], terms: readonly MenuTerm[] = []): NavGroup[] {
   const part = facilitatingPartOf(groups);
-  return part ? [APP_NAV[0], part, ...APP_NAV.slice(1)] : APP_NAV;
+  const programmes = programmeEntriesOf(terms);
+  const withProgrammes =
+    programmes.length === 0
+      ? APP_NAV
+      : APP_NAV.map((group) => {
+          const at = group.entries.findIndex((entry) => entry.href === PROGRAMMES_PATH);
+          if (at < 0) return group;
+          return { ...group, entries: [...group.entries.slice(0, at + 1), ...programmes, ...group.entries.slice(at + 1)] };
+        });
+  return part ? [withProgrammes[0], part, ...withProgrammes.slice(1)] : withProgrammes;
 }
 
 // ---------------------------------------------------------------------------
@@ -336,7 +414,7 @@ export type AdminPage = {
   /** Who may open it. Mirrors the page's own gate, never a looser rule. */
   visible: (access: AdminTabAccess) => boolean;
   /** The count drawn beside the label. The strip owns the numbers. */
-  count?: "joinRequests" | "collaborators" | "courseApplications";
+  count?: "joinRequests" | "collaborators";
   /**
    * This page, and every page under its address, draws its own head: its own
    * name as the page's one <h1>, with the section's name as a small crumb
@@ -353,7 +431,24 @@ export type AdminPage = {
    * would have two.
    */
   ownHead?: boolean;
+  /**
+   * The same statement for SOME of the pages under the address: true for an
+   * address whose page draws its own head, so the shared head draws none
+   * there and draws its own everywhere else. For an entry whose newer pages
+   * draw a head while older pages under the same address do not (the
+   * Courses list and a course's page, above the older run pages).
+   * `tests/app-frame.test.mjs` walks it both ways too.
+   */
+  ownHeadAt?: (pathname: string) => boolean;
 };
+
+/** Whether the page at this address draws its own head: the entry's mark, for every page or for this one. */
+export function drawsOwnHead(page: AdminPage | null, pathname: string): boolean {
+  return page?.ownHead === true || page?.ownHeadAt?.(pathname) === true;
+}
+
+/** The Courses list and a course's own page, which draw their heads; not the older pages beneath a course. */
+const isCourseListOrPage = (p: string) => /^\/admin\/courses(?:\/[^/]+)?$/.test(p);
 
 export type AdminSection = {
   id: AdminSectionId;
@@ -371,6 +466,14 @@ const underBut =
   (href: string, ...not: string[]) =>
   (p: string) =>
     under(href)(p) && !not.some((each) => under(each)(p));
+
+const FORMS_PATH = "/admin/admissions/forms";
+
+/** The list of application forms, and a form's editor and everything beneath it. */
+const isApplicationFormsPage = (p: string) => p === FORMS_PATH || /^\/admin\/admissions\/forms\/[^/]+\/form(\/|$)/.test(p);
+
+/** The Programmes page, and every other address under a term's form: its page, its programmes and the term's own work. */
+const isProgrammesPage = (p: string) => under(PROGRAMMES_PATH)(p) || (under(FORMS_PATH)(p) && !isApplicationFormsPage(p));
 
 /**
  * The three reports Run NAISI › Reports holds. Each kept the address it had
@@ -418,12 +521,22 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     id: "programmes",
     label: "Programmes",
     pages: [
-      { label: "Application forms", href: "/admin/admissions/forms", match: under("/admin/admissions/forms"), visible: ADMISSIONS, ownHead: true },
+      // Every programme a reader may open, and everything of a term's: its
+      // page, its programmes' pages, and the term's own work beneath it.
+      { label: "Programmes", href: PROGRAMMES_PATH, match: isProgrammesPage, visible: ADMISSIONS, ownHead: true },
+      // The list of forms and the form editor, as they were.
+      { label: "Application forms", href: FORMS_PATH, match: isApplicationFormsPage, visible: ADMISSIONS, ownHead: true },
       // The requests the people running a programme decide: in the admissions
       // tree because its gate admits a programme's lead.
       { label: "Requests", href: "/admin/admissions/requests", match: under("/admin/admissions/requests"), visible: ADMISSIONS, ownHead: true },
-      { label: "Older rounds", href: "/admin/admissions", match: underBut("/admin/admissions", "/admin/admissions/forms", "/admin/admissions/requests"), visible: ADMISSIONS },
-      { label: "Courses", href: "/admin/courses", match: under("/admin/courses"), visible: (a) => a.isAdmin || a.canAuthorCourses, count: "courseApplications" },
+      { label: "Older rounds", href: "/admin/admissions", match: underBut("/admin/admissions", FORMS_PATH, "/admin/admissions/requests", PROGRAMMES_PATH), visible: ADMISSIONS },
+    ],
+  },
+  {
+    id: "courses",
+    label: "Courses",
+    pages: [
+      { label: "Courses", href: "/admin/courses", match: under("/admin/courses"), visible: (a) => a.isAdmin || a.canAuthorCourses, ownHeadAt: isCourseListOrPage },
     ],
   },
   {

@@ -163,12 +163,21 @@ const READERS = {
       "no visit to call off, so it is passed over before any register is read, and one whose register says it did not " +
       "happen is passed over too, so the host's facilitators are told only of a visit that was still happening",
   },
+  "lib/courses/takeOff/plan.ts": {
+    kind: "asks",
+    proof: [".filter((session) => !session.cancelled)", "if (data?.held === false) continue;"],
+    why:
+      "the week a person taken off comes off their group's register, for the facilitators' email: a session called off " +
+      "through Change a session is no session to be marked on, so it is passed over before any register is read, and " +
+      "one whose register says it did not happen is passed over too",
+  },
   "lib/courses/groupArchive/read.ts": {
     kind: "asks",
-    proof: ["startedSessions(run, group, now).filter((session) => !session.cancelled)", "held: register.held"],
+    proof: ["resolveSessions(run, group).filter((session) => !session.cancelled)", "held: register.held"],
     why:
-      "what archiving a group reads of its registers: only those of sessions that have started and were not called off, " +
-      "so a session called off is never a register left unfinished, and one said not to have happened counts as done",
+      "what archiving a group reads of its registers: only those of sessions that were not called off (whether each is " +
+      "finished asked only of those that have started, who covers it of all), so a session called off is never a register " +
+      "left unfinished or a session given to cover, and one said not to have happened counts as done",
   },
   "lib/courses/staffMove/plan.ts": {
     kind: "asks",
@@ -300,6 +309,14 @@ const READERS = {
       "Joining online, pressed on a programme page: a session called off is closed before its register's switch is " +
       "asked (`joiningOnlineState` answers cancelled first), so nobody is offered it or keeps a word for a session " +
       "that is not happening, and a register that says its session did not happen closes it too",
+  },
+  "lib/courses/allGroups/load.ts": {
+    kind: "asks",
+    proof: ["cancelled: one.cancelled,", "heldFalse: register?.held === false,"],
+    why:
+      "All groups' week column: each group's session in the programme's week is said by `weekStateOf`, handed the " +
+      "session's own cancelled flag beside the register's switch, as the group's page does, so a session called off " +
+      "through Change a session reads as cancelled and one that did not happen as didn't happen; nothing is chased or counted",
   },
   "lib/courses/groupPage/load.ts": {
     kind: "asks",

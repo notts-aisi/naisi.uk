@@ -267,6 +267,11 @@ const USERS = new Map([
       "wording, another .ts module, to hold that a link to one token is saved and read back as the token alone",
   ],
   [
+    "course-publish-refusal-words.test.mjs",
+    "loads the three emails' composers and the words around Publish, .ts modules, to ask each composer every problem it " +
+      "knows and say each sentence to an admin and to a lead",
+  ],
+  [
     "course-offer.test.mjs",
     "loads the hub's own route, a .ts module, for the pure rule that decides an offer; the route's graph is the " +
       "hub's whole reach, which the shared loader compiles to one file a module",
@@ -462,7 +467,7 @@ const USERS = new Map([
   ],
   [
     "course-hub-groups-go-out-day.test.mjs",
-    "renders the Groups tab's Sessions view and the programme's head (.tsx server components) to " +
+    "renders the Groups tab's All groups view and the programme's head (.tsx server components) to " +
       "HTML for the lead, an admin and a reviewer, because whether the day groups go out is set where " +
       "the run's groups are set up, and said in the head while it is ahead, is only right if the pages say so",
   ],
@@ -1441,7 +1446,7 @@ const USERS = new Map([
     "it executes `needsPolicyAcceptance` (src/lib/legal/acceptance.ts) on a table of stored agreements, because " +
       "who the member area and a collaborator's space send to accept the policies is decided by comparing a stored " +
       "string with the versions the site serves, and only running it shows the answer; it runs again with " +
-      "`./policies` stubbed to a list where privacy has moved on to 23 and the terms to 2, so the promise that a " +
+      "`./policies` stubbed to a list where privacy has moved on to 24 and the terms to 2, so the promise that a " +
       "later privacy version is told rather than asked is held before a later version exists",
   ],
   [

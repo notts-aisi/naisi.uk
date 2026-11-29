@@ -61,6 +61,7 @@ const {
   ADMIN_SECTIONS,
   adminSectionFor,
   adminPageFor,
+  drawsOwnHead,
   currentEntry,
   barTitleFor,
   roleInWords,
@@ -73,6 +74,9 @@ const {
   facilitatingPartOf,
   fillAddress,
   menuFor,
+  PROGRAMME_ADDRESSES,
+  programmeEntriesOf,
+  reviewWords,
 } = await loadTs("layout/appNav.ts");
 const { facilitatorGuidePath } = await loadTs("lib/courses/facilitatorGuide/model.ts");
 
@@ -118,6 +122,41 @@ const PARTS = {
   twoCourses: facilitatingPartOf([C_ROW, B_ROW]),
 };
 const FACILITATING_ENTRIES = Object.values(PARTS).flatMap((part) => part.entries);
+
+/**
+ * THE PROGRAMMES UNDER PROGRAMMES, as built for an admin with two terms (one
+ * running, one taking applications, a Review waiting on one programme).
+ * They are made per person from `GET /api/admissions/programmes/menu`'s
+ * answer, so they are held here through their address shapes
+ * (`PROGRAMME_ADDRESSES`).
+ */
+const overviewOf = (roundId, programmeId) => fillAddress(PROGRAMME_ADDRESSES.overview, { roundId, programmeId });
+const TERMS = [
+  {
+    heading: "Autumn 2026",
+    programmes: [
+      { name: "AGI Strategy", href: overviewOf("autumn", "agi"), review: 0 },
+      { name: "Alignment", href: overviewOf("autumn", "align"), review: 0 },
+    ],
+  },
+  {
+    heading: "Spring 2027 · applying",
+    programmes: [
+      { name: "AGI Strategy", href: overviewOf("spring", "agi"), review: 3 },
+      { name: "Technical AI Safety", href: overviewOf("spring", "tais"), review: 0 },
+    ],
+  },
+];
+const PROGRAMME_ENTRIES = programmeEntriesOf(TERMS);
+
+/** The shape of `PROGRAMME_ADDRESSES` an address fills, or null. */
+function programmeShapeOf(href) {
+  for (const shape of Object.values(PROGRAMME_ADDRESSES)) {
+    const pattern = new RegExp(`^${shape.replace(/\[\w+\]/g, "[^/]+")}$`);
+    if (pattern.test(href)) return shape;
+  }
+  return null;
+}
 
 /** The shape of `FACILITATING_ADDRESSES` an address fills, or null. */
 function shapeOf(href) {
@@ -216,7 +255,21 @@ describe("every admin page file belongs to exactly one page of one section", () 
     assert.equal(adminPageFor(adminSectionFor("/admin/membership"), "/admin/membership").label, "SU membership");
     assert.equal(adminPageFor(adminSectionFor("/admin/members"), "/admin/members").label, "Accounts");
     assert.equal(adminPageFor(adminSectionFor("/admin/links/page-content"), "/admin/links/page-content").label, "The /links page");
-    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/x/pool"), "/admin/admissions/forms/x/pool").label, "Application forms");
+    // CHANGED ON PURPOSE (November 2026): the Programmes page came first in
+    // the section, and holds a term's page and everything of the term's
+    // beneath it (its programmes, its pooled applicants); Application forms
+    // keeps the list of forms and the form editor.
+    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/x/pool"), "/admin/admissions/forms/x/pool").label, "Programmes");
+    for (const path of ["/admin/admissions/programmes", "/admin/admissions/forms/x", "/admin/admissions/forms/x/programmes/p", "/admin/admissions/forms/x/programmes/p/overview", "/admin/admissions/forms/x/next-term"]) {
+      assert.equal(adminPageFor(adminSectionFor(path), path).label, "Programmes", path);
+    }
+    for (const path of ["/admin/admissions/forms", "/admin/admissions/forms/x/form", "/admin/admissions/forms/x/form/questions"]) {
+      assert.equal(adminPageFor(adminSectionFor(path), path).label, "Application forms", path);
+    }
+    // A term's form named "form" is still the term's page, not the editor.
+    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/form"), "/admin/admissions/forms/form").label, "Programmes");
+    // The course pages are a section of their own.
+    assert.equal(adminSectionFor("/admin/courses/c1/runs/r1").id, "courses");
     assert.equal(adminPageFor(adminSectionFor("/admin/admissions/x/appointments"), "/admin/admissions/x/appointments").label, "Older rounds");
   });
 
@@ -258,7 +311,7 @@ const AUDIENCES = [
   {
     who: "an admin",
     access: { isAdmin: true, canAuthorCourses: true, canAuthorRounds: true, isAdmissionsReviewer: false, canManageMembership: true },
-    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "adminOnly", "newsletter", "events", "admissions"],
+    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "adminOnly", "newsletter", "events", "admissions", "courseAdmin"],
   },
   {
     who: "a member who drafts courses",
@@ -269,6 +322,20 @@ const AUDIENCES = [
     who: "a member who approves courses, and so authors rounds",
     access: { ...NO_ACCESS, canAuthorCourses: true, canAuthorRounds: true },
     rules: ["memberAndUp", "courseAdmin"],
+    // CHANGED ON PURPOSE (November 2026). The course pages left the
+    // Programmes section, and they light this person's Courses entry. The
+    // admissions pages their approval lets them open lit that entry too while
+    // the course pages shared their section. They are not given a Programmes
+    // entry for them, which for somebody named on no form would open an empty
+    // page; named on a form, the flag gives them the entry, as the next row
+    // shows. So these four are reached by their addresses, and are listed
+    // here exactly.
+    darkOnPurpose: ["/admin/admissions/programmes", "/admin/admissions/forms", "/admin/admissions/requests", "/admin/admissions"],
+  },
+  {
+    who: "a member who approves courses and is named on a form",
+    access: { ...NO_ACCESS, canAuthorCourses: true, canAuthorRounds: true, isAdmissionsReviewer: true },
+    rules: ["memberAndUp", "courseAdmin", "admissions"],
   },
   {
     who: "an SU-recognised committee member named on a form",
@@ -283,15 +350,15 @@ const AUDIENCES = [
 ];
 
 describe("every admin page somebody can open is lit in their own menu", () => {
-  for (const { who, access, rules } of AUDIENCES) {
+  for (const { who, access, rules, darkOnPurpose = [] } of AUDIENCES) {
     test(who, () => {
       const entries = ENTRIES.filter((e) => rules.includes(e.rule));
       const open = ADMIN_PAGES.filter((p) => p.visible(access));
       assert.ok(open.length > 0, `${who} is let into the admin area and offered no page of it`);
       const dark = open.filter((p) => currentEntry(entries, p.href) === null).map((p) => p.href);
-      assert.deepEqual(dark, [], `${who} can open these pages and no entry of their menu is marked on them`);
+      assert.deepEqual(dark, darkOnPurpose, `${who} can open these pages and no entry of their menu is marked on them`);
       // And the entry lit is one that leads into the admin area, not Home.
-      for (const page of open) {
+      for (const page of open.filter((p) => !darkOnPurpose.includes(p.href))) {
         assert.ok(currentEntry(entries, page.href).href.startsWith("/admin"), `${page.href} lights an entry outside the admin area`);
       }
     });
@@ -304,10 +371,15 @@ describe("every admin page somebody can open is lit in their own menu", () => {
     assert.equal(currentEntry(all, "/tasks").label, "My work");
     // Somebody shown both: the course pages belong to Courses, the rounds to Programmes.
     assert.equal(currentEntry(all, "/admin/courses/c1/runs/r1").href, "/admin/courses");
-    assert.equal(currentEntry(all, "/admin/admissions").href, "/admin/admissions/forms");
-    // An admin has no Courses entry: the section's way in is lit instead.
+    assert.equal(currentEntry(all, "/admin/admissions").href, "/admin/admissions/programmes");
+    // CHANGED ON PURPOSE (November 2026): the course pages left the
+    // Programmes strip for a section of their own, and an admin is shown
+    // Courses in the menu, lit on them; Programmes is lit on a term's pages.
     const admin = ENTRIES.filter((e) => AUDIENCES[0].rules.includes(e.rule));
-    assert.equal(currentEntry(admin, "/admin/courses/c1").label, "Programmes");
+    assert.equal(currentEntry(admin, "/admin/courses/c1").label, "Courses");
+    for (const path of ["/admin/admissions/programmes", "/admin/admissions/forms/x", "/admin/admissions/forms/x/programmes/p/overview", "/admin/admissions/forms", "/admin/admissions/forms/x/form"]) {
+      assert.equal(currentEntry(admin, path).label, "Programmes", path);
+    }
     assert.equal(currentEntry(admin, "/admin").label, "People");
     assert.equal(currentEntry(admin, "/admin/membership").href, "/admin/members");
     assert.equal(currentEntry(admin, "/admin/deliverability").label, "Settings");
@@ -368,6 +440,76 @@ describe("every admin page somebody can open is lit in their own menu", () => {
 // ---------------------------------------------------------------------------
 // 3b. The Facilitating part
 // ---------------------------------------------------------------------------
+
+describe("the programmes under Programmes", () => {
+  test("nobody with no programme listed, or whose answer has not come, is drawn anything new", () => {
+    assert.deepEqual(programmeEntriesOf([]), []);
+    assert.equal(menuFor([], []), APP_NAV, "the menu with no programmes is not APP_NAV itself");
+    assert.equal(menuFor([]), APP_NAV, "the menu with the answer missing is not APP_NAV itself");
+  });
+
+  test("straight after the Programmes entry: each term's heading on its first programme, each opening the Overview", () => {
+    const menu = menuFor([], TERMS);
+    assert.equal(menu.length, APP_NAV.length);
+    const run = menu[1].entries;
+    const at = run.findIndex((entry) => entry.href === "/admin/admissions/programmes");
+    assert.ok(at >= 0, "the Programmes entry left its group");
+    assert.deepEqual(
+      run.slice(at + 1, at + 5).map((entry) => [entry.label, entry.heading ?? null, entry.review ?? null, entry.nested, entry.rule, entry.section]),
+      [
+        ["AGI Strategy", "Autumn 2026", null, true, "admissions", "programmes"],
+        ["Alignment", null, null, true, "admissions", "programmes"],
+        ["AGI Strategy", "Spring 2027 · applying", 3, true, "admissions", "programmes"],
+        ["Technical AI Safety", null, null, true, "admissions", "programmes"],
+      ],
+    );
+    // Every other entry is where it was.
+    assert.deepEqual(run.filter((entry) => !entry.nested), APP_NAV[1].entries);
+    assert.deepEqual([menu[0], menu[2]], [APP_NAV[0], APP_NAV[2]]);
+    assert.equal(reviewWords(3), "Review 3");
+    // With the Facilitating part too, both are drawn and nothing else moves.
+    const both = menuFor([C_ROW], TERMS);
+    assert.deepEqual([both.length, both[1].label, both[2].entries.length], [APP_NAV.length + 1, FACILITATING_LABEL, APP_NAV[1].entries.length + 4]);
+  });
+
+  test("each address is a page, and each entry is lit anywhere under its programme and nowhere else", () => {
+    for (const [name, shape] of Object.entries(PROGRAMME_ADDRESSES)) {
+      assert.ok(ROUTES.includes(shape), `${name}: no page.tsx under src/app/(app) answers at ${shape}`);
+    }
+    for (const entry of PROGRAMME_ENTRIES) {
+      assert.equal(programmeShapeOf(entry.href), PROGRAMME_ADDRESSES.overview, `${entry.label} leads to ${entry.href}`);
+      for (const also of entry.also ?? []) assert.equal(programmeShapeOf(also), PROGRAMME_ADDRESSES.programme, also);
+    }
+    const programmes = ENTRIES.find((e) => e.href === "/admin/admissions/programmes");
+    const entries = [...ENTRIES.filter((e) => e.rule === "memberAndUp"), programmes, ...PROGRAMME_ENTRIES];
+    const lit = (path) => currentEntry(entries, path);
+    const base = "/admin/admissions/forms/spring/programmes/agi";
+    for (const path of [`${base}/overview`, `${base}/applications`, `${base}/weeks/w02`, base]) {
+      assert.equal(lit(path), PROGRAMME_ENTRIES[2], path);
+    }
+    // Two programmes by one name on two terms are two entries, each lit on its own.
+    assert.equal(lit("/admin/admissions/forms/autumn/programmes/agi/people"), PROGRAMME_ENTRIES[0]);
+    // The Programmes page and a term's page light Programmes itself.
+    assert.equal(lit("/admin/admissions/programmes"), programmes);
+    assert.equal(lit("/admin/admissions/forms/spring"), programmes);
+    assert.equal(lit("/admin/admissions/forms/spring/pool"), programmes);
+    // The phone's top bar names the programme.
+    assert.equal(barTitleFor(lit(`${base}/overview`)), "AGI Strategy");
+    // The bar's own words are unchanged; Menu holds a programme's page.
+    assert.deepEqual(bottomBarFor(entries, null).map((word) => word.label), ["Home", "Programme", "Profile"]);
+  });
+
+  test("the shell draws a term's heading, the nested row and Review, and asks only for somebody Programmes is drawn for", () => {
+    const shell = read("layout", "AppShell.tsx");
+    assert.match(shell, /useProgrammesMenu\(role === "admin" \|\| admissionsReviewer\)/);
+    assert.match(shell, /menuFor\(facilitating, programmeTerms\)/);
+    assert.match(shell, /\{entry\.heading && \(\s*<div className=\{`meta \$\{styles\.navTermLabel\}`\}>\{entry\.heading\}<\/div>/);
+    assert.match(shell, /entry\.nested \? styles\.navNested : ""/);
+    assert.match(shell, /<span className=\{styles\.navReview\}>\{reviewWords\(entry\.review\)\}<\/span>/);
+    const css = read("layout", "AppShell.module.css");
+    assert.match(css, /\.navReview \{[^}]*white-space: nowrap;/);
+  });
+});
 
 describe("the Facilitating part of the menu", () => {
   test("nobody who facilitates nothing is drawn anything new", () => {
@@ -542,8 +684,8 @@ const ENTRY_RULES = {
   "/learn": ["memberAndUp", "Every approved account has a course area, empty or not."],
   "/tasks": ["memberAndUp", "My work lists the tasks a person is on; anybody can be on one."],
   "/profile": ["memberAndUp", "Everybody edits their own profile."],
-  "/admin/admissions/forms": ["admissions", "The admissions tree admits admins and whoever is named on a form or a round."],
-  "/admin/courses": ["courseAdmin", "The course tree admits a course grant; an admin reaches it through Programmes."],
+  "/admin/admissions/programmes": ["admissions", "The admissions tree admits admins and whoever is named on a form or a round."],
+  "/admin/courses": ["courseAdmin", "The course tree admits admins and a course grant; the course pages are a section of their own."],
   "/admin/members": ["adminOnly", "The (admin-only) group admits admins."],
   "/admin/membership": ["membershipAdmin", "The membership tree admits the grant; an admin reaches it through People."],
   "/events/manage": ["events", "The events area is open to the committee and to a draft or approve grant."],
@@ -571,6 +713,11 @@ const ENTRY_RULES = {
     "facilitating",
     "The list of guides is drawn for the same people the part is, and gives anybody else the guide's own sentence.",
   ],
+  // The programmes under Programmes, made per person: held by the shape their entries fill.
+  [PROGRAMME_ADDRESSES.overview]: [
+    "admissions",
+    "The Overview admits an admin and the programme's lead; the entry is drawn only for programmes the server lists for the reader, under the Programmes entry's own rule.",
+  ],
 };
 
 /**
@@ -593,10 +740,12 @@ const RULE_BODIES = {
     "EVENTS_ACCESS",
     '(v: Viewer) => v.role === "admin" || v.role === "committee" || Boolean(v.permissions.draftEvent) || Boolean(v.permissions.approveEvent)',
   ],
+  // CHANGED ON PURPOSE (November 2026): the course pages left the
+  // Programmes strip for a section of their own, so an admin is shown Courses.
   admissions: ["ADMISSIONS_ACCESS", '(v: Viewer) => v.role === "admin" || v.admissionsReviewer'],
   courseAdmin: [
     "COURSE_ADMIN_ACCESS",
-    '(v: Viewer) => v.role !== "admin" && (Boolean(v.permissions.draftCourse) || Boolean(v.permissions.approveCourse))',
+    '(v: Viewer) => v.role === "admin" || Boolean(v.permissions.draftCourse) || Boolean(v.permissions.approveCourse)',
   ],
   membershipAdmin: ["MEMBERSHIP_ADMIN_ACCESS", '(v: Viewer) => v.role !== "admin" && Boolean(v.permissions.manageMembership)'],
   // Added with Messages (November 2026): who leads and who facilitates is in
@@ -613,7 +762,11 @@ describe("regrouping the menu did not change who is shown what", () => {
 
   test("every entry is decided by the rule written down for its address", () => {
     assert.deepEqual(
-      Object.fromEntries([...ENTRIES.map((e) => [e.href, e.rule]), ...FACILITATING_ENTRIES.map((e) => [shapeOf(e.href), e.rule])]),
+      Object.fromEntries([
+        ...ENTRIES.map((e) => [e.href, e.rule]),
+        ...FACILITATING_ENTRIES.map((e) => [shapeOf(e.href), e.rule]),
+        ...PROGRAMME_ENTRIES.map((e) => [programmeShapeOf(e.href), e.rule]),
+      ]),
       Object.fromEntries(Object.entries(ENTRY_RULES).map(([href, [rule]]) => [href, rule])),
       "APP_NAV and ENTRY_RULES disagree: a new entry needs its rule and its reason here, and a removed one leaves a stale line",
     );
@@ -623,7 +776,7 @@ describe("regrouping the menu did not change who is shown what", () => {
   });
 
   test("every rule is one constant in AppShell.tsx, and each constant reads as written", () => {
-    const used = new Set([...ENTRIES, ...FACILITATING_ENTRIES].map((e) => e.rule));
+    const used = new Set([...ENTRIES, ...FACILITATING_ENTRIES, ...PROGRAMME_ENTRIES].map((e) => e.rule));
     assert.deepEqual([...used].sort(), Object.keys(RULE_BODIES).sort(), "a rule is used that is not written down here, or the other way round");
     for (const [rule, [constant, body]] of Object.entries(RULE_BODIES)) {
       assert.match(
@@ -646,8 +799,9 @@ describe("regrouping the menu did not change who is shown what", () => {
     // CHANGED ON PURPOSE (November 2026): the Requests page sits in the
     // admissions tree, whose gate admits a programme's lead, so everybody
     // that tree admits is offered it.
-    assert.deepEqual(visibleTo({ ...NO_ACCESS, isAdmissionsReviewer: true }), ["/admin/admissions", "/admin/admissions/forms", "/admin/admissions/requests"]);
-    assert.deepEqual(visibleTo({ ...NO_ACCESS, canAuthorRounds: true }), ["/admin/admissions", "/admin/admissions/forms", "/admin/admissions/requests"]);
+    // And the Programmes page beside them (November 2026), behind the same gate.
+    assert.deepEqual(visibleTo({ ...NO_ACCESS, isAdmissionsReviewer: true }), ["/admin/admissions", "/admin/admissions/forms", "/admin/admissions/programmes", "/admin/admissions/requests"]);
+    assert.deepEqual(visibleTo({ ...NO_ACCESS, canAuthorRounds: true }), ["/admin/admissions", "/admin/admissions/forms", "/admin/admissions/programmes", "/admin/admissions/requests"]);
     assert.deepEqual(
       visibleTo({ ...NO_ACCESS, isAdmin: true }),
       ADMIN_PAGES.map((p) => p.href).sort(),
@@ -908,8 +1062,6 @@ const SECOND_HEADING_STILL_DRAWN = {
     "The older round editor names the round in an <h1>, while the list of older rounds under the same entry draws no head. No redesign covers the older rounds.",
   "/admin/admissions/[roundId]/appointments":
     "The appointments queue of an older round writes its own <h1>, under the same entry as the list of older rounds, which draws none.",
-  "/admin/courses/[courseId]":
-    "The course editor names the course in an <h1>, while the list of courses under the same entry draws no head. No redesign covers the course editors.",
   "/admin/courses/[courseId]/page":
     "The editor of a course's public page writes its own <h1>, under the same entry as the list of courses.",
   "/admin/courses/[courseId]/runs/[runId]/retrospective":
@@ -941,7 +1093,7 @@ describe("every admin page has one heading: its own, or the shared one", () => {
     const route = routeOf(file);
     const sample = route.replace(/\[[^\]]+\]/g, "sample");
     const entry = ADMIN_PAGES.find((p) => p.match(sample)) ?? null;
-    pages.set(route, { entry, marked: entry?.ownHead === true, heads: headsDrawnBy(file) });
+    pages.set(route, { entry, marked: drawsOwnHead(entry, sample), heads: headsDrawnBy(file) });
   }
 
   test("the admin pages were walked, and the walk sees a head where there is one", () => {
@@ -949,6 +1101,17 @@ describe("every admin page has one heading: its own, or the shared one", () => {
     assert.ok(headEdgesFollowed > 400, `only ${headEdgesFollowed} imports were followed from the admin pages: the resolver is broken`);
     assert.ok(ADMIN_PAGES.some((p) => p.ownHead === true), "no admin page is marked ownHead, so one direction below is about nothing");
     assert.ok(ADMIN_PAGES.some((p) => p.ownHead !== true), "every admin page is marked ownHead, so the other direction is about nothing");
+    // The mark for some addresses under an entry: the Courses list and a
+    // course's page are marked, and the older pages beneath a course are not.
+    const courses = ADMIN_PAGES.find((p) => p.href === "/admin/courses");
+    assert.equal(drawsOwnHead(courses, "/admin/courses"), true, "the Courses list draws its own head");
+    assert.equal(drawsOwnHead(courses, "/admin/courses/sample"), true, "a course's page draws its own head");
+    assert.equal(drawsOwnHead(courses, "/admin/courses/sample/page"), false, "the public page editor is under the shared head");
+    assert.equal(drawsOwnHead(courses, "/admin/courses/sample/runs/sample"), false, "an older run page is under the shared head");
+    assert.equal(drawsOwnHead(null, "/admin/courses"), false);
+    assert.equal(pages.get("/admin/courses")?.marked, true);
+    assert.equal(pages.get("/admin/courses/[courseId]")?.marked, true);
+    assert.equal(pages.get("/admin/courses/[courseId]/facilitator-guide")?.marked, false);
     // A head two files down from its page (the page mounts a component that
     // draws it) is found, and so is one a nested layout draws for its pages.
     assert.ok(pages.get("/admin/membership")?.heads.includes("features/admin/MembershipConsole.tsx"));
@@ -1025,8 +1188,14 @@ describe("every admin page has one heading: its own, or the shared one", () => {
     const tabs = codeOf(join(ADMIN_DIR, "AdminTabs.tsx"));
     assert.match(
       tabs,
-      /const pageDrawsHead = !closed && activePage\?\.ownHead === true;/,
-      "the shared head decides whether to draw from the active page's `ownHead` mark, and never stands down while the page beneath is not drawn",
+      /const pageDrawsHead = !closed && drawsOwnHead\(activePage, pathname\);/,
+      "the shared head decides whether to draw from the active page's mark (`ownHead`, or `ownHeadAt` for its address), and never stands down while the page beneath is not drawn",
+    );
+    const nav = codeOf(join(SRC, "layout", "appNav.ts"));
+    assert.match(
+      nav,
+      /export function drawsOwnHead\(page: AdminPage \| null, pathname: string\): boolean \{\s*return page\?\.ownHead === true \|\| page\?\.ownHeadAt\?\.\(pathname\) === true;\s*\}/,
+      "a page draws its own head when its entry is marked for every page or for this address, and for no other reason",
     );
     assert.match(
       tabs,

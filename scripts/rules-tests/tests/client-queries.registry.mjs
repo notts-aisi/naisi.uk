@@ -1163,11 +1163,11 @@ export const REGISTRY = [
   },
   {
     id: "admin-course-list-runs",
-    file: "src/features/courses/AdminCourseList.tsx",
+    file: "src/features/courses/CoursesList.tsx",
     path: "courseRuns",
     clauses: [],
     reason:
-      "One unfiltered run list for the whole course index page, used to label each course row. /admin/courses is admin, draftCourse or approveCourse, which is exactly the set the run rule admits without a status clause.",
+      "One unfiltered run list for the whole Courses list, used to name each course's live runs in its row. /admin/courses is admin, draftCourse or approveCourse, which is exactly the set the run rule admits without a status clause.",
     outcomes: {
       "signed-out": "refused",
       pending: "refused",
@@ -1393,24 +1393,6 @@ export const REGISTRY = [
       await db.doc(`coursePages/${COURSE_ID}`).set({ blocks: [], updatedAt: new Date() });
     },
     run: (db) => db.doc(`coursePages/${COURSE_ID}`).get(),
-  },
-  {
-    id: "course-application-count",
-    file: "src/features/courses/useCourseApplicationCount.ts",
-    path: "courseApplications",
-    clauses: ["where(status,==)"],
-    reason:
-      "The Courses badge on the admin tab strip: a `getCountFromServer`, proven here with a `get()` of the same shape. `courseApplications` is admin plus own row, and a count filtered on status pins no uid, so only an admin can run it. The hook checks the caller's role before issuing it, which matters because the tab strip renders for course drafters too.",
-    outcomes: {
-      "signed-out": "refused",
-      pending: "refused",
-      member: "refused",
-      committee: "refused",
-      "su-committee": "refused",
-      admin: "allowed",
-      ...COURSE_STAFF_REFUSED,
-    },
-    run: (db) => db.collection("courseApplications").where("status", "==", "pending").get(),
   },
 
   // =====================================================================

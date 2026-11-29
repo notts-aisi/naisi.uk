@@ -16,6 +16,12 @@ import {
 } from "@/lib/firestore/courseTemplates";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { runGuideFields } from "@/lib/courses/guide/model";
+import { isAddressableId } from "@/lib/addressableId";
+import { programmeLedBy } from "@/lib/courses/programmeLead";
+import { FillRefusal, fillEmptyWeeks } from "@/lib/courses/weeksTab/fill";
+import { FILL_ONLY_FOR_LEAD } from "@/lib/courses/weeksTab/words";
+import { firstWeekMet } from "@/lib/courses/olderEditor/weekInUse";
+import { weekStaysPublishedWords } from "@/lib/courses/olderEditor/words";
 
 /**
  * Apply a frozen snapshot's curriculum INTO a run — the "spawn next year's
@@ -25,6 +31,20 @@ import { runGuideFields } from "@/lib/courses/guide/model";
  * `/api/courses/runs/[runId]/clone-weeks`, which does the identical job
  * run-to-run, plus the status lane's bar because applying a template is a
  * decision about what a cohort will be taught.
+ *
+ * ## `fill`: only into the weeks that are empty
+ *
+ * With `fill: true` the copy writes a week only where the run's week is
+ * empty, deletes nothing, never touches the week plan, and copies weeks
+ * only: never the template's Start here or Glossary, which members would read
+ * at once (`src/lib/courses/weeksTab/fill.ts` says exactly what empty means).
+ * That is
+ * the copy "Copy weeks from the course" on a programme's Weeks tab always
+ * asks for, and the only one the lead of the programme that names the run
+ * may ask for (`programmeLedBy`, decided from the forms before anything of
+ * the run is read): a lead copies a saved template in, and never over
+ * anything. Everything below this section is the older copy, Replace
+ * included, for admins and approvers, as it was.
  *
  * ## The copy is id-preserving. That is the platform invariant.
  *
@@ -51,6 +71,12 @@ import { runGuideFields } from "@/lib/courses/guide/model";
  * deleting ONE item they can see the cost of; this route would do it to a
  * whole term in one press. The way to replace a curriculum a cohort has
  * started is to make a new run — which is what templates are for.
+ *
+ * A replace also leaves published every week whose session has ended for a
+ * live group, as the unpublish route does (`firstWeekMet`): when the copy
+ * would unpublish such a week, or delete it as a week the template lacks, it
+ * is refused (409) with that route's sentence, asked in the same
+ * transaction.
  *
  * WHY THE WHOLE THING RUNS IN ONE `runTransaction`. `courseProgress` is a
  * DIRECT CLIENT WRITE (rules let an actively enrolled member write their own
@@ -140,18 +166,21 @@ export async function POST(
 
   const { runId } = await ctx.params;
 
-  // Authorization BEFORE existence: the tier is role/permission-only, so the
-  // single 403 lands before this route reads anything at all.
+  // Authorization BEFORE existence: an approver from the session, the lead
+  // of the programme that names the run from the forms, so the single 403
+  // lands before anything of the run is read.
   const actor = await getCurrentUser();
   if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  if (!canApproveCourse(actor)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
 
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  let body: { templateId?: unknown; replace?: unknown };
+  const approver = canApproveCourse(actor);
+  if (!approver && (!isAddressableId(runId) || (await programmeLedBy(db, actor, runId)) === null)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  let body: { templateId?: unknown; replace?: unknown; fill?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -162,6 +191,14 @@ export async function POST(
     return NextResponse.json({ error: "Choose a saved version." }, { status: 400 });
   }
   const replace = body.replace === true;
+  const fill = body.fill === true;
+  if (fill && replace) {
+    return NextResponse.json({ error: "A copy fills the empty weeks or replaces them, not both." }, { status: 400 });
+  }
+  // The lead copies a template in only into the weeks that are empty.
+  if (!approver && !fill) {
+    return NextResponse.json({ error: FILL_ONLY_FOR_LEAD }, { status: 403 });
+  }
 
   const runRef = db.collection("courseRuns").doc(runId);
   const templateRef = db.collection(COURSE_TEMPLATES_COLLECTION).doc(templateId);
@@ -211,6 +248,32 @@ export async function POST(
     );
   }
 
+  if (fill) {
+    try {
+      const outcome = await fillEmptyWeeks(db, {
+        runId,
+        template: { id: template.id, label: template.label },
+        weeks: sourceWeeks.docs.map((doc) => ({ id: doc.id, data: (doc.data() ?? {}) as Record<string, unknown> })),
+        actorUid: actor.uid,
+      });
+      return NextResponse.json({
+        ok: true,
+        fill: true,
+        copied: outcome.copied.length,
+        copiedWeeks: outcome.copied,
+        left: outcome.left.length,
+        extra: outcome.extra,
+        planWeeks: outcome.planWeeks,
+        templateId,
+        templateLabel: template.label,
+      });
+    } catch (err) {
+      if (err instanceof FillRefusal) return NextResponse.json({ error: err.message }, { status: err.status });
+      console.error("[courses apply-template] fill failed", runId, templateId, err);
+      return NextResponse.json({ error: "That copy didn’t go through, so nothing was changed." }, { status: 500 });
+    }
+  }
+
   /**
    * The TARGET run's plan decides what number a copied week carries — the
    * same `w03` can be week 3 in a run with no breaks and week 3 of a
@@ -258,9 +321,9 @@ export async function POST(
     outcome = await db.runTransaction(async (tx) => {
       // ---- READS. Every one of them, before the first write. --------------
 
-      // `select()` with no fields fetches ids only — an existence check, not a
-      // read of content we may be about to replace.
-      const existing = await tx.get(targetWeeks.select());
+      // Ids and whether each is published, and nothing else: an existence
+      // check, not a read of content we may be about to replace.
+      const existing = await tx.get(targetWeeks.select("published"));
 
       if (!existing.empty && !replace) {
         throw new ApplyRefusedError(
@@ -318,6 +381,21 @@ export async function POST(
       const stale: DocumentReference[] = replace
         ? existing.docs.filter((d) => !incomingIds.has(d.id)).map((d) => d.ref)
         : [];
+
+      // A published week whose session has ended for a live group stays
+      // published (the unpublish route's own judgement, `firstWeekMet`), so
+      // a replace that would unpublish one, or delete it, is refused with
+      // that route's sentence. Asked here, in the transaction, before any
+      // write; a week that stays published copies as before.
+      if (replace) {
+        const published = new Set(existing.docs.filter((d) => (d.data() ?? {}).published === true).map((d) => d.id));
+        const takenBack = [
+          ...pending.filter((write) => published.has(write.ref.id) && write.data.published !== true).map((write) => write.ref.id),
+          ...stale.filter((ref) => published.has(ref.id)).map((ref) => ref.id),
+        ];
+        const met = await firstWeekMet(db, tx, { runId, weekIds: takenBack, now: new Date() });
+        if (met) throw new ApplyRefusedError(weekStaysPublishedWords(met.weekNumber), 409, { inUse: "met" });
+      }
 
       // The run doc's provenance stamp is the +1.
       if (pending.length + stale.length + 1 > MAX_APPLY_WRITES) {

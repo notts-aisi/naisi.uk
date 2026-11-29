@@ -251,7 +251,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/runs/[runId]/applications/[uid]/decide/route.ts", "accepts, waitlists or rejects an application"],
   ["src/app/api/courses/runs/[runId]/applications/[uid]/notes/route.ts", "writes reviewer notes on an applicant"],
   ["src/app/api/courses/runs/[runId]/apply/route.ts", "creates, edits and withdraws an application in the applicant's own name"],
-  ["src/app/api/courses/runs/[runId]/apply-template/route.ts", "overwrites a run's curriculum from a template"],
+  ["src/app/api/courses/runs/[runId]/apply-template/route.ts", "overwrites a run's curriculum from a template, or fills its empty weeks from one"],
   ["src/app/api/courses/runs/[runId]/archive/route.ts", "archives a run"],
   ["src/app/api/courses/runs/[runId]/clone-weeks/route.ts", "copies a whole week plan onto a run"],
   ["src/app/api/courses/runs/[runId]/destroy/route.ts", "destroys a run and every row under it"],
@@ -284,7 +284,10 @@ const MUST_GUARD = [
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/lock/route.ts", "takes, keeps or gives back the hold on a week that stops anybody else saving it, named as its holder"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/tell/route.ts", "emails the people on a programme a notice about a change to a week, in the presser's name"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/ready/route.ts", "stores a week's Ready, which opens week 1 to everybody holding a place"],
+  ["src/app/api/courses/runs/[runId]/weeks/[weekId]/published/route.ts", "takes a published week back, once it is checked that nobody has started it"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/owner/route.ts", "chooses who owns a week of a run on its programme's Weeks tab"],
+  ["src/app/api/courses/runs/[runId]/weeks/[weekId]/settings/route.ts", "saves a week's title, summary, pitching week and questions on its programme's Weeks tab"],
+  ["src/app/api/courses/runs/[runId]/week-plan/route.ts", "adds, moves and removes the weeks and breaks of a run's week plan on its programme's Weeks tab, moving each week's page to its number's address"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/mode/route.ts", "holds a whole week's sessions online, or puts them back in person, for every group of a run"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/submit/route.ts", "the week's old Submit, kept for an old page: stamps a week in its caller's own name and sends its written answer to its readers"],
   ["src/app/api/courses/runs/[runId]/weeks/[weekId]/reopen/route.ts", "the old Reopen, kept for an old page: writes nothing now, and still answers a press as whoever the session says pressed it"],
@@ -323,6 +326,18 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/run/hand-over/route.ts",
     "puts everybody who holds a place on a programme onto its course run's allocation list, and logs who pressed it",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details/route.ts",
+    "renames the course run a programme names, and changes its year, cohort and start date",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new/route.ts",
+    "makes a new course run and names it on the programme, as its author",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles/route.ts",
+    "takes somebody off a course run's track leads or run facilitators, which takes away what the role allowed",
+  ],
   // Offering a place given back after decision day changes what a person
   // was told and emails them, in the caller's name; its test writes a record
   // on the form and emails the address on the session.
@@ -340,6 +355,10 @@ const MUST_GUARD = [
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/route.ts",
     "makes an incubator's teams and moves people between them, recorded as whoever the session says is acting",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week/route.ts",
+    "changes how an incubator's teams are made, how many pitches each person may pick, the teams' sizes and the day they are made",
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/tell/route.ts",
@@ -490,7 +509,15 @@ const MUST_GUARD = [
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus/route.ts",
-    "sets a group's campus on the run a programme names, from the Groups tab's Sessions view",
+    "sets a group's campus on the run a programme names, from the Room panel of the group's page",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places/route.ts",
+    "sets a group's own places on the run a programme names, from the group's page, never below the people in it",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name/route.ts",
+    "renames a group on the run a programme names, from the group's page",
   ],
   [
     "src/app/api/courses/runs/[runId]/time-answer/route.ts",

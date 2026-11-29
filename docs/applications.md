@@ -356,6 +356,170 @@ lists every file outside the applicant's own form that names the answer, and
 runs the page, the review screens and pooled applicants as an admin, a lead,
 a reviewer and a view-as session.
 
+## The Programmes page, the term's page and a programme's own address
+
+The menu's Programmes entry opens `/admin/admissions/programmes`: every
+programme of a term that is not over that the reader may open, a section a
+term, then Earlier terms. The list is made on the server, by one module,
+`src/lib/applications/programmes/list.ts` (`loadProgrammesList`), so that
+anything else that lists programmes asks the same question. Nothing is
+filtered in the browser.
+
+- **Who is given what.** An admin every programme, a lead the ones they
+  lead, a reviewer the ones they review (`roleOnProgramme`), and nobody else
+  any. A form the reader has no role on is not read past its listing.
+  Nothing about an applicant leaves the module but counts.
+- **What a card says.** Its kind, then the programme's short name. For an
+  admin and the lead, the two who open a programme's groups
+  (`opensProgrammeGroups`): where the run is ("Week 2 of 6"), its live
+  groups and how many hold a place, and at most one line of what needs them,
+  the Overview's own sentence for a week a group has reached that is not
+  ready or for a register not finished (`firstNeedsYou` in
+  `src/lib/courses/programmeOverview.ts`; the Overview's other lines are too
+  costly to work out for every programme). "Holding a place" is the run's
+  learners' seats that are active or completed, by an aggregate count: the
+  hand-over writes one for each person holding a place and giving the place
+  back takes it off, so once people are handed over it is the term page's
+  "places accepted", and before then the card says nothing of places. While
+  a term takes or decides applications, a card the reader leads or reviews
+  says how many applications there are and how many are the reader's to
+  read, and that is the only time applications are read. "Review N" counts
+  only on a programme the reader leads or reviews, as the term's page counts
+  it: an admin who leads nothing is offered no Review on somebody else's
+  programme.
+- **The first button** is "Open AGI Strategy", to the Overview, for an admin
+  and the lead, with "Review 3" beside it where it applies; for a reviewer it
+  is the term's page's own button to the applications ("See applications" or
+  "Review 3").
+- **Where a term is**, in the Programmes page's words: Not open yet, Taking
+  applications, Deciding, then Starting or Running, Running once any of its
+  runs' own calendars has begun (a run's stored status is set by hand, so
+  it is not asked). The chips on the term's page and the list of forms are
+  unchanged.
+- **When a term is over.** When its form is cancelled or archived, or when
+  decision day has gone out and every programme on it is over. A programme
+  is over when it is closed, when the run it names is gone, being destroyed
+  or archived, when that run is marked completed or cancelled (none of these
+  has its groups read, so a past term whose runs say so costs one read of
+  its runs), or once the run's last session has ended (`runEndOf`, an archived group and a
+  cancelled session left out). A programme that names no run, or whose run
+  has no group with a dated session, is never over, and keeps its term in
+  the list until an admin marks the run completed or cancelled or closes the
+  programme. So a term with an incubator stays until the incubator's last
+  session, after its fellowships have finished.
+
+The term's page (`/admin/admissions/forms/[roundId]`) is titled by the term's
+one name, the form's label, under a crumb back to Programmes, and each card's
+first button opens the programme for an admin and its lead. Every page under
+a term (a programme's tabs, the pooled applicants, the intake, the send, next
+term, the form editor and the rooms) has "Programmes · Autumn 2026" as its
+crumb, each part a link to its own page (`TermCrumb`). A programme's
+own address with no tab (`.../programmes/[programmeId]`) forwards an admin
+and the lead to the Overview and a reviewer to the applications, and draws
+anybody else the tabs' "there is no programme here", as a programme that
+does not exist does.
+
+In the area's strip Programmes comes first and is lit on the term's page and
+everything beneath it; Application forms keeps the list of forms and the form
+editor. The course pages are a section of their own, with their own menu
+entry for admins and course authors, since a course outlives its terms. The
+Programmes entry is shown, as before, to admins and to anybody named on a
+form.
+`tests/programmes-page.test.mjs` runs all three pages and the list as every
+kind of reader.
+
+### Each programme in the menu, and the Programmes card on Home
+
+The same list feeds two more places, and neither filters anything in the
+browser.
+
+- **The menu** (the sidebar and the phone's Menu). Under the Programmes
+  entry, for an admin and a lead, the programmes of each term that is not
+  over, under the term's name ("Autumn 2026", "Spring 2027 · applying",
+  "Spring 2027 · deciding": the suffix only while the form takes or decides
+  applications), each by its short name, opening its Overview and lit
+  anywhere under the programme's own address, with "Review 3" where
+  applications wait for this reader's reading as the list counts them. An
+  admin is given every programme, a lead the ones they lead; a reviewer keeps
+  the plain Programmes entry and is given none under it, and a run's track
+  lead and a facilitator nothing new. A term leaves the menu when the list
+  says it is over. The shell asks `GET /api/admissions/programmes/menu` once
+  when it mounts, and only for somebody the Programmes entry is drawn for
+  (`useProgrammesMenu`); the route answers `{ terms: [{ heading, programmes:
+  [{ name, href, review }] }] }` and nothing else, and refuses anybody but an
+  admin or an account named on a form that still stands
+  (`readsProgrammesFor`); every answer, refusals included, carries
+  `Cache-Control: private, no-store`. It is made by `loadProgrammesMenu` in the same
+  module, which decides "over" as the list does and reads none of the cards'
+  figures: the forms (a reviewer who leads nothing is answered there), the
+  runs of the reader's terms past decision day in one `getAll`, each run's
+  groups, and only while a term takes or decides applications and the reader
+  leads one of its programmes, its applications and decisions. Until it
+  answers, if it fails, and if it takes longer than three seconds, the menu
+  is the one it always was: nothing is held open for the entries, and
+  nothing is said. The answer is dropped, and asked again, when the account
+  signed in or its role changes without a reload. A programme whose name is
+  listed under two terms carries its term after its name for a screen
+  reader. Nothing of the answer is kept in the browser.
+- **Home.** A Programmes card first on an admin's Home ("Programmes", first
+  in its column) and a lead's ("Your programmes", straight after the line
+  saying the privacy policy changed, when it shows): a row for each programme whose groups the
+  reader opens, by term ("Autumn 2026 · running"), each with its kind (on a
+  laptop) and where it is ("Week 2 of 6", "3 applications for you to read",
+  "No lead yet"), the card's first needs-you line where there is one, and
+  Open to its Overview; "All programmes" (on a phone "All") opens the
+  Programmes page. Rendered on the server from `loadProgrammesList` with
+  `groupsOnly` (only the programmes whose groups the reader opens, so a
+  reviewer who leads nothing costs the one query of the forms), by
+  `homeProgrammesOf` in `programmes/home.ts`, inside its own Suspense
+  boundary so Home never waits on it, and drawn not at all when the list
+  cannot be read. It is asked for only for an admin or somebody named on a
+  form, and never in a view-as session, as Requests waiting is not. An
+  admin's "Applications to read" takes its figure from the same answer when
+  it comes: how many applications wait for the admin's own reading ("Spring
+  2027: 3 for AGI Strategy."), opening the term's page, where the Review
+  buttons are, or the Programmes page when two terms have applications
+  waiting for the admin. Until then, and without it, the row is the sentence and the
+  list of forms it was.
+
+`tests/programmes-menu-home.test.mjs` runs the route, the menu and Home as
+every kind of reader.
+
+### A programme's Overview, where every way in lands
+
+The menu, the Programmes page, Home, search and a programme's own address
+all open its Overview, for an admin and the programme's lead (a reviewer is
+told the tab is theirs, as before). Two cards join today's, each worked out
+on the server and drawn only when it has something to say:
+
+- **Applications to read**, first, while the form takes or decides
+  applications, and never for a closed programme (`applicationsToReadOn`,
+  `programmes/overview.ts`): "14
+  applications · 3 for you to read" and "Review 3" (or "See applications"),
+  to the Applications tab. The count is the reader's own, by the term page's
+  rule (`isTheirs`): the lead's, or an admin's who also leads it. An admin
+  who neither leads nor reviews it reads "none for you to read" and is
+  offered no count that is not theirs. Once decisions have gone out it is
+  not shown. With no run yet, it comes first and "no run yet" under it. It
+  reads the form's decisions for a reader whose count it is; the form's
+  applications are the head's own read, shared within the page
+  (`listSentApplicationsOnce`, React's `cache`), and an admin whose count it
+  is not costs nothing more.
+- **Requests**, after Needs attention, while requests about the
+  programme's people wait: the head's own count (`requestsWaitingOnRunOnce`,
+  one read shared by the head and the card), and "Open requests", the
+  Requests page narrowed to the programme's run, where the head's "2 requests
+  waiting" now goes too. For the lead that is the
+  register corrections a lead decides (on a group they do not facilitate,
+  not archived); for an admin requests to be excused, to go to another
+  session and to change group too. Messages to the team and access needs
+  belong to no programme and are in no programme's count. An admin reads "2
+  requests from AGI Strategy’s people are waiting for an admin."; the lead
+  "…waiting for you or an admin.".
+
+Everything else on the Overview is as it was. `tests/programme-overview-front-door.test.mjs`
+draws it, the narrowed Requests page and search as every kind of reader.
+
 ## A programme and its course page
 
 A programme is for a course, and `programmes.<id>.courseId` says which: the
@@ -1473,9 +1637,11 @@ other runs could not be picked: nothing can be picked any more.
 
 A course run has an apply page and route of its own
 (`/courses/[courseId]/apply`, `/api/courses/runs/[runId]/apply`), from before
-application forms. A run can only leave draft by way of "applications
-open", and while it is there that page takes applications whenever the
-run's own dates allow, which with no dates set is always.
+application forms. A run leaves draft by way of "applications open" or,
+since a run a programme names starts running at its first hand-over,
+straight to running, and while it is in "applications open" that page
+takes applications whenever the run's own dates allow, which with no dates
+set is always.
 
 A run that a programme names must not. Its people come through the form and
 an admin's hand-over, and an application made to the run itself would be
@@ -1522,19 +1688,27 @@ hand-over cannot disagree with any other screen about a place:
 only for somebody decision day has reached (`hasBeenTold`). A row is its
 owner's to read under the collection's own rule, and being put in a group
 shows them the run, so neither may come before they have been told.
-The run has to pass `runStanding` still, and has to have left draft: a
-draft run's own members cannot open it, so nobody could be shown their
-group on one. `handOverBlocker` is the one answer, for the panel that
-draws the button and for the writer, which asks it again inside each
-transaction of what that transaction read.
+The run has to pass `runStanding` still. A draft run's own members cannot
+open it, so it may not stay a draft with people on it: the first press that
+hands anybody over to a draft run moves it to Running, in the same
+transaction as the rows, after the week id check every exit from draft
+meets (`draftExitBlocker` in `src/lib/courses/draftExit.ts`, which refuses
+while the week plan's ids disagree with its week numbers, and nothing is
+written; its sentence for a run a programme names sends the reader to the
+programme's Weeks tab, whose "Match the plan to the pages" moves no page and
+deletes nothing, docs/course-weeks.md, "The week plan"). A press that hands nobody over leaves a
+draft as it is, and a run out of draft is never moved by a press.
+`handOverBlocker` is the one answer, for the panel that draws the button
+and for the writer, which asks it again inside each transaction of what
+that transaction read.
 
 **What a press writes, and all it writes.**
 
 | Document | What |
 | --- | --- |
 | `courseApplications/{runId}__{uid}`, for each holder with no row | `runId`, `courseId`, `uid`, `displayName`, `status: "accepted"`, `fromForm: { roundId, programmeId }` and two timestamps (`buildFormPlaceRow`) |
-| `courseRuns/{runId}` | `applicationCounts.accepted` moves by the number of rows made, in the same transaction |
-| `courseAudit/{auto}` | one line of kind `run-hand-over`: who pressed, the programme, how many. It is keyed to the run and names nobody |
+| `courseRuns/{runId}` | `applicationCounts.accepted` moves by the number of rows made, in the same transaction; on a draft run, `status: "running"` too |
+| `courseAudit/{auto}` | one line of kind `run-hand-over`: who pressed, the programme, how many. It is keyed to the run and names nobody. The press that starts a draft adds `before: { status: "draft" }` and `after: { status: "running" }` |
 
 It puts nobody in a group: the board's first placement goes on making the
 place on the run. It emails nobody. It writes no subscription.
@@ -1551,8 +1725,9 @@ reply route serves an applicant and may not reach the decisions
 place taken by accepting is read from their own document and nothing else,
 so `holdsPlaceOn` with no decision gives the press's answer. Whatever stops
 the press (`handOverBlocker`, which lives in `handover/blocker.ts` for that
-reason) stops it too, and the panel then names them for the press as
-before. It places nobody in a group, a freed place included, and emails
+reason) stops it too, and so does a run that is still a draft: only an
+admin's press starts a run running. The panel then names them for the press
+as before. It places nobody in a group, a freed place included, and emails
 nobody. `tests/applications-handover.test.mjs` walks every caller of the
 reply writer and fails one that takes a place without handing it over.
 
@@ -1601,14 +1776,14 @@ and never an address:
 | --- | --- |
 | the allocation board | such a row is not listed |
 | a placement | answered `not-accepted`, exactly as for a uid with no accepted row |
-| Publish, and its test | the press is refused with a sentence that says who publishes such a run; nobody is emailed or named |
+| Publish, and its test | refused for anybody but an admin, the programme's lead included, with "Only an admin publishes. Ask an admin when the groups are ready.", before any row is read; nobody is emailed or named |
 | the run's own queue | such a row is not listed. The run's counters still count it, as a number |
 | decide, and reviewer notes | answered "Application not found", as for a row that is not there |
 
-A track lead still opens the board, and still sees, places and publishes
-everybody who applied to the run itself. A run that holds a row its presser
-is not served holds their press of Publish, with a sentence that says who
-publishes it.
+A track lead still opens the board, and still sees and places everybody
+who applied to the run itself. Only an admin publishes any run (see
+docs/courses-ops.md, step 6 of "The order"), so a track lead's press of
+Publish, or of its test, is refused whatever the run holds.
 
 **A browser reads no more than the routes serve.** `firestore.rules` gives
 a `courseApplications` document to an admin and to the person it is about,
@@ -1709,13 +1884,31 @@ the tree for a gate that admits a track lead and not the lead.
 - **Before the hand-over**: they hold no place, so they are not handed
   over, and no list names them.
 - **Afterwards, before Publish has told them a group**: nothing removes
-  them. Their row stays on the run, and so does their group if they are in
-  one. The programme's own read (`GET .../programmes/[programmeId]/run`)
-  names them under `gaveBack`, and their card on the board says "Gave their
-  place back", so that an admin can act: take them out of their group on
-  the board, then take their row off the run's own list (its applications
-  page). A row from the form carries no address, so the run's own decide
-  route emails nobody about it. Publish never writes to somebody whose card
+  them by itself. Their row stays on the run, and so does their group if
+  they are in one. The programme's own read (`GET
+  .../programmes/[programmeId]/run`) names them under `gaveBack`, each with
+  the day they gave it back and the group their seat is still in, and their
+  card on the board says "Gave their place back". An admin takes them off
+  from Course run ("Take Rahul off the run…"): the take-off sheet every
+  board uses, an ordinary take-off, which frees the seat and emails whom the
+  sheet says. Their row stays `accepted`, as a take-off from People in
+  groups leaves it, so staff can put them back through the board. Either way
+  they are then listed under "Taken off the programme". Whether Course run
+  closes the row is one switch, `COURSE_RUN_CLOSES_THE_ROW` in
+  `src/lib/courses/runCareful/options.ts`, and it is off. The remove route
+  still accepts `closeRow: true` (an admin's alone), which Course run sends
+  only with the switch on: it closes the row on the run's own list
+  (`withdrawn`, with the run's counts moved from accepted to withdrawn) in
+  the same transaction, and the sheet says in one sentence more that they
+  can't be put back on this run, because no route reopens a withdrawn row
+  (the allocate route needs an accepted one; the run's decide and apply
+  routes refuse a withdrawn one). Course run offers the button exactly where the route goes
+  through: both ask `gaveBackOnTheRun` (`src/lib/courses/takeOff/gaveBack.ts`).
+  Somebody whose seat was never made (handed over, never placed) has nothing
+  to take off: their line says so, with a link to the run's own
+  applications list, where their row is changed as before. A holder whose
+  row is withdrawn is listed apart ("Hold a place, and their row on the
+  run’s list is closed"), with no action that the routes would refuse. Publish never writes to somebody whose card
   says it, and never waits for one with no group: the card, the board's
   count of who is still to place and Publish's plan ask the one answer
   (`gaveTheirPlaceBack` in `src/lib/courses/placeGivenBack.ts`) of the same
@@ -1734,9 +1927,10 @@ the tree for a gate that admits a track lead and not the lead.
   leaving the programme, the person's own act (next section): their reply
   takes them out of their group. Their row on the run's own list stays.
 
-The hand-over and the panel never take anybody off a run. A person's own
-act does, from either of the two doors to the one leave, and so does staff's
-Remove on the board (next section).
+The hand-over never takes anybody off a run. A person's own act does, from
+either of the two doors to the one leave, and so does staff's Remove on the
+board (next section), or Course run's take-off of somebody who gave their
+place back, after its question.
 
 ### Leaving the programme gives the place back
 
@@ -2051,10 +2245,37 @@ person saved or sent go out (below).
   account-id order and reviewers lettered once across the programme. A name
   an admin types into a question is swapped for its label before it is
   sent. Neither answer is stored.
-- **Arranging groups: Circles.** A view of a programme's Groups tab, beside
-  People in groups, for an admin alone (it shows marked weeks and Claude's
-  reads; `src/features/applications/circles/`, the page under
-  `(tabs)/groups/circles`). IT OPENS ON THE RUN'S GROUPS AS THEY ARE
+- **People in groups, shown as Columns or Rings.** The Groups tab's first
+  view draws the run's allocation board one of two ways, chosen in the
+  toolbar ("Show as Columns / Rings") and KEPT IN THE ADDRESS AND NOWHERE
+  ELSE: `?show=rings` is Rings, anything else, no choice included, is
+  Columns (`boardShowOf` in `src/features/applications/groups/boardShow.ts`).
+  No key in the browser's storage, no cookie and no stored field remembers
+  it; a reload and a shared link keep it, and the tab's row of views and
+  Publish's way back carry it on (`withShow`). RINGS IS THE SAME BOARD drawn
+  as Circles drew it, for an admin and the programme's lead alike
+  (`RingsBoard.tsx`): To place as a row of names (somebody invited among
+  them), each group a ring with its name, how full it is and its time in the
+  middle and its people round the edge, the same toolbar, counts, panel,
+  moves (the middle of a ring is the card's own move) and Publish, and
+  Circles' legend under it. EVERY MARK ABOUT SOMEBODY'S TIME on Rings (the
+  red tag, "didn’t mark this time as free on their application", "(can’t
+  make it)") comes from the person's panel's one gated read alone
+  (`ringsOf` in `ringsModel.ts`, over `GET .../programmes/[programmeId]/panel`,
+  which is made at once on Rings): a person whose application the reader may
+  not read is drawn by name and nothing else. Pangram's "!" and the legend's
+  words about Claude and Pangram are an admin's; the lead's legend leaves
+  them out. Circles' old address (`(tabs)/groups/circles`) forwards an admin
+  and the programme's lead to `groups?show=rings`, tells a reviewer the tab
+  is the lead's and an admin's, and draws "there is no programme here" for
+  anybody else; the row of views no longer offers Circles.
+- **Arranging groups: Circles' arranging.** On People in groups shown as
+  Rings, an admin's "Suggest groups" reads the run's groups through the
+  `circles` GET and asks for a suggestion without Claude, then draws Circles'
+  own arranging in place of the rings until "Back to the rings" (an admin's
+  alone: it shows marked weeks and Claude's reads;
+  `src/features/applications/circles/`). The lead is offered none of it, as
+  before. IT OPENS ON THE RUN'S GROUPS AS THEY ARE
   (`arrange/circles.ts`, read again through the `circles` GET after every
   change, which writes nothing and asks Claude nothing): one ring per live
   group with the people in it now and its facilitators, "Not in a group" for
@@ -2073,7 +2294,7 @@ person saved or sent go out (below).
   words (`notMovedWords`), never a code. Somebody who facilitates a group is
   never moved: their panel says to change who facilitates it first. The
   Times view keeps its heatmap, Best times and Your groups, with a link to
-  Circles where the rings were. SUGGESTIONS ARE A PREVIEW over the rings
+  People in groups shown as Rings where the rings were. SUGGESTIONS ARE A PREVIEW over the rings
   ("Suggest groups", or "Suggest with Claude"), up to five options, worked
   out from when each person said they are free (`arrange/plan.ts`):
   EVERYBODY ALREADY PLACED STAYS WHERE THEY ARE, told or not, and every
@@ -2166,6 +2387,45 @@ person saved or sent go out (below).
   `tests/applications-arrange-options.test.mjs`,
   `tests/applications-arrange-changes.test.mjs` and
   `tests/applications-circles.test.mjs` run it.
+- **A suggestion for the programme's lead, without Claude.** The
+  arrangement route (`POST .../programmes/[programmeId]/arrangement`)
+  answers the programme's lead as well as an admin once decisions have gone
+  out, with `askClaude: false`. Asking Claude (`askClaude: true`) and a
+  question about the arrangement (`ask`) stay an admin's, refused for
+  anybody else before anything is read, whatever else the request says; the
+  preview before decision day stays an admin's too. For the lead the
+  suggestion is worked out only from what the lead may have
+  (`loadArranging` in `arrange/load.ts`): the run's rows the board serves
+  them (`rowIsServedTo`, with the lead's standing from `runStaffingOf`), and
+  of each person's application only what `canReadApplication` lets the lead
+  read. Somebody whose application the lead may not read is arranged as
+  somebody who has not said when they are free, with no offer to facilitate
+  and the name on the run's own row, so nothing in the answer (who can make
+  each group, who is near their time, the times picture) is worked out from
+  their week. Claude's and Pangram's earlier reads are never read for a lead,
+  Claude is never called, and the answer says Claude was not asked. It reads
+  the form, the run, its groups and seats, the form's sent applications,
+  decisions and question sets, and writes nothing.
+  `tests/course-hub-suggest-for-the-lead.test.mjs` runs it as every reader.
+  ON THE BOARD "Suggest groups" is on Columns and on Rings: for an admin at
+  any time (before decisions go out it opens the preview, an admin's alone),
+  and for the programme's lead once decisions have gone out. It opens Circles' arranging in
+  place of the board until "Back to the columns" or "Back to the rings",
+  and showing the board the other way closes it. An admin's reads the
+  groups through the `circles` GET, unchanged; the lead's through its own
+  `GET .../programmes/[programmeId]/arranging` (`loadLeadArranging` in
+  `arrange/circles.ts`, an admin or the programme's lead, a view-as session
+  refused, after decision day only, and never for a run being destroyed),
+  built through the same filtered `loadArranging`, with no read from Claude
+  or Pangram, so the screen offers nothing that asks Claude. Somebody whose application the lead may not read is marked
+  `unread`: no chart, no offer, no "Open their application", no red tag and
+  "Only admins see when they’re free." The lead's screen (`forLead` on
+  `Circles` and its person panel) draws the admin's words without Claude,
+  Pangram or the Settings link, and no Suggest with Claude or Ask Claude.
+  Apply is the admin's, through the same routes with the same refusals, in
+  the same states (decisions out, the run named, a suggestion that is not a
+  preview, before and after Publish alike), and emails nobody; Publish stays
+  an admin's. `tests/course-hub-lead-arranging.test.mjs` runs it.
 - **The whole term at once.** Plan the intake
   (`/admin/admissions/forms/[roundId]/intake`, admin only, before decision
   day) drafts who goes where across every programme: applicant-proposing
@@ -2292,6 +2552,11 @@ All in `src/lib/applications/`.
 | `freedPlaces/groups.ts`, `freedPlaces/load.ts`, `freedPlaces/offer.ts` | The run's calendar and groups; the page's read; the one writer of an offer, its emails and its test | server, staff |
 | `nextTerm/rows.ts`, `nextTerm/words.ts` | Next term: who to ask: what counts, the rows and the page's words | anywhere |
 | `nextTerm/load.ts` | Next term's read, for an admin | server, staff |
+| `programmes/list.ts` | The Programmes page's list: the terms that are not over and the programmes on each the reader may open, when a term is over, and Earlier terms; and the menu's cut of it (`loadProgrammesMenu`) | server, staff |
+| `programmes/path.ts` | Where the Programmes page is | anywhere |
+| `programmes/menu.ts` | The menu's programmes as they travel from the route to the shell: their shape, a term's heading, and the browser's parse | anywhere |
+| `programmes/home.ts` | Home's share of the list: the Programmes card's rows and what waits for an admin's reading | anywhere |
+| `programmes/overview.ts` | The Overview's Applications to read: the reader's own count, its line and its door | server, staff |
 
 ## Rules for anything built on this
 

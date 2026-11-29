@@ -3,6 +3,7 @@ import { cardFit, facilitatedGroupOf, facilitatesWords } from "@/features/course
 import type { AllocGroup, AllocRow } from "@/features/courses/useAllocation";
 import { movedCardWords } from "@/lib/courses/moveWords";
 import { weekOfSessionKey } from "@/lib/courses/timeAnswer/model";
+import { mostWeeksWords, theirAnswerWords } from "@/lib/courses/personPage/words";
 import { MARK_CANT_MAKE, MARK_CAN_MAKE, mostWeeksMark } from "@/lib/courses/timeAnswer/words";
 import * as words from "./peopleInGroupsWords";
 
@@ -125,15 +126,72 @@ export function marksOf(
  * ("Group A · 7 of 8"), and last, for a seat still on the run, taking its
  * person off the run. `seatedIn` says how many cards a column holds now.
  * No group is held back for being full: the allocate route decides that.
+ * `inGroupId`, the group the card sits in now, is left out: moving somebody
+ * to where they are does nothing. To place stays, as it is not a group.
  */
 export function menuOptions(
   row: Pick<AllocRow, "enrolmentStatus">,
   groups: readonly Pick<AllocGroup, "id" | "name" | "capacity">[],
   seatedIn: (groupId: string) => number,
+  inGroupId: string | null = null,
 ): DropdownOption[] {
   return [
     { value: POOL, label: words.TO_PLACE },
-    ...groups.map((group) => ({ value: group.id, label: words.moveOptionWords(group.name, seatedIn(group.id), group.capacity) })),
+    ...groups
+      .filter((group) => group.id !== inGroupId)
+      .map((group) => ({ value: group.id, label: words.moveOptionWords(group.name, seatedIn(group.id), group.capacity) })),
     ...(row.enrolmentStatus === "active" ? [{ value: TAKE_OFF, label: words.TAKE_OFF }] : []),
   ];
+}
+
+/**
+ * Their answer about the group they sit in, as the person's panel says it, in
+ * the words a person's page uses ("Their answer about Group C’s time", "Can
+ * make most weeks · Misses week 3", their why and what would work). Read off
+ * the row the allocation route sent this reader, which carries the answer for
+ * an admin and the programme's lead alone, exactly as the card reads it; null
+ * with no answer, or for somebody in no group.
+ */
+export function answerLinesOf(
+  row: Pick<AllocRow, "timeAnswer">,
+  groupName: string | null,
+): { title: string; said: string; why: string | null; wouldWork: string | null; cant: boolean } | null {
+  const answer = row.timeAnswer;
+  if (!answer || !groupName) return null;
+  const said =
+    answer.kind === "mostWeeks"
+      ? mostWeeksWords(answer.sessionKeys.length > 0 ? mostWeeksMark(answer.sessionKeys.map(weekOfSessionKey)) : null)
+      : answer.kind === "yes"
+        ? MARK_CAN_MAKE
+        : MARK_CANT_MAKE;
+  return {
+    title: theirAnswerWords(groupName),
+    said,
+    why: answer.kind !== "yes" && answer.reason ? answer.reason : null,
+    wouldWork: answer.kind !== "yes" && answer.alternatives ? answer.alternatives : null,
+    cant: answer.kind === "cant",
+  };
+}
+
+/**
+ * What a move of several came to, in the bar's one sentence: everybody moved
+ * (`moved`, "Daniel, Raj and Tom are in Group B. Nobody was emailed."), or,
+ * when the allocate route refused the lot, who stopped it and why
+ * (`stoppedTogetherWords`, the person by full name and the group they were
+ * to go to by its name), or the route's own sentence when no answer named
+ * anybody. `columnId` is the column the board sent them to.
+ */
+export function togetherOutcomeWords(
+  result:
+    | { ok: true }
+    | { ok: false; error: string; stopped: { uid: string | null; reason: string; groupId: string | null; room?: number; wanting?: number } | null },
+  moved: string,
+  nameOf: (uid: string) => string,
+  columnName: (columnId: string) => string,
+  columnId: string,
+): { ok: boolean; text: string } {
+  if (result.ok) return { ok: true, text: moved };
+  const stop = result.stopped;
+  if (!stop) return { ok: false, text: result.error };
+  return { ok: false, text: words.stoppedTogetherWords(stop, stop.uid ? nameOf(stop.uid) : "", columnName(stop.groupId ?? columnId)) };
 }

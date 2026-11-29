@@ -13,7 +13,8 @@
  *    The page counts the people holding a place by when they are free and
  *    names the ones no group suits. Since the course hub's lead access
  *    the programme's lead is drawn it as an admin is, without what only an
- *    admin can do from it (naming the run, the run editor). A reviewer is
+ *    admin can do from it (naming the run). Nobody is sent into the older
+ *    run editor: groups are added here and changed on each group's page. A reviewer is
  *    told the tab is the lead's and an admin's, and only the form's settings
  *    were read to tell them. The tree's own gate sends a run's track lead, a
  *    member, a member placed on the run and somebody signed out to the
@@ -43,7 +44,6 @@ import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 import {
   AGI,
   CAST,
-  COURSE,
   GROUP,
   ROUND,
   RUN,
@@ -144,7 +144,7 @@ const text = (html) =>
  * asked the database for, where the gate sent them if it did, and whether
  * anything was written.
  */
-async function draw(who, { programmeId = AGI, length, session, withLayout = false } = {}) {
+async function draw(who, { programmeId = AGI, length, show, session, withLayout = false } = {}) {
   world.user = session === undefined ? sessionFor(who) : session;
   const reads = [];
   const collection = world.db.collection;
@@ -157,7 +157,7 @@ async function draw(who, { programmeId = AGI, length, session, withLayout = fals
   try {
     let element = await TimesPage({
       params,
-      searchParams: Promise.resolve(length === undefined ? {} : { length }),
+      searchParams: Promise.resolve({ ...(length === undefined ? {} : { length }), ...(show === undefined ? {} : { show }) }),
     });
     if (withLayout) element = await ProgrammeLayout({ params, children: element });
     const html = renderToStaticMarkup(element);
@@ -218,12 +218,15 @@ describe("the Groups tab is the lead's and an admin's, decided before anybody is
     assert.doesNotMatch(drawn.text, /Arrange groups/);
   });
 
-  test("an admin is pointed to Circles under the picture, where groups are arranged", async () => {
+  test("an admin is pointed to People in groups shown as Rings under the picture, where groups are arranged", async () => {
     const drawn = await draw("zach");
     assert.match(drawn.text, /Arrange groups/);
-    assert.match(drawn.html, new RegExp(`<a href="${PAGE_PATH}/groups/circles"[^>]*>Open Circles</a>`));
-    // The rings themselves moved to Circles: nothing here suggests or applies.
-    assert.ok(!drawn.text.includes("Suggest"), "the Times view still suggests groups");
+    assert.match(drawn.text, /People in groups shown as Rings draws each group as a ring with its people, and Suggest groups there arranges them, with or without Claude\./);
+    assert.match(drawn.html, new RegExp(`<a href="${PAGE_PATH}/groups\\?show=rings"[^>]*>Show as Rings</a>`));
+    assert.doesNotMatch(drawn.html, /groups\/circles/, "the Times view still leads to Circles' old address");
+    // The rings themselves are on People in groups: the sentence says where Suggest groups is, and nothing here
+    // suggests or applies.
+    assert.doesNotMatch(drawn.html, /<button[^>]*>[^<]*(Suggest|Apply)/, "the Times view still suggests groups");
   });
 
   test("the programme's reviewer is told it is the lead's and an admin's, and only the form's settings were read", async () => {
@@ -428,11 +431,10 @@ describe("what the cards say", () => {
     assert.ok(!said.includes("Bea Lindqvist"));
   });
 
-  test("the views are the tab's three, and the card names the run editor for an admin; nothing else is offered", async () => {
+  test("the views are the tab's three, and nothing leads an admin into the older run editor; nothing else is offered", async () => {
     const { html, text: said } = await draw("zach");
-    const editor = new RegExp(`<a href="/admin/courses/${COURSE.agi}/runs/${RUN.agi}" class="see editorLink">(.*?)</a>`).exec(html);
-    assert.ok(editor, "no link to the run editor");
-    assert.equal(text(editor[1]), "Add or change groups in the run editor");
+    assert.ok(!html.includes(`/admin/courses/`), "an admin was sent into the older run editor");
+    assert.ok(!said.includes("run editor"));
     assert.ok(!said.includes("set in Settings"), "the page offers set in Settings");
     // Since Times in full the page offers exactly the board's three
     // controls: "Use for a group" beside each of the 5 best times no group
@@ -444,23 +446,34 @@ describe("what the cards say", () => {
       [...Array(5).fill("Use for a group"), ...Array(3).fill("Change"), "Add a group"],
     );
     for (const m of html.matchAll(/<button([^>]*)>/g)) assert.match(m[1], /type="button"/, "a button that would send a form");
-    // The views are the five an admin has, each a page of the tab: Sessions
-    // (first since changing a session landed, as the design for changing a session draws the row), the
-    // run's allocation board (People in groups), Circles (an admin's alone),
-    // this one, and Facilitators.
+    // The views are the four every reader has, each a page of the tab: the
+    // run's allocation board (People in groups, shown as Columns or Rings),
+    // All groups (the view that was Sessions, at its address), this one, and
+    // Facilitators. Circles is a view no more: its address forwards to
+    // People in groups shown as Rings.
     const views = /<nav class="views" aria-label="Groups views">(.*?)<\/nav>/.exec(html);
     assert.ok(views, "no views");
     assert.deepEqual(
       [...views[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]),
       [
-        ["Sessions", `${PAGE_PATH}/groups/sessions`],
         ["People in groups", `${PAGE_PATH}/groups`],
-        ["Circles", `${PAGE_PATH}/groups/circles`],
+        ["All groups", `${PAGE_PATH}/groups/sessions`],
         ["Times", `${PAGE_PATH}/groups/times`],
         ["Facilitators", `${PAGE_PATH}/groups/facilitators`],
       ],
     );
     assert.match(views[1], new RegExp(`<a href="${PAGE_PATH}/groups/times" class="view viewCurrent" aria-current="page">Times</a>`));
+    // Reached from People in groups shown as Rings, every view carries the choice on, so coming back keeps it.
+    const fromRings = /<nav class="views" aria-label="Groups views">(.*?)<\/nav>/.exec((await draw("zach", { show: "rings" })).html);
+    assert.deepEqual(
+      [...fromRings[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1].replace(/&amp;/g, "&")]),
+      [
+        ["People in groups", `${PAGE_PATH}/groups?show=rings`],
+        ["All groups", `${PAGE_PATH}/groups/sessions?show=rings`],
+        ["Times", `${PAGE_PATH}/groups/times?show=rings`],
+        ["Facilitators", `${PAGE_PATH}/groups/facilitators?show=rings`],
+      ],
+    );
   });
 });
 
@@ -535,8 +548,9 @@ describe("every state has a sentence", () => {
     const { text: said } = await draw("zach");
     // A fellowship meets for two hours (`usualLength`).
     assert.match(said, /No group has a session time yet\. This counts 2-hour sessions, how long this programme usually meets\./);
-    // "Add a group" sits above the admin's way to the run editor.
-    assert.match(said, /Your groups This run has no groups yet\. Add a group Add groups in the run editor/);
+    // "Add a group" is the way groups are made; nothing leads to the older run editor.
+    assert.match(said, /Your groups This run has no groups yet\. Add a group Arrange groups/);
+    assert.ok(!said.includes("run editor"));
     assert.match(said, /Monday 6pm: 1 of 2 free/);
   });
 

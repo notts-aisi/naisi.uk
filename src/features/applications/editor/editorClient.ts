@@ -8,6 +8,7 @@ import type {
   QuestionSetView,
 } from "@/lib/applications/editor/views";
 import type { HandOverReceiptView, RunPanelView } from "@/lib/applications/handover/views";
+import type { RunDetailsInput } from "@/lib/courses/runStands/details";
 
 /**
  * The editor's one door to its routes.
@@ -197,10 +198,60 @@ export function putProgrammeRun(
   return call(runUrl(roundId, programmeId), "PUT", { runId });
 }
 
+/**
+ * Move the named run's status through the one status route, the route the
+ * older editor uses too. `through` steps a run whose stored status is an
+ * application stage through Running to Completed.
+ */
+export function postRunStatus(runId: string, status: "running" | "completed", through: boolean): Promise<{ ok: true; status: string }> {
+  return call(`/api/courses/runs/${encodeURIComponent(runId)}/status`, "POST", through ? { status, through: "running" } : { status });
+}
+
+/** Save the named run's details: label, academic year, cohort and, before the groups go out, the start date. */
+export function putRunDetails(
+  roundId: string,
+  programmeId: string,
+  details: RunDetailsInput,
+): Promise<{ ok: true; panel: RunPanelView }> {
+  return call(`${runUrl(roundId, programmeId)}/details`, "PUT", details);
+}
+
 /** Hand over everybody who holds a place and is not on the run's list yet. */
 export function postHandOver(
   roundId: string,
   programmeId: string,
 ): Promise<{ panel: RunPanelView; receipt: HandOverReceiptView }> {
   return call(`${runUrl(roundId, programmeId)}/hand-over`, "POST");
+}
+
+/**
+ * Make a new run of the programme's course and name it on the programme:
+ * the details form's fields, with the start date.
+ */
+export function postNewRun(
+  roundId: string,
+  programmeId: string,
+  details: RunDetailsInput,
+): Promise<{ ok: true; runId: string; label: string; panel: RunPanelView }> {
+  return call(`${runUrl(roundId, programmeId)}/new`, "POST", details);
+}
+
+/** Cancel the named run through the one status route, the older run page's way. */
+export function postRunCancelled(runId: string): Promise<{ ok: true; status: string }> {
+  return call(`/api/courses/runs/${encodeURIComponent(runId)}/status`, "POST", { status: "cancelled" });
+}
+
+/** Archive the named run, or bring it back, through the run's archive route. */
+export function patchRunArchived(runId: string, archived: boolean): Promise<{ ok: true; archived: boolean }> {
+  return call(`/api/courses/runs/${encodeURIComponent(runId)}/archive`, "PATCH", { archived });
+}
+
+/** Take one person off one of the named run's older roles. */
+export function postRunRoleRemoved(
+  roundId: string,
+  programmeId: string,
+  list: "trackLeads" | "runFacilitators",
+  uid: string,
+): Promise<{ ok: true; panel: RunPanelView }> {
+  return call(`${runUrl(roundId, programmeId)}/roles`, "POST", { list, uid });
 }

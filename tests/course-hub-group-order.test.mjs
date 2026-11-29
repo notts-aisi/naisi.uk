@@ -62,6 +62,51 @@ const READS_WITHOUT_A_LIST = new Map([
         "a facilitator sits in: never a list of groups on a page.",
     },
   ],
+  // A note for the team on one reading, from How it landed on a week's page.
+  [
+    "src/app/api/courses/runs/[runId]/material-notes/route.ts",
+    {
+      why:
+        "Saving a note on one reading reads the run's groups to ask whether the author facilitates one and where that " +
+        "reading sits: a yes or no and a week number, never a list of groups on a page.",
+    },
+  ],
+  // Where a run stands, on a programme's Settings, reached from the run route.
+  [
+    "src/lib/courses/runStands/load.ts",
+    {
+      why:
+        "Where a run stands reads the run's groups for their sessions, to say the day of the last session and the day " +
+        "work closes: one day each, never a list of groups on a page.",
+    },
+  ],
+  // A saved template copied into a run's empty weeks, from the Weeks tab's copy page.
+  [
+    "src/lib/courses/weeksTab/fill.ts",
+    {
+      why:
+        "Copying a saved template in reads the run's groups to ask which have their own copy of a week, so that week " +
+        "is left as it is: never a list of groups on a page.",
+    },
+  ],
+  // The week plan's check, before a week or a break moves or goes.
+  [
+    "src/lib/courses/weekPlanEdit/facts.ts",
+    {
+      why:
+        "The week plan's check reads the run's groups to ask whether any has its own copy of a week, a change to one " +
+        "week or its own calendar, and names the first it finds in a sentence: never a list of groups on a page.",
+    },
+  ],
+  // Whether a week is in use, for the older week editor's unpublish refusal.
+  [
+    "src/lib/courses/olderEditor/weekInUse.ts",
+    {
+      why:
+        "Asking whether any live group's session for a week has passed reads the run's groups for their sessions: " +
+        "a yes or no for a refusal, never a list of groups on a page.",
+    },
+  ],
   // A move made mid-term on the board, reached from the allocate route.
   [
     "src/lib/courses/moveFromWeek.ts",
@@ -95,15 +140,6 @@ const READS_WITHOUT_A_LIST = new Map([
       why:
         "The admins' rows and page of requests to go to another session read each run's groups to say whether a request " +
         "still waits and to name its two groups: never a list of groups on a page.",
-    },
-  ],
-  // A session called off: the visits to it that end with it.
-  [
-    "src/lib/courses/visit/hostOff.ts",
-    {
-      why:
-        "Ending the visits to a session called off reads the run's groups only to find each visitor's own group that week " +
-        "and its session: never a list of groups on a page.",
     },
   ],
   // A one-week visit: whether a facilitator of the host group reads a visitor's week.
@@ -321,6 +357,19 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (November 2026), with Careful in Course run on a programme's Settings.
+  [
+    "src/features/courses/useDestroy.ts",
+    "Destroying one run from Careful: the run's destroy manifest (counts, blockers and an interrupted destroy) and " +
+      "its destroy route, both addressed by the one run's id. Neither lists the run's groups for anybody to read in an " +
+      "order: the manifest counts them, and the destroy removes them.",
+  ],
+  // ADDED (November 2026), with saved templates on the Weeks tab's copy page.
+  [
+    "src/features/applications/weeks/SavedTemplates.tsx",
+    "Saved templates on the Weeks tab's copy page: copying one template into the run's empty weeks (the apply route), " +
+      "deleting one template, and saving the run's weeks as one (the course's templates route). None lists a run's groups.",
+  ],
   // ADDED (November 2026), with a one-week visit to another group's session.
   [
     "src/features/courses/visit/VisitPage.tsx",
@@ -377,6 +426,17 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "A group's page's room panel: the programme's room route for the one group it is handed (`roomPath`, built by " +
       "the page from the form's, the programme's and the group's ids): one group's room, never a run's groups.",
   ],
+  // ADDED (November 2026), with a group's places and name on its page.
+  [
+    "src/features/courses/groupPage/PlacesPanel.tsx",
+    "A group's page's places panel: the programme's places route for the one group it is handed (`placesPath`, built " +
+      "by the page from the form's, the programme's and the group's ids): one group's places, never a run's groups.",
+  ],
+  [
+    "src/features/courses/groupPage/NamePanel.tsx",
+    "A group's page's name panel: the programme's name route for the one group it is handed (`namePath`, built by " +
+      "the page from the form's, the programme's and the group's ids): one group's name, never a run's groups.",
+  ],
   [
     "src/features/courses/feedback/FeedbackToSend.tsx",
     "Feedback to send's two presses (its test and its send), at the address built from the run id it is handed " +
@@ -420,7 +480,8 @@ const FETCHES_IT_CANNOT_READ = new Map([
   ],
   [
     "src/features/applications/circles/Circles.tsx",
-    "An admin's Circles, at the circles and arrangement routes and the group, place and facilitator routes under " +
+    "An admin's Circles, or the programme's lead's, at the circles route (the lead's own arranging route for the lead) " +
+      "and the arrangement route and the group, place and facilitator routes under " +
       "the addresses it builds: it draws the run's groups in the order the circles route answers them, and a " +
       "suggestion's in the order the arrangement route does, each compareGroupsByMeeting's " +
       "(src/lib/applications/arrange/circles.ts, src/lib/applications/arrange/advise.ts).",
@@ -470,6 +531,11 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "src/features/courses/WeekBlocksLoader.tsx",
     "The week loader's card, at the address it is handed (the run's week, or one group's own copy of it, on the " +
       "Weeks tab): it reads and saves one week's blocks, never a run's groups.",
+  ],
+  [
+    "src/features/courses/GuideLoader.tsx",
+    "The run's Start here or Glossary paste card, at that document's own route (`/runs/[runId]/guide/[doc]`, the Weeks " +
+      "tab's Course documents, for an admin): it reads and saves one document on the run, never a run's groups.",
   ],
   [
     "src/features/courses/facilitatorGuide/FacilitatorGuideLoader.tsx",

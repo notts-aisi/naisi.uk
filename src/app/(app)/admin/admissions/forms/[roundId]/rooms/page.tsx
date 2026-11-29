@@ -1,10 +1,10 @@
 import Link from "next/link";
+import TermCrumb from "@/features/applications/editor/TermCrumb";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import WeekRoomsBoard from "@/features/courses/weekRooms/WeekRoomsBoard";
 import styles from "@/features/courses/weekRooms/WeekRooms.module.css";
-import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { loadWeekRooms } from "@/lib/courses/weekRooms/load";
 import { termRoomsPath, weekRoomsPath } from "@/lib/courses/weekRooms/paths";
 import * as W from "@/lib/courses/weekRooms/words";
@@ -16,8 +16,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * calendar week of the term, every programme on it the reader may see, one
  * row per group's session that week with its room set or changed in the row.
  * `?week=` is any day of the week shown (its Monday is drawn), `?programme=`
- * narrows it to one programme, which is how each programme's Sessions view
- * opens it. The term's rooms, every week as a grid, is beside it.
+ * narrows it to one programme, which is how each programme's All groups
+ * view opens it. The term's rooms, every week as a grid, is beside it.
  *
  * FOR AN ADMIN AND A PROGRAMME'S LEAD: the admissions tree's gate, repeated
  * here, then `loadWeekRooms`, which asks of each programme on the form the
@@ -49,9 +49,7 @@ export default async function WeekRoomsPage({
   return (
     <ApplicationsRoot className={shared.page}>
       <nav className={shared.crumb} aria-label="Breadcrumb">
-        <Link href={applicationFormPath(reader.roundId)}>{W.PROGRAMMES_CRUMB}</Link>
-        <span aria-hidden="true">/</span>
-        <Link href={applicationFormPath(reader.roundId)}>{reader.termLabel}</Link>
+        <TermCrumb roundId={reader.roundId} termLabel={reader.termLabel} />
       </nav>
       <header className={shared.head}>
         <div className={shared.headMain}>

@@ -253,6 +253,23 @@ export type PlacePreview = {
 
 export type PreviewResult = { ok: true; preview: PlacePreview[] } | { ok: false; error: string };
 
+/**
+ * Who stopped a move of several together, and why, as the allocate route
+ * answers it: the first person in the request who could not be moved (null
+ * when the groups had gone out), the group they were to go to, and for a
+ * group without room for them all, the room it had and how many wanted it.
+ */
+export type TogetherStop = {
+  uid: string | null;
+  reason: string;
+  groupId: string | null;
+  room?: number;
+  wanting?: number;
+};
+
+/** A move of several together: everybody moved, or nobody and who stopped it. */
+export type TogetherResult = { ok: true; placed: number } | { ok: false; error: string; stopped: TogetherStop | null };
+
 export type PublishResult =
   | { ok: true; report: PublishReport }
   | {
@@ -272,23 +289,22 @@ export type TestResult =
   | { ok: true; delivery: "sent" | "held" | "suppressed"; recorded: boolean }
   | { ok: false; error: string };
 
-export type RemoveResult = { ok: true } | { ok: false; error: string };
-
-/** What taking somebody off the run would do about their visits: the emails to the hosts' facilitators, and which visits. */
-export type RemovePreview =
-  | { ok: true; emails: number; visits: { hostName: string; weekNumber: number }[] }
-  | { ok: false; error: string };
-
 export type UseAllocation = {
   data: AllocationPayload | null;
   /** True on the first load AND on a manual refresh (`data` stays put). */
   loading: boolean;
-  error: Error | null;
+  /** Why the board could not be read; `status` is the route's, absent when no answer came (no connection). */
+  error: (Error & { status?: number }) | null;
   reload: () => void;
   /** Move people between groups (`groupId: null` returns them to the pool). */
   place: (placements: Placement[]) => Promise<PlaceResult>;
   /** What those moves would do, before the press: writes nothing. */
   previewPlace: (placements: Placement[]) => Promise<PreviewResult>;
+  /**
+   * Move several people together, before the groups have gone out: one
+   * transaction, everybody or nobody (`together: true` on the allocate route).
+   */
+  placeTogether: (placements: Placement[]) => Promise<TogetherResult>;
   /**
    * Publish, carrying the number of emails the board showed: the press is
    * refused if that is no longer what it would send. Refuses while anyone is
@@ -297,10 +313,6 @@ export type UseAllocation = {
   publishAllocation: (emails: number) => Promise<PublishResult>;
   /** "Send a test to me": the first person's and the first facilitator's real emails, to the caller. */
   sendPublishTest: () => Promise<TestResult>;
-  /** Take one person off the run entirely (their enrolment, not their application), with the count of emails the confirmation showed. */
-  removeEnrolment: (uid: string, emails?: number) => Promise<RemoveResult>;
-  /** What that would do about their visits, before the press: writes nothing. */
-  previewRemove: (uid: string) => Promise<RemovePreview>;
 };
 
 // ---------------------------------------------------------------------------
@@ -326,7 +338,7 @@ async function readBody<T extends object>(
 
 export function useAllocation(runId: string): UseAllocation {
   const [data, setData] = useState<AllocationPayload | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<(Error & { status?: number }) | null>(null);
   const [nonce, setNonce] = useState(0);
   // The nonce whose fetch has landed. Deriving `loading` from the pair (rather
   // than flipping a boolean inside the effect body, which is a cascading
@@ -348,8 +360,12 @@ export function useAllocation(runId: string): UseAllocation {
         if (!res.ok || !body || !body.run) {
           // The route's own sentence where it gave one: a track lead who has
           // been removed from the run needs to read "Forbidden", not "failed".
-          throw new Error(
-            body?.error ?? `Couldn't load the allocation board (${res.status}).`,
+          // The status rides along, so a board that words the refusal itself
+          // (People in groups) can tell a refusal from a failure; an error
+          // with no status is the browser's own (no connection).
+          throw Object.assign(
+            new Error(body?.error ?? `Couldn't load the allocation board (${res.status}).`),
+            { status: res.status },
           );
         }
         return body;
@@ -408,6 +424,33 @@ export function useAllocation(runId: string): UseAllocation {
         };
       } catch (e: unknown) {
         return { ok: false, error: messageFrom(e) };
+      }
+    },
+    [base, reload],
+  );
+
+  /**
+   * The same route with `together: true`: everybody in one transaction or
+   * nobody, and on a refusal who stopped it. The board is read again either
+   * way, as after any press.
+   */
+  const placeTogether = useCallback(
+    async (placements: Placement[]): Promise<TogetherResult> => {
+      try {
+        const res = await fetch(`${base}/allocate`, {
+          method: "POST",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ placements, together: true }),
+        });
+        const body = await readBody<{ placed: number; stopped: TogetherStop }>(res);
+        reload();
+        if (!res.ok || !body?.ok) {
+          const stopped = body?.stopped && typeof body.stopped === "object" && typeof body.stopped.reason === "string" ? body.stopped : null;
+          return { ok: false, error: body?.error ?? `That move didn't go through (${res.status}).`, stopped };
+        }
+        return { ok: true, placed: typeof body.placed === "number" ? body.placed : 0 };
+      } catch (e: unknown) {
+        return { ok: false, error: messageFrom(e), stopped: null };
       }
     },
     [base, reload],
@@ -492,55 +535,6 @@ export function useAllocation(runId: string): UseAllocation {
     }
   }, [base, reload]);
 
-  /**
-   * Removing an enrolment is NOT the same as un-placing someone: `place(uid,
-   * null)` returns them to the pool still expecting a place, while this ends
-   * their enrolment on the run. Their application and its decision are
-   * untouched, which is why they stay on the board afterwards.
-   */
-  const removeEnrolment = useCallback(
-    async (uid: string, emails?: number): Promise<RemoveResult> => {
-      try {
-        const res = await fetch(
-          `${base}/enrolments/${encodeURIComponent(uid)}/remove`,
-          { method: "POST", headers: JSON_HEADERS, ...(emails !== undefined ? { body: JSON.stringify({ emails }) } : {}) },
-        );
-        const body = await readBody<Record<string, never>>(res);
-        if (!res.ok || !body?.ok) {
-          return {
-            ok: false,
-            error: body?.error ?? `That didn't go through (${res.status}).`,
-          };
-        }
-        reload();
-        return { ok: true };
-      } catch (e: unknown) {
-        return { ok: false, error: messageFrom(e) };
-      }
-    },
-    [base, reload],
-  );
-
-  const previewRemove = useCallback(
-    async (uid: string): Promise<RemovePreview> => {
-      try {
-        const res = await fetch(`${base}/enrolments/${encodeURIComponent(uid)}/remove`, {
-          method: "POST",
-          headers: JSON_HEADERS,
-          body: JSON.stringify({ preview: true }),
-        });
-        const body = await readBody<{ preview: { emails: number; visits: { hostName: string; weekNumber: number }[] } }>(res);
-        if (!res.ok || !body?.ok || !body.preview) {
-          return { ok: false, error: body?.error ?? `That didn't go through (${res.status}).` };
-        }
-        return { ok: true, emails: body.preview.emails, visits: body.preview.visits };
-      } catch (e: unknown) {
-        return { ok: false, error: messageFrom(e) };
-      }
-    },
-    [base],
-  );
-
   return {
     data,
     loading: settledNonce !== nonce,
@@ -548,10 +542,9 @@ export function useAllocation(runId: string): UseAllocation {
     reload,
     place,
     previewPlace,
+    placeTogether,
     publishAllocation,
     sendPublishTest,
-    removeEnrolment,
-    previewRemove,
   };
 }
 

@@ -16,7 +16,7 @@ import type { ApplicationDoc, DecisionDoc, ProgrammeSettings } from "../model";
 import type { ApplicationForm } from "../normalise";
 import { isId } from "../normalise";
 import { loadForm } from "../repo";
-import { listDecisions, listSentApplications } from "../staffRepo";
+import { listDecisions, listDecisionsOnce, listSentApplications, listSentApplicationsOnce } from "../staffRepo";
 import { programmePeople, type PeopleGroup, type PeopleModel, type PeopleSeat } from "./model";
 import type { PeopleView } from "./views";
 import { placesSentence } from "./words";
@@ -159,6 +159,8 @@ export type ProgrammePeopleRead = {
   applications: ApplicationDoc[];
   /** The run's live groups in the board's order, each with its letter: empty while it names no run. */
   groups: PeopleGroup[];
+  /** Who facilitates one of those groups, by uid, whether or not they hold a place: People in groups' panel opens for each. */
+  facilitatorUids: string[];
   /** The run the programme names, as read for the model, or null while it names none (or one being destroyed). */
   run: { id: string; label: string } | null;
 };
@@ -201,7 +203,7 @@ export async function readProgrammePeople(
   // A run being destroyed is no run to read groups or seats from.
   const runId = read && !read.destroying ? read.run.id : null;
   const groupsRead = runId ? groupsOf(db, runId) : Promise.resolve({ groups: [] as PeopleGroup[], facilitating: new Set<string>() });
-  const [applications, decisions, { groups }, seats] = await Promise.all([
+  const [applications, decisions, { groups, facilitating }, seats] = await Promise.all([
     formRead ? Promise.resolve(formRead.applications) : listSentApplications(db, form),
     formRead ? Promise.resolve(formRead.decisions) : listDecisions(db, form.round.id),
     groupsRead,
@@ -228,7 +230,13 @@ export async function readProgrammePeople(
     movable: runId !== null && read !== null && runMoveRefusal(read.run, read.destroying) === null && groups.length > 1 && programme.kind !== "incubator",
     today: londonDateKey(new Date()),
   });
-  return { model, applications, groups, run: runId && read ? { id: runId, label: read.run.label } : null };
+  return {
+    model,
+    applications,
+    groups,
+    facilitatorUids: [...facilitating].sort(),
+    run: runId && read ? { id: runId, label: read.run.label } : null,
+  };
 }
 
 /**
@@ -243,12 +251,49 @@ export async function countPlaceHolders(
   programmeId: string,
 ): Promise<number | null> {
   if (form.decisionsSentAt === null) return null;
+  // Read once for the page this count heads: the Attendance tab asks the same applications and decisions (`peopleRowUidsOf`).
   const [applications, decisions] = await Promise.all([
-    listSentApplications(db, form),
-    listDecisions(db, form.round.id),
+    listSentApplicationsOnce(db, form),
+    listDecisionsOnce(db, form.round.id),
   ]);
   // Counted from the people in the term, like every other count of places.
   return placeHoldersOn(form, programmeId, applications.filter(isInTerm), decisions).length;
+}
+
+/**
+ * WHOSE PAGE ON THE PROGRAMME WOULD OPEN FOR THIS READER: the uids of the
+ * People tab's rows, by the tab's own model (`programmePeople`), which decides
+ * who is a row from the applications and decisions alone, so neither the run,
+ * its groups nor its seats are read for it. For a screen that links a name to
+ * the person's page only where that page would open (the Attendance tab). The
+ * applications and decisions are the page's one shared read
+ * (`listSentApplicationsOnce`, `listDecisionsOnce`), which the programme's
+ * head has already made for its count. Empty for anybody but an admin and
+ * the programme's lead, and until decisions have gone out.
+ */
+export async function peopleRowUidsOf(
+  db: Firestore,
+  actor: SessionUser,
+  form: ApplicationForm,
+  programmeId: string,
+): Promise<Set<string>> {
+  // Nobody is read until decisions have gone out, whoever asks.
+  if (form.decisionsSentAt === null) return new Set();
+  const programme = own(form.programmes, programmeId);
+  if (!programme || !opensProgrammeGroups(roleOnProgramme(actor, form, programmeId))) return new Set();
+  const [applications, decisions] = await Promise.all([listSentApplicationsOnce(db, form), listDecisionsOnce(db, form.round.id)]);
+  const model = programmePeople({
+    form,
+    programmeId: programme.id,
+    applications,
+    decisions,
+    viewer: { uid: actor.uid, canRead: (ranked, joined) => canReadApplication(actor, form, ranked, joined) },
+    groups: [],
+    seats: new Map(),
+    programmePath: "",
+    runNamed: false,
+  });
+  return new Set(model.rows.map((row) => row.uid));
 }
 
 /**

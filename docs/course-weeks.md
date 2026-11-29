@@ -587,7 +587,7 @@ editor under `/admin/courses` stays an admin's.
 | `(tabs)/weeks/page.tsx` | Each week of the run's plan: Ready, Draft or Empty, its first session, the day it should be ready by and its owner |
 | `(tabs)/weeks/[weekId]/page.tsx` | One week's page: paste and check, its settings, Preview as a fellow, Mark ready, and the week for one group |
 | `(tabs)/weeks/[weekId]/preview/page.tsx` | The week as a fellow reads it, drawn by the member's own week page with nothing that can be pressed |
-| `(tabs)/weeks/copy/page.tsx` | Copy weeks from another run of the course |
+| `(tabs)/weeks/copy/page.tsx` | Copy weeks from another run of the course, or from a saved template; save this term's weeks as one (admins) |
 | `(tabs)/weeks/[weekId]/review/page.tsx` | The week's review, an admin's alone, from the week's first session (docs/courses-ops.md, "The week review"); each row of the tab says Review to an admin and "Review: admins only" to the lead |
 | `(tabs)/weeks/[weekId]/review/explainer/page.tsx` | Schedule an explainer from the week's review, an admin's alone (docs/courses-ops.md, "Explainers"); the week's page lists the explainers scheduled from its review to the lead and admins |
 | `(tabs)/weeks/[weekId]/notes/page.tsx` | The week's notes about people, from the week's first session (docs/courses-ops.md, "End-of-week notes"): an admin's drafts and saved notes, and the saved notes kept for leads to the lead; each row of the tab says Notes beside Review to both |
@@ -596,7 +596,9 @@ editor under `/admin/courses` stays an admin's.
 
 - **Who.** The lead of the programme that names the run (`programmeLedBy`)
   and admins: the tab's pages, the week loader, Mark ready, the owner route,
-  the route that sets how a week meets, and the facilitator guide's loader.
+  the route that sets how a week meets, and the facilitator guide's loader
+  for a week's session plan and notes (its course-wide places are an
+  admin's alone).
   Everybody else gets one refusal, decided before anything of the run is read.
 - **States.** Ready is `weekIsReady` (marked, on a published week); Empty is a
   week with nothing in it, or with no page; Draft is anything else, published
@@ -643,6 +645,145 @@ editor under `/admin/courses` stays an admin's.
   take out are counted for that group's people and facilitators alone. The
   run's week and every other group's are never written.
 
+### The week plan
+
+The run's weeks in order, with any breaks, from which every group's dates
+are worked out (`courseRuns.weekPlan`). On a run a programme names it is
+changed only on the programme's Weeks tab, by an admin or the programme's
+lead, through `POST /api/courses/runs/[runId]/week-plan`; the older run
+editor shows a line pointing there instead of its builder, and a run no
+programme names keeps that builder as it was.
+
+| Where | What it does |
+| --- | --- |
+| `src/lib/courses/weekPlanEdit/model.ts` | Each step worked out on a plan: the new plan, each week's new address and where its page is stored now |
+| `src/lib/courses/weekPlanEdit/facts.ts` | What the owner's rule asks, and the one judgement the page and the route both ask (`judgeChange`) |
+| `src/lib/courses/weekPlanEdit/guide.ts` | Which week numbers the course's facilitator guide holds something for, by slot alone |
+| `src/lib/courses/weekPlanEdit/write.ts` | The step, in one transaction |
+| `src/lib/courses/weekPlanEdit/view.ts` | The list as the tab draws it, each control only where the route would take it |
+
+- **Every week at its number's address.** The Nth week of the plan is week N
+  and its page is `weeks/{weekDocId(N)}`: every reader by a member, a
+  register or a group opens that address. After every step each week's page
+  sits there, moved in the step's own transaction with everything stored in
+  it and under it (every field of the page, its saved versions in `history`;
+  an edit lock is let go).
+- **A plan out of step with its pages.** The older run editor's builder kept
+  each week's stored address when it moved or removed a week, so a plan it
+  left can list a week under another week's address, and leave a page behind
+  after the plan's last week. On such a plan the tab offers no step but
+  "Match the plan to the pages", which rewrites the plan's addresses to the
+  pages people see (`weekDocId(N)`), moving and deleting nothing, so it is
+  safe whatever is kept against the weeks. After it the ordinary steps apply.
+- **A page after the plan's last week** is listed under the plan. "Put it
+  back as week N" adds it as the next week: taken where it is when it sits at
+  that week's address, otherwise moved there with everything under it, only
+  while nothing is kept against the run's weeks (else the page says to press
+  Add a week until the plan reaches it). "Remove the page" deletes it only
+  when it holds no more than its title and settings, has no saved version and
+  nothing is kept. Neither holds up the hand-over. Putting back a page from
+  further on gives it a new number, so it asks the same guide check as a
+  move.
+- **Week numbers out of order.** A plan whose stored week numbers are not 1,
+  2, 3 in order (only a write from outside the site's pages makes one) is
+  never acted on: every step refuses, Match the plan to the pages included,
+  because members date and open each week by its stored number.
+- **The steps.** Add a week (at the end; a page already kept at its address,
+  copied in from the course, becomes its page). Add a break after a week, with
+  a label. Move a week or a break up or down by one. Remove a week or a break.
+- **The owner's rule.** A week or a break is moved or removed only while
+  nothing is kept against the run's weeks: no tick, answer, pick or other
+  work of anybody's, no register, review, note, request, check-in, reminder
+  or My Work row, no place with a one-week visit, a move from a week or an
+  answer about the time, no group with its own copy of a week, a change to
+  one week, a week's mode or its own calendar, and week 1 not open to
+  everybody holding a place (decision day begun, by the form's counts or its
+  sent stamp, and week 1 ready). Once decision day has begun, a step that
+  would change which page is week 1 is refused, since people holding a place
+  open week 1 as soon as it is ready. A break
+  anywhere, or a week at the end, can be added until the groups go out
+  (Publish has stamped the run, or told anybody their group). From then the
+  plan is read only, in the run editor's sentence. A completed, cancelled or
+  archived run's plan does not change.
+- **Removing.** A removed week's page is deleted only when it holds no more
+  than its title and settings (title, summary, questions, how long it takes,
+  owner, pitching week, published and ready) and no saved version. A week
+  with blocks, with material written before blocks, or with saved versions is
+  never removed. Removing a break deletes nothing. Undo is a revert: a
+  removed empty page is gone.
+- **The facilitators' guide.** A week's session plan and notes are kept on
+  the course by week number, and every run of the course reads them by
+  number. The route never writes them, and refuses any step that would give a
+  week a new number when the guide holds something for the old number or the
+  new one, and the removal of a week the guide holds something for. So a
+  facilitator of this run never reads one week's plan against another week,
+  and a facilitator of another run of the course reads what they read before.
+- **Refused too:** a week being edited right now, a step that would move more
+  than 450 writes or about 8 MB in one transaction, and a step made on a
+  drawing of the plan older than the one stored (two changes at once: the
+  second is refused, and reloading shows the first).
+- **Dates.** A break, or a moved week or break, moves the dates of every
+  later week by seven days: each group's sessions, the Weeks tab's first
+  session and ready-by day, and the days week 1's door and the run's Home
+  cards say. A break moved past week 1 moves every group's first session;
+  once decision day has begun its question says so and that people holding a
+  place see the new dates, and, once the form's log holds an offer of freed
+  places, that such an email may have named the old start date. On the course's showcase run, a step that renumbers weeks
+  changes the course's public week pages, and its question says so. Nothing
+  is emailed by a step.
+- **The older Normalise week ids** route refuses a run a programme names and
+  points to the Weeks tab.
+- **The printables** offer as many session PDFs as the longest plan of the
+  course's runs, so adding or removing the last week of the longest run
+  changes that count for every run of the course.
+- **Leaving draft** still meets the week id check (`src/lib/courses/draftExit.ts`).
+  On a run a programme names its sentence sends the reader to the Weeks tab's
+  "Match the plan to the pages".
+
+### Saved templates
+
+"Copy weeks from the course" lists the course's saved templates beside its
+other runs (`src/lib/courses/weeksTab/templates.ts`), each with who saved it,
+the day, and its count of weeks. Its first sentence is the promise both
+copies on the page keep: "Copying fills weeks that are empty. A week with
+anything in it is left as it is."
+
+- **Who.** The programme's lead and admins see the list and Copy it in.
+  Delete… (with its question) and "Save this term's weeks as a template" are
+  an admin's, and so are their routes. `GET /api/courses/[courseId]/templates`
+  admits the lead for the run their programme names (`?runId=`), beside the
+  course's authors and its runs' track leads, and answers the lead the rows
+  the page draws them (`loadTemplateList`: the template, its label, the day,
+  who saved it by the names rule, its count of weeks) and nothing more.
+- **Copy it in** is always `POST .../runs/[runId]/apply-template` with
+  `fill: true` (`src/lib/courses/weeksTab/fill.ts`), and the lead may ask for
+  nothing else: the older Replace stays an admin's and an approver's, in the
+  run editor, as it was. A fill writes week N only where week N is a week of
+  the run's plan and is EMPTY: the run has no page at `wNN`, or the page
+  holds nothing but its number and when and by whom it was last written
+  (every other field an empty string, list or map, null, false or 0), and no
+  group of the run has its own copy of it. A week with a title alone, a
+  summary, a question, blocks, readings, published, ready, pitching week or
+  an owner is left as it is. It deletes nothing, never touches the week
+  plan, and writes each week unpublished (Mark ready publishes it). It copies
+  weeks only: never the template's Start here or Glossary, which people
+  holding a place would read at once (an admin loads those from Course
+  documents). A template week that holds nothing is never written or
+  counted; one past the run's last week is not copied; and "Copied N weeks
+  in" counts only what was written. Somebody having started the run
+  does not stop it, because nothing they have done is in an empty week.
+- **What a template holds.** Each week's blocks (or, for an older week, its
+  readings, exercises, checklist and guide prose), title, summary, questions
+  and minutes, at the week ids it was saved from, the run's Start here and
+  Glossary (which only the run editor's older copy carries to a run), and
+  three counts about the cohort (`TemplateRetrospective`). Its line on the
+  page counts the weeks that hold something. No
+  week plan, so no breaks; not a week's pitching week, owner, way it meets
+  or Ready; and nobody's work or note (the one person it names is the admin
+  who saved it).
+- **Deleting one** deletes the template and its weeks only. A run made from
+  it keeps its weeks, and its `templateLabel` still says which it was.
+
 ### Not built, on purpose
 
 - **An "Add a block" editor** (write a week block by block, no
@@ -652,8 +793,6 @@ editor under `/admin/courses` stays an admin's.
   fields to edit in place. A week is changed by copying it as Markdown,
   editing that and pasting it back; what was read is checked through What we
   found, the things to check and Preview as a fellow.
-- **Reordering weeks** (the board's drag handles and Move up or down). Once a
-  run is out of draft its plan is an admin's, in the run's editor.
 - **A course's own weeks.** A course holds none yet, so "Copy weeks from the
   course" copies another run's, through the copy route the run editor uses,
-  never overwriting a week the run has.
+  never overwriting a week the run has, or a saved template's (below).

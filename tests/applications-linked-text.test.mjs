@@ -758,6 +758,8 @@ const FOLDERS = [
   "src/app/(public)/apply",
   "src/app/(public)/applications",
   "src/app/(app)/admin/admissions/forms",
+  // The Programmes page (November 2026): every card's buttons lead into a form's pages.
+  "src/app/(app)/admin/admissions/programmes",
   "src/app/api/admissions/forms",
 ];
 
@@ -835,6 +837,22 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/groups/ProgrammeAttendance.tsx",
+    {
+      built: ["hrefOf(person.uid) as string"],
+      from: "the person's page on the programme, which their name on the register opens: each the People tab's own `personHref`, built on the server from the programme's own path and the person's uid, encoded, for the rows of the reader's People tab alone",
+    },
+  ],
+  [
+    "src/lib/applications/arrange/advise.ts",
+    {
+      built: [
+        'person.unread ? "" : `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications/${encodeURIComponent(person.uid)}`',
+      ],
+      from: "the person's application on the programme's review screen, from the form's and the programme's ids and the person's uid, encoded; nothing where the reader may not read the application (the programme's lead's `unread`)",
+    },
+  ],
+  [
     "src/features/applications/circles/PersonPanel.tsx",
     {
       built: ["person.href", "facilitatorsHref", "facilitatorsHref"],
@@ -849,24 +867,50 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/features/applications/groups/ArchivedGroupsLine.tsx",
+    "src/features/applications/groups/AllGroups.tsx",
     {
-      built: ["groupPagePath(roundId, programmeId, group.id)"],
-      from: "an archived group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`). Nothing anybody typed",
+      built: ["groupPagePath(roundId, programmeId, row.id)", "groupPagePath(roundId, programmeId, row.id)", "links.addGroup.href", "links.termRooms.href", "links.weekRooms.href"],
+      from: "each group's own page under the Groups tab, live or archived, from the form's, the programme's and the group's ids, encoded (`groupPagePath`); and the week's rooms, the term's rooms and Times' Add a group, which the All groups page builds from the same ids (`weekRoomsPath`, `termRoomsPath`, `groupsViewPath`). Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/groups/BoardPersonPanel.tsx",
+    {
+      built: ["person.applicationHref", "person.personHref"],
+      from: "the person's page on the programme and their application, as the panel's read hands them over: the People tab's own `personHref` and `applicationHref`, built on the server from the programme's own path and the person's uid, encoded, for the rows of the reader's People tab alone. Nothing anybody typed",
     },
   ],
   [
     "src/features/applications/groups/PeopleInGroups.tsx",
     {
-      built: ["groupPagePath(view.roundId, view.programmeId, group.id)"],
-      from: "a group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`). Nothing anybody typed",
+      built: ["boardHref", "groupPagePath(view.roundId, view.programmeId, group.id)", "publishHref", "publishHref", "publishHref", 'withShow(boardHref, "rings")', "withShow(`${boardHref}/times`, show)"],
+      from:
+        "a group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`); " +
+        "the board's own address (`groupsPath`, from the form's and the programme's ids) for Show as Columns, and with `?show=rings` " +
+        "added by `withShow` for Rings; and Publish's page and the Times view under it, carrying on how the board is shown. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/groups/PublishReadiness.tsx",
+    {
+      built: ["withShow(`/admin/admissions/forms/${round}/programmes/${programme}/groups`, show)"],
+      from:
+        "the readiness check's way to People in groups, from the form's and the programme's ids, encoded, with `?show=rings` " +
+        "added by `withShow` only for the one word `boardShowOf` read from Publish's own address. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/groups/RingsBoard.tsx",
+    {
+      built: ["groupPagePath(roundId, programmeId, ring.id)"],
+      from: "a group's own page under the Groups tab, from the middle of its ring on People in groups shown as Rings: the form's, the programme's and the group's ids, encoded (`groupPagePath`). Nothing anybody typed",
     },
   ],
   [
     "src/features/applications/times/TimesActions.tsx",
     {
-      built: ["groupPagePath(setup.roundId, setup.programmeId, group.id)"],
-      from: "a group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`). Nothing anybody typed",
+      built: ["groupPagePath(setup.roundId, setup.programmeId, group.id)", "groupPagePath(setup.roundId, setup.programmeId, group.id)"],
+      from: "a group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`): beside a told group's time, and in its Change dialog's way to change one week's session. Nothing anybody typed",
     },
   ],
   [
@@ -888,8 +932,10 @@ const BUILT = new Map([
   [
     "src/features/applications/circles/CirclesNotes.tsx",
     {
-      built: ['groupsViewPath(roundId, programmeId, "circles")', 'groupsViewPath(roundId, programmeId, "people")'],
-      from: "the Groups tab's own views (Circles, People in groups), from `groupsViewPath` and the form's and the programme's ids",
+      built: ['withShow(groupsViewPath(roundId, programmeId, "people"), "rings")'],
+      from:
+        "the Groups tab's own view People in groups shown as Rings, from `groupsViewPath` and the form's and the programme's ids, " +
+        "with the one word `withShow` adds. Nothing anybody typed",
     },
   ],
   [
@@ -947,7 +993,8 @@ const BUILT = new Map([
   ],
   [
     "src/features/applications/decisionDay/parts.tsx",
-    { built: ["termPath(roundId)", "termPath(roundId)"], from: "the term's own page, from the form's id" },
+    // One fewer since November 2026: the crumb is `TermCrumb`'s.
+    { built: ["termPath(roundId)"], from: "the term's own page, from the form's id" },
   ],
   [
     "src/features/applications/editor/CertificateCredit.tsx",
@@ -959,13 +1006,23 @@ const BUILT = new Map([
   [
     "src/features/applications/editor/RunHandOver.tsx",
     {
-      built: ["panel.boardPath", "panel.listPath", "person.applicationPath"],
-      from: "paths the server built for an admin's panel, each from the ids of stored documents and encoded: a course run's allocation board and its own applications list, and one person's application on the review screen. Nothing anybody typed is in one",
+      // November 2026: the people who gave their place back are listed with their own link to their application, and the run's own applications list is linked only for one of them with no seat.
+      built: ["panel.boardPath", "person.applicationPath", "panel.listPath", "person.applicationPath"],
+      from: "paths the server built for an admin's panel, each from the ids of stored documents and encoded: a course run's allocation board, its own applications list for somebody who gave their place back with no seat, and one person's application on the review screen, in the lists of names and in the list of people who gave their place back. Nothing anybody typed is in one",
     },
   ],
   [
     "src/features/applications/editor/FormEditor.tsx",
-    { built: ["homeHref", "homeHref"], from: "the term's own page, handed in by the page that draws the editor" },
+    // One fewer since November 2026: the crumb is `TermCrumb`'s.
+    { built: ["homeHref"], from: "the term's own page, handed in by the page that draws the editor" },
+  ],
+  [
+    // ADDED (November 2026): "Programmes · Autumn 2026" over a term's pages.
+    "src/features/applications/editor/TermCrumb.tsx",
+    {
+      built: ["PROGRAMMES_PATH", "applicationFormPath(roundId)"],
+      from: "the Programmes page, a fixed address in the code (`PROGRAMMES_PATH`), and the term's own page, from the form's id",
+    },
   ],
   [
     "src/features/applications/editor/ProgrammeSetup.tsx",
@@ -979,10 +1036,19 @@ const BUILT = new Map([
     { built: ["`${base}/${tab.segment}`"], from: "a programme's own pages: its path and one of the tabs listed in the file" },
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/publish/page.tsx",
+    {
+      built: ["withShow(groupsPath(view.roundId, view.programmeId), boardShowOf(query?.show))"],
+      from:
+        "Publish's way back to People in groups: the Groups tab's own path from the form's and the programme's ids, encoded " +
+        "(`groupsPath`), with `?show=rings` added only for the one word `boardShowOf` reads from the address. Nothing anybody typed",
+    },
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview/page.tsx",
     {
-      built: ["`${programmePath}/applications`"],
-      from: "the programme's own Applications tab, for a reviewer told the Overview is not theirs: made from the form's and the programme's ids in the address, encoded",
+      built: ["`${programmePath}/applications`", "requestsForRunPath(records.run.id)"],
+      from: "the programme's own Applications tab, for a reviewer told the Overview is not theirs: made from the form's and the programme's ids in the address, encoded; and the Requests page narrowed to the run the programme names, from the run's stored id, encoded (requestsForRunPath)",
     },
   ],
   [
@@ -1040,6 +1106,20 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/pitches/ProgrammePitches.tsx",
+    {
+      built: ["weeksPath(view.roundId, view.programmeId)"],
+      from: "the Weeks tab, where pitching week is ticked (src/lib/courses/weeksTab/paths.ts), made from the form's and the programme's ids the view read, each encoded. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/teams/ProgrammeTeams.tsx",
+    {
+      built: ["pitchesHref", "pitchesHref"],
+      from: "Groups, Pitches, where pitching week's settings are set: the programme's own path (programmePath in src/lib/courses/weeksTab/paths.ts, from the form's and the programme's ids, each encoded) and `/groups/pitches`. Nothing anybody typed",
+    },
+  ],
+  [
     "src/features/applications/weeks/WeeksNotYours.tsx",
     {
       built: ["`${programmePath(roundId, programmeId)}/applications`"],
@@ -1049,12 +1129,8 @@ const BUILT = new Map([
   [
     "src/features/applications/weeks/WeekPageView.tsx",
     {
-      built: [
-        "page.guide.href",
-        "weekEditorPath(page.courseId, runId, week.weekId)",
-        "weekPreviewPath(roundId, programmeId, week.weekId)",
-      ],
-      from: "the week's preview on the Weeks tab, the week's page of the course's facilitator guide (facilitatorGuidePath) and, for an admin, the run's week editor, each made from ids the page read and encoded",
+      built: ["page.guide.href", "weekPreviewPath(roundId, programmeId, week.weekId)"],
+      from: "the week's preview on the Weeks tab and the week's page of the course's facilitator guide (facilitatorGuidePath), each made from ids the page read and encoded",
     },
   ],
   [
@@ -1130,8 +1206,10 @@ const BUILT = new Map([
   [
     "src/features/applications/groups/GroupsViews.tsx",
     {
-      built: ["groupsViewPath(roundId, programmeId, view)"],
-      from: "the Groups tab's own path, made from the form's and the programme's ids, encoded, and one of the views listed in the file",
+      built: ["withShow(groupsViewPath(roundId, programmeId, view), show)"],
+      from:
+        "the Groups tab's own path, made from the form's and the programme's ids, encoded, and one of the views listed in the file, " +
+        "with `?show=rings` added by `withShow` only for the one word `boardShowOf` reads from the address. Nothing anybody typed",
     },
   ],
   [
@@ -1168,10 +1246,17 @@ const BUILT = new Map([
   [
     "src/features/applications/review/ApplicationsBoard.tsx",
     {
-      built: ["`${listPath}/${nextUid}`", "`${listPath}/${row.uid}`", "freedPlacesPath", "href"],
+      built: [
+        "`${listPath}/${nextUid}`",
+        "freedPlacesPath",
+        "href",
+        "(personHrefs ? own(personHrefs, row.uid) : undefined) ?? `${listPath}/${row.uid}`",
+      ],
       from:
         "a programme's list of applications, one application by its owner's account id, and the " +
-        "programme's freed-places page, which the list's own page builds from the form's and the programme's ids",
+        "programme's freed-places page, which the list's own page builds from the form's and the programme's ids; " +
+        "after decision day, for an admin and the lead, the page on the programme of each person holding a place, " +
+        "the People tab's own `personHref`, built on the server from the programme's path and the uid, encoded",
     },
   ],
   [
@@ -1261,27 +1346,29 @@ const BUILT = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/page.tsx",
     {
-      built: ["`${base}/setup`", "`${home}/form`", "`${home}/intake`", "card?.action.href ?? `${base}/applications`"],
-      from: "pages of this term: the term's own path and a programme's id",
+      // CHANGED (November 2026): the card's first button opens the
+      // programme's Overview, and the crumb leads to the Programmes page.
+      built: ["PROGRAMMES_PATH", "`${base}/overview`", "`${base}/setup`", "`${home}/form`", "`${home}/intake`", "card?.action.href ?? `${base}/applications`"],
+      from: "pages of this term: the term's own path and a programme's id; and the Programmes page, a fixed address in the code (`PROGRAMMES_PATH`)",
     },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions/page.tsx",
     {
       built: [
-        "`${here}?week=${n}`",
+        "`${groupsViewPath(view.roundId, view.programmeId, \"times\")}?add=1`",
         "termRoomsPath(view.roundId, view.programmeId)",
         "weekRoomsPath(view.roundId, { programme: view.programmeId })",
+        "withShow(`${groupsPath(view.roundId, view.programmeId)}/publish`, show)",
       ],
-      from: "the Sessions view's own path (groupsViewPath, from the form's and the programme's ids) and a taught week's number from the run's plan; and the week's rooms and the term's rooms (src/lib/courses/weekRooms/paths.ts), from the form's and the programme's ids, encoded. Nothing anybody typed",
+      from: "All groups' Publish groups… and Times' Add a group (groupsPath and groupsViewPath, from the form's and the programme's ids, with a fixed `?add=1`, and Publish's carrying `?show=rings` through `withShow` only for the one word `boardShowOf` reads); and the week's rooms and the term's rooms (src/lib/courses/weekRooms/paths.ts), from the form's and the programme's ids, encoded. Nothing anybody typed",
     },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/rooms/page.tsx",
     {
+      // The crumb is `TermCrumb`'s since November 2026.
       built: [
-        "applicationFormPath(reader.roundId)",
-        "applicationFormPath(reader.roundId)",
         "here(view.elsewhere.monday)",
         "here(view.monday, null)",
         "here(view.monday, programme.programmeId)",
@@ -1290,20 +1377,19 @@ const BUILT = new Map([
         "here(week.monday)",
         "termRoomsPath(reader.roundId, only)",
       ],
-      from: "the week's rooms and the term's rooms (src/lib/courses/weekRooms/paths.ts) and the form's own page, from the form's id, a programme's id on the form and a Monday the page worked out from the runs' dates, each encoded. Nothing anybody typed",
+      from: "the week's rooms and the term's rooms (src/lib/courses/weekRooms/paths.ts), from the form's id, a programme's id on the form and a Monday the page worked out from the runs' dates, each encoded. Nothing anybody typed",
     },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/rooms/term/page.tsx",
     {
+      // The crumb is `TermCrumb`'s since November 2026.
       built: [
-        "applicationFormPath(reader.roundId)",
-        "applicationFormPath(reader.roundId)",
         "termRoomsPath(reader.roundId)",
         "termRoomsPath(reader.roundId, programme.programmeId)",
         "weekRoomsPath(reader.roundId, { programme: only })",
       ],
-      from: "the term's rooms and the week's rooms (src/lib/courses/weekRooms/paths.ts) and the form's own page, from the form's id and a programme's id on the form, encoded. Nothing anybody typed",
+      from: "the term's rooms and the week's rooms (src/lib/courses/weekRooms/paths.ts), from the form's id and a programme's id on the form, encoded. Nothing anybody typed",
     },
   ],
   [
@@ -1389,7 +1475,9 @@ const BUILT = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx",
     // ADDED (November 2026), with correcting a register: the way to the
     // Requests page while something waits, a fixed address.
-    { built: ["REQUESTS_PATH", "home"], from: "the term's own page, from the form's id; and the Requests page, a fixed address in the code (`REQUESTS_PATH`)" },
+    // CHANGED (November 2026): the crumb is `TermCrumb`'s, so the term's own page is no longer built here.
+    // CHANGED (November 2026): narrowed to the programme's run, as its Overview's Requests card is.
+    { built: ["requestsForRunPath(programme.runId)"], from: "the Requests page narrowed to the run the programme names, from the run's stored id, encoded (`requestsForRunPath`)" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages/page.tsx",
@@ -1401,6 +1489,57 @@ const BUILT = new Map([
   [
     "src/app/(app)/admin/admissions/forms/page.tsx",
     { built: ["applicationFormPath(form.id)"], from: "a form's own page, from its id" },
+  ],
+  [
+    // ADDED (November 2026), with the Programmes page: a term's page, and a
+    // programme's Overview and applications, from the form's and the
+    // programme's ids.
+    "src/lib/applications/programmes/list.ts",
+    {
+      built: ["`${base}/overview`", "`${home}/programmes/${each.programme.id}/overview`", "applicationFormPath(form.round.id)", "applications", "applications", "home"],
+      from: "pages of a term: the term's own path from the form's id, and a programme's Overview and applications from its id (the Overview twice: for the Programmes page's card and for the menu's entry)",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/programmes/page.tsx",
+    {
+      built: ["programme.open.href", "programme.review.href", "term.href", "term.href"],
+      from: "the addresses the Programmes list builds (src/lib/applications/programmes/list.ts): a term's page and a programme's pages, from ids",
+    },
+  ],
+  [
+    // The menu's programmes as the shell reads them from the route: only an
+    // address that is a programme's Overview on this site is kept.
+    "src/lib/applications/programmes/menu.ts",
+    {
+      built: ["href"],
+      from: "the route's answer, made by loadProgrammesMenu from a form's and a programme's ids, and kept only when it is a programme's Overview on this site (parseProgrammesMenu)",
+    },
+  ],
+  [
+    // Home's Programmes card and an admin's Applications to read: the
+    // addresses the list built, handed on.
+    "src/lib/applications/programmes/home.ts",
+    {
+      built: ["card.open.href", "doors.length === 1 ? doors[0] : PROGRAMMES_PATH"],
+      from: "the addresses the Programmes list builds (src/lib/applications/programmes/list.ts): a programme's Overview and a term's page, from ids; and the Programmes page, a fixed address in the code (`PROGRAMMES_PATH`)",
+    },
+  ],
+  [
+    // The Overview's Applications to read: the Applications tab's address, from ids.
+    "src/lib/applications/programmes/overview.ts",
+    {
+      built: ["href", "href", "href"],
+      from: "a programme's Applications tab, from the form's round id (applicationFormPath) and the programme's own id",
+    },
+  ],
+  [
+    // The Overview's Applications to read and Requests cards: the addresses the page handed them.
+    "src/features/applications/overview/OverviewFrontCards.tsx",
+    {
+      built: ["action.href", "action.href"],
+      from: "the Overview page's: a programme's Applications tab from the form's and the programme's ids (applicationsToReadOn), and the Requests page narrowed by the run's id (requestsForRunPath)",
+    },
   ],
 ]);
 

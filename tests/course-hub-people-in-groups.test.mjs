@@ -43,17 +43,32 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGI, GROUP, ROUND, RUN, applicationPath, loadJoin, makeWorld, namedSeed } from "./lib/handoverWorld.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
 const HANDLE = 'globalThis["__hubPeopleInGroups"]';
 const SESSION = `export async function getCurrentUser() { return ${HANDLE}.user; }`;
 const STYLESHEETS = [
+  // The question that takes somebody off the run, drawn by both boards.
+  "./Modal.module.css",
+  "./TakeOffSheet.module.css",
   "./PeopleInGroups.module.css",
+  // The person's panel beside the board, and the week chart's sheet it draws with.
+  "./BoardPersonPanel.module.css",
+  "@/features/applications/times/WeekChart.module.css",
   "./PublishGroups.module.css",
+  // Rings: its own sheet, Circles' rings, and an admin's arranging (Circles) with its campus, room and length pickers.
+  "./RingsBoard.module.css",
+  "@/features/applications/circles/Circles.module.css",
+  "./Circles.module.css",
+  "./GroupCampusPicker.module.css",
+  "./GroupRoomField.module.css",
+  "./Select.module.css",
   // Publish's own page draws its readiness check (Get ready for week 1's) above the buttons.
   "@/features/applications/groups/PublishGroups.module.css",
   "./ProgrammeOverview.module.css",
@@ -316,6 +331,10 @@ describe("2. the view is the People tab's answers, field by field", () => {
     assert.deepEqual(Object.keys(lead).sort(), [
       "blank",
       "gaveBack",
+      // Whether the programme is an incubator, so it has teams and the row
+      // of views offers Pitches: a yes or no about the programme, never about
+      // a person, which the lead and an admin both know from its kind.
+      "hasTeams",
       "holders",
       "invited",
       "people",
@@ -327,6 +346,7 @@ describe("2. the view is the People tab's answers, field by field", () => {
       "sent",
       "viewer",
     ]);
+    assert.equal(lead.hasTeams, false, "AGI Strategy is a fellowship");
     assert.deepEqual([...lead.holders].sort(), ["amara", "bea", "dev", "tariq"]);
     assert.deepEqual(lead.people.amara, { name: "Amara Okafor", detail: "BSc Mathematics · Graduating 2028", coming: true });
     assert.equal(lead.people.dev.coming, false);
@@ -346,6 +366,7 @@ describe("2. the view is the People tab's answers, field by field", () => {
     assert.ok(!("ines" in lead.people), "the lead was handed an invitation to somebody who did not rank the programme");
   });
 
+  // The lead and admins read a person's week wherever they may read the application (its review page, and the screens that ask personWeekFor, this board's panel among them through its own read: tests/course-hub-board-panel.test.mjs); this board's page carries which groups each can make, never the week.
   test("no address, no painted week and no answer reaches the board", async () => {
     await termOnTheBoard();
     for (const who of ["claudia", "zach"]) {
@@ -370,7 +391,7 @@ describe("2. the view is the People tab's answers, field by field", () => {
   test("somebody taken off the run is listed with the day, in People's words, and their card leaves the board", async () => {
     await termOnTheBoard();
     // The lead takes Dev off the run: Remove gives the place on the form back.
-    const removed = await call("claudia", routes.remove.POST, { runId: RUN.agi, uid: "dev" }, { course: true });
+    const removed = await takeOff(call, "claudia", routes.remove.POST, { runId: RUN.agi, uid: "dev" });
     assert.equal(removed.status, 200, JSON.stringify(removed.body));
     const lead = await viewFor("claudia");
     const dev = lead.gaveBack.find((person) => person.uid === "dev");
@@ -391,9 +412,15 @@ describe("3. the board says what the records say, in the board's words", () => {
   test("the line, the publish line, To place, each group and each card, before Publish", async () => {
     await termOnTheBoard();
     const { text: said, html } = await open(PeoplePage, "claudia");
-    // The publish line beside the views, and the line over the board.
-    assert.match(said, /Facilitators 2 still to place Publish groups… 4 holding a place · 2 in a group · 2 to place · 1 invited/);
-    assert.match(html, new RegExp(`<a href="${PAGE_PATH}/groups/publish" class="btn publishLink">Publish groups…</a>`));
+    // The publish line beside the views, and the line over the board. Only
+    // an admin publishes, so the lead's way to Publish's page says what it
+    // shows them (November 2026), and an admin's says "Publish groups…".
+    // Between them, how the board is shown (Columns, as an address with no choice opens it), kept in the address.
+    assert.match(said, /Facilitators 2 still to place Show as Columns Rings Select several Suggest groups What Publish sends… 4 holding a place · 2 in a group · 2 to place · 1 invited/);
+    assert.match(html, new RegExp(`<a href="${PAGE_PATH}/groups/publish" class="btn publishLink">What Publish sends…</a>`));
+    const asAdmin = await open(PeoplePage, "zach");
+    assert.match(asAdmin.html, new RegExp(`<a href="${PAGE_PATH}/groups/publish" class="btn publishLink">Publish groups…</a>`));
+    assert.ok(asAdmin.text.endsWith(words.BEFORE_PUBLISH), asAdmin.text.slice(-200));
     // To place: Bea and Tariq, with what each card says.
     assert.match(
       said,
@@ -414,7 +441,8 @@ describe("3. the board says what the records say, in the board's words", () => {
     );
     // Who gave their place back, and the note under the board.
     assert.match(said, /Gave their place back \(1\) Nina Petrova · The times don’t work for me/);
-    assert.ok(said.endsWith(words.BEFORE_PUBLISH), said.slice(-200));
+    assert.ok(said.endsWith(words.BEFORE_PUBLISH_LEAD), said.slice(-200));
+    assert.equal(words.BEFORE_PUBLISH_LEAD, "People see their group only when an admin publishes. Until then, moving people emails nobody.");
     // Each card's menu, named as the board names it.
     assert.deepEqual(
       [...html.matchAll(/aria-label="(Move [^"]+ to another group)"/g)].map((m) => m[1]),
@@ -449,11 +477,12 @@ describe("3. the board says what the records say, in the board's words", () => {
     await termOnTheBoard();
     assert.equal((await reply("tariq", { reply: "cant-make-it", reason: { kind: "times", other: "" } })).status, 200);
     const { text: said, html } = await open(PeoplePage, "claudia");
-    assert.match(said, /1 still to place Publish groups… 3 holding a place · 2 in a group · 1 to place · 1 invited To place 1 Bea Lindqvist/);
+    assert.match(said, /1 still to place Show as Columns Rings Select several Suggest groups What Publish sends… 3 holding a place · 2 in a group · 1 to place · 1 invited To place 1 Bea Lindqvist/);
     assert.ok(!html.includes("Move Tariq Mensah to another group"), "Tariq's card is still in To place");
     assert.match(said, /Gave their place back \(2\) Nina Petrova · The times don’t work for me Tariq Mensah · The times don’t work for me/);
-    // Publish does not wait for Tariq either: one press, one answer.
-    const refused = await publish("claudia");
+    // Publish does not wait for Tariq either: one press, one answer (an
+    // admin's: only an admin publishes).
+    const refused = await publish("zach");
     assert.deepEqual(refused.body.unplaced, ["Bea Lindqvist"]);
   });
 
@@ -465,7 +494,7 @@ describe("3. the board says what the records say, in the board's words", () => {
       { uid: "tariq", groupId: A },
     ]);
     const { text: said } = await open(PeoplePage, "claudia");
-    assert.match(said, /Facilitators Publish groups… 4 holding a place · 4 in a group · 0 to place · 1 invited To place 0 Everyone holding a place is in a group\./);
+    assert.match(said, /Facilitators Show as Columns Rings Select several Suggest groups What Publish sends… 4 holding a place · 4 in a group · 0 to place · 1 invited To place 0 Everyone holding a place is in a group\./);
   });
 
   test("after Publish the note says what a move does now", async () => {
@@ -478,7 +507,14 @@ describe("3. the board says what the records say, in the board's words", () => {
     const pressed = await publish("zach");
     assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
     const { text: said } = await open(PeoplePage, "claudia");
-    assert.ok(said.endsWith(words.AFTER_PUBLISH), said.slice(-200));
+    assert.ok(said.endsWith(words.AFTER_PUBLISH_LEAD), said.slice(-200));
+    // Once the groups have gone out there is no Select several: each move asks its own question.
+    assert.doesNotMatch(said, /Select several/, "Select several is drawn after the groups have gone out");
+    assert.equal(
+      words.AFTER_PUBLISH_LEAD,
+      "People see their group only when an admin publishes. Somebody told their group sees a move at once, and the next publish emails them that they have moved. Anybody you place who hasn’t been told sees nothing until an admin publishes again.",
+    );
+    assert.ok((await open(PeoplePage, "zach")).text.endsWith(words.AFTER_PUBLISH), "an admin's note is not the one it always was");
   });
 });
 
@@ -486,16 +522,16 @@ describe("3. the board says what the records say, in the board's words", () => {
 // 4. One answer
 // ---------------------------------------------------------------------------
 
-describe("3b. an archived group is reached from under the board", () => {
-  test("the run's archived groups are listed under the board, each to its page, where it is restored", async () => {
+describe("3b. an archived group is reached from All groups, not from under the board", () => {
+  test("the board draws no archived group and no line of them: All groups' foot has them, each to its page with Restore", async () => {
     await termOnTheBoard();
-    const before = await open(PeoplePage, "claudia");
-    assert.ok(!before.text.includes("Archived:"), "nothing is drawn while no group is archived");
     world.db.poke(`courseGroups/${C}`, { archived: true });
     const drawn = await open(PeoplePage, "claudia");
-    const name = world.db.read(`courseGroups/${C}`).name;
-    assert.ok(drawn.text.includes(`Archived: ${name}`), drawn.text.slice(-300));
-    assert.ok(drawn.html.includes(`href="${PAGE_PATH}/groups/${C}"`), "the archived group's name opens its page");
+    assert.ok(!drawn.text.includes("Archived"), drawn.text.slice(-300));
+    assert.ok(!drawn.html.includes(`href="${PAGE_PATH}/groups/${C}"`), "the board still leads to the archived group");
+    // The view that lists them (tests/course-hub-sessions-pages.test.mjs, 1b).
+    const views = /<nav class="views" aria-label="Groups views">(.*?)<\/nav>/.exec(drawn.html);
+    assert.ok(views && views[1].includes(`href="${PAGE_PATH}/groups/sessions"`) && views[1].includes(">All groups<"), "no way to All groups");
   });
 });
 
@@ -509,8 +545,9 @@ describe("4. the line, the number beside Publish and the People tab count with o
       const people = await loadProgrammePeople(world.db, sessionFor(who), ROUND, AGI);
       assert.equal(counts.holding, people.view.counts.coming + people.view.counts["havent-said"], who);
       assert.equal(counts.invited, people.view.counts.invited, who);
-      // Publish refuses for exactly the people the line says are still to place.
-      const refused = await publish(who);
+      // Publish refuses for exactly the people the line says are still to
+      // place. An admin's press: only an admin publishes (November 2026).
+      const refused = await publish("zach");
       assert.equal(refused.status, 409, JSON.stringify(refused.body));
       assert.deepEqual([refused.body.unplaced.length, counts.toPlace, counts.notOnTheRun], [2, 2, 0], who);
       assert.deepEqual([...refused.body.unplaced].sort(), ["Bea Lindqvist", "Tariq Mensah"]);
@@ -609,9 +646,19 @@ describe("5. Publish's own page draws Publish as the board did, under its readin
         placeConfirmations: null,
       },
     });
-    assert.match(said, /Send a test to me/);
-    assert.match(said, /Publish and send \d+ emails?/);
-    assert.ok(said.includes(getReadyWords.AFTER_YOU_PUBLISH), "what publishing does next is said above the buttons");
+    // CHANGED ON PURPOSE (November 2026): only an admin publishes. The lead
+    // reads the same area with one line where its two buttons are, and an
+    // admin is drawn the buttons.
+    assert.doesNotMatch(said, /Send a test to me/);
+    assert.doesNotMatch(said, /Publish and send \d+ emails?/);
+    assert.ok(said.includes("Only an admin publishes. Ask an admin when the groups are ready."), "the lead is not told who publishes");
+    assert.ok(said.includes(getReadyWords.AFTER_YOU_PUBLISH_LEAD), "what publishing does next is said above the line");
+    const asAdmin = await open(PublishPage, "zach");
+    assert.equal(find(asAdmin.element, "PublishGroups")[0].props.admin, true);
+    assert.match(asAdmin.text, /Send a test to me/);
+    assert.match(asAdmin.text, /Publish and send \d+ emails?/);
+    assert.ok(asAdmin.text.includes(getReadyWords.AFTER_YOU_PUBLISH), "what publishing does next is said above the buttons");
+    assert.ok(!asAdmin.text.includes("Only an admin publishes."), "an admin is told to ask an admin");
   });
 });
 
@@ -732,7 +779,7 @@ describe("6. each card's marks in every state, and its menu", () => {
     assert.equal(said(card({ ...told, timeAnswer: cant }), COLUMNS[0])[1], false);
   });
 
-  test("the menu: To place, each group with who sits there now, and taking an active seat off the run last", () => {
+  test("the menu: To place, each group with who sits there now, and taking an active seat off the run last", async () => {
     const seated = (id) => ({ ga: 8, gb: 2, gc: 0 })[id];
     const uncapped = [COLUMNS[0], COLUMNS[1], { ...COLUMNS[2], capacity: null }];
     assert.deepEqual(boardParts.menuOptions({ enrolmentStatus: "active" }, uncapped, seated), [
@@ -756,10 +803,36 @@ describe("6. each card's marks in every state, and its menu", () => {
       "Pat Doe wasn’t moved: they facilitate another group, and somebody holding a place sits in the group they facilitate.",
     );
     assert.equal(words.notMovedWords("Pat Doe", "Group A", "anything else"), "Pat Doe wasn’t moved: the move was refused. Try again.");
-    assert.equal(
-      words.takeOffConfirm("Pat Doe", "Group A", "AGI Strategy"),
-      "Take Pat Doe off the run?\n\nTheir seat in Group A is freed and their place on AGI Strategy is given back. Nobody is emailed.",
+    // Taking somebody off asks in the sheet, whose every sentence is the
+    // route's (tests/course-take-off.test.mjs presses it in every case), and
+    // never in the browser's own confirmation.
+    const takeOffWords = await made.lib("courses", "takeOff", "words.ts");
+    assert.deepEqual(
+      takeOffWords.sheetWords({
+        personName: "Pat Doe",
+        firstName: "Pat",
+        programmeName: "AGI Strategy",
+        groupName: "Group A",
+        givesPlaceBack: true,
+        personEmailed: true,
+        facilitators: [],
+        groupFacilitators: 0,
+        visits: [],
+        people: 1,
+      }),
+      {
+        title: "Take Pat Doe off AGI Strategy?",
+        seat: "Their seat in Group A is freed and their place on AGI Strategy is given back. Their registers and work so far are kept.",
+        emailed: "Pat is emailed to say their place has ended.",
+        // No facilitator is emailed, so the hint says nothing of their email.
+        box: { label: "A line for Pat (optional)", hint: "Only Pat sees this." },
+        keep: "Keep Pat",
+        go: "Take Pat off and email Pat",
+      },
     );
+    const board = readFileSync(new URL("../src/features/applications/groups/PeopleInGroups.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(board, /window\.confirm\(words\.take/);
+    assert.match(board, /<TakeOffSheet runId=\{runId\} uid=\{takingOff\}/);
   });
 
   test("the menu's button is the board's three dots, named for the person, a listbox like #67's", () => {

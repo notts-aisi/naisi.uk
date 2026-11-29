@@ -83,10 +83,17 @@ export function joinWords(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** "Copy weeks from the course", its page: the lede, a source's count and button, and when there is nothing to copy. */
-export function copyLede(courseTitle: string): string {
-  const course = courseTitle.trim() || "this course";
-  return `Copy the weeks another run of ${course} holds. Only the weeks this programme doesn’t have yet are copied, each with its ids, so nothing anybody has ticked or written is lost. Weeks it has already stay as they are.`;
+/**
+ * "Copy weeks from the course", its page: the lede, a source's count and
+ * button, and when there is nothing to copy. The lede is the board's, and it
+ * is the promise both copies keep: "Copy its weeks" writes only the weeks
+ * this run has no page for, and "Copy it in" only the weeks that are empty
+ * (`src/lib/courses/weeksTab/fill.ts` says what empty means).
+ */
+export const COPY_LEDE = "Copying fills weeks that are empty. A week with anything in it is left as it is.";
+/** The card of the course's other runs: "Other runs of AGI Strategy". */
+export function otherRunsTitle(courseTitle: string): string {
+  return `Other runs of ${courseTitle.trim() || "this course"}`;
 }
 export function sourceWeeksWords(weeks: number): string {
   return weeks === 1 ? "1 week" : `${weeks} weeks`;
@@ -95,8 +102,69 @@ export const COPY_ITS_WEEKS = "Copy its weeks";
 export function nothingToCopy(courseTitle: string): string {
   return `No other run of ${courseTitle.trim() || "this course"} has weeks to copy yet.`;
 }
-/** For an admin: where a saved template is applied instead. */
-export const TEMPLATES_LINE = "A saved template is applied in the run’s editor.";
+/**
+ * SAVED TEMPLATES, on the same page: each saved template of the course, for
+ * the programme's lead and admins to copy in; "Delete…" and saving one are an
+ * admin's. A template keeps no week plan, so it holds no breaks, and its line
+ * says its count of weeks only.
+ */
+export const SAVED_TEMPLATES = "Saved templates";
+/** When the course has none. */
+export function noTemplatesWords(courseTitle: string): string {
+  return `No templates of ${courseTitle.trim() || "this course"} are saved yet.`;
+}
+/** "Saved on Mon 19 Oct by Zach Levin · 6 weeks". */
+export function templateLine(savedOn: string | null, savedBy: string, weeks: number): string {
+  const when = savedOn ? `Saved on ${savedOn}` : "Saved";
+  return `${when} by ${savedBy} · ${sourceWeeksWords(weeks)}`;
+}
+export const COPY_IT_IN = "Copy it in";
+export const DELETE_ASK = "Delete…";
+export function deleteTemplateTitle(label: string): string {
+  return `Delete “${label}”?`;
+}
+export const DELETE_TEMPLATE_BODY = "Runs already made from it keep their weeks.";
+export const KEEP_IT = "Keep it";
+export const DELETE_THE_TEMPLATE = "Delete the template";
+/** After a delete. */
+export function deletedWords(label: string): string {
+  return `“${label}” is deleted.`;
+}
+export const SAVE_AS_TEMPLATE = "Save this term’s weeks as a template";
+export const TEMPLATE_NAME = "Template name";
+export function templateNameExample(courseTitle: string, weeks: number): string {
+  return `e.g. ${courseTitle.trim() || "AGI Strategy"}, ${sourceWeeksWords(weeks > 0 ? weeks : 6)}`;
+}
+/**
+ * Under the name: what a saved template holds of each week. It keeps no week
+ * plan, so no breaks; of a week's settings it keeps the title, summary and
+ * questions, not pitching week, the owner or how it meets. (It also keeps the
+ * run's Start here and Glossary, for the run editor's older copy; Copy it in
+ * never writes those two.)
+ */
+export const TEMPLATE_HOLDS = "Saves each week’s blocks, title, summary and questions, in order. Never anybody’s work.";
+export const SAVE_THE_TEMPLATE = "Save the template";
+export function savedTemplateWords(label: string): string {
+  return `“${label}” is saved.`;
+}
+/** A run whose plan has no weeks yet has no week to copy into. */
+export const NO_PLAN_WEEKS = "This run’s plan has no weeks yet, so nothing was copied in.";
+/** What a copy of a template did, from the route's own counts: written, left as they were, and past the run's last week. */
+export function copiedInWords(copied: number, left: number, extra: number, planWeeks: number | null = null): string {
+  if (planWeeks === 0) return NO_PLAN_WEEKS;
+  const parts = [copied === 0 ? "No weeks were copied in." : copied === 1 ? "Copied 1 week in." : `Copied ${copied} weeks in.`];
+  if (left > 0) parts.push("Weeks that had anything in them were left as they were.");
+  if (extra > 0) {
+    parts.push(
+      extra === 1
+        ? "1 of the template’s weeks is past this run’s last week, so it wasn’t copied."
+        : `${extra} of the template’s weeks are past this run’s last week, so they weren’t copied.`,
+    );
+  }
+  return parts.join(" ");
+}
+/** The copy route's refusal of anything but a fill to the programme's lead. */
+export const FILL_ONLY_FOR_LEAD = "A programme’s lead copies a saved template only into the weeks that are empty.";
 /** What a copy did, from the route's own counts. */
 export function copiedWords(created: number, skipped: number): string {
   const made = created === 0 ? "No weeks were copied" : created === 1 ? "1 week copied" : `${created} weeks copied`;
@@ -189,3 +257,23 @@ export function noPageWords(weekNumber: number): string {
 export const WEEKS_NOT_YOURS_TITLE = "Only the programme’s lead and admins can open Weeks";
 export const WEEKS_NOT_YOURS =
   "Weeks is where the programme’s weeks are written and marked ready, so only the programme’s lead or an admin can open it.";
+
+/**
+ * The Course documents card, first on the tab, for an admin; a lead is given
+ * the one line instead. The admin's lede says who reads each pair, since the
+ * run's two are read by everyone holding a place, not in the facilitator
+ * guide.
+ */
+export const DOCUMENTS_TITLE = "Course documents";
+export const DOCUMENTS_ADMINS = "Admins load these";
+export const DOCUMENTS_LEDE_ADMIN =
+  "Everyone holding a place reads the run’s. Facilitators read the course’s in the facilitator guide. Each opens its paste.";
+/** The programme's lead's whole card: the Handbook and Printables are every run of the course's, live ones included. */
+export const DOCUMENTS_LEAD = "Course documents: an admin loads these.";
+/** "This run’s · Loaded on Fri 30 Oct", "The course’s · Not loaded". */
+export function documentLine(whose: "run" | "course", loaded: boolean, loadedOn: string | null): string {
+  const owner = whose === "run" ? "This run’s" : "The course’s";
+  return `${owner} · ${loaded ? (loadedOn ? `Loaded on ${loadedOn}` : "Loaded") : "Not loaded"}`;
+}
+export const DOCUMENT_LOAD = "Load";
+export const DOCUMENT_REPLACE = "Replace";

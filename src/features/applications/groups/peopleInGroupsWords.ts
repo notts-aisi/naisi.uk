@@ -43,8 +43,24 @@ export function stillToPlace(count: number): string {
 }
 
 export const PUBLISH_GROUPS = "Publish groups…";
+/**
+ * The same way to Publish's own page, for the programme's lead: an admin
+ * presses it, and the page shows the lead what a press sends. The
+ * Overview's checklist says the same (`PUBLISH_LINK_LEAD`).
+ */
+export const PUBLISH_GROUPS_LEAD = "What Publish sends…";
+
+/** The way to Publish's own page beside the Groups tab's views, as each reader is shown it: one rule for every view that draws it. */
+export function publishLinkWords(viewer: "admin" | "lead"): string {
+  return viewer === "admin" ? PUBLISH_GROUPS : PUBLISH_GROUPS_LEAD;
+}
 
 export const TO_PLACE = "To place";
+
+/** The toolbar's choice of how the board is shown, kept in the address. */
+export const SHOW_AS = "Show as";
+export const COLUMNS = "Columns";
+export const RINGS = "Rings";
 
 /** "7 of 8", or "7" for a group with no limit. */
 export function seatsWords(count: number, capacity: number | null): string {
@@ -104,14 +120,16 @@ export const NOT_TOLD_YET = "Not told yet";
  * the board's order. The link is "Publish to email them". Somebody moved back
  * to the group they were told about is not in it.
  */
-export function movedSinceWords(firstNames: readonly string[]): { lead: string; link: string } {
+export function movedSinceWords(firstNames: readonly string[], admin = true): { lead: string; link: string } {
   const names =
     firstNames.length <= 1
       ? (firstNames[0] ?? "")
       : `${firstNames.slice(0, -1).join(", ")} and ${firstNames[firstNames.length - 1]}`;
+  const them = firstNames.length === 1 ? "them" : "each of them";
   return {
     lead: `${firstNames.length} moved since they were told: ${names}. They see their new group now.`,
-    link: firstNames.length === 1 ? "Publish to email them about it" : "Publish to email each of them about it",
+    // Only an admin publishes: the programme's lead is told who does.
+    link: admin ? `Publish to email ${them} about it` : `An admin publishes to email ${them} about it`,
   };
 }
 
@@ -120,12 +138,15 @@ export function movedSinceWords(firstNames: readonly string[]): { lead: string; 
  * published: Ana, Raj and Tom. Publish to tell them." First names, in the
  * board's order. The link is "Publish to tell them".
  */
-export function placedSinceWords(firstNames: readonly string[]): { lead: string; link: string } {
+export function placedSinceWords(firstNames: readonly string[], admin = true): { lead: string; link: string } {
   const names =
     firstNames.length <= 1
       ? (firstNames[0] ?? "")
       : `${firstNames.slice(0, -1).join(", ")} and ${firstNames[firstNames.length - 1]}`;
-  return { lead: `${firstNames.length} placed since you published: ${names}.`, link: "Publish to tell them" };
+  // Only an admin publishes: the programme's lead did not, and is told who does.
+  return admin
+    ? { lead: `${firstNames.length} placed since you published: ${names}.`, link: "Publish to tell them" }
+    : { lead: `${firstNames.length} placed since the groups were published: ${names}.`, link: "An admin publishes to tell them" };
 }
 
 /** What became of somebody's group email, when it did not go. */
@@ -152,40 +173,6 @@ export function moveOptionWords(name: string, count: number, capacity: number | 
 /** The menu's last choice, for a seat still on the run. */
 export const TAKE_OFF = "Take off the run…";
 
-/** A visit taking somebody off the run calls off with an email to its host's facilitators. */
-export type VisitOffSaid = { hostName: string; weekNumber: number };
-
-/**
- * The confirmation of taking somebody off the run. With a visit still to come
- * whose host's facilitators are emailed that it is off, it says so and counts
- * the emails (`emails`, the number the press sends back); with none, the
- * words are as they always were.
- */
-export function takeOffConfirm(name: string, where: string, programmeName: string, visits: readonly VisitOffSaid[] = [], emails = 0): string {
-  const head = `Take ${name} off the run?\n\n` + `Their seat in ${where} is freed and their place on ${programmeName} is given back.`;
-  const off = visitsOffSentence(visits, emails);
-  return off ? `${head} ${off}` : `${head} Nobody is emailed.`;
-}
-
-/**
- * "Their visit to Group I’s week 2 session is called off, and Group I’s
- * facilitators are emailed that it is off: 2 emails. Nobody else is
- * emailed." Said before taking somebody off the run, on either board; "" when
- * it emails nobody.
- */
-export function visitsOffSentence(visits: readonly VisitOffSaid[], emails: number): string {
-  if (visits.length === 0 || emails === 0) return "";
-  const sessions = visits.map((visit) => `${visit.hostName}’s week ${visit.weekNumber} session`);
-  const listed = sessions.length === 1 ? sessions[0] : `${sessions.slice(0, -1).join(", ")} and ${sessions[sessions.length - 1]}`;
-  const hosts = [...new Set(visits.map((visit) => visit.hostName))];
-  const whose = hosts.length === 1 ? `${hosts[0]}’s facilitators are` : "those groups’ facilitators are";
-  const count = emails === 1 ? "1 email" : `${emails} emails`;
-  return (
-    `${visits.length === 1 ? "Their visit" : "Their visits"} to ${listed} ${visits.length === 1 ? "is" : "are"} called off, ` +
-    `and ${whose} emailed that ${visits.length === 1 ? "it is" : "they are"} off: ${count}. Nobody else is emailed.`
-  );
-}
-
 /**
  * Why the allocate route did not move somebody, from its reason's code, in a
  * sentence: "Pat Doe wasn’t moved: Group A is full." A move made mid-term
@@ -207,7 +194,11 @@ export function notMovedWords(name: string, where: string, reason: string, words
               ? "their row on the run’s own list doesn’t say Accepted."
               : reason === "failed"
                 ? "the move couldn’t be saved. Reload the board to see where they are."
-                : "the move was refused. Try again.";
+                : reason === "changed"
+                  ? "the board is out of date. Reload it to see where they are."
+                  : reason === "published"
+                    ? "the groups have gone out since this page loaded."
+                    : "the move was refused. Try again.";
   return `${name} wasn’t moved: ${why}`;
 }
 
@@ -227,6 +218,9 @@ export function gaveBackTitle(count: number): string {
 
 /** The note under the board before Publish has been pressed, the board's. */
 export const BEFORE_PUBLISH = "People see their group only when you publish. Until then, moving people emails nobody.";
+/** The same, for the programme's lead, who places people and whom an admin publishes for. */
+export const BEFORE_PUBLISH_LEAD =
+  "People see their group only when an admin publishes. Until then, moving people emails nobody.";
 
 /**
  * The note once it has been. Somebody told their group is never hidden by a
@@ -234,6 +228,9 @@ export const BEFORE_PUBLISH = "People see their group only when you publish. Unt
  */
 export const AFTER_PUBLISH =
   "People see their group only when you publish. Somebody told their group sees a move at once, and your next publish emails them that they have moved. Anybody you place who hasn’t been told sees nothing until you publish again.";
+/** The same, for the programme's lead. */
+export const AFTER_PUBLISH_LEAD =
+  "People see their group only when an admin publishes. Somebody told their group sees a move at once, and the next publish emails them that they have moved. Anybody you place who hasn’t been told sees nothing until an admin publishes again.";
 
 /** Somebody holding a place who has not been handed over to the run, in the To place column. */
 export function notOnTheRunWords(count: number, admin: boolean): string {
@@ -247,13 +244,172 @@ export function notOnTheRunWords(count: number, admin: boolean): string {
 export const EMPTY_GROUP = "Nobody here yet. Use a card’s menu to move somebody in.";
 export const EVERYONE_PLACED = "Everyone holding a place is in a group.";
 
-/** When the run has no groups. */
-export function noGroupsWords(admin: boolean): string {
-  return admin
-    ? "This run has no groups yet. Add them on the Times view, or in the run editor."
-    : "This run has no groups yet. Add them on the Times view.";
-}
+/**
+ * When the run has no groups, for an admin and the lead alike: groups are
+ * added on the Times view, and the older run editor is not where this tab
+ * sends anybody.
+ */
+export const NO_GROUPS = "This run has no groups yet. Add them on the Times view.";
 
 export const GO_TO_TIMES = "Go to Times";
 export const LOADING = "Loading the groups…";
 export const RETRY = "Try again";
+
+/** The board could not be read: no connection, or the server failed. */
+export const LOAD_FAILED = "The groups couldn’t be loaded. Check your connection.";
+
+/**
+ * Why the board could not be read, from the allocation route's status: the
+ * route's own refusal in a sentence for somebody signed out, refused or
+ * asking about a run that is gone, and for everything else (no connection,
+ * a server error) `LOAD_FAILED`. Never the route's raw word ("Forbidden").
+ */
+export function loadFailedWords(status: number | undefined): string {
+  if (status === 401) return "You’re signed out. Sign in again to see the groups.";
+  if (status === 403) return "Only this programme’s lead or an admin can see its groups.";
+  if (status === 404) return "The course run is no longer on the site.";
+  return LOAD_FAILED;
+}
+
+// ---------------------------------------------------------------------------
+// The person's panel
+// ---------------------------------------------------------------------------
+
+/** "Open Daniel’s page". */
+export function openPageWords(firstName: string): string {
+  return `Open ${firstName}’s page`;
+}
+
+/** Under the chart, for a week they marked. */
+export const CHART_KEY =
+  "Shaded: the times they marked on their application. A bar is a group’s session: green where they can make all of it, red where they can’t. Press a bar to move them there.";
+export const MOVE_HERE = "Move here";
+export const MOVE_HERE_CANT = "Move here (can’t make it)";
+
+/** A bar's name for a screen reader: "Move Daniel Park to Group A, Mon 6pm". */
+export function barLabel(name: string, title: string): string {
+  return `Move ${name} to ${title.split(":")[0]}`;
+}
+
+export const PLACING = "Placing";
+export const NOT_IN_A_GROUP_PICK = "Not in a group. Pick a group on the chart, or another column, to move them.";
+
+/** Under the name of somebody who facilitates a group and holds no place on the run. */
+export const FACILITATING_NO_PLACE = "Facilitating, with no place on the run";
+export const INVITED = "Invited";
+
+/** On Rings, somebody invited and not answered yet, among the people to place: "Chloe Martin · invited". */
+export function invitedTrayWords(name: string): string {
+  return `${name} · invited`;
+}
+
+/** "Chloe hasn’t accepted the invitation yet, so they can’t be placed." */
+export function notAcceptedWords(firstName: string): string {
+  return `${firstName} hasn’t accepted the invitation yet, so they can’t be placed.`;
+}
+
+/** "Their reason: “It clashes with a lab I can’t move.”" */
+export function theirReasonWords(reason: string): string {
+  return `Their reason: “${reason}”`;
+}
+
+/** The panel's own close button. */
+export const CLOSE_PANEL = "Close";
+/** While the panel's read of when people are free is on its way. */
+export const PANEL_LOADING = "Loading when they’re free…";
+/** The panel's read of when people are free did not come back: no connection, or the server failed. */
+export const PANEL_FAILED = "When they’re free couldn’t be loaded. Check your connection.";
+
+/**
+ * Why the panel's read did not come back, from its status, as the board says
+ * it: signed out, or no longer this programme's lead (the read answers a role
+ * that has gone as a 403, or as a 404 like a programme that is not there);
+ * anything else, `PANEL_FAILED`.
+ */
+export function panelFailedWords(status: number | undefined): string {
+  if (status === 401) return loadFailedWords(401);
+  if (status === 403 || status === 404) return loadFailedWords(403);
+  return PANEL_FAILED;
+}
+
+/** Under a week only admins may see: the programme's lead may not read this person's application. */
+export const ADMINS_ONLY_FOOT = "Only admins see this.";
+
+// ---------------------------------------------------------------------------
+// Select several, before the groups go out
+// ---------------------------------------------------------------------------
+
+/** The toolbar's way into choosing several people, shown only before the groups go out. */
+export const SELECT_SEVERAL = "Select several";
+export const MOVE_TO = "Move to…";
+export const CLEAR = "Clear";
+export const DONE = "Done";
+/** The bar before anybody is chosen. */
+export const NONE_SELECTED = "Nobody selected yet.";
+
+/** "Daniel, Raj and Tom". */
+export function namesList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The bar: "3 selected: Daniel, Raj and Tom". First names, in the board's order. */
+export function selectedWords(firstNames: readonly string[]): string {
+  return firstNames.length === 0 ? NONE_SELECTED : `${firstNames.length} selected: ${namesList(firstNames)}`;
+}
+
+/** A card's box, for a screen reader: "Select Daniel Park". */
+export function selectLabel(name: string): string {
+  return `Select ${name}`;
+}
+
+/** Over the groups in "Move to…": "Move Daniel, Raj and Tom to". */
+export function moveChosenTitle(firstNames: readonly string[]): string {
+  return `Move ${namesList(firstNames)} to`;
+}
+
+/** Under a group in "Move to…": "Room for 2". */
+export function roomForWords(room: number): string {
+  return `Room for ${room}`;
+}
+
+/**
+ * After a move of several: "Daniel, Raj and Tom are in Group B. Nobody was
+ * emailed." Back to To place, they are no longer in a group.
+ */
+export function movedTogetherWords(firstNames: readonly string[], groupName: string | null): string {
+  const are = firstNames.length === 1 ? "is" : "are";
+  const where = groupName === null ? `${are} no longer in a group` : `${are} in ${groupName}`;
+  return `${namesList(firstNames)} ${where}. Nobody was emailed.`;
+}
+
+/**
+ * Why a move of several moved nobody, in one sentence naming who stopped it:
+ * a group without room for them all ("Group A has room for 2 of the 3. Pick
+ * fewer, or another group."), or the first person who could not be moved,
+ * by full name, and why. `groupName` is the group they were to go to.
+ */
+export function stoppedTogetherWords(
+  stop: { reason: string; room?: number; wanting?: number },
+  name: string,
+  groupName: string,
+): string {
+  switch (stop.reason) {
+    case "group-full":
+      return stop.room && stop.room > 0
+        ? `${groupName} has room for ${stop.room} of the ${stop.wanting ?? stop.room + 1}. Pick fewer, or another group.`
+        : `${groupName} is full. Pick another group.`;
+    case "group-archived":
+      return `${groupName} has been archived, so nobody was moved.`;
+    case "group-not-found":
+      return `${groupName} is no longer on the run, so nobody was moved.`;
+    case "facilitates-another-group":
+      return `${name} facilitates another group and sits in it, so nobody was moved.`;
+    case "not-accepted":
+      return `${name} no longer holds a place on the run, so nobody was moved.`;
+    case "published":
+      return "The groups have gone out since this page loaded, so nobody was moved.";
+    default:
+      return `${name} can’t be moved this way, so nobody was moved.`;
+  }
+}

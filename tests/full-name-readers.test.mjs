@@ -173,6 +173,21 @@ const READERS = new Map([
       "the session's own viewer, so the committee and admins are sent the full name and an organiser who is a member the " +
       "name people go by; the name a sign-up kept is sent only to admins and SU-recognised committee",
   }],
+  ["src/lib/courses/takeOff/plan.ts", {
+    who: "rule",
+    proof: ["const personName = account ? nameForViewer(actor, accountNamesOf(account), fallback) : fallback;"],
+    why:
+      "the title of the question that takes somebody off a run names them through `nameForViewer` for the session's own viewer: " +
+      "the committee and admins see the full name, a programme's lead or a track lead who is not on the committee the name " +
+      "people go by; every other sentence, and both emails, use the name they go by",
+  }],
+  ["src/lib/applications/handover/load.ts", {
+    who: "rule",
+    proof: ['if (snap.exists) names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.data()), ""));'],
+    why:
+      "who took somebody off the run, on Course run's \"Taken off the programme\", an admin's panel alone, named through " +
+      "`nameForViewer` with the session's own viewer",
+  }],
   ["src/lib/courses/explainers/readers.ts", {
     who: "rule",
     proof: ['out.set(snap.id, nameForViewer(viewer, names, ""));'],
@@ -396,6 +411,26 @@ const READERS = new Map([
     proof: ['nameByUid.set(doc.id, nameForViewer(viewer, accountNamesOf(data), "NAISI member"));'],
     why: "a register's rows, named for the viewer each caller hands it: the register's route hands it the session; what reaches the people themselves hands it no role, and reads the name they go by",
   }],
+  ["src/app/api/courses/groups/[groupId]/archive/route.ts", {
+    who: "rule",
+    proof: ['const name = account?.exists ? nameForViewer(null, accountNamesOf(account.data() ?? {}), "That person") : "That person";'],
+    why: "restoring a group: the History row for a facilitator a restore takes off keeps the name they go by, which anybody who reads the group's history may be shown, as the facilitators route's row does",
+  }],
+  ["src/lib/courses/groupArchive/read.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],
+    why: "archiving or restoring a group: a refusal names a visitor or whoever covers a session, and the restore question its facilitators, to the presser (an admin or the programme's lead) by the presser's own session",
+  }],
+  ["src/lib/courses/allGroups/load.ts", {
+    who: "rule",
+    proof: ['return data ? nameForViewer(viewer, accountNamesOf(data), "") : "";'],
+    why: "the Groups tab's All groups, for an admin or the programme's lead: each group's facilitators and who archived a group, named for the reader's own session",
+  }],
+  ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/page.tsx", {
+    who: "rule",
+    proof: ['const byName = byData ? nameForViewer(user, accountNamesOf(byData), "") : "";'],
+    why: "an archived group's page, for an admin or the programme's lead: who archived it, named for the reader's own session",
+  }],
   ["src/app/api/courses/groups/[groupId]/facilitators/route.ts", {
     who: "rule",
     proof: [
@@ -514,6 +549,11 @@ const READERS = new Map([
     who: "rule",
     proof: ['const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],
     why: "the Weeks tab's owners, the programme's lead and the run's helpers, named for the lead or admin reading it",
+  }],
+  ["src/lib/courses/weeksTab/templates.ts", {
+    who: "rule",
+    proof: ['if (snap.exists) names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), ""));'],
+    why: "who saved each of a course's templates, on the Weeks tab's copy page, named for the programme's lead or admin reading it",
   }],
   ["src/lib/courses/writtenAnswers/queue.ts", {
     who: "rule",

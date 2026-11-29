@@ -354,7 +354,7 @@ const WHEN = {
   /** Mon 26 Oct. */
   handingOver: "2026-10-26T10:00:00Z",
   placing: "2026-10-26T14:00:00Z",
-  /** Tue 27 Oct, 5:38pm: the lead's test, then her Publish. */
+  /** Tue 27 Oct, 5:38pm: an admin's test, then their Publish. */
   publishing: "2026-10-27T17:38:00Z",
   /** Wed 4 Nov, after each group's first session: the lead removes Joel. */
   removing: "2026-11-04T10:00:00Z",
@@ -960,11 +960,12 @@ async function namedHandedOverPublished() {
   });
 
   at("publishing");
-  const summary = async () => (await courseCall("claudia", courseRoutes.board.GET, { runId: RUN })).body?.publish ?? null;
-  await courseStep("the lead's test of Publish", 200, "claudia", courseRoutes.publishTest.POST, { runId: RUN });
+  // Only an admin publishes (November 2026): the lead places, an admin tests and presses.
+  const summary = async () => (await courseCall("zach", courseRoutes.board.GET, { runId: RUN })).body?.publish ?? null;
+  await courseStep("an admin's test of Publish", 200, "zach", courseRoutes.publishTest.POST, { runId: RUN });
   const counted = await summary();
   const before = world.mail.length;
-  seen.published = await courseStep("the lead presses Publish with the board's count", 200, "claudia", courseRoutes.publish.POST, { runId: RUN }, {
+  seen.published = await courseStep("an admin presses Publish with the board's count", 200, "zach", courseRoutes.publish.POST, { runId: RUN }, {
     body: { emails: counted?.emails ?? -1 },
   });
   seen.publishedMail = mailSince(before).map((mail) => mail.to).sort();
@@ -1573,7 +1574,8 @@ async function tellTheStory() {
     const between = [
       ["removing", async () => {
         at("removing");
-        seen.removed = await courseStep("the lead removes Joel", 200, "claudia", courseRoutes.remove.POST, { runId: RUN, uid: "joel" });
+        const asked = await courseStep("the lead asks what taking Joel off does", 200, "claudia", courseRoutes.remove.POST, { runId: RUN, uid: "joel" }, { body: { preview: true } });
+        seen.removed = await courseStep("the lead removes Joel", 200, "claudia", courseRoutes.remove.POST, { runId: RUN, uid: "joel" }, { body: { emails: asked.body.preview?.emails ?? 0 } });
       }],
       ["leaving", samLeaves],
       ["cancelling", cancelWeekFour],
@@ -1608,7 +1610,7 @@ const FOOTER = "Nottingham AI Safety Initiative · University of Nottingham · a
 const short = (response) => [response.status, response.body?.error ?? null];
 const HOME = `/learn/${RUN}`;
 /** The run's head, as the lead's tabs draw it once the last session is over ("stayed to the end", was "took part"). */
-const HEAD_AFTER = (n) => `Programmes AGI Strategy Fellowship Finished · Tue 8 Dec C Lead: Claudia · ${n} stayed to the end Overview`;
+const HEAD_AFTER = (n) => `Programmes · Autumn 2026 AGI Strategy Fellowship Finished · Tue 8 Dec C Lead: Claudia · ${n} stayed to the end Overview`;
 const RULE_SENTENCE = (n) =>
   `We’ve ticked everyone who came to at least ${n} of 6 sessions. Change any you disagree with. Only you and admins see who’s ticked.`;
 const NO_RULE =
@@ -1965,7 +1967,7 @@ describe("stage three of the course hub, one term from week 3 to after its end",
       );
       assert.deepEqual(short(b().switch), [409, "Who finished can be said once the last session is over, on Tue 8 Dec."]);
       assert.deepEqual(b().finishing, []);
-      assert.equal(b().lead.head, "Programmes AGI Strategy Fellowship Running · week 6 of 6 C Lead: Claudia · 7 taking part in 2 groups · Last sessions Tue 8 Dec Overview");
+      assert.equal(b().lead.head, "Programmes · Autumn 2026 AGI Strategy Fellowship Running · week 6 of 6 C Lead: Claudia · 7 taking part in 2 groups · Last sessions Tue 8 Dec Overview");
     });
 
     test("a member's pages are on week 6 and claim nothing", () => {

@@ -43,6 +43,8 @@ export type WeekChange = "online" | "moved" | "cancelled" | "pushed";
 export type GroupPageWeek = {
   weekNumber: number;
   weekId: string;
+  /** A register is owed for it (`registerOwed`): absent is owed. False for one that passed while the group was archived. */
+  owed?: boolean;
   /** Keys the week's register and its link ("w03"). */
   sessionKey: string;
   /** The week's title on the run ("How fast"), or "". */
@@ -124,7 +126,7 @@ export type GroupPageHistoryRow = {
   actorName: string;
   headline: string;
   rest: string;
-  category: "time-and-room" | "people" | "link" | "registers" | "other";
+  category: "name-and-places" | "time-and-room" | "people" | "link" | "registers" | "other";
 };
 
 /** Everything a group's page draws, read on the server (`loadGroupPage`). Names only: no address, no link. */
@@ -155,6 +157,16 @@ export type GroupPageView = {
     /** The group has a standing link. Never the link. */
     hasLink: boolean;
   };
+  /**
+   * The group's own limit (`capacity`, null for no limit), the people in it
+   * as the Groups tab counts them (learner places whose group it is that have
+   * not left, `placesInGroup`) and the seats freed places hold in it (offered
+   * and not answered, or accepted by somebody not placed yet): the places
+   * can't go below the two together. `noLimitAllowed` is false on an
+   * open-enrolment run, whose groups always have a number. For admins and
+   * the lead; null on the facilitator's page.
+   */
+  places: { capacity: number | null; inGroup: number; heldSeats: number; noLimitAllowed: boolean } | null;
   /** Admins, the programme's lead and the run's track leads change the regular time and room. */
   canChangeRegular: boolean;
   /** The programme's lead's first name, for the facilitator's "Claudia or an admin ..." */
@@ -197,6 +209,7 @@ export type GroupPageView = {
 /** A week's register, as the ways to take it in a facilitator's place ask it (`coverChoicesOf`). */
 export function weekRegisterFacts(week: GroupPageWeek): {
   weekNumber: number;
+  owed: boolean;
   started: boolean;
   cancelled: boolean;
   dated: boolean;
@@ -208,6 +221,7 @@ export function weekRegisterFacts(week: GroupPageWeek): {
 } {
   return {
     weekNumber: week.weekNumber,
+    owed: week.owed !== false,
     started: week.started,
     cancelled: week.cancelled,
     dated: Boolean(week.dateKey && week.hhmm),

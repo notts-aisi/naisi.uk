@@ -53,6 +53,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { A, AGI, B, C, NOW, ROUND, RUN, applicationPath, enrolmentPath, formPath, makeLeavingWorld, textOf } from "./lib/leavingWorld.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -99,7 +100,7 @@ function changedSince(before) {
 }
 
 const remove = async (who, uid) => {
-  const answer = await call(who, routes.remove.POST, { runId: RUN.agi, uid }, { course: true });
+  const answer = await takeOff(call, who, routes.remove.POST, { runId: RUN.agi, uid });
   await w.settle();
   return answer;
 };
@@ -308,7 +309,8 @@ describe("2. every page says they hold a place again", () => {
     await remove("claudia", "amara");
     await putBack("claudia", "amara", A);
     // Una is placed and not told in this world, so Publish tells her too.
-    assert.deepEqual(await publishes("claudia"), ["amara@example.com", "una@example.com"]);
+    // An admin presses: only an admin publishes (November 2026).
+    assert.deepEqual(await publishes("zach"), ["amara@example.com", "una@example.com"]);
     const after = await ownPage("amara");
     assert.equal(after.text, before.text);
     assert.deepEqual(after.view.inGroup, before.view.inGroup);

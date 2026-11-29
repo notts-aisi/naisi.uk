@@ -144,10 +144,13 @@ const READERS = {
   "lib/courses/personPage/load.ts": {
     kind: "shown",
     asks: 1,
+    derived: { groupToldAbout: 1, movedSinceTold: 1 },
     why:
       "a person's page on the programme and a facilitator's cut of it: the person's group comes from the Coursework tab's rows and the " +
-      "one gate, which ask the question themselves; asked here once more about a caller who is no admin, so Activity says Publish told them " +
-      "their group only once it has",
+      "one gate, which ask the question themselves; asked here once more about a caller who is no admin, so Activity and Place and group " +
+      "say Publish told them their group only once it has. Place and group then asks whether the group shown is the one they were told " +
+      "about (groupToldAbout) and whether they were moved since (movedSinceTold): a seat moved on the board after Publish, or told about " +
+      "another group, reads Not told yet, so no day of an email about an earlier group is paired with the group they are in now",
   },
   "lib/courses/coursework/readingLoad.ts": {
     kind: "shown",
@@ -469,6 +472,21 @@ const READERS = {
       "tab's Group column read each person's group as Publish told it, so a seat Publish has not told them about is " +
       "in no group, and no answer is counted under a group its person has not been told",
   },
+  "lib/applications/programmes/list.ts": {
+    kind: "staff",
+    proof: ['if (programme.closed || !decided || !opensProgrammeGroups(role) || !read || read === "gone") continue;'],
+    why:
+      "the Programmes page's 'holding a place', for an admin or the programme's lead alone: two aggregate counts of the " +
+      "run's seats, which name nobody and say nothing of any group, so no placement is shown or sent",
+  },
+  "lib/courses/weekPlanEdit/facts.ts": {
+    kind: "staff",
+    proof: ["const told = places.docs.some((doc) => (doc.data() ?? {}).allocatedEmailAt != null);"],
+    why:
+      "the week plan's check, for an admin or the programme's lead alone after the route's gate: the run's places are read " +
+      "only to ask whether Publish has told anybody (the plan is then read only) and whether any holds a visit, a move or a " +
+      "time answer; no seat or group is shown or sent",
+  },
   "lib/courses/weekRooms/load.ts": {
     kind: "staff",
     proof: ['if (!visible) return { status: "none" };'],
@@ -631,6 +649,14 @@ const READERS = {
       "and group to say beside each name, which an admin is shown for everybody placed. A lead's and a facilitator's " +
       "people are the People tab's and the group page's own rows, read by those pages' own readers",
   },
+  "lib/courses/allGroups/load.ts": {
+    kind: "staff",
+    proof: ['db.collection("courseEnrolments").where("runId", "==", run.id).get()', "const inGroup = (group: CourseGroupDoc) => placesInGroup({ group, places }).length;"],
+    why:
+      "the Groups tab's All groups, for admins and the programme's lead (the page is behind `loadProgrammeRun`): every " +
+      "place on the run, told or not, counted per group as the Groups tab counts them (\"8 of 8\") and for whether an " +
+      "archived group still has anybody in it. Answers counts alone: no placement and no name of anybody placed is shown",
+  },
   "lib/courses/groupPage/load.ts": {
     kind: "staff",
     proof: [
@@ -675,6 +701,14 @@ const READERS = {
       "what archiving or restoring a group reads: every place on the run, told or not, because an untold seat still " +
       "holds a place in the group (the Groups tab counts it too). It answers a count and group names to whoever may " +
       "archive the group, and shows nobody a placement",
+  },
+  "lib/courses/placesAndName/set.ts": {
+    kind: "writer",
+    proof: ['const placesQuery = db.collection("courseEnrolments").where("runId", "==", runId);', "inGroup: placesInGroup({ group, places: enrolments }).length,"],
+    why:
+      "what changing a group's places reads: every place on the run, told or not, because an untold seat still " +
+      "holds a place in the group (the Groups tab and the archive check count it too), so the places can't go below " +
+      "it. It answers a count to the programme's lead or an admin, who are shown every place, and shows nobody a placement",
   },
   "lib/courses/moveFromWeek.ts": {
     kind: "writer",
@@ -806,10 +840,12 @@ const READERS = {
   },
   "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": {
     kind: "staff",
+    told: 2,
     proof: ["if (!doesTrackLeadWork(staffing)) {"],
     why:
-      "takes somebody off a run, for an admin, the run's track leads or the lead of the programme that names the run; " +
-      "it answers with counts and names nobody to anybody else",
+      "takes somebody off a run, for an admin, the run's track leads or the lead of the programme that names the run, " +
+      "and answers its question to them alone; it asks whether the seat was told, in the question and in the press, " +
+      "because only then are the facilitators of the person's group emailed and the person's email names the group",
   },
   "lib/applications/arrange/load.ts": {
     kind: "staff",

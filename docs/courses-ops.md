@@ -728,6 +728,65 @@ A skipped facilitator is stamped on their marker with the reason (`opted-out`,
 `no-standing`, `no-address`, `suppressed`), so "why did Sofia not get it" is a
 marker to read rather than a log to search.
 
+#### `courses-runs-complete`
+
+Moves each live course run whose groups have gone out (its
+`allocationPublishedAt` is set) to Completed once its work has closed: the end
+of the London day 14 days after its last session unless the run says otherwise
+(`workClosesAt` in `src/lib/courses/weekWork/closes.ts`, the moment every week
+of it shuts). Never at the end of the last session: until work closes the last
+week's register reminder, the unmarked-register card, the check-in reminder,
+each facilitator's My programmes and people's Home still need the run to be
+live, and a completed run drops out of all of them.
+
+| | |
+| --- | --- |
+| Handler | [`src/lib/scheduler/jobs/runsComplete.ts`](../src/lib/scheduler/jobs/runsComplete.ts), the move in `src/lib/courses/runStatusMove.ts` |
+| Reads | `courseRuns` where `status` is one of Applications open, Applications closed, Running (one `in`), then each one's groups (one equality) |
+| Writes | the run's `status` and `updatedAt`, through the status route's own checked move, stepping through Running from an application stage |
+| Marker | none: a completed run no longer matches the read, and the move is a transaction that writes nothing when the status is already there |
+| Stale after | never: a run whose work closed is completed whenever the tick next reaches it |
+
+**Ships switched OFF.** It emails nobody, but completing a run stops its
+emails and reminders and takes it off people's Home, so an admin arms it from
+the scheduler panel. While it is off the tick never calls it, so it reads
+nothing, and a running run stays live until an admin presses "Mark it
+completed now…" on the programme's Settings. Skipped: an archived run, a run
+being destroyed, a draft, a run whose groups have not gone out, and a run whose
+groups date no session.
+
+**Only once the groups have gone out, so its day cannot be moved from a
+browser.** From then on every date the close is worked out from (the run's
+start date and week plan, each group's slot and overrides) is held for every
+browser writer (`runDatesKeptOnceGroupsOut`, `groupTimeKeptOnceGroupsOut`), and
+`workClosesAfterDays` is an approver's or an admin's at any time, beside the
+status, and a run is created without it unless an approver creates it. So the
+day it acts on moves only through the routes or through somebody who may
+complete the run anyway. Before then the start date and the groups' times
+still change from the run editor, so a run whose groups never go out stays
+live until an admin marks it completed.
+`scripts/rules-tests/tests/course-run-complete-day.test.mjs` runs the number
+as each kind of writer.
+
+Its record is the tick's receipt (how many, in the note) and one log line per
+run, by id. The programme's Settings reads the same switch
+(`RUNS_COMPLETE_JOB` in `src/lib/scheduler/registerJobs.ts`, held to the
+registration by `tests/course-register-jobs.test.mjs`), with the scheduler's
+own switch and whether the run's groups have gone out, to say whether a run
+completes by itself.
+
+**Which runs it completes, and which it never does.** It completes a live run
+only once Publish has sent its groups out: `allocationPublishedAt` is stamped
+by the publish route and nothing else. Every other live run stays live until
+an admin marks it completed, however long ago its work closed: a run nobody
+has pressed Publish on, which includes an open-mode run where people choose
+their own group. When an admin first switches the job on, every live run in
+the project whose groups have gone out and whose work has already closed is
+completed on its first tick, whether a programme names it or not and
+whatever its stage (Applications open or closed, or Running). Each leaves the
+catalogue, people's Home and the facilitators' menu at once. Before switching
+it on, look at which live runs those are.
+
 #### `courses-unmarked-registers`
 
 Raises a task for every group whose register is still not finished
@@ -1044,7 +1103,7 @@ run.** `collaboratorUids` lives on the COURSE document; a run carries only
 parent course from inside a read rule, which is billed once per candidate
 document on a list and is the pattern the rest of `firestore.rules` refuses.
 Nothing loses a surface today: every client-side reader of a run document
-(`RunEditor`, `WeekEditor`, `AdminCourseList`) sits under `/admin/courses`,
+(`RunEditor`, `WeekEditor`, `CoursesList`) sits under `/admin/courses`,
 whose gate is admin OR `draftCourse` OR `approveCourse`, so a permissionless
 collaborator cannot reach any of them anyway. If that changes, denormalise the
 roster onto the run as a server-pinned array rather than adding the `get()`.
@@ -1054,7 +1113,7 @@ caller with no course permission.** Firestore judges a list on the query's
 potential result set, not on the rows that come back, so an unfiltered query
 is refused even when every stored document happens to be published. This is
 fine today because no such list is issued: `useCourses()` and
-`AdminCourseList` both run inside `/admin/courses`, and every public and
+`CoursesList` both run inside `/admin/courses`, and every public and
 learner surface reads through the Admin SDK fetchers in
 `src/features/courses`, which bypass rules. A future member-facing list must
 constrain on status, and the constraint DIFFERS by collection because the two
@@ -1491,10 +1550,10 @@ Decide any waiting request first: it would have no page.
 The term's application form decides who holds a place on each programme
 (see [docs/applications.md](applications.md), "From the form onto a course
 run"). Groups are formed on a course run's allocation board. This is the
-order the two are joined in. Steps 1 to 4 are an admin's. From step 5 on,
-the programme's lead does it too, on the run their programme names, from
-the programme's own page (see "A programme's lead on the run their
-programme names" below).
+order the two are joined in. Steps 1 to 4 are an admin's. The programme's
+lead does steps 5 and 7 too, on the run their programme names, from the
+programme's own page (see "A programme's lead on the run their programme
+names" below). Step 6, Publish, is an admin's alone.
 
 ### The order
 
@@ -1505,26 +1564,51 @@ programme names" below).
    programme, Settings, "Course run". From this moment the run's own apply
    page (`/courses/<course>/apply`) refuses for everybody, whatever the
    run's status and dates say.
-3. **Move the run on from draft.** A run can only leave draft by way of
-   "applications open". Because step 2 came first, nothing can be applied
-   for while it is there. Step 4 refuses a run that is still a draft.
+3. **Leave the run a draft, or start it early.** Step 4 starts a draft
+   run running by itself, the first time it hands anybody over (after the
+   week id check every exit from draft meets). An admin can start it
+   sooner from the same Settings section, "Start it running now…", which
+   asks first. Because step 2 came first, nothing can be applied for
+   whatever its status.
 4. **After decisions have been sent, press "Hand over".** On the same panel.
    Everybody who holds a place on the programme gets a row on the run's own
    list. Nobody is emailed and nobody is put in a group.
 5. **Put people in groups**, on People in groups (the run's allocation
-   board) or, for an admin, on Circles (the same groups as rings, with each
-   person's week beside every group). Every move on either saves at once and
-   moves nobody else. Each card says which groups that person can make, from
-   the week they painted on the form, or that they gave no availability.
-   Circles' "Suggest" (with or without Claude) is a preview over the groups
-   as they are: it seats only people in no group, keeps every appointed
-   facilitator in their group, and "Apply N changes" sends only what it
-   lists. Give each group its campus (University Park, Jubilee or Online) and
-   the room it meets in every week on Circles, the Sessions view or the run
-   editor's group card ("Location"). Neither emails anybody: people see them
-   on their programme page and in their calendar. "Change a session" changes
-   one week's room, never the group's own.
-6. **Publish** from the board when everybody is in a group. That is the
+   board), shown as Columns or as Rings (the same groups as rings round each
+   group's time; "Show as" in the toolbar, kept in the address as
+   `?show=rings`, so a link to the board opens Columns). Every move either
+   way saves at once and moves nobody else. Each card says which groups that
+   person can make, from the week they painted on the form, or that they gave
+   no availability; on Rings a red tag says the same, for the people whose
+   application the reader may read. "Suggest groups", for an admin and the
+   programme's lead, opens Circles' arranging: a preview over the groups as
+   they are (an admin's with or without Claude, the lead's without) that
+   seats only people in no group, keeps every appointed facilitator in their
+   group, and "Apply N changes" sends only what it lists. Circles' old address opens People in groups shown as Rings.
+   Before the groups go out, Columns' "Select several" puts a box on every
+   card: choose people, then "Move to…" moves everybody chosen in one
+   request, or nobody. A group without room for them all, an archived group,
+   a facilitator who sits in their group, somebody who no longer holds a
+   place, or the groups having gone out since the board was loaded refuses
+   the whole move with nothing written, in one sentence that says who stopped
+   it. Nobody is emailed. Once the groups have gone out the button is not
+   there: each move asks its own question. Give each group its campus (University Park, Jubilee or Online) and
+   the room it meets in every week on the group's own page (its Room row: the
+   Room panel holds both), or on Circles. The campus emails nobody: it saves
+   as it is chosen. On the group's page the room's own button says how many
+   it emails, and it tells the group whenever anybody is in it (Circles'
+   room field emails nobody). People see both on their programme page and in
+   their calendar. One week's room is that week's Change this week on the
+   group's page, or The week's rooms, never the group's own.
+6. **Publish** from the board when everybody is in a group. ONLY AN ADMIN
+   PUBLISHES: it emails everybody on the run, so a press, and the test that
+   unlocks it, are refused for anybody else (the programme's lead and the
+   run's track leads included) with "Only an admin publishes. Ask an admin
+   when the groups are ready.", once the run is read and before anything
+   about its people is. They still read Publish's own page, with that line
+   where the two buttons are, in words that say an admin publishes; whether
+   the reader is an admin is decided by the server page from the session.
+   An admin who also leads the programme publishes as an admin. That is the
    email that tells each person their group, and the first email anybody
    gets after decision day. First press **Send a test to me**: it sends you
    the first person's "your group" email and the first facilitator's
@@ -1540,7 +1624,8 @@ programme names" below).
 7. **Somebody placed outside the times they gave** (the board's "Not free"
    mark, by one predicate, `placedOutsideTheirTimes`) is listed on Publish's
    own page, and Publish waits until each has a note or "Send without a
-   note". A note is the admin's or the programme lead's own words, written
+   note". A note is the admin's or the programme lead's own words (the lead
+   writes notes, and an admin then publishes), written
    or drafted by Claude (admins only, from the application alone and the
    bare fact, never anybody's times), and goes above the site's own details
    in that person's email only. Kept server-only in `coursePlacementNotes`;
@@ -1606,8 +1691,9 @@ programme names" below).
   an admin and to the lead of the programme that names the run, and to
   nobody else. A track lead still edits the run, staffs its groups and sees
   everybody who applied to the run itself. A row the form wrote is one an
-  admin or that lead places and publishes: a track lead who presses
-  Publish, or its test, on such a run is told so and nothing happens. The
+  admin or that lead places, and an admin publishes: a track lead who
+  presses Publish, or its test, on any run is told only an admin publishes,
+  and nothing happens. The
   run's own counts do include
   them, as numbers: the run's applications page shows a track lead "8
   accepted" above an empty list.
@@ -1630,12 +1716,15 @@ programme names" below).
   are added, and reads "You’ll see your group’s names when groups go out."
   where the names will be. Moving people around on the board emails nobody
   and shows nobody anything.
-- **After Publish, press Publish again soon after any move or late
-  placement.** Somebody already told their group sees a move at once (see
-  "Moving somebody already told their group" above), and the next press
+- **After Publish, an admin presses Publish again soon after any move or
+  late placement.** Somebody already told their group sees a move at once
+  (see "Moving somebody already told their group" above), and the next press
   emails them that they have moved. Somebody placed late, or put back after
   they left, reads nothing of the run, is on no group's roster or register,
   and gets none of the group's mail until Publish emails them their group.
+  A programme's lead who moves somebody, places somebody late or puts
+  somebody back after the groups have gone out emails nobody by doing it:
+  the person waits for an admin to publish again, so the lead asks one.
 - **Publish never emails somebody who gave their place back.** Somebody
   placed and not told yet who replies "I can’t make it" keeps their seat
   until somebody Removes it, and their card says "Gave their place back".
@@ -1838,8 +1927,8 @@ Attendance tab, its CSV and the Overview say the same. **Remove** records
 the day too, so both kinds of leaving show it, deletes every one-week visit
 on their place (for each whose session has not started and is happening,
 the host group's facilitators are sent the visit's called-off email, counted
-in the confirmation before the press; see "A one-week visit to another
-group's session"), and it gives a place the
+in the sheet before the press; see "A one-week visit to another group's
+session" and the sheet below), and it gives a place the
 application form gave them back, exactly as leaving does and with no
 reason (nothing goes back after the run's last session). Their application
 page then says "Taken off the programme" and the day, and the form's count
@@ -1850,8 +1939,47 @@ their seat is already free and there’s nothing to remove."), writing
 nothing. Somebody removed does not get the page that says they left: the
 run closes to them.
 
+**Taking somebody off asks first, in one sheet.** The card's menu on People
+in groups ("Take off the run…") and Remove on the older allocation board
+open the same sheet, whose every sentence is the route's own preview: what
+happens to the seat and the place, who is emailed and to say what, and a
+button that says how many people it emails. Once the removal is written:
+
+- the person is emailed that their place has ended, whatever their
+  settings (a decision about their own place), at their account's address;
+- each facilitator of their group, with standing and an address, never
+  whoever pressed, is emailed that they have left and from which week they
+  come off the register, only when Publish had told the person their group.
+  The week is the first session of the group whose register holds no saved
+  mark for them, because the register stops listing them as a row the
+  moment they are off; when every session has one, that sentence goes;
+- each visit still to come sends the visit's own called-off email to its
+  host's facilitators, as above. Nobody else is emailed, and no email carries
+  a reason.
+
+The sheet has an optional line for the person: one line, no link, at most
+300 characters. It goes in the person's email and nowhere else: not the
+facilitators' or the visits' emails, not the group's History, not the seat,
+not the email log (which keeps the subject only) and not the server log.
+The press sends back the count of emails the sheet showed, and the
+removal's transaction works it out again and refuses a different one (409,
+with the count as it is now), so the sheet asks again. A press that emails
+is held to four presses about one person on one run and forty by one
+presser in a day, and one that ends a visit to the visits' own limits; at
+either it is refused with nothing written. The group's History gets one line
+under People, "Maya Rao took Rahul Mehta off the run.", and Course run's
+"Taken off the programme" says who took them off and when. Somebody whose
+seat is recorded as finished is refused.
+
+If the server stops after the removal is written and before the emails go,
+the removal stands, a second press says they are already off and emails
+nobody, and the sheet says the emails may not have gone. Look on Email
+delivery for `course-taken-off` rows to that person and their group's
+facilitators, and if none went, tell the person by hand.
+
 To put somebody back, an admin or the programme's lead places them again on
-the board and presses Publish, which emails them: placing them clears the
+the board, which emails nobody, and an admin presses Publish, which emails
+them (a lead asks an admin to publish again): placing them clears the
 day, the reason and Publish's stamp, and gives them back the place on the
 form that leaving or Remove gave up, in the same transaction
 (`readPlaceToRestore` and `restorePlaces` in
@@ -1871,6 +1999,130 @@ Each press that puts anybody on a run appends one line to the course log
 (`courseAudit`, kind `run-hand-over`), keyed to the run: who pressed, which
 programme, and how many people. It names none of them. Destroying the run
 clears it with the run's other lines.
+
+## Where a run stands, on a programme's Settings
+
+The Course run section of a programme's Settings (admins only, as the rest of
+the section) says where the run the programme names stands, and holds the
+run's details. The words are in `src/lib/courses/runStands/words.ts` and
+`details.ts`; the read is `src/lib/courses/runStands/load.ts`, inside the
+section's one read (`loadRunPanel`).
+
+**Three stages for six stored values.** Draft, Running, Completed. A run a
+programme names takes no application of its own, and every course job treats
+Applications open, Applications closed and Running alike, so all three show as
+Running. Cancelled shows as itself and offers nothing.
+
+**It follows the term by itself.**
+
+- It starts running the first time an admin's Hand people over puts anybody
+  on it (see "Placing a term's accepted people on a course run", step 3). The
+  hand-over after an accepted invitation never starts a run.
+- It completes when its work closes, only while `courses-runs-complete` is
+  switched on and once its groups have gone out. The line under the stages
+  says which: "It completes by itself on Wed 23 Dec, when work closes." with
+  the job on and the groups gone out, and "Work closes on Wed 23 Dec. An admin
+  marks it completed after that." otherwise (the scheduler's own switch counts
+  too). A run with no session dated says neither.
+- "Running since Thu 29 Oct, when people were first handed over." is said
+  only for a run the hand-over started: the press that starts a draft writes
+  `before: { status: "draft" }, after: { status: "running" }` on its
+  `run-hand-over` line of the course log, and the earliest such line gives
+  the day. A run started any other way (the early move, the older editor, or
+  out of draft before this was built) says "It is running." With the job on,
+  an archived run or one being destroyed says an admin marks it completed,
+  because the job skips them. A completed run names its last session only
+  once that session has happened.
+
+**Two early moves, each asking first.** "Start it running now…" on a draft and
+"Mark it completed now…" on a live run, through `POST
+/api/courses/runs/[runId]/status`, the route the older editor uses. From
+Applications open or closed, Completed is two moves of the table, to Running
+and then to Completed, asked for with `through: "running"`. There is no way
+back, and nobody is emailed. Every move, by the route or by the job, goes
+through `moveRunStatus` (`src/lib/courses/runStatusMove.ts`): one transaction
+that refuses a run being destroyed, treats the status it already has as no
+change, holds the table and asks the week id check on leaving draft.
+
+**The run's details.** Run label, academic year, cohort term, cohort year and
+number, and the day week 1 starts, saved through `PUT
+/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details` (admins
+only) with the older run editor's checks in its order: a label, an academic
+year like 2026/27, a real start date, the cohort all three or none within its
+bounds. Once Publish has sent the groups out (`allocationPublishedAt`), the
+route itself refuses a new start date (the Admin SDK skips the rules that pin
+it for a browser), and the form shows the date as words with "The groups have
+gone out, so the start date can’t change here: a new one would move every
+group’s weeks, the ones that met included." While a Publish holds its press lock
+(`courseNudges/publishing__<runId>`, `src/lib/courses/publishLock.ts`) the
+route refuses a new start date too, with "Groups are being published. Try
+again in a minute.", read in the same transaction; and Publish works out
+every email from the run as it reads it once its lock is held. So no email
+Publish sends can carry a start date that changed under it.
+
+A new label is read from then on wherever the run's label is read: the admin
+lists and pages, search, the run's eyebrow on staff pages, a member's run
+list, the public apply and week pages' badges, and the emails sent after it.
+Emails already sent keep the label they were sent with, and so do the rows
+that copied it (a destroy's or a drop-out's course log line, a saved
+template's summary). Cancel and destroy ask for the label as it is now.
+
+## Making a run, the older roles and Careful, on a programme's Settings
+
+The rest of the Course run section (admins only). Every part asks first, and
+only the take-off emails anybody. The words are in
+`src/lib/courses/runCareful/words.ts`.
+
+**Making a new run.** Where the programme names no run and is tied to a
+course, "Make a new run of AGI Strategy" asks for the run's label, academic
+year, cohort and the day week 1 starts, with the run's details checks, and
+`POST /api/admissions/forms/[roundId]/programmes/[programmeId]/run/new`
+makes it and names it on the programme in one transaction
+(`makeProgrammeRun` in `src/lib/applications/handover/run.ts`). The run is
+written with exactly the fields the older course editor's New run writes
+(`createRun`): a draft, every server owned field clean, channel
+`cohort:<runId>`, the admin as its author, plus the cohort when one was
+given. Refused: a programme not tied to a course, one that names a run
+already (with the hand-over's sentence once anybody is handed over), a
+course no longer on the site, and a label another run of the course already
+carries, compared ignoring case and runs of spaces, archived and cancelled
+runs included. The refusal says "Name that one instead" only when that run
+could be named here (the picker's rules); otherwise it says only to give this
+one another label. Two presses at once make one run. A run made stays a draft
+until somebody destroys it. Naming a run already made is unchanged.
+
+**Somebody who gave their place back.** See "A place given back" in
+docs/applications.md: "Take Rahul off the run…" opens the take-off sheet,
+which says who is emailed and counts them on its button. Their row on the
+run's list stays open, so staff can put them back through the board. One
+switch, off, would close the row in the same act instead.
+
+**The older roles.** When the run names anybody as a track lead
+(`trackLeadUids`) or a run facilitator (`runFacilitatorUids`) on the older
+run page, the section lists them with "Remove…". The question says what
+they can no longer do: as a track lead, work on the run's weeks,
+applications, groups, registers or coursework, or email everybody on it
+(`doesTrackLeadWork` in `src/lib/courses/runStaffing.ts`, the coursework
+door and the cohort email's gate); as a run facilitator, open the run or email everybody on it
+(`/learn/[runId]` and `/learn/[runId]/email`). What they do as the
+programme's lead, a group's facilitator or an admin stays. `POST
+.../run/roles` takes one person off one list and writes what the older
+roles route writes, the list and `updatedAt`. Nobody is added here. An older run page left open
+from before the removal saves its whole lists, so it can put somebody back:
+read it again before saving there. The
+rules are unchanged: an admin's browser may write every field of a run, as
+before, and nothing on the site writes these two lists from a browser.
+
+**Careful.** Archive is offered once the run is completed or cancelled,
+never while it runs (archiving a run people are on hides it from them while
+its emails go on), through `PATCH /api/courses/runs/[runId]/archive`; an
+archived run says so and offers "Restore the run…" through the same route.
+On a running run, Cancel carries the older page's warning to tell the cohort.
+"Cancel this cohort…" and "Destroy this run…" are the older run page's
+dialogs, word for word (`CancelCohortDialog` and `DestroyDialog`, shared
+from `src/features/courses/DangerZoneParts.tsx`): the typed label, the live
+manifest and the receipt. A run being destroyed offers neither archive nor
+cancel, and Destroy resumes it.
 
 ## Which group somebody was in, week by week
 
@@ -2255,23 +2507,40 @@ before.
 
 ## Archiving a group
 
-A group is archived from two places, both through
-`PATCH /api/courses/groups/[groupId]/archive`: the Archived switch on its card
-in the run editor, and Archive, the last part of "How Group B meets" on the
-group's own page under its programme's Groups tab. Nothing else changes
-`courseGroups.archived`: `firestore.rules` pins the field against every
-browser write, an admin's included (`groupArchivedUnchanged`), and a group is
-born not archived. The route admits an admin, an `approveCourse` holder (the
-people the run editor's switch serves) and the lead of the programme that
-names the run (`programmeLedBy`), who runs the group from its page. Nobody
-else: a group's own facilitators and a run's track leads are refused. In the
-run editor the switch is disabled for a course drafter who cannot approve,
-with a line saying who archives a group.
+A group is archived and restored from two places, both through
+`PATCH /api/courses/groups/[groupId]/archive`: "Archive Group C…" under the
+six rows of "How Group C meets" on the group's own page under its
+programme's Groups tab, and, on a run no programme names (which has no such
+page), the Archived switch on its card in the older run editor. On a run a
+programme names, that card says "Archive and restore are on Group C’s page."
+with the way there instead.
 
-An archived group's page opens on "This group is archived." and Restore, and
-nothing else; the Groups tab lists the run's archived groups under its board
-("Archived:"), each to its page, so a group archived by mistake is put back
-from there or from the run editor's switch.
+**Who.** An admin, and the lead of the programme that names the run
+(`programmeLedBy`). Nobody else: a course approver who leads nothing, a
+group's own facilitators and a run's track leads are refused, and to all of
+them a group that is not there is the same 403 as one that is. On a run no
+programme names that leaves admins: the older card's switch is disabled for
+anybody else, with "Only an admin archives or restores a group here."
+
+**The fields.** `archived`, `archivedAt`, `archivedByUid` and `restoredAt`
+are the route's alone: `firestore.rules` pins all four against every browser
+write, an admin's included (`groupArchivedUnchanged`), and a group is born
+with none set. Archiving writes the first three and `updatedAt`; restoring
+writes `archived`, `restoredAt` and `updatedAt` and keeps who archived it.
+A group archived before the day and the name were kept says "Group F is
+archived." with neither. Each writes one row of the group's History, the
+person in its own column beside "Archived Group F." or "Restored Group F.",
+under Everything only.
+
+**Archiving asks first.** The question says what it does ("Group E leaves
+the board, All groups and every reminder, and drops out of allocation. It
+stays on the run for the record, with its registers and history, and can be
+restored.") and "Nobody is emailed.", with "Archive Group E" and "Keep Group
+E". Once it goes through the page goes to the Groups tab's All groups view,
+which says "Group E is archived. Nobody was emailed." from its address
+(`?archived=`) only while the group is archived, and once: as soon as it is
+said the address loses the mark, so a reload or a second visit says
+nothing.
 
 **What archiving keeps.** The group stays on the run for the record, with its
 registers, its history and its places as they are; nothing is moved, counted
@@ -2282,57 +2551,308 @@ session held count, for the people whose record of groups by week names that
 week (`countsFromArchivedGroup`, above).
 
 **When a group may be archived.** Only when that loses nothing. The route
-refuses, in one sentence that names the group and writes nothing (409), while:
+refuses, in one sentence that names the group, with the way to put it right
+beside it on the page, and writes nothing (409), in this order:
 
+- the run is being destroyed;
+- the run is over: completed, cancelled or archived by its status ("AGI
+  Strategy’s run is completed, so its groups stay as they are for the
+  record."), or its last session has ended while its status still says
+  running ("AGI Strategy’s run has had its last session, so …"). Emptied
+  groups too: a term is put away by archiving the run;
+- it is the last group of a run under way that still meets ("Group A is
+  Alignment’s only group, so it can’t be archived. To end the programme
+  early, an admin cancels the cohort.");
 - anybody still holds a place in it (a learner who has not left, as the Groups
-  tab counts them): "Group I still has 3 people in it. Move them to another
-  group first, then archive it." Where nobody can be moved (the run is over,
-  by its status or because its last session has ended, or it is cancelled or
-  archived) the sentence says to archive the run instead; where the run has
-  no other group that still meets (an incubator's one group) it says the
-  group stays as it is. Either way its people's attendance and who finished
-  read only a group that still meets;
+  tab counts them), with "Open People in groups"; when one of them
+  facilitates it too, whom the board will not move, the sentence says to
+  take them off its facilitators first;
 - a freed place offered in its name is not answered yet;
 - somebody moved to another group from a week still to come is in it until
-  then (their record of groups by week names it for a session that has not
-  started);
-- a one-week visit to one of its sessions is still to come;
+  then;
+- a one-week visit to one of its sessions is still to come, naming the
+  visitor and the day, with "Open Agnes’s page", their visit's page, where it
+  is called off (calling it off emails the visitor and both groups'
+  facilitators, as it always has). Whether it can still be called off is the
+  call-off's own deadline (`cancelDeadline`): once the visitor's own session
+  that week has started it cannot, and the sentence says to archive the
+  group once that session has met and its register is finished; a visitor
+  whose own session that week was called off, or whose group is archived,
+  can be called off until this group's session starts;
+- one of its sessions not called off is given to somebody to cover and the
+  cover still holds. Nothing takes a given session back: moving it or calling
+  it off under Change this week ends the cover (a move takes it off the
+  register, with a History line; a session called off is not one to cover),
+  and nothing tells the person covering, so the sentence says to let them
+  know, with "Change week 3’s session". Once the session has started the
+  cover holds until midnight and the sentence says to archive it after that;
 - a register of a session that has started, in a week somebody's place still
-  names for this group (the week they belonged to it, or a visit to it), is
-  neither finished nor marked as not having happened, a register nobody
-  opened included ("Group I’s register
-  for week 2 isn’t finished. Finish it, or say the session didn’t happen, then
-  archive the group: an unfinished register counts for nothing once a group
-  is archived."). A session called off is not asked about, and nor is a week
-  nobody's place names: once nobody holds a place in it, an archived group's
-  register is read for nobody else, so an emptied or spare group archives
-  without its later sessions being called off.
+  names for this group, is neither finished nor marked as not having
+  happened, with "Open week 2’s register". A week nobody's place names is not
+  asked about.
 
-So closing a term by archiving its groups works for a group nobody is in any
-more; a group whose people are still in it at the end of a term stays as it
-is, and the term is put away by archiving the run. A session still to come given to somebody to cover is no reason to refuse
-once nobody is due at it, and the group's facilitators simply stop seeing a
-group nobody is in.
+**The archived group's page**, for the lead and admins: the chip, "Group F
+was archived on Mon 2 Nov by Maya Rao. It is out of allocation, lists and
+reminders. Its registers and history stay here.", "Restore Group F…", "How
+Group F met" as its six rows with no buttons, "Nothing here changes while the
+group is archived. Restore it first.", then Week by week (no buttons, no
+register notice, and `?take=` opens no sheet) and History. Every route
+behind the live page's rows and week cards (the time, a new regular time,
+Change this week, the room, the campus, the meeting link, the facilitators,
+the places, the name, covering a session or giving it to somebody, the
+group's own pace and writing to the group) refuses an archived group, an
+admin's press included. The routes behind the rows, covering a session and
+the pace ask it again on the group their write's own transaction reads, so
+an archive that lands while a press is on its way refuses it the same way,
+with nothing written and nobody emailed
+(`tests/course-group-archive.test.mjs`, section 8). Saving a register is left open to an admin on
+purpose: admins correct registers. The run's archived groups are at the
+foot of the Groups tab's All groups view, under "Archived groups (N)",
+closed until opened: each with what it was ("Was Fridays, 11am to 1pm"),
+when and by whom it was archived ("Archived Mon 2 Nov by Maya Rao", or
+"Archived" alone for a group archived before those were kept), whether
+anybody is in it, the way to this page and "Restore Group F…", which opens
+this page's own restore question (`RestorePanel`, its words read by
+`readRestoreQuestion` for both). All groups reads them only when Restore is
+pressed, one group at a time, through `GET /api/courses/groups/[groupId]/archive`
+(the press's own gate: an admin or the programme's lead; reads only), so the
+list itself costs no read per archived group.
 
-**Restoring** is refused while one of the group's facilitators holds a place
-in another group of the run, because a facilitator who holds a place sits in
-the group they facilitate and no other: an admin takes them off the group's
-facilitators in the run editor first (the sentence tells anybody else to ask
-an admin). Both directions are refused on a run being destroyed. The
-checks are read once, then read again inside the transaction that writes, so
-a change in between is answered rather than archived over.
+**Restoring** asks first too: "Group F comes back on the board, All groups and
+reminders, as it was when it was archived: Fridays, 11am to 1pm, no room.",
+"Nobody is emailed.", "Keep it archived" and "Restore Group F"; then "Group F
+is back. Nobody was emailed." on its page. It is refused on a run being
+destroyed or over, and while another group of the run that still meets has
+its name ("Another group is now called Group F. Rename that group first, then
+restore this one."). A facilitator who now holds a place in another group of
+the run is no reason to refuse: the question says so beforehand ("Rahul Mehta
+now sits in Group B as one of its people, so Group F comes back with no
+facilitator. Add one on Facilitators."), and the restore takes them off
+through the one writer of a group's facilitators (`writeFacilitatorChange`),
+with its usual `facilitator-removed` History line; their place is untouched.
+So does a facilitator who now holds a place on the run in no group.
 
+**A restore emails nobody, later as well as now, and nothing asks for a
+register of a session that passed while the group was archived.** Those
+sessions come back with no register. One question decides whether a register
+is owed for a session of a group (`registerOwed`,
+`src/lib/courses/groupArchive/restored.ts`): none while the group is
+archived, and none for a session that started before `restoredAt`. Every
+reader of an unfinished register asks it: the Overview's sessions (such a
+session reads "Not held"), its Needs attention and its promises of a reminder
+and a task, the Remind press and its route (which sends nothing and says no
+register is owed), the Attendance tab's "not finished", the facilitator's
+own list of registers, the group page's ways to take a register, a
+correction's word on whether the chase comes back, archiving's own check,
+and the register reminder and the "register not taken" card.
+`tests/course-group-archive.test.mjs` walks every reader and fails one that
+does not ask. Next week's email and the reminders before a session, which
+are only ever about a session still to start, ask `startedBeforeRestore` too.
+A register that was taken for such a session still shows and counts as any
+register does. A check-in is
+opened by a facilitator at a session, which an archived group's facilitators
+cannot reach, so its reminder has none to send.
+
+**What its facilitators see.** A facilitator the archived group still names
+who opens its page (by an old link: My programmes lists no archived group,
+and Home links to the run) is told "Group F
+was archived on Mon 2 Nov." and "Its registers are kept. Maya, the
+programme’s lead, can tell you more." (the lead's first name; "An admin can
+tell you more." with no lead), with the way to My programmes. Home says the
+same in place of "You don’t have a group yet." when their only group on the
+run was archived, and still says "You don’t have a group yet." to somebody
+with no group at all. Anybody else who is not staff gets the page that says
+it is not for them, the same as for a group that is not there.
+
+The checks are read once, then read again inside the transaction that
+writes, so a change in between is answered rather than archived over.
 `tests/course-group-archive.test.mjs` presses the route as every kind of
-caller and in each of these states, and holds that nothing else in `src` or
-`scripts` writes the field; `scripts/rules-tests/tests/course-group-archived.test.mjs`
-holds the pin.
+caller and in each of these states, holds the routes behind the six rows to
+refusing an archived group, and holds that nothing else in `src` or
+`scripts` writes the field; `tests/course-group-page.test.mjs` draws the
+question, the archived page and the facilitator's sentence;
+`scripts/rules-tests/tests/course-group-archived.test.mjs` holds the pins.
+
+## The Courses list and a course's own page
+
+The menu's Courses entry opens `/admin/courses`, and a course opens
+`/admin/courses/[courseId]`. Both are newer pages now, at the addresses they
+always had, behind the same gate (`requireCourseAuthorPage()`: admin,
+`draftCourse` or `approveCourse`; a programme's lead with no course
+permission is sent to the dashboard), and closed during a view-as session
+with the rest of the admin area. They draw their own heads (the Courses
+entry's `ownHeadAt` in `src/layout/appNav.ts`); the older pages beneath a
+course keep the shared head. Their words are in
+`src/lib/courses/coursePage/words.ts`, and `tests/course-pages-redrawn.test.mjs`
+holds them as every kind of reader. Nothing here emails anybody, and nothing
+new is stored.
+
+**The Courses list** (`CoursesList.tsx`) says what a course is, offers New
+course to an admin or a `draftCourse` holder (the rule a course is created
+under; an approver alone, whose create the rule refuses, is no longer
+offered it), and lists the courses in a table: track, status, level, weekly
+hours ("Up to 5"), and each live run with its stage in Course run's words
+("Autumn 2026, running · Spring 2027, draft"). Archived courses fold at the
+foot. A course's row opens its page; no run is opened from the list. It
+reads what it always read, client-direct: every course, and every run in one
+unfiltered query.
+
+**A course's page** (`CourseEditor.tsx`) has the head (the course's name, its
+status, and its track, level and hours), a strip of its sections down the
+side, then Course details (Save changes and Revert), Public page (Edit the
+public page, to today's public page editor), Runs, and the course's other
+cards as they were: Crest, Rubric for written answers, Routes and deadlines,
+Sealed predictions, Facilitator guide (an admin's), Publishing, Archive and
+the danger zone. Every card reads and writes exactly as before: the course
+and its runs client-direct, the details, credit, introduction and Archive by
+a client write under the rules, the crest, rubric, routes, predictions,
+publish and destroy through their own routes.
+
+**Runs** says each run's stage and the programme that names it ("Running ·
+named on AGI Strategy, Autumn 2026"), read by the page on the server
+(`readRunProgrammes` in `src/lib/courses/coursePage/runProgrammes.ts`: the
+forms once, then `namingProgrammeIn` for each run, the answer
+`readNamingProgramme` gives). "Open the programme" goes to that programme's
+Overview, offered only to a reader the Overview opens for (the admissions
+tree's page gate, then an admin or the programme's lead). Anybody else on
+the page (a course drafter or approver who does not lead it) gets "Open the
+run", to the run's older page, until the older run pages are forwarded. A
+run no programme names (a run people join without applying is one, since no
+programme can name it) says so, and "Open the run" takes it to its older run
+page, which stays for such runs; so does every run when the server read
+fails. Archived runs fold under the live ones with the same row. There is no
+New run: "A run is made, changed and closed on its programme’s Settings,
+under Course run." So a course no programme is tied to cannot get a new run
+anywhere on the site, and no new run that people join without applying can
+be made.
+
+## The older course editor, while it is retired
+
+The older course editor (`/admin/courses/**` beneath a course: a run, a
+run's week, its applications, its allocation board and its retrospective,
+and the public page editor and the facilitator guide's loader) is being
+retired: its jobs move, one at a time, to each programme's own pages. Until
+the last has moved it stays, with its risky controls held by checks or
+turned into words. Nothing here emails anybody, and nothing a member, a
+facilitator or a scheduled job reads has changed.
+
+**The line at the top of every older page.** "This editor is being retired.
+Groups, weeks and the run’s settings are on each programme’s own pages now."
+On a run a programme names it carries "Open AGI Strategy" (the programme's
+short name), to that programme's Overview. Rendered by the run's own layout
+for a run's pages and by each other page except the Courses list and a
+course's page, which are newer pages, and held by
+`tests/older-editor-doors.test.mjs`.
+
+**A group's card on a run a programme names.** The name, the capacity, the
+session notes and the facilitators stay fields. The day, time and length
+are words once the groups have gone out (as before), and the campus and
+room, and the meeting link, are words at any time, each with "Change it on
+Group C’s page"; the card's save never sends them, so a card left open
+cannot put back a room changed on that page. The Archived switch is "Archive
+and restore are on Group C’s page." and a link. New group is "Add groups on
+the programme’s Times view, which checks the name and the length." with
+Open Times, and no form.
+
+**A group's card on a run no programme names** is as it was, with its
+Archived switch through the archive route, except that the campus, room and
+link are an admin's: for anybody else they are words with "Only an admin can
+change these here." The card sends the three only when they changed.
+
+**The room, the link and the campus in the rules.** No browser write but an
+admin's changes `session.location`, `session.meetingUrl` or `campus` on a
+group (`groupRoomAndLinkUnchanged` in `firestore.rules`). Every newer writer
+of the three is an Admin SDK route that writes the group's History
+(`src/lib/courses/roomSet.ts`, `campusSet.ts`, `meetingLink/save.ts`). So a
+course approver, a run's track lead and a group's facilitator can no longer
+change them from the older card; on the group's page the lead and admins set
+the room and the campus, and the link too, as do the group's facilitators
+and the run's track leads through the link's route.
+
+**The run's status asks first.** Picking a status in the older run page's
+select opens a question saying what the move changes, that it can't be moved
+back and that nobody is emailed, with "Keep it Running" and "Move it to
+Completed" (the statuses named). Only "Move it to …" calls the status route,
+the one a programme's Settings uses too (see "Where a run stands, on a
+programme's Settings" below). A draft can now move to Running as well as to
+Applications open. The words are in `src/lib/courses/olderEditor/words.ts`,
+each with the readers that make it true.
+
+**A week stays published once it is in use.** A week stays published once
+anybody has ticked or written in it (any `courseProgress` row with its run
+and week number, any `courseExerciseResponses` row with its run and week
+id), or a live group's session for it has passed. That is the whole rule:
+week 1 open early to everybody holding a place, which nobody has started and
+no group has met for, is taken back as any week can be. Taking a week
+back is `PATCH /api/courses/runs/[runId]/weeks/[weekId]/published` alone,
+`{ "published": false }`, for an admin, a course approver, the course drafter
+who wrote the run, its track leads and the programme's lead; it checks and
+writes in one transaction and refuses with "People have started week 3, so it
+stays published. Change its blocks instead: each save is kept in its
+history." (409, nothing written; no count of people, no names). The rules
+refuse any browser write that takes `published` from true to false, admins
+included (`publishedNotTakenBack`), and no browser deletes a run's week at
+all, admins included: the routes remove weeks (the destroy cascade,
+Normalise week ids, the copies, and the week plan's route on a programme's
+Weeks tab, docs/course-weeks.md, "The week plan"). Publishing stays a browser write. The
+older week page shows the sentence in place of its switch when it already
+knows.
+
+**Copying weeks in with Replace refuses once anybody has started.** Both
+copies, from another run (`clone-weeks`) and from a saved template
+(`apply-template`), refuse to replace a run's weeks once anybody has started
+the run (any `courseProgress` or `courseExerciseResponses` row with its id),
+counted in the transaction that writes. The Weeks tab's copy page never
+asks either to replace: "Copy its weeks" copies only the weeks the run has
+no page for, and "Copy it in" (a saved template) only the weeks that are
+empty (docs/course-weeks.md, "Saved templates"). The copy from another run says
+"People have started this run, so copying in can’t replace its weeks. Copy
+into empty weeks only.", and copying into weeks the run does not have goes
+on. The run page counts the same rows on the server and shows the sentence
+before the press. Both copies also leave published every week a live
+group's session for has passed, the unpublish route's own judgement
+(`firstWeekMet`, `src/lib/courses/olderEditor/weekInUse.ts`), asked in the
+same transaction: a Replace that would unpublish such a week, or delete it
+as a week a saved template lacks, is refused with that route's sentence
+(409, `inUse: "met"`, nothing written). A week that stays published, or was
+not published, copies as before. The copy from another run decides who may
+copy before it reads either run for anything else: one 403 for everybody
+with no right on the target run, whether or not either run is there.
+
+**The doors.** Nothing in the newer pages leads into the older editor where
+the job has a newer home: the Overview's "Open week N" opens the week on the
+Weeks tab (for the lead too), Get ready's "Set rooms" opens the Groups tab's
+All groups view (the lead too) and its "People in groups" the Groups tab,
+Course run's "Open People in groups" the Groups tab, Times and a week's page
+no longer link there, and an admin on a facilitator's week editor is sent to
+the Weeks tab. Left for a later step, each listed with why in
+`tests/older-editor-doors.test.mjs`: Pitches' and the Teams tab's "Open the
+run editor", the copy page's "Open the run's editor", Course run's link to
+the run's own applications list, Certificates' "Change it on the course",
+the menu's Courses entry, and a facilitator's week editor on a run no
+programme names. The Courses list and a course's page are newer files, so
+their links are doors too: a course's page from the list, the list from a
+course's page and after a destroy, Edit the public page, Load the
+facilitator guide, and Open the run (on a run no programme names, and for a
+reader the programme's Overview does not open for). A new door fails that
+test.
+
+**Deploying.** The two rule changes go out with the code: to the staging
+project after the merge, and to production only with the promotion that
+carries this code, because production's older pages still write these
+fields from the browser until then.
 
 ## A person's page, for the team, and a facilitator's cut of it
 
 One page per person on a programme, at
-`.../programmes/[programmeId]/people/[uid]`, reached from their name on the
-People tab and, for somebody holding a place, on the Coursework tab and its
-list of what waits for feedback. Read by `loadTeamPersonPage`
+`.../programmes/[programmeId]/people/[uid]`: the one profile staff have of a
+person on a programme. Reached from their name on the People tab, on the
+Attendance tab (every name the page opens for, which is every row of the
+reader's People tab; any other name stays words), on the Applications tab
+after decision day for an admin and the lead (the names of people holding a
+place; a reviewer, and the name of anybody holding no place, keep opening
+the application), and, for somebody holding a place, on the Coursework tab and its
+list of what waits for feedback. The facilitator's cut never links here. Read by `loadTeamPersonPage`
 (`src/lib/courses/personPage/load.ts`); the words are turned out by the pure
 functions beside it (`model.ts`, `words.ts`). NOTHING ON IT WRITES: Move is
 its own page, and the notes write through their own routes.
@@ -2355,8 +2875,10 @@ them under Gave their place back, "Left the programme"), and their seat is
 withdrawn or removed, so they are no row: the tab shows nothing of their work
 and the reading view refuses them. The Attendance tab still lists them with
 the marks a register kept. So their page, like the page of somebody who gave
-a place back before the run or is invited, is the head (no group) and their
-attendance, and nothing else.
+a place back before the run or is invited, is the head (no group), Place and
+group (where the place stands, no group line), When they're free, their
+application where it may be opened, their attendance, and for an admin
+Claude and Pangram and the account, and none of the Coursework tab's.
 
 **Each section, and who it is read for.** A section a reader may not see is
 not read for them, and its key is absent from what the page is handed.
@@ -2373,7 +2895,49 @@ not read for them, and its key is absent from what the page is handed.
   or a facilitator. "Visit another group for one week" and "Move to another
   group", drawn exactly where the People tab offers them: one decision on the
   server (`movingLinks` in `src/lib/applications/people/model.ts`, which sets
-  `visitHref` and `moveHref` together), drawn by the tab's More menu and here.
+  `visitHref` and `moveHref` together), drawn by the tab's More menu and here,
+  in the Place and group card.
+- *Place and group*, first on the page: "Place", where the place stands in the
+  People tab's words, and for somebody holding one "Holds a place on AGI
+  Strategy since Wed 28 Oct" (the day decision day accepted them, or the day
+  they said yes to an invitation, read only where the reader is handed the
+  application's link); "Group", their group as the head shows it to this
+  reader with its weekly time and "told on Fri 30 Oct" (the day Publish's
+  email went, never one held or stopped) or "Not told yet"; "Coming", for
+  somebody holding a place: "Said they’re coming", or the People tab's words.
+- *When they're free*, beside it on a wide screen: the one gated read of the
+  week they marked on their application (`personWeekFor` in
+  `src/lib/applications/people/week.ts`), which answers the week only where
+  `canReadApplication` lets this reader open that application (an admin; the
+  programme's lead for every row of their People tab, since every row is
+  somebody whose application the lead may read). Drawn read only: the chart
+  beside a person in Circles, worked out on the server (`weekChartOf`), with
+  the lighter shade and "Marked under 4 hours in the week. The lighter shade
+  runs from their first mark each day to the end of the day." for somebody
+  who marked little; under it each timed group with how much of its session
+  falls in their time ("All 2 hours in their time", "1 hour of it in their
+  time", "None of it in their time") and "In this group". "They haven’t said
+  when they’re free, so nothing is shaded." with nothing marked. A reader who
+  may not read the application is told "Only admins see when Sofia is free."
+  and nothing derived from the week (no stretch, no hours, no fit), and not
+  whether or where they applied. Never on the reader's own page, never sent
+  to Claude, never in an email. The same read answers the person's panel on
+  People in groups for everybody on the board at once (`boardWeeksFor`). Under it, their answer about their group's
+  time ("Their answer about Group C’s time", the board's marks, Why and Would
+  work), for a reader the board reads answers to (`readsTimeAnswers`), and
+  "Admins and AGI Strategy’s lead see this. Facilitators never do."
+- *Application*: "Applied on Sat 24 Oct: AGI Strategy first, Technical AI
+  Safety second." (the day they first sent it, and the programmes they
+  ranked in their order), then, on a form that asks, "Offered to
+  facilitate." or "Didn’t offer to facilitate." (`wouldFacilitate`), and
+  "Open their application". Inside it, for an ADMIN alone and labelled "Only
+  admins see this": Claude and Pangram, Circles' own lines from Claude's
+  earlier read of the application for this programme and Pangram's check
+  (`notesFor`, read only once the reader is known to be an admin, never about
+  themselves). Claude's rating of somebody as a facilitator exists only
+  inside an arrangement an admin asked for, and is never on this page.
+- *Account*, last, for an ADMIN alone: "Open Leo’s account", their page under
+  Accounts (`/admin/members/[uid]`).
 - *The strip of section links* at the top: one link to each section this
   reader is handed, in the page's order, and none for a section that is not
   there.
@@ -2420,17 +2984,9 @@ not read for them, and its key is absent from what the page is handed.
 - *Notes*: the notes' own component (`PersonNotes`), through the notes' own
   routes, which decide who reads which note (see "Claude and Pangram on
   coursework, and the notes the team keeps"). Never on the reader's own page.
-- *Application*: the People tab's link (`applicationHref`, the review
-  screens' `canReadApplication`), "Read the application"; absent for the
-  reader's own. Beside it, and only where the link is handed, its line, read
-  from the application itself: "Ranked AGI Strategy first." where what they
-  sent ranks this programme (`choiceNumber`); then "Accepted Wed 28 Oct." where
-  decision day's result put them on it (`result.kind` accepted, its
-  `programmeId` this programme, on the day it was sent, `publishedAt`), or
-  "Said yes to an invitation Tue 27 Oct." where they accepted an invitation to
-  it (decision day's or a freed place's, on the day they answered). A part the
-  records cannot say is left out: somebody who joined by invitation never
-  ranked the programme, so their line has no ranking.
+- *The application's link* is the People tab's (`applicationHref`, the review
+  screens' `canReadApplication`); absent for the reader's own, and so is its
+  line, and so is When they're free.
 - *Events* and *Activity*: an admin's alone (`if (!isAdmin) return` comes
   before either is read). Events are the events tree's own reader
   (`eventsOfPersonInTerm`, privacy v15's "Attendance"), drawn by the admin
@@ -2907,8 +3463,11 @@ who applied to the run itself), nothing painted, a full session, or a session
 in their times whose part of the day their week does not say (somebody who
 marked little time). In a view-as session it is not read. It changes neither
 the order of the list nor what can be chosen. The staff page for arranging a
-visit has no such line: that page also serves the programme's lead, whose
-screens show no painted week.
+visit has no such line: it lists the sessions on offer, and staff read a
+person's week wherever they may read that person's application (its review
+page, and the screens that ask the one gated read, `personWeekFor`: a
+person's page and the person's panel on People in groups; see "A person's
+page, for the team").
 
 **What the person sees.** On the card (Home and the programme page): "Go to
 another session this week" for the week offered; while it waits, the request
@@ -2992,16 +3551,98 @@ and never longer than a week. "Your requests" lists these with the other kinds, 
 ## A programme's lead on the run their programme names
 
 Each programme's lead does, for their own programme, what an admin does from
-the allocation board on: they place its people, staff its groups and publish
-them. Everything is reached from the programme's own page, which they
-already open; nothing under `/admin/courses` is needed.
+the allocation board on, except Publish: they place its people and staff its
+groups, and an admin publishes them (Publish emails everybody, so it stays
+with admins). Everything is reached from the programme's own page, which
+they already open; nothing under `/admin/courses` is needed.
 
 ### What the lead does, and where
 
 - **Groups tab, People in groups**: the run's allocation board, the same
-  board and routes an admin's mount uses. Place, move and remove people,
-  send the test and press Publish, with the same test lock and the same
-  count on the button.
+  board and routes an admin's mount uses. Place, move and remove people.
+  Publish's own page ("What Publish sends…" for the lead) shows the lead
+  everything it shows an admin, who a press emails by name, the emails and
+  the readiness check, with "Only an admin publishes. Ask an admin when the
+  groups are ready." in place of "Send a test to me" and Publish, and the
+  two routes refuse the lead with the same sentence. The Overview's "Get
+  ready for week 1" and the board's lines say an admin publishes, never
+  that the lead should.
+- **People in groups, shown as Columns or Rings**: "Show as" in the
+  toolbar, kept in the address alone (`?show=rings`; anything else is
+  Columns), and carried on by the tab's row of views and Publish's way back.
+  Rings is the same board, panel, moves and Publish, each group drawn as a
+  ring, for the lead as for an admin. Its marks about anybody's time come
+  only from the panel's read below, made at once on Rings: the lead is drawn
+  them for the people whose application the lead may read, and nothing for
+  anybody else; Pangram's flag and the legend's Claude and Pangram are an
+  admin's. "Suggest groups", on Columns and on Rings, opens Circles'
+  arranging in place of the board: for an admin as it was, and for the
+  programme's lead read through the lead's own route, worked out only from
+  the rows the board serves them and the weeks they may read, with nothing
+  of Claude or Pangram; asking Claude stays an admin's.
+- **People in groups, Select several**: on Columns, before the groups go
+  out (`allocationPublishedAt` unset), for the lead and admins. A box on
+  every card, a bar naming who is chosen ("3 selected: Daniel, Raj and
+  Tom") with "Move to…", "Clear" and "Done", and "Move to…" listing To place
+  and each group with its room. The move goes to the allocate route with
+  `together: true`: one transaction of at most 100 people (the route's own
+  transaction size) that re-reads the run, each row, each seat and each
+  group, and moves everybody or nobody. A refusal is a 409 naming the first
+  who stopped it (`stopped`), said on the board in one sentence; a full
+  group's count of who wanted it counts only the people the caller may
+  place, so a person whose row is not served to the caller is answered as
+  a uid with no accepted row, in every field. Without
+  `together` the route moves whoever fits, as it always has. Select several
+  is on Columns alone: Rings keeps its own moves.
+  `tests/course-board-move-together.test.mjs` runs it.
+- **People in groups, a person's panel**: every name on the board (a card,
+  somebody invited, a facilitator in a column's head, a name in "Gave their
+  place back") opens a panel beside the board, which then scrolls sideways
+  inside itself; on a narrow screen it is a sheet over the page, which is
+  dimmed behind it. Closing it gives the focus back to the name that opened
+  it, or to the person's name where it is now, or to the board. Its one
+  read is `GET .../programmes/[programmeId]/panel` (`loadBoardPanel` in
+  `src/lib/applications/handover/boardPanel.ts`), made only once a panel is
+  first opened and again when a group or its time changes, behind the Groups
+  tab's own gate (an admin and the programme's lead; a reviewer is told the
+  groups are the lead's). It answers everybody on the board at once: every
+  People row for this reader and everybody who facilitates one of the run's
+  groups. It reads what the board's People read already reads (the form, its
+  sent applications and decisions, the run, its groups and seats), the
+  form's question sets once where the form asks about facilitating, and for
+  an admin alone Claude's and Pangram's stored reads (one `getAll` per
+  hundred people with an application); for a programme of 26 that is the
+  same reads as the People tab plus one question-set read, and for an admin
+  one `getAll` more. When each person is free goes through the one gated
+  read, once per person (`boardWeeksFor` beside `personWeekFor` in
+  `src/lib/applications/people/week.ts`): a person the reader may not read
+  the application of is answered with nothing but that, and the panel says
+  "Only admins see when Sofia is free." and nothing of where or whether they
+  applied; an admin is told nothing about the week of somebody with no
+  application on the form at all. The panel draws the person's page's chart
+  (pressable bars where they can be moved), each group's line ("All 2 hours
+  in their time", "Move here", "Move here (can’t make it)", "In this
+  group"), "Placing" for somebody to place, "Offered to facilitate." or
+  "Didn’t offer to facilitate." where the reader may read the application,
+  and for an admin alone "Claude and Pangram" marked "Only admins see this".
+  Under the week, "Admins and AGI Strategy’s lead see this. Facilitators
+  never do."; an admin looking at somebody whose application the programme's
+  lead may not read (the person neither ranked the programme nor accepted
+  its invitation, `programmeLeadReadsWeek`) is told "Only admins see this."
+  instead, and the lead is never sent which.
+  A facilitator who holds a place is told why they can't be moved, with
+  "Stop facilitating Group C"; somebody invited, that they can't be placed
+  until they accept; somebody who gave their place back, their reason and
+  their page. Every move is the card's own (the allocate route with every
+  refusal it has, and the mid-term question once the groups have gone out);
+  "Take off the run…" opens the take-off sheet; "Stop facilitating" reads
+  the group's facilitators as they are now, asks in the browser, and sends
+  that list without them to the facilitators route, which emails nobody. The panel
+  sends nothing of its own and stores nothing. With no panel open the board
+  is as it was. A card's menu leaves out the group the card is in, and a
+  failed load says "The groups couldn’t be loaded. Check your connection."
+  (or, for a refusal or a run that is gone, the route's own reason in a
+  sentence), never a raw word.
 - **Groups tab, Times**: the times picture.
 - **Groups tab, Facilitators**: who facilitates each group, the people who
   said on the form they would like to facilitate the programme, and asking
@@ -3013,7 +3654,10 @@ already open; nothing under `/admin/courses` is needed.
   programme, one row per group for a chosen week, each group's session this
   week and its register, what needs attention and how many are taking part
   (see "The lead's Overview and Attendance" and "The Overview, by week"
-  below).
+  below). Applications to read comes first while the form takes or decides
+  applications, and a Requests card follows Needs attention while requests
+  about the programme's people wait (docs/applications.md, "A programme's
+  Overview, where every way in lands").
 - **Attendance tab**: every register of the run as one grid, By person or
   By week, read only, with Download CSV. Marking stays with the group's
   facilitators and admins. Under the grid, the notes each group's
@@ -3049,9 +3693,10 @@ already open; nothing under `/admin/courses` is needed.
 ### What stays an admin's
 
 Naming the run and the hand-over (the Settings tab's Course run panel),
-adding groups and changing a group's day, time or room (the run editor),
-changing a row on the run's own applications page, and correcting a
-finished register.
+Publish and its test, changing a row on the run's own applications page,
+and correcting a finished register. Groups are added on the Times view and their day, time,
+room, campus and link changed on each group's page, by the lead and admins
+alike (see "The older course editor, while it is retired").
 
 ### How it is decided
 
@@ -3176,7 +3821,11 @@ writes or emails anything.
 "Search people and groups" sits at the top of the app's sidebar, and in the
 phone's menu, for the people who run things. "/" anywhere opens it, except
 while somebody is typing in a field or an editor, with a modifier held, or
-over another dialog. It finds people and groups and nothing else.
+over another dialog. It finds people and groups, and for an admin and a
+programme's lead programmes too; their box reads "Search people, groups and
+programmes" (`GET /api/search` answers `programmes: true` for them), and
+everybody else's keeps today's words, so a facilitator who leads nothing is
+never promised programmes.
 
 ### Who may, and what each finds
 
@@ -3188,6 +3837,20 @@ the lists each reader can already open, through those lists' own gates:
 | An admin | every account, by the full name the Members page shows | every live group of every run that is not being destroyed | the person's page under Members; the group's page under the programme that names its run, or the group's own page when no programme names it |
 | A programme's lead | the People tab's rows of each programme they lead (`readProgrammePeople`, after the tab's own gate and the admissions tree's page gate), by the tab's names | the live groups of the run each of those programmes names | the People tab opened on the person's row (`?person=`: under the filter that holds the row, Invited for somebody invited, with the search set to their name and enough pages to reach it, `openedOn`); the group's page under the programme |
 | A group's facilitator | the people their group's page lists (`listGroups` over `readRunRecords`, as `loadFacilitatorGroup` reads them), by the page's names | the live groups that name them, held to the facilitator's bar | the group's page, for both |
+
+Programmes, drawn first and only when one matched, at most four: for an
+admin every programme on every form, for a lead the ones they lead, by the
+Programmes list's own rule (`programmesOpenedOn`); a reviewer, a run's track
+lead and a facilitator find none. Each reads "AGI Strategy", then
+"Fellowship · Autumn 2026 · Lead: Maya Rao" ("Lead: you" for the reader's
+own), with where it is beside it in the Programmes page's words (Not open
+yet, Taking applications, Deciding, Starting, Running, and Finished or
+Closed), and opens its Overview. It matches on the programme's names and its
+term's. They come in their term's order: a term its form says is over
+(cancelled or archived) after every other, the newest form first within
+each, then how well they matched and their name, so older terms never crowd
+out the one being run; when more matched than the four shown, "More
+programmes match. Type more of the name." follows, as for people and groups.
 
 Somebody who is both a lead and a facilitator finds each person once, by the
 People tab. Anybody else (a reviewer, the committee, a member, a waiting or
@@ -3232,6 +3895,11 @@ At most six people and four groups, with a line when more matched.
 - An admin: every account (three fields each), every group, each group's run
   by address, every application form, and for the six people at most in the
   answer, their places on courses (one `in`).
+- Programmes, for an admin or a lead: nothing more to find them (the forms
+  are already read), and for the four at most in the answer, past decision
+  day and on a form not cancelled or archived, their runs in one `getAll`,
+  for the chip; an admin's world already holds every live group's run, so
+  only the runs it lacks are read. None when no programme matched.
 - A lead: every form, then per form whose decisions have gone out its sent
   applications and decisions once, however many of its programmes they lead,
   and per programme the run, its groups and its places, each once (the People
@@ -4253,6 +4921,16 @@ requests of the runs it names (`programmeLedBy`), less what one request's page
 would not open for them (a group they facilitate, or an archived one); anybody
 else, a run's track lead who is neither among them, `none`. Home's count and
 the programme's head count the same.
+`?run=<runId>` narrows the page to one programme, by the run it names (each
+programme's head and its Overview's Requests card link there, with one count
+from one read): of the rows the
+reader is shown anyway, only that run's, counted again, with the programme
+named at the top and "All requests" beside it. It never widens: a lead given
+another programme's run, or an id that is no run at all, is shown nothing
+and the programme is called "A programme", so nothing says whether it
+exists. A message to the team or an access ask belongs to no run and is in
+no programme's list. The Overview's count is the head's, so it is the
+number of open rows behind the link.
 Counts for waiting,
 being handled and done this week (since Monday in London), and each row with
 who asked, about whom, what, when and who has it. `loadRequestPage`, for the
@@ -4430,7 +5108,8 @@ Nothing on any page changes a finished register without asking why.
   The page offers the person who asked neither Approve nor Decline. Home links
   to it while something waits (an admin's To do; a card under the lead's
   greeting, `requestsWaitingFor`, never in a view-as session), and so does the
-  programme's head ("2 requests waiting").
+  programme's head ("2 requests waiting"), narrowed to the programme as its
+  Overview's Requests card is.
 - **Attendance, all weeks**: the group's page's third tab, handed by the page
   only to admins and the programme's lead (never to somebody the register's
   gate answers as the group's facilitator, a lead who runs the group
@@ -5164,6 +5843,91 @@ route and is untouched. Neither the run's editor nor a group's routes write the 
 so a week they change is found again ("as it stood") before the next save
 here.
 
+## A week's settings, unpublishing, how it landed, and the course documents
+
+Four jobs that only the older course editor did now sit on a programme's
+Weeks tab and a week's page there, for admins and the programme's lead (the
+tab's own gate, `loadProgrammeRun`). Nothing here emails anybody, and nothing
+a member, a facilitator or a scheduled job reads changes until somebody
+presses Save, Unpublish or a loader's Save.
+
+**Course documents, first on the tab** (`loadCourseDocuments`,
+`src/lib/courses/weeksTab/documents.ts`). For an admin: the run's Start here
+and Glossary, and the course's Handbook and Printables, each saying whose it
+is and whether it is loaded; Load or Replace opens today's paste under the
+row (the run editor's `GuideLoader`, the facilitator guide's
+`FacilitatorGuideLoader` on that one place). The programme's lead is shown
+one line, "Course documents: an admin loads these.", and no row: the run's
+two load through an admins-only route, and the Handbook and Printables are
+shared by every run of the course, live ones included, so the facilitator
+guide's loader reads, loads and replaces them for an admin only
+(`facilitatorGuideWriter`, `writerLoads`). A course
+document says the day it was last saved ("Loaded on Mon 19 Oct", its guide
+row's `updatedAt`); the run's two live on the run's own document, whose time
+any save of the run moves, so they say only "Loaded". Nothing new is written.
+
+**This week's settings** gains the title, the summary, "This is pitching
+week" and "Questions to think about", saved together by "Save the week’s
+settings" through `PUT /api/courses/runs/[runId]/weeks/[weekId]/settings`.
+Its gate is the week's other edits' (an admin, or the lead of the programme
+that names the run, from the forms before anything is read); then the
+address, the run, the week (a week with no page is refused), then each field
+with the older editor's checks and the rules' limits (`checkSettings`,
+`src/lib/courses/weekSettings/model.ts`): a title that is not empty and at
+most 120 characters, a summary of at most 1,000, the tick true or false, and
+at most five questions of one line each, none empty and none over 160, in
+the group week route's words. Like every save of a week it is refused while
+somebody else holds the week's lock, and refused when the settings as stored
+are not the ones the page read (the page sends their fingerprint as `base`,
+`settingsFingerprint`): "This week’s settings have changed since you opened
+them: somebody saved the week meanwhile. Load the week again to see what they
+say now." So a save from an older page never writes back what somebody
+changed meanwhile. The pitching week tick keeps to one pitching week (see
+"Pitching week", Setting it up). A save that changes nothing writes nothing
+("Nothing changed, so nothing was saved."). A save writes the changed fields
+and, for a week written as blocks, one line in the week's history (kind
+`edit`, no block named, the blocks kept as they stand: "This week’s
+settings: new title and questions"), with the week as found first when the
+history does not end with it. A week not written as blocks has no history,
+so its settings save with no line. "How long it takes" (the older estimated
+minutes) is not offered: only a course's public week page shows it, and only
+for a week not written as blocks. A group with its own copy of the week
+reads that copy whole (`resolveWeekDoc`), so it keeps its own title, summary
+and questions, which a save never touches: its facilitators and its people
+go on seeing them as the copy has them, and the line under the questions
+says so. Restoring an older save from the week's history brings back that
+save's title too, so it can undo a title changed here; it never touches the
+summary, the questions or the tick.
+
+**Published, and unpublishing.** The week's page asks `readWeekInUse`
+(`src/lib/courses/olderEditor/weekInUse.ts`) for a published week and says,
+in use, the unpublish route's own sentence ("People have started week 3, so
+it stays published. Change its blocks instead: each save is kept in its
+history."), and otherwise "Nobody has started week 5 yet." with
+"Unpublish week 5…", which asks first and then sends the checked route
+(`PATCH .../published`, above). Whatever that route refuses is said in its
+own words: a week somebody has ticked or written in and a week whose session
+has passed get the sentence above, which tells the lead to change its blocks
+instead. Week 1 open early to everybody holding a place is not refused while
+nobody has started it, as the route's rule says; while it is open early
+(ready, decisions sent, groups not gone out) the question adds "People
+holding a place can open week 1 now. Unpublishing closes it to them, with
+Start here and the Glossary, until it’s marked ready again." After the
+press: "Week 5 is back to draft. Nobody was emailed." Unpublishing writes `published` only; a
+week reads as ready only while published (`weekIsReady`), so Mark ready
+publishes it again.
+
+**How it landed**, staff only, for each reading of the week: its rating and
+how many finished it, from the run's look back
+(`GET /api/courses/runs/[runId]/retrospective`, through `useRetrospective`)
+filtered to the week's own readings, and the team's notes through
+`POST .../material-notes`. The look back admits admins, course drafters and
+approvers, the run's track leads and the programme's lead; the week's page is
+drawn for admins and the lead, so they see it. An average shows once three
+people have rated a reading (`RETRO_ANONYMITY_FLOOR`); below that "Rated by 2
+so far" with no average; nobody's name or id is beside a rating, and the only
+names are on the notes, each signed by the member of staff who wrote it.
+
 ## The week stays open
 
 A week written as blocks saves as its person goes, and NOTHING CLOSES AT THE
@@ -5414,12 +6178,23 @@ The code is `src/lib/courses/sessionChange/` and one route,
 
 ### Who, and where
 
-- **The programme's lead and admins**: the Groups tab's Sessions view, one week
-  of the run with each group's session in it. `?week=5` shows another week.
+- **The programme's lead and admins**: the group's own page under the
+  Groups tab, "Change this week" on any week's card (the same five choices:
+  online, move, cancel keeping pace, cancel and push the rest back, put it
+  back as usual). The Groups tab's All groups view lists every group with its
+  session in the programme's week, each name opening that page; it changes
+  nothing. Its week cell says what this week's session really is, today and
+  tomorrow included: its real time, moved, online or cancelled in the group
+  page's words, this week's room where it is not the regular one, and the
+  group's own week when it is running behind ("Week 4, Tue 1 Dec, 6pm ·
+  moved"). Its "Add a group" opens Times' own, and is offered only once
+  decisions have gone out, as Times draws one only then. An old address with `?week=5` (from when the view was Sessions)
+  opens All groups as it is; a week is chosen on the group's page now, or on
+  The week's rooms for every group's room in one week.
 - **A group's facilitators**: "Change a session" on their group's page, which
   lists the group's sessions from today.
 - **A run's track leads** may change a session through the same route; the
-  Sessions view is the lead's and admins', as the tab's other views are.
+  group's page is the lead's and admins', as the tab's views are.
 - Nobody else.
 
 ### A session whose time has passed
@@ -5562,11 +6337,18 @@ for every writer, admins included. No browser may then change a group's
 `weekPlan` (`groupTimeKeptOnceGroupsOut` and `runDatesKeptOnceGroupsOut` in
 `firestore.rules`). The stamp itself is the publish route's at any time: no
 browser write changes it, set or unset, and no run is created carrying it.
-The room, the meeting link, the notes, the name, the capacity and the campus
-stay writable from the run editor's group card, and the run editor shows the
-start date and the week plan read only. Before the groups go out the rules are
-otherwise as they were. A group write
-reads its run only when it touches one of those fields: at most two documents
+The notes stay writable from the run editor's group card. The room, the
+meeting link and the campus, the name and the capacity change only through
+the routes, at any time, for everybody but an admin
+(`groupRoomAndLinkUnchanged`, `groupNameAndPlacesUnchanged`); an admin still
+changes those five on that card, on a run no programme names. The weeks set
+apart (`sessionOverrides`: each week's own day, start, length, room, meeting
+link and campus) change only through the routes, at any time, for everybody
+but an admin (`groupSessionOverridesUnchanged`, one comparison of the whole
+map): the group card does not send them. The run editor shows the start date
+and the week plan read only. Before the groups go out the rules are otherwise
+as they were. A group write reads its
+run only when it touches one of those fields: at most two documents
 a write (the writer's own and the run), as before for a track lead or a
 facilitator. `scripts/rules-tests/tests/course-told-times.test.mjs` runs each
 field as each kind of writer, before and after.
@@ -5660,12 +6442,72 @@ whether the time question is asked again, who would be told, and the notice.
 Group notices from the regular-time and room routes take ten a day per group
 on a counter of their own (`groupchangeday__{groupId}`), no hourly window.
 
+## A group's places and name
+
+Both are rows of "How Group C meets" on the group's page under its
+programme, for an admin and the programme's lead (`loadProgrammeRun`, the
+gate of the room, campus and time routes beside them). Neither emails
+anybody. Each route decides inside one transaction, and a change writes the
+field, `updatedAt` and one row of the group's History; a press for what the
+group already has (the same number, or the same name once trimmed and its
+spaces folded) writes nothing and closes the panel with nothing said
+(`src/lib/courses/placesAndName/set.ts`).
+
+- **Places** (`PUT .../programmes/[programmeId]/groups/[groupId]/places`,
+  `{ places }`, a whole number or null for no limit) is the group's own limit
+  (`capacity`): people are placed up to it and the group shows Full when it is
+  reached. What the programme's public page says about places is Settings',
+  under Dates and places, and is never copied onto a group. The number passes
+  Times' rule (`placesProblem`: at least one, then `groupCapacityError`, at most
+  40 and none left out on an open-enrolment run, whose hint then does not
+  offer no limit), and can't go below the people in the group plus the seats
+  freed places hold in it. People are counted as the Groups tab counts them
+  (`placesInGroup`: learner places on the run whose group it is and who have
+  not left), never by the stored `memberCount`. Held seats are the site's own
+  count wherever it says how many seats a group has free (`waitingOnGroups`,
+  which `seatsFree` relies on, read by `readHeldSeats`): a freed place offered
+  in the group's name and not answered, and one accepted by somebody not put
+  in a group yet. A visit arranged into the group, or a request to move into
+  it, holds no seat here: lowering the places to the people in it can leave a
+  host week over its number, or a request meeting Full when it is decided.
+  No job acts on either; both follow from a press staff made. A typo in the Places field is refused in the panel ("Places must be
+  a whole number, or left empty for no limit."), never saved as no limit. A
+  group already below that
+  floor reads true on its page ("1 place · 12 in the group") and is refused
+  every save but a number at least the floor or no limit, a save of the number
+  it has included. History: `group-places-changed`, "Changed the places from 8
+  to 10.", with `before.places` and `after.places`.
+- **Name** (`PUT .../programmes/[programmeId]/groups/[groupId]/name`,
+  `{ name }`) is trimmed with its spaces folded; blank ("Give the group a
+  name.") and longer than 80 characters are refused before anything is read,
+  and so, in the transaction, is a name another live group of the run has,
+  compared as Times' Add a group compares (`sameName`, case and spacing aside;
+  an archived group's name is free). History: `group-renamed`, "Renamed Group
+  C to Wednesday afternoons.". Every reader takes the name live: an email when
+  it is sent, the registers, search, and the calendar feed, whose entries are
+  keyed by hashed ids and so change in place. What was copied before keeps the
+  old name: emails already sent, open task cards (a held email's card), survey
+  check-ins (on purpose, so a check-in stands as it was opened) and earlier
+  History sentences.
+
+**From a browser**, `name` and `capacity` are pinned for every writer but an
+admin (`groupNameAndPlacesUnchanged` in firestore.rules, beside the room's
+pin): an approver, the run's track lead and the group's own facilitator are
+refused a change to either, and a save that leaves both alone passes. Creating
+a group is unchanged. On a run a programme names the older group card shows
+both as words with "Change it on Group C's page" and never sends them, an
+admin's save included. On a run no programme names there is no group page, so
+an admin still changes both on the older card, as before: that change is NOT
+checked against the people in the group and writes NO History. Anybody else
+sees them there as words under "Only an admin can change these here."
+
 ## A group's history
 
 `loadGroupHistory` (`src/lib/courses/groupHistory/load.ts`) reads the run's
 `courseAudit` rows newest first with the index that exists (`runId`, `at`
 descending), keeps the group's, and gives each its label and a category for
-the page's filters: time and room, people, link, registers, or other. Rows
+the page's filters: name and places, time and room, people, link, registers,
+or other. Rows
 carry their one sentence (`detail`) and, from the day this shipped, the optional
 `weekId`, `before`, `after`, `reason` and `emailed`; an older row, and a kind
 this build does not know, read as they were written. History of times, rooms
@@ -5678,7 +6520,7 @@ Two pages on a term's application form, across its programmes: every group's
 room for one week, and every group's room for every week. The code is
 `src/lib/courses/weekRooms/`; the pages are
 `/admin/admissions/forms/[roundId]/rooms` and `.../rooms/term`. Each
-programme's Sessions view links to both, filtered to that programme.
+programme's All groups view links to both, filtered to that programme.
 
 ### Who may open them
 
@@ -6151,18 +6993,30 @@ programme's Teams tab (see Teams, below). The code is
 
 ### Setting it up
 
-1. **Tick the week.** In the run editor, open the week, and under Week
-   details switch on **This is pitching week**, then save. It is off by
-   default and there is no week number anywhere in the code: the run's
-   pitching week is the lowest-numbered week ticked. The run editor's
-   Pitching week section says which week is ticked, and asks you to untick
-   any others.
-2. **Set the run's numbers**, in that Pitching week section of the run
-   editor: how many pitches a person may pick, the smallest and largest a
-   team may be, and the day the teams are made. Each is blank until somebody
-   types it, and nothing stands in for a blank one: the sentence it would
-   fill is left out. With no pick limit, people can pitch and nobody can
-   pick.
+1. **Tick the week.** On the programme's Weeks tab, open the week, tick
+   **This is pitching week** under This week's settings, and press "Save the
+   week’s settings" (the run editor's week page still has the same switch).
+   It is off by default and there is no week number anywhere in the code:
+   the run's pitching week is the lowest-numbered week ticked, and the line
+   under the tick on every week's page names it. The Weeks tab's save keeps
+   to one pitching week: it refuses to tick a week while another is ticked
+   ("Week 3 is pitching week. Untick it there first."), and once any pitch
+   or team is on the run it refuses to untick pitching week or tick another
+   ("Pitches or teams are on this run already, so pitching week can’t be
+   moved or unticked."), because every pitch and pick is read by that week.
+2. **Set the run's numbers** in pitching week's settings, the card at the
+   top of the programme's Groups, Pitches, by the programme's lead or an
+   admin (`PUT /api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week`,
+   `src/lib/applications/handover/pitchingWeekSave.ts`): how many pitches
+   each person may pick, the smallest and largest a team may be, and the day
+   the teams are made. The card names the week and the day of its first
+   session. Each is blank until somebody types it, and nothing stands in for
+   a blank one: the sentence it would fill is left out. With no pick limit,
+   people can pitch and nobody can pick. The run editor's Pitching week
+   section writes the same fields and stays, as it was, for whoever may edit
+   the run there. Pitches is offered on Groups for every incubator, and for
+   any other run once it has a pitching week; a programme with no teams is
+   offered only the pick limit.
 3. **Publish the week.** Pitching opens to a group once the ticked week is
    published, and closes, for each group, at the start of that group's
    session in that week, from the group's own calendar: a group that meets
@@ -6330,10 +7184,10 @@ laptop. The code is `src/lib/courses/pairs/`.
 - **The group's live facilitators, the programme's lead and admins** type
   them and see every pair, on the pairs page; the group's facilitators and
   admins also on the group page. The lead (and an admin) reaches it from the
-  Sessions view of the programme's Groups tab: each group's session in a
-  week that asks for pairs, by the group's own copy of the week, has
-  "Pairs and laptops" (or "Pairs") under "Change a session", to that group's
-  pairs page for that week.
+  group's page under the programme's Groups tab: the card of a week that asks
+  for pairs, by the group's own copy of the week, has "Pairs and laptops" (or
+  "Pairs") beside "Change this week", to that group's pairs page for that
+  week (`readPairsLink`).
 - **Each person** sees their own pair on that week's page, under the
   guide's "Before you come": who they are paired with, by first name, and
   who in their pair is bringing a laptop ("You’re paired with Kofi.",
@@ -6368,13 +7222,20 @@ the email); the agenda's answers are read by
 
 ### Setting it up
 
-In the run editor's **Pitching week** section, by whoever may edit the run
-(an admin, a course approver, the run's drafter or its track lead; a
-programme's lead who is none of these asks an admin):
+In pitching week's settings on the programme's Groups, Pitches, by the
+programme's lead or an admin (the run editor's **Pitching week** section
+sets the same fields, for whoever may edit the run there). An incubator
+whose teams are made from the agenda has no pitching week, and the card says
+so; its sizes and day are set there all the same. The Teams tab, before
+teams are made, says when and from what they are made and offers Go to
+Pitches.
 
 1. **Teams are made from**: the pitches from pitching week, or the agenda
    people ranked on the application form. It has no default, and the Teams
-   tab makes no team until it is set.
+   tab makes no team until it is set. Once the run has any team, it cannot
+   change from Pitches: the Teams tab draws the teams through the way they
+   were made, and another way, or none, would hide them. The sizes and the
+   day can still change, and a team already made keeps its people.
 2. **Smallest team** and **Largest team**: teams are made within them. With
    no sizes set, nothing is made.
 3. **Teams are made on**: the day the teams are due. The programme's head
@@ -6501,9 +7362,9 @@ to that week's session (Changing a session), which tells the group.
 
 The page's calendar is the run's own: an incubator that meets for seven
 weeks this term and three in February has a week plan of weeks 1 to 7,
-seven breaks and weeks 8 to 10 (the run editor's week plan; an admin can
-add breaks and weeks at the end of a running run until the run's groups have
-gone out, when the plan becomes read only). "The weeks" splits the
+seven breaks and weeks 8 to 10 (the week plan on the programme's Weeks
+tab; an admin can add breaks and weeks at the end of a running run until the
+run's groups have gone out, when the plan becomes read only). "The weeks" splits the
 taught weeks at the breaks and says where this term ends and when the next
 meets.
 
@@ -6898,7 +7759,7 @@ certificate was sent in error, and tell its owner.
 
 Privacy policy version 13 took back version 12's promise that nothing
 written in a course is used outside its programme, from its own agreement on,
-and the current policy (`src/content/legal/privacy/v22.tsx`) keeps those
+and the current policy (`src/content/legal/privacy/v23.tsx`) keeps those
 words. Three features rest on that, each an admin's press and never
 automatic, all built like the applications' second reader
 (`docs/applications.md`, "Claude and Pangram"): labels to Claude, names put

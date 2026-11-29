@@ -8,11 +8,11 @@ import PageHead from "@/components/ui/PageHead";
 import SectionTabs from "@/components/ui/SectionTabs";
 import { usePendingCount } from "@/features/admin/usePendingCount";
 import { useCollaboratorCount } from "@/features/admin/useCollaboratorCount";
-import { useCourseApplicationCount } from "@/features/courses/useCourseApplicationCount";
 import {
   ADMIN_SECTIONS,
   adminPageFor,
   adminSectionFor,
+  drawsOwnHead,
   type AdminPage,
   type AdminTabAccess,
 } from "@/layout/appNav";
@@ -64,7 +64,6 @@ export default function AdminTabs({
   const pathname = usePathname();
   const pendingCount = usePendingCount();
   const collaboratorCount = useCollaboratorCount();
-  const courseApplicationCount = useCourseApplicationCount();
   const stripRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -85,16 +84,8 @@ export default function AdminTabs({
   );
   const activePage = adminPageFor(section, pathname);
 
-  // `?? 0` for courses: that hook reports an unknown count as null (see its
-  // doc comment), and a count that hasn't been measured renders as no count.
   const countFor = (page: AdminPage): number =>
-    page.count === "joinRequests"
-      ? pendingCount
-      : page.count === "collaborators"
-        ? collaboratorCount
-        : page.count === "courseApplications"
-          ? (courseApplicationCount ?? 0)
-          : 0;
+    page.count === "joinRequests" ? pendingCount : page.count === "collaborators" ? collaboratorCount : 0;
 
   // On the horizontal strip pull the current page into view, so somebody
   // landing on a page late in a long section does not have to scroll the strip
@@ -120,7 +111,7 @@ export default function AdminTabs({
   const showStrip = !single && pages.length > 0;
   // The page draws its own head, so none is drawn here. Not when the page is
   // not being drawn: then this is the only head there is.
-  const pageDrawsHead = !closed && activePage?.ownHead === true;
+  const pageDrawsHead = !closed && drawsOwnHead(activePage, pathname);
 
   // Nothing to draw: the page has its own head and there is no strip to offer.
   if (pageDrawsHead && !showStrip) return null;

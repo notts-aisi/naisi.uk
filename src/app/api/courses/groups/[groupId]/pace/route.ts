@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PACE_ARCHIVED } from "@/lib/courses/groupArchive/words";
 import { FieldValue } from "firebase-admin/firestore";
 import { isValidDateKey, type WeekPlanEntry } from "@/lib/courses/weekPlan";
 import { memberCurrentWeek, resolveCalendar } from "@/lib/courses/groupResolve";
@@ -258,6 +259,10 @@ export async function PATCH(
   if (!group) {
     return NextResponse.json({ error: "Group not found" }, { status: 404 });
   }
+  // An archived group's pace changes for nobody, an admin included: its page says to restore it first.
+  if (group.archived) {
+    return NextResponse.json({ error: PACE_ARCHIVED }, { status: 409 });
+  }
   if (!group.runId) {
     return NextResponse.json(
       { error: "Group is not attached to a run" },
@@ -358,6 +363,10 @@ export async function PATCH(
         throw new PaceRefusedError("This group's run no longer exists.", 409);
       }
       const fresh = normalizeCourseGroup(freshGroupSnap.id, freshGroupSnap.data() ?? {});
+      // Asked again on the group as this transaction reads it: an archive
+      // that lands after the read above refuses the same way, and nothing is
+      // written.
+      if (fresh.archived) throw new PaceRefusedError(PACE_ARCHIVED, 409);
       const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
 
       const nextPace = {

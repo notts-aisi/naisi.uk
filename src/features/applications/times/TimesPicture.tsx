@@ -48,7 +48,8 @@ import {
  *
  * It is drawn for an admin and for the programme's lead. A lead is not
  * offered what only an admin can do from here: naming the run on the
- * Settings tab, and the run editor.
+ * Settings tab. Groups are added and changed here and on each group's page,
+ * so nothing here leads to the older run editor.
  *
  * Every address here is a page of this site built from stored ids.
  */
@@ -277,9 +278,8 @@ function BestTimes({ picture, names, acts }: { picture: Picture; names: Map<stri
   );
 }
 
-function YourGroups({ view, picture, acts }: { view: TimesView; picture: Picture; acts: boolean }) {
-  const run = view.run;
-  if (!run) return null;
+function YourGroups({ view, picture, acts, openAdd = false }: { view: TimesView; picture: Picture; acts: boolean; openAdd?: boolean }) {
+  if (!view.run) return null;
   const withLength = view.length.source.kind === "mixed";
   const fit = picture.fit;
   // "Add a group" starts on the best time no group meets at, if there is one.
@@ -360,17 +360,7 @@ function YourGroups({ view, picture, acts }: { view: TimesView; picture: Picture
           )}
         </div>
       )}
-      {acts && <AddGroupButton suggested={free ? { weekday: free.weekday, start: free.start } : null} />}
-      {view.viewer === "admin" ? (
-        <Link
-          href={`/admin/courses/${encodeURIComponent(run.courseId)}/runs/${encodeURIComponent(run.id)}`}
-          className={`${styles.see} ${styles.editorLink}`}
-        >
-          <ArrowedWords
-            words={picture.groups.length === 0 ? "Add groups in the run editor" : "Add or change groups in the run editor"}
-          />
-        </Link>
-      ) : null}
+      {acts && <AddGroupButton suggested={free ? { weekday: free.weekday, start: free.start } : null} startOpen={openAdd} />}
     </section>
   );
 }
@@ -417,9 +407,12 @@ export default function TimesPicture({
   view,
   views,
   arrange = null,
+  openAdd = false,
 }: {
   view: TimesView;
   views: ReactNode;
+  /** Open on Add a group: All groups' "Add a group" leads here with `?add=1`. */
+  openAdd?: boolean;
   /** The link to Circles, where groups are arranged, which the page draws for an admin once there is a picture, or before decision day. */
   arrange?: ReactNode;
 }) {
@@ -448,7 +441,7 @@ export default function TimesPicture({
           {!drawn && setup && (
             <div className={styles.side}>
               <TimesActionsProvider setup={setup}>
-                <YourGroups view={view} picture={picture} acts />
+                <YourGroups view={view} picture={picture} acts openAdd={openAdd} />
               </TimesActionsProvider>
             </div>
           )}
@@ -461,7 +454,7 @@ export default function TimesPicture({
                 <TimesActionsProvider setup={setup}>
                   <div className={styles.side}>
                     <BestTimes picture={picture} names={names} acts />
-                    <YourGroups view={view} picture={picture} acts />
+                    <YourGroups view={view} picture={picture} acts openAdd={openAdd} />
                   </div>
                 </TimesActionsProvider>
               ) : (

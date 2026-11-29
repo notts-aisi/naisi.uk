@@ -89,6 +89,7 @@ import {
 } from "./lib/leavingWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { pressedBefore } from "./lib/saidBefore.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -798,7 +799,7 @@ describe("4. a told seat keeps its answer through a move, shown only while it is
 
   test("Remove", async () => {
     await answer("dev", CANT);
-    const removed = await call("zach", w.join.routes.remove.POST, { runId: RUN.agi, uid: "dev" }, { course: true });
+    const removed = await takeOff(call, "zach", w.join.routes.remove.POST, { runId: RUN.agi, uid: "dev" });
     assert.equal(removed.status, 200, JSON.stringify(removed.body));
     assert.deepEqual([seat("dev").status, seat("dev").timeAnswer], ["removed", undefined]);
   });
@@ -1105,7 +1106,21 @@ describe("6. the person, the programme's lead and admins read it; nobody else do
       "lib/applications/arrange/advise.ts",
       "puts the answer on Circles' person for the admin's screen; Claude's message is written line by line and never names it (tests/applications-circles.test.mjs)",
     ],
+    [
+      "lib/courses/personPage/load.ts",
+      "a person's page for the team: their answer about the group their seat is in now, through the stale-answer rule, for a reader readsTimeAnswers admits (the programme's lead and admins)",
+    ],
+    ["lib/courses/personPage/model.ts", "a person's page: the answer in the board's own marks, with its why and what would work"],
+    ["features/courses/personPage/PersonPage.tsx", "a person's page: their answer under When they're free, drawn as the model words it"],
+    [
+      "lib/courses/weekPlanEdit/facts.ts",
+      "the week plan's check before a week moves, for the lead and admins: whether any seat of the run holds an answer at all, never what it says",
+    ],
     ["features/applications/circles/Ring.tsx", "Circles' rings, an admin's alone: a Can't make this time mark on the live run"],
+    [
+      "features/applications/groups/ringsModel.ts",
+      "People in groups shown as Rings, for the lead and admins: a Can't make this time mark on a ring once the groups are published, from the board's own row as Columns' card reads it",
+    ],
     [
       "features/applications/circles/PersonPanel.tsx",
       "Circles' person panel, an admin's alone: their answer, the weeks a most weeks misses, and for a can't why, what would work and They meant some weeks",

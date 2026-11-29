@@ -285,8 +285,10 @@ describe("2. Publish tells a facilitator who holds a place their group and their
     // Four placed (Amara and Bea in A, Dev and Tariq in C); Sofia and Amara
     // facilitate Group A and Tom Group C. Group B has nobody yet.
     assert.deepEqual([shown.emails, shown.people, shown.facilitators], [7, 4, 3]);
-    assert.equal((await sendTest("claudia")).status, 200);
-    const pressed = await pressNow("claudia");
+    // The lead reads the count; an admin tests and presses (only an admin
+    // publishes, November 2026).
+    assert.equal((await sendTest("zach")).status, 200);
+    const pressed = await pressNow("zach");
     assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
     assert.deepEqual(
       realMail().map((mail) => mail.to).sort(),
@@ -579,6 +581,19 @@ describe("5. a facilitator who holds a place writes to the group's other people,
     assert.equal((await pressNow()).status, 200);
     world.mail.length = 0;
   }
+
+  test("an archived group is written to by nobody, an admin included, and nothing is sent", async (t) => {
+    await afterPublish(t);
+    world.db.poke(`courseGroups/${A}`, { archived: true });
+    world.mail.length = 0;
+    const { EMAIL_ARCHIVED } = await made.loadTs("lib/courses/groupArchive/words.ts");
+    const answer = await call("zach", groupEmailRoute.POST, { groupId: A }, {
+      body: { subject: "Room change", body: "We are in B5 this week.", testOnly: false },
+      course: true,
+    });
+    assert.deepEqual([answer.status, answer.body.error], [409, EMAIL_ARCHIVED]);
+    assert.deepEqual(world.mail, []);
+  });
 
   test("the group email reaches everybody in the group but its writer", async (t) => {
     await afterPublish(t);

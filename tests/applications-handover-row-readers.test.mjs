@@ -176,11 +176,6 @@ const READERS = {
     proof: ["courseApplicationId(runId, uid)", "application?.uid === uid"],
     why: "the signed-in member's own row, read from the browser under the rule that allows an own row. Only the run's own apply form mounts it, and the apply page draws no form for a run the application form places people on (tests/applications-handover-older-way-in.test.mjs)",
   },
-  "features/courses/useCourseApplicationCount.ts": {
-    kind: "no-content",
-    proof: ['where("status", "==", "pending")', "getCountFromServer("],
-    why: "an admin's count of pending applications. A row from the form is never pending, and a count names nobody",
-  },
   "app/api/courses/runs/[runId]/enrolments/[uid]/reinstate/route.ts": {
     kind: "staff",
     asks: 1,
@@ -199,6 +194,14 @@ const READERS = {
       "entry when the account has gone; a row from the form carries no address. Where the seat's place came from, to " +
       "give it back on the form, is leaving's own answer (lib/courses/leaving.ts, listed there)",
   },
+  "lib/applications/arrange/load.ts": {
+    kind: "staff",
+    asks: 1,
+    why:
+      "what an arrangement of a programme's people is worked out from (Suggest groups, and Circles' arranging) reads " +
+      "the run's own list and keeps only the rows served to the caller: every row for an admin, and for the " +
+      "programme's lead the rows the board serves them, so a lead's suggestion is made from nobody else",
+  },
   "lib/firestore/accountDeletion.ts": {
     kind: "no-content",
     proof: ['["courseApplications", "courseApplicationsDeleted"]'],
@@ -208,6 +211,11 @@ const READERS = {
     kind: "no-content",
     proof: ['byRunId("courseApplications")'],
     why: "counts and deletes a run's rows when the run is destroyed, wherever they came from",
+  },
+  "lib/courses/weekPlanEdit/kept.ts": {
+    kind: "no-content",
+    proof: ['count(["courseApplications", "runId"])'],
+    why: "the week plan's check counts a run's rows, for whether anybody is on the run, and reads none of them",
   },
   "lib/applications/handover/run.ts": {
     kind: "admin",

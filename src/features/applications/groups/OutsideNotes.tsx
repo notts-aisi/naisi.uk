@@ -25,8 +25,11 @@ import styles from "./OutsideNotes.module.css";
  * AN ADMIN SEES THEIR WEEK: the stretches they marked against their group's
  * session (`WeekChart`, as Arrange groups draws it, with nothing to pick),
  * and how much of the session falls in what they gave, so a note is written
- * knowing the overlap. A lead sees no painted week, as on every screen of
- * theirs, and never Claude's draft. Both come from the notes route
+ * knowing the overlap. A lead sees no painted week here (a lead reads a
+ * person's week wherever they may read the application: its review page,
+ * and the screens that ask the one gated read, `personWeekFor`, such as the
+ * person's page and their panel on People in groups), and never
+ * Claude's draft. Both come from the notes route
  * (`/api/courses/runs/[runId]/allocation/publish/notes`), which decides
  * again who may see and save what.
  */

@@ -10,6 +10,46 @@
   min-width: 0;
 }
 
+/* The board, and beside it a person's panel when one is open. With none open
+   the wrapper is an ordinary block, so the board is laid out as it always is;
+   with one open the board keeps its own sideways scroll in the narrower column. */
+.split {
+  min-width: 0;
+}
+.split[data-panel="open"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  gap: 16px;
+  align-items: start;
+}
+
+/* A name that opens the person's panel: the name as it was, pressable. */
+.nameButton {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.nameButton:hover {
+  text-decoration-color: currentColor;
+}
+.nameButton:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.nameButton[aria-expanded="true"] {
+  text-decoration-color: var(--color-accent-text);
+}
+
 /* Beside the views: "4 still to place" and "Publish groups…". */
 .publish {
   display: flex;
@@ -517,9 +557,47 @@
   border-radius: var(--radius-sm);
 }
 
+/* The page behind the person's panel, dimmed while it is a sheet: drawn only on a narrow screen. */
+.panelScrim {
+  display: none;
+}
+
+/* A narrow screen: the panel is a sheet over the page, so the board keeps its
+   whole width, and the page behind it is dimmed as the site's other sheets dim it. */
+@media (max-width: 60rem) { /* --bp-lg */
+  .split[data-panel="open"] {
+    display: block;
+  }
+  .panelScrim {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: var(--app-bottom-inset, 0px);
+    left: 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.55);
+  }
+}
+
 /* A phone: the groups stack under To place, one above the next, so the page
    never scrolls sideways; the move menu is how a card moves here. */
 @media (max-width: 48rem) { /* --bp-md */
+  /* A name that opens the panel is a 44px target to tap, drawn no bigger: the
+     card's layout and its drag handle are unchanged. */
+  .nameButton {
+    position: relative;
+  }
+  .nameButton::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
   .publish {
     width: 100%;
     justify-content: space-between;
@@ -545,5 +623,206 @@
   }
   .gaveBackItem {
     flex-wrap: wrap;
+  }
+}
+
+/* "Show as  Columns | Rings": two links, the one shown marked, kept in the address. */
+.showAs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.showAsLabel {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.showAsChoices {
+  display: inline-flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.showAsChoice {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.showAsChoice + .showAsChoice {
+  border-left: 1px solid var(--color-border-strong);
+}
+.showAsChoice:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: -2px;
+}
+.showAsChosen {
+  background: var(--color-surface-hover);
+  font-weight: 700;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .publish {
+    flex-wrap: wrap;
+  }
+}
+
+/* --- Select several, before the groups go out ---------------------------- */
+
+/* A card with its box: the box takes the first column, and everything else moves along one. */
+.cardPicking {
+  grid-template-columns: 28px 14px 28px minmax(0, 1fr) auto;
+}
+.cardPicking > .handle {
+  grid-column: 2;
+}
+.cardPicking > .avatar {
+  grid-column: 3;
+}
+.cardPicking > .name {
+  grid-column: 4;
+}
+.cardPicking > .menu {
+  grid-column: 5;
+}
+.cardPicking > .detail {
+  grid-column: 4 / span 2;
+}
+.cardPicking > .marks,
+.cardPicking > .why {
+  grid-column: 3 / span 3;
+}
+/* The box, with a 44px target round it. */
+.pick {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 44px;
+  margin: -8px 0;
+  cursor: pointer;
+}
+.pick input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+/* "3 selected: Daniel, Raj and Tom" with Move to…, Clear and Done. */
+.selectBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-row);
+  background: var(--color-accent-soft);
+}
+.selectRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.selectLine {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.selectActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* "Move Daniel, Raj and Tom to", To place, and each group with its room. */
+.moveList {
+  align-self: flex-end;
+  width: min(100%, 20rem);
+  padding: 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-row);
+  background: var(--color-bg);
+}
+.moveListTitle {
+  margin: 4px 8px 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.moveListItems {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.moveListChoice {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.moveListChoice:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+.moveListChoice:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: -2px;
+}
+.moveListChoice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.moveListRoom {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+/* What a move of several came to: everybody moved, or nobody and who stopped it. */
+.togetherDone,
+.togetherStopped {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-row);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.togetherDone {
+  border-color: var(--color-ok-line);
+  background: var(--color-success-soft);
+}
+.togetherStopped {
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-soft);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .moveList {
+    align-self: stretch;
+    width: 100%;
   }
 }

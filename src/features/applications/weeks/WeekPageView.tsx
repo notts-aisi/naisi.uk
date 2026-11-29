@@ -17,6 +17,9 @@ import {
 import type { WeekEditorView } from "@/lib/courses/weekEdit/editor";
 import { weekHistoryPath } from "@/lib/courses/weeksTab/paths";
 import { GroupWeekPaste, WeekModeField, WeekOwnerField, WeekPaste, WeekReady } from "./WeekControls";
+import HowItLanded from "./HowItLanded";
+import WeekPublished from "./WeekPublished";
+import WeekSettingsFields from "./WeekSettingsFields";
 import EditWeekView from "./edit/EditWeekView";
 import WeekEditProvider from "./edit/WeekEditProvider";
 import styles from "./weeks.module.css";
@@ -28,8 +31,12 @@ import styles from "./weeks.module.css";
  * it" (the paste box, Read it, what we found, the things to check, the
  * answers a paste would take out, Save draft, and Copy as Markdown for a week
  * written as blocks); "This week’s settings" (Owner, This week is In person or
- * Online, and the facilitator guide box); then Preview as a fellow and Mark
- * ready, and the line about when written work is due.
+ * Online, then the title, the summary, the pitching week tick and the
+ * questions to think about, the facilitator guide box, and "Save the week’s
+ * settings", which saves those four together); "Published", and taking the
+ * week back while nobody has started it; "How it landed", staff only; then
+ * Preview as a fellow and Mark ready, and the line about when written work is
+ * due.
  *
  * A week of the plan with no page yet shows the paste box with a line above
  * it, as its first save makes the page; Mark ready waits for a week with
@@ -51,24 +58,44 @@ export default function WeekPageView({
   runId,
   roundId,
   programmeId,
-  viewer,
   editor,
   programme,
+  stays = null,
+  pitchingWeek = null,
+  weekOneOpen = false,
 }: {
   page: WeekPage;
   runId: string;
   roundId: string;
   programmeId: string;
-  /** Who is looking: an admin is also shown the way to the run's week editor. */
+  /** Who is looking. Both see the same page: Mark ready publishes the week. */
   viewer: "admin" | "lead";
   /** The week as the in-place editor reads it (`loadWeekEditor`), or null when it could not be read. */
   editor: WeekEditorView | null;
   /** The programme's short name. */
   programme: string;
+  /** The unpublish route's sentence for a week in use (`readWeekInUse`), or null while nobody has started it. */
+  stays?: string | null;
+  /** The week the pitching pages treat as pitching week, or null. */
+  pitchingWeek?: number | null;
+  /** Week 1 is open early to everybody holding a place: unpublishing it closes it, and Start here and the Glossary, to them. */
+  weekOneOpen?: boolean;
 }) {
   const { week } = page;
   const heading = page.title ? `Week ${week.weekNumber} · ${page.title}` : `Week ${week.weekNumber}`;
   const partlyOnline = page.groups.filter((group) => group.online).map((group) => group.name);
+  const guide = page.guide ? (
+    <div className={styles.setting}>
+      <p className={styles.settingLabel}>{GUIDE_LABEL}</p>
+      {page.guide.slots && <FacilitatorGuideLoader courseId={page.courseId} slots={page.guide.slots} />}
+      <p className={styles.muted}>
+        {GUIDE_READERS_LINE}{" "}
+        <Link href={page.guide.href} className={styles.inlineLink}>
+          {`Open week ${week.weekNumber} of the facilitator guide`}
+        </Link>
+      </p>
+    </div>
+  ) : null;
   return (
     <section className={styles.weekPage} aria-labelledby="week-page-title">
       <header className={styles.weekHead}>
@@ -108,19 +135,26 @@ export default function WeekPageView({
           state={week.online}
           partly={week.online === "some" ? partlyOnlineWords(partlyOnline) : null}
         />
-        {page.guide && (
-          <div className={styles.setting}>
-            <p className={styles.settingLabel}>{GUIDE_LABEL}</p>
-            {page.guide.slots && <FacilitatorGuideLoader courseId={page.courseId} slots={page.guide.slots} />}
-            <p className={styles.muted}>
-              {GUIDE_READERS_LINE}{" "}
-              <Link href={page.guide.href} className={styles.inlineLink}>
-                {`Open week ${week.weekNumber} of the facilitator guide`}
-              </Link>
-            </p>
-          </div>
+        {page.hasPage ? (
+          <WeekSettingsFields
+            runId={runId}
+            weekId={week.weekId}
+            weekNumber={week.weekNumber}
+            stored={{ title: page.title, summary: page.summary, pitching: page.pitching, questions: page.questions }}
+            base={page.settingsBase}
+            pitchingWeek={pitchingWeek}
+          >
+            {guide}
+          </WeekSettingsFields>
+        ) : (
+          guide
         )}
       </section>
+
+      {page.hasPage && (
+        <WeekPublished runId={runId} weekId={week.weekId} weekNumber={week.weekNumber} published={page.published} stays={stays} weekOneOpen={weekOneOpen} />
+      )}
+      {page.hasPage && page.sourceIds.length > 0 && <HowItLanded runId={runId} weekNumber={week.weekNumber} sourceIds={page.sourceIds} />}
 
       <div className={styles.actions}>
         {page.hasPage && page.blockWeek && (
@@ -131,17 +165,7 @@ export default function WeekPageView({
         {page.hasPage && !page.empty && <WeekReady runId={runId} weekId={week.weekId} ready={page.ready} />}
       </div>
       {page.hasPage && !page.published && !page.empty && (
-        <p className={styles.muted}>
-          {notPublishedWords(week.weekNumber)}
-          {viewer === "admin" && (
-            <>
-              {" "}
-              <Link href={weekEditorPath(page.courseId, runId, week.weekId)} className={styles.inlineLink}>
-                Open the run’s week editor
-              </Link>
-            </>
-          )}
-        </p>
+        <p className={styles.muted}>{notPublishedWords(week.weekNumber)}</p>
       )}
       {page.ready && <p className={styles.done}>{readyLine(week.weekNumber)}</p>}
       <p className={styles.muted}>{`Due dates come from each group’s day: the written answer ${page.due} its session.`}</p>
@@ -163,11 +187,6 @@ export default function WeekPageView({
       )}
     </section>
   );
-}
-
-/** The run's week editor, an admin's, where a week is published. */
-function weekEditorPath(courseId: string, runId: string, weekId: string): string {
-  return `/admin/courses/${encodeURIComponent(courseId)}/runs/${encodeURIComponent(runId)}/weeks/${encodeURIComponent(weekId)}`;
 }
 
 /** What Ready means for this week, said under the press once it is marked. */

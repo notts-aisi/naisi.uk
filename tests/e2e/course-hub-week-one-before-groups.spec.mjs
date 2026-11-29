@@ -967,11 +967,8 @@ test(
         const body = await okBody(response, "Naming the run");
         assert.equal(body.changed, true, "naming the run changed nothing");
         assert.equal(body.panel?.runId, state.runId, "the panel names another run");
-        await panel
-          .getByText("That run is still a draft. Move it on from draft first: its members cannot open a draft run.", {
-            exact: true,
-          })
-          .waitFor({ timeout: WAIT_MS });
+        // The section says where the draft stands.
+        await panel.getByText("Draft: people holding a place see week 1, from decision day once it is ready. It starts running by itself the first time people are handed over.", { exact: true }).waitFor({ timeout: WAIT_MS });
         const form = (await fixtureDoc("admissionRounds", state.formId).get()).data();
         assert.equal(form?.programmes?.[state.programmeId]?.runId, state.runId, "the form does not name the run");
 
@@ -979,9 +976,14 @@ test(
         const statusBox = adminPage.getByRole("combobox", { name: "Run status", exact: true });
         await statusBox.waitFor({ timeout: WAIT_MS });
         await readToast(adminPage, /Status set to Applications open/, async () => {
+          // The select asks first: the move is sent only from its question.
+          await statusBox.selectOption({ label: "Applications open" });
+          const question = adminPage.getByRole("dialog", { name: /to Applications open\?$/ });
+          await question.waitFor({ timeout: WAIT_MS });
+          await question.getByText("It can’t be moved back.", { exact: false }).waitFor({ timeout: WAIT_MS });
           const [moved] = await Promise.all([
             responseTo(adminPage, "/status", "POST"),
-            statusBox.selectOption({ label: "Applications open" }),
+            question.getByRole("button", { name: "Move it to Applications open", exact: true }).click(),
           ]);
           return okBody(moved, "Moving the run on from draft");
         });
@@ -989,7 +991,7 @@ test(
         assert.equal(run?.status, "applications-open", "the run is still not open");
       });
 
-      await step("the admin sets the day groups go out on the Groups tab's Sessions view", async () => {
+      await step("the admin sets the day groups go out on the Groups tab's All groups view", async () => {
         activePage = adminPage;
         await adminPage.goto(sessionsUrl, { waitUntil: "domcontentloaded" });
         const card = adminPage.getByRole("region", { name: "When groups go out", exact: true });
@@ -1119,9 +1121,10 @@ test(
         await weekPage
           .getByRole("heading", { name: `Week 1 · ${WEEK_ONE.title}`, exact: true })
           .waitFor({ timeout: WAIT_MS });
-        // An admin reads "Open the run’s week editor" after it, so the sentence
-        // is held within its line, not as the whole of it.
-        await weekPage.getByText(WEEKS_TAB.notPublished, { exact: false }).waitFor({ timeout: WAIT_MS });
+        // The line is the sentence alone now: nothing leads an admin into the
+        // older week editor from here.
+        await weekPage.getByText(WEEKS_TAB.notPublished, { exact: true }).waitFor({ timeout: WAIT_MS });
+        assert.equal(await weekPage.getByText("Open the run’s week editor").count(), 0, "the week's page leads into the older week editor");
         await adminPage.getByRole("button", { name: "Mark ready", exact: true }).waitFor({ timeout: WAIT_MS });
         assert.equal(await weekPage.getByText(WEEKS_TAB.noPage).count(), 0, "the page still says week 1 has none");
         await first.getByText("Draft", { exact: true }).waitFor({ timeout: WAIT_MS });

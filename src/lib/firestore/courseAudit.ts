@@ -145,6 +145,20 @@ export type CourseAuditKind =
   /** A session's meeting link set, for one week or every week. The row never holds the link. */
   | "group-link-set"
   /**
+   * The group's own limit changed from its page (`before.places` and
+   * `after.places`, a number or null for no limit). Nobody is emailed.
+   */
+  | "group-places-changed"
+  /** The group renamed from its page (`before.name`, `after.name`). Nobody is emailed. */
+  | "group-renamed"
+  /**
+   * The group archived from its page, or restored there, through the archive
+   * route. Nobody is emailed. Under Everything on the group's History only.
+   * A facilitator a restore takes off writes its own `facilitator-removed`.
+   */
+  | "group-archived"
+  | "group-restored"
+  /**
    * The five below are a session's REGISTER: who took it in whose place, and
    * what was done when a session did not happen or moved. Each carries `weekId`.
    *
@@ -213,7 +227,14 @@ export type CourseAuditKind =
    */
   | "member-moved"
   | "member-visits"
-  | "member-visit-off";
+  | "member-visit-off"
+  /**
+   * Somebody was taken off the run by staff (Remove, Take off the run): ONE
+   * ROW ON THE GROUP THEIR SEAT WAS IN, about the person (`subjectUid`),
+   * saying who took them off and how many were emailed. Never a reason: the
+   * line staff may type for the person goes in their own email alone.
+   */
+  | "member-taken-off";
 
 export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "attendance-edit",
@@ -245,6 +266,10 @@ export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "group-time-changed",
   "group-room-changed",
   "group-link-set",
+  "group-places-changed",
+  "group-renamed",
+  "group-archived",
+  "group-restored",
   "register-covered",
   "register-given",
   "facilitator-record-changed",
@@ -258,6 +283,7 @@ export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "member-moved",
   "member-visits",
   "member-visit-off",
+  "member-taken-off",
 ];
 
 /** The label for a kind this build does not know. See `courseAuditKindLabel`. */
@@ -293,6 +319,10 @@ export const COURSE_AUDIT_KIND_LABEL: Record<CourseAuditKind, string> = {
   "group-time-changed": "Regular time changed",
   "group-room-changed": "Room changed",
   "group-link-set": "Meeting link set",
+  "group-places-changed": "Places changed",
+  "group-renamed": "Group renamed",
+  "group-archived": "Group archived",
+  "group-restored": "Group restored",
   "register-covered": "Register taken in a facilitator’s place",
   "register-given": "Session given to somebody covering",
   "facilitator-record-changed": "Whether a facilitator was there changed",
@@ -306,17 +336,20 @@ export const COURSE_AUDIT_KIND_LABEL: Record<CourseAuditKind, string> = {
   "member-moved": "Moved to another group for good",
   "member-visits": "Visit to another group for one week",
   "member-visit-off": "Visit to another group called off",
+  "member-taken-off": "Taken off the run",
 };
 
 /**
- * Which filter of a group's history a row sits under: "Time and room",
- * "People", "Link" or "Registers". `other` is a row about the run or an
+ * Which filter of a group's history a row sits under: "Name and places",
+ * "Time and room", "People", "Link" or "Registers". `other` is a row about the run or an
  * application, which a group's history does not offer a filter for (it still
  * shows under Everything). An unknown kind is `other`.
  */
-export type CourseAuditCategory = "time-and-room" | "people" | "link" | "registers" | "other";
+export type CourseAuditCategory = "name-and-places" | "time-and-room" | "people" | "link" | "registers" | "other";
 
 const COURSE_AUDIT_CATEGORY: Partial<Record<CourseAuditKind, CourseAuditCategory>> = {
+  "group-places-changed": "name-and-places",
+  "group-renamed": "name-and-places",
   "session-moved": "time-and-room",
   "session-online": "time-and-room",
   "session-cancelled": "time-and-room",
@@ -347,6 +380,7 @@ const COURSE_AUDIT_CATEGORY: Partial<Record<CourseAuditKind, CourseAuditCategory
   "member-moved": "people",
   "member-visits": "people",
   "member-visit-off": "people",
+  "member-taken-off": "people",
 };
 
 /**

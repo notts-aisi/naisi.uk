@@ -262,6 +262,12 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/coursePage/",
+    {
+      why: "the Runs card on a course's page: `runProgrammes.ts` reads the form's programmes by the id `namingProgrammeIn` found on that form, for the programme's name and whether the reader may open its Overview, and `runRows.ts` reads the map it builds by the id of a run of the course, for that run's row",
+    },
+  ],
+  [
     "src/lib/courses/programmeLead.ts",
     {
       why: "the one answer to who leads the programme that names a course run: it reads each form's programmes by the ids on that form's own programmeIds, to find the programme whose runId names the run and take its lead",
@@ -277,6 +283,12 @@ const HELD = new Map([
     "src/lib/courses/placementNotes/draft.ts",
     {
       why: "Claude's draft of a note for somebody placed outside the times they gave: it reads the form's programmes by the programme id the person's row on the run names (`fromForm.programmeId`), to tell Claude that programme's description",
+    },
+  ],
+  [
+    "src/lib/courses/personPage/load.ts",
+    {
+      why: "a person's page for the team: it reads the form's programmes by the programme id in the page's address, to say whether the person offered to facilitate that programme",
     },
   ],
   [
@@ -304,9 +316,27 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/runStands/saveDetails.ts",
+    {
+      why: "saving the run's details from a programme's Settings: it reads a form's programmes by the programme id the request's address names, to take the run that programme names",
+    },
+  ],
+  [
+    "src/lib/courses/runCareful/roles.ts",
+    {
+      why: "taking somebody off a run's older roles from a programme's Settings: it reads a form's programmes by the programme id the request's address names, to take the run that programme names",
+    },
+  ],
+  [
     "src/lib/courses/weekOne/",
     {
       why: "week 1's door before groups go out and the cards it words: each reads a form's programmes by an id on that form's own programmeIds (the door the one namingProgrammeIn found, the cards each one in turn), to take the programme's kind, short name, course and run",
+    },
+  ],
+  [
+    "src/lib/courses/weekPlanEdit/facts.ts",
+    {
+      why: "the week plan's check reads the programme that names the run, by the ids namingProgrammeIn found on the form, to ask again in its transaction that it still names the run",
     },
   ],
   [
@@ -372,7 +402,7 @@ const HELD = new Map([
   [
     "src/features/courses/",
     {
-      why: "a course application's answers: the apply form reads them by the run's question ids, and the admissions queue by the answers' own keys",
+      why: "a course application's answers: the apply form reads them by the run's question ids, and the admissions queue by the answers' own keys; and a course's page reads the programme naming each run out of the map the server handed it (`readRunProgrammes`), by the id of a run it read itself",
     },
   ],
   [

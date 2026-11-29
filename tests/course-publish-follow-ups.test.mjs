@@ -76,6 +76,7 @@ import {
   subscriptionPath,
   textOf,
 } from "./lib/leavingWorld.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -92,6 +93,8 @@ const remindRoute = await w.formRoute("programmes", "[programmeId]", "registers"
 const { registerRemindersJob } = await w.loadTs(join("lib", "scheduler", "jobs", "registerReminders.ts"));
 const { default: RunHandOver } = await w.loadTs(join("features", "applications", "editor", "RunHandOver.tsx"));
 const panelWords = await w.loadTs(join("features", "applications", "editor", "runHandOverWords.ts"));
+const carefulWords = await w.loadTs(join("lib", "courses", "runCareful", "words.ts"));
+const carefulOptions = await w.loadTs(join("lib", "courses", "runCareful", "options.ts"));
 
 const CALLERS = [
   ["an admin", "zach"],
@@ -130,7 +133,7 @@ function changedSince(before) {
   return [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path) !== now.get(path)).sort();
 }
 
-const remove = (who, uid) => call(who, routes.remove.POST, { runId: RUN.agi, uid }, { course: true });
+const remove = (who, uid) => takeOff(call, who, routes.remove.POST, { runId: RUN.agi, uid });
 
 /** A person's own reply, as their page sends it, and what it sends after its answer. */
 async function replies(who, body = { reply: "cant-make-it", reason: TIMES }) {
@@ -214,7 +217,7 @@ describe("1. a seat the form placed gives its place on the form back when staff 
       const before = snapshot();
 
       const answer = await remove(who, "amara");
-      assert.deepEqual([answer.status, answer.body], [200, { ok: true }]);
+      assert.deepEqual([answer.status, answer.body], [200, { ok: true, emails: { sent: 2, suppressed: 0, failed: 0 }, said: "Amara is off AGI Strategy. 2 people were emailed." }]);
       await w.settle();
 
       assert.deepEqual(seatOf("amara"), { status: "removed", groupId: null, told: false, droppedOutAt: NOW.toISOString() });
@@ -226,7 +229,10 @@ describe("1. a seat the form placed gives its place on the form back when staff 
       });
       assert.deepEqual(formCounts(), { ...counts, accepted: counts.accepted - 1, withdrawn: counts.withdrawn + 1 });
       // The seat, its group's count, the application and the form's counts,
-      // and the cohort's list: nothing else, and nobody is emailed.
+      // the cohort's list, and (changed on purpose: taking somebody off now
+      // writes a line on the group's History and emails them and their group's
+      // facilitators, held to its daily counters) the History line and the two
+      // counters: nothing else. Amara and Group A's facilitator are emailed.
       assert.deepEqual(changedSince(before), [
         applicationPath("amara"),
         formPath,
@@ -234,8 +240,11 @@ describe("1. a seat the form placed gives its place on the form back when staff 
         `courseGroups/${A}`,
         subscriptionPath("amara"),
         "subscriptionEvents/auto",
+        "courseAudit/auto",
+        `courseNudges/emailrate__takenoff__${RUN.agi}__amara`,
+        `courseNudges/emailrate__takeoffpresser__${who}`,
       ].sort());
-      assert.equal(world.mail.length, 0);
+      assert.deepEqual(world.mail.map((sent) => [sent.to, sent.kind]), [["amara@example.com", "course-taken-off"], ["sofia@example.com", "course-taken-off"]]);
 
       // Amara's card says Removed, and Gave their place back.
       const card = await cardOf(who, "amara");
@@ -247,7 +256,9 @@ describe("1. a seat the form placed gives its place on the form back when staff 
       await w.settle();
       const counts = formCounts();
       const before = snapshot();
-      assert.deepEqual([(await remove(who, "amara")).status, formCounts()], [200, counts]);
+      // The question says Amara is off already; a press is answered as before, and writes nothing.
+      assert.deepEqual([(await remove(who, "amara")).status, formCounts()], [409, counts]);
+      assert.deepEqual([(await call(who, routes.remove.POST, { runId: RUN.agi, uid: "amara" }, { course: true })).status, formCounts()], [200, counts]);
       await w.settle();
       assert.deepEqual(changedSince(before), []);
     });
@@ -279,12 +290,21 @@ describe("2. nothing gives back a place the removal did not come from", () => {
     });
   }
 
-  test("only a seat still on the run gives its place back: a seat an older record marks completed is removed with the form untouched", async () => {
+  // Changed on purpose (taking somebody off now emails them that their place
+  // has ended, which would be untrue of somebody who finished): a seat an
+  // older record marks completed is refused, the question and the press
+  // alike, and nothing is written, the form included.
+  test("only a seat still on the run gives its place back: a seat an older record marks completed is refused, with the form untouched", async () => {
     world.db.poke(enrolmentPath("amara"), { status: "completed" });
     const counts = formCounts();
-    assert.equal((await remove("zach", "amara")).status, 200);
+    const before = snapshot();
+    const refused = await remove("zach", "amara");
+    assert.deepEqual([refused.status, refused.body.error], [409, "They finished the programme, so they can’t be taken off it."]);
+    assert.deepEqual([(await call("zach", routes.remove.POST, { runId: RUN.agi, uid: "amara" }, { course: true })).status], [409]);
     await w.settle();
-    assert.equal(seatOf("amara").status, "removed");
+    assert.deepEqual(changedSince(before), []);
+    assert.equal(world.mail.length, 0);
+    assert.equal(seatOf("amara").status, "completed");
     assert.deepEqual(applicationOf("amara"), { status: "accepted", attendance: null, releaseReason: null, withdrawnAt: null });
     assert.deepEqual(formCounts(), counts);
   });
@@ -375,7 +395,8 @@ describe("4. putting somebody back after a removal: the card, Publish, and the p
       assert.deepEqual([card.row.fromForm.holdsPlace, "putBack" in card.row, card.gaveBack], [true, false, false]);
 
       const before = world.mail.length;
-      const pressed = await w.join.publish(who);
+      // An admin presses, whoever placed her: only an admin publishes (November 2026).
+      const pressed = await w.join.publish("zach");
       assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
       const sent = world.mail.slice(before).filter((mail) => !mail.subject.startsWith("[TEST]"));
       assert.ok(sent.some((mail) => mail.to === "amara@example.com"), JSON.stringify(sent.map((mail) => mail.to)));
@@ -474,7 +495,7 @@ describe("6. the hand-over panel lists who left and who was taken off apart from
         "Left the programme",
         "They left by themselves, so their seat is free and their place is given back. There’s nothing to do.",
         "Taken off the programme",
-        "They were taken off the programme on the board, so their seat is free and their place is given back. There’s nothing to do.",
+        "They were taken off the programme, so their seat is free. There’s nothing to do.",
       ],
     );
   });
@@ -486,8 +507,9 @@ describe("6. the hand-over panel lists who left and who was taken off apart from
     for (const name of ["Sam Whitfield", "Omar Haddad"]) assert.ok(!names(panel.gaveBack).includes(name), name);
     assert.ok(text.includes(`Left the programme (1) Sam Whitfield ${panelWords.LEFT_NOTE}`), text);
     assert.ok(text.includes(`Taken off the programme (1) Omar Haddad ${panelWords.TAKEN_OFF_NOTE}`), text);
-    // Everybody else who no longer holds a place keeps the runbook's steps.
-    assert.equal(text.split("Remove them from their group on the board").length - 1, panel.gaveBack.length > 0 ? 1 : 0);
+    // Everybody else who no longer holds a place is listed with Course run's way to take them off.
+    assert.equal(text.split(carefulWords.gaveBackNote(carefulOptions.COURSE_RUN_CLOSES_THE_ROW)).length - 1, panel.gaveBack.length > 0 ? 1 : 0);
+    assert.ok(!text.includes("Remove them from their group on the board"), text);
   });
 
   test("once the programme's lead removes Amara and Dev leaves, the admin's panel lists each of them where they belong", async () => {
@@ -497,7 +519,9 @@ describe("6. the hand-over panel lists who left and who was taken off apart from
     const { panel, text } = await panelOf("zach");
     assert.deepEqual([names(panel.left), names(panel.takenOff)], [["Dev Patel", "Sam Whitfield"], ["Amara Okafor", "Omar Haddad"]]);
     assert.ok(text.includes(`Left the programme (2) Dev Patel Sam Whitfield ${panelWords.LEFT_NOTE}`), text);
-    assert.ok(text.includes(`Taken off the programme (2) Amara Okafor Omar Haddad ${panelWords.TAKEN_OFF_NOTE}`), text);
+    // Who took Amara off, and when, beside the name; Omar was taken off before the seat kept who, so Omar's name stands alone.
+    assert.deepEqual(panel.takenOff.map((person) => person.note ?? null), ["Taken off by Claudia Reyes on Tue 17 Nov", null]);
+    assert.ok(text.includes(`Taken off the programme (2) Amara Okafor · Taken off by Claudia Reyes on Tue 17 Nov Omar Haddad ${panelWords.TAKEN_OFF_NOTE}`), text);
     for (const person of [...panel.left, ...panel.takenOff]) {
       assert.equal(person.applicationPath, `/admin/admissions/forms/${ROUND}/programmes/${AGI}/applications/${person.uid}`);
     }

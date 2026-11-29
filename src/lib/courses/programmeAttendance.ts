@@ -1,4 +1,5 @@
 import "server-only";
+import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import type { Firestore } from "firebase-admin/firestore";
 import { clockWords, namesInWords } from "@/lib/courses/facilitatingEmail";
 import { runEndOf } from "@/lib/courses/finishing/runEnd";
@@ -468,10 +469,20 @@ export type GroupSessionFacts = {
   started: boolean;
   ended: boolean;
   tag: GridSessionTag;
+  /**
+   * Whether a register is owed for it (`registerOwed`): false while the group
+   * is archived and for a session that started before it was last restored.
+   * Such a session is never "not finished": nobody is asked for its register.
+   */
+  owed: boolean;
 };
 
 /** Every week's first session of a group, keyed by week, with the clock's and the register's facts. */
-export function groupSessions(records: RunRecords, group: CourseGroupDoc, now: Date): Map<number, GroupSessionFacts> {
+export function groupSessions(
+  records: Pick<RunRecords, "run" | "registers">,
+  group: CourseGroupDoc,
+  now: Date,
+): Map<number, GroupSessionFacts> {
   const todayKey = londonDateKey(now);
   const tomorrowKey = addDaysToKey(todayKey, 1);
   const out = new Map<number, GroupSessionFacts>();
@@ -488,15 +499,16 @@ export function groupSessions(records: RunRecords, group: CourseGroupDoc, now: D
     const finished = register?.pushedAt instanceof Date;
     const started = startsAt !== null && startsAt.getTime() <= now.getTime();
     const ended = endsAt !== null && endsAt.getTime() <= now.getTime();
+    const owed = registerOwed(group, startsAt);
     let tag: GridSessionTag = null;
     if (session.dateKey) {
       if (!held) tag = "not-held";
       else if (finished) tag = null;
-      else if (ended) tag = "not-finished";
+      else if (ended) tag = owed ? "not-finished" : null;
       else if (session.dateKey === todayKey) tag = minutesOf(session.session.startTimeLocal) >= EVENING_FROM ? "tonight" : "today";
       else if (session.dateKey === tomorrowKey) tag = "tomorrow";
     }
-    out.set(session.weekNumber, { session, startsAt, endsAt, register, held, finished, started, ended, tag });
+    out.set(session.weekNumber, { session, startsAt, endsAt, register, held, finished, started, ended, tag, owed });
   }
   return out;
 }
@@ -929,8 +941,17 @@ export function buildRunAttendance(records: RunRecords, viewer: GridViewer, now:
     weeks: weeks.map((weekNumber) => ({ weekNumber, thisWeek: weekNumber === thisWeek })),
     groups,
     totals,
-    ending: records.switches.scheduled ? "finished" : "pushed",
+    ending: registerEnding(records.switches),
   };
+}
+
+/**
+ * The register's own word for finishing it: "finished" while next week's
+ * email is scheduled from the register, "pushed" otherwise. The grid, the
+ * Overview and the Programmes page's line all say it from here.
+ */
+export function registerEnding(switches: Pick<RegisterSwitches, "scheduled">): "finished" | "pushed" {
+  return switches.scheduled ? "finished" : "pushed";
 }
 
 // ---------------------------------------------------------------------------

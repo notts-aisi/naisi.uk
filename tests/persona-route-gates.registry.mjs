@@ -311,6 +311,14 @@ export const REDIRECTS = {
   groupQuestion: "/learn/[runId]/group/[groupId]/question",
   /** One question across a group, from the programme's side: where its older reading pages' addresses forward. */
   programmeQuestion: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/question",
+  /** A programme's Overview: where its own address forwards an admin and its lead (second pass). */
+  programmeOverview: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/overview",
+  /**
+   * A programme's People in groups, where Circles' old address forwards an admin and its lead
+   * (second pass), shown as Rings: the battery reads a redirect's path alone, `?show=rings` is held
+   * by tests/course-hub-board-rings.test.mjs.
+   */
+  programmeGroups: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups",
 };
 
 /** Anonymous is refused for having no session; everyone signed in gets `rest`. */
@@ -863,6 +871,18 @@ export const ROUTES = {
         "a rejected one is refused, and every approved account sees its own.",
     },
   },
+  "/api/admissions/programmes/menu": {
+    GET: {
+      expect: adminOnly(200, { lead: 200 }),
+      fields: ["terms"],
+      why:
+        "The programmes the menu lists under Programmes, asked once by the shell: answered to an admin and to an " +
+        "account named on a form that still stands (readsProgrammesFor, the flag the admissions tree reads, which " +
+        "appointing the lead persona sets), and refused to everybody else before anything is read, an approveCourse " +
+        "holder on no form included. The answer is names, Overview addresses, term headings and Review counts: an " +
+        "admin every programme of a term that is not over, a lead the ones they lead, a reviewer none. It writes nothing.",
+    },
+  },
   "/api/admissions/forms": {
     GET: {
       expect: signedIn(200),
@@ -1116,11 +1136,11 @@ export const ROUTES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
-      expect: adminOnly(400),
+      expect: signedIn(400),
       why:
-        "Asking for an arrangement into groups is admin only, decided before the body is read; " +
-        "the admin then meets the body check, which an empty body fails before anything is read " +
-        "or sent anywhere.",
+        "Session required, then the request is checked before anything is read: anything asking Claude is an " +
+        "admin's alone, refused before the form is read, and an empty body asks nothing (not whether to ask " +
+        "Claude), so every signed-in persona meets the same 400 before the form, the run or anybody is read.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/best-answers": {
@@ -1262,8 +1282,27 @@ export const ROUTES = {
       expect: adminOnly(404),
       fields: ["circles"],
       why:
-        "Reading Circles (the run's groups as they are, each person's week and Claude's reads) is admin only, " +
-        "decided on the session before anything is read; the admin is then told the programme is missing.",
+        "Reading Circles' arranging (the run's groups as they are, each person's week and Claude's reads), which an " +
+        "admin opens with Suggest groups on People in groups shown as Rings, is admin only, decided on the session " +
+        "before anything is read; the admin is then told the programme is missing.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/arranging": {
+    GET: {
+      expect: signedIn(404),
+      fields: ["circles"],
+      why:
+        "The programme's lead's arranging on People in groups, read from the form before the run or anybody is read: " +
+        "a form the address does not name is the same 404 for everybody signed in. Nothing is written and nothing is asked of Claude.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/panel": {
+    GET: {
+      expect: signedIn(404),
+      fields: ["panel"],
+      why:
+        "The person's panel on People in groups, for everybody on the board: the Groups tab's own gate from the form, " +
+        "so a form the address does not name is the same 404 for everybody signed in. Nothing is written.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/assessments": {
@@ -1305,6 +1344,30 @@ export const ROUTES = {
       why:
         "Admin only, decided before the body is read: every other session is forbidden and " +
         "the admin meets the validation. Naming a run has to say which run, or no run.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden whether or not " +
+        "the form exists, and the admin meets the validation. Changing a run's details has to send them.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden whether or not " +
+        "the form exists, and the admin meets the validation. Making a run has to send its details.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden whether or not " +
+        "the form exists, and the admin meets the validation. Taking somebody off a role has to say who and which.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/hand-over": {
@@ -1504,9 +1567,29 @@ export const ROUTES = {
     PUT: {
       expect: signedIn(400),
       why:
-        "A group's campus, from the Groups tab's Sessions view: view-as is refused first, then the session, " +
+        "A group's campus, from the Room panel of the group's page (and Circles): view-as is refused first, then the session, " +
         "then the body (one of the three campuses, or null) is checked before anything is read, then the role " +
         "from the form. Only the programme's lead and admins change it, before Publish and after.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "A group's own places, from its page under the programme: view-as is refused first, then the session, " +
+        "then the body (a number, or null for no limit) is checked before anything is read, then the role from " +
+        "the form. Only the programme's lead and admins change it, never below the people in the group and the " +
+        "freed places offered in it, and it emails nobody.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "A group's name, from its page under the programme: view-as is refused first, then the session, then the " +
+        "body (a name that is not blank and at most 80 characters) is checked before anything is read, then the " +
+        "role from the form. Only the programme's lead and admins rename a group, never to another live group's " +
+        "name, and it emails nobody.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/time": {
@@ -1527,6 +1610,17 @@ export const ROUTES = {
         "read, so every signed-in persona meets the same 400 on an empty one. Who may make and " +
         "change an incubator's teams (its lead or an admin) is decided from the form once a valid " +
         "body arrives; a reviewer is refused and anybody with no role on it is told the programme is not there.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "View-as is refused first, then the session, then the body is checked before anything is read " +
+        "(every one of pitching week's settings, each a value or null), so every signed-in persona meets the " +
+        "same 400 on an empty one. Who may save them (the programme's lead or an admin) is decided from the " +
+        "form once a valid body arrives; a reviewer is refused and anybody with no role on it is told the " +
+        "programme is not there.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/certificates": {
@@ -2126,7 +2220,8 @@ export const ROUTES = {
       fields: ["templates"],
       why:
         "Course authors (admin, draftCourse, approveCourse) read a course's templates; the " +
-        "list is empty here, everyone else is forbidden.",
+        "list is empty here, everyone else is forbidden. The lead of the programme that names a run " +
+        "of the course reads it too when the query names that run, which the battery's request does not.",
     },
   },
   "/api/courses/calendar": {
@@ -2594,13 +2689,22 @@ export const ROUTES = {
     },
   },
   "/api/courses/groups/[groupId]/archive": {
-    PATCH: {
-      expect: adminOnly(400, { approveCourse: 400 }),
+    GET: {
+      expect: adminOnly(404),
+      fields: ["archived", "body", "note"],
       why:
-        "Archiving or restoring a group: view-as is refused first, then the session. An admin and an approveCourse " +
-        "holder are decided on the session and meet the body check; anybody else is asked whether they lead the " +
-        "programme naming the group's run, so an id that addresses nothing is one 403 for them before the body is read. " +
-        "A group's facilitators and a run's track leads are refused like anybody else.",
+        "What the restore question says, read as All groups' Restore is pressed: the press's own gate, before the group is " +
+        "said to be there or not. An admin is admitted on the session and told the battery's id names no group; anybody " +
+        "else is asked whether they lead the programme naming the group's run, so an id that addresses nothing is one 403 " +
+        "for them. A signed-out caller is a 401. Reads only.",
+    },
+    PATCH: {
+      expect: adminOnly(400),
+      why:
+        "Archiving or restoring a group: view-as is refused first, then the session. An admin is decided on the session " +
+        "and meets the body check; anybody else is asked whether they lead the programme naming the group's run, so an " +
+        "id that addresses nothing is one 403 for them before the body is read, the same as a group that is there. A " +
+        "course approver who leads nothing, a group's facilitators and a run's track leads are refused like anybody else.",
     },
   },
   "/api/courses/groups/[groupId]/facilitators": {
@@ -2876,12 +2980,12 @@ export const ROUTES = {
   },
   "/api/courses/runs/[runId]/allocation/publish/test": {
     POST: {
-      expect: signedIn(404),
+      expect: adminOnly(404),
       why:
-        "Session required (with an address on it to send the test to), then the document is read " +
-        "and its own membership decides. The battery's id addresses nothing, so every signed-in " +
-        "persona is told that the document is missing. Track leads are per run, so the run is " +
-        "read first.",
+        "Session required (with an address on it to send the test to), then the run's staff decide " +
+        "(its own track leads when it is there, the forms for the programme's lead) before the run " +
+        "is answered for: everybody else is forbidden whether or not the run exists, and the admin " +
+        "is told the battery's id addresses nothing.",
     },
   },
   "/api/courses/runs/[runId]/allocation/publish/notes": {
@@ -2981,7 +3085,8 @@ export const ROUTES = {
       expect: adminOnly(400, { approveCourse: 400 }),
       why:
         "Course authors (admin or approveCourse) meet the validation; everyone else is " +
-        "forbidden before the body is read.",
+        "forbidden before the body is read. The lead of the programme that names the run is admitted too, " +
+        "decided from the forms, to fill its empty weeks only; the battery's run id is named by no programme.",
     },
   },
   "/api/courses/runs/[runId]/archive": {
@@ -2997,7 +3102,8 @@ export const ROUTES = {
       expect: signedIn(400),
       why:
         "Session required, then the caller's own request is validated before the document is " +
-        "read, so every signed-in persona meets the same 400 on an empty one.",
+        "read, so every signed-in persona meets the same 400 on an empty one. A whole request then " +
+        "meets the gate on the target run before either run is answered for.",
     },
   },
   "/api/courses/runs/[runId]/comments": {
@@ -3082,11 +3188,12 @@ export const ROUTES = {
   },
   "/api/courses/runs/[runId]/enrolments/[uid]/remove": {
     POST: {
-      expect: signedIn(404),
+      expect: adminOnly(404),
       why:
-        "Session required, then the document is read and its own membership decides. The " +
-        "battery's id addresses nothing, so every signed-in persona is told that the document " +
-        "is missing.",
+        "View-as is refused first, then the session, then the gate (an admin, the run's track leads, the lead of the " +
+        "programme that names the run) BEFORE the run is looked for, so somebody with no right is answered the same 403 " +
+        "whether the run exists or not. The battery's id addresses no run and no programme names it, so only an admin " +
+        "is admitted, and told the run is not found.",
     },
   },
   "/api/courses/runs/[runId]/enrolments/[uid]/time-answer": {
@@ -3398,6 +3505,16 @@ export const ROUTES = {
         "forbidden before the body is read.",
     },
   },
+  "/api/courses/runs/[runId]/week-plan": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the gate: a run's week plan is changed by the lead " +
+        "of the programme that names the run and admins, decided from the forms before anything of the run " +
+        "is read, so every other session is forbidden and a run id says nothing. The admin meets the body " +
+        "check: an empty body names no change.",
+    },
+  },
   "/api/courses/runs/[runId]/updates": {
     GET: {
       expect: adminOnly(404),
@@ -3575,6 +3692,24 @@ export const ROUTES = {
         "the admin is told an id that is not w01 to w60 is no week.",
     },
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/published": {
+    PATCH: {
+      expect: adminOnly(404, { approveCourse: 404 }),
+      drive: {
+        body: { published: false },
+        why:
+          "An empty body is the same 400 for every signed-in persona; a body that unpublishes reaches the " +
+          "gate, which a course approver and an admin pass on the session and meet the week address check, " +
+          "and which everybody else fails on a run that is not there.",
+      },
+      why:
+        "View-as is refused first, then the session, then the body, then the gate: taking a week back is for " +
+        "an admin, a course approver, the course drafter who wrote the run, its track leads and the lead of " +
+        "the programme that names it. An approver needs nothing read; anybody else is decided on the run, and " +
+        "a run that is not there is the same 403. The admin and the approver are told an id that is not w01 " +
+        "to w60 is no week.",
+    },
+  },
   "/api/courses/runs/[runId]/weeks/[weekId]/owner": {
     PUT: {
       expect: adminOnly(404),
@@ -3589,6 +3724,22 @@ export const ROUTES = {
         "on the Weeks tab is for the lead of the programme that names the run and admins, decided before " +
         "anything of the run is read (only the forms). Every other session is forbidden, and the admin is " +
         "told an id that is not w01 to w60 is no week.",
+    },
+  },
+  "/api/courses/runs/[runId]/weeks/[weekId]/settings": {
+    PUT: {
+      expect: adminOnly(404),
+      drive: {
+        body: { base: "0000000000000000", title: "Week one", summary: "", pitching: false, questions: [] },
+        why:
+          "An empty body is the same 400 for every signed-in persona; a whole one reaches the gate, which " +
+          "every persona here but the admin fails, and the admin meets the week address check.",
+      },
+      why:
+        "View-as is refused first, then the session, then the body's shape, then the gate: a week's title, " +
+        "summary, pitching week and questions are for the lead of the programme that names the run and " +
+        "admins, the week's other edits' gate, decided before anything of the run is read (only the forms). " +
+        "Every other session is forbidden, and the admin is told an id that is not w01 to w60 is no week.",
     },
   },
   "/api/courses/runs/[runId]/weeks/[weekId]/mode": {
@@ -4214,16 +4365,18 @@ export const ROUTES = {
   "/api/search": {
     GET: {
       expect: everyone(403, { admin: 200, lead: 200, facilitator: 200 }),
-      fields: ["searches"],
+      fields: ["programmes", "searches"],
       why:
         "Whether the sidebar draws the search box: yes for an admin, a programme's lead (the lead persona leads " +
         "THEIRS) and a group's facilitator (the facilitator persona runs one of its groups), worked out from the " +
-        "records. Everybody else, signed out included, gets one 403 with one sentence, so nobody learns whether " +
+        "records, with `programmes` saying whether a query can find them a programme (true for an admin and a " +
+        "lead, false for a facilitator who leads nothing), so the box's label promises programmes only then. " +
+        "Everybody else, signed out included, gets one 403 with one sentence, so nobody learns whether " +
         "they are signed in as somebody who runs nothing. It writes nothing.",
     },
     POST: {
       expect: everyone(403, { admin: 200, lead: 200, facilitator: 200 }),
-      fields: ["groups", "guides", "moreGroups", "morePeople", "people"],
+      fields: ["groups", "guides", "moreGroups", "morePeople", "moreProgrammes", "people", "programmes"],
       drive: {
         body: { query: "an" },
         why:
@@ -4235,7 +4388,9 @@ export const ROUTES = {
         "programme's lead and a facilitator with standing are answered, people and groups each with whether more " +
         "matched. For somebody who facilitates, a query that matches a facilitator guide (\"guide\", the course's title) " +
         "adds a third list, guides, and only then (this two-letter query matches none, so its answer carries the other " +
-        "four fields for everybody). What each finds is held as every kind of reader against a real term in tests/search.test.mjs. " +
+        "four fields for everybody). For an admin and a programme's lead, a query that matches a programme whose Overview " +
+        "they open (every programme for an admin, the ones they lead for a lead, by the Programmes list's own rule) adds " +
+        "programmes, and only then (with moreProgrammes when more matched than it holds). What each finds is held as every kind of reader against a real term in tests/search.test.mjs. " +
         "It writes nothing.",
     },
   },
@@ -5019,7 +5174,11 @@ export const PAGES = {
       "round authors (admin or approveCourse) and named reviewers and leads, and sends everybody else to the dashboard. " +
       "What it lists is the loader's (loadRequestsPage): an admin every programme's requests, a lead the runs they lead, " +
       "and an approveCourse holder who leads nothing a calm 'no requests for you here', each with a 200. A facilitator and " +
-      "a member are sent to the dashboard by the tree: they ask on the register, and never read this list.",
+      "a member are sent to the dashboard by the tree: they ask on the register, and never read this list. " +
+      "`?run=<runId>` (each programme's Overview links so) narrows the rows the reader is shown anyway to that run's and " +
+      "never widens them: the gate and every answer above are the same with it, a run the reader may not see (another " +
+      "programme's, or no run at all) is shown nothing and named 'A programme', and tests/programme-overview-front-door.test.mjs " +
+      "holds the narrowed list as every kind of reader.",
   },
   "/(app)/admin/admissions/requests/[requestId]": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
@@ -5031,6 +5190,24 @@ export const PAGES = {
       "first render never holds what was written, each an admin's alone, so a lead is drawn the " +
       "same not-here). The address names no request the world writes, so everybody the tree admits is drawn the same " +
       "calm 'that request isn't here' with a 200, never told whether one exists; everybody else is sent to the dashboard.",
+  },
+  "/(app)/admin/admissions/programmes": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The Programmes page, in the admissions tree: requireAdmissionsPage admits round authors (admin or approveCourse) " +
+      "and named reviewers and leads, and sends everybody else to the dashboard. What it lists is decided on the server " +
+      "(loadProgrammesList): an admin every programme of a term that is not over, a lead the programmes they lead, a " +
+      "reviewer the ones they review, and an approveCourse holder on no form the area's empty state, each with a 200. " +
+      "A draftCourse holder passes the admin front door and is sent on to the dashboard here.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "A programme's own address, with no tab: the admissions tree's gate, then the questions the tabs' head asks " +
+      "(the form for somebody with a role on it, the programme, the caller's role on it). The battery's address names no programme, so everybody the tree admits is drawn the " +
+      "tabs' 'there is no programme here' with a 200, never forwarded and never told whether one exists; everybody " +
+      "else is sent to the dashboard by the tree and by the page's own call to the same gate. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
   },
   "/(app)/admin/admissions/forms": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
@@ -5191,7 +5368,10 @@ export const PAGES = {
       "one person's page on the programme is the programme's lead's and an admin's, so a reviewer on the form is told it is theirs, " +
       "a programme the caller has no role on renders 'there is no programme here', and somebody who is not a row of the People tab " +
       "for the caller renders one calm not-here page, each with a 200. Nothing here writes. " +
-      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads). " +
+      "Of the sections a reader is drawn (executed per reader in tests/course-person-page.test.mjs): Place and group for both; " +
+      "when they're free only through the one gated read (personWeekFor, canReadApplication), else one sentence and nothing of the week; " +
+      "Claude and Pangram, the address, the account, events and activity for an admin alone.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
@@ -5217,7 +5397,8 @@ export const PAGES = {
       "The admissions tree's gate, then the page's own (loadProgrammeRun, decided from the form before the run is read, " +
       "the gate of every Groups view): one group's page is the programme's lead's and an admin's, so a reviewer on the form " +
       "is told the tab is theirs, a programme the caller has no role on renders 'there is no programme here', and a group " +
-      "that is not a live group of the run the programme names renders a calm not-here page, each with a 200. " +
+      "that is not a group of the run the programme names renders a calm not-here page, each with a 200. An archived group " +
+      "of the run is drawn read only for the same two, with Restore; nobody else is told it exists. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
@@ -5273,8 +5454,9 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the programme layout's and the page's own: the Sessions view is the " +
-      "programme's lead's and an admin's, so a reviewer is told so before the run is read, and a programme the caller " +
+      "The admissions tree's gate, then the programme layout's and the page's own: All groups (the view that was " +
+      "Sessions, at its address; one row per group, each to its page, and the archived groups at the foot with " +
+      "Restore) is the programme's lead's and an admin's, so a reviewer is told so before the run is read, and a programme the caller " +
       "has no role on, or one that does not exist, renders 'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
@@ -5282,10 +5464,10 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the programme layout's and the page's own: Circles is an admin's alone, so " +
-      "the programme's lead is drawn a note saying so (200), a reviewer is told the tab is the lead's and an admin's, " +
-      "and a programme the caller has no role on, or one that does not exist, renders 'there is no programme here' " +
-      "with a 200.",
+      "Circles' old address, now a forward to People in groups shown as Rings. The admissions tree's gate, then the " +
+      "form: an admin and the programme's lead are forwarded, a reviewer is told the tab is the lead's and an admin's, " +
+      "and a programme the caller has no role on, or one that does not exist (every address here), renders 'there is " +
+      "no programme here' with a 200, so the forward says nothing about whether there is one.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
@@ -5576,16 +5758,20 @@ export const PAGES = {
   "/(app)/admin/courses": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, draftCourse: 200, approveCourse: 200 }),
     why:
-      "The course authoring tree: requireCourseAuthorPage admits admins and draftCourse and " +
-      "approveCourse holders and sends everyone else to the dashboard; a missing course or " +
-      "run renders the tree's own not-found state.",
+      "The Courses list: the course authoring tree's gate, requireCourseAuthorPage, admits admins and " +
+      "draftCourse and approveCourse holders and sends everyone else to the dashboard, a programme's " +
+      "lead with no course permission included. The page reads nothing on the server; its reads are " +
+      "client-direct, under the rules.",
   },
   "/(app)/admin/courses/[courseId]": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, draftCourse: 200, approveCourse: 200 }),
     why:
-      "The course authoring tree: requireCourseAuthorPage admits admins and draftCourse and " +
-      "approveCourse holders and sends everyone else to the dashboard; a missing course or " +
-      "run renders the tree's own not-found state.",
+      "A course's own page: requireCourseAuthorPage, in the tree's layout and again on the page, admits " +
+      "admins and draftCourse and approveCourse holders and sends everyone else to the dashboard, a " +
+      "programme's lead with no course permission included. For those admitted the page reads, on the " +
+      "server, which programme names each run of the course (readRunProgrammes) and offers a " +
+      "programme's Overview only to a reader it opens for; a course that is not there renders the " +
+      "page's own not-found state with a 200.",
   },
   "/(app)/admin/courses/[courseId]/facilitator-guide": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200 }),
@@ -5762,7 +5948,10 @@ export const PAGES = {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
       "A run under /learn: the run layout sends every approved account back to /learn when " +
-      "the run is missing, and the run's own roster decides the rest once it exists.",
+      "the run is missing, and the run's own roster decides the rest once it exists. The battery's made-up " +
+      "runs reach no archived group: an archived group's own facilitator (told it was archived) and everybody " +
+      "else (the same page as a missing group) are held by tests/course-group-page.test.mjs and " +
+      "tests/course-hub-not-for-you.test.mjs.",
   },
   "/(app)/learn/[runId]/group/[groupId]/edit": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
@@ -6236,6 +6425,29 @@ function runStaff(what, next) {
 }
 
 /**
+ * ONLY AN ADMIN PUBLISHES. The run is read and the caller's standing on it
+ * known (`doesTrackLeadWork`): anybody who staffs nothing is refused as
+ * `runStaff` refuses them, and the programme's lead and the run's track
+ * leads, who place people on the board, are refused with Publish's one
+ * sentence before anything about the run's people is read. `admin` is what
+ * an admin meets next.
+ */
+function runAdminPresses(what, admin) {
+  return {
+    another: {
+      anonymous: c(401, NO_SESSION),
+      "*": c(403, `Is not an admin: ${what} is an admin's alone, refused once the run is read and before anything about its people is.`),
+      admin,
+    },
+    theirs: {
+      lead: c(403, `Leading the programme places people and does not publish: ${what} is an admin's alone, refused with one sentence before anything about the run's people is read.`),
+      facilitator: c(403, `Facilitating one of the run's groups does not staff the run: ${what} is an admin's alone.`),
+      participant: c(403, `Holding a place does not staff the run: ${what} is an admin's alone.`),
+    },
+  };
+}
+
+/**
  * Writing in one's own seat on a run (a box, a reflection, a written answer,
  * a pack or a ready): somebody taking part, told their place, or a live
  * facilitator of one of its groups; an admin is neither. Sent a whole `body`,
@@ -6480,10 +6692,25 @@ export const REAL_ROUTES = {
     POST: bodyFirst("A bulk decision is decided from the form once a valid one arrives."),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
-    POST: adminAlone(
-      "Asking for an arrangement into groups",
-      c(400, "An admin meets the body check: an empty body does not say whether to ask Claude, so nothing is read or sent."),
-    ),
+    POST: {
+      realDrive: {
+        body: { askClaude: false },
+        why: "An empty body is the same 400 for everybody before the gate; a suggestion without Claude reaches it, and only the refused are sent it.",
+      },
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(404, "No role on this programme: answered as a programme that is not there, before its run or anybody is read."),
+        admin: c(ACTS, "An admin is admitted on any programme: a whole body is never sent to somebody the gate admits, so it is not sent. It writes nothing."),
+      },
+      theirs: {
+        lead: c(
+          ACTS,
+          "The programme's own lead is admitted to a suggestion without Claude, worked out only from the rows the board serves them and the weeks they may read: not sent, as the gate admits them. It writes nothing.",
+        ),
+        facilitator: c(404, "Facilitating a group is no role on the form: answered as a programme that is not there."),
+        participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
+      },
+    },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/best-answers": {
     GET: {
@@ -6582,6 +6809,34 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     GET: adminAlone("Reading Circles", c(200, "An admin reads the run's groups as they are. Nothing is written and Claude is not asked.")),
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/arranging": {
+    GET: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(404, "No role on this programme: answered as a programme that is not there, before its run or anybody is read."),
+        admin: c(200, "An admin is answered the arranging without Claude or Pangram on any programme that names a run, and reads the fuller Circles on their own screen. Nothing is written."),
+      },
+      theirs: {
+        lead: c(200, "The programme's own lead reads the run's groups as they are, only the rows the board serves them and each week only where they may read the application, and nothing of Claude or Pangram."),
+        facilitator: c(404, "Facilitating a group is no role on the form: answered as a programme that is not there."),
+        participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
+      },
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/panel": {
+    GET: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(404, "No role on this programme: answered as a programme that is not there, before its run or anybody is read."),
+        admin: c(200, "An admin reads the panel of everybody on any programme's board, Claude's and Pangram's reads with it. Nothing is written."),
+      },
+      theirs: {
+        lead: c(200, "The programme's own lead reads the panel of everybody on its board, each week only where they may read the application, and no Claude or Pangram."),
+        facilitator: c(404, "Facilitating a group is no role on the form: answered as a programme that is not there."),
+        participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
+      },
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/assessments": {
     GET: adminAlone(
       "Reading Claude's and Pangram's marks",
@@ -6598,6 +6853,15 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     GET: adminAlone("Placing people on a run", c(200, "An admin reads which run the programme names, on either programme.")),
     PUT: adminAlone("Naming the programme's run", c(400, "An admin meets the body check: an empty body names no run.")),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details": {
+    PUT: adminAlone("Changing the run's details", c(400, "An admin meets the body check: an empty body sends no details.")),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new": {
+    POST: adminAlone("Making a new run", c(400, "An admin meets the body check: an empty body sends no details.")),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles": {
+    POST: adminAlone("Taking somebody off a run's older roles", c(400, "An admin meets the body check: an empty body names nobody.")),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/hand-over": {
     POST: adminAlone(
@@ -6799,6 +7063,36 @@ export const REAL_ROUTES = {
       },
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
+    PUT: {
+      realDrive: { body: { places: 12 }, why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it." },
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(404, "No role on this programme: answered as a programme that is not there, before its group is read."),
+        admin: c(ACTS, "An admin sets any programme's group places, so admitted: a whole body is never sent to somebody the gate admits, so it is not sent."),
+      },
+      theirs: {
+        lead: c(ACTS, "The programme's own lead sets its groups' places, so admitted: a whole body is never sent to somebody the gate admits, so it is not sent."),
+        facilitator: c(404, "Facilitating a group is no role on the form: answered as a programme that is not there."),
+        participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
+      },
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
+    PUT: {
+      realDrive: { body: { name: "Group E2E" }, why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it." },
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(404, "No role on this programme: answered as a programme that is not there, before its group is read."),
+        admin: c(ACTS, "An admin renames any programme's groups, so admitted: a whole body is never sent to somebody the gate admits, so it is not sent."),
+      },
+      theirs: {
+        lead: c(ACTS, "The programme's own lead renames its groups, so admitted: a whole body is never sent to somebody the gate admits, so it is not sent."),
+        facilitator: c(404, "Facilitating a group is no role on the form: answered as a programme that is not there."),
+        participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
+      },
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/time": {
     PUT: {
       realDrive: { body: { weekday: 2, start: "18:00", from: { weekday: 1, start: "18:00" } }, why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it." },
@@ -6816,6 +7110,9 @@ export const REAL_ROUTES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams": {
     POST: bodyFirst("An incubator's lead or an admin make its teams, decided from the form."),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week": {
+    PUT: bodyFirst("Then the programme's lead or an admin, decided from the form."),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/certificates": {
     POST: bodyFirst("The role comes from the form once a valid body arrives."),
@@ -6936,15 +7233,19 @@ export const REAL_ROUTES = {
   "/api/courses/[courseId]/templates": {
     POST: adminAlone("Saving a course's version", c(400, "An admin meets the body check: a version needs a label.")),
     GET: {
+      realDrive: {
+        query: "?runId={runId}",
+        why: "The programme's lead names the run their programme names: the set's own run, of the set's own course, reaches that door.",
+      },
       another: {
         anonymous: c(401, NO_SESSION),
-        "*": c(403, "Neither a course author (admin, draftCourse, approveCourse) nor a track lead of one of its runs."),
+        "*": c(403, "Neither a course author (admin, draftCourse, approveCourse), a track lead of one of its runs, nor the lead of the programme that names the run asked about."),
         admin: c(200, "An admin reads a course's saved versions."),
         draftCourse: c(200, "A course drafter reads any course's saved versions."),
         approveCourse: c(200, "A course approver reads any course's saved versions."),
       },
       theirs: {
-        lead: c(403, "A programme's lead is not a track lead of the run: the saved versions are the course authors' and track leads'."),
+        lead: c(200, "Leads the programme that names the run asked about, a run of this course, so reads its saved templates to copy one in from the Weeks tab."),
         facilitator: c(403, "Facilitating gives no sight of the course's saved versions."),
         participant: c(403, "Holding a place gives no sight of the course's saved versions."),
       },
@@ -7140,12 +7441,23 @@ export const REAL_ROUTES = {
     },
   },
   "/api/courses/groups/[groupId]/archive": {
+    GET: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Does not lead the programme naming the group's run, a course approver included: refused before the group is read for them."),
+        admin: c(200, "An admin is admitted to any group: the group still meets, so the answer is that it is not archived, with no words."),
+      },
+      theirs: {
+        lead: c(200, "Leads the programme that names the group's run, so admitted: the group still meets, so it is not archived, with no words."),
+        facilitator: c(403, "Facilitating the group gives no say in restoring it, so no question to read: refused like anybody else."),
+        participant: c(403, "Holds a place in the run's other group and staffs nothing: refused."),
+      },
+    },
     PATCH: {
       another: {
         anonymous: c(401, NO_SESSION),
-        "*": c(403, "Neither leads the programme naming the group's run nor approves courses: refused before the body is read."),
+        "*": c(403, "Does not lead the programme naming the group's run, a course approver included: refused before the body is read."),
         admin: c(400, "An admin archives any group, so admitted, then the body is checked: an empty one says neither archive nor restore."),
-        approveCourse: c(400, "A course approver archives any group, so admitted, then the body is checked."),
       },
       theirs: {
         lead: c(400, "Leads the programme that names the group's run and runs the group from its page, so admitted, then the body is checked."),
@@ -7462,11 +7774,11 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/allocation/publish": {
     POST: {
       realDrive: { body: { emails: 0 }, why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it." },
-      ...runStaff("Publish", c(ACTS, "Admitted: a whole body is never sent to somebody the gate admits, so it is not sent (it would take the run's press lock).")),
+      ...runAdminPresses("Publish", c(ACTS, "Admitted: a whole body is never sent to somebody the gate admits, so it is not sent (it would take the run's press lock).")),
     },
   },
   "/api/courses/runs/[runId]/allocation/publish/test": {
-    POST: runStaff(
+    POST: runAdminPresses(
       "A test of Publish's emails",
       c(ACTS, "Admitted, and it takes no body: it would send a test to the caller's own address."),
     ),
@@ -7568,7 +7880,19 @@ export const REAL_ROUTES = {
     },
   },
   "/api/courses/runs/[runId]/apply-template": {
-    POST: courseApprovers("Applying a saved version to a run", c(400, "An approver meets the body check: no version chosen.")),
+    POST: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither a course approver (an admin or an approveCourse holder) nor the lead of the programme that names the run: refused before anything of the run is read."),
+        admin: c(400, "An approver meets the body check: no version chosen."),
+        approveCourse: c(400, "An approver meets the body check: no version chosen."),
+      },
+      theirs: {
+        lead: c(400, "Leads the programme that names the run, so admitted (to copy a saved template into its empty weeks only), and meets the body check: no version chosen."),
+        facilitator: c(403, "Facilitating a group gives no say here: copying a saved template in is a course approver's or the programme's lead's."),
+        participant: c(403, "Holding a place gives no say here: copying a saved template in is a course approver's or the programme's lead's."),
+      },
+    },
   },
   "/api/courses/runs/[runId]/archive": {
     PATCH: courseApprovers("Archiving a run", c(400, "An approver meets the body check: archived must be true or false.")),
@@ -7660,7 +7984,7 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/enrolments/[uid]/remove": {
     POST: runStaff(
       "Taking somebody off the run",
-      c(ACTS, "Admitted, and its body is optional (none is a press that sends no email about a visit): it would take the participant off the run."),
+      c(ACTS, "Admitted, and its body is optional (none is a press that confirms no email, which the transaction refuses when the person has an address): it would take the participant off the run and email them."),
     ),
   },
   "/api/courses/runs/[runId]/enrolments/[uid]/time-answer": {
@@ -7811,7 +8135,7 @@ export const REAL_ROUTES = {
     },
   },
   "/api/courses/runs/[runId]/normalise-weeks": {
-    POST: courseApprovers("Normalising a run's week ids", c(409, "An approver is told week ids move only while a run is a draft, and this one is running: nothing is written.")),
+    POST: courseApprovers("Normalising a run's week ids", c(409, "An approver is told a programme names the run, so its week plan changes on the programme's Weeks tab: nothing is written.")),
   },
   "/api/courses/runs/[runId]/overview": {
     GET: {
@@ -7942,6 +8266,20 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/status": {
     POST: courseApprovers("Moving a run's status", c(400, "An approver meets the body check: no status.")),
   },
+  "/api/courses/runs/[runId]/week-plan": {
+    POST: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Not the lead of the programme that names the run, so refused from the forms before anything of the run is read: the week plan is the lead's and an admin's."),
+        admin: c(400, "An admin is admitted and meets the body check: an empty body names no change, so nothing is read or written."),
+      },
+      theirs: {
+        lead: c(400, "Leads the programme that names the run, so admitted, and meets the body check: an empty body names no change."),
+        facilitator: c(403, "Facilitating a group is not leading the programme: refused before anything of the run is read."),
+        participant: c(403, "Holding a place is not leading the programme: refused before anything of the run is read."),
+      },
+    },
+  },
   "/api/courses/runs/[runId]/updates": {
     GET: {
       another: {
@@ -8036,6 +8374,25 @@ export const REAL_ROUTES = {
       },
     },
   },
+  "/api/courses/runs/[runId]/weeks/[weekId]/published": {
+    PATCH: {
+      realDrive: {
+        body: { published: false },
+        why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it.",
+      },
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither an admin, a course approver, the run's author, one of its track leads nor the lead of the programme that names it: taking a week back is refused before anything is written."),
+        admin: c(ACTS, "An admin is admitted, and the body is a whole one: it would unpublish the week once it is checked that nobody has started it, so it is not sent."),
+        approveCourse: c(ACTS, "A course approver is admitted on the session, and the body is a whole one: it would unpublish the week once it is checked, so it is not sent."),
+      },
+      theirs: {
+        lead: c(ACTS, "Leads the programme that names the run, so admitted, and the body is a whole one: it would unpublish the week once it is checked, so it is not sent."),
+        facilitator: c(403, "Facilitating a group does not staff the run: taking a week back is refused before anything is written."),
+        participant: c(403, "Holding a place does not staff the run: taking a week back is refused before anything is written."),
+      },
+    },
+  },
   "/api/courses/runs/[runId]/weeks/[weekId]/owner": {
     PUT: {
       realDrive: {
@@ -8049,6 +8406,24 @@ export const REAL_ROUTES = {
       },
       theirs: {
         lead: c(ACTS, "Leads the programme that names the run, so admitted, and the body is a whole one: it would give week 1 back to the lead, so it is not sent."),
+        facilitator: c(403, "Facilitating a group is not leading the programme: refused before anything of the run is read."),
+        participant: c(403, "Holding a place is not leading the programme: refused before anything of the run is read."),
+      },
+    },
+  },
+  "/api/courses/runs/[runId]/weeks/[weekId]/settings": {
+    PUT: {
+      realDrive: {
+        body: { base: "0000000000000000", title: "Week one", summary: "", pitching: false, questions: [] },
+        why: "An empty body is the same 400 for everybody before the gate; a whole one reaches it, and only the refused are sent it.",
+      },
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Not the lead of the programme that names the run, so refused from the forms before anything of the run is read: a week's settings are the lead's and an admin's."),
+        admin: c(ACTS, "An admin is admitted, and the body is a whole one: it would change week 1's title, so it is not sent."),
+      },
+      theirs: {
+        lead: c(ACTS, "Leads the programme that names the run, so admitted, and the body is a whole one: it would change week 1's title, so it is not sent."),
         facilitator: c(403, "Facilitating a group is not leading the programme: refused before anything of the run is read."),
         participant: c(403, "Holding a place is not leading the programme: refused before anything of the run is read."),
       },
@@ -8471,6 +8846,20 @@ function leadOrAdmin(what, next) {
 
 export const REAL_PAGES = {
   // ---- The programme's tabs and the pages beside them -------------------------
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree, and the page's own call to its gate, send them to the dashboard."),
+      admin: c("programmeOverview", "An admin, whatever the programme: its own address forwards to its Overview."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn the tabs' 'there is no programme here', never forwarded."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here', never forwarded."),
+    },
+    theirs: {
+      lead: c("programmeOverview", "The programme's own lead: its own address forwards to its Overview."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/applications": programmePage(
     "the applications that ranked it.",
     ["noProgramme", "notReviewed"],
@@ -8523,10 +8912,23 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/report": programmePage(
     "the report page's calm not-here: the address names no session, and nobody here took one's register in a facilitator's place.",
   ),
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": programmePage("the Sessions view."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": programmePage("All groups, the view that was Sessions: the rows and the archived groups at the foot."),
   "/(app)/admin/admissions/forms/[roundId]/rooms": termRoomsPage("the week's rooms, its programme's groups alone."),
   "/(app)/admin/admissions/forms/[roundId]/rooms/term": termRoomsPage("the term's rooms, its programme's groups alone."),
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": programmePage("Circles for an admin; the lead is drawn a note that Circles is an admin's."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("programmeGroups", "An admin, whatever the programme: Circles' old address forwards to People in groups shown as Rings."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here', never forwarded."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here', never forwarded."),
+    },
+    theirs: {
+      lead: c("programmeGroups", "The programme's own lead: Circles' old address forwards to People in groups shown as Rings, which the lead sees too."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": programmePage("the Times view."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": programmePage("the Facilitators view."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": programmePage("everybody who holds a place, by name, with their replies."),

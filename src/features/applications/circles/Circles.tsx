@@ -26,7 +26,11 @@ import PersonPanel, { type Start } from "./PersonPanel";
 import Ring from "./Ring";
 
 /**
- * CIRCLES, a view of a programme's Groups tab, for an admin.
+ * CIRCLES' ARRANGING, for an admin, on People in groups shown as Rings: what
+ * the toolbar's "Suggest groups" opens there, in place of the rings, and
+ * "Back to the rings" closes (`onLeave`). It was a view of the Groups tab of
+ * its own until it became a way to show People in groups; it is otherwise
+ * unchanged, and opens on the suggestion the press asked for (`opening`).
  *
  * IT OPENS ON THE RUN'S GROUPS AS THEY ARE: one ring for each live group with
  * the people in it now and its facilitators, "Not in a group" for everybody
@@ -91,10 +95,39 @@ const copyOf = (option: RingOption): RingOption => ({
   })),
 });
 
-export default function Circles({ initial }: { initial: CirclesView }) {
+/** A suggestion as the screen holds it: the options as sent, a working copy of each, and the one on screen. */
+function previewOf(next: ArrangementOptionsView): Preview {
+  return {
+    view: next,
+    working: Object.fromEntries(next.options.map((each) => [each.key, copyOf(each)])),
+    active: next.options.find((each) => each.preferred)?.key ?? next.options[0]?.key ?? "",
+  };
+}
+
+export default function Circles({
+  initial,
+  opening = null,
+  onLeave,
+  leaveLabel = W.BACK_TO_RINGS,
+  forLead = false,
+}: {
+  initial: CirclesView;
+  /** The suggestion the press that opened this asked for, or why it could not be worked out. */
+  opening?: { arrangement: ArrangementOptionsView | null; error: string | null } | null;
+  /** Back to People in groups. */
+  onLeave?: () => void;
+  /** What the way back says: back to the rings, or to the columns. */
+  leaveLabel?: string;
+  /**
+   * The programme's lead: the groups are read through the lead's own route
+   * (`arranging`, no read from Claude or Pangram), and nothing on the screen
+   * names either service, asks one, or leads to Settings.
+   */
+  forLead?: boolean;
+}) {
   const hydrated = useHydrated();
   const [live, setLive] = useState(initial);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(() => (opening?.arrangement ? previewOf(opening.arrangement) : null));
   const [selected, setSelected] = useState<string | null>(null);
   const [minutes, setMinutes] = useState(initial.minutes);
   const [startAgain, setStartAgain] = useState(false);
@@ -102,7 +135,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
   const [chatting, setChatting] = useState(false);
   const [notice, setNotice] = useState<Said | null>(null);
   const [results, setResults] = useState<{ ok: boolean; text: string }[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(opening?.error ?? null);
   const [newDay, setNewDay] = useState(1);
   const [newStart, setNewStart] = useState(18 * 60);
   const [timing, setTiming] = useState<{ key: string; day: number; start: number } | null>(null);
@@ -151,7 +184,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
 
   const reread = async (): Promise<CirclesView | null> => {
     try {
-      const response = await fetch(`${base}/circles?minutes=${encodeURIComponent(String(minutes))}`, { cache: "no-store" });
+      const response = await fetch(`${base}/${forLead ? "arranging" : "circles"}?minutes=${encodeURIComponent(String(minutes))}`, { cache: "no-store" });
       const data = (await response.json().catch(() => ({}))) as { circles?: CirclesView };
       if (!response.ok || !data.circles) return null;
       setLive(data.circles);
@@ -309,12 +342,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
         setError(answer.error);
         return;
       }
-      const next = answer.data.arrangement as ArrangementOptionsView;
-      setPreview({
-        view: next,
-        working: Object.fromEntries(next.options.map((each) => [each.key, copyOf(each)])),
-        active: next.options.find((each) => each.preferred)?.key ?? next.options[0]?.key ?? "",
-      });
+      setPreview(previewOf(answer.data.arrangement as ArrangementOptionsView));
     } catch {
       setError(W.CONNECTION);
     } finally {
@@ -753,7 +781,14 @@ export default function Circles({ initial }: { initial: CirclesView }) {
   return (
     <section className={styles.panel} aria-label={W.TITLE}>
         <div className={styles.head}>
-          <p className={styles.line}>{W.LEDE}</p>
+          {onLeave ? (
+            <div className={styles.previewHead}>
+              <button type="button" className={styles.quiet} disabled={busy} onClick={onLeave}>
+                {leaveLabel}
+              </button>
+            </div>
+          ) : null}
+          <p className={styles.line}>{forLead ? W.LEDE_LEAD : W.LEDE}</p>
           {live.sent ? (
             <p className={styles.counts}>
               {W.countsLine({ onList, inAGroup, notInAGroup: onList - inAGroup, untold, moved: movedSince })}
@@ -763,10 +798,18 @@ export default function Circles({ initial }: { initial: CirclesView }) {
           )}
           {live.notOnList.length > 0 ? (
             <p className={styles.flagLine}>
-              {W.notOnListWords(live.notOnList.map((person) => person.name))}{" "}
-              <Link className={styles.link} href={settingsHref}>
-                {W.GO_TO_SETTINGS}
-              </Link>
+              {W.notOnListWords(
+                live.notOnList.map((person) => person.name),
+                !forLead,
+              )}
+              {forLead ? null : (
+                <>
+                  {" "}
+                  <Link className={styles.link} href={settingsHref}>
+                    {W.GO_TO_SETTINGS}
+                  </Link>
+                </>
+              )}
             </p>
           ) : null}
         </div>
@@ -788,12 +831,12 @@ export default function Circles({ initial }: { initial: CirclesView }) {
           <button type="button" className={styles.quiet} disabled={busy} onClick={() => void suggest(false)}>
             {W.SUGGEST}
           </button>
-          {live.claudeConfigured ? (
+          {live.claudeConfigured && !forLead ? (
             <button type="button" className={styles.button} disabled={busy} onClick={() => void suggest(true)}>
               {phase === "suggesting" ? W.SUGGESTING : W.SUGGEST_WITH_CLAUDE}
             </button>
           ) : null}
-          {phase === "suggesting" ? <span className={styles.line}>{W.CLAUDE_TAKES_A_MINUTE}</span> : null}
+          {phase === "suggesting" && !forLead ? <span className={styles.line}>{W.CLAUDE_TAKES_A_MINUTE}</span> : null}
         </div>
         {movable > 0 ? (
           <label className={styles.check}>
@@ -849,7 +892,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
                   >
                     <span className={styles.tabKey}>{W.OPTION(each.key)}</span>
                     {each.title ? <span className={styles.tabTitle}>{each.title}</span> : null}
-                    {each.preferred && preview.view.asked ? <span className={styles.badge}>{W.CLAUDES_PICK}</span> : null}
+                    {each.preferred && preview.view.asked && !forLead ? <span className={styles.badge}>{W.CLAUDES_PICK}</span> : null}
                   </button>
                 ))}
               </div>
@@ -924,11 +967,12 @@ export default function Circles({ initial }: { initial: CirclesView }) {
                 onRole={(role) => setRole(chosen.uid, role)}
                 onFacilitate={(ring, add) => facilitateLive(ring, chosen.uid, add)}
                 onClose={() => setSelected(null)}
+                forLead={forLead}
                 runId={option ? null : live.runId}
                 onAnswerChanged={(message) => void save(async () => ({ ok: true, lines: message ? [message] : [] }))}
               />
             ) : (
-              <p className={styles.line}>{W.LEGEND}</p>
+              <p className={styles.line}>{forLead ? W.LEGEND_LEAD : W.LEGEND}</p>
             )}
           </aside>
         </div>
@@ -951,7 +995,12 @@ export default function Circles({ initial }: { initial: CirclesView }) {
                   >
                     {nameOf(uid)}
                     {takenOut ? <span className={styles.trayWhy}> · {W.TAKEN_OUT}</span> : null}
-                    {!takenOut && reason ? <span className={styles.trayWhy}> · {own(W.REASON, reason) ?? ""}</span> : null}
+                    {!takenOut && reason ? (
+                      <span className={styles.trayWhy}>
+                        {" "}
+                        · {forLead && own(live.people, uid)?.unread ? W.ONLY_ADMINS_SEE_WEEK_SHORT : (own(W.REASON, reason) ?? "")}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -993,7 +1042,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
           </div>
         ) : null}
 
-        {preview && preview.view.dropped.length > 0 ? (
+        {preview && preview.view.dropped.length > 0 && !forLead ? (
           <details className={styles.dropped}>
             <summary>{W.DIDNT_FIT(preview.view.dropped.length)}</summary>
             <ul className={styles.list}>
@@ -1055,7 +1104,7 @@ export default function Circles({ initial }: { initial: CirclesView }) {
           </ol>
         ) : null}
 
-        {live.claudeConfigured && screen.length > 0 ? (
+        {live.claudeConfigured && !forLead && screen.length > 0 ? (
           <AskClaude
             url={`${base}/arrangement`}
             minutes={sessionMinutes}

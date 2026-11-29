@@ -371,9 +371,9 @@ const ROUND_SURFACES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": {
     kind: "form",
     why:
-      "one programme's Groups tab, its Circles view, an admin's alone. It reaches the round only through " +
-      "loadCircles, which starts from the form's own loader and answers 'none' for a round that is not a form, " +
-      "and the page then says there is no programme here",
+      "Circles' old address, which forwards an admin and the programme's lead to People in groups shown as Rings. " +
+      "It reaches the round only through the form's own loader (loadForm), which answers nothing for a round that " +
+      "is not a form, and the page then says there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/publish": {
     kind: "form",
@@ -407,7 +407,7 @@ const ROUND_SURFACES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": {
     kind: "form",
     why:
-      "one programme's Groups tab, its Sessions view, each group's session in one week of the run it names. It " +
+      "one programme's Groups tab, its All groups view (once Sessions), each group of the run it names, and its archived groups. It " +
       "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' " +
       "for a round that is not a form",
   },
@@ -491,6 +491,13 @@ const ROUND_SURFACES = {
       "one programme's People tab, everyone who holds a place on it or gave it back. It reaches the round only " +
       "through loadProgrammePeople, which starts from the form's own loader and answers 'none' for a round that " +
       "is not a form",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
+    kind: "form",
+    why:
+      "a programme's own address with no tab, which forwards to its Overview or its applications. It reaches the " +
+      "round only through loadFormForStaff, the form's own loader, which answers null for a round that is not " +
+      "a form, and the page then says there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
@@ -919,9 +926,23 @@ const ROUND_SURFACES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     kind: "form",
     why:
-      "an admin's Circles reads the run's groups as they are again after each change through loadCircles, " +
+      "an admin's Circles arranging, on People in groups shown as Rings, reads the run's groups as they are through loadCircles, " +
       "which starts from the form's own loader and answers 'none' (a 404) for a round that is not a form, " +
       "before anybody's application is read",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/arranging": {
+    kind: "form",
+    why:
+      "the programme's lead's arranging, on People in groups, reads the run's groups as they are through loadLeadArranging, " +
+      "which starts from loadArranging and the form's own loader and answers Not found (a 404) for a round that is not a form, " +
+      "before anybody's application is read",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/panel": {
+    kind: "form",
+    why:
+      "the person's panel on People in groups, read for everybody on the board through loadBoardPanel, which " +
+      "starts from the Groups tab's own loader (loadProgrammeRun, the form's) and answers 'none' (a 404) for a " +
+      "round that is not a form, before anybody's application is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/assessments": {
     kind: "form",
@@ -957,6 +978,27 @@ const ROUND_SURFACES = {
       "handOverProgramme. It loads the round with the form's own loader before it reads " +
       "anybody's application, and every transaction that writes a row reads the round again " +
       "and stops unless it is a form",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details": {
+    kind: "form",
+    why:
+      "saves the details of the course run a programme names, through saveRunDetails. It loads " +
+      "the round with the form's own loader, which reads only a form, before it reads the run, " +
+      "and answers with the panel, which starts from the same loader",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new": {
+    kind: "form",
+    why:
+      "makes a new course run and names it on a programme, through makeProgrammeRun, a transaction " +
+      "that reads the round and stops unless it is a form before it writes, and answers with the " +
+      "panel, which starts from the form's own loader",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles": {
+    kind: "form",
+    why:
+      "takes somebody off a role of the course run a programme names, through removeFromRunRole, " +
+      "which loads the round with the form's own loader before it reads the run, and answers with " +
+      "the panel, which starts from the same loader",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/freed-places": {
     kind: "form",
@@ -1077,10 +1119,22 @@ const ROUND_SURFACES = {
       "sets a group's weekly room through setGroupRoom, after loadProgrammeRun, which reaches the round only " +
       "through the form's own loader and answers a round that is not a form as a programme that is not here",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
+    kind: "form",
+    why:
+      "sets a group's own places through setGroupPlaces, after loadProgrammeRun, which reaches the round only " +
+      "through the form's own loader and answers a round that is not a form as a programme that is not here",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
+    kind: "form",
+    why:
+      "renames a group through renameGroup, after loadProgrammeRun, which reaches the round only through the " +
+      "form's own loader and answers a round that is not a form as a programme that is not here",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus": {
     kind: "form",
     why:
-      "sets one group's campus on the run a programme names, from the Groups tab's Sessions view, " +
+      "sets one group's campus on the run a programme names, from the Room panel of the group's page, " +
       "reaching the round only through loadProgrammeRun, which answers a round that is not a form as a " +
       "programme that is not here",
   },
@@ -1097,6 +1151,13 @@ const ROUND_SURFACES = {
       "makes and changes an incubator's teams, through actOnTeams. It loads the round with the " +
       "form's own loader before it reads anybody's application or team, and answers a round that " +
       "is not a form as a programme that is not here",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week": {
+    kind: "form",
+    why:
+      "saves pitching week's settings on the run a programme names, from Groups, Pitches, through " +
+      "savePitchingWeek, which loads the round with the form's own loader before it reads the run, and " +
+      "answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/tell": {
     kind: "form",
@@ -1945,12 +2006,37 @@ const ROUND_READERS = new Map([
     "src/lib/applications/handover/run.ts",
     {
       kind: "form",
-      asks: 2,
+      asks: 3,
       proof: ['.where("formVersion", "==", FORM_VERSION)', "const snap = await tx.get(roundRef);"],
       why:
-        "the one writer of the course run a programme names. Its transaction reads the round " +
-        "and asks before it writes. To see whether another programme already names the run it " +
-        "asks the database for forms only, and asks each stored document the question again",
+        "the one writer of the course run a programme names, by naming one or by making a new one. " +
+        "Each of its two transactions reads the round and asks before it writes. To see whether " +
+        "another programme already names the run it asks the database for forms only, and asks " +
+        "each stored document the question again",
+    },
+  ],
+  [
+    "src/lib/applications/handover/pitchingWeekSave.ts",
+    {
+      kind: "form",
+      asks: 1,
+      proof: ["const snap = await tx.get(formRef(db, roundId));"],
+      why:
+        "pitching week's save reads the form with the form's own loader before its transaction and again " +
+        "inside it, to ask who may and which run the programme names, and asks of the second read that it " +
+        "is a form before it reads one, so a round of the older kind is read as no programme",
+    },
+  ],
+  [
+    "src/lib/courses/weekPlanEdit/facts.ts",
+    {
+      kind: "form",
+      asks: 2,
+      proof: ["const snap = await tx.get(formRef(db, naming.roundId));"],
+      why:
+        "the week plan's check reads the form that names the run, for whether decisions are sent and " +
+        "whether the programme still names the run, and asks of each read that it is a form before it " +
+        "reads one, so a round of the older kind is read as no form",
     },
   ],
   [

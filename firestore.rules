@@ -2146,7 +2146,7 @@ service cloud.firestore {
       // only a move the table allows.
       //
       // Read as: from this status, these are the reachable ones.
-      //   draft                -> applications-open | cancelled
+      //   draft                -> applications-open | running | cancelled
       //   applications-open    -> applications-closed | running | cancelled
       //   applications-closed  -> running | cancelled
       //   running              -> completed | cancelled
@@ -2155,6 +2155,9 @@ service cloud.firestore {
       // `applications-open -> running` is the open-enrolment entry: a
       // pre-course keeps its sign-ups open into its first teaching weeks and
       // has no review stage to close.
+      // `draft -> running` is the step a run a programme names takes at its
+      // first hand-over, or when an admin starts it early from the
+      // programme's Settings: such a run takes no application of its own.
       //
       // Staying put is always legal: an ordinary content save re-sends the
       // status it already had, and this must not refuse those.
@@ -2169,7 +2172,7 @@ service cloud.firestore {
         return request.resource.data.get('status', 'draft')
             == resource.data.get('status', 'draft')
           || request.resource.data.get('status', 'draft') in {
-              'draft': ['applications-open', 'cancelled'],
+              'draft': ['applications-open', 'running', 'cancelled'],
               'applications-open': ['applications-closed', 'running', 'cancelled'],
               'applications-closed': ['running', 'cancelled'],
               'running': ['completed', 'cancelled'],
@@ -2431,6 +2434,11 @@ service cloud.firestore {
         && request.resource.data.get('streams', []).size() == 0
         && request.resource.data.get('enrolledCount', 0) == 0
         && request.resource.data.get('submissionExerciseRef', {}) == {}
+        // Born with no number of days after the last session that work
+        // closes, unless an approver writes it: update keeps it the
+        // approver's (beside the status, below), so a drafter cannot mint a
+        // run whose day to complete by itself is already moved.
+        && (request.resource.data.get('workClosesAfterDays', null) == null || canApproveCourse())
         // A run is born with its groups not gone out: the stamp is the
         // publish route's, and update keeps it as it is
         // (runDatesKeptOnceGroupsOut), so a run born carrying one would be
@@ -2460,8 +2468,18 @@ service cloud.firestore {
           // so a rename here would wedge a half-finished cascade — the same
           // insider class the marker pins close. Admins ride their own branch.
           && resource.data.get('destroying', false) == false
+          // The status, and the number of days after the last session that
+          // work closes (`workClosesAfterDays`, from which the job that
+          // completes a run reads its day), are the approver's: a track lead
+          // and the drafter who owns the run, who may not complete it, may
+          // not move the day it completes by itself either. Null defaults,
+          // so a run that never stored the number saves as before.
           && (
-            request.resource.data.status == resource.data.status
+            (
+              request.resource.data.status == resource.data.status
+              && request.resource.data.get('workClosesAfterDays', null)
+                == resource.data.get('workClosesAfterDays', null)
+            )
             || canApproveCourse()
           )
           // V3 W1 PR5: and even an approver may only make a move the table
@@ -2523,6 +2541,19 @@ service cloud.firestore {
                 .hasAny(['blocks', 'ready', 'readyAt', 'readyByUid']);
         }
 
+        // TAKING A WEEK BACK IS THE ROUTE'S, for every writer, admins
+        // included: PATCH /api/courses/runs/[runId]/weeks/[weekId]/published
+        // refuses once anybody has ticked or written in the week, or a
+        // group's session for it has passed, and a rule cannot count any of
+        // that. So no browser write takes `published` from true to false (or
+        // removes it from a published week). Publishing, and every write that
+        // leaves `published` as it is, stands as before.
+        function publishedNotTakenBack() {
+          return resource == null
+            || resource.data.get('published', false) != true
+            || request.resource.data.get('published', false) == true;
+        }
+
         allow read: if isSignedIn();
 
         // `weekId` is "w01".."w60" — zero-padded so doc order matches week
@@ -2533,6 +2564,7 @@ service cloud.firestore {
         // an unaddressable week.
         allow create, update: if canEditRun()
           && serverOnlyWeekFieldsUntouched()
+          && publishedNotTakenBack()
           && weekId.matches('^w[0-9][0-9]$')
           && request.resource.data.weekNumber is int
           && request.resource.data.weekNumber >= 1
@@ -2545,9 +2577,14 @@ service cloud.firestore {
           && request.resource.data.get('checklist', []).size() <= 15
           && weekQuestionsOk(request.resource.data.get('questions', []));
 
-        // Destroying authored content outranks editing it: a drafter or
-        // track lead can blank a week's fields but not remove the doc.
-        allow delete: if isAdmin() || canApproveCourse();
+        // REMOVING A WEEK IS THE ROUTES', for every browser, admins included:
+        // the destroy cascade, Normalise week ids and the copies (Admin SDK).
+        // A delete takes a week from the people who ticked and answered in it
+        // more surely than an unpublish does, and skips both the unpublish
+        // route's check and the copies' (publishedNotTakenBack above). No page
+        // deletes a week; removing a slot from the week plan leaves its
+        // document where it is.
+        allow delete: if false;
 
         // A week's history, one record per save (who, when, and the week
         // after it), and its edit lock (who is editing it now): server-only,
@@ -2667,9 +2704,11 @@ service cloud.firestore {
       // `sessionChanges`) and the moment answers to "Can you make this
       // time?" count from (`timeQuestionSince`) change only through the
       // routes, which refuse to move a session whose register was taken. No
-      // browser writes them then, admins included. The room, the meeting
-      // link, the notes, the name, the capacity and the campus stay as they
-      // were, and before the groups go out nothing here applies.
+      // browser writes them then, admins included. The notes stay as they
+      // were (the room, the meeting link, the campus, the name and the
+      // capacity are the routes' for everybody but an admin at any time:
+      // groupRoomAndLinkUnchanged, groupNameAndPlacesUnchanged), and before
+      // the groups go out nothing here applies.
       //
       // For everybody but an admin, `runId`, the pace pair, `sessionModes`
       // and `sessionChanges` are already the server's at any time (the three
@@ -2711,10 +2750,65 @@ service cloud.firestore {
       // holds a place in another group. A rule cannot count any of that, so
       // no browser write changes the field at all. False default, so absent
       // (an older group) and false compare equal and the pin never wedges a
-      // save that leaves it alone.
+      // save that leaves it alone. When and by whom it was archived, and when
+      // it was restored, are the same route's and pinned the same way: null
+      // defaults, so a group that never stored them saves as before.
       function groupArchivedUnchanged() {
         return request.resource.data.get('archived', false)
-          == resource.data.get('archived', false);
+            == resource.data.get('archived', false)
+          && request.resource.data.get('archivedAt', null)
+            == resource.data.get('archivedAt', null)
+          && request.resource.data.get('archivedByUid', null)
+            == resource.data.get('archivedByUid', null)
+          && request.resource.data.get('restoredAt', null)
+            == resource.data.get('restoredAt', null);
+      }
+      // THE ROOM, THE MEETING LINK AND THE CAMPUS ARE THE ROUTES', for
+      // everybody but an admin. They are set on the group's page under its
+      // programme, through Admin SDK routes that write the group's History
+      // (src/lib/courses/roomSet.ts, campusSet.ts, meetingLink/save.ts), and
+      // the older group card no longer sends them on a run a programme names.
+      // An admin keeps them from a browser, which is what a run no programme
+      // names still needs. Null defaults, so an absent field and a stored
+      // null compare equal and a save that leaves the three alone passes.
+      // A week's own room, link and campus live in its `sessionOverrides`
+      // entry and are held with that map (groupSessionOverridesUnchanged).
+      function groupRoomAndLinkUnchanged() {
+        return request.resource.data.get(['session', 'location'], null)
+            == resource.data.get(['session', 'location'], null)
+          && request.resource.data.get(['session', 'meetingUrl'], null)
+            == resource.data.get(['session', 'meetingUrl'], null)
+          && request.resource.data.get('campus', null)
+            == resource.data.get('campus', null);
+      }
+      // EACH WEEK SET APART IS THE ROUTES', for everybody but an admin.
+      // `sessionOverrides` holds a week's own day, start, length, room,
+      // meeting link and campus, which every reader prefers to the group's.
+      // It is written by the Admin SDK routes that change one week, a regular
+      // time, a room or a link and keep the group's History
+      // (src/lib/courses/sessionChange/, regularTime/, meetingLink/save.ts);
+      // the site's own group card does not send it. So the whole map is one
+      // comparison, as `sessionModes` and `sessionChanges` are, which costs
+      // the same however many weeks a group stores. An empty-map default, so
+      // an absent map and an empty one compare equal and a save that leaves
+      // the map alone passes. An admin keeps it from a browser.
+      function groupSessionOverridesUnchanged() {
+        return request.resource.data.get('sessionOverrides', {})
+          == resource.data.get('sessionOverrides', {});
+      }
+      // THE NAME AND THE CAPACITY ARE THE ROUTES', for everybody but an
+      // admin, as the room is (groupRoomAndLinkUnchanged). They are changed
+      // on the group's page under its programme, through Admin SDK routes
+      // that refuse places below the people in the group and write the
+      // group's History (src/lib/courses/placesAndName/set.ts), and the older
+      // group card no longer sends them on a run a programme names. An admin
+      // keeps them from a browser, which is what a run no programme names
+      // still needs; creating a group is unchanged. Null defaults, so an
+      // absent capacity and a stored null compare equal and a save that
+      // leaves both alone passes.
+      function groupNameAndPlacesUnchanged() {
+        return request.resource.data.get('name', null) == resource.data.get('name', null)
+          && request.resource.data.get('capacity', null) == resource.data.get('capacity', null);
       }
       // Caps mirror GROUP_FIELD_LIMITS (courseGroups.ts) — the session fields
       // are client-editable by facilitators, so these ARE the boundary.
@@ -2820,13 +2914,20 @@ service cloud.firestore {
         // the life of the group. Same argument as the pace fields above.
         && request.resource.data.get('streamId', null) == null
         && request.resource.data.get('facilitatorAppointments', {}).size() == 0
-        // Born not archived: archiving is the route's (groupArchivedUnchanged).
+        // Born not archived, and never archived or restored: archiving is
+        // the route's (groupArchivedUnchanged).
         && request.resource.data.get('archived', false) == false
+        && request.resource.data.get('archivedAt', null) == null
+        && request.resource.data.get('archivedByUid', null) == null
+        && request.resource.data.get('restoredAt', null) == null
         && groupContentOk();
 
-      // A named facilitator edits their own group's session (move the slot,
-      // change the room, drop the term's overrides) — per-doc by construction,
-      // same trust shape as an event collaborator. The `sessionModes` map
+      // A named facilitator edits their own group's session (move the slot),
+      // per-doc by construction, same trust shape as an event collaborator.
+      // The room, the meeting link and the campus are the routes' for
+      // everybody but an admin (groupRoomAndLinkUnchanged), and so are the
+      // weeks set apart (groupSessionOverridesUnchanged), the name and the
+      // capacity (groupNameAndPlacesUnchanged). The `sessionModes` map
       // rides along UNCHANGED (see groupSessionModesUnchanged): flipping a
       // week virtual/in-person without the route lane's notice-and-audit
       // step is exactly what the pin exists to stop. `archived` is the
@@ -2842,6 +2943,9 @@ service cloud.firestore {
             && groupPinnedFieldsUnchanged()
             && groupSessionModesUnchanged()
             && groupSessionChangesUnchanged()
+            && groupRoomAndLinkUnchanged()
+            && groupSessionOverridesUnchanged()
+            && groupNameAndPlacesUnchanged()
             && groupContentOk()
           )
         )

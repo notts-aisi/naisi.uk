@@ -4,7 +4,6 @@ import { groupsPath, groupsViewPath } from "@/features/applications/groups/Group
 import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
-import { ArchivedGroup } from "@/features/courses/groupPage/ArchiveGroup";
 import GroupPage from "@/features/courses/groupPage/GroupPage";
 import { isAddressableId } from "@/lib/addressableId";
 import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
@@ -20,6 +19,11 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { placeTakesMove, runMoveRefusal } from "@/lib/courses/staffMove/plan";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { readRestoreQuestion } from "@/lib/courses/groupArchive/restoreQuestion";
+import { archivedSentence, restoredSaidWords } from "@/lib/courses/groupArchive/words";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { readPairsLink } from "@/lib/courses/pairs/link";
+import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 
 /**
  * ONE GROUP'S PAGE, under the programme's Groups tab, at
@@ -35,17 +39,26 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  * reviewer is told the tab is the lead's and an admin's, and anybody with no
  * role on the programme that there is no programme here. The group must be
  * a group of the run the programme names, or the page says, calmly, that it
- * is not here. An archived one opens on Restore and nothing else
- * (`ArchivedGroup`); "How Group B meets" ends with Archive. Both go through
- * `PATCH /api/courses/groups/[groupId]/archive` and its checks. The routes
- * behind every button ask again who the caller is.
+ * is not here. "How Group B meets" ends with "Archive Group B…", which asks
+ * first. An archived group of the run is drawn read only (`archived`): when
+ * and by whom it was archived (the name as the reader may see it), "Restore
+ * Group B…" with what restoring would take off it (`restorePlan`, the
+ * route's own rule, read here for the question's words), how it met, its
+ * weeks and its History. Both go through
+ * `PATCH /api/courses/groups/[groupId]/archive` and its checks, and every
+ * route behind the live page's buttons refuses an archived group. The routes
+ * behind every button ask again who the caller is. `?restored=1` says "Group
+ * B is back. Nobody was emailed." while the group is live.
  *
  * THIS PAGE STANDS ALONE, as one person's coursework does: it is outside the
  * `(tabs)` route group beside it, so it is drawn with no programme head and
  * no tabs, and carries its own way back to the programme and its Groups tab.
  *
  * The chosen week's work (who has done it, who was late, and Remind) is read
- * for the week in the address (`?week=2`), or the week the page opens on.
+ * for the week in the address (`?week=2`), or the week the page opens on,
+ * and so is its way to the week's pairs ("Pairs and laptops" on the week's
+ * card, when the week asks for pairs: `readPairsLink`). The Room panel holds
+ * the group's campus too, saved through the programme's campus route.
  *
  * "Take the register" is the group's register under this page, which takes
  * an admin and the programme's lead; each week's ways to take a register in
@@ -62,10 +75,10 @@ export default async function ProgrammeGroupPage({
   searchParams,
 }: {
   params: Promise<{ roundId: string; programmeId: string; groupId: string }>;
-  searchParams?: Promise<{ take?: string | string[]; week?: string | string[] }>;
+  searchParams?: Promise<{ take?: string | string[]; week?: string | string[]; restored?: string | string[] }>;
 }) {
   const [{ roundId, programmeId, groupId }, user] = await Promise.all([params, requireAdmissionsPage()]);
-  const search = await (searchParams ?? Promise.resolve({} as { take?: string | string[]; week?: string | string[] }));
+  const search = await (searchParams ?? Promise.resolve({} as { take?: string | string[]; week?: string | string[]; restored?: string | string[] }));
   // "Take the register" on Overview's Needs attention: open on that week, with its ways to take it shown.
   const takeParam = search.take;
   const take = typeof takeParam === "string" && /^\d{1,2}$/.test(takeParam) ? Number(takeParam) : null;
@@ -100,16 +113,6 @@ export default async function ProgrammeGroupPage({
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
   const group = normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {});
   if (group.runId !== run.id) return notHere;
-  // An archived group of this run opens on the one thing left to do with it:
-  // put it back, through the same route and checks as archiving.
-  if (group.archived) {
-    return (
-      <ApplicationsRoot className={shared.page}>
-        <ArchivedGroup groupId={group.id} groupName={group.name.trim() || "Untitled group"} groupsHref={tabPath} />
-      </ApplicationsRoot>
-    );
-  }
-
   const now = new Date();
   const [page, messages, attendance, runGroups] = await Promise.all([
     loadGroupPage(db, { run, group, viewer: view.viewer, viewerUid: user.uid, now, week }),
@@ -144,12 +147,44 @@ export default async function ProgrammeGroupPage({
         .map((seat) => seat.uid)
     : [];
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
+  const self = `${base}/groups/${encodeURIComponent(group.id)}`;
+  const groupApi = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/groups/${encodeURIComponent(group.id)}`;
+
+  // AN ARCHIVED GROUP: when and by whom, and what restoring it would do,
+  // by the route's own rule, for the question's words. Read only, so a read
+  // that fails draws the page without the facilitators' line.
+  let archived: { sentence: string; restoreBody: string; restoreNote: string } | null = null;
+  if (group.archived) {
+    const [byData, question] = await Promise.all([
+      group.archivedByUid && isAddressableId(group.archivedByUid)
+        ? db.collection("users").doc(group.archivedByUid).get().then((snap) => (snap.exists ? (snap.data() ?? {}) : null))
+        : Promise.resolve(null),
+      // The question All groups asks too, from the same reader.
+      readRestoreQuestion(db, { group, viewer: user, now }),
+    ]);
+    // As the reader may see them (the names rule): the committee and admins the full name.
+    const byName = byData ? nameForViewer(user, accountNamesOf(byData), "") : "";
+    archived = {
+      sentence: archivedSentence(group.name, group.archivedAt ? londonDayLabel(group.archivedAt) : "", group.archivedAt ? byName : ""),
+      restoreBody: question.body,
+      restoreNote: question.note,
+    };
+  }
+  // "Pairs and laptops" on the week card, for the week the page opens on,
+  // when that week asks for pairs: the way the lead reaches a group's pairs.
+  // Read again for each week chosen, which puts the week in the address.
+  const pairs = !group.archived && page.workWeek !== null ? await readPairsLink(db, run.id, group.id, page.workWeek).catch(() => null) : null;
+  const restoredParam = Array.isArray(search.restored) ? search.restored[0] : search.restored;
+  const said = !group.archived && restoredParam === "1" ? restoredSaidWords(group.name) : null;
 
   return (
     <ApplicationsRoot className={shared.page}>
       <GroupPage
+        archived={archived}
+        said={said}
+        // An archived group's page opens no sheet: `?take=` is read only on a live group.
         view={{ ...page, programmeName: view.programmeName || page.programmeName }}
-        take={take}
+        take={group.archived ? null : take}
         attendance={attendance.status === "ok" && attendance.view.viewer !== "facilitator" ? attendance.view : null}
         links={{
           programme: `${base}/overview`,
@@ -168,7 +203,17 @@ export default async function ProgrammeGroupPage({
           // on an incubator's run, or one with no other group to go to.
           move: movesHere ? `${base}/people` : null,
           movable,
-          roomPath: `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/groups/${encodeURIComponent(group.id)}/room`,
+          roomPath: `${groupApi}/room`,
+          // The campus, in the Room panel: the programme's campus route, which asks again.
+          campusAt: { roundId: view.roundId, programmeId: view.programmeId },
+          pairs,
+          // Places and Name: the programme's own routes, which count and check again.
+          placesPath: `${groupApi}/places`,
+          namePath: `${groupApi}/name`,
+          // For a refusal's way to put it right, and where archiving goes next.
+          self,
+          person: `${base}/people`,
+          allGroups: groupsViewPath(view.roundId, view.programmeId, "sessions"),
         }}
       />
     </ApplicationsRoot>

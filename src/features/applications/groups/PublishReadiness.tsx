@@ -8,8 +8,10 @@ import {
   READY_CHIP,
   READY_TITLE,
   WORTH_LINE,
+  WORTH_LINE_LEAD,
   WORTH_TITLE,
 } from "@/lib/courses/getReady/words";
+import { withShow, type BoardShow } from "./boardShow";
 import styles from "./PublishGroups.module.css";
 
 /**
@@ -25,6 +27,9 @@ import styles from "./PublishGroups.module.css";
  * Once the groups are published, the card says when, in the Overview's
  * checklist's words, and what a later move emails; its chip reads
  * "Published" while nothing a second press needs is missing.
+ *
+ * Only an admin publishes: `admin` is the server page's answer, and anybody
+ * else is told that what is worth checking does not stop an admin.
  */
 
 const MARK_LABEL: Record<ReadyItem["state"], string> = {
@@ -57,7 +62,7 @@ function Mark({ state }: { state: ReadyItem["state"] }) {
   );
 }
 
-function Item({ item, roundId, programmeId }: { item: ReadyItem; roundId: string; programmeId: string }) {
+function Item({ item, roundId, programmeId, show }: { item: ReadyItem; roundId: string; programmeId: string; show?: BoardShow }) {
   const round = encodeURIComponent(roundId);
   const programme = encodeURIComponent(programmeId);
   return (
@@ -73,7 +78,7 @@ function Item({ item, roundId, programmeId }: { item: ReadyItem; roundId: string
                 <OverviewMarkReady runId={item.markReady.runId} weekId={item.markReady.weekId} ready={false} />
               ) : null}
               {item.link?.to === "groups" ? (
-                <Link href={`/admin/admissions/forms/${round}/programmes/${programme}/groups`} className={styles.itemButton}>
+                <Link href={withShow(`/admin/admissions/forms/${round}/programmes/${programme}/groups`, show)} className={styles.itemButton}>
                   {item.link.label}
                 </Link>
               ) : item.link?.to === "week-one" ? (
@@ -93,10 +98,16 @@ export default function PublishReadiness({
   model,
   roundId,
   programmeId,
+  admin,
+  show,
 }: {
   model: ReadinessModel;
   roundId: string;
   programmeId: string;
+  /** An admin is looking, as the server page decided from the session. */
+  admin: boolean;
+  /** How People in groups was shown when Publish was opened from it: its way back keeps it. */
+  show?: BoardShow;
 }) {
   return (
     <section className={styles.card} aria-labelledby="publish-ready-title">
@@ -119,18 +130,18 @@ export default function PublishReadiness({
       </div>
       <ul className={styles.items}>
         {model.needed.map((item) => (
-          <Item key={item.key} item={item} roundId={roundId} programmeId={programmeId} />
+          <Item key={item.key} item={item} roundId={roundId} programmeId={programmeId} show={show} />
         ))}
       </ul>
       {model.worth.length > 0 ? (
         <>
           <div className={styles.groupHead}>
             <h3 className={styles.eyebrow}>{WORTH_TITLE}</h3>
-            <span className={styles.groupLine}>{WORTH_LINE}</span>
+            <span className={styles.groupLine}>{admin ? WORTH_LINE : WORTH_LINE_LEAD}</span>
           </div>
           <ul className={styles.items}>
             {model.worth.map((item) => (
-              <Item key={item.key} item={item} roundId={roundId} programmeId={programmeId} />
+              <Item key={item.key} item={item} roundId={roundId} programmeId={programmeId} show={show} />
             ))}
           </ul>
         </>

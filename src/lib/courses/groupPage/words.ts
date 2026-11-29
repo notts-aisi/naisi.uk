@@ -125,9 +125,9 @@ export function roomLine(room: string, campusLabel: string): string {
 
 export const ROOM_TO_BE_CONFIRMED = "Room to be confirmed";
 
-/** Under how the group meets, on the page admins and the lead use. The design's words. */
+/** Under how the group meets, on the page admins and the lead use: who changes its six rows. */
 export const WHO_CHANGES_WHAT =
-  "Leads and admins change the regular time, room and facilitators. Facilitators change one week and set the link.";
+  "Leads and admins change all of this. Facilitators change one week and set the link.";
 
 /** Under how the group meets, on the facilitator's page: "Claudia or an admin changes the regular time or room." */
 export function facilitatorWhoLine(leadFirstName: string | null): string {
@@ -285,7 +285,7 @@ export const NOBODY_IN_GROUP_LINE = "Place people on People in groups. They show
 export const OPEN_PEOPLE_IN_GROUPS = "Open People in groups";
 
 export const NO_HISTORY_LINE =
-  "Nothing has changed yet. Each change to the group’s time, room, link or people is kept here from the day it’s made.";
+  "Nothing has changed yet. Each change to the group’s name, places, time, room, link or people is kept here from the day it’s made.";
 
 // ---------------------------------------------------------------------------
 // History
@@ -293,10 +293,11 @@ export const NO_HISTORY_LINE =
 
 export const WHO_CHANGED_WHAT = "Who changed what";
 
-export type HistoryFilter = "everything" | "time-and-room" | "people" | "link" | "registers";
+export type HistoryFilter = "everything" | "name-and-places" | "time-and-room" | "people" | "link" | "registers";
 
 export const HISTORY_FILTERS: readonly { value: HistoryFilter; label: string }[] = [
   { value: "everything", label: "Everything" },
+  { value: "name-and-places", label: "Name and places" },
   { value: "time-and-room", label: "Time and room" },
   { value: "people", label: "People" },
   { value: "link", label: "Link" },
@@ -546,28 +547,12 @@ export function roomPanelTitle(groupName: string): string {
   return `Change ${groupName}’s room`;
 }
 export const ROOM_PANEL_HINT = "The room the group meets in every week. One week’s room is changed with Change this week.";
+/** Under the campus in the room panel: it saves on its own, apart from the room's button. */
+export const CAMPUS_SAVES_AT_ONCE = "The campus saves as soon as you choose it. Nobody is emailed.";
 
 // ---------------------------------------------------------------------------
-// Archiving the group, and restoring it
+// Archiving the group, and restoring it: src/lib/courses/groupArchive/words.ts
 // ---------------------------------------------------------------------------
-
-/** The last part of how the group meets: archiving it, through the group archive route. */
-export const ARCHIVE = "Archive";
-export const ARCHIVE_LINE =
-  "An archived group no longer meets and drops out of allocation. Its finished registers stay on people’s records.";
-/** "Archive Group B". */
-export function archiveButtonWords(groupName: string): string {
-  return `Archive ${groupName}`;
-}
-/** The run editor's own words while the press is on its way. */
-export const ARCHIVING = "Archiving group…";
-export const RESTORING = "Restoring group…";
-/** An archived group's page, which offers only putting it back. */
-export const ARCHIVED_LINE = "This group is archived.";
-/** "Restore Group B". */
-export function restoreButtonWords(groupName: string): string {
-  return `Restore ${groupName}`;
-}
 
 // ---------------------------------------------------------------------------
 // A group that is not this programme's

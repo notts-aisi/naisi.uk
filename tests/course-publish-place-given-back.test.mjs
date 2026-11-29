@@ -20,7 +20,8 @@
  *     press leave them out: nobody who gave their place back is emailed a
  *     group, counted, stamped as told, put on the cohort's list or pushed.
  *     The summary says how many, and the press sends exactly the number on
- *     the button. As an admin and as the programme's lead. Somebody handed
+ *     the button. As an admin and as the programme's lead, who reads and
+ *     places while an admin presses (only an admin publishes). Somebody handed
  *     over and never placed who gives it back is not waited for either:
  *     their card stays in Unallocated with its badge, the rail counts them
  *     apart from who is still to place, and the press goes without them.
@@ -70,6 +71,7 @@ import {
 } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -223,9 +225,16 @@ async function leaves(uid) {
 }
 
 const summary = async (who) => (await board(who)).body.publish;
+/**
+ * Who presses "Send a test to me" and Publish: an admin, whoever else reads
+ * and places. Only an admin publishes (November 2026,
+ * tests/course-publish-admins-only.test.mjs), so the programme's lead below
+ * places, reads the board and chooses the notes, and an admin presses.
+ */
+const PRESSER = "zach";
 const sendTest = (who) => call(who, routes.publishTest.POST, { runId: RUN.agi }, { course: true });
 const pressWith = (who, emails) => call(who, routes.publish.POST, { runId: RUN.agi }, { body: { emails }, course: true });
-const remove = (who, uid) => call(who, routes.remove.POST, { runId: RUN.agi, uid }, { course: true });
+const remove = (who, uid) => takeOff(call, who, routes.remove.POST, { runId: RUN.agi, uid });
 
 const isTest = (mail) => mail.subject.startsWith("[TEST]");
 const isFacilitating = (mail) => mail.subject.replace("[TEST] ", "").startsWith("You’re facilitating");
@@ -236,11 +245,11 @@ async function testThenPress(who) {
   // A choice for anybody placed outside the times they gave, as Publish's
   // page asks for first: "Send without a note".
   await join_.withoutNotes(who);
-  const tested = await sendTest(who);
+  const tested = await sendTest(PRESSER);
   assert.equal(tested.status, 200, JSON.stringify(tested.body));
   const shown = (await summary(who)).emails;
   const before = realMail().length;
-  const pressed = await pressWith(who, shown);
+  const pressed = await pressWith(PRESSER, shown);
   assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
   return { shown, pressed, sent: realMail().slice(before) };
 }
@@ -287,7 +296,10 @@ async function drawn(who) {
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
   world.board = answer.body;
   try {
-    const html = renderToStaticMarkup(createElement(AllocationBoard, { courseId: COURSE.agi, runId: RUN.agi, runEditorHref: null }));
+    // Whether an admin is looking is the server page's answer, handed down.
+    const html = renderToStaticMarkup(
+      createElement(AllocationBoard, { courseId: COURSE.agi, runId: RUN.agi, runEditorHref: null, admin: who === "zach" }),
+    );
     const text = html
       .replace(/<[^>]+>/g, " ")
       .replace(/&#x27;/g, "'")
@@ -355,7 +367,7 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       );
 
       // The test is the first person a press writes to: Bea, never Amara.
-      const tested = await sendTest(who);
+      const tested = await sendTest(PRESSER);
       assert.deepEqual([tested.status, tested.body.emails, tested.body.recorded], [200, 2, true]);
       const [person, facilitator] = await Promise.all(world.mail.map(opened));
       // Bea's group email: its greeting and first words, the board's since October 2026 (until then "You've been placed, Bea").
@@ -366,7 +378,7 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       assert.equal(groupSizeIn(facilitator.text), 1);
 
       // The press sends exactly the number on the button, and Amara nothing.
-      const pressed = await pressWith(who, (await summary(who)).emails);
+      const pressed = await pressWith(PRESSER, (await summary(who)).emails);
       assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
       assert.equal(realMail().length, 6);
       assert.deepEqual(realMail().filter((mail) => !isFacilitating(mail)).map((mail) => mail.to).sort(), [
@@ -399,7 +411,12 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       assert.equal((await remove(who, "amara")).status, 200);
       assert.equal(read(`courseGroups/${B}`).memberCount, 1);
       assert.equal("gaveBack" in (await summary(who)), false);
-      assert.equal(world.mail.filter((mail) => mail.to === "amara@example.com").length, 0);
+      // Changed on purpose (taking somebody off now emails them): Amara is told
+      // the place has ended, as asked, and nobody else, since Publish never
+      // told Amara a group.
+      const toAmara = world.mail.filter((mail) => mail.kind === "course-taken-off");
+      assert.deepEqual(toAmara.map((mail) => [mail.to, mail.subject]), [["amara@example.com", "Your place on AGI Strategy has ended"]]);
+      assert.match(JSON.stringify(toAmara[0].react.props), /has ended, as you asked\./);
     });
   }
 
@@ -478,7 +495,7 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       );
 
       // The test is the first person a press writes to, never Tariq.
-      const tested = await sendTest(who);
+      const tested = await sendTest(PRESSER);
       assert.deepEqual([tested.status, tested.body.emails, tested.body.recorded], [200, 2, true]);
       const [person] = await Promise.all(world.mail.filter(isTest).map(opened));
       // A group email: its greeting and first words, the board's since October 2026 (until then "You've been placed, ").
@@ -486,7 +503,7 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       assert.ok(!person.text.includes("Tariq"), person.text);
 
       // The press is not refused for Tariq, and sends the number on the button.
-      const pressed = await pressWith(who, (await summary(who)).emails);
+      const pressed = await pressWith(PRESSER, (await summary(who)).emails);
       assert.deepEqual([pressed.status, pressed.body.unplaced], [200, []], JSON.stringify(pressed.body));
       assert.equal(realMail().length, 6);
       assert.deepEqual(realMail().filter((mail) => !isFacilitating(mail)).map((mail) => mail.to).sort(), [
@@ -520,8 +537,8 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
     assert.ok(view.text.includes("4 accepted · 2 placed · 1 unallocated · 1 gave their place back Refresh"), view.text);
     assert.ok(view.text.includes("Unallocated 1 Accepted applicants with no group yet."), view.text);
     assert.ok(!view.text.includes("No one is in two groups."), view.text);
-    await sendTest("claudia");
-    const refused = await pressWith("claudia", (await summary("claudia")).emails);
+    await sendTest(PRESSER);
+    const refused = await pressWith(PRESSER, (await summary("claudia")).emails);
     assert.deepEqual([refused.status, refused.body.unplaced], [409, ["Bea Lindqvist"]]);
     assert.equal(realMail().length, 0);
   });
@@ -562,7 +579,7 @@ describe("2. beside a card that left by each door, one removed, a late placement
       const { shown: number, pressed, sent } = await testThenPress(who);
       // The test: Kit's email, Tom's and Sofia's, to the presser.
       const tests = await Promise.all(world.mail.slice(mailBefore).filter(isTest).map(opened));
-      assert.deepEqual(tests.map((mail) => mail.to), [`${who}@example.com`, `${who}@example.com`, `${who}@example.com`]);
+      assert.deepEqual(tests.map((mail) => mail.to), [`${PRESSER}@example.com`, `${PRESSER}@example.com`, `${PRESSER}@example.com`]);
       // Kit's group email, the board's words since October 2026 (until then "You've been placed, Kit").
       assert.ok(tests[0].text.includes("Hi Kit, You’re in Group "), tests[0].text);
       // The press: the number on the button, and those two.
@@ -618,7 +635,12 @@ describe("3. the board draws it: the sentence, the badges, the button's number a
       // And Sofia, told about Group A, is told Kit has joined it (since 29
       // October 2026: until then "1 person and 1 facilitator", 2 emails).
       assert.ok(view.text.includes("1 person, 1 facilitator and 1 facilitator told who has joined"), view.text);
-      assert.ok(view.text.includes("Publish and send 3 emails"));
+      // Only an admin is drawn the button (November 2026); the lead reads who publishes in its place.
+      if (who === "zach") assert.ok(view.text.includes("Publish and send 3 emails"));
+      else {
+        assert.ok(!view.text.includes("Publish and send"), view.text);
+        assert.ok(view.text.includes(words.PUBLISH_ONLY_ADMINS), view.text);
+      }
       // The badge on Una's card, on the two who left by giving theirs back,
       // and on Tariq's, whose removal gave it back (3 until the follow-ups to
       // Publish of October 2026, when a removal gave nothing back).
@@ -747,8 +769,13 @@ describe("5. Remove refuses somebody who left by themselves, by either door, and
     test(`as ${label}: somebody removed, placed and not told, or told and in their group is removed as before`, async () => {
       await everyKindOfCard("zach");
       // Tariq, removed already: answered as before, and the seat untouched.
+      // The question says Tariq is off already; a press is answered as before.
       const tariq = JSON.stringify(seat("tariq"));
-      assert.equal((await remove(who, "tariq")).status, 200);
+      assert.deepEqual(
+        [(await remove(who, "tariq")).status, (await remove(who, "tariq")).body.error],
+        [409, "They’re already off the run."],
+      );
+      assert.equal((await call(who, routes.remove.POST, { runId: RUN.agi, uid: "tariq" }, { course: true })).status, 200);
       assert.equal(JSON.stringify(seat("tariq")), tariq);
       // Una, placed and not told, who gave the place back; and Amara, told.
       const memberCount = read(`courseGroups/${B}`).memberCount;
@@ -847,11 +874,14 @@ const ASKS_THE_ANSWER = {
   "src/lib/courses/allocationPublish.ts": "Publish's plan: whom it leaves out",
   "src/lib/courses/getReady/read.ts":
     "Publish's readiness check: whom it leaves out of who is placed outside the times they gave, as the plan does",
+  "src/lib/courses/takeOff/gaveBack.ts":
+    "taking somebody off the run: the one question the remove route (whether their email says their place has ended as they asked, and whether Course run may close their row) and Course run's button both ask, from the facts the cards are drawn from",
 };
 const ASKS_THE_PUT_BACK = {
   "src/app/api/courses/runs/[runId]/allocation/route.ts": "the board's row, which the card hands to the one answer",
   "src/lib/courses/allocationPublish.ts": "Publish's plan, which hands it to the one answer",
   "src/lib/courses/getReady/read.ts": "Publish's readiness check, which hands it to the one answer, as the plan does",
+  "src/lib/courses/takeOff/gaveBack.ts": "taking somebody off the run, which hands it to the one answer, as the card does, for the remove route and Course run's button alike",
 };
 
 /** Every route that reads a plan of Publish. */

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import BrandMark from "@/components/BrandMark";
 import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
@@ -11,6 +11,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { exitImpersonation } from "@/auth/impersonation";
 import { signOut } from "@/auth/signInWithGoogle";
 import { usePendingCount } from "@/features/admin/usePendingCount";
+import { useProgrammesMenu } from "@/features/applications/programmes/useProgrammesMenu";
 import { useMenuAnswer } from "@/features/messages/useWritesMessages";
 import PeopleSearch, { SearchButton, useSlashToSearch } from "@/features/search/PeopleSearch";
 import { useSearches } from "@/features/search/useSearches";
@@ -21,12 +22,14 @@ import { clearSelfHealAttempt } from "@/lib/navigation/selfHealGuard";
 import { InstallLink } from "@/features/pwa/InstallLink";
 import { FOOTER_LINK } from "@/lib/societyFeedback/words";
 import { ASK_THE_TEAM, ASK_THE_TEAM_PATH } from "@/lib/courses/teamAsk/words";
+import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import {
   BOTTOM_BAR_MENU_LABEL,
   barTitleFor,
   bottomBarFor,
   currentEntry,
   menuFor,
+  reviewWords,
   roleInWords,
   type NavRule,
 } from "./appNav";
@@ -87,13 +90,12 @@ const EVENTS_ACCESS = (v: Viewer) =>
   v.role === "committee" ||
   Boolean(v.permissions.draftEvent) ||
   Boolean(v.permissions.approveEvent);
-// A non-admin holding draftCourse or approveCourse may use /admin/courses and
-// nothing else in the admin area, so they get a link straight to the course
-// tree. Admins are excluded here on purpose: they reach the same pages through
-// Programmes, and the two links would land on the same console.
+// The course tree, a section of its own: admins, and a non-admin holding
+// draftCourse or approveCourse, whose grant reaches /admin/courses. Admins
+// reached it through Programmes until the course pages left that section's
+// strip (a course outlives its terms), so they are shown it too.
 const COURSE_ADMIN_ACCESS = (v: Viewer) =>
-  v.role !== "admin" &&
-  (Boolean(v.permissions.draftCourse) || Boolean(v.permissions.approveCourse));
+  v.role === "admin" || Boolean(v.permissions.draftCourse) || Boolean(v.permissions.approveCourse);
 
 // The Programmes entry. Admins always; anyone the roles route has marked as a
 // reviewer or final decider on a round. The flag is a denormalisation carried
@@ -160,6 +162,8 @@ const WIDE_ROUTES: ((pathname: string) => boolean)[] = [
   // for a wider page than the default cap gives, and each stays inside
   // whatever width it is handed, so nothing under here scrolls sideways.
   (pathname) => pathname.startsWith("/admin/admissions/forms"),
+  // The Programmes page: its cards sit two to a row, each inside its width.
+  (pathname) => pathname === PROGRAMMES_PATH,
 ];
 
 function isWideRoute(pathname: string): boolean {
@@ -177,9 +181,14 @@ export default function AppShell({
   const { user, role, permissions, suRecognised, admissionsReviewer, loading } = useAuth();
   const pendingCount = usePendingCount();
   const { writes: writesMessages, facilitating } = useMenuAnswer();
+  // The programmes under Programmes, term by term: asked once, and only for
+  // somebody the Programmes entry is drawn for (see ADMISSIONS_ACCESS), so
+  // nobody else costs the database anything. Until it answers, none.
+  const programmeTerms = useProgrammesMenu(role === "admin" || admissionsReviewer);
   // Search for a person or a group: drawn only for somebody its route answers,
-  // and asked about only for somebody who could run something.
-  const searches = useSearches(writesMessages || admissionsReviewer);
+  // and asked about only for somebody who could run something. Its label
+  // promises programmes only to somebody a query can find one for.
+  const { searches, programmes: findsProgrammes } = useSearches(writesMessages || admissionsReviewer);
   const [searchOpen, setSearchOpen] = useState(false);
   useSlashToSearch(searches && !searchOpen && !loading, () => setSearchOpen(true));
   const [exiting, setExiting] = useState(false);
@@ -304,9 +313,10 @@ export default function AppShell({
       ? { role, permissions, suRecognised, admissionsReviewer, writesMessages, facilitatesGroups: facilitating.length }
       : null;
   // The menu: `APP_NAV`, with the Facilitating part when the records name
-  // this person on a live group, each entry filtered by its rule.
+  // this person on a live group and the programmes under Programmes when the
+  // server lists some for them, each entry filtered by its rule.
   const visibleGroups = viewer
-    ? menuFor(facilitating)
+    ? menuFor(facilitating, programmeTerms)
         .map((g) => ({ ...g, entries: g.entries.filter((entry) => RULES[entry.rule](viewer)) }))
         .filter((g) => g.entries.length > 0)
     : [];
@@ -386,10 +396,14 @@ export default function AppShell({
             const active = entry === current;
             const count = entry.count === "joinRequests" ? pendingCount : 0;
             return (
+              <Fragment key={entry.href}>
+              {/* A term's heading, above the first of its programmes under Programmes. */}
+              {entry.heading && (
+                <div className={`meta ${styles.navTermLabel}`}>{entry.heading}</div>
+              )}
               <Link
-                key={entry.href}
                 href={entry.href}
-                className={`${styles.navLink} ${active ? styles.active : ""}`}
+                className={`${styles.navLink} ${entry.nested ? styles.navNested : ""} ${active ? styles.active : ""}`}
                 aria-current={active ? "page" : undefined}
                 onClick={opts.onLinkClick}
               >
@@ -399,7 +413,10 @@ export default function AppShell({
                     <span className={styles.navDetail}>{entry.detail}</span>
                   </span>
                 ) : (
-                  <span>{entry.label}</span>
+                  <span>
+                    {entry.label}
+                    {entry.spoken && <span className={styles.srOnly}>, {entry.spoken}</span>}
+                  </span>
                 )}
                 {count > 0 && (
                   <span
@@ -409,7 +426,11 @@ export default function AppShell({
                     {count}
                   </span>
                 )}
+                {entry.review !== undefined && entry.review > 0 && (
+                  <span className={styles.navReview}>{reviewWords(entry.review)}</span>
+                )}
               </Link>
+              </Fragment>
             );
           })}
         </div>
@@ -562,7 +583,7 @@ export default function AppShell({
                 </span>
               </button>
             </div>
-            {searches && <SearchButton onOpen={() => setSearchOpen(true)} />}
+            {searches && <SearchButton programmes={findsProgrammes} onOpen={() => setSearchOpen(true)} />}
             {renderNav({ label: "Main" })}
             {renderFoot()}
           </aside>
@@ -655,6 +676,7 @@ export default function AppShell({
             </div>
             {searches && (
               <SearchButton
+                programmes={findsProgrammes}
                 onOpen={() => {
                   setDrawerOpen(false);
                   setSearchOpen(true);
@@ -668,7 +690,7 @@ export default function AppShell({
             {renderFoot()}
           </div>
         </Drawer>
-        {searches && <PeopleSearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
+        {searches && <PeopleSearch open={searchOpen} programmes={findsProgrammes} onClose={() => setSearchOpen(false)} />}
       </div>
       {/*
         The phone's bottom bar, shown wherever the sidebar is hidden. A few of

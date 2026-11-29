@@ -61,6 +61,7 @@ import {
   short,
 } from "./lib/handoverWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
+import { takeOff } from "./lib/takeOff.mjs";
 
 const made = makeWorld();
 const { world, reset, call, everything } = made;
@@ -225,13 +226,10 @@ describe("6. the allocation board", () => {
       await place("yusuf", [{ uid: "nobody", groupId: GROUP.monday }]);
       const before = everything();
       const published = await publish("yusuf");
-      // The sentence names who does publish such a run: since the course
-      // hub's lead access, an admin or the lead of the programme that
-      // names the run (tests/course-hub-lead-rows.test.mjs).
-      assert.deepEqual(short(published), [
-        403,
-        "This run’s people came from the application form, so only an admin or its programme’s lead can publish it or send its test.",
-      ]);
+      // The sentence names who does publish: since November 2026 an admin
+      // alone publishes any run, the programme's lead included
+      // (tests/course-publish-admins-only.test.mjs).
+      assert.deepEqual(short(published), [403, "Only an admin publishes. Ask an admin when the groups are ready."]);
       assert.deepEqual(world.mail, [], "a refused press, or its test, emailed somebody");
       const said = JSON.stringify(published.body);
       for (const uid of AGI_HOLDERS) assert.ok(!said.includes(CAST[uid].displayName.split(" ")[0]), uid);
@@ -477,6 +475,11 @@ describe("8. a place given back", () => {
         uid: "tariq",
         name: "Tariq Mensah",
         applicationPath: `/admin/admissions/forms/${ROUND}/programmes/${AGI}/applications/tariq`,
+        // Course run's line for them, and its take-off: the form put the seat there, and nobody put them back.
+        firstName: "Tariq",
+        line: "Gave their place back on Sat 24 Oct · still in Monday evening",
+        canTakeOff: true,
+        noSeat: false,
       },
     ]);
     assert.deepEqual(shown.toHandOver, []);
@@ -490,9 +493,14 @@ describe("8. a place given back", () => {
     await place("zach", [{ uid: "tariq", groupId: GROUP.monday }]);
     await reply("tariq", { reply: "cant-make-it", reason: WHY });
 
-    const removed = await call("zach", routes.remove.POST, { runId: RUN.agi, uid: "tariq" }, { course: true });
+    world.mail.length = 0;
+    const removed = await takeOff(call, "zach", routes.remove.POST, { runId: RUN.agi, uid: "tariq" });
     assert.equal(removed.status, 200, removed.body?.error);
     assert.equal(world.db.read(`courseGroups/${GROUP.monday}`).memberCount, 0);
+    // Taking Tariq off tells Tariq the place has ended, as asked, and nobody
+    // else: Publish had not told Tariq a group, so no facilitator ever knew them.
+    assert.deepEqual(world.mail.map((sent) => [sent.to, sent.subject, sent.kind]), [["tariq@example.com", "Your place on AGI Strategy has ended", "course-taken-off"]]);
+    world.mail.length = 0;
     // Removed, Tariq holds Publish up no longer, though his row still says
     // Accepted (the walk of stage two's fixes, G4): it waits for the people
     // still to place, and names only them.
