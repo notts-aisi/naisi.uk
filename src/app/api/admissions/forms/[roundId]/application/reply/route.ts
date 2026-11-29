@@ -19,7 +19,9 @@ import { reasonInWords } from "@/lib/applications/status/reasons";
 import { recordReply } from "@/lib/applications/status/record";
 import { parseReplyRequest } from "@/lib/applications/status/replies";
 import { standingOf } from "@/lib/applications/status/standing";
+import { isInTerm } from "@/lib/applications/decisions";
 import { leaveRun } from "@/lib/courses/leaveRun";
+import { leaveSecondPlaces } from "@/lib/courses/leaveSecondPlaces";
 import { leaveClosedLine } from "@/lib/courses/leavingWords";
 import { readPlaceOnRun } from "@/lib/courses/placeOnRun";
 import { ENROLMENT_LIMITS } from "@/lib/firestore/courseEnrolments";
@@ -84,10 +86,19 @@ import { ENROLMENT_LIMITS } from "@/lib/firestore/courseEnrolments";
  * not in such a group (not placed yet, or placed and not told) gives their
  * place back below, as before groups went out.
  *
+ * ## A second place goes with the first
+ *
+ * Somebody an admin gave a second place (an exception) can be in a group of
+ * another programme's run too. A reply that takes them out of the term
+ * leaves the application withdrawn, and then they hold no place on any
+ * programme of the form, so every group of the form's other runs they have
+ * been told about is left as well, through the same leave and with the same
+ * reason (`src/lib/courses/leaveSecondPlaces.ts`).
+ *
  * ## What it does not do
  *
  * It emails nobody, but for the leave's own email to somebody who has just
- * left their group.
+ * left their group, one for each group left.
  *
  * ## A form a stranger may not learn about
  *
@@ -161,6 +172,10 @@ export async function POST(req: Request, ctx: Ctx) {
         });
         if (left.kind === "left") {
           const mine = await loadOwnApplication(db, form, user.uid);
+          if (mine && !isInTerm(mine)) {
+            const reason = said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null;
+            await leaveSecondPlaces(db, { form, user, leftProgrammeId: standing?.programmeId ?? null, reason, now });
+          }
           return NextResponse.json({
             ok: true,
             changed: left.dropped,
@@ -174,6 +189,14 @@ export async function POST(req: Request, ctx: Ctx) {
     }
 
     const recorded = await recordReply(db, form, user.uid, request, now);
+    // Out of the term by this reply: any group of the form's other runs goes with it.
+    if (recorded.changed && request.reply === "cant-make-it") {
+      const after = await loadOwnApplication(db, form, user.uid);
+      if (after && !isInTerm(after)) {
+        const said = reasonInWords(request.reason);
+        await leaveSecondPlaces(db, { form, user, leftProgrammeId: null, reason: said ? said.slice(0, ENROLMENT_LIMITS.dropOutReason) : null, now });
+      }
+    }
     // After the reply has committed. It answers, and never throws.
     if (recorded.tookPlace) {
       await approveAfterAcceptedInvitation(db, form, user.uid);
