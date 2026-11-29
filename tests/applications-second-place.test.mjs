@@ -348,6 +348,44 @@ describe("what a second place finds on the programme is what taking it back leav
     assert.deepEqual(after.programmes[AGI], live.programmes[AGI]);
   });
 
+  test("a further second place beside one in the live shape keeps the first one's own reason and giver", async () => {
+    // Incubator names Technical AI Safety's run here, so it can take a second place too.
+    const seed = taisSeed();
+    seed[`admissionRounds/${ROUND}`].programmes[INCUBATOR].runId = RUN.tais;
+    seed[`admissionRounds/${ROUND}`].programmes[INCUBATOR].courseId = COURSE.tais;
+    seed["users/nadia"] = { ...seed["users/nadia"], role: "admin" };
+    const firstAt = new Date("2026-11-20T10:00:00Z");
+    const tais = { decision: "accept", poolReason: null, couldSuitProgrammeId: null, decidedByUid: "zach", decidedAt: firstAt };
+    seed[decisionPath("dev")] = {
+      ...seed[decisionPath("dev")],
+      programmes: { ...seed[decisionPath("dev")].programmes, [TAIS]: tais },
+      exception: { programmeIds: [TAIS], reason: REASON, setByUid: "zach", setAt: firstAt },
+    };
+    reset(seed);
+    const firstName = (await call("zach", route.GET, at("dev"))).body.secondPlace.given[0].by;
+    const other = "Also joining the incubator, agreed with its lead.";
+    const given = await give("nadia", "dev", { programmeId: INCUBATOR, reason: other });
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    assert.deepEqual(
+      given.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.by]),
+      [
+        [TAIS, REASON, firstName],
+        [INCUBATOR, other, given.body.secondPlace.given[1].by],
+      ],
+    );
+    assert.notEqual(given.body.secondPlace.given[1].by, firstName);
+    assert.equal((await takeBack("nadia", "dev", { programmeId: INCUBATOR, reason: other })).status, 200);
+    const stored = normalise.normaliseDecision(`${ROUND}__dev`, world.db.read(decisionPath("dev")));
+    assert.deepEqual(stored.exception.programmeIds, [TAIS]);
+    assert.deepEqual(stored.exception.grants[TAIS], { reason: REASON, setByUid: "zach", setAt: firstAt, before: null });
+    assert.deepEqual(world.db.read(decisionPath("dev")).programmes[TAIS], tais);
+    assert.equal(world.db.read(decisionPath("dev")).programmes[INCUBATOR], undefined);
+    const ranked = world.db.read(applicationPath("dev")).sent.rankedProgrammeIds;
+    assert.deepEqual(decisions.placesHeld(ranked, stored), [AGI, TAIS]);
+    const read = await call("zach", route.GET, at("dev"));
+    assert.deepEqual(read.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.by]), [[TAIS, REASON, firstName]]);
+  });
+
   test("a kept entry in any other shape is no entry to put back, and a kept map naming no programme of the exception is ignored", () => {
     const read = (given) =>
       normalise.normaliseDecision("d", {

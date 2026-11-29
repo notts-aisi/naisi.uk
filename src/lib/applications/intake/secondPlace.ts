@@ -258,6 +258,17 @@ export async function giveSecondPlace(
       decidedByUid: user.uid,
       decidedAt: FieldValue.serverTimestamp(),
     };
+    // Every programme the exception already names with no grant of its own (one written before grants were
+    // kept) is given one from the exception's own reason and giver, in this write, before those are replaced:
+    // each programme then reads its own whatever is given or taken back later.
+    const held = decision?.exception ?? null;
+    const older = held
+      ? Object.fromEntries(
+          facts.exception
+            .filter((programmeId) => own(held.grants, programmeId) === undefined)
+            .map((programmeId) => [programmeId, { reason: held.reason, setByUid: held.setByUid, setAt: held.setAt, before: null }]),
+        )
+      : {};
     tx.set(
       decRef,
       {
@@ -270,6 +281,7 @@ export async function giveSecondPlace(
           setByUid: user.uid,
           setAt: FieldValue.serverTimestamp(),
           grants: {
+            ...older,
             [input.programmeId]: {
               reason: input.reason,
               setByUid: user.uid,
