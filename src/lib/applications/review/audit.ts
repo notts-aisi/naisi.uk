@@ -1,5 +1,6 @@
 /**
- * The two audit rows the decision routes append to the course audit log.
+ * The audit rows the decision routes, and the second place beside them
+ * (`../intake/secondPlace.ts`), append to the course audit log.
  *
  * A decision document keeps only the latest answer for each programme, so the
  * log is where "who decided what, and when" stays answerable after a lead
@@ -39,6 +40,12 @@ export const DECISION_AUDIT_KIND = "application-decision" satisfies CourseAuditK
 /** An admin took an acceptance back, with a reason. */
 export const REVOCATION_AUDIT_KIND = "application-decision-revoked" satisfies CourseAuditKind;
 
+/** An admin gave one person a second place on another programme, with a reason. */
+export const EXCEPTION_AUDIT_KIND = "application-exception" satisfies CourseAuditKind;
+
+/** An admin took a second place back before its person was on that programme's run, with a reason. */
+export const EXCEPTION_TAKEN_BACK_AUDIT_KIND = "application-exception-taken-back" satisfies CourseAuditKind;
+
 /** What a line calls the person it is about. Their id is beside it, in `subjectUid`. */
 const AN_APPLICANT = "an applicant";
 
@@ -67,6 +74,16 @@ export function revocationSentence(input: {
     `${input.actorName} revoked ${AN_APPLICANT}’s acceptance for ${input.programmeName}. ` +
     `Reason: ${input.reason}`
   );
+}
+
+/** The sentence a second place's audit row carries. It does not name the applicant. */
+export function exceptionSentence(input: { actorName: string; programmeName: string; reason: string }): string {
+  return `${input.actorName} gave ${AN_APPLICANT} a second place on ${input.programmeName}. Reason: ${input.reason}`;
+}
+
+/** The sentence a second place taken back carries. It does not name the applicant. */
+export function exceptionTakenBackSentence(input: { actorName: string; programmeName: string; reason: string }): string {
+  return `${input.actorName} took back ${AN_APPLICANT}’s second place on ${input.programmeName}. Reason: ${input.reason}`;
 }
 
 /** What a line's subject reads as once their account has been deleted. */

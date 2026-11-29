@@ -9,6 +9,7 @@ import {
 import type { SessionUser } from "@/lib/firebase/session";
 import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
 import {
+  courseApplicationId,
   normalizeCourseApplication,
   type CourseApplicationDoc,
 } from "@/lib/firestore/courseApplications";
@@ -102,6 +103,21 @@ export type RunRead = { run: CourseRunDoc; destroying: boolean };
 export function readRun(id: string, data: DocumentData | undefined): RunRead | null {
   if (!data) return null;
   return { run: normalizeCourseRun(id, data), destroying: data.destroying === true };
+}
+
+/** A run, read in the caller's transaction, as `readRun` reads it, or null when there is none. */
+export async function readRunIn(tx: Transaction, db: Firestore, runId: string): Promise<RunRead | null> {
+  const snap = await tx.get(runRef(db, runId));
+  return snap.exists ? readRun(snap.id, snap.data()) : null;
+}
+
+/**
+ * Whether one person has a row on a run's own list, read in the caller's
+ * transaction or, with none, alone. Reads that it is there, and nothing of it.
+ */
+export async function hasRunRow(db: Firestore, runId: string, uid: string, tx?: Transaction): Promise<boolean> {
+  const ref = db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, uid));
+  return (tx ? await tx.get(ref) : await ref.get()).exists;
 }
 
 export type RunStanding =
