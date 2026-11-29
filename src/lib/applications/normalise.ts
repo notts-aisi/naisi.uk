@@ -44,6 +44,7 @@ import {
   type FreedPlaceTest,
   type Invitation,
   type InviteNote,
+  type ExceptionGrant,
   type PlacementException,
   type PoolReason,
   type PooledOutcome,
@@ -708,15 +709,63 @@ function asPooledOutcome(v: unknown): PooledOutcome | null {
   return null;
 }
 
+/**
+ * The entry a second place replaced, read strictly: a Pool or a Decline in
+ * the decision route's own shape, every field present. Anything else is no
+ * entry it can put back.
+ */
+function asReplacedDecision(v: unknown): ProgrammeDecision | null {
+  const raw = asRecord(v);
+  const decision = raw.decision;
+  if (decision !== "pool" && decision !== "decline") return null;
+  if (typeof raw.decidedByUid !== "string" || !raw.decidedByUid) return null;
+  if (!("poolReason" in raw) || !("couldSuitProgrammeId" in raw) || !("decidedAt" in raw)) return null;
+  if (raw.poolReason !== null && !POOL_REASONS.includes(raw.poolReason as PoolReason)) return null;
+  if (raw.couldSuitProgrammeId !== null && !isId(raw.couldSuitProgrammeId)) return null;
+  return {
+    decision,
+    poolReason: raw.poolReason as PoolReason | null,
+    couldSuitProgrammeId: raw.couldSuitProgrammeId as string | null,
+    decidedByUid: raw.decidedByUid,
+    decidedAt: tsToDate(raw.decidedAt),
+  };
+}
+
+/** One programme's grant on an exception, or null when it is not one in the shape the second place writes. */
+function asExceptionGrant(v: unknown): ExceptionGrant | null {
+  const raw = asRecord(v);
+  if (typeof raw.setByUid !== "string" || !raw.setByUid || typeof raw.reason !== "string") return null;
+  if (!("before" in raw)) return null;
+  let before: ExceptionGrant["before"];
+  if (raw.before === null) before = null;
+  else if (raw.before === "accept") before = "accept";
+  else {
+    const replaced = asReplacedDecision(raw.before);
+    if (!replaced) return null;
+    before = replaced;
+  }
+  return { reason: str(raw.reason, APPLICATION_LIMITS.exceptionReason), setByUid: raw.setByUid, setAt: tsToDate(raw.setAt), before };
+}
+
 function asException(v: unknown): PlacementException | null {
   const raw = asRecord(v);
   const programmeIds = idList(raw.programmeIds, APPLICATION_LIMITS.maxProgrammes);
   if (programmeIds.length === 0 || typeof raw.setByUid !== "string" || !raw.setByUid) return null;
+  // Only the programmes the exception names; a missing map is nothing kept for any of them.
+  const grants: Record<string, ExceptionGrant> = {};
+  const stored = asRecord(raw.grants);
+  for (const programmeId of programmeIds) {
+    const kept = own(stored, programmeId);
+    if (kept === undefined) continue;
+    const grant = asExceptionGrant(kept);
+    if (grant) grants[programmeId] = grant;
+  }
   return {
     programmeIds,
     reason: str(raw.reason, APPLICATION_LIMITS.exceptionReason),
     setByUid: raw.setByUid,
     setAt: tsToDate(raw.setAt),
+    grants,
   };
 }
 

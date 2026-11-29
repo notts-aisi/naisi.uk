@@ -49,8 +49,8 @@ export function notASecondPlace(shortName: string): string {
   return `${shortName} isn’t a second place of theirs, so there is nothing to take back.`;
 }
 
-export function onTheRunAlready(shortName: string): string {
-  return `They are on ${shortName}’s run already. To take the place back, use Take off the run on their card on ${shortName}’s Groups tab.`;
+export function inAGroupStill(shortName: string): string {
+  return `They are in a group on ${shortName}’s run. Take them off the run on ${shortName}’s Groups tab first, then take the second place back here.`;
 }
 
 /** What the box says once a second place is given. Nobody is emailed. */

@@ -741,12 +741,35 @@ export type PooledOutcome =
   | { kind: "invite"; programmeId: string; setByUid: string; setAt: Date | null; note: InviteNote | null }
   | { kind: "no-offer"; setByUid: string; setAt: Date | null };
 
-/** An admin's rare second place for one person. */
-export type PlacementException = {
-  programmeIds: string[];
+/**
+ * One programme an exception names, as the second place that gave it
+ * recorded it (`src/lib/applications/intake/secondPlace.ts`): why, who and
+ * when, and what the programme's own entry was before, so taking it back
+ * puts that entry back. `before` is null where there was no entry (the
+ * Accept is the second place's own), "accept" where the programme's lead had
+ * already accepted them (the entry was left as it was), or the Pool or
+ * Decline that the Accept replaced.
+ */
+export type ExceptionGrant = {
   reason: string;
   setByUid: string;
   setAt: Date | null;
+  before: null | "accept" | ProgrammeDecision;
+};
+
+/** An admin's rare second place for one person. */
+export type PlacementException = {
+  programmeIds: string[];
+  /** The newest second place's reason and giver; each programme's own are in `grants`. */
+  reason: string;
+  setByUid: string;
+  setAt: Date | null;
+  /**
+   * Each programme's own grant, by programme. A programme absent here (an
+   * exception written before grants were kept) reads as no entry before it,
+   * with the exception's own reason and giver.
+   */
+  grants: Record<string, ExceptionGrant>;
 };
 
 export type DecisionDoc = {

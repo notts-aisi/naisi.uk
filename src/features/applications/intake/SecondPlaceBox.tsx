@@ -6,7 +6,7 @@ import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { SecondPlaceView } from "@/lib/applications/intake/secondPlace";
 import { own } from "@/lib/applications/keys";
-import { givenWords, onTheRunAlready, takenBackWords } from "@/lib/applications/intake/secondPlaceWords";
+import { givenWords, inAGroupStill, takenBackWords } from "@/lib/applications/intake/secondPlaceWords";
 import { APPLICATION_LIMITS } from "@/lib/applications/model";
 import styles from "./PlacementBox.module.css";
 
@@ -79,8 +79,8 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
           <p className={styles.line}>
             {`Second place on ${place.shortName}${place.by ? `, given by ${place.by}` : ""}: ${place.reason}`}
           </p>
-          {place.onRun ? (
-            <p className={styles.line}>{onTheRunAlready(place.shortName)}</p>
+          {place.seated ? (
+            <p className={styles.line}>{inAGroupStill(place.shortName)}</p>
           ) : (
             <>
               <label className={styles.line} htmlFor={`back-${place.programmeId}`}>

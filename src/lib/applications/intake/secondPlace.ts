@@ -5,7 +5,7 @@ import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { canRunTerm } from "../access";
 import { holdingOf, isInTerm, placementFor } from "../decisions";
 import { handOverBlocker } from "../handover/blocker";
-import { hasRunRow, readRunIn } from "../handover/run";
+import { hasActiveSeat, readRunIn } from "../handover/run";
 import { APPLICATION_LIMITS, type ApplicationDoc, type DecisionDoc } from "../model";
 import { isApplicationForm, isId, normaliseApplication, normaliseDecision, normaliseForm, type ApplicationForm } from "../normalise";
 import { applicationRef, formRef, loadForm } from "../repo";
@@ -35,7 +35,7 @@ import {
   hasWithdrawn,
   holdsNoPlace,
   notASecondPlace,
-  onTheRunAlready,
+  inAGroupStill,
   rankedAbove,
   runCannotTake,
 } from "./secondPlaceWords";
@@ -76,12 +76,20 @@ export { ONLY_ADMINS_SECOND_PLACE };
  * hand-over's own words (`handOverBlocker`). Ranking a programme lower makes
  * no difference to any of it.
  *
- * TAKING ONE BACK is the same admin's act, with a reason, and only while the
- * person has no row on that programme's run: it takes the programme out of
- * the exception (and the exception away once it names nothing) and removes
- * the Accept this wrote, and writes its own log line. Once they are on the
- * run, a place is taken back where the run's places are: Take off the run on
- * the programme's Groups tab.
+ * A LEAD'S OWN DECISION IS NEVER LOST. What the programme's entry was when
+ * the second place was given is kept beside the exception (`grants`, by
+ * programme): nothing (the Accept is this one's own), the lead's Accept (left
+ * exactly as it is), or a Pool or Decline (kept, and the Accept written over
+ * it). Taking it back puts that back in the same transaction. An exception
+ * written before this was kept reads as nothing found.
+ *
+ * TAKING ONE BACK is the same admin's act, with a reason, whenever the person
+ * holds no ACTIVE seat on that programme's run: handed over and not yet in a
+ * group, or taken off the run, it goes. It takes the programme out of the
+ * exception (and the exception away once it names nothing), puts the entry
+ * back as it was, and writes its own log line; the run's own row is left as
+ * it is. While they are in a group of the run, they are taken off the run
+ * first.
  *
  * Admin only (`canRunTerm`), asked of the session before anything is read.
  */
@@ -100,8 +108,8 @@ export type SecondPlaceView = {
     /** Who gave the exception, by first name. */
     by: string | null;
     reason: string;
-    /** On the programme's run already: taken back from its Groups tab, not here. */
-    onRun: boolean;
+    /** In an active seat on the programme's run: taken off the run first, then taken back here. */
+    seated: boolean;
   }[];
   /** The form's other programmes, any of which a second place may be asked for. */
   choices: { programmeId: string; shortName: string }[];
@@ -140,15 +148,20 @@ export async function loadSecondPlace(db: Firestore, user: SessionUser, roundId:
   const facts = placeFacts(form, application, decision);
 
   const given = facts.exception.filter((programmeId) => programmeOn(form, programmeId) !== null);
-  const runRows = await Promise.all(
+  const seated = await Promise.all(
     given.map(async (programmeId) => {
       const runId = own(form.programmes, programmeId)?.runId ?? null;
       if (!runId || !isId(runId)) return false;
-      return hasRunRow(db, runId, uid);
+      return hasActiveSeat(db, runId, uid);
     }),
   );
-  const setBy = decision?.exception?.setByUid ?? null;
-  const names = setBy ? await loadStaffNames(db, [setBy]) : new Map<string, string>();
+  // Each programme's own reason and giver; an exception from before those were kept has one of each for all.
+  const grantOf = (programmeId: string) => {
+    const grant = own(decision?.exception?.grants, programmeId);
+    return { reason: grant?.reason ?? decision?.exception?.reason ?? "", setByUid: grant?.setByUid ?? decision?.exception?.setByUid ?? null };
+  };
+  const givers = [...new Set(given.flatMap((programmeId) => grantOf(programmeId).setByUid ?? []))];
+  const names = givers.length > 0 ? await loadStaffNames(db, givers) : new Map<string, string>();
   return {
     ok: true,
     secondPlace: {
@@ -156,13 +169,16 @@ export async function loadSecondPlace(db: Firestore, user: SessionUser, roundId:
       name: facts.name,
       holds: facts.holds ? { programmeId: facts.holds, shortName: shortOf(form, facts.holds) } : null,
       blocked: facts.blocked,
-      given: given.map((programmeId, at) => ({
-        programmeId,
-        shortName: shortOf(form, programmeId),
-        by: setBy ? (names.get(setBy) ?? null) : null,
-        reason: decision?.exception?.reason ?? "",
-        onRun: runRows[at],
-      })),
+      given: given.map((programmeId, at) => {
+        const grant = grantOf(programmeId);
+        return {
+          programmeId,
+          shortName: shortOf(form, programmeId),
+          by: grant.setByUid ? (names.get(grant.setByUid) ?? null) : null,
+          reason: grant.reason,
+          seated: seated[at],
+        };
+      }),
       choices: form.programmeIds
         .filter((programmeId) => programmeId !== facts.holds && !facts.exception.includes(programmeId) && programmeOn(form, programmeId))
         .map((programmeId) => ({ programmeId, shortName: shortOf(form, programmeId) })),
@@ -230,26 +246,46 @@ export async function giveSecondPlace(
     const blocked = handOverBlocker(form, programme, run);
     if (blocked) return refuse(409, runCannotTake(programme.shortName, blocked));
 
-    // The decision route's own shape for an Accept, and the exception the readers read beside it.
+    // What the programme's own entry is now, kept beside the exception so taking it back puts it back.
+    // A lead's Accept is left exactly as it is; a Pool or a Decline is kept, and the Accept written over it;
+    // no entry, and the Accept is this one's own.
+    const entry = own(decision?.programmes, input.programmeId) ?? null;
+    const before = entry === null ? null : entry.decision === "accept" ? "accept" : entry;
+    const accept = {
+      decision: "accept",
+      poolReason: null,
+      couldSuitProgrammeId: null,
+      decidedByUid: user.uid,
+      decidedAt: FieldValue.serverTimestamp(),
+    };
     tx.set(
       decRef,
       {
         roundId,
         uid,
-        programmes: {
-          [input.programmeId]: {
-            decision: "accept",
-            poolReason: null,
-            couldSuitProgrammeId: null,
-            decidedByUid: user.uid,
-            decidedAt: FieldValue.serverTimestamp(),
-          },
-        },
+        ...(before === "accept" ? {} : { programmes: { [input.programmeId]: accept } }),
         exception: {
           programmeIds: [...facts.exception, input.programmeId],
           reason: input.reason,
           setByUid: user.uid,
           setAt: FieldValue.serverTimestamp(),
+          grants: {
+            [input.programmeId]: {
+              reason: input.reason,
+              setByUid: user.uid,
+              setAt: FieldValue.serverTimestamp(),
+              before:
+                before === null || before === "accept"
+                  ? before
+                  : {
+                      decision: before.decision,
+                      poolReason: before.poolReason,
+                      couldSuitProgrammeId: before.couldSuitProgrammeId,
+                      decidedByUid: before.decidedByUid,
+                      decidedAt: before.decidedAt,
+                    },
+            },
+          },
         },
         updatedAt: FieldValue.serverTimestamp(),
       },
@@ -298,17 +334,34 @@ export async function takeSecondPlaceBack(
     const exception = decision?.exception?.programmeIds ?? [];
     const shortName = shortOf(form, input.programmeId);
     if (!exception.includes(input.programmeId)) return refuse(409, notASecondPlace(shortName));
+    // Refused only while they hold an active seat on the programme's run, read in this transaction.
+    // Handed over with no seat, or taken off the run, the place is taken back here; the run's own row stays.
     const runId = own(form.programmes, input.programmeId)?.runId ?? null;
-    if (runId && isId(runId) && (await hasRunRow(db, runId, uid, tx))) return refuse(409, onTheRunAlready(shortName));
+    if (runId && isId(runId) && (await hasActiveSeat(db, runId, uid, tx))) return refuse(409, inAGroupStill(shortName));
     const rest = exception.filter((programmeId) => programmeId !== input.programmeId);
+    // What the second place found when it was given: nothing (its own Accept goes), the lead's Accept (left
+    // as it is), or a Pool or Decline (put back, field for field). An exception from before grants were
+    // kept reads as nothing found.
+    const before = own(decision?.exception?.grants, input.programmeId)?.before ?? null;
+    const entry =
+      before === "accept"
+        ? undefined
+        : before === null
+          ? FieldValue.delete()
+          : {
+              decision: before.decision,
+              poolReason: before.poolReason,
+              couldSuitProgrammeId: before.couldSuitProgrammeId,
+              decidedByUid: before.decidedByUid,
+              decidedAt: before.decidedAt,
+            };
     tx.set(
       decRef,
       {
         roundId,
         uid,
-        // The Accept this feature wrote beside the exception, and the programme out of the exception.
-        programmes: { [input.programmeId]: FieldValue.delete() },
-        exception: rest.length > 0 ? { programmeIds: rest } : FieldValue.delete(),
+        ...(entry === undefined ? {} : { programmes: { [input.programmeId]: entry } }),
+        exception: rest.length > 0 ? { programmeIds: rest, grants: { [input.programmeId]: FieldValue.delete() } } : FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
