@@ -806,6 +806,12 @@ export type TeamPersonView = {
   move?: { href: string; label: string };
   /** A one-week visit to another group's session, offered exactly where Move is. */
   visit?: { href: string; label: string };
+  /**
+   * "In the group since week N": an ADMIN'S ALONE, for an active seat in the
+   * group shown, with the week the group's clock is in (the latest it may be
+   * set to) and the route that sets it (`src/lib/courses/joinedWeek.ts`).
+   */
+  joinedWeek?: { weekNumber: number; reached: number; action: string };
   events?: PersonEventsView;
   /** "Signed up to 3 this term. Came to 1 of the 2 that are over ...": an admin's alone, beside the events. */
   signedUp?: string;
