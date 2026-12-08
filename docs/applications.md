@@ -2553,7 +2553,7 @@ false`, nothing read or written from a browser):
 
 | Record | Id | Holds |
 | --- | --- | --- |
-| `intakeApplications` | `{term}__{intake}__{uid}` | `stage` (`started` or `sent`), `answers` by section id (the intake's OWN sections only), `sharedSnapshot` (null until sent), `sentAt`, `afterDeadline`. `result` and `reply` are declared null in the model and never written here. |
+| `intakeApplications` | `{term}__{intake}__{uid}` | `stage` (`started` or `sent`), `answers` by section id (the intake's OWN sections only), `sharedSnapshot` (null until sent), `sentAt`, `afterDeadline`, `via` (`form`, or `invitation` for a record made by inviting somebody to an intake joined by invitation), and `result` (what a send said to the person, written only by a send) and `reply` (what the person answered, written only by the reply route below). Both read through `apply/outcome.ts`, which fails closed. |
 | `savedAnswers` | `{uid}` | `answers{questionId: {value, updatedAt}}`: the one place an unsent application's answers to shared questions live. |
 | `termRankings` | `{term}__{uid}` | `order[intakeId]`: the place of each course the person applied to, 1 first. One per person per term. |
 | `admissionApplicationPrivate` | `{term}__{uid}` | The access-requirements answer, as narrow as the combined form's: one per person per term, through a door of its own, never in an application, a snapshot or a saved answer. |
@@ -2604,9 +2604,70 @@ before it reads anything, so an empty request sends nothing.
 
 **Routes** (all under `/api/admissions/forms/[roundId]/intakes/[intakeId]/application`, each gated
 by `requireIntakeApplicant`, each taking the account from the session): `PUT` (start, save a
-section, save the week), `/send`, `/ranking`, `/access-requirements`. The page for a person's own
-application reads nothing the committee wrote; `OutcomeSlot` is the one named place the outcome
-cards go.
+section, save the week), `/send`, `/ranking`, `/access-requirements`, `/reply`. The page for a
+person's own application reads nothing the committee wrote; `OutcomeSlot` is the one named place
+the outcome cards go.
+
+### After a decision: what a person sees, and their reply
+
+Everything here reads ONLY the person's own application record: the `result` a send wrote and
+the `reply` they gave (`apply/outcome.ts`), and, for a suggestion, the other intake's term and
+switch, live. Nothing the committee wrote is imported by anything on this path
+(`tests/applications-boundary.test.mjs`).
+
+**While we read** nothing changes: no `result` means the one sentence and no card, and so does a
+`result` nobody can read (an outcome this build does not know, a value that is not an object). An
+unreadable `result` still counts as sent for refusing a change.
+
+**One card by outcome** (`features/applications/applyIntake/OutcomeCard.tsx`, drawn in
+`OutcomeSlot`, above the person's answers):
+
+| Outcome | Card |
+| --- | --- |
+| `accept` | "You're in.", the course, "I'm coming" and "I can't make it". |
+| `interview` | "We'd like to meet you", the decider's message as plain text, "Book a time" only when the stored link passes the site's link rule (host named, new tab, same `rel` as `AnswerLink`). |
+| `suggest` | "We think X suits you better", the message, the saved-answers line, and one button read live from the other intake: "Apply for X" when it takes applications, "Tell me when it opens" when it has not opened, "Tell me about the next intake" when it has closed, and, when it is joined by invitation, "See your invitation" if the person has one there, else no button. |
+| `invitation` | "Join the X", "There's no application: accepting takes the place.", "Accept the invitation" and "No thanks". |
+| `not-this-time` | The message as sent, the events line, "See upcoming events". |
+| `decline` | No card: "This application is closed." |
+
+An invitation at an intake joined by invitation is a record with `via: "invitation"` and no
+answers, so its page is the card alone, and the dashboard's "Your applications" block draws the
+same card (with its two buttons) while it is unanswered. A `via: "invitation"` record whose
+`result` cannot be read answers as no record.
+
+**The list and the dashboard** say "News on your application" in place of "Sent [date]" once a
+readable `result` is there (`MyApplicationLine.news`), and never the outcome itself.
+
+**The reply** (`POST .../application/reply`, body `{ answer, reason? }`, `requireIntakeApplicant`
+first, body checked before any document is read, the `send` throttle). `recordIntakeReply` (one
+transaction, `apply/replyStore.ts`; the rules are pure in `apply/replyRules.ts`):
+
+- A place takes "coming" or "cannot"; an invitation takes "accepted" or "declined"; every other
+  outcome takes nothing; no `result` takes nothing.
+- "coming" only records, and can be changed once, to "cannot". "cannot", "accepted" and
+  "declined" are final; a second answer is refused inside the transaction (a stored reply that
+  cannot be read counts as an answer given). Only "cannot" keeps a reason, plain text cut at
+  1,000 characters, and nothing hands it back to the page.
+- It writes `reply { answer, at, reason }` on the person's own application and nothing else of
+  theirs, and emails nobody.
+- THE PLACE is the row on the intake's run, `courseApplications/{runId}__{uid}` with
+  `fromForm { roundId: termId, programmeId: intakeId }`, written as the combined form's hand-over
+  writes one (`buildFormPlaceRow`). "cannot" closes an accepted row of THIS intake (`withdrawn`,
+  as Course run's take-off closes one) and moves the run's `applicationCounts` (accepted down,
+  withdrawn up) in the same transaction; no row means nothing to give back and the reply is
+  still recorded. "accepted" creates the row (accepted), moves the count up and writes one line
+  of the course log, and is refused in a sentence, with nothing written, when the intake names no
+  run or the run cannot take people (cancelled, completed, archived, open enrolment). A row that
+  is not an open place of this intake is never taken over. Placing in a group stays somebody's
+  decision, and a draft run is left a draft.
+- Somebody who already holds an active seat in a group is refused "cannot" (nothing written):
+  leaving a group is the leave on the course's own page, which tells their facilitators.
+- The term refuses writes while it is archived or being destroyed (`openContext`).
+
+Guards: `tests/intake-outcome-reply.test.mjs` (the route as every kind of caller, the place,
+finality), `tests/intake-outcome-cards.test.mjs` (the page, list and dashboard for a member and a
+pending account), `tests/intake-apply-words.test.mjs` (the words applicants never see).
 
 ### Reviewing an intake's applications
 
