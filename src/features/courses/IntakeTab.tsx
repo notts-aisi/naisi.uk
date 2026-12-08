@@ -122,6 +122,7 @@ export default function IntakeTab({
   })();
   const detailsError = error?.area === "details" ? error.text : null;
   const named = detailsError ? fieldOfError(detailsError) : null;
+  const perCourse = current.termKind === "per-course";
   const links = current.links;
   const switchState = current.applications;
   const blockedSentence =
