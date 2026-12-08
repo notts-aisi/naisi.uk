@@ -357,6 +357,12 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with the form builder on an intake's Application form tab.
+  [
+    "src/features/applications/formBuilder/formBuilderClient.ts",
+    "The form builder's one door to its routes, for a per-course term's sections (make, save, delete) and a " +
+      "question's preview, addressed by the term's id and the section's id. None lists a run's groups.",
+  ],
   // ADDED (November 2026), with Careful in Course run on a programme's Settings.
   [
     "src/features/courses/useDestroy.ts",

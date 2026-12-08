@@ -1,7 +1,7 @@
 /*
  * THIS FILE SETS MARKUP AS HTML, IN ONE PLACE: a maths segment of a
  * question's text. That markup is KaTeX's own output, rendered on the server
- * by `questionSegments` (src/lib/answers/questionMaths.ts) from text an admin
+ * by `questionSegments` (src/lib/answers/questionMaths.ts) from text a decider
  * wrote, as MathML with KaTeX's `trust` setting off. Nothing an applicant
  * types ever reaches it: answers are drawn by `AnswerText`, which sets
  * nothing as HTML. `tests/answers-markup-boundary.test.mjs` holds that this

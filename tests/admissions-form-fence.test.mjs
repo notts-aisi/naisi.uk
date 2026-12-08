@@ -319,7 +319,10 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/form": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a per-course term's shared sections, for an admin, through loadFormScreen, which asks isPerCourseTerm; " +
+      "anybody else, and any round that is not one, falls through to the combined form's editor below",
     why:
       "the application form's editor, an admin's. The round comes from loadFormForStaff and " +
       "the question sets from the form's own repository, so a round of the older kind renders " +
@@ -658,6 +661,17 @@ const ROUND_SURFACES = {
     why:
       "one programme's Weeks tab, the weeks of the run it names, for its lead and admins. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form, and the page then says there is no programme here",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Application form tab, through loadHubProgrammeForStaff and loadFormScreen, which read a " +
+      "per-course term and answer nothing for a combined form",
+    why:
+      "the application form of one intake of a per-course term, for its lead and admins. A programme of " +
+      "Autumn's combined form is drawn 'there is no programme here': its questions are edited on its own " +
+      "form page",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     kind: "form",
@@ -1378,6 +1392,41 @@ const ROUND_SURFACES = {
       "configures an intake of a term whose courses each take their own applications. It reaches the round " +
       "only through updateIntake, which answers a combined form with its own refusal and a round of the " +
       "older kind as no term, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/course-sets": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "makes a section of a per-course term's questions through createFormSet, whose transaction reads the " +
+      "round, asks what it is and refuses a combined form before it writes the section and the term's order",
+    why:
+      "the per-course term's own door beside /sets, which refuses a per-course term. It reaches the round " +
+      "only through createFormSet, which answers a combined form with its own refusal and a round of the " +
+      "older kind as no term, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/course-sets/[setId]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "changes, moves and deletes a section of a per-course term's questions through changeFormSet and " +
+      "deleteFormSet, each of which reads the round in its transaction, asks what it is and refuses a " +
+      "combined form before it writes",
+    why:
+      "the per-course term's own door beside /sets/[setId], which refuses a per-course term. It reaches " +
+      "the round only through the two writers, which answer a combined form with its own refusal and a " +
+      "round of the older kind as no term, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/question-preview": {
+    kind: "form",
+    perCourse: "serves",
+    asksPerCourse: 1,
+    perCourseWhy:
+      "reads the round, asks isPerCourseTerm and draws a question's text as segments for a decider of the " +
+      "term; it writes nothing",
+    why:
+      "a preview of a question's text for the per-course term's form builder. It asks whether the stored " +
+      "round is a per-course term before it answers, and a combined form or a round of the older kind is " +
+      "refused as no term, whoever asks",
   },
   "/api/admissions/forms/[roundId]/review-settings": {
     kind: "form",
@@ -2446,6 +2495,38 @@ const ROUND_READERS = new Map([
       why:
         "reads a round only to show a per-course term to an admin: it asks isPerCourseTerm before it reads " +
         "one as a term and answers nothing for a combined form or a round of the older kind",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/formLoad.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a per-course term's sections for the form builder's two screens and for what a write answers " +
+        "with, after asking isPerCourseTerm",
+      asks: 0,
+      asksPerCourse: 2,
+      proof: ["if (!termSnap.exists || !isPerCourseTerm(termSnap.data())) return null;"],
+      why:
+        "reads a round only to show a per-course term's questions to a decider: it asks isPerCourseTerm " +
+        "before it reads one as a term and answers nothing for a combined form or a round of the older kind",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/formWrite.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the three writers of a per-course term's sections, each reading the term in its transaction and " +
+        "asking what it is before it writes",
+      asks: 4,
+      asksPerCourse: 4,
+      proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);"],
+      why:
+        "makes, changes and deletes a section of a per-course term. The shared read in each transaction " +
+        "refuses a combined form with its own sentence and a round of the older kind as no term",
     },
   ],
   [
@@ -4546,6 +4627,40 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/courses/route.ts",
     { doors: [], why: "an admin's request to add a course to a per-course term, through addCourseToTerm" },
+  ],
+  [
+    "src/lib/applications/intakes/formLoad.ts",
+    {
+      doors: ["loadSections", "loadFormScreen"],
+      why: "a per-course term's sections for the form builder: one scope's, and one screen's with who may edit and what has locked",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/formWrite.ts",
+    {
+      doors: ["createFormSet", "changeFormSet", "deleteFormSet"],
+      why: "the three writers of a per-course term's sections; each hands back an id and the scope it changed",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/question-preview/route.ts",
+    { doors: [], why: "a decider's request for a question's text as segments; it reads the term to ask who may and writes nothing" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/course-sets/route.ts",
+    { doors: [], why: "a decider's request to make a section of a per-course term's questions, through createFormSet" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/course-sets/[setId]/route.ts",
+    { doors: [], why: "a decider's request to change, move or delete a section of a per-course term's questions, through changeFormSet and deleteFormSet" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/form/page.tsx",
+    { doors: [], why: "a per-course term's shared sections, for an admin, through loadFormScreen" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
+    { doors: [], why: "an intake's Application form tab, through loadHubProgrammeForStaff and loadFormScreen" },
   ],
   [
     "src/lib/applications/repo.ts",

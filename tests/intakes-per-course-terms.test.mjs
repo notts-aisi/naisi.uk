@@ -913,7 +913,18 @@ describe("adding a course to a term", () => {
     assert.deepEqual(copied.scope, { type: "programme", programmeId: added.body.intakeId });
     assert.equal(copied.roundId, termId);
     assert.deepEqual(copied.questions.map((question) => question.id), ["scenario", "policy"]);
-    assert.deepEqual(copied.questions, source.questions);
+    // A copy keeps what the per-course reader reads of each question and nothing else: the fields the
+    // combined form's shape carried that a per-course question does not (a ranking's options, a single word
+    // limit) do not travel, and the range it does carry starts empty.
+    assert.deepEqual(
+      copied.questions,
+      source.questions.map((question) => {
+        const kept = { ...question, minWords: null, maxWords: null };
+        delete kept.optionsFromRanking;
+        delete kept.wordLimit;
+        return kept;
+      }),
+    );
     assert.equal(copied.applicantLine, source.applicantLine);
     // The source is untouched.
     assert.deepEqual(world.db.read(`admissionRounds/${TERM}/questionSets/${INTAKE_SET}`), source);

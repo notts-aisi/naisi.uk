@@ -1772,6 +1772,32 @@ export const ROUTES = {
         "the admin meets the validation. A test has to name one of the three emails.",
     },
   },
+  "/api/admissions/forms/[roundId]/course-sets": {
+    POST: {
+      expect: adminOnly(400, { suCommittee: 400 }),
+      why:
+        "Make a section of a per-course term's questions: the per-course term's own door beside /sets. Session first (401); then the cheap question of whether this person could edit questions at all: an admin, or somebody who meets the bar a lead is appointed behind (SU-recognised committee), which every other session fails before anything is read (403). A lead's real answer for THIS term and THIS intake is decided from the term inside the transaction (a lead is refused on shared sections and on another intake's), so the battery's address that names nothing reaches only the body check or the missing term. The empty body is refused before any read, the same 400 for both.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/course-sets/[setId]": {
+    PATCH: {
+      expect: adminOnly(400, { suCommittee: 400 }),
+      why:
+        "Change a section of a per-course term's questions: the per-course term's own door beside /sets. Session first (401); then the cheap question of whether this person could edit questions at all: an admin, or somebody who meets the bar a lead is appointed behind (SU-recognised committee), which every other session fails before anything is read (403). A lead's real answer for THIS term and THIS intake is decided from the term inside the transaction (a lead is refused on shared sections and on another intake's), so the battery's address that names nothing reaches only the body check or the missing term. The empty change is refused before any read, the same 400 for both.",
+    },
+    DELETE: {
+      expect: adminOnly(404),
+      why:
+        "Delete a section of a per-course term's questions: the per-course term's own door beside /sets. Session first (401); then the cheap question of whether this person could edit questions at all: an admin, or somebody who meets the bar a lead is appointed behind (SU-recognised committee), which every other session fails before anything is read (403). A lead's real answer for THIS term and THIS intake is decided from the term inside the transaction (a lead is refused on shared sections and on another intake's), so the battery's address that names nothing reaches only the body check or the missing term. With no term at the address an admin is told there is no term here (404); SU-recognised committee, who lead no intake of a term that is not there, get the one refusal every caller with no role gets (403), whatever the term or the section is.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/question-preview": {
+    POST: {
+      expect: adminOnly(400, { suCommittee: 400 }),
+      why:
+        "A question's text as the segments an applicant sees, for a decider of a term: the per-course term's own door beside /sets. Session first (401); then the cheap question of whether this person could edit questions at all: an admin, or somebody who meets the bar a lead is appointed behind (SU-recognised committee), which every other session fails before anything is read (403). A lead's real answer for THIS term and THIS intake is decided from the term inside the transaction (a lead is refused on shared sections and on another intake's), so the battery's address that names nothing reaches only the body check or the missing term. The empty body is refused before the term is read, the same 400 for both.",
+    },
+  },
   "/api/admissions/forms/[roundId]/sets": {
     GET: {
       expect: adminOnly(404),
@@ -5821,6 +5847,15 @@ export const PAGES = {
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Application form is its " +
+      "lead's and an admin's to edit, so a reviewer is told so, and a programme the caller has no role on, one that does " +
+      "not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -9123,6 +9158,16 @@ export const REAL_PAGES = {
     "week 1's history: every save of its blocks, by first name, or a line saying there is none yet.",
   ),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": programmePage("week 1 as a fellow sees it, with nobody's answers."),
+  // Autumn's programmes are on a combined form, whose questions are edited on its own form page: the tab is
+  // drawn 'there is no programme here' for everybody, an admin and the lead included.
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": (() => {
+    const base = programmePage("the programme's Application form.");
+    const combined = (who) => c("noProgramme", `${who}, but this programme is on Autumn's combined form, whose questions are edited on its own form page: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/setup": programmePage("the programme's Settings."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": programmePage("the answers to its anonymous form."),
 

@@ -41,6 +41,7 @@ import {
 } from "./model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
+import { copyOfFormSetData } from "./formNormalise";
 import type { AddCourse, IntakeChange, NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 import { termRefusesWrites } from "./writable";
@@ -295,14 +296,14 @@ async function setsOfIntake(
   db: Firestore,
   read: TermRead,
   intakeId: string,
-): Promise<QuestionSetDoc[]> {
+): Promise<(QuestionSetDoc & { raw: unknown })[]> {
   const termId = read.kind === "legacy" ? read.form.round.id : read.term.round.id;
   const order = read.kind === "legacy" ? read.form.questionSetIds : read.term.questionSetIds;
   const snap = await tx.get(formRef(db, termId).collection(QUESTION_SETS_SUBCOLLECTION));
-  const sets: QuestionSetDoc[] = [];
+  const sets: (QuestionSetDoc & { raw: unknown })[] = [];
   for (const doc of snap.docs) {
     const set = normaliseQuestionSet(doc.id, doc.data());
-    if (set && set.scope.type === "programme" && set.scope.programmeId === intakeId) sets.push(set);
+    if (set && set.scope.type === "programme" && set.scope.programmeId === intakeId) sets.push({ ...set, raw: doc.data() });
   }
   const at = (id: string) => {
     const index = order.indexOf(id);
@@ -411,7 +412,7 @@ export async function addCourseToTerm(
     }
 
     // The last intake's questions, when asked for: every read before any write.
-    let copied: { from: CopiedFrom; sets: QuestionSetDoc[] } | null = null;
+    let copied: { from: CopiedFrom; sets: (QuestionSetDoc & { raw: unknown })[]; perCourse: boolean } | null = null;
     let takenSetIds: string[] = [
       ...new Set([...term.questionSetIds, ...storedSetOrder.filter((id): id is string => typeof id === "string")]),
     ];
@@ -419,7 +420,7 @@ export async function addCourseToTerm(
       const reads = await everyTermIn(tx, db);
       const from = lastIntakeOf(reads, course.id, termId);
       const source = from ? reads.find((read) => (read.kind === "legacy" ? read.form.round.id : read.term.round.id) === from.termId) : null;
-      if (from && source) copied = { from, sets: await setsOfIntake(tx, db, source, from.intakeId) };
+      if (from && source) copied = { from, sets: await setsOfIntake(tx, db, source, from.intakeId), perCourse: source.kind === "per-course" };
       // An intake on this term holds at most so many sets, and the term's
       // order at most so many: refused before anything is written, never cut.
       if (copied && copied.sets.length > INTAKE_LIMITS.maxSetsPerIntake) {
@@ -478,9 +479,14 @@ export async function addCourseToTerm(
     const newSets: { id: string; data: DocumentData }[] = [];
     for (const set of copied?.sets ?? []) {
       const id = mintId(set.label || "Questions", [...takenSetIds, ...newSets.map((each) => each.id)]);
+      // A copy from a per-course term keeps what the per-course reader reads
+      // of each question (its word range, its link type, the time-question
+      // mark) and no grid: a course's own section never holds the term's one.
+      const kept = copied?.perCourse ? copyOfFormSetData(termId, set.raw, intakeId) : null;
+      if (copied?.perCourse && !kept) continue;
       newSets.push({
         id,
-        data: {
+        data: kept ? { ...kept, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() } : {
           roundId: termId,
           role: set.role,
           scope: { type: "programme", programmeId: intakeId },

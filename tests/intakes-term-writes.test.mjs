@@ -80,6 +80,18 @@ const WRITERS = {
     asks: "in-transaction",
     why: "configures one intake of a stored term: its dates, places, lead, join mode, switch, timeline and its run's first day",
   },
+  "src/lib/applications/intakes/formWrite.ts#createFormSet": {
+    asks: "in-transaction",
+    why: "makes a section of a stored term's questions, shared or one intake's, and adds it to the term's order",
+  },
+  "src/lib/applications/intakes/formWrite.ts#changeFormSet": {
+    asks: "in-transaction",
+    why: "changes, moves or re-marks one section of a stored term's questions, and may swap two entries of the term's order",
+  },
+  "src/lib/applications/intakes/formWrite.ts#deleteFormSet": {
+    asks: "in-transaction",
+    why: "deletes one section of a stored term's questions and takes it out of the term's order",
+  },
   "src/lib/applications/intakes/write.ts#createPerCourseTerm": {
     asks: false,
     why:
@@ -104,7 +116,7 @@ describe("1. every writer under intakes/ asks, or says why it cannot", () => {
   const found = writers();
 
   test("the list is the tree, both ways", () => {
-    assert.ok(found.size >= 3, `only ${found.size} writer(s) found: the scan has stopped seeing them`);
+    assert.ok(found.size >= 6, `only ${found.size} writer(s) found: the scan has stopped seeing them`);
     assert.deepEqual(
       [...found.keys()].sort(),
       Object.keys(WRITERS).sort(),

@@ -2,7 +2,7 @@ import "server-only";
 import { renderToString, type KatexOptions } from "katex";
 
 /**
- * MATHS IN THE TEXT OF A QUESTION AN ADMIN WROTE.
+ * MATHS IN THE TEXT OF A QUESTION A DECIDER WROTE.
  *
  * A question's text is plain text, and `$…$` in it is drawn as maths:
  * `the parameter $\lambda$ from the article`, `$10^7$ tokens`. This is the
@@ -34,9 +34,9 @@ import { renderToString, type KatexOptions } from "katex";
  *  - maths that uses a command which only moves or paints
  *    (`LAYOUT_COMMANDS`: `\kern`, `\raisebox`, `\rule`, `\colorbox`, `\smash`,
  *    `\phantom` and the rest), drawn as its source text like a mistake.
- *    `maxSize` caps a size an admin types but not a negative one, so
+ *    `maxSize` caps a size a decider types but not a negative one, so
  *    `\kern-1000em` or `\rule[-1000em]{1em}{1em}` could draw over the rest of
- *    the page. Only admins write question text, so this is a second fence,
+ *    the page. Only deciders write question text (an admin, or the lead of an intake for its own questions), so this is a second fence,
  *    not the first: nothing a question needs is lost by it.
  *
  * `\$` is an escaped dollar: outside maths it is drawn as `$`, and inside
@@ -51,10 +51,10 @@ import { renderToString, type KatexOptions } from "katex";
  * its name in the error colour instead. It is asked to throw on a mistake
  * rather than draw its own error markup (a span with an inline style and the
  * parser's message in a title), and the throw is caught here: the maths is
- * drawn as the text the admin typed, as a text node, and nothing is thrown out
+ * drawn as the text the decider typed, as a text node, and nothing is thrown out
  * of this function.
  *
- * Every maths segment's `html` is KaTeX's own output from admin-written input,
+ * Every maths segment's `html` is KaTeX's own output from input a decider wrote,
  * and it is the one thing in this package that is set as HTML. Its type,
  * `RenderedMaths`, is only made here.
  */
@@ -99,6 +99,30 @@ export const LAYOUT_COMMANDS = Object.freeze([
 /** One of `LAYOUT_COMMANDS`, as a command: the backslash, the name, and no letter after it. */
 const LAYOUT_COMMAND = new RegExp(`\\\\(?:${LAYOUT_COMMANDS.join("|")})(?![A-Za-z])`);
 
+/**
+ * Commands that DEFINE a macro or change how later commands read. Maths that
+ * uses one is drawn as its source text, as the layout commands are: a
+ * definition can be written to expand into far more than its own length, and
+ * nothing a question needs is lost by refusing it.
+ */
+export const MACRO_COMMANDS = Object.freeze([
+  "def",
+  "gdef",
+  "edef",
+  "xdef",
+  "let",
+  "futurelet",
+  "global",
+  "newcommand",
+  "renewcommand",
+  "providecommand",
+] as const);
+
+const MACRO_COMMAND = new RegExp(`\\\\(?:${MACRO_COMMANDS.join("|")})(?![A-Za-z])`);
+
+/** The most characters of markup one piece of maths may draw. A longer one is drawn as its source text. */
+export const MAX_MATHS_MARKUP = 32000;
+
 export const KATEX_OPTIONS = Object.freeze({
   /** MathML alone: browsers draw it natively, with no stylesheet or fonts. */
   output: "mathml",
@@ -110,7 +134,7 @@ export const KATEX_OPTIONS = Object.freeze({
   throwOnError: true,
   /** Warnings about LaTeX faithfulness are not errors, and nobody reads the server's console for them. */
   strict: "ignore",
-  /** No size an admin types (`\rule{500em}{500em}`) is drawn larger than this many ems. */
+  /** No size a decider types (`\rule{500em}{500em}`) is drawn larger than this many ems. */
   maxSize: 10,
   /** KaTeX's own limit on macro expansions, stated so a loop is always cut short. */
   maxExpand: 1000,
@@ -191,7 +215,12 @@ export function questionSegments(text: string): QuestionSegment[] {
       continue;
     }
     const source = text.slice(at + 1, close);
-    const html = source.length > MAX_MATHS || LAYOUT_COMMAND.test(source) ? null : renderMaths(source);
+    const rendered =
+      source.length > MAX_MATHS || LAYOUT_COMMAND.test(source) || MACRO_COMMAND.test(source)
+        ? null
+        : renderMaths(source);
+    // A backstop: whatever the maths is, it draws a bounded amount of markup.
+    const html = rendered !== null && rendered.length > MAX_MATHS_MARKUP ? null : rendered;
     if (html === null) {
       plain += text.slice(at, close + 1);
     } else {

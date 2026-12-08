@@ -11,6 +11,7 @@ import { opensProgrammeGroups } from "@/lib/applications/access";
 import { loadHubProgrammeForStaff } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { readTeamsTab } from "@/lib/applications/handover/teamsLoad";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { countPlaceHolders } from "@/lib/applications/people/load";
 import { stageSummaryFor } from "@/lib/applications/lifecycle/view";
 import { readRunEndById } from "@/lib/courses/finishing/record";
@@ -270,6 +271,7 @@ export default async function ProgrammeLayout({
         groupsOpen={opensProgrammeGroups(role)}
         teams={teamsTab ? { count: teamsTab.count } : null}
         weeks={weeks}
+        intakeForm={isPerCourseReading(form)}
       />
       {children}
     </ApplicationsRoot>

@@ -323,6 +323,9 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts", "configures an intake of a term: its dates, lead, places, timeline and whether it takes applications"],
   ["src/app/api/admissions/forms/[roundId]/sets/route.ts", "adds a question set to the form applicants answer"],
   ["src/app/api/admissions/forms/[roundId]/sets/[setId]/route.ts", "writes and deletes the questions applicants are asked"],
+  ["src/app/api/admissions/forms/[roundId]/course-sets/route.ts", "adds a section to a per-course term's questions"],
+  ["src/app/api/admissions/forms/[roundId]/course-sets/[setId]/route.ts", "writes, moves and deletes a section of a per-course term's questions"],
+  ["src/app/api/admissions/forms/[roundId]/question-preview/route.ts", "reads a question's text as segments for a decider; writes nothing, and is refused in a view-as session with the rest"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/route.ts", "changes what applicants are shown about a programme, the wording of its emails, and closes it"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/roles/route.ts", "names a programme's lead and reviewers, which grants access to applications"],
   // Where a programme's accepted people go, and the press that puts them

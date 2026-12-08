@@ -474,7 +474,12 @@ const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
  * asks a predicate that takes an application before it shows one). Checked
  * both ways.
  */
-const USES_THE_ROLE = new Map([]);
+const USES_THE_ROLE = new Map([
+  [
+    "src/lib/applications/intakes/formAccess.ts",
+    "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
+  ],
+]);
 
 function sourceFiles(dir = SRC, found = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

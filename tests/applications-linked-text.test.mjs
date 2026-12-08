@@ -1541,6 +1541,27 @@ const BUILT = new Map([
       from: "the Overview page's: a programme's Applications tab from the form's and the programme's ids (applicationsToReadOn), and the Requests page narrowed by the run's id (requestsForRunPath)",
     },
   ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
+    {
+      built: ["`${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`"],
+      from: "the programme's applications tab, from the address's own round and programme ids (applicationFormPath), for a reviewer who is told the form is not theirs",
+    },
+  ],
+  [
+    "src/features/applications/formBuilder/FormBuilder.tsx",
+    {
+      built: ["termPage"],
+      from: "the term's own page, a path the page that draws the builder made from the term's id (applicationFormPath), never from anything typed",
+    },
+  ],
+  [
+    "src/features/applications/formBuilder/PerCourseTermForm.tsx",
+    {
+      built: ["termPage"],
+      from: "the term's own page, from the term's id (applicationFormPath), never from anything typed",
+    },
+  ],
 ]);
 
 describe("no other file under the form's folders makes an address out of stored text", () => {
@@ -1613,6 +1634,7 @@ describe("no other file under the form's folders makes an address out of stored 
     const editorFiles = [
       "src/features/applications/editor/FormEditor.tsx",
       "src/features/applications/editor/QuestionCard.tsx",
+      "src/features/applications/formBuilder/FormBuilder.tsx",
     ];
     assert.deepEqual(importers, [...editorFiles, COMPONENT_FILE]);
     for (const file of editorFiles) {
@@ -1628,6 +1650,8 @@ describe("no other file under the form's folders makes an address out of stored 
     assert.deepEqual(drawers, [
       "src/features/applications/apply/SetLine.tsx",
       "src/features/applications/apply/fields.tsx",
+      // The form builder's preview of a section's intro, drawn as an applicant will see it.
+      "src/features/applications/formBuilder/FormBuilder.tsx",
     ]);
   });
 

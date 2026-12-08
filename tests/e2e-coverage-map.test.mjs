@@ -2078,6 +2078,30 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a form after decision day with a place given back and a pooled applicant told no offer.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": {
+    reason:
+      "An intake's Application form tab: a thin page over loadFormScreen, whose answer to an admin, the intake's lead, its reviewer, the lead of another intake, committee, a member and somebody signed out is executed by tests/intake-form-builder.test.mjs, beside the routes the screen saves through.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/course-sets": {
+    reason:
+      "A per-course term's sections: made by an admin (shared) or an intake's lead (their own), executed by tests/intake-form-builder.test.mjs as every kind of caller, the locks included.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term and its intake's lead, ahead of the first term whose questions are written on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/course-sets/[setId]": {
+    reason:
+      "A per-course term's section: changed, moved and deleted by an admin or its intake's lead, executed by tests/intake-form-builder.test.mjs as every kind of caller, both locks and a term being deleted or archived included.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term and its intake's lead, ahead of the first term whose questions are written on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/question-preview": {
+    reason:
+      "A question's text as the segments an applicant sees, made on the server for a decider; tests/intake-form-builder.test.mjs executes it as every kind of caller and holds that maths comes back as server-made segments.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term and its intake's lead, ahead of the first term whose questions are written on these screens.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings": {
     reason:
       "Course hub: a programme's ratings for its lead and admins; tests/course-ratings.test.mjs renders it as the lead, an admin, a reviewer and another programme's lead, before and after the run's last session.",
