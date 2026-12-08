@@ -102,6 +102,7 @@ const HELD_BACK = {
   availabilityDeleted: "whether the person's week went, a per-course term's count like the rest",
   intakeEmailTestsCleared: "how many tests of an intake's emails named the person as the sender: what the committee did, not what the person gave",
   intakeBatchNamesCleared: "how many review batches named the person, as a reader or as an applicant: a fact about the review",
+  intakeStageEmailNamesCleared: "how many emails a decider wrote to the people at a stage of an intake named the person, as one it was sent to or as its sender: a fact about what the committee wrote to applicants",
 };
 
 /** The keys of `export type AccountDeletionSummary = { ... };`, read from the source. */
