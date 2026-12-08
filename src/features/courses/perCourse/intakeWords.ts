@@ -91,7 +91,7 @@ export function coursePath(courseId: string): string {
  */
 export function invitationWords(courseName: string, from: string): { body: string; button: string } {
   return {
-    body: `There’s no application for ${courseName}. The workload is much heavier than a fellowship, so we invite people from ${from}, based on their application and how they get on in sessions.`,
-    button: `Start with ${from}`,
+    body: `There’s no application for the ${courseName}. The workload is much heavier than a fellowship, so we invite people from the ${from}, based on their application and how they get on in sessions.`,
+    button: `Start with the ${from}`,
   };
 }

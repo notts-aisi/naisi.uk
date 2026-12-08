@@ -1080,9 +1080,14 @@ describe("a course's own words about who it invites from", () => {
     const w = words.invitationWords("Incubator X", "Fellowship Y");
     assert.equal(
       w.body,
-      "There’s no application for Incubator X. The workload is much heavier than a fellowship, so we invite people from Fellowship Y, based on their application and how they get on in sessions.",
+      "There’s no application for the Incubator X. The workload is much heavier than a fellowship, so we invite people from the Fellowship Y, based on their application and how they get on in sessions.",
     );
-    assert.equal(w.button, "Start with Fellowship Y");
+    assert.equal(w.button, "Start with the Fellowship Y");
+    // "the" comes from the code and each name from the record: a planted name shows in both places, once each.
+    const planted = words.invitationWords("Zzz Planted Incubator", "Qqq Planted Fellowship");
+    assert.ok(planted.body.startsWith("There’s no application for the Zzz Planted Incubator. "));
+    assert.ok(planted.body.includes(" invite people from the Qqq Planted Fellowship, based on"));
+    assert.equal(planted.button, "Start with the Qqq Planted Fellowship");
     const page = css("PerCoursePage.tsx");
     assert.match(page, /href=\{coursePath\(intake\.invitesFrom\.id\)\}/);
     assert.match(page, /title: "Who gets invited"/);

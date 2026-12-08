@@ -657,7 +657,7 @@ describe("the drifting row's loop", () => {
   test("the gap rides on each card and the side padding is on the viewport, so half the track is exact", () => {
     assert.match(css, /\.card \{[^}]*margin-inline-end: var\(--drift-gap\)/);
     assert.match(css, /\.track \{[^}]*padding: 0;/);
-    assert.match(css, /\.viewport \{[\s\S]*?padding: var\(--space-1\) var\(--drift-side\)/);
+    assert.match(css, /\.viewport \{[\s\S]*?padding: var\(--space-2\) var\(--drift-side\)/);
   });
   test("a row that fits is drawn once and still; only an overflowing row loops", () => {
     assert.match(tsx, /setCopies\(0\)/);
@@ -669,6 +669,32 @@ describe("the drifting row's loop", () => {
     assert.match(tsx, /role="list"/);
     assert.match(tsx, /useLayoutEffect/);
     assert.match(tsx, /scrollLeft = 0/);
+  });
+  test("the row scrolls sideways only and shows no bar in either direction, in every state", () => {
+    const viewport = css.match(/\.viewport \{[^}]*\}/)[0];
+    assert.match(viewport, /overflow-y: hidden/);
+    assert.match(viewport, /scrollbar-width: none/);
+    assert.match(css, /\.viewport::-webkit-scrollbar \{\s*display: none/);
+    // Reduced motion keeps the row scrollable and does not bring a bar back.
+    const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)[0];
+    assert.match(reduced, /\.drifting \{\s*overflow-x: auto/);
+    assert.equal(/scrollbar-width: thin|display: block/.test(reduced), false);
+    // Room for a card's focus ring (2px plus a 2px offset) above and below.
+    assert.match(css, /\.card:focus-visible \{\s*outline: 2px solid[^}]*outline-offset: 2px/);
+    assert.match(viewport, /padding: var\(--space-2\)/);
+  });
+  test("a still row starts at the content column and a drifting one stays edge to edge", () => {
+    const still = css.match(/\n\.still \{[^}]*\}/)[0];
+    assert.match(still, /padding-inline: calc\(max\(0px, \(100% - var\(--content-max-width\)\) \/ 2\) \+ var\(--column-inset\)\)/);
+    assert.match(still, /--column-inset: max\(var\(--page-gutter\), env\(safe-area-inset-left, 0px\)\)/);
+    const globals = readFileSync(join(SRC, "app", "globals.css"), "utf8");
+    assert.match(globals, /\.container \{[^}]*max-width: var\(--content-max-width\)[^}]*padding-left: max\(var\(--page-gutter\)/);
+    // Only the still state carries the column; the drifting row keeps the viewport's own side padding.
+    assert.equal(/\.drifting \{[^}]*padding-inline/.test(css), false);
+    assert.match(tsx, /drifting \? styles\.drifting : styles\.still/);
+    // Whether the cards fit is measured against the column in both states.
+    assert.match(tsx, /styles\.probe/);
+    assert.match(tsx, /vp\.clientWidth - 2 \* column/);
   });
   test("a shown link is 44px tall on a phone", () => {
     assert.match(css, /@media \(max-width: 36rem\)[\s\S]*?\.link \{[^}]*min-height: 44px/);
