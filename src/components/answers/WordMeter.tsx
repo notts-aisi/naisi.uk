@@ -55,8 +55,9 @@ export default function WordMeter({ text, minWords, maxWords, id, className }: P
 
   // The bar runs to the most allowed, or to the least asked for when there is no most.
   const top = most ?? least;
-  const filled = top ? Math.min(count / top, 1) * 100 : 0;
-  const tick = least !== null && most !== null && least > 0 && least < most ? (least / most) * 100 : null;
+  const percent = (part: number, whole: number) => Math.round(Math.min(part / whole, 1) * 1000) / 10;
+  const filled = top ? percent(count, top) : 0;
+  const tick = least !== null && most !== null && least > 0 && least < most ? percent(least, most) : null;
 
   return (
     <div className={className ? `${styles.meter} ${className}` : styles.meter}>

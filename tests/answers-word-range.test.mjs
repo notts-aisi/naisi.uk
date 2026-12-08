@@ -214,6 +214,12 @@ describe("the meter", () => {
     assert.match(meter(words(1500)), /data-fit="over" style="width:100%"/);
   });
 
+  test("the bar's lengths are written to a tenth of a per cent", () => {
+    const html = meter(words(1), { minWords: 2, maxWords: 3 });
+    assert.match(html, /style="width:33\.3%"/);
+    assert.match(html, /<span class="tick" style="left:66\.7%"><\/span>/);
+  });
+
   test("with no range there is no bar, and with one bound no tick", () => {
     const none = meter(words(5), { minWords: null, maxWords: null });
     assert.ok(!none.includes('class="track"'));
