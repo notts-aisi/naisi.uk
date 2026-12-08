@@ -1074,6 +1074,24 @@ const NOT_COVERED = {
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
   },
+  "/api/courses/[courseId]/testimonials": {
+    reason:
+      "Admin CRUD: /api/courses/[courseId]/testimonials lists and adds an admin's testimonials, and tests/course-testimonials.test.mjs executes it as every kind of caller.",
+    coverWhen:
+      "When the course page's row of testimonials is mounted on the public page, because a wrong quote or a shown line the person withdrew is then read by every visitor.",
+  },
+  "/api/courses/[courseId]/testimonials/order": {
+    reason:
+      "Admin CRUD: /api/courses/[courseId]/testimonials/order sets the order they drift past in, and tests/course-testimonials.test.mjs executes it as every kind of caller.",
+    coverWhen:
+      "When the course page's row of testimonials is mounted on the public page, because a wrong quote or a shown line the person withdrew is then read by every visitor.",
+  },
+  "/api/courses/[courseId]/testimonials/[testimonialId]": {
+    reason:
+      "Admin CRUD: /api/courses/[courseId]/testimonials/[testimonialId] changes or deletes one, and tests/course-testimonials.test.mjs executes it as every kind of caller.",
+    coverWhen:
+      "When the course page's row of testimonials is mounted on the public page, because a wrong quote or a shown line the person withdrew is then read by every visitor.",
+  },
   "/api/courses/[courseId]/kind-and-colour": {
     reason:
       "Courses: /api/courses/[courseId]/kind-and-colour is admin-only, sets two fields on a course, and tests/intakes-per-course-terms.test.mjs executes it as every kind of caller.",

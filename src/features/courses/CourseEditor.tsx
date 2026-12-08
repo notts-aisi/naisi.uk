@@ -138,7 +138,7 @@ const DAY_BEFORE_OPTIONS: ResponsiveSelectOption<"end" | "time">[] = [
 
 /**
  * What an admin is handed beside the course: the tabs (one for each intake,
- * then Course page and Settings), the one showing, the head's buttons and the
+ * then Course page, Testimonials and Settings), the one showing, the head's buttons and the
  * showing intake's tab, drawn on the server. Absent for anybody who is not an
  * admin, and then the page is what it always was.
  */
@@ -147,6 +147,8 @@ export type CourseAdminProps = {
   activeId: string;
   headActions: ReactNode;
   intakePanel: ReactNode;
+  /** The Testimonials tab's contents, drawn on the server for an admin; null on any other tab. */
+  testimonialsPanel: ReactNode;
 };
 
 export default function CourseEditor({
@@ -480,6 +482,7 @@ export default function CourseEditor({
         </nav>
       )}
       {admin && showing?.kind === "intake" && admin.intakePanel}
+      {admin && showing?.kind === "testimonials" && admin.testimonialsPanel}
       {admin && pageShowing && (
         <div className={page.cards} aria-labelledby="course-public-title">
           {publicPageCard}

@@ -227,6 +227,14 @@ const PROJECTIONS_ELSEWHERE = {
     from: "src/features/courses/fetchGroupPicker.ts",
     why: "applied inside fetchGroupPicker, whose result the enrol route returns; the scan reads route files and their bindings, not the return value of a helper in another module",
   },
+  projectPublished: {
+    from: "src/lib/testimonials/project.ts",
+    why: "applied inside the public testimonials reader, which no route returns: a server component hands its result to the course page; the scan reads route files, not this module",
+  },
+  projectTestimonial: {
+    from: "src/lib/testimonials/project.ts",
+    why: "the one-document step of projectPublished, called only from it and from the reader's tests",
+  },
   serialiseNotifications: {
     from: "src/lib/firestore/notifications.ts",
     why: "shapes the notifications map for a WRITE (the profile form, sign-in and the migration route), never a response",

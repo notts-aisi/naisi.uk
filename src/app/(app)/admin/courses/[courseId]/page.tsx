@@ -2,6 +2,7 @@ import Link from "next/link";
 import AddToTermDialog from "@/features/courses/AddToTermDialog";
 import CourseEditor from "@/features/courses/CourseEditor";
 import IntakeTab from "@/features/courses/IntakeTab";
+import TestimonialsTab from "@/features/testimonials/TestimonialsTab";
 import { canRunTerm } from "@/lib/applications/access";
 import { listLeadChoices, loadCoursePanels } from "@/lib/applications/intakes/adminLoad";
 import { activeCourseTab, buildCourseTabs } from "@/lib/courses/coursePage/adminTabs";
@@ -9,6 +10,8 @@ import { readRunProgrammes } from "@/lib/courses/coursePage/runProgrammes";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireCourseAuthorPage } from "@/lib/firebase/pageGates";
 import { normalizeCourse } from "@/lib/firestore/courses";
+import { canManageTestimonials } from "@/lib/testimonials/access";
+import { listForAdmin } from "@/lib/testimonials/store";
 import styles from "@/features/courses/courseAdmin.module.css";
 
 /**
@@ -57,6 +60,10 @@ export default async function AdminCourseEditorPage({
   const active = activeCourseTab(tabs, requested);
   const showingIntake = active?.kind === "intake" ? panels.intakes.find((each) => each.termId === active.termId && each.intakeId === active.intakeId) : null;
 
+  // The Testimonials tab is read only when it is the one showing, and only for an admin.
+  const testimonials =
+    active?.kind === "testimonials" && canManageTestimonials(user) ? await listForAdmin(db, courseId) : null;
+
   const admin = {
     tabs,
     activeId: active?.id ?? "settings",
@@ -83,6 +90,9 @@ export default async function AdminCourseEditorPage({
         leads={leads}
         unsaved={query.unsaved === "1"}
       />
+    ) : null,
+    testimonialsPanel: testimonials ? (
+      <TestimonialsTab key={courseId} courseId={courseId} courseTitle={course?.title ?? ""} initial={testimonials} />
     ) : null,
   };
   return <CourseEditor courseId={courseId} programmes={programmes} admin={admin} />;

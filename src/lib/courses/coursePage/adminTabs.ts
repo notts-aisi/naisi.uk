@@ -3,7 +3,7 @@
  *
  * One tab for each intake of the course, newest first and named for its term
  * ("Spring 2027 intake", and for a combined form's programme just the term,
- * "Autumn 2026"), then Course page and Settings. Only an admin is handed the
+ * "Autumn 2026"), then Course page, Testimonials and Settings. Only an admin is handed the
  * intakes, so a course author who is not an admin has no tabs at all and the
  * page is what it was.
  *
@@ -13,9 +13,11 @@
 export type CourseTab =
   | { id: string; kind: "intake"; label: string; termId: string; intakeId: string }
   | { id: "page"; kind: "page"; label: string }
+  | { id: "testimonials"; kind: "testimonials"; label: string }
   | { id: "settings"; kind: "settings"; label: string };
 
 export const COURSE_PAGE_TAB = "Course page";
+export const TESTIMONIALS_TAB = "Testimonials";
 export const SETTINGS_TAB = "Settings";
 
 /** What a tab needs to know of an intake. Already in newest-first order. */
@@ -37,6 +39,7 @@ export function buildCourseTabs(intakes: readonly IntakeForTab[], isAdmin: boole
       intakeId: intake.intakeId,
     })),
     { id: "page", kind: "page", label: COURSE_PAGE_TAB },
+    { id: "testimonials", kind: "testimonials", label: TESTIMONIALS_TAB },
     { id: "settings", kind: "settings", label: SETTINGS_TAB },
   ];
 }

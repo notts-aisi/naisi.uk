@@ -2130,6 +2130,43 @@ export const ROUTES = {
         "the admin meets the validation (the battery sends no crest).",
     },
   },
+  "/api/courses/[courseId]/testimonials": {
+    GET: {
+      expect: adminOnly(200),
+      fields: ["testimonials"],
+      why:
+        "Admin only, decided on the session before anything is read: every other session is " +
+        "forbidden and the admin is handed the list (empty for an id that holds none).",
+    },
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and the " +
+        "admin meets the validation (the battery sends no quote and no consent).",
+    },
+  },
+  "/api/courses/[courseId]/testimonials/order": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and the " +
+        "admin meets the validation (the battery sends no list of ids).",
+    },
+  },
+  "/api/courses/[courseId]/testimonials/[testimonialId]": {
+    PATCH: {
+      expect: adminOnly(404),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and the " +
+        "admin is told the testimonial is missing (an empty change is a valid one, so the first refusal is the document's).",
+    },
+    DELETE: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and the " +
+        "admin meets the typed confirmation the battery does not send.",
+    },
+  },
   "/api/courses/[courseId]/kind-and-colour": {
     PUT: {
       expect: adminOnly(400),
@@ -7236,6 +7273,17 @@ export const REAL_ROUTES = {
   // ---- A course ----------------------------------------------------------
   "/api/courses/[courseId]/crest": {
     PUT: adminAlone("A course's crest", c(400, "An admin meets the body check: the battery sends no crest.")),
+  },
+  "/api/courses/[courseId]/testimonials": {
+    GET: adminAlone("A course's testimonials", c(200, "An admin reads the course's testimonials, every value shown or not. A GET: it writes nothing.")),
+    POST: adminAlone("Adding a testimonial", c(400, "An admin meets the body check: the battery sends no quote and no consent.")),
+  },
+  "/api/courses/[courseId]/testimonials/[testimonialId]": {
+    PATCH: adminAlone("Changing a testimonial", c(404, "An admin is told the testimonial is missing: an empty change is a valid one, so the first refusal is the document's.")),
+    DELETE: adminAlone("Deleting a testimonial", c(400, "An admin meets the typed confirmation the battery does not send.")),
+  },
+  "/api/courses/[courseId]/testimonials/order": {
+    PUT: adminAlone("Ordering a course's testimonials", c(400, "An admin meets the body check: the battery sends no list of ids.")),
   },
   "/api/courses/[courseId]/kind-and-colour": {
     PUT: adminAlone(

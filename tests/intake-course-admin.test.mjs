@@ -672,7 +672,7 @@ describe("a course's tabs", () => {
       ["Autumn 2026", "legacy", "Autumn 2026"],
     ]);
     const list = tabs.buildCourseTabs(intakes.map((intake) => ({ termId: intake.termId, intakeId: intake.intakeId, tabName: intake.tabName })), true);
-    assert.deepEqual(list.map((tab) => tab.label), ["Spring 2027 intake", "Autumn 2026", "Course page", "Settings"]);
+    assert.deepEqual(list.map((tab) => tab.label), ["Spring 2027 intake", "Autumn 2026", "Course page", "Testimonials", "Settings"]);
     assert.deepEqual(lastTerm, { termId: TERM, label: "Spring 2027" });
     // The course is on Spring already, so Spring is no choice for it.
     assert.deepEqual(terms.map((term) => [term.label, term.unavailable]), [["Spring 2027", "This course is on it already."]]);
@@ -710,7 +710,7 @@ describe("a course's tabs", () => {
     assert.equal(tabs.activeCourseTab(list, "page").kind, "page");
     assert.equal(tabs.activeCourseTab(list, "nonsense").kind, "intake");
     const none = tabs.buildCourseTabs([], true);
-    assert.deepEqual(none.map((tab) => tab.label), ["Course page", "Settings"]);
+    assert.deepEqual(none.map((tab) => tab.label), ["Course page", "Testimonials", "Settings"]);
     assert.equal(tabs.activeCourseTab(none, null).kind, "settings");
     assert.equal(tabs.intakeTabId("t", "i"), "intake~t~i");
   });
