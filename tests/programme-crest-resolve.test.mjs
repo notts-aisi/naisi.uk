@@ -57,6 +57,10 @@ const CREST_READERS = new Map([
   ["src/lib/crests/choice.ts", "reads the crest a request sends, for both of its writers"],
   ["src/lib/firestore/courses.ts", "`normalizeCourse`: a course's stored crest, one of the four or none"],
   ["src/lib/applications/normalise.ts", "`normaliseProgramme`: a programme's stored crest, one of the four or none"],
+  [
+    "src/lib/applications/intakes/normalise.ts",
+    "`programmeOfEntry`: an intake's crest as `normaliseProgramme` already read it, copied into the course hub's shape",
+  ],
   ["src/lib/applications/editor/parse.ts", "reads the crest a programme's settings change sends"],
   ["src/lib/applications/editor/write.ts", "writes a programme's crest, admin only, when it changes"],
   ["src/lib/applications/editor/views.ts", "projects the programme's own crest to its Settings"],
