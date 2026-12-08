@@ -2446,6 +2446,48 @@ intake's lead and reviewer, the lead of another programme, committee and a
 member, and runs every route of the combined form's application side against
 a per-course term.
 
+**The form builder.** A per-course term's questions are records edited on two
+screens: the term's shared sections at `/admin/admissions/forms/<termId>/form`
+(an admin's alone, linked from the term's page) and, for an intake, its
+Application form tab (a decider's: an admin, or that intake's lead). The tab
+lists the shared sections first, read-only, then the course's own.
+
+- **Stored** in the term's own `questionSets` subcollection. A shared section
+  has scope `everybody`, a course's own is scoped to its intake; the line shown
+  above the questions is `applicantLine`, and `timeQuestion` on a course
+  section marks the course's time question, shown inside the shared "Time and
+  availability" step under the grid (at most one per intake). A question
+  carries `minWords` and `maxWords`, and its type is short, long, choice,
+  multi, link or grid (at most one grid on a term). Only short and long
+  answers are scored. The combined form's reader is never used on these: it
+  would cut a question at 300 characters (a per-course question takes 600) and
+  read a link as a long answer.
+- **Written** by `createFormSet`, `changeFormSet` and `deleteFormSet`
+  (`intakes/formWrite.ts`), behind `POST /api/admissions/forms/[roundId]/course-sets`,
+  `PATCH` and `DELETE .../course-sets/[setId]` (the per-course term's own door
+  beside `/sets`, which goes on refusing a per-course term). Each transaction
+  asks again who may (a lead is refused on shared sections and on another
+  intake's), refuses a combined form, a term being deleted or archived, and a
+  locked scope. The term's order of sections is added to, removed from, or
+  swapped as stored, never rebuilt from a reading of it. At most 8 shared
+  sections and 6 for one intake.
+- **The lock** is the combined form's rule: once an application has been
+  sent, a section cannot be made, changed, moved or deleted. Shared sections
+  lock on the term's `sharedLockedAt`, a course's own on its `intakeSettings`
+  document's `questionsLockedAt`; the builder only reads and refuses.
+- **The preview** of a question is drawn from segments the server made
+  (`POST .../question-preview`, `intakes/formLoad.ts`): maths is never drawn
+  in a browser.
+- **Who may** is decided in one small file (`intakes/formAccess.ts`), which
+  denies by default.
+- **The starter questions** for a term are entered by
+  `scripts/seed-intake-questions.mjs` from `scripts/data/intake-starter-questions.json`,
+  through the same writers. It prints a plan unless told `--write`, can be run
+  twice, replaces nothing that has locked, and refuses the production project
+  by name.
+
+`tests/intake-form-builder.test.mjs` runs all of this as every kind of caller.
+
 ### What the public sees
 
 One server-only reader, `src/lib/applications/intakes/public.ts`, hands the

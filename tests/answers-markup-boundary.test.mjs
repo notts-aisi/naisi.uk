@@ -97,6 +97,14 @@ const ANSWER_RENDERER = ["src/lib/answers/answerText.ts", "src/components/answer
  */
 const MATHS_READERS = new Map([
   [
+    "src/app/api/admissions/forms/[roundId]/question-preview/route.ts",
+    "a decider's route: hands questionSegments the question text the form builder posted, which a decider wrote and the route read through parsePreview",
+  ],
+  [
+    "src/lib/applications/intakes/formLoad.ts",
+    "hands questionSegments each stored question's text, which a decider wrote, so the builder's first draw of a question is made on the server",
+  ],
+  [
     "src/components/answers/QuestionText.tsx",
     "imports only the type of a segment, to draw segments the server made; it hands questionSegments no text",
   ],

@@ -5,6 +5,7 @@ import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import kit from "@/features/applications/kit/kit.module.css";
 import type { TermPage } from "@/lib/applications/intakes/adminLoad";
 import type { IntakeStatus } from "@/lib/applications/intakes/model";
+import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { dayWords } from "@/lib/applications/intakes/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
@@ -17,8 +18,8 @@ import styles from "./courseAdmin.module.css";
  * admin; the page asks before it draws this.
  *
  * Each intake leads to its tab on its course's page, where it is
- * configured. The shared sections are edited at their own page, which is not
- * linked from here yet.
+ * configured. The shared sections are edited at their own page, linked from
+ * the Shared sections card.
  */
 
 const TONE: Record<IntakeStatus, "neutral" | "accent" | "live"> = {
@@ -31,7 +32,7 @@ const TONE: Record<IntakeStatus, "neutral" | "accent" | "live"> = {
 };
 
 export const SHARED_SECTIONS_NOTE =
-  "The questions every course in this term asks, answered once and saved on the person. They are edited here once the editor is built.";
+  "The questions every course in this term asks, answered once and saved on the person.";
 
 export default function PerCourseTermPage({ term }: { term: TermPage }) {
   const days = [dayWords(term.startsOn), dayWords(term.endsOn)];
@@ -56,6 +57,11 @@ export default function PerCourseTermPage({ term }: { term: TermPage }) {
       <section className={shared.card} aria-label="Shared sections">
         <h2 className={shared.cardTitle}>Shared sections</h2>
         <p className={shared.cardNote}>{SHARED_SECTIONS_NOTE}</p>
+        <div className={shared.emptyActions}>
+          <Link href={`${applicationFormPath(term.id)}/form`} className={shared.btn}>
+            Edit the shared sections
+          </Link>
+        </div>
       </section>
 
       {term.intakes.length === 0 ? (

@@ -1,0 +1,278 @@
+/*
+  The form builder for a per-course term: the sections on the left, the open
+  section on the right. The two columns sit side by side while there is room
+  and stack when there is not; wide content scrolls inside its own box.
+*/
+
+.builder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: flex-start;
+}
+
+.rail {
+  flex: 0 1 25rem;
+  min-width: min(100%, 18rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.main {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.kicker {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.railTitle {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.group {
+  margin-top: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  min-width: 0;
+}
+.rowCurrent {
+  border-color: var(--color-accent);
+  background: var(--color-surface-hover);
+}
+.rowName,
+.rowButton {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: var(--color-text);
+}
+.rowButton {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  min-height: 24px;
+}
+.rowCurrent .rowButton {
+  font-weight: 600;
+}
+.rowNote {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.courseDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  flex: none;
+}
+.note {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+.locked {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.addBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.addActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.editorHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: space-between;
+  align-items: center;
+}
+.editorTitle {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.editorTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.seen,
+.seenBox {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: 15px;
+  color: var(--color-text-body);
+}
+.seenLabel {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.question {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: 16px 20px;
+  min-width: 0;
+}
+.questionOpen {
+  border-color: var(--color-accent);
+  padding: 20px;
+}
+.questionClosed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+.questionLine {
+  flex: 1 1 14rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.questionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.questionText {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.questionChips,
+.questionTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.fieldsHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.hintRight {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+.ticks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+}
+.option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.fieldsFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+@media (max-width: 48rem) {
+  .rail,
+  .main {
+    flex-basis: 100%;
+  }
+  .railTitle {
+    font-size: 24px;
+  }
+  .questionClosed {
+    align-items: flex-start;
+  }
+}

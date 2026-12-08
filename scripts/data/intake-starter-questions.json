@@ -1,0 +1,281 @@
+{
+  "_about": "The questions for one term and one intake, entered by scripts/seed-intake-questions.mjs. Sections are matched by name, so running it twice leaves one copy.",
+  "shared": [
+    {
+      "label": "Your background",
+      "intro": "",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "A link to your CV (Google Drive or similar).",
+          "help": "",
+          "type": "link",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        },
+        {
+          "text": "A link to your LinkedIn and/or GitHub.",
+          "help": "",
+          "type": "link",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        },
+        {
+          "text": "Tell us about something you started or saw through without being asked: a project, a society, a piece of research, a tool, anything. What did you actually do, and what happened?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "Optional: a link to the thing you saw through. Tell us which part to look at.",
+          "help": "",
+          "type": "link",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        }
+      ]
+    },
+    {
+      "label": "AI and AI safety",
+      "intro": "",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "How much have you looked into AI safety before?",
+          "help": "",
+          "type": "choice",
+          "options": [
+            "Not at all: this would be my first real look",
+            "A little: some articles, videos or podcasts",
+            "A fair bit: a book, a course or a reading group",
+            "A lot: I've done my own project, research or work on it"
+          ],
+          "minWords": null,
+          "maxWords": null,
+          "required": true,
+          "scored": false
+        },
+        {
+          "text": "If you have, what was it?",
+          "help": "",
+          "type": "short",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        },
+        {
+          "text": "What's something about AI you've read or seen in the news recently that felt important or interesting? Tell us why.",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "What's a claim about AI you hear a lot that you think is wrong or overstated? Tell us why.",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "What do you hope to get out of this course if your application is successful?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        }
+      ]
+    },
+    {
+      "label": "Time and availability",
+      "intro": "",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "When are you free to take part?",
+          "help": "",
+          "type": "grid",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": true,
+          "scored": false
+        }
+      ]
+    },
+    {
+      "label": "Check and send",
+      "intro": "",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "Would you like to hear about joining the committee?",
+          "help": "",
+          "type": "choice",
+          "options": [
+            "Yes please",
+            "Maybe tell me more",
+            "No thanks"
+          ],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        },
+        {
+          "text": "Anything about the form we should fix?",
+          "help": "",
+          "type": "short",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        }
+      ]
+    }
+  ],
+  "course": [
+    {
+      "label": "Technical questions",
+      "intro": "",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "Which of these have you done before? Tick any that apply.",
+          "help": "",
+          "type": "multi",
+          "options": [
+            "Written a short Python script",
+            "Worked with data in NumPy or pandas",
+            "Taken a course with linear algebra or calculus in it",
+            "Trained a small neural network in PyTorch or similar",
+            "Fine-tuned a language model, or looked inside one",
+            "Run experiments on a GPU",
+            "Worked in somebody else's codebase",
+            "Read a machine learning paper",
+            "Published an article or blog post on a technical topic",
+            "Published a paper on a technical topic",
+            "None yet"
+          ],
+          "minWords": null,
+          "maxWords": null,
+          "required": true,
+          "scored": false
+        },
+        {
+          "text": "Tell us about something technical you made, fixed or figured out. What was the hard part?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "Optional: a link to the thing you made. Tell us which part to look at.",
+          "help": "",
+          "type": "link",
+          "options": [],
+          "minWords": null,
+          "maxWords": null,
+          "required": false,
+          "scored": false
+        },
+        {
+          "text": "Suppose you trained a model to be helpful, and it was helpful in every test you ran. What would still make you nervous about trusting it?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        }
+      ]
+    },
+    {
+      "label": "The reading",
+      "intro": "Read [Toby Ord's article on swarm scaling](https://www.lesswrong.com/posts/6cb7qd3RSkgnviCpf/swarm-scaling), then answer as best you can. Try to refer to the reading in your answers.",
+      "timeQuestion": false,
+      "questions": [
+        {
+          "text": "Explain in your own words what a chain of thought is. Why do you think the chain of thought of a model or agent might be useful to an AI safety researcher? What are the limitations of using chain of thought in AI safety research?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "Explain in your own words how the parameter $\\lambda$ from the article is related to recursive self-improvement (RSI). How might AI safety researchers use swarm scaling to their benefit? How does swarm scaling make AI safety research more difficult?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        },
+        {
+          "text": "Suppose you ran further benchmarks and extended all 3 curves in figure 2 to $10^7$ (10 million) total tokens. What behaviour would you expect to see, and why?",
+          "help": "Bullet points are welcome.",
+          "type": "long",
+          "options": [],
+          "minWords": 250,
+          "maxWords": 1000,
+          "required": true,
+          "scored": true
+        }
+      ]
+    },
+    {
+      "label": "Time",
+      "intro": "",
+      "timeQuestion": true,
+      "questions": [
+        {
+          "text": "The fellowship runs for 8 weeks and takes up to five hours a week. How sure are you that you can do that most weeks?",
+          "help": "",
+          "type": "choice",
+          "options": [
+            "Yes, I'm confident",
+            "Probably, though some weeks will be tight",
+            "Not sure yet"
+          ],
+          "minWords": null,
+          "maxWords": null,
+          "required": true,
+          "scored": false
+        }
+      ]
+    }
+  ]
+}

@@ -41,7 +41,7 @@ import styles from "./ProgrammeFrame.module.css";
 
 type Tab = {
   /** The route segment under the programme. */
-  segment: "overview" | "applications" | "people" | "groups" | "teams" | "weeks" | "attendance" | "coursework" | "messages" | "surveys" | "setup";
+  segment: "overview" | "applications" | "form" | "people" | "groups" | "teams" | "weeks" | "attendance" | "coursework" | "messages" | "surveys" | "setup";
   label: string;
   count?: number | null;
 };
@@ -55,6 +55,7 @@ export default function ProgrammeTabs({
   groupsOpen,
   teams = null,
   weeks = null,
+  intakeForm = false,
 }: {
   /** The programme's own address, with no trailing slash. */
   base: string;
@@ -71,6 +72,8 @@ export default function ProgrammeTabs({
   teams?: { count: number | null } | null;
   /** How many weeks the run's plan has, for an admin and the lead while the programme names a run; null otherwise. */
   weeks?: number | null;
+  /** An intake of a per-course term: its Application form tab is drawn, beside Groups and Weeks. */
+  intakeForm?: boolean;
 }) {
   const active = useSelectedLayoutSegment();
   const applicationsTab: Tab = { segment: "applications", label: "Applications", count: applications };
@@ -82,6 +85,7 @@ export default function ProgrammeTabs({
         { segment: "groups", label: "Groups", count: groups },
         ...(teams ? [{ segment: "teams" as const, label: "Teams", count: teams.count }] : []),
         { segment: "weeks", label: "Weeks", count: weeks },
+        ...(intakeForm ? [{ segment: "form" as const, label: "Application form" }] : []),
         { segment: "attendance", label: "Attendance" },
         { segment: "coursework", label: "Coursework" },
         { segment: "messages", label: "Messages" },

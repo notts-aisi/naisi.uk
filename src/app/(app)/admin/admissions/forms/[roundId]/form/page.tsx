@@ -1,4 +1,5 @@
 import FormEditor from "@/features/applications/editor/FormEditor";
+import PerCourseTermForm from "@/features/applications/formBuilder/PerCourseTermForm";
 import { FormIsAdminOnly, NoFormHere } from "@/features/applications/editor/Refusals";
 import { canRunTerm } from "@/lib/applications/access";
 import { loadFormForStaff } from "@/lib/applications/editor/load";
@@ -9,6 +10,7 @@ import {
   projectSetForEditor,
   setsInFormOrder,
 } from "@/lib/applications/editor/views";
+import { loadFormScreen } from "@/lib/applications/intakes/formLoad";
 import { stageSummaryFor } from "@/lib/applications/lifecycle/view";
 import { loadQuestionSets } from "@/lib/applications/repo";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -40,6 +42,12 @@ export default async function ApplicationFormPage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
+  // A term whose courses each take their own applications has its shared
+  // sections edited here, by an admin. Anybody else, and any round that is
+  // not one, goes on to the combined form's editor below, which answers
+  // with no form here.
+  const perCourse = db && canRunTerm(user) ? await loadFormScreen(db, user, roundId, null) : null;
+  if (perCourse) return <PerCourseTermForm screen={perCourse} />;
   const loaded = db ? await loadFormForStaff(db, user, roundId) : null;
   if (!db || !loaded) return <NoFormHere />;
   const { form, context } = loaded;
