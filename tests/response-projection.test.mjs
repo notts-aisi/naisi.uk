@@ -255,7 +255,7 @@ const PROJECTIONS_ELSEWHERE = {
  */
 const ALLOWED = new Map([
   [
-    "src/app/api/courses/[courseId]/page/route.ts:301",
+    "src/app/api/courses/[courseId]/page/route.ts:321",
     {
       serves: "the course's own authors (admin, draftCourse, approveCourse)",
       why:

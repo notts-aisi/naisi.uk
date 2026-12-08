@@ -106,6 +106,8 @@ type PageDraft = {
   howItWorks: string;
   whatYouLeaveWith: string;
   timelineIntro: string;
+  /** "" = none. A string because it is bound to a select. */
+  invitesFromCourseId: string;
   themes: ThemeRow[];
   /** "" = no sample week. A string because it is bound to a select. */
   sampleWeekNumber: string;
@@ -130,6 +132,7 @@ function draftFrom(page: CoursePageDoc | null): PageDraft {
     howItWorks: page?.howItWorks ?? "",
     whatYouLeaveWith: page?.whatYouLeaveWith ?? "",
     timelineIntro: page?.timelineIntro ?? "",
+    invitesFromCourseId: page?.invitesFromCourseId ?? "",
     themes: (page?.weeklyThemes ?? []).map((t) => ({
       key: rowKey(),
       weekNumber: String(t.weekNumber),
@@ -356,6 +359,7 @@ export default function CoursePageEditor({ courseId }: Props) {
       howItWorks: page.howItWorks,
       whatYouLeaveWith: page.whatYouLeaveWith,
       timelineIntro: page.timelineIntro,
+      invitesFromCourseId: page.invitesFromCourseId || null,
       // ALWAYS sent. See the module comment.
       weeklyThemes: themes,
       sampleWeekNumber: page.sampleWeekNumber ? Number(page.sampleWeekNumber) : null,
@@ -488,6 +492,17 @@ export default function CoursePageEditor({ courseId }: Props) {
    * So the stored week is appended as its own option, in week order, labelled
    * so the mismatch is visible rather than silently correct.
    */
+  // The published courses other than this one, for "Invites from".
+  const inviteOptions = useMemo<ResponsiveSelectOption[]>(
+    () => [
+      { value: "", label: "None" },
+      ...courses
+        .filter((c) => c.status === "published" && c.id !== courseId)
+        .map((c) => ({ value: c.id, label: c.title || "Untitled course" })),
+    ],
+    [courses, courseId],
+  );
+
   const sampleOptions = useMemo<ResponsiveSelectOption[]>(() => {
     const weeks = page.themes
       .map((t) => Number(t.weekNumber))
@@ -956,6 +971,26 @@ export default function CoursePageEditor({ courseId }: Props) {
               max={COURSE_PAGE_LIMITS.timelineIntro}
               onChange={(e) => patch({ timelineIntro: e.target.value })}
               placeholder="Six weeks of readings and group discussion, then two weeks on your own piece of work."
+              disabled={saving}
+            />
+          </Field>
+        </section>
+      </Card>
+
+      {/* === Who a course invites from === */}
+      <Card padding="lg">
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Invitation</h2>
+          <Field
+            id="page-invites-from"
+            label="Invites from"
+            hint="For a course people join by invitation only. Its page then says it invites people from the course you choose, and leads there. Left on None, the page says nothing about it."
+          >
+            <ResponsiveSelect
+              value={page.invitesFromCourseId}
+              onChange={(invitesFromCourseId) => patch({ invitesFromCourseId })}
+              options={inviteOptions}
+              ariaLabel="The course this one invites from"
               disabled={saving}
             />
           </Field>

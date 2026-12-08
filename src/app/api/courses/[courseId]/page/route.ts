@@ -8,6 +8,7 @@ import {
   COURSE_PAGES_COLLECTION,
   COURSE_PAGE_LIMITS,
   TIMELINE_STYLES,
+  asCourseId,
   asTimelineStyle,
   canAuthorCoursePage,
   isSafeCoverImageUrl,
@@ -147,6 +148,24 @@ export async function PUT(
   }
   const timelineStyle = asTimelineStyle(styleRaw);
 
+  // --- The course this one invites from: none, or a published course other than this one ---
+  const fromRaw = body.invitesFromCourseId;
+  let invitesFromCourseId: string | null = null;
+  if (fromRaw !== undefined && fromRaw !== null && fromRaw !== "") {
+    const id = asCourseId(fromRaw);
+    if (id === null) {
+      return NextResponse.json({ error: "Choose a course from the list." }, { status: 400 });
+    }
+    if (id === courseId) {
+      return NextResponse.json({ error: "A course cannot invite from itself." }, { status: 400 });
+    }
+    const fromSnap = await db.collection("courses").doc(id).get();
+    if (!fromSnap.exists || normalizeCourse(fromSnap.id, fromSnap.data() ?? {}).status !== "published") {
+      return NextResponse.json({ error: "That course is not published." }, { status: 400 });
+    }
+    invitesFromCourseId = id;
+  }
+
   // --- Cover image ---
   const coverRaw = body.coverImageUrl;
   if (coverRaw !== undefined && coverRaw !== null && typeof coverRaw !== "string") {
@@ -277,6 +296,7 @@ export async function PUT(
     howItWorks: text.howItWorks,
     whatYouLeaveWith: text.whatYouLeaveWith,
     timelineIntro: text.timelineIntro,
+    invitesFromCourseId,
     weeklyThemes,
     sampleWeekNumber,
     faq,

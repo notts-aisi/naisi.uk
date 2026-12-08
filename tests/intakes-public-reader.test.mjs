@@ -70,6 +70,7 @@ const tl = await loadTs("features/courses/perCourse/timelineWords.ts");
 const words = await loadTs("features/courses/perCourse/intakeWords.ts");
 const attribution = await loadTs("lib/campaign/attribution.ts");
 const coursePages = await loadTs("lib/firestore/coursePages.ts");
+const nav = await loadTs("layout/publicNav.ts");
 const route = await loadTs("app/api/courses/[courseId]/page/route.ts");
 
 // ---------------------------------------------------------------------------
@@ -199,6 +200,7 @@ describe("the public reader projects field by field", () => {
       "crest",
       "facts",
       "intakeId",
+      "invitesFrom",
       "joinMode",
       "kind",
       "name",
@@ -664,7 +666,7 @@ globalThis.__h = createElement;
 const rendering = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
-    ...["./timeline.module.css", "./apply.module.css", "./intakeCard.module.css", "./Chip.module.css", "./programme.module.css", "@/features/programmes/programme.module.css"].map((name) => [
+    ...["./timeline.module.css", "./apply.module.css", "./intakeCard.module.css", "./factsLine.module.css", "./Chip.module.css", "./programme.module.css", "@/features/programmes/programme.module.css"].map((name) => [
       name,
       "export default new Proxy({}, { get: (_, key) => String(key) });",
     ]),
@@ -675,6 +677,7 @@ const rendering = createLoader({
 });
 const parts = {
   Timeline: (await rendering.loadTs("features/courses/perCourse/Timeline.tsx")).default,
+  FactsLine: (await rendering.loadTs("features/courses/perCourse/FactsLine.tsx")).default,
   ApplyBlock: (await rendering.loadTs("features/courses/perCourse/ApplyBlock.tsx")).default,
   IntakeCards: (await rendering.loadTs("features/courses/perCourse/IntakeCards.tsx")).default,
 };
@@ -958,6 +961,189 @@ describe("the course page record carries how the weeks are drawn and three short
     for (const field of ["timelineStyle", "howItWorks", "whatYouLeaveWith", "timelineIntro"]) {
       assert.match(editor, new RegExp(`${field}: page\\.${field},`), `${field} is in the payload`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7b. The follow-ups after the pages were seen drawn
+// ---------------------------------------------------------------------------
+
+const css = (name) => source("src", "features", "courses", "perCourse", name);
+const ruleOf = (text, selector) => {
+  const at = text.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `${selector} is not in the stylesheet`);
+  return text.slice(at, text.indexOf("}", at));
+};
+
+describe("the head draws one crest", () => {
+  test("the small one is in its own box, which is what is hidden, and shown only on a phone", () => {
+    const page = source("src", "features", "courses", "perCourse", "PerCoursePage.tsx");
+    assert.match(page, /<div className=\{styles\.crestSmall\}>\s*<ProgrammeMark shown=\{shownCrest\} size=\{64\} \/>\s*<\/div>/);
+    assert.doesNotMatch(page, /<ProgrammeMark[^>]*crestSmall/, "a mark has its own inline display, which a class cannot beat");
+    const sheet = css("perCourse.module.css");
+    assert.match(ruleOf(sheet, ".crestSmall"), /display: none/);
+    assert.match(sheet.slice(sheet.lastIndexOf("@media (max-width: 36rem)")), /\.crestSmall \{\s*display: block;/);
+    assert.match(sheet.slice(sheet.lastIndexOf("@media (max-width: 36rem)")), /\.crestBig \{\s*display: none;/);
+  });
+});
+
+describe("the closing band's button and the travelling dot", () => {
+  test("the button may wrap and is never wider than its column", () => {
+    const rule = ruleOf(css("apply.module.css"), ".apply .button");
+    assert.match(rule, /white-space: normal/);
+    assert.match(rule, /max-width: 100%/);
+    assert.match(rule, /min-width: 0/);
+  });
+
+  test("the dot takes the course's colour, as the line does, and not the second one", () => {
+    const rule = ruleOf(css("timeline.module.css"), ".pulse");
+    assert.match(rule, /background: var\(--course-colour, var\(--color-accent\)\)/);
+    assert.match(rule, /box-shadow: 0 0 12px var\(--course-colour, var\(--color-accent\)\)/);
+    assert.doesNotMatch(rule, /color-live/);
+  });
+});
+
+describe("a line of facts never starts with its separator", () => {
+  test("every fact is an item that draws its own separator to its left, and the box clips the first of each line", () => {
+    const markup = html("FactsLine", { facts: ["8 weeks", "~5 hrs a week", "In person"], className: "x" });
+    assert.equal((markup.match(/<li /g) ?? []).length, 3);
+    assert.doesNotMatch(markup, /·/, "the separator is drawn by the stylesheet, not typed into the words");
+    const sheet = css("factsLine.module.css");
+    assert.match(ruleOf(sheet, ".clip"), /overflow: hidden/);
+    assert.match(ruleOf(sheet, ".list"), /margin: 0 0 0 calc\(-1 \* var\(--sep\)\)/);
+    assert.match(ruleOf(sheet, ".fact"), /padding-left: var\(--sep\)/);
+    assert.match(ruleOf(sheet, ".fact::before"), /position: absolute;[\s\S]*left: 0/);
+    assert.doesNotMatch(sheet, /\.fact \+ \.fact/, "no separator is tied to a sibling, which would start a wrapped line");
+    assert.equal(html("FactsLine", { facts: [] }), "");
+  });
+
+  test("the course page's line and a card's line are both drawn by it", () => {
+    assert.match(css("PerCoursePage.tsx"), /<FactsLine facts=\{facts\}/);
+    assert.match(css("IntakeCard.tsx"), /<FactsLine facts=\{facts\}/);
+    assert.doesNotMatch(css("IntakeCard.tsx"), /facts\.join/);
+  });
+});
+
+describe("a space before the arrow", () => {
+  test("the arrow is its own hidden span and the link keeps a gap between it and the words", () => {
+    const page = css("PerCoursePage.tsx");
+    assert.match(page, /Read about the course first <span aria-hidden="true">↓<\/span>/);
+    assert.match(ruleOf(css("perCourse.module.css"), ".readFirst"), /gap: 0\.25em/);
+  });
+});
+
+describe("a course's own words about who it invites from", () => {
+  const FROM = COURSE.other;
+  async function invitation(fromPage = { invitesFromCourseId: FROM }, secondOver = {}) {
+    planted({ second: { joinMode: "invitation", kind: "incubator", applications: "draft", ...secondOver } });
+    world.db.poke(`courses/${FROM}`, { tagline: "PLANTED-INVITED-TAGLINE-77", estimatedWeeklyHours: 31, status: "published" });
+    world.db.seed(`coursePages/${COURSE_TWO}`, { headline: "h", howSelectionWorks: "words", ...fromPage });
+    return intakeOf(await read(), INTAKE_TWO);
+  }
+
+  test("the reader projects that course's id and name and nothing else of it", async () => {
+    const found = await invitation();
+    assert.deepEqual(found.invitesFrom, { id: FROM, name: "Pre-course" });
+    assert.deepEqual(Object.keys(found.invitesFrom).sort(), ["id", "name"]);
+    const everything = JSON.stringify(await read());
+    assert.ok(!everything.includes("PLANTED-INVITED-TAGLINE-77"));
+    assert.ok(!everything.includes("howSelectionWorks"));
+    assert.equal(intakeOf(await read(), INTAKE).invitesFrom, null, "an intake joined by application has none");
+  });
+
+  test("none set, an unpublished course, itself, a course that is not there, and a malformed id all read as none", async () => {
+    assert.equal((await invitation({})).invitesFrom, null);
+    assert.equal((await invitation({ invitesFromCourseId: null })).invitesFrom, null);
+    assert.equal((await invitation({ invitesFromCourseId: COURSE_TWO })).invitesFrom, null);
+    assert.equal((await invitation({ invitesFromCourseId: "no-such-course" })).invitesFrom, null);
+    assert.equal((await invitation({ invitesFromCourseId: "a b/c" })).invitesFrom, null);
+    await invitation();
+    world.db.poke(`courses/${FROM}`, { status: "draft" });
+    assert.equal(intakeOf(await read(), INTAKE_TWO).invitesFrom, null);
+  });
+
+  test("a course that is already one of the term's is named too, and a course page is read only for invitation intakes", async () => {
+    const found = await invitation({ invitesFromCourseId: COURSE.agi });
+    assert.deepEqual(found.invitesFrom, { id: COURSE.agi, name: world.db.read(`courses/${COURSE.agi}`).title });
+    planted();
+    const asked = [];
+    const real = world.db.getAll.bind(world.db);
+    world.db.getAll = async (...refs) => {
+      asked.push(...refs.map((ref) => ref.path));
+      return real(...refs);
+    };
+    await read();
+    world.db.getAll = real;
+    assert.ok(!asked.some((path) => path.startsWith("coursePages/")), asked.join());
+  });
+
+  test("the words are the board's, with the names from the records", () => {
+    const w = words.invitationWords("Incubator X", "Fellowship Y");
+    assert.equal(
+      w.body,
+      "There’s no application for Incubator X. The workload is much heavier than a fellowship, so we invite people from Fellowship Y, based on their application and how they get on in sessions.",
+    );
+    assert.equal(w.button, "Start with Fellowship Y");
+    const page = css("PerCoursePage.tsx");
+    assert.match(page, /href=\{coursePath\(intake\.invitesFrom\.id\)\}/);
+    assert.match(page, /title: "Who gets invited"/);
+    assert.match(page, /title: "What you do"/);
+  });
+
+  test("the fellowship page keeps its own headings", () => {
+    const page = css("PerCoursePage.tsx");
+    assert.match(page, /\{ key: "who", title: "Who it’s for"/);
+    assert.match(page, /\{ key: "how", title: "How it works"/);
+  });
+
+  test("the page record saves it through the route, and refuses what is not a published other course", async () => {
+    reset(termSeed());
+    const save = (body, who = "zach") => made.call(who, route.PUT, { courseId: COURSE.agi }, { body, course: true });
+    assert.equal((await save({ invitesFromCourseId: COURSE.tais })).status, 200);
+    assert.equal(world.db.read(`coursePages/${COURSE.agi}`).invitesFromCourseId, COURSE.tais);
+    assert.equal(coursePages.normalizeCoursePage(COURSE.agi, world.db.read(`coursePages/${COURSE.agi}`)).invitesFromCourseId, COURSE.tais);
+    assert.equal((await save({ invitesFromCourseId: COURSE.agi })).status, 400, "itself");
+    assert.equal((await save({ invitesFromCourseId: "no-such-course" })).status, 400, "not there");
+    assert.equal((await save({ invitesFromCourseId: "a b" })).status, 400, "not an id");
+    world.db.poke(`courses/${COURSE.tais}`, { status: "draft" });
+    assert.equal((await save({ invitesFromCourseId: COURSE.tais })).status, 400, "not published");
+    assert.equal((await save({ invitesFromCourseId: "" })).status, 200);
+    assert.equal(world.db.read(`coursePages/${COURSE.agi}`).invitesFromCourseId, null, "empty clears it");
+    assert.equal((await save({ invitesFromCourseId: COURSE.tais }, "nobody")).status, 403);
+    assert.equal(coursePages.emptyCoursePage("c").invitesFromCourseId, null);
+  });
+
+  test("the editor chooses it from the published courses with the site's select, and always sends it", () => {
+    const editor = source("src", "features", "courses", "CoursePageEditor.tsx");
+    assert.match(editor, /c\.status === "published" && c\.id !== courseId/);
+    assert.match(editor, /invitesFromCourseId: page\.invitesFromCourseId \|\| null,/);
+    assert.match(editor, /<ResponsiveSelect[^>]*value=\{page\.invitesFromCourseId\}/);
+    assert.doesNotMatch(editor, /<select/);
+  });
+});
+
+describe("the footer's link to lead a group", () => {
+  const entries = (columns) => columns.flatMap((column) => column.entries.map((entry) => entry.key));
+
+  test("with a combined form as the public term the footer is exactly as it was", () => {
+    assert.deepEqual(nav.footerColumnsFor(false), nav.FOOTER_COLUMNS);
+    assert.ok(entries(nav.footerColumnsFor(false)).includes("facilitate"));
+  });
+
+  test("with a per-course term the link is not drawn and nothing else changes", () => {
+    const columns = nav.footerColumnsFor(true);
+    assert.ok(!entries(columns).includes("facilitate"));
+    assert.deepEqual(entries(columns), entries(nav.FOOTER_COLUMNS).filter((key) => key !== "facilitate"));
+    assert.deepEqual(columns.map((column) => column.heading), nav.FOOTER_COLUMNS.map((column) => column.heading));
+  });
+
+  test("the footer decides it from the pages' own read, shared inside a request", () => {
+    const footer = source("src", "layout", "PublicFooter.tsx");
+    assert.match(footer, /\(await fetchPublicIntakes\(\)\)\.current !== null/);
+    assert.match(footer, /footerColumnsFor\(perCourseTerm\)\.map\(/);
+    const fetcher = source("src", "features", "courses", "perCourse", "fetchPublicIntakes.ts");
+    assert.match(fetcher, /const worldOfThisRequest = cache\(\(\) => readWorld\(new Date\(\)\)\);/);
+    assert.match(fetcher, /return now \? readWorld\(now\) : worldOfThisRequest\(\);/);
   });
 });
 

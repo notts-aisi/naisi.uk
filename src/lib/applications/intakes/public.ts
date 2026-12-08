@@ -9,6 +9,7 @@ import {
   type CourseDoc,
   type ProgrammeColour,
 } from "@/lib/firestore/courses";
+import { COURSE_PAGES_COLLECTION, asCourseId } from "@/lib/firestore/coursePages";
 import { own } from "../keys";
 import { PER_COURSE_FORM_VERSION, type ProgrammeKind } from "../model";
 import { isId } from "../normalise";
@@ -109,6 +110,13 @@ export type PublicIntake = {
   /** The course's estimated hours a week, or null. */
   weeklyHours: number | null;
   joinMode: JoinMode;
+  /**
+   * For an intake joined by invitation, the published course its course page
+   * says it invites from: that course's id and name and nothing else of it.
+   * Null for any other intake, and when the page names none or the course it
+   * names is not published.
+   */
+  invitesFrom: { id: string; name: string } | null;
   stage: PublicIntakeStage;
   opensAt: Date | null;
   applyBy: Date | null;
@@ -144,7 +152,7 @@ export function emptyPublicIntakeWorld(): PublicIntakeWorld {
 /** What the reader needs of a course: the document, when it is published. */
 export type PublishedCourseFacts = Pick<
   CourseDoc,
-  "id" | "tagline" | "estimatedWeeklyHours" | "colour" | "crest"
+  "id" | "title" | "tagline" | "estimatedWeeklyHours" | "colour" | "crest"
 >;
 
 /** The timeline stored for one intake, when there is one. */
@@ -160,6 +168,8 @@ export type PublicInputs = {
   timelines: ReadonlyMap<string, StoredTimeline>;
   /** What the stored values said that the shared reader smoothed over, by term id (see `suspectOf`). */
   suspect?: ReadonlyMap<string, Suspect>;
+  /** The course each invitation-only intake's course invites from, by that intake's course id. */
+  invites?: ReadonlyMap<string, { id: string; name: string }>;
   now: Date;
 };
 
@@ -255,6 +265,7 @@ function projectIntake(
     colour: course.colour,
     weeklyHours: course.estimatedWeeklyHours,
     joinMode: entry.joinMode,
+    invitesFrom: entry.joinMode === "invitation" ? (input.invites?.get(courseId) ?? null) : null,
     stage: stageOf(entry, view.status),
     opensAt: view.opensAt,
     applyBy: view.applyBy,
@@ -410,6 +421,7 @@ export async function readPublicIntakes(db: Firestore, now: Date = new Date()): 
     if (course.status !== "published") continue;
     courses.set(course.id, {
       id: course.id,
+      title: course.title,
       tagline: course.tagline,
       estimatedWeeklyHours: course.estimatedWeeklyHours,
       colour: course.colour,
@@ -450,7 +462,52 @@ export async function readPublicIntakes(db: Firestore, now: Date = new Date()): 
     timelines.set(snap.id, { phases: settings.timeline.phases, weeks: settings.timeline.weeks });
   }
 
-  return buildPublicWorld({ terms, runs, courses, timelines, suspect, now });
+  const invites = await readInvites(db, terms, courses, suspect);
+  return buildPublicWorld({ terms, runs, courses, timelines, suspect, invites, now });
+}
+
+/**
+ * For each shown invitation-only intake, the course its course page says it
+ * invites from, when that course is published and is not the intake's own. Reads
+ * the course page of an invitation-only intake only, and the invited course
+ * only when it is not already read; the name is the course's title.
+ */
+async function readInvites(
+  db: Firestore,
+  terms: readonly PerCourseTerm[],
+  courses: ReadonlyMap<string, PublishedCourseFacts>,
+  suspect: ReadonlyMap<string, Suspect>,
+): Promise<Map<string, { id: string; name: string }>> {
+  const invitation = new Set<string>();
+  for (const term of terms) {
+    for (const entry of shownEntries(term, courses, suspect.get(term.round.id))) {
+      if (entry.joinMode === "invitation" && entry.courseId !== null) invitation.add(entry.courseId);
+    }
+  }
+  const out = new Map<string, { id: string; name: string }>();
+  if (invitation.size === 0) return out;
+  const ids = [...invitation];
+  const pages = await db.getAll(...ids.map((id) => db.collection(COURSE_PAGES_COLLECTION).doc(id)));
+  const wanted = new Map<string, string>();
+  pages.forEach((snap, i) => {
+    const from = snap.exists ? asCourseId((snap.data() ?? {}).invitesFromCourseId) : null;
+    if (from !== null && from !== ids[i]) wanted.set(ids[i], from);
+  });
+  const extra = [...new Set(wanted.values())].filter((id) => !courses.has(id));
+  const known = new Map<string, { title: string }>();
+  for (const [id, course] of courses) known.set(id, { title: course.title });
+  if (extra.length > 0) {
+    for (const snap of await db.getAll(...extra.map((id) => db.collection("courses").doc(id)))) {
+      if (!snap.exists) continue;
+      const course = normalizeCourse(snap.id, snap.data() ?? {});
+      if (course.status === "published") known.set(course.id, { title: course.title });
+    }
+  }
+  for (const [intakeCourse, from] of wanted) {
+    const found = known.get(from);
+    if (found && found.title.trim()) out.set(intakeCourse, { id: from, name: found.title.trim() });
+  }
+  return out;
 }
 
 /**

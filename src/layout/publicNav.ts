@@ -179,6 +179,19 @@ export const FOOTER_COLUMNS: readonly NavColumn[] = [
   },
 ];
 
+/**
+ * The footer's columns for a public term of either kind. "Facilitate a group"
+ * leads to a part of the combined form's fellowships page; a per-course term's
+ * page of courses has no such part, so the link is left out then.
+ */
+export function footerColumnsFor(perCourseTerm: boolean): readonly NavColumn[] {
+  if (!perCourseTerm) return FOOTER_COLUMNS;
+  return FOOTER_COLUMNS.map((column) => ({
+    ...column,
+    entries: column.entries.filter((entry) => entry.key !== "facilitate"),
+  }));
+}
+
 /** The row under the footer's hairline. */
 export const LEGAL_ENTRIES: readonly NavEntry[] = [
   { key: "privacy", label: "Privacy", href: "/privacy", live: true },

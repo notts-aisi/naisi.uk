@@ -23,6 +23,15 @@
   gap: var(--space-3);
 }
 
+/* The shared button never wraps its words; a long course name in the closing
+   band's "Apply for …" has to, and never be wider than its column. */
+.apply .button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+}
+
 .invited {
   align-self: flex-start;
 }

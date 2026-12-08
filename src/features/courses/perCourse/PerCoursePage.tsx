@@ -14,7 +14,8 @@ import type { PublicCoursePage } from "@/lib/firestore/coursePages";
 import CourseFaq from "../CourseFaq";
 import ApplyBlock from "./ApplyBlock";
 import { applyView, closingWords, type MyApplication } from "./applyState";
-import { factsOf, kindWord } from "./intakeWords";
+import { coursePath, factsOf, invitationWords, kindWord } from "./intakeWords";
+import FactsLine from "./FactsLine";
 import PastFellows from "./PastFellows";
 import Timeline, { type TimelineCircle } from "./Timeline";
 import { colourOfWeek, currentWeekOf, legendOf, orderedWeeks } from "./timelineWords";
@@ -94,8 +95,8 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   const intro = page.timelineIntro.trim();
   const cards = invited
     ? [
-        { key: "who", title: "Who it’s for", body: page.whoItIsFor },
-        { key: "how", title: "How it works", body: page.howItWorks },
+        { key: "who", title: "Who gets invited", body: page.whoItIsFor },
+        { key: "how", title: "What you do", body: page.howItWorks },
         { key: "leave", title: "What you leave with", body: page.whatYouLeaveWith },
         {
           key: "invited",
@@ -111,6 +112,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   const drawnCards = cards.filter((card) => card.body.trim().length > 0);
   const whoGetsInvited = page.howSelectionWorks.trim();
   const aboutId = weeks.length > 0 || drawnCards.length > 0 ? "about" : null;
+  const invitation = intake.invitesFrom ? invitationWords(title, intake.invitesFrom.name) : null;
   const closing = view.kind === "action" ? closingWords(view) : null;
 
   return (
@@ -123,30 +125,41 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
 
         <div className={styles.hero}>
           <header className={styles.heroMain}>
-            <ProgrammeMark shown={shownCrest} size={64} className={styles.crestSmall} />
+            {/* The small crest is for the widths where the large one is not
+                drawn. Its own box is hidden, never the mark: a mark carries its
+                own inline display. */}
+            <div className={styles.crestSmall}>
+              <ProgrammeMark shown={shownCrest} size={64} />
+            </div>
             <p className={styles.eyebrow}>
               <span className={styles.eyebrowDot} aria-hidden="true" />
               {[kindWord(intake.kind), intake.termLabel].filter(Boolean).join(" · ")}
             </p>
             <h1 className={shared.pageTitle}>{title}</h1>
             {lede ? <p className={shared.pageLede}>{lede}</p> : null}
-            {facts.length > 0 ? (
-              <ul className={styles.facts}>
-                {facts.map((fact) => (
-                  <li key={fact} className={styles.fact}>
-                    {fact}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <FactsLine facts={facts} className={styles.facts} />
 
             {invited ? (
               <div className={styles.invitation}>
                 <ApplyBlock view={view} placement="hero" />
-                {whoGetsInvited ? <p className={styles.invitationBody}>{whoGetsInvited}</p> : null}
-                <Link href="/courses" className={`${shared.btn} ${shared.btnLg} ${shared.btnPrimary} ${styles.invitationLink}`}>
-                  See all courses
-                </Link>
+                {intake.invitesFrom ? (
+                  <>
+                    <p className={styles.invitationBody}>{invitation?.body}</p>
+                    <Link
+                      href={coursePath(intake.invitesFrom.id)}
+                      className={`${shared.btn} ${shared.btnLg} ${shared.btnPrimary} ${styles.invitationLink}`}
+                    >
+                      {invitation?.button}
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    {whoGetsInvited ? <p className={styles.invitationBody}>{whoGetsInvited}</p> : null}
+                    <Link href="/courses" className={`${shared.btn} ${shared.btnLg} ${shared.btnPrimary} ${styles.invitationLink}`}>
+                      See all courses
+                    </Link>
+                  </>
+                )}
               </div>
             ) : (
               <>

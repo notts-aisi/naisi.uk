@@ -84,3 +84,14 @@ export function inCardOrder<T extends { joinMode: PublicIntake["joinMode"] }>(in
 export function coursePath(courseId: string): string {
   return `/courses/${encodeURIComponent(courseId)}`;
 }
+
+/**
+ * The box on a course nobody applies to, when its course page names the
+ * course it invites from: the explanation and the button, from the two names.
+ */
+export function invitationWords(courseName: string, from: string): { body: string; button: string } {
+  return {
+    body: `There’s no application for ${courseName}. The workload is much heavier than a fellowship, so we invite people from ${from}, based on their application and how they get on in sessions.`,
+    button: `Start with ${from}`,
+  };
+}
