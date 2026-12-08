@@ -84,7 +84,9 @@ export function answersOutsideRange(
   return outside;
 }
 
-const number = (n: number) => n.toLocaleString("en-GB");
+/** A count with its thousands marked, the same on the server and in the browser: "1,000". */
+const GROUPED = new Intl.NumberFormat("en-GB");
+const number = (n: number) => GROUPED.format(n);
 const words = (n: number) => `${number(n)} ${n === 1 ? "word" : "words"}`;
 
 /** The range in words: "at least 250, at most 1,000", "at most 100", or "" for none. */

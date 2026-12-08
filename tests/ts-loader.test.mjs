@@ -262,6 +262,21 @@ describe("the shared loader reads JSX", () => {
  */
 const USERS = new Map([
   [
+    "answers-plain-text.test.mjs",
+    "renders the answer renderer, the link an applicant gave and the format hint, .tsx components, to HTML over " +
+      "tables of hostile answers, with their stylesheets stubbed",
+  ],
+  [
+    "answers-question-maths.test.mjs",
+    "runs the question maths module, a .ts module that imports KaTeX for real, and renders QuestionText, a .tsx " +
+      "component, with the server-only marker stubbed",
+  ],
+  [
+    "answers-word-range.test.mjs",
+    "runs the word-range functions and the form's own countWords, .ts modules, and renders the word meter, a .tsx " +
+      "component, with its stylesheet stubbed",
+  ],
+  [
     "rich-text-link-href.test.mjs",
     "runs the rich-text editor's link box rule, a .ts module, as a plain function, and reads a course email's seed " +
       "wording, another .ts module, to hold that a link to one token is saved and read back as the token alone",
