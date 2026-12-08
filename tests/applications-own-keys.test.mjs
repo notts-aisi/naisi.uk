@@ -638,6 +638,9 @@ const CONTRACT = {
     everyoneNamedOn:
       "walks the form's own programmeIds, which the normaliser has already held to ids; " +
       "takes no id from its caller",
+    cannotBeNamed: "takes user documents and reads no map by an id of the form's; it checks who may be named",
+    syncReviewerFlags:
+      "takes the round's id and user ids and reads no map of the form by one; it only sets the reviewer flag on user documents",
     setProgrammeRoles: async (name) => {
       // The programme id here goes on to be written into a field path, so the
       // refusal has to come before any write is opened.

@@ -1367,6 +1367,15 @@ export const ROUTES = {
         "decision, taken from the form once it is read.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Only an admin configures an intake; everyone else, the intake's lead included, is forbidden " +
+        "before the body is read, and the admin meets the validation on an empty body before any read: " +
+        "a request has to say what changes.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     GET: {
       expect: adminOnly(404),
@@ -6903,6 +6912,9 @@ export const REAL_ROUTES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/roles": {
     PUT: bodyFirst("Who may name whom is setProgrammeRoles's decision, from the form."),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {
+    PUT: adminAlone("Configuring an intake", c(400, "An admin meets the body check: an empty body says nothing to change.")),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     GET: adminAlone("Placing people on a run", c(200, "An admin reads which run the programme names, on either programme.")),

@@ -61,6 +61,10 @@ const STYLESHEETS = [
   "./ActionToast.module.css",
   "./lifecycle.module.css",
   "./Select.module.css",
+  "./Input.module.css",
+  "./PageHead.module.css",
+  "./courseAdmin.module.css",
+  "@/features/courses/courseAdmin.module.css",
 ];
 
 const made = makeWorld("__programmesPage", [

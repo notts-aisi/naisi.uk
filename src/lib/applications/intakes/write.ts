@@ -11,9 +11,14 @@ import {
   zeroApplicationCounts,
 } from "@/lib/firestore/admissionRounds";
 import { normalizeCourse } from "@/lib/firestore/courses";
+import { sanitizeWeeklyThemes } from "@/lib/firestore/coursePages";
 import { slugify } from "@/lib/firestore/slugId";
 import { currentAcademicYear } from "@/lib/firestore/users";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
+import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
+import { cannotBeNamed, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
 import { own } from "../keys";
@@ -32,9 +37,12 @@ import {
   intakeSettingsId,
   type IntakeEntryFields,
   type PerCourseTerm,
+  type TimelinePhase,
+  type TimelineWeek,
 } from "./model";
-import { normalisePerCourseTerm } from "./normalise";
-import type { AddCourse, NewTerm } from "./parse";
+import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
+import { confirmationTestIsCurrent } from "./confirmationTest";
+import type { AddCourse, IntakeChange, NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 
 /**
@@ -197,6 +205,39 @@ const NEW_INTAKE: IntakeEntryFields = {
   joinMode: "form",
   applications: "draft",
 };
+
+/** A phase's id: the one phase a new timeline holds. */
+const FIRST_PHASE_ID = "course-weeks";
+
+/**
+ * A NEW INTAKE'S TIMELINE: a copy of the course page's weekly themes (number,
+ * title, blurb becoming number, title, summary), all in one phase named for
+ * the course, in the course's own colour. A course page with no themes gives
+ * a timeline with nothing on it.
+ */
+export function timelineFromThemes(
+  courseTitle: string,
+  page: unknown,
+): { phases: TimelinePhase[]; weeks: TimelineWeek[] } {
+  const themes = sanitizeWeeklyThemes((page as { weeklyThemes?: unknown } | null | undefined)?.weeklyThemes)
+    .slice(0, INTAKE_LIMITS.maxTimelineWeeks);
+  if (themes.length === 0) return { phases: [], weeks: [] };
+  return {
+    phases: [
+      {
+        id: FIRST_PHASE_ID,
+        name: courseTitle.trim().slice(0, INTAKE_LIMITS.phaseName) || "The course",
+        colour: "programme",
+      },
+    ],
+    weeks: themes.map((theme) => ({
+      number: theme.weekNumber,
+      title: theme.title.slice(0, INTAKE_LIMITS.weekTitle),
+      phaseId: FIRST_PHASE_ID,
+      summary: theme.blurb.slice(0, INTAKE_LIMITS.weekSummary),
+    })),
+  };
+}
 
 /** Every term of either kind, read through the transaction. Two equalities on one field. */
 async function everyTermIn(tx: Transaction, db: Firestore): Promise<TermRead[]> {
@@ -382,6 +423,11 @@ export async function addCourseToTerm(
       takenSetIds = [...new Set([...takenSetIds, ...termSets.docs.map((doc) => doc.id)])];
     }
 
+    // The course page's weekly themes, which the intake's timeline starts as
+    // a copy of. Read before any write.
+    const pageSnap = await tx.get(db.collection("coursePages").doc(course.id));
+    const timeline = timelineFromThemes(course.title, pageSnap.exists ? pageSnap.data() : undefined);
+
     const intakeId = mintId(course.title || course.id, term.programmeIds);
     const { ref: runRef, data: runData } = newDraftRun(
       db,
@@ -452,7 +498,7 @@ export async function addCourseToTerm(
     tx.create(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)), {
       termId,
       intakeId,
-      timeline: { phases: [], weeks: [] },
+      timeline,
       reviewMode: "everyone",
       reviewsNeeded: 1,
       batches: [],
@@ -474,4 +520,200 @@ export async function addCourseToTerm(
       },
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Configuring an intake
+// ---------------------------------------------------------------------------
+
+export const ONLY_ADMINS_CONFIGURE = "Only an admin can change an intake.";
+export const NO_INTAKE = "There is no intake here.";
+export const NO_CONFIRMATION_TEST =
+  "Send yourself a test of the confirmation email before opening applications. Nothing is sent to anybody else.";
+export const INVITATION_ONLY = "An intake people join by invitation has no application form, so it has no applications to open.";
+export const NEEDS_APPLY_BY = "Set the apply-by date before opening applications.";
+export const BACK_TO_DRAFT = "An intake that has opened cannot go back to a draft. Close its applications instead.";
+export const CLOSE_AFTER_OPEN = "Applications have to close after they open.";
+export const NO_RUN_FOR_START = "The course run for this intake is no longer on the site, so its first day cannot be changed.";
+export const RUN_BEING_DESTROYED = "The course run for this intake is being deleted, so its first day cannot be changed.";
+export const RUN_STARTED = "The course run for this intake has started, so its first day can no longer be changed.";
+export const WEEK1_CANNOT_CLEAR = "A first day, once set, can be changed but not cleared. Set the new first day instead.";
+export const RESULTS_BEFORE_DEADLINE = "Results by cannot be before the apply-by day.";
+export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by day.";
+export const UNOPENED_CLOSE = "Open applications before closing them.";
+
+/** What an intake's configuration saved, and who it newly names or no longer names. */
+export type Configured = { runId: string | null; added: string[]; removed: string[] };
+
+/**
+ * CONFIGURE ONE INTAKE OF A PER-COURSE TERM. Admin only. In one transaction,
+ * which reads everything it decides from before it writes, and asks who may
+ * inside it:
+ *
+ *  - the term (404 for none or a round of the older kind; 409 for a combined
+ *    form, which this never writes to) and the intake on it (404);
+ *  - the lead, when it changes, against their LIVE user document: an admin or
+ *    SU-recognised committee, as `setProgrammeRoles` asks (`cannotBeNamed`).
+ *    The round's `reviewerUids` union is kept as that function keeps it
+ *    (`everyoneNamedOn`) and the `users.admissionsReviewer` flag is kept in
+ *    step after the commit (`syncReviewerFlags`), so every gate that keys off
+ *    those two means the same here;
+ *  - the switch: draft to open, open to closed and closed to open again,
+ *    never back to a draft. OPENING IS REFUSED unless the confirmation email
+ *    has a current test (`confirmationTestIsCurrent`), for an intake people
+ *    join by invitation, and without an apply-by date; and an open intake is
+ *    held to the last two as its dates and join mode change;
+ *  - `week1` is written to the intake's run as its `startDate` through the
+ *    run's own refusals (`startDateRefusal`): not once its groups have gone
+ *    out, nor while a publish is under way;
+ *  - the timeline, into `intakeSettings`, as parsed against its limits.
+ *
+ * Nobody is emailed. A route hands over a change already parsed
+ * (`parseIntakeChange`).
+ */
+export async function updateIntake(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  change: IntakeChange,
+): Promise<Done<Configured> | Refusal> {
+  if (!canRunTerm(actor)) return refuse(403, ONLY_ADMINS_CONFIGURE);
+  if (!isId(termId)) return refuse(404, NO_TERM);
+  if (!isId(intakeId)) return refuse(404, NO_INTAKE);
+  const termRef = formRef(db, termId);
+  const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
+  const newLead = typeof change.leadUid === "string" ? change.leadUid : null;
+
+  const outcome = await db.runTransaction(async (tx): Promise<Done<Configured> | Refusal> => {
+    if (!canRunTerm(actor)) return refuse(403, ONLY_ADMINS_CONFIGURE);
+
+    const termSnap = await tx.get(termRef);
+    if (!termSnap.exists) return refuse(404, NO_TERM);
+    const stored = termSnap.data();
+    if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
+    if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    const term = normalisePerCourseTerm(termSnap.id, stored);
+    const entry = own(term.programmes, intakeId);
+    if (!entry) return refuse(404, NO_INTAKE);
+
+    const settingsSnap = await tx.get(settingsRef);
+    const settings = normaliseIntakeSettings(settingsRef.id, settingsSnap.exists ? settingsSnap.data() : {});
+
+    // The lead's live account, and who stands to lose or gain a flag.
+    const leadChanges = change.leadUid !== undefined && change.leadUid !== entry.leadUid;
+    if (leadChanges && newLead !== null) {
+      const unnameable = cannotBeNamed(await tx.getAll(db.collection("users").doc(newLead)));
+      if (unnameable) return refuse(400, unnameable.error);
+    }
+
+    const opensAt = change.opensAt !== undefined ? change.opensAt : entry.opensAt;
+    const applyBy = change.applyBy !== undefined ? change.applyBy : entry.applyBy;
+    const joinMode = change.joinMode ?? entry.joinMode;
+    if (opensAt && applyBy && applyBy.getTime() <= opensAt.getTime()) return refuse(400, CLOSE_AFTER_OPEN);
+
+    // The days after the deadline, as London civil dates, when this save touches any of the four.
+    if (
+      applyBy &&
+      (change.opensAt !== undefined || change.applyBy !== undefined || change.resultsBy !== undefined || change.week1 !== undefined)
+    ) {
+      const deadlineDay = londonDateKey(applyBy);
+      const results = change.resultsBy !== undefined ? change.resultsBy : entry.resultsBy;
+      const first = change.week1 !== undefined ? change.week1 : entry.week1;
+      if (results && results < deadlineDay) return refuse(400, RESULTS_BEFORE_DEADLINE);
+      if (first && first < deadlineDay) return refuse(400, WEEK1_BEFORE_DEADLINE);
+    }
+    // A first day, once set, is changed and never cleared: the run keeps the last one.
+    if (change.week1 === null && entry.week1 !== null) return refuse(400, WEEK1_CANNOT_CLEAR);
+
+    // The switch.
+    const from = entry.applications;
+    const to = change.applications ?? from;
+    if (to !== from) {
+      if (to === "draft") return refuse(409, BACK_TO_DRAFT);
+      if (to === "closed" && from === "draft") return refuse(409, UNOPENED_CLOSE);
+    }
+    if (to === "open") {
+      if (joinMode === "invitation") return refuse(409, INVITATION_ONLY);
+      if (applyBy === null) return refuse(409, NEEDS_APPLY_BY);
+      if (from !== "open" && !confirmationTestIsCurrent(settings)) return refuse(409, NO_CONFIRMATION_TEST);
+    }
+
+    // Week 1, and the run it is the first day of.
+    const week1 = change.week1 !== undefined ? change.week1 : entry.week1;
+    let runWrite: { ref: ReturnType<Firestore["doc"]>; startDate: string } | null = null;
+    if (change.week1 && entry.runId !== null) {
+      const runRef = db.collection(RUNS_COLLECTION).doc(entry.runId);
+      const runSnap = await tx.get(runRef);
+      const lockSnap = await tx.get(db.collection("courseNudges").doc(pressLockId(entry.runId)));
+      if (!runSnap.exists) return refuse(409, NO_RUN_FOR_START);
+      const runData = runSnap.data() ?? {};
+      if (runData.destroying === true) return refuse(409, RUN_BEING_DESTROYED);
+      if (change.week1 !== runData.startDate) {
+        if (["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
+        const held = startDateRefusal(runData, lockSnap.exists ? (lockSnap.data() ?? {}) : undefined);
+        if (held) return refuse(409, held);
+        runWrite = { ref: runRef, startDate: change.week1 };
+      }
+    }
+
+    // Who the round names, before and after, as `setProgrammeRoles` works it out.
+    const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
+    const namedBefore = new Set([...term.round.reviewerUids, ...everyoneNamedOn(term), ...finalDecider]);
+    const leadUid = change.leadUid === undefined ? entry.leadUid : newLead;
+    const union = everyoneNamedOn({
+      programmeIds: term.programmeIds,
+      programmes: { ...term.programmes, [intakeId]: { ...entry, leadUid } },
+    });
+    const namedAfter = new Set([...union, ...finalDecider]);
+
+    const at = `programmes.${intakeId}`;
+    const updates: DocumentData = { updatedAt: FieldValue.serverTimestamp() };
+    if (change.opensAt !== undefined) updates[`${at}.opensAt`] = change.opensAt;
+    if (change.applyBy !== undefined) updates[`${at}.applyBy`] = change.applyBy;
+    if (change.resultsBy !== undefined) updates[`${at}.resultsBy`] = change.resultsBy;
+    if (change.week1 !== undefined) updates[`${at}.week1`] = week1;
+    if (change.places !== undefined) updates[`${at}.places`] = change.places;
+    if (change.joinMode !== undefined) updates[`${at}.joinMode`] = joinMode;
+    if (change.applications !== undefined) updates[`${at}.applications`] = to;
+    if (leadChanges) {
+      updates[`${at}.leadUid`] = leadUid;
+      updates.reviewerUids = union;
+    }
+    tx.update(termRef, updates);
+    if (runWrite) tx.update(runWrite.ref, { startDate: runWrite.startDate, updatedAt: FieldValue.serverTimestamp() });
+    if (change.timeline) {
+      const timeline = {
+        phases: change.timeline.phases.map((phase) => ({ ...phase })),
+        weeks: change.timeline.weeks.map((week) => ({ ...week })),
+      };
+      if (settingsSnap.exists) tx.update(settingsRef, { timeline, updatedAt: FieldValue.serverTimestamp() });
+      else {
+        tx.create(settingsRef, {
+          termId,
+          intakeId,
+          timeline,
+          reviewMode: "everyone",
+          reviewsNeeded: 1,
+          batches: [],
+          emailTests: {},
+          outcomeWording: {},
+          questionsLockedAt: null,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    return {
+      ok: true,
+      value: {
+        runId: entry.runId,
+        added: leadChanges ? [...namedAfter].filter((uid) => !namedBefore.has(uid)) : [],
+        removed: leadChanges ? [...namedBefore].filter((uid) => !namedAfter.has(uid)) : [],
+      },
+    };
+  });
+  if (!outcome.ok) return outcome;
+  await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
+  return outcome;
 }

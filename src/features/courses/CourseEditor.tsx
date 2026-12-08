@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth } from "@/auth/AuthProvider";
 import ProgrammeMark from "@/components/ProgrammeMark";
@@ -35,6 +35,7 @@ import {
   type RunProgrammes,
 } from "@/lib/courses/coursePage/words";
 import { runRowView } from "@/lib/courses/coursePage/runRows";
+import type { CourseTab } from "@/lib/courses/coursePage/adminTabs";
 import { facilitatorGuideAdminPath } from "@/lib/courses/facilitatorGuide/model";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
 import {
@@ -58,8 +59,10 @@ import CourseSectionStrip from "./CourseSectionStrip";
 import { useCourseRuns, useCourses } from "./useAdminCourses";
 import CourseRoutesCard from "./CourseRoutesCard";
 import CoursePredictionsCard from "./CoursePredictionsCard";
+import KindAndColourCard, { KIND_WORDS } from "./KindAndColourCard";
 import styles from "./adminCourses.module.css";
 import page from "./coursePages.module.css";
+import adminTabsStyles from "./courseAdmin.module.css";
 
 /**
  * A COURSE'S OWN PAGE (`/admin/courses/[courseId]`), in the newer pages: the
@@ -133,13 +136,28 @@ const DAY_BEFORE_OPTIONS: ResponsiveSelectOption<"end" | "time">[] = [
   { value: "time", label: "By a time on the day before" },
 ];
 
+/**
+ * What an admin is handed beside the course: the tabs (one for each intake,
+ * then Course page and Settings), the one showing, the head's buttons and the
+ * showing intake's tab, drawn on the server. Absent for anybody who is not an
+ * admin, and then the page is what it always was.
+ */
+export type CourseAdminProps = {
+  tabs: CourseTab[];
+  activeId: string;
+  headActions: ReactNode;
+  intakePanel: ReactNode;
+};
+
 export default function CourseEditor({
   courseId,
   programmes,
+  admin,
 }: {
   courseId: string;
   /** The programme naming each run, read on the server; null when that read failed. */
   programmes: RunProgrammes | null;
+  admin?: CourseAdminProps;
 }) {
   const { toast, run: runAction, dismiss } = useActionToast();
   const saving = toast?.phase === "saving";
@@ -241,10 +259,14 @@ export default function CourseEditor({
 
   // Loading the facilitator guide is an admin's job for now; its page and
   // route refuse everyone else, so nobody else is offered its section.
+  // For an admin, the public page has its own tab and is not a section of Settings.
   const sections = useMemo(
-    () => COURSE_SECTIONS.filter((section) => section.id !== "guide" || isAdmin),
-    [isAdmin],
+    () =>
+      COURSE_SECTIONS.filter((section) => section.id !== "guide" || isAdmin)
+        .filter((section) => section.id !== "public-page" || !admin),
+    [isAdmin, admin],
   );
+  const showing = admin ? (admin.tabs.find((tab) => tab.id === admin.activeId) ?? null) : null;
 
   async function handleSave() {
     if (!course) return;
@@ -376,11 +398,14 @@ export default function CourseEditor({
     ? `Update the public curriculum preview for “${course.title}”?`
     : `Publish “${course.title}” to the public catalogue? The course page becomes visible to everyone, signed in or not.`;
 
-  const headLine = [
+  const kindLine = `${course.kind ? KIND_WORDS[course.kind] : "Kind not said yet"} · a course outlives its terms`;
+  const headLine = admin ? kindLine : [
     COURSE_TRACK_LABELS[course.track],
     course.level || "no level set",
     ...(course.estimatedWeeklyHours != null ? [hoursAWeekWords(course.estimatedWeeklyHours)] : []),
   ].join(" · ");
+  const settingsShowing = !admin || showing?.kind === "settings";
+  const pageShowing = !admin || showing?.kind === "page";
 
   /** One run's row: its name, its stage and programme, and the way on (`runRowView`). */
   const runRow = (run: CourseRunDoc) => {
@@ -407,13 +432,30 @@ export default function CourseEditor({
     );
   };
 
+  /** The public page's card, inside its section here and on its own tab for an admin. */
+  const publicPageCard = (
+    <Card padding="lg">
+      <div className={page.cardHead}>
+        <h2 id="course-public-title" className={styles.sectionTitle}>
+          {PUBLIC_PAGE_TITLE}
+        </h2>
+        <Link href={`/admin/courses/${encodeURIComponent(courseId)}/page`} className={page.action}>
+          {EDIT_PUBLIC_PAGE}
+        </Link>
+      </div>
+      <p className={page.note}>{PUBLIC_PAGE_NOTE}</p>
+    </Card>
+  );
+
   return (
     <AdminPage wide>
       <PageHead
         crumb={crumb}
         title={course.title || "(untitled course)"}
+        actions={admin?.headActions}
         badges={
           <>
+            {admin && <ProgrammeMark shown={crestForCourse(course)} size={40} />}
             <Badge tone={courseStatusTone(course.status)}>
               {COURSE_STATUS_LABEL[course.status]}
             </Badge>
@@ -423,10 +465,43 @@ export default function CourseEditor({
         description={headLine}
       />
 
+      {admin && (
+        <nav className={adminTabsStyles.tabs} aria-label="This course">
+          {admin.tabs.map((tab) => (
+            <Link
+              key={tab.id}
+              href={`/admin/courses/${encodeURIComponent(courseId)}?tab=${encodeURIComponent(tab.id)}`}
+              className={`${adminTabsStyles.tab} ${tab.id === admin.activeId ? adminTabsStyles.tabCurrent : ""}`}
+              aria-current={tab.id === admin.activeId ? "page" : undefined}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {admin && showing?.kind === "intake" && admin.intakePanel}
+      {admin && pageShowing && (
+        <div className={page.cards} aria-labelledby="course-public-title">
+          {publicPageCard}
+        </div>
+      )}
+
+      {settingsShowing && (
       <div className={page.columns}>
         <CourseSectionStrip sections={sections} />
 
         <div className={page.cards}>
+          {admin && (
+            <div id="kind-and-colour" className={page.anchor}>
+              <KindAndColourCard
+                key={`kind-${course.id}`}
+                courseId={course.id}
+                kind={course.kind}
+                colour={course.colour}
+                onSaved={reload}
+              />
+            </div>
+          )}
           {/* === Course details === */}
           <section id="details" className={page.anchor} aria-labelledby="course-details-title">
             <Card padding="lg">
@@ -597,19 +672,11 @@ export default function CourseEditor({
           </section>
 
           {/* === Public page: today's editor, at its own address === */}
-          <section id="public-page" className={page.anchor} aria-labelledby="course-public-title">
-            <Card padding="lg">
-              <div className={page.cardHead}>
-                <h2 id="course-public-title" className={styles.sectionTitle}>
-                  {PUBLIC_PAGE_TITLE}
-                </h2>
-                <Link href={`/admin/courses/${encodeURIComponent(courseId)}/page`} className={page.action}>
-                  {EDIT_PUBLIC_PAGE}
-                </Link>
-              </div>
-              <p className={page.note}>{PUBLIC_PAGE_NOTE}</p>
-            </Card>
-          </section>
+          {!admin && (
+            <section id="public-page" className={page.anchor} aria-labelledby="course-public-title">
+              {publicPageCard}
+            </section>
+          )}
 
           {/* === Runs: each with its stage and the programme that names it === */}
           <section id="runs" className={page.anchor} aria-labelledby="course-runs-title">
@@ -782,6 +849,7 @@ export default function CourseEditor({
           </section>
         </div>
       </div>
+      )}
 
       <Modal
         open={confirmingPublish}

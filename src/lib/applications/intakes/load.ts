@@ -34,7 +34,7 @@ import {
 type Snap = { id: string; data: () => DocumentData | undefined };
 
 /** Every term of either kind, read, whatever its state. */
-async function readEveryTerm(db: Firestore): Promise<TermRead[]> {
+export async function readEveryTerm(db: Firestore): Promise<TermRead[]> {
   const [forms, terms] = await Promise.all([
     db.collection(ROUNDS_COLLECTION).where("formVersion", "==", FORM_VERSION).get(),
     db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get(),
@@ -50,7 +50,7 @@ async function readEveryTerm(db: Firestore): Promise<TermRead[]> {
 }
 
 /** The runs with these ids that are on the site, by id: what the view needs of each. */
-async function readRuns(db: Firestore, runIds: Iterable<string>): Promise<Map<string, IntakeRunFacts>> {
+export async function readRuns(db: Firestore, runIds: Iterable<string>): Promise<Map<string, IntakeRunFacts>> {
   const ids = [...new Set([...runIds].filter((id) => isId(id)))];
   const out = new Map<string, IntakeRunFacts>();
   if (ids.length === 0) return out;
@@ -64,7 +64,7 @@ async function readRuns(db: Firestore, runIds: Iterable<string>): Promise<Map<st
 }
 
 /** The courses with these ids that are on the site, by id, for their crests. */
-async function readCourses(db: Firestore, courseIds: Iterable<string>): Promise<Map<string, HoldsCrest>> {
+export async function readCourses(db: Firestore, courseIds: Iterable<string>): Promise<Map<string, HoldsCrest>> {
   const ids = [...new Set([...courseIds].filter((id) => isId(id)))];
   const out = new Map<string, HoldsCrest>();
   if (ids.length === 0) return out;
