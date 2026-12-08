@@ -39,8 +39,10 @@ export const saveReview = (api: string, uid: string, input: ReviewInput) =>
 
 export const loadSetup = (api: string) => call<{ setup: SetupView }>(`${api}/setup`, "GET");
 
+export type BatchPreview = { picked: number; leftOut: number; moving: { label: string; count: number }[] };
+
 export const changeSetup = (api: string, change: Record<string, unknown>) =>
-  call<{ ok: true; sentence: string | null }>(`${api}/setup`, "PUT", change);
+  call<{ ok: true; sentence: string | null; preview: BatchPreview | null }>(`${api}/setup`, "PUT", change);
 
 export const saveReviewers = (api: string, reviewerUids: string[]) =>
   call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", { reviewerUids });

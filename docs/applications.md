@@ -2610,7 +2610,8 @@ cards go.
 
 An intake has a Review tab in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
 (one application at `…/review/applications/<uid>`). It is drawn for an admin, the intake's lead and
-its reviewers; the combined form's tab list is unchanged (`programmeTabList.ts`). The code is in
+its reviewers. For an intake, Review takes the place of the combined form's Applications tab, which has
+nothing to show there; a combined form's tab list is unchanged (`programmeTabList.ts`, held for both). The code is in
 `src/lib/applications/intakes/review/` and the screens in `src/features/applications/intakeReview/`.
 Nothing here sends an email, and nothing is written to an applicant's own records.
 
@@ -2635,6 +2636,8 @@ null. `tests/intake-review.test.mjs` plants unique values and searches every pay
 | `intakeDecisions` | `{applicationId}` | Read here (`review/decision.ts`), written by the next package. A document nobody can read counts as SENT for refusing a change to a review, and as nothing for showing an outcome. |
 | `intakeSettings` | `{term}__{intake}` | `reviewMode` (`everyone` or `batches`), `reviewsNeeded` and `batches[{id, label, reviewerUids, applicantUids}]`. Batches fail closed: batches with none made, an unreadable mode and a missing document all give a reviewer nothing. |
 
+**A started application** (deciders only see these) counts the sections it has an answer in, shared ones from the person's saved answers (read for the count only), and its page says its answers are not shown for review until it is sent.
+
 **A stage is worked out, never stored** (`review/stage.ts`): started, sent, in review (at least one review
 submitted), on hold, ready to send, decision sent. The tiles, the stage filter and the list all call that
 one function; the "Sent" tile counts every sent application, whatever has happened to it since.
@@ -2649,7 +2652,16 @@ takes writes, and whether every person named still clears the bar):
   reviewers are dealt into groups of at least `reviewsNeeded`, the applications dealt to the groups, and an
   applicant who is also a reviewer is put with a group they are not in; the sentence it answers with says
   how many applications will fall short), a batch made from a filter, and one reviewer moved to a batch.
-  Taking a reviewer off the intake takes them out of every batch in the same write.
+  "Make a batch from the filter" takes the filter the All applications list holds, sent as it stands, and
+  names any number of reviewers. It asks first (`dryRun`) and says how many of the applications are in other
+  batches and will move; only a second press does it. A reviewer reads one batch, so naming them in a new one
+  takes them out of the old, and an application sits in one batch. An application whose only reader would be
+  its own applicant is left out, and every sentence says so by count, never by name; the caller's own
+  application is left out of a split with the same plain sentence. Taking a reviewer off the intake takes
+  them out of every batch in the same write, and everybody kept on the list is checked against their live
+  account, as `setProgrammeRoles` checks them. A change on an intake with no settings document makes one with
+  NO mode, so reviewers read nothing until a decider picks one.
+- Who may is asked before whether the term takes writes, so a stranger is never told what state a term is in.
 
 **The routes** are under `/api/admissions/forms/[roundId]/programmes/[programmeId]/review`: the list
 (`?view=queue` or `?view=all` with the filters and `q`), `applications/[uid]` and `applications/[uid]/mine`,

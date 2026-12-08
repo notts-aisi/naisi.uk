@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Select from "@/components/ui/Select";
 import type { SetupView } from "@/lib/applications/intakes/review/read";
+import { describeFilter, filterBody, type FilterState } from "./filterState";
 import type { ReviewPaths } from "./IntakeReviewScreen";
-import { changeSetup, loadSetup, saveReviewers } from "./reviewClient";
+import { changeSetup, loadSetup, saveReviewers, type BatchPreview } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
 /**
@@ -14,19 +15,34 @@ import styles from "./intakeReview.module.css";
  * batch, how many they have done and Reassign; and a picker of the people
  * who can be added (never a typed id). The server checks every person again
  * when they are named and when they are moved.
+ *
+ * "Make a batch from the filter" takes the filter as the All applications
+ * list holds it right now, sent as it stands. It first asks the server what
+ * it would do, and says how many applications would move out of other
+ * batches, and only a second press does it.
  */
 
-export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
-  const [setup, setSetup] = useState<SetupView | null>(null);
+export default function ReviewersAndBatches({
+  paths,
+  initial,
+  filters,
+}: {
+  paths: ReviewPaths;
+  initial: SetupView | null;
+  filters: FilterState;
+}) {
+  const [setup, setSetup] = useState<SetupView | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [needed, setNeeded] = useState("1");
+  const [needed, setNeeded] = useState(String(initial?.reviewsNeeded ?? 1));
   const [adding, setAdding] = useState(false);
   const [pick, setPick] = useState("");
   const [label, setLabel] = useState("");
-  const [batchReviewer, setBatchReviewer] = useState("");
-  const [stage, setStage] = useState("");
+  const [batchReaders, setBatchReaders] = useState<string[]>([]);
+  const [preview, setPreview] = useState<BatchPreview | null>(null);
+  const [reassigning, setReassigning] = useState<string | null>(null);
+  const [target, setTarget] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -40,9 +56,10 @@ export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
   }, [paths.api]);
 
   useEffect(() => {
+    if (initial) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
-  }, [refresh]);
+  }, [refresh, initial]);
 
   async function run(work: () => Promise<string | null | void>) {
     setBusy(true);
@@ -62,6 +79,8 @@ export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
   const reviewerUids = setup.reviewers.map((person) => person.uid);
   const share = setup.coverage.total > 0 ? Math.round((setup.coverage.have / setup.coverage.total) * 100) : 0;
   const addable = setup.candidates.filter((person) => !reviewerUids.includes(person.uid));
+  const filterLines = describeFilter(filters, setup.batches);
+  const batchBody = { kind: "from-filter", label, reviewerUids: batchReaders, filters: filterBody(filters) };
 
   return (
     <div className={styles.columns}>
@@ -93,31 +112,87 @@ export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
             Split evenly
           </button>
         </div>
-        <div className={styles.field}>
-          Make a batch from the filter
-          <input className={styles.input} placeholder="Name the batch" value={label} maxLength={60} onChange={(event) => setLabel(event.target.value)} />
-          <Select aria-label="Which applications" value={stage} onChange={(event) => setStage(event.target.value)}>
-            <option value="">Every sent application</option>
-            <option value="sent">Sent, no review yet</option>
-            <option value="in-review">In review</option>
-          </Select>
-          <Select aria-label="Who reads it" value={batchReviewer} onChange={(event) => setBatchReviewer(event.target.value)}>
-            <option value="">Who reads it</option>
-            {setup.reviewers.map((person) => (
-              <option key={person.uid} value={person.uid}>
-                {person.name}
-              </option>
-            ))}
-          </Select>
+
+        <fieldset className={styles.field} style={{ border: 0, margin: 0, padding: 0 }}>
+          <legend style={{ fontWeight: 600 }}>Make a batch from the filter</legend>
+          <span className={styles.note}>
+            {filterLines.length > 0
+              ? `The filter on All applications: ${filterLines.join(" · ")}.`
+              : "No filter is set on All applications, so this is every sent application."}
+          </span>
+          <input className={styles.input} aria-label="Name the batch" placeholder="Name the batch" value={label} maxLength={60} onChange={(event) => { setLabel(event.target.value); setPreview(null); }} />
+          {setup.reviewers.map((person) => (
+            <label key={person.uid} className={styles.radio}>
+              <input
+                type="checkbox"
+                checked={batchReaders.includes(person.uid)}
+                onChange={(event) => {
+                  setBatchReaders((current) => (event.target.checked ? [...current, person.uid] : current.filter((uid) => uid !== person.uid)));
+                  setPreview(null);
+                }}
+              />
+              {person.name} reads it
+            </label>
+          ))}
           <button
             type="button"
             className={styles.view}
-            disabled={busy || !label.trim() || !batchReviewer}
-            onClick={() => run(async () => (await changeSetup(paths.api, { kind: "from-filter", label, reviewerUids: [batchReviewer], filters: stage ? { stage } : {} })).sentence)}
+            disabled={busy || !label.trim() || batchReaders.length === 0}
+            onClick={async () => {
+              setBusy(true);
+              setSaid(null);
+              try {
+                setPreview((await changeSetup(paths.api, { ...batchBody, dryRun: true })).preview);
+                setError(null);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "That did not work.");
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
             Make a batch from the filter
           </button>
-        </div>
+          {preview ? (
+            <div role="status">
+              <p>
+                {preview.picked} {preview.picked === 1 ? "application matches" : "applications match"} and will be in {label}.
+              </p>
+              {preview.moving.map((each) => (
+                <p key={each.label} className={styles.note}>
+                  {each.count} of these {each.count === 1 ? "is" : "are"} in {each.label} and will move here.
+                </p>
+              ))}
+              {preview.leftOut > 0 ? (
+                <p className={styles.note}>
+                  {preview.leftOut} {preview.leftOut === 1 ? "application will be" : "applications will be"} left out because {preview.leftOut === 1 ? "it is" : "they are"} a reviewer’s own.
+                </p>
+              ) : null}
+              <div className={styles.buttons}>
+                <button
+                  type="button"
+                  className={`${styles.view} ${styles.viewOn}`}
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const done = await changeSetup(paths.api, batchBody);
+                      setPreview(null);
+                      setLabel("");
+                      setBatchReaders([]);
+                      return done.sentence;
+                    })
+                  }
+                >
+                  Make the batch
+                </button>
+                <button type="button" className={styles.view} onClick={() => setPreview(null)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </fieldset>
+
         <div>
           <span>
             Coverage: {setup.coverage.have} of {setup.coverage.total} applications have {setup.coverage.needed} {setup.coverage.needed === 1 ? "review" : "reviews"}
@@ -139,19 +214,47 @@ export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
             <span className={styles.note}>{person.batchLabel ? `${person.batchLabel} · ${person.batchSize}` : "No batch"}</span>
             <span className={styles.note}>{person.done} done</span>
             {setup.batches.length > 0 ? (
-              <Select
-                aria-label={`Reassign ${person.name}`}
-                value={person.batchId ?? ""}
-                disabled={busy}
-                onChange={(event) => run(async () => void (await changeSetup(paths.api, { kind: "reassign", reviewerUid: person.uid, batchId: event.target.value || null })))}
-              >
-                <option value="">Reassign</option>
-                {setup.batches.map((batch) => (
-                  <option key={batch.id} value={batch.id}>
-                    {batch.label}
-                  </option>
-                ))}
-              </Select>
+              reassigning === person.uid ? (
+                <>
+                  <Select aria-label={`Move ${person.name} to`} value={target} onChange={(event) => setTarget(event.target.value)}>
+                    <option value="">No batch</option>
+                    {setup.batches.map((batch) => (
+                      <option key={batch.id} value={batch.id}>
+                        {batch.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    className={`${styles.view} ${styles.viewOn}`}
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await changeSetup(paths.api, { kind: "reassign", reviewerUid: person.uid, batchId: target || null });
+                        setReassigning(null);
+                      })
+                    }
+                  >
+                    Move
+                  </button>
+                  <button type="button" className={styles.view} onClick={() => setReassigning(null)}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.view}
+                  disabled={busy}
+                  aria-label={`Reassign ${person.name}`}
+                  onClick={() => {
+                    setReassigning(person.uid);
+                    setTarget(person.batchId ?? "");
+                  }}
+                >
+                  Reassign
+                </button>
+              )
             ) : null}
             <button type="button" className={styles.view} disabled={busy} onClick={() => run(async () => void (await saveReviewers(paths.api, reviewerUids.filter((uid) => uid !== person.uid))))}>
               Remove

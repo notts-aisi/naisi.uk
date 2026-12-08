@@ -7,7 +7,7 @@ import type { CandidateView } from "../../editor/views";
 import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
 import { isIdPart } from "../collections";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
-import { allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
+import { NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
 import { contextOfWorld, factsOf, gateFor, loadWorld, type World } from "./world";
 
 /**
@@ -123,13 +123,13 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
         id: batch.id,
         label: batch.label,
         applications: batch.applicantUids.length,
-        reviewers: batch.reviewerUids.map((uid) => names.get(uid) ?? "Somebody with no name set"),
+        reviewers: batch.reviewerUids.map((uid) => names.get(uid) ?? NO_NAME),
       })),
       reviewers: reviewerUids.map((uid) => {
         const batch = batches.find((each) => each.reviewerUids.includes(uid)) ?? null;
         return {
           uid,
-          name: names.get(uid) ?? "Somebody with no name set",
+          name: names.get(uid) ?? NO_NAME,
           batchId: batch?.id ?? null,
           batchLabel: batch?.label ?? null,
           batchSize: batch?.applicantUids.length ?? 0,
@@ -169,5 +169,8 @@ export async function readApplicantUids(
       ? facts.filter((fact) => fact.application.stage === "sent" && gate.read(fact.application.uid)).map((fact) => fact.application.uid)
       : uidsMatching(facts, contextOfWorld(world, new Map()), gate, filters);
   const sentAt = new Map(world.applications.map((application) => [application.uid, application.sentAt?.getTime() ?? 0]));
-  return withoutOwnApplication(user, picked).sort((a, b) => (sentAt.get(a) ?? 0) - (sentAt.get(b) ?? 0) || a.localeCompare(b));
+  // For a split of every sent application, the caller's own is named in the list when they sent one, so the
+  // writer can say it was left out (it takes it out itself, whoever passes it).
+  const own = filters === null && world.applications.some((application) => application.uid === user.uid && application.stage === "sent");
+  return [...picked, ...(own ? [user.uid] : [])].sort((a, b) => (sentAt.get(a) ?? 0) - (sentAt.get(b) ?? 0) || a.localeCompare(b));
 }

@@ -1,7 +1,7 @@
 import { isId, isQuestionKey } from "../../keys";
 import { isIdPart } from "../collections";
 import { INTAKE_LIMITS } from "../model";
-import { STAGE_NAMES, LEANS, BODY_NOT_READ, REVIEW_LIMITS, type Lean, type ReviewInput, type StageName } from "./model";
+import { STAGE_NAMES, LEANS, BODY_NOT_READ, FLAG_NEEDS_REASON, REVIEW_LIMITS, type Lean, type ReviewInput, type StageName } from "./model";
 import { readFlag, readLean } from "./normalise";
 import { NO_FILTERS, type Filters } from "./project";
 
@@ -54,7 +54,7 @@ export function parseReviewInput(body: unknown): Parsed<ReviewInput> {
   if (body.flag !== undefined && body.flag !== null) {
     flag = readFlag(body.flag);
     // A flag without a reason, or of a kind nobody knows, is refused, not dropped.
-    if (flag === null) return bad("A flag needs a one-line reason.");
+    if (flag === null) return bad(FLAG_NEEDS_REASON);
   }
   if (body.submit !== undefined && typeof body.submit !== "boolean") return bad();
   return {
@@ -101,7 +101,7 @@ export type SettingsChange =
   | { kind: "mode"; reviewMode: "everyone" | "batches" }
   | { kind: "needed"; reviewsNeeded: number }
   | { kind: "split" }
-  | { kind: "from-filter"; label: string; reviewerUids: string[]; filters: Filters }
+  | { kind: "from-filter"; label: string; reviewerUids: string[]; filters: Filters; dryRun: boolean }
   | { kind: "reassign"; reviewerUid: string; batchId: string | null };
 
 export function parseSettingsChange(body: unknown): Parsed<SettingsChange> {
@@ -123,7 +123,7 @@ export function parseSettingsChange(body: unknown): Parsed<SettingsChange> {
       const uids = uidList(body.reviewerUids, INTAKE_LIMITS.maxBatchReviewers);
       if (!uids) return bad();
       const query = new URLSearchParams(isRecord(body.filters) ? Object.entries(body.filters).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v as string]) : []);
-      return { ok: true, value: { kind: "from-filter", label, reviewerUids: uids, filters: parseFilters(query) } };
+      return { ok: true, value: { kind: "from-filter", label, reviewerUids: uids, filters: parseFilters(query), dryRun: body.dryRun === true } };
     }
     case "reassign":
       if (!isIdPart(body.reviewerUid)) return bad();

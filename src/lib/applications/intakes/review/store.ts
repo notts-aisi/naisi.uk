@@ -69,8 +69,6 @@ export async function saveMyReview(
     if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
     const stored = termSnap.data();
     if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(stored);
-    if (closed) return refuse(409, closed);
     const term = normalisePerCourseTerm(termSnap.id, stored);
     const entry = own(term.programmes, intakeId);
     if (!entry) return refuse(404, NOT_FOUND_ERROR);
@@ -90,6 +88,9 @@ export async function saveMyReview(
     if (!canWriteOwnReview(actor, access, settings, { termId, intakeId, uid: applicantUid }, actor.uid)) {
       return refuse(404, NOT_FOUND_ERROR);
     }
+    // Asked after who the caller is, so a stranger is never told what state a term is in.
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const application = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
     // Only a sent application is reviewed.
     if (!application || application.stage !== "sent") return refuse(404, NOT_FOUND_ERROR);

@@ -60,5 +60,5 @@ export async function PUT(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: COULD_NOT_SAVE_REVIEW }, { status: 500, headers: NOT_KEPT });
   }
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status, headers: NOT_KEPT });
-  return NextResponse.json({ ok: true, sentence: saved.value.sentence }, { headers: NOT_KEPT });
+  return NextResponse.json({ ok: true, sentence: saved.value.sentence, preview: saved.value.preview }, { headers: NOT_KEPT });
 }

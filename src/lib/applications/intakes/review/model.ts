@@ -138,7 +138,6 @@ export const BODY_NOT_READ = "That could not be read. Reload the page and try ag
 export const COULD_NOT_SAVE_REVIEW = "We could not save your review. Try again in a moment.";
 export const NO_INTAKE_HERE = "There is no course here.";
 export const ONLY_DECIDERS = "Only admins and this course’s lead can do that.";
-export const SETTINGS_NOT_READ = "This course’s review settings could not be read, so nothing can change here.";
 export const REVIEWERS_FULL = "A course takes at most 12 reviewers.";
 export const NO_REVIEWERS_TO_SPLIT = "Add at least one reviewer to this course before splitting applications between them.";
 export const NOTHING_TO_SPLIT = "There are no sent applications to split yet.";

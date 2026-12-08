@@ -3,9 +3,11 @@
 import { useState } from "react";
 import type { IntakeRole } from "@/lib/applications/intakes/access";
 import type { AllView, QueueView } from "@/lib/applications/intakes/review/project";
+import type { SetupView } from "@/lib/applications/intakes/review/read";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import AllApplications from "./AllApplications";
 import MyQueue from "./MyQueue";
+import { NO_FILTER, type FilterState } from "./filterState";
 import ReviewersAndBatches from "./ReviewersAndBatches";
 import styles from "./intakeReview.module.css";
 
@@ -33,14 +35,18 @@ export default function IntakeReviewScreen({
   role,
   initialQueue,
   initialAll,
+  initialSetup,
 }: {
   paths: ReviewPaths;
   role: IntakeRole;
   initialQueue: QueueView | null;
   initialAll: AllView | null;
+  initialSetup: SetupView | null;
 }) {
   const decider = role === "admin" || role === "lead";
   const [view, setView] = useState<View>(decider ? "all" : "mine");
+  // The list's filter lives here, so "Make a batch from the filter" is made from what the list shows.
+  const [filters, setFilters] = useState<FilterState>(NO_FILTER);
   const tabs: { id: View; label: string }[] = [
     ...(decider ? [{ id: "all" as const, label: "All applications" }] : []),
     { id: "mine", label: "My queue" },
@@ -63,9 +69,9 @@ export default function IntakeReviewScreen({
           ))}
         </div>
       ) : null}
-      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} /> : null}
+      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} filters={filters} onFilters={setFilters} /> : null}
       {view === "mine" ? <MyQueue paths={paths} initial={initialQueue} /> : null}
-      {view === "batches" && decider ? <ReviewersAndBatches paths={paths} /> : null}
+      {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={initialSetup} filters={filters} /> : null}
     </ApplicationsRoot>
   );
 }

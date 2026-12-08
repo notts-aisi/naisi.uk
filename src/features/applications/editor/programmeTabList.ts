@@ -4,9 +4,9 @@
  *
  * For an admin and the programme's lead (`groupsOpen`) every tab the
  * programme has; for a reviewer, Applications alone. AN INTAKE OF A
- * PER-COURSE TERM adds "Review" after Applications for both, and its
- * reviewer, who has no use for the combined form's list, is shown Review
- * alone (`intakeReview`). A combined form's list is the same as ever.
+ * PER-COURSE TERM (`intakeReview`) draws "Review" in the place of
+ * Applications, which has nothing to show for an intake, and its reviewer is
+ * shown Review alone. A combined form's list is the same as ever.
  */
 
 export type Tab = {
@@ -48,8 +48,8 @@ export function programmeTabs(input: TabInput): Tab[] {
   const tabs: Tab[] = groupsOpen
     ? [
         { segment: "overview", label: "Overview" },
-        applicationsTab,
-        ...(intakeReview ? [reviewTab] : []),
+        // The combined form's Applications tab has nothing to show for an intake: Review takes its place.
+        intakeReview ? reviewTab : applicationsTab,
         { segment: "people", label: "People", count: people },
         { segment: "groups", label: "Groups", count: groups },
         ...(teams ? [{ segment: "teams" as const, label: "Teams", count: teams.count }] : []),

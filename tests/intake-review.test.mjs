@@ -464,14 +464,12 @@ describe("8. split evenly", () => {
     const applicants = world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids);
     assert.ok(!applicants.includes("tess") && !applicants.includes("dina"));
   });
-  test("a batch made from a filter holds exactly the filtered sent applications; reassign moves one reviewer", async () => {
-    fresh();
-    const made1 = await change("zach", { kind: "from-filter", label: "Late ones", reviewerUids: ["lloyd"], filters: { stage: "sent" } });
-    assert.equal(made1.status, 200, JSON.stringify(made1.body));
-    const settings = world.db.read(settingsPath(INTAKE));
-    assert.deepEqual(settings.batches[0].applicantUids.sort(), ["bea", "ines", "rowan"].sort());
+  test("reassign moves one reviewer to a batch, or to none; a bad batch is refused", async () => {
+    fresh({ settings: { reviewMode: "batches", batches: [{ id: "a", label: "A", reviewerUids: ["lloyd"], applicantUids: ["bea"] }, { id: "b", label: "B", reviewerUids: [], applicantUids: ["ines"] }] } });
+    assert.equal((await change("zach", { kind: "reassign", reviewerUid: "lloyd", batchId: "b" })).status, 200);
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches.map((batch) => batch.reviewerUids), [[], ["lloyd"]]);
     assert.equal((await change("zach", { kind: "reassign", reviewerUid: "lloyd", batchId: null })).status, 200);
-    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches[0].reviewerUids, []);
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches.map((batch) => batch.reviewerUids), [[], []]);
     assert.equal((await change("zach", { kind: "reassign", reviewerUid: "lloyd", batchId: "nope" })).status, 404);
     assert.equal((await change("zach", { kind: "from-filter", label: "", reviewerUids: ["lloyd"], filters: {} })).status, 400);
     assert.equal((await change("zach", { kind: "from-filter", label: "x", reviewerUids: ["yusuf"], filters: {} })).status, 400);
@@ -483,6 +481,131 @@ describe("8. split evenly", () => {
     const refused = await change("tess", { kind: "split" });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /cannot be named here/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("8b. a batch from the list's filter", () => {
+  const stages = () => ({
+    [appPath("bea")]: sentApp("bea", NAMES.bea, { sentAt: t(2) }),
+    [appPath("ines")]: sentApp("ines", NAMES.ines, { sentAt: t(1), afterDeadline: true }),
+    [appPath("cora")]: sentApp("cora", NAMES.cora, { sentAt: t(4) }),
+    [decisionPath("cora")]: { termId: TERM, intakeId: INTAKE, uid: "cora", outcome: "accept" },
+  });
+  const filterBatch = (who, filters, extra = {}) => change(who, { kind: "from-filter", label: "Picked", reviewerUids: ["lloyd", "rhea"], filters, ...extra });
+
+  test("it holds exactly what the list's filter shows (sent only), and can name several reviewers", async () => {
+    reset(seed({ over: stages() }));
+    await mine("lloyd", "bea", review());
+    const shown = rows(await list("tess", "?view=all&stage=in-review"));
+    assert.deepEqual(shown, ["bea"]);
+    const made = await filterBatch("tess", { stage: "in-review" });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const batch = world.db.read(settingsPath(INTAKE)).batches[0];
+    assert.deepEqual(batch.applicantUids, shown);
+    assert.deepEqual(batch.reviewerUids.sort(), ["lloyd", "rhea"]);
+    // A different filter: only the late one.
+    const late = await filterBatch("tess", { late: "1" }, { label: "Late" });
+    assert.equal(late.status, 200, JSON.stringify(late.body));
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches.at(-1).applicantUids, ["ines"]);
+  });
+
+  test("it asks first: a dry run writes nothing and says what would move; making it moves them and says so", async () => {
+    reset(seed({ over: { ...stages(), [settingsPath(INTAKE)]: settingsDoc({ reviewMode: "batches", batches: [{ id: "batch-1", label: "Batch A", reviewerUids: ["sana"], applicantUids: ["bea", "ines"] }] }) } }));
+    const before = everything();
+    const asked = await filterBatch("tess", { stage: "sent" }, { dryRun: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.equal(everything(), before, "a dry run writes nothing");
+    assert.deepEqual(asked.body.preview, { picked: 4, leftOut: 0, moving: [{ label: "Batch A", count: 2 }] });
+    const done = await filterBatch("tess", { stage: "sent" });
+    assert.match(done.body.sentence, /4 applications are now in Picked\. 2 applications moved out of Batch A\./);
+    const batches = world.db.read(settingsPath(INTAKE)).batches;
+    assert.deepEqual(batches[0].applicantUids, []);
+    assert.deepEqual(batches.at(-1).reviewerUids.sort(), ["lloyd", "rhea"]);
+  });
+
+  test("a reviewer reads one batch: naming them in a new one takes them out of the old", async () => {
+    reset(seed({ over: { ...stages(), [settingsPath(INTAKE)]: settingsDoc({ reviewMode: "batches", batches: [{ id: "batch-1", label: "Batch A", reviewerUids: ["lloyd", "rhea"], applicantUids: ["cora", "bea"] }] }) } }));
+    assert.equal((await filterBatch("tess", { stage: "in-review" })).status, 409, "nothing matches");
+    await mine("lloyd", "bea", review());
+    assert.equal((await filterBatch("tess", { stage: "in-review" })).status, 200);
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches[0].reviewerUids, []);
+  });
+
+  test("an application whose only reader is its own applicant is left out, and the sentence counts it", async () => {
+    reset(seed({ over: stages() }));
+    const made = await change("tess", { kind: "from-filter", label: "Solo", reviewerUids: ["rowan"], filters: {} });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    assert.match(made.body.sentence, /1 application was left out because it is a reviewer’s own\./);
+    assert.ok(!world.db.read(settingsPath(INTAKE)).batches[0].applicantUids.includes("rowan"));
+  });
+
+  test("a split says when the caller's own application is left out", async () => {
+    reset(seed({ over: { ...stages(), [appPath("tess")]: sentApp("tess", "Tess Okoro") } }));
+    const response = await change("tess", { kind: "split" });
+    assert.equal(response.status, 200);
+    assert.match(response.body.sentence, /Your own application is left out; another admin or lead has to place it\./);
+    assert.ok(!world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids).includes("tess"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("8c. what the review screens' readers show", () => {
+  test("a ranking is read by its place, so 'Ranked 1st' shows and the Ranked filter finds it", async () => {
+    fresh();
+    const all = await list("tess", "?view=all");
+    assert.ok(all.body.view.rows.find((row) => row.uid === "bea").tags.includes("Ranked 1st"));
+    assert.equal(all.body.view.rows.find((row) => row.uid === "bea").place, 1);
+    assert.deepEqual(rows(await list("tess", "?view=all&ranked=1")), ["bea"]);
+    assert.equal((await list("lloyd")).body.view.rows.find((row) => row.uid === "bea").place, 1);
+    assert.equal((await one("lloyd", "bea")).body.application.place, 1);
+  });
+
+  test("a started application counts what is saved, shared answers included, and shows no answers", async () => {
+    const world0 = seed();
+    world0["savedAnswers/dina"] = { uid: "dina", answers: { hope: { value: "zq-dina-saved-hope", updatedAt: t(0) } }, updatedAt: t(0) };
+    reset(world0);
+    const row = (await list("tess", "?view=all&stage=started")).body.view.rows[0];
+    assert.equal(row.uid, "dina");
+    // The reading (her own saved answer) and AI and AI safety (the shared answer she has saved).
+    assert.equal(row.sections.answered, 2);
+    assert.ok(row.tags.includes("2 of 3 sections") || row.tags.some((tag) => /^2 of \d sections$/.test(tag)), JSON.stringify(row.tags));
+    // Saved shared answers are not searched, and the page shows none of them.
+    assert.deepEqual(rows(await list("tess", "?view=all&q=zq-dina-saved-hope")), []);
+    const page = await one("tess", "dina");
+    assert.equal(page.body.application.sent, false);
+    assert.deepEqual(page.body.application.sections, []);
+    assert.equal(page.body.application.decisionSent, false);
+    assert.ok(!JSON.stringify(page.body).includes("zq-dina"));
+  });
+
+  test("a queue's counts are of the whole queue whatever is searched", async () => {
+    fresh();
+    const whole = (await list("lloyd")).body.view;
+    const searched = (await list("lloyd", "?q=zq-bea")).body.view;
+    assert.deepEqual([searched.left, searched.total, searched.next], [whole.left, whole.total, whole.next]);
+    assert.deepEqual(rows({ body: { view: searched } }), ["bea"]);
+  });
+
+  test("a hold's look-again day is said as a date, and a score band follows the score as shown", async () => {
+    reset(seed({ over: { [decisionPath("ines")]: { termId: TERM, intakeId: INTAKE, uid: "ines", hold: { reason: "wait", lookAgainOn: "2027-02-01" } } } }));
+    assert.ok((await list("tess", "?view=all")).body.view.rows.find((row) => row.uid === "ines").tags.includes("Look again 1 Feb 2027"));
+  });
+
+  test("somebody named only on ANOTHER intake reads nothing here", async () => {
+    const other = seed();
+    other[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].reviewerUids = ["sana"];
+    reset(other);
+    for (const response of [await list("sana"), await one("sana", "bea"), await mine("sana", "bea", review())]) assert.equal(response.status, 404);
+  });
+
+  test("a change on an intake with no settings document makes none that lets reviewers read everything", async () => {
+    const bare = seed();
+    delete bare[settingsPath(INTAKE)];
+    reset(bare);
+    assert.equal((await change("tess", { kind: "needed", reviewsNeeded: 2 })).status, 200);
+    assert.equal(world.db.read(settingsPath(INTAKE)).reviewMode, undefined);
+    assert.deepEqual(rows(await list("lloyd")), [], "reviewers still read nothing until a mode is chosen");
   });
 });
 
@@ -526,6 +649,26 @@ describe("9. who may name reviewers, and whom", () => {
     assert.equal((await change("tess", { kind: "needed", reviewsNeeded: 3 })).status, 200);
     assert.equal(world.db.read(settingsPath(INTAKE)).reviewsNeeded, 3);
     for (const bad of [0, 13, 1.5, "2"]) assert.equal((await change("tess", { kind: "needed", reviewsNeeded: bad })).status, 400);
+  });
+  test("everybody kept on the list is checked again, not only the newly named", async () => {
+    const lapsed = seed();
+    lapsed["users/lloyd"] = { ...lapsed["users/lloyd"], suRecognised: false };
+    reset(lapsed);
+    const before = everything();
+    const refused = await name("tess", ["lloyd", "rhea"]);
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /cannot be named here/);
+    assert.equal(everything(), before);
+    // Taking the lapsed person off is allowed.
+    assert.equal((await name("tess", ["rhea"])).status, 200);
+  });
+  test("a stranger is never told a term is closed", async () => {
+    const closed = seed();
+    closed[`admissionRounds/${TERM}`] = { ...closed[`admissionRounds/${TERM}`], archived: true };
+    reset(closed);
+    for (const response of [await mine("yusuf", "bea", review()), await change("yusuf", { kind: "needed", reviewsNeeded: 2 }), await name("yusuf", ["lloyd"]), await mine("bea", "bea", review())]) {
+      assert.equal(response.status, 404);
+    }
   });
   test("a term being destroyed or archived takes none of these writes", async () => {
     for (const marker of [{ destroying: true }, { archived: true }]) {

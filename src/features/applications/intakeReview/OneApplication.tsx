@@ -5,6 +5,7 @@ import { useState } from "react";
 import AnswerLink from "@/components/answers/AnswerLink";
 import AnswerText from "@/components/answers/AnswerText";
 import QuestionText from "@/components/answers/QuestionText";
+import { own } from "@/lib/applications/keys";
 import { FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, type FlagKind, type Lean } from "@/lib/applications/intakes/review/model";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { DeciderApplicationView, QuestionView, ReviewerApplicationView, SectionView } from "@/lib/applications/intakes/review/project";
@@ -42,6 +43,11 @@ function Answer({ question }: { question: QuestionView }) {
   return question.type === "link" ? <AnswerLink text={answer} /> : <AnswerText text={answer} />;
 }
 
+/** A question's words with no maths drawn, for the name a screen reader gives its controls. */
+function plainQuestion(question: QuestionView): string {
+  return question.segments.map((segment) => (segment.kind === "text" ? segment.text : "a formula")).join("").trim();
+}
+
 function mean(values: number[]): string | null {
   if (values.length === 0) return null;
   return (Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10).toFixed(1);
@@ -65,9 +71,10 @@ export default function OneApplication({ application, api, back }: Props) {
   const [busy, setBusy] = useState(false);
   const decider = isDecider(application);
   const locked = !application.canChange;
+  const started = !application.sent;
 
   function sectionScore(section: SectionView): string | null {
-    return mean(section.questions.filter((q) => q.scored).map((q) => scores[q.key]).filter((n): n is number => typeof n === "number"));
+    return mean(section.questions.filter((q) => q.scored).map((q) => own(scores, q.key)).filter((n): n is number => typeof n === "number"));
   }
 
   async function save(submit: boolean) {
@@ -108,6 +115,7 @@ export default function OneApplication({ application, api, back }: Props) {
 
       <div className={styles.split}>
         <main className={styles.main}>
+          {started ? <p className={styles.note}>This application has not been sent yet, so its answers are not shown for review.</p> : null}
           {application.about ? (
             <section className={styles.section}>
               <h2 className={styles.sectionTitle}>About them</h2>
@@ -122,7 +130,7 @@ export default function OneApplication({ application, api, back }: Props) {
               <div className={styles.sectionHead}>
                 <h2 className={styles.sectionTitle}>{section.label}</h2>
                 <span className={styles.note}>
-                  Section score <strong className={styles.score}>{sectionScore(section) ?? "—"}</strong> · worked out from the questions
+                  Section score <strong className={styles.score}>{sectionScore(section) ?? "Not scored"}</strong> · worked out from the questions
                 </span>
               </div>
               {section.questions.map((question) => (
@@ -133,7 +141,7 @@ export default function OneApplication({ application, api, back }: Props) {
                   <div className={styles.answer}>
                     <Answer question={question} />
                   </div>
-                  <div className={styles.scoreRow}>
+                  <div className={styles.scoreRow} role="group" aria-label={`Your score for: ${plainQuestion(question)}`}>
                     {question.scored ? (
                       <>
                         <span className={styles.note}>Your score</span>
@@ -141,13 +149,13 @@ export default function OneApplication({ application, api, back }: Props) {
                           <button
                             key={value}
                             type="button"
-                            className={`${styles.scoreButton} ${scores[question.key] === value ? styles.scoreOn : ""}`}
-                            aria-pressed={scores[question.key] === value}
+                            className={`${styles.scoreButton} ${own(scores, question.key) === value ? styles.scoreOn : ""}`}
+                            aria-pressed={own(scores, question.key) === value}
                             disabled={locked}
                             onClick={() =>
                               setScores((current) => {
                                 const next = { ...current };
-                                if (next[question.key] === value) delete next[question.key];
+                                if (own(next, question.key) === value) delete next[question.key];
                                 else next[question.key] = value;
                                 return next;
                               })
@@ -161,9 +169,9 @@ export default function OneApplication({ application, api, back }: Props) {
                     <input
                       className={styles.noteInput}
                       placeholder="Note on this answer (optional)"
-                      aria-label={`Note on this answer`}
+                      aria-label={`Note on the answer to: ${plainQuestion(question)}`}
                       maxLength={REVIEW_LIMITS.note}
-                      value={notes[question.key] ?? ""}
+                      value={own(notes, question.key) ?? ""}
                       disabled={locked}
                       onChange={(event) => setNotes((current) => ({ ...current, [question.key]: event.target.value }))}
                     />
@@ -175,7 +183,7 @@ export default function OneApplication({ application, api, back }: Props) {
                 placeholder="Note on this section (optional)"
                 aria-label={`Note on ${section.label}`}
                 maxLength={REVIEW_LIMITS.sectionNote}
-                value={sectionNotes[section.id] ?? ""}
+                value={own(sectionNotes, section.id) ?? ""}
                 disabled={locked}
                 onChange={(event) => setSectionNotes((current) => ({ ...current, [section.id]: event.target.value }))}
               />
@@ -184,6 +192,7 @@ export default function OneApplication({ application, api, back }: Props) {
         </main>
 
         <aside className={styles.aside}>
+          {!started ? (
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>Your review</h2>
             <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
@@ -228,12 +237,13 @@ export default function OneApplication({ application, api, back }: Props) {
                 Save for later
               </button>
             </div>
-            {locked ? <p className={styles.note}>A decision on this application has been sent, so reviews of it can no longer change.</p> : null}
+            {application.decisionSent ? <p className={styles.note}>A decision on this application has been sent, so reviews of it can no longer change.</p> : null}
             <span className={styles.note}>You can change it until a decision is sent. Other reviewers never see your scores, lean or flag.</span>
             {application.mine.submitted && !said ? <span className={styles.note}>You have submitted this review.</span> : null}
             {said ? <p className={styles.said} role="status">{said}</p> : null}
             {error ? <p className={styles.error} role="alert">{error}</p> : null}
           </section>
+          ) : null}
 
           {decider ? (
             <>
@@ -250,16 +260,16 @@ export default function OneApplication({ application, api, back }: Props) {
                     {review.candidateNote ? <AnswerText text={review.candidateNote} /> : null}
                     {application.sections.flatMap((section) =>
                       section.questions
-                        .filter((q) => review.notes[q.key] || review.scores[q.key] !== undefined)
+                        .filter((q) => own(review.notes, q.key) || own(review.scores, q.key) !== undefined)
                         .map((q) => (
                           <p key={q.key} className={styles.note}>
-                            {section.label}: {review.scores[q.key] !== undefined ? `${review.scores[q.key]} of 5` : ""} {review.notes[q.key] ?? ""}
+                            {section.label}: {own(review.scores, q.key) !== undefined ? `${own(review.scores, q.key)} of 5` : ""} {own(review.notes, q.key) ?? ""}
                           </p>
                         )),
                     )}
-                    {application.sections.filter((s) => review.sectionNotes[s.id]).map((s) => (
+                    {application.sections.filter((s) => own(review.sectionNotes, s.id)).map((s) => (
                       <p key={s.id} className={styles.note}>
-                        {s.label}: {review.sectionNotes[s.id]}
+                        {s.label}: {own(review.sectionNotes, s.id)}
                       </p>
                     ))}
                   </details>

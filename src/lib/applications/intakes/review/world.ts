@@ -11,13 +11,15 @@ import {
   type IntakeReviewAccess,
 } from "../access";
 import { loadApplyContext, readerOf, type ApplyContext } from "../apply/context";
-import type { IntakeApplicationDoc } from "../apply/model";
-import { normaliseIntakeApplication, normaliseTermRanking } from "../apply/normalise";
+import type { AnswerValue, IntakeApplicationDoc } from "../apply/model";
+import { normaliseIntakeApplication, normaliseSavedAnswers, normaliseTermRanking } from "../apply/normalise";
 import {
   INTAKE_APPLICATIONS_COLLECTION,
   INTAKE_SETTINGS_COLLECTION,
+  SAVED_ANSWERS_COLLECTION,
   TERM_RANKINGS_COLLECTION,
   intakeSettingsId,
+  savedAnswersId,
 } from "../collections";
 import type { IntakeSettingsDoc } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
@@ -52,6 +54,8 @@ export type World = {
   decisions: Map<string, IntakeDecisionDoc>;
   /** Each applicant's place for this intake, by uid. */
   places: Map<string, number>;
+  /** What each person with a STARTED application has saved for the shared questions, by uid: for a section count alone. */
+  savedShared: Map<string, Record<string, AnswerValue>>;
 };
 
 export function accessOfIntake(termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }): IntakeAccess {
@@ -88,8 +92,19 @@ export async function loadWorld(db: Firestore, termId: string, intakeId: string,
   const places = new Map<string, number>();
   for (const doc of rankings.docs) {
     const read = normaliseTermRanking(doc.id, doc.data());
-    const place = read ? own(read.order, intakeId) : undefined;
+    const place = read ? own(read.places, intakeId) : undefined;
     if (read && place !== undefined) places.set(read.uid, place);
+  }
+  // A started application's saved shared answers, read for the section count only.
+  const savedShared = new Map<string, Record<string, AnswerValue>>();
+  const started = applications.filter((application) => application.stage !== "sent");
+  if (started.length > 0) {
+    const docs = await db.getAll(...started.map((application) => db.collection(SAVED_ANSWERS_COLLECTION).doc(savedAnswersId(application.uid))));
+    docs.forEach((doc, at) => {
+      if (!doc.exists) return;
+      const read = normaliseSavedAnswers(started[at].uid, doc.data());
+      savedShared.set(started[at].uid, Object.fromEntries(Object.entries(read.answers).map(([id, entry]) => [id, entry.value])));
+    });
   }
   return {
     termId,
@@ -101,6 +116,7 @@ export async function loadWorld(db: Firestore, termId: string, intakeId: string,
     reviews: reviewDocs,
     decisions: decisionMap,
     places,
+    savedShared,
   };
 }
 
@@ -132,6 +148,7 @@ export function factsOf(world: World): Facts[] {
           }
         : null,
       place: world.places.get(application.uid) ?? null,
+      savedShared: world.savedShared.get(application.uid) ?? null,
     };
   });
 }

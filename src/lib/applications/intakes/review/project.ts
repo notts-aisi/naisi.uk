@@ -73,6 +73,11 @@ export type Facts = {
   } | null;
   /** The place this intake holds in the person's order for the term, 1 first. */
   place: number | null;
+  /**
+   * A STARTED application's saved answers to the shared questions, by question id, for the section count alone:
+   * they are never shown for review, and never searched, until the application is sent. Null when not read.
+   */
+  savedShared: Record<string, AnswerValue> | null;
 };
 
 export type Context = {
@@ -86,10 +91,16 @@ export type Context = {
   termLabel: string;
 };
 
-const NO_NAME = "Somebody with no name set";
+export const NO_NAME = "Somebody with no name set";
 const nameOf = (names: ReadonlyMap<string, string>, uid: string) => names.get(uid) ?? NO_NAME;
 
 const dateLabel = (at: Date): string => formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" });
+
+/** A civil date ("2027-02-01") as the screens say a day: "1 Feb 2027". */
+const civilLabel = (day: string): string => {
+  const at = new Date(`${day}T12:00:00Z`);
+  return Number.isNaN(at.getTime()) ? day : dateLabel(at);
+};
 
 /** "Sent 5 Feb 2027", "Started 3 Feb 2027", or the bare word when no time is stored. */
 export function sentLine(application: IntakeApplicationDoc): string {
@@ -139,14 +150,15 @@ export function matchesSearch(query: string, parts: { name: string; email: strin
 
 export function queueFor(reviewerUid: string, facts: readonly Facts[], context: Context, gate: Gate, search = ""): QueueView {
   const sections = reviewSections(context.sets, context.intakeId);
-  const rows: { row: QueueRow; time: number }[] = [];
+  const rows: { row: QueueRow; time: number; shown: boolean }[] = [];
   for (const fact of facts) {
     const app = fact.application;
     // Only sent applications, and only ones the caller may read.
     if (app.stage !== "sent" || !gate.read(app.uid)) continue;
-    if (!matchesSearch(search, { name: app.displayName, email: null, answers: everyAnswer(app, sections) })) continue;
+    const searched = matchesSearch(search, { name: app.displayName, email: null, answers: everyAnswer(app, sections) });
     const mineReview = fact.reviews.find((review) => review.reviewerUid === reviewerUid) ?? null;
     rows.push({
+      shown: searched,
       time: sentTime(app),
       row: {
         uid: app.uid,
@@ -164,12 +176,13 @@ export function queueFor(reviewerUid: string, facts: readonly Facts[], context: 
     Number(a.row.afterDeadline) - Number(b.row.afterDeadline) || a.time - b.time || a.row.uid.localeCompare(b.row.uid);
   const todo = rows.filter((entry) => entry.row.mine !== "submitted" && !entry.row.decisionSent).sort(order);
   const done = rows.filter((entry) => !todo.includes(entry)).sort(order);
+  // The count and "Review next" are of the whole queue, whatever is typed in the search: only the rows are searched.
   return {
     kind: "queue",
     left: todo.length,
     total: rows.length,
     next: todo[0]?.row.uid ?? null,
-    rows: [...todo, ...done].map((entry) => entry.row),
+    rows: [...todo, ...done].filter((entry) => entry.shown).map((entry) => entry.row),
   };
 }
 
@@ -223,6 +236,8 @@ export type AllView = {
   total: number;
   rows: AllRow[];
   batches: { id: string; label: string }[];
+  /** The highest place any applicant gave this course (at least 3), for the Ranked filter. */
+  maxPlace: number;
 };
 
 type Internal = { row: AllRow; haystack: { name: string; email: string; answers: string[] } };
@@ -262,11 +277,16 @@ function internalRow(fact: Facts, context: Context, sections: readonly ReviewSec
   const tags: string[] = [];
   if (fact.place !== null) tags.push(`Ranked ${ordinal(fact.place)}`);
   if (app.afterDeadline) tags.push("After the deadline");
-  if (fact.decision?.hold?.lookAgainOn && stage === "on-hold") tags.push(`Look again ${fact.decision.hold.lookAgainOn}`);
+  const lookAgain = fact.decision?.hold?.lookAgainOn;
+  if (lookAgain && stage === "on-hold") tags.push(`Look again ${civilLabel(lookAgain)}`);
   let answered: AllRow["sections"] = null;
   if (app.stage !== "sent") {
+    // What is saved so far counts, shared answers included. They are counted and never shown.
     const filled = sections.filter((section) =>
-      section.questions.some((question) => answerText(answerOf(app, section, question)).trim() !== ""),
+      section.questions.some((question) => {
+        const given = section.shared ? own(fact.savedShared, question.id) ?? null : answerOf(app, section, question);
+        return answerText(given).trim() !== "";
+      }),
     ).length;
     answered = { answered: filled, total: sections.length };
     tags.push(`${filled} of ${sections.length} sections`);
@@ -304,7 +324,8 @@ function passes(entry: Internal, f: Filters, allowEmail: boolean): boolean {
   if (f.batch !== null && !(f.batch === "none" ? row.batchIds.length === 0 : row.batchIds.includes(f.batch))) return false;
   if (f.lean && !row.leans.some((lean) => lean.lean === f.lean)) return false;
   if (f.score) {
-    const v = row.scoreValue;
+    // The band is of the score as it is shown, to one decimal place.
+    const v = row.scoreValue === null ? null : Number(formatScore(row.scoreValue));
     const band = v === null ? "none" : v >= 4 ? "high" : v >= 3 ? "mid" : "low";
     if (band !== f.score) return false;
   }
@@ -338,6 +359,7 @@ export function allFor(facts: readonly Facts[], context: Context, gate: Gate, fi
     total: entries.length,
     rows: shown.map((entry) => entry.row),
     batches: context.batches.map((batch) => ({ id: batch.id, label: batch.label })),
+    maxPlace: Math.max(3, ...entries.map((entry) => entry.row.place ?? 0)),
   };
 }
 
@@ -401,6 +423,8 @@ export type ReviewerApplicationView = {
   about: AboutView | null;
   sections: SectionView[];
   mine: MyReviewView;
+  /** The application has been sent. A started one shows no answers and takes no review. */
+  sent: boolean;
   /** Reviews can change until a decision on this application is sent. */
   canChange: boolean;
   decisionSent: boolean;
@@ -454,7 +478,8 @@ export function oneFor(
   if (!gate.read(app.uid)) return null;
   const sections = reviewSections(context.sets, context.intakeId);
   const mine = fact.reviews.find((review) => review.reviewerUid === viewerUid) ?? null;
-  const sectionViews: SectionView[] = sections.map((section) => {
+  // A started application's answers are not shown for review until it is sent.
+  const sectionViews: SectionView[] = (app.stage === "sent" ? sections : []).map((section) => {
     const score = sectionScoreOf(mine, section);
     return {
       id: section.id,
@@ -499,6 +524,7 @@ export function oneFor(
       submitted: mine?.submittedAt != null,
       score: overall === null ? null : formatScore(overall),
     },
+    sent: app.stage === "sent",
     canChange: app.stage === "sent" && !decisionSent,
     decisionSent,
   };

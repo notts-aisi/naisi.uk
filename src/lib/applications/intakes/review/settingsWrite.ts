@@ -10,7 +10,7 @@ import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeAppli
 import { INTAKE_LIMITS } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
-import { addBatch, reassign, splitEvenly, withoutReviewers } from "./batches";
+import { addBatch, readableBy, reassign, splitEvenly, withoutReviewers, type BatchMove } from "./batches";
 import {
   BATCH_LABEL_NEEDED,
   BATCH_NEEDS_PEOPLE,
@@ -44,8 +44,12 @@ import { accessOfIntake } from "./world";
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
 
+/**
+ * What a settings document is made with when a change finds none. It names NO
+ * review mode: one nobody has chosen reads as unreadable, so reviewers read
+ * nothing until a decider picks one (or splits, which picks batches).
+ */
 const DEFAULT_SETTINGS = {
-  reviewMode: "everyone",
   reviewsNeeded: 1,
   batches: [],
   emailTests: {},
@@ -73,19 +77,20 @@ export async function setIntakeReviewers(
     if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
     const stored = termSnap.data();
     if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(stored);
-    if (closed) return refuse(409, closed);
     const term = normalisePerCourseTerm(termSnap.id, stored);
     const entry = own(term.programmes, intakeId);
     if (!entry) return refuse(404, NOT_FOUND_ERROR);
     const settingsSnap = await tx.get(settingsRef);
-    // WHO MAY, from the term this transaction read.
+    // WHO MAY, from the term this transaction read. Asked before whether the
+    // term takes writes, so a stranger is never told what state a term is in.
     if (!canManageReviewers(actor, accessOfIntake(termId, intakeId, entry))) return refuse(404, NOT_FOUND_ERROR);
-    // WHO MAY BE NAMED, against their live documents: newly named people only,
-    // so somebody who has since lost standing can still be taken off.
-    const fresh = reviewers.filter((uid) => !entry.reviewerUids.includes(uid));
-    if (fresh.length > 0) {
-      const unnameable = cannotBeNamed(await tx.getAll(...fresh.map((uid) => db.collection("users").doc(uid))));
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    // WHO MAY BE NAMED, against their live documents: EVERYBODY in the list
+    // that is kept, as `setProgrammeRoles` checks them. Somebody who has lost
+    // standing is taken off by leaving them out of the list.
+    if (reviewers.length > 0) {
+      const unnameable = cannotBeNamed(await tx.getAll(...reviewers.map((uid) => db.collection("users").doc(uid))));
       if (unnameable) return refuse(400, unnameable.error);
     }
     const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
@@ -118,11 +123,30 @@ export async function setIntakeReviewers(
   return outcome;
 }
 
+/** What "Make a batch from the filter" would do, said before it is done. */
+export type BatchPreview = { picked: number; leftOut: number; moving: BatchMove[] };
+
+export type Changed = { sentence: string | null; preview: BatchPreview | null };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const OWN_LEFT_OUT = "Your own application is left out; another admin or lead has to place it.";
+
+const leftOutSentence = (n: number) =>
+  `${plural(n, "application was", "applications were")} left out because ${n === 1 ? "it is" : "they are"} a reviewer’s own.`;
+
+const movedSentence = (moved: readonly BatchMove[]) =>
+  moved.map((each) => `${plural(each.count, "application", "applications")} moved out of ${each.label}.`).join(" ");
+
 /**
  * The mode, the number of reviews wanted, and the batches. `applicantUids` is
  * what the caller read before the transaction (sent applications, oldest
- * first); the transaction asks again that each is sent and is not the
- * caller's own.
+ * first, the caller's own among them when it matched); the transaction takes
+ * the caller's own out, says so, and asks again that each is sent.
+ *
+ * A batch from a filter may be asked about first (`dryRun`): it answers what
+ * it would do, including how many applications would move out of other
+ * batches, and writes nothing.
  */
 export async function changeReviewSettings(
   db: Firestore,
@@ -131,28 +155,32 @@ export async function changeReviewSettings(
   intakeId: string,
   change: SettingsChange,
   applicantUids: readonly string[],
-): Promise<Done<{ sentence: string | null }> | Refusal> {
+): Promise<Done<Changed> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
-  const wanted = withoutOwnApplication(actor, applicantUids.filter(isIdPart)).slice(0, 5_000);
+  const asked = applicantUids.filter(isIdPart).slice(0, 5_000);
+  const wanted = withoutOwnApplication(actor, asked);
+  const ownLeft = wanted.length < asked.length;
 
-  return db.runTransaction(async (tx): Promise<Done<{ sentence: string | null }> | Refusal> => {
+  return db.runTransaction(async (tx): Promise<Done<Changed> | Refusal> => {
     const termSnap = await tx.get(termRef);
     if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
     const stored = termSnap.data();
     if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(stored);
-    if (closed) return refuse(409, closed);
     const term = normalisePerCourseTerm(termSnap.id, stored);
     const entry = own(term.programmes, intakeId);
     if (!entry) return refuse(404, NOT_FOUND_ERROR);
     const settingsSnap = await tx.get(settingsRef);
+    // Who may is asked before whether the term takes writes: a stranger is never told what state a term is in.
     if (!canManageReviewers(actor, accessOfIntake(termId, intakeId, entry))) return refuse(404, NOT_FOUND_ERROR);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const settings = normaliseIntakeSettings(settingsRef.id, settingsSnap.exists ? settingsSnap.data() : {});
 
     const patch: DocumentData = {};
     let sentence: string | null = null;
+    let preview: BatchPreview | null = null;
 
     if (change.kind === "mode") patch.reviewMode = change.reviewMode;
     else if (change.kind === "needed") patch.reviewsNeeded = change.reviewsNeeded;
@@ -179,15 +207,25 @@ export async function changeReviewSettings(
           if (!split.ok) return refuse(409, split.error);
           patch.batches = split.batches;
           patch.reviewMode = "batches";
-          sentence = split.sentence;
+          sentence = ownLeft ? `${split.sentence} ${OWN_LEFT_OUT}` : split.sentence;
         } else {
           if (!change.label) return refuse(400, BATCH_LABEL_NEEDED);
           if (change.reviewerUids.length === 0) return refuse(400, BATCH_NEEDS_REVIEWERS);
-          if (sent.length === 0) return refuse(409, BATCH_NEEDS_PEOPLE);
-          const added = addBatch(settings.batches, { label: change.label, reviewerUids: change.reviewerUids, applicantUids: sent });
+          const { kept, leftOut } = readableBy(sent, change.reviewerUids);
+          if (kept.length === 0) return refuse(409, BATCH_NEEDS_PEOPLE);
+          const added = addBatch(settings.batches, { label: change.label, reviewerUids: change.reviewerUids, applicantUids: kept });
           if (!added.ok) return refuse(409, added.error);
+          preview = { picked: kept.length, leftOut, moving: added.moved };
+          if (change.dryRun) return { ok: true, value: { sentence: null, preview } };
           patch.batches = added.batches;
-          sentence = `${sent.length} ${sent.length === 1 ? "application is" : "applications are"} now in ${change.label}.`;
+          sentence = [
+            `${plural(kept.length, "application is", "applications are")} now in ${change.label}.`,
+            movedSentence(added.moved),
+            leftOut > 0 ? leftOutSentence(leftOut) : "",
+            ownLeft ? OWN_LEFT_OUT : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
         }
       }
     }
@@ -204,6 +242,6 @@ export async function changeReviewSettings(
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
-    return { ok: true, value: { sentence } };
+    return { ok: true, value: { sentence, preview } };
   });
 }

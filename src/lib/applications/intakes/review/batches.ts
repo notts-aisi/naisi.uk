@@ -1,4 +1,5 @@
 import { INTAKE_LIMITS, type ReviewBatch } from "../model";
+import { TOO_MANY_BATCHES } from "./model";
 
 /**
  * THE ARITHMETIC OF WHO REVIEWS WHAT. Pure: handed lists, hands back
@@ -59,25 +60,48 @@ export function splitEvenly(input: { reviewerUids: readonly string[]; applicantU
   return { ok: true, batches, fewer, sentence };
 }
 
-/** A new batch for these applicants. They leave every other batch: an application sits in one. */
+export type BatchMove = { label: string; count: number };
+
+export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[] } | { ok: false; error: string };
+
+/**
+ * The applicants a batch with these reviewers can really be read by: an
+ * applicant is left out only when the batch's one reader is themselves, since
+ * nobody reads their own application. The count of those left out is for the
+ * sentence, never a name.
+ */
+export function readableBy(applicantUids: readonly string[], reviewerUids: readonly string[]): { kept: string[]; leftOut: number } {
+  const kept = applicantUids.filter((uid) => reviewerUids.some((reviewer) => reviewer !== uid));
+  return { kept, leftOut: applicantUids.length - kept.length };
+}
+
+/**
+ * A new batch for these applicants and reviewers. They leave every other
+ * batch (an application sits in one batch, and a reviewer reads one), and
+ * `moved` says how many applications left which batch, so the screen can say
+ * it before it is done and the sentence after.
+ */
 export function addBatch(
   batches: readonly ReviewBatch[],
   make: { label: string; reviewerUids: readonly string[]; applicantUids: readonly string[] },
-): { ok: true; batches: ReviewBatch[] } | { ok: false; error: string } {
-  if (batches.length >= INTAKE_LIMITS.maxBatches) return { ok: false, error: "A course takes at most 12 batches." };
+): Added {
+  if (batches.length >= INTAKE_LIMITS.maxBatches) return { ok: false, error: TOO_MANY_BATCHES };
   if (make.applicantUids.length > INTAKE_LIMITS.maxBatchApplicants) {
     return { ok: false, error: `A batch takes at most ${INTAKE_LIMITS.maxBatchApplicants} applications.` };
   }
   let at = batches.length + 1;
   while (batches.some((batch) => batch.id === `batch-${at}`)) at += 1;
-  const moved = new Set(make.applicantUids);
-  const kept = batches.map((batch) => ({
-    ...batch,
-    reviewerUids: [...batch.reviewerUids],
-    applicantUids: batch.applicantUids.filter((uid) => !moved.has(uid)),
-  }));
+  const movedApplicants = new Set(make.applicantUids);
+  const movedReviewers = new Set(make.reviewerUids);
+  const moved: BatchMove[] = [];
+  const kept = batches.map((batch) => {
+    const applicantUids = batch.applicantUids.filter((uid) => !movedApplicants.has(uid));
+    if (applicantUids.length < batch.applicantUids.length) moved.push({ label: batch.label, count: batch.applicantUids.length - applicantUids.length });
+    return { ...batch, reviewerUids: batch.reviewerUids.filter((uid) => !movedReviewers.has(uid)), applicantUids };
+  });
   return {
     ok: true,
+    moved,
     batches: [...kept, { id: `batch-${at}`, label: make.label, reviewerUids: [...make.reviewerUids], applicantUids: [...make.applicantUids] }],
   };
 }

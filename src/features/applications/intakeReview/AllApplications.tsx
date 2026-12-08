@@ -5,8 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Select from "@/components/ui/Select";
 import type { StageName } from "@/lib/applications/intakes/review/model";
 import { STAGE_LABEL, STAGE_NAMES, LEANS, LEAN_LABEL } from "@/lib/applications/intakes/review/model";
+import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { AllRow, AllView } from "@/lib/applications/intakes/review/project";
 import type { ReviewPaths } from "./IntakeReviewScreen";
+import { type FilterState, queryOf } from "./filterState";
 import { loadAll } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
@@ -18,23 +20,6 @@ import styles from "./intakeReview.module.css";
  * inside its own box.
  */
 
-type FilterState = { stage: string; batch: string; lean: string; score: string; late: string; ranked: string; flagged: boolean; q: string };
-const NONE: FilterState = { stage: "", batch: "", lean: "", score: "", late: "", ranked: "", flagged: false, q: "" };
-
-function queryOf(f: FilterState): string {
-  const params = new URLSearchParams();
-  if (f.stage) params.set("stage", f.stage);
-  if (f.batch) params.set("batch", f.batch);
-  if (f.lean) params.set("lean", f.lean);
-  if (f.score) params.set("score", f.score);
-  if (f.late) params.set("late", "1");
-  if (f.ranked) params.set("ranked", f.ranked);
-  if (f.flagged) params.set("flagged", "1");
-  if (f.q.trim()) params.set("q", f.q.trim());
-  const text = params.toString();
-  return text ? `&${text}` : "";
-}
-
 function RowView({ row, base }: { row: AllRow; base: string }) {
   return (
     <tr>
@@ -45,13 +30,16 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
         <span className={styles.sub}>{row.sentLine}</span>
       </td>
       <td>{row.stageLabel}</td>
-      <td>{row.stage === "started" ? <span className={styles.muted}>—</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
-      <td className={styles.score}>{row.score ?? "—"}</td>
+      <td>{row.stage === "started" ? <span className={styles.muted}>Not sent</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
+      <td className={styles.score}>{row.score ?? <span className={styles.muted}>Not scored</span>}</td>
       <td>{row.leans.map((lean) => `${lean.label}${lean.count > 1 ? ` ×${lean.count}` : ""}`).join(" · ")}</td>
       <td>
         {row.flags.map((flag, at) => (
-          <span key={at} className={`${styles.pill} ${flag.kind === "standout" ? styles.pillStandout : styles.pillWorrying}`} title={`${flag.by}: ${flag.reason}`}>
-            {flag.label}
+          <span key={at}>
+            <span className={`${styles.pill} ${flag.kind === "standout" ? styles.pillStandout : styles.pillWorrying}`}>{flag.label}</span>
+            <span className={styles.sub}>
+              {flag.by}: {flag.reason}
+            </span>
           </span>
         ))}
       </td>
@@ -60,15 +48,24 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
         {row.decision ? (
           <span className={`${styles.pill} ${row.decision.tone === "warn" ? styles.pillWarn : row.decision.tone === "accent" ? styles.pillAccent : ""}`}>{row.decision.label}</span>
         ) : (
-          <span className={styles.muted}>—</span>
+          <span className={styles.muted}>None</span>
         )}
       </td>
     </tr>
   );
 }
 
-export default function AllApplications({ paths, initial }: { paths: ReviewPaths; initial: AllView | null }) {
-  const [filters, setFilters] = useState<FilterState>(NONE);
+export default function AllApplications({
+  paths,
+  initial,
+  filters,
+  onFilters,
+}: {
+  paths: ReviewPaths;
+  initial: AllView | null;
+  filters: FilterState;
+  onFilters: (next: FilterState) => void;
+}) {
   const [view, setView] = useState<AllView | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const first = useRef(true);
@@ -96,7 +93,7 @@ export default function AllApplications({ paths, initial }: { paths: ReviewPaths
     return () => clearTimeout(wait);
   }, [filters, fetchNow, initial]);
 
-  const set = (patch: Partial<FilterState>) => setFilters((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<FilterState>) => onFilters({ ...filters, ...patch });
   const counts = view?.counts;
 
   return (
@@ -110,7 +107,7 @@ export default function AllApplications({ paths, initial }: { paths: ReviewPaths
             aria-pressed={filters.stage === stage}
             onClick={() => set({ stage: filters.stage === stage ? "" : stage })}
           >
-            <span className={styles.tileNumber}>{counts ? counts[stage] : "—"}</span>
+            <span className={styles.tileNumber}>{counts ? counts[stage] : 0}</span>
             <span className={styles.tileLabel}>{STAGE_LABEL[stage]}</span>
           </button>
         ))}
@@ -164,9 +161,11 @@ export default function AllApplications({ paths, initial }: { paths: ReviewPaths
         </Select>
         <Select className={styles.filter} aria-label="Ranked" value={filters.ranked} onChange={(e) => set({ ranked: e.target.value })}>
           <option value="">Ranked</option>
-          <option value="1">1st</option>
-          <option value="2">2nd</option>
-          <option value="3">3rd</option>
+          {Array.from({ length: view?.maxPlace ?? 3 }, (_, at) => at + 1).map((place) => (
+            <option key={place} value={String(place)}>
+              {ordinal(place)}
+            </option>
+          ))}
           <option value="none">Not ranked</option>
         </Select>
         <button

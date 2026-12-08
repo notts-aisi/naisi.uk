@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { QueueRow, QueueView } from "@/lib/applications/intakes/review/project";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { ReviewPaths } from "./IntakeReviewScreen";
@@ -33,9 +33,14 @@ export default function MyQueue({ paths, initial }: { paths: ReviewPaths; initia
   const [view, setView] = useState<QueueView | null>(initial);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const first = useRef(true);
 
   useEffect(() => {
-    if (initial && search === "") return;
+    // The page drew the whole queue; the first fetch is only for a search, and an emptied search brings the whole queue back.
+    if (first.current) {
+      first.current = false;
+      if (initial) return;
+    }
     const wait = setTimeout(async () => {
       try {
         setView((await loadQueue(paths.api, search.trim())).view);
@@ -65,7 +70,7 @@ export default function MyQueue({ paths, initial }: { paths: ReviewPaths; initia
             Review next
           </Link>
         ) : null}
-        <span className={styles.note}>Oldest first, then after-the-deadline ones. Reviews you have submitted stay in “Done”.</span>
+        <span className={styles.note}>Oldest first, then after-the-deadline ones. Flagged ones you raised stay in “Done”.</span>
         <input
           className={styles.search}
           type="search"

@@ -1,7 +1,7 @@
 import IntakeReviewScreen from "@/features/applications/intakeReview/IntakeReviewScreen";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
-import { intakeRoleFor, readIntakeList } from "@/lib/applications/intakes/review/read";
+import { intakeRoleFor, readIntakeList, readReviewSetup } from "@/lib/applications/intakes/review/read";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
@@ -34,12 +34,14 @@ export default async function IntakeReviewPage({
   const decider = role === "admin" || role === "lead";
   const first = await readIntakeList(db, user, roundId, programmeId, decider ? "all" : "queue", NO_FILTERS);
   if (!first.ok) return <NoProgrammeHere roundId={roundId} />;
+  const setup = decider ? await readReviewSetup(db, user, roundId, programmeId) : null;
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/review`;
   return (
     <IntakeReviewScreen
       paths={{ api: `/api/admissions/${base}`, page: `/admin/admissions/${base}` }}
       role={role}
       initialAll={first.value.view.kind === "all" ? first.value.view : null}
+      initialSetup={setup && setup.ok ? setup.value : null}
       initialQueue={first.value.view.kind === "queue" ? first.value.view : null}
     />
   );

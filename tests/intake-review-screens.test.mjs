@@ -1,19 +1,21 @@
 /**
  * THE REVIEW SCREENS: THE TAB, THE LEASE AND WHAT IS DRAWN (run via `npm test`).
  *
- *  1. The intake's tab list: "Review" sits after Applications for an admin and
- *     the lead, a reviewer is shown it alone, and a combined form's tab list is
- *     exactly what it was.
+ *  1. The intake's tab list: "Review" takes the place of Applications for an
+ *     admin and the lead, a reviewer is shown it alone, and a combined form's
+ *     tab list is exactly what it was.
  *  2. The one-admin-at-a-time lease: the review pages are exempt and every
  *     other admin page still takes it (the whole page tree is walked).
- *  3. A reviewer's application page is drawn from real route payloads with no
- *     address in its markup and nothing of another reviewer's; a decider's
- *     has "All reviews · deciders only", the address, and the named place for
- *     the decide panel; the words are the board's.
+ *  3. Every screen is drawn from real route payloads: the deciders' list, a
+ *     reviewer's queue, who reviews what and one application. A reviewer's
+ *     markup has no address and nothing of another reviewer's; a decider's has
+ *     "All reviews · deciders only", the address and the named place for the
+ *     decide panel; a started application says its answers are not shown; a
+ *     ranking really shows as "ranked 1st"; the words are the boards'.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
@@ -48,7 +50,7 @@ describe("1. the intake's tab list", () => {
     assert.deepEqual(names(programmeTabs({ ...open, intakeForm: false, intakeReview: false })), combined);
     assert.deepEqual(names(programmeTabs({ applications: 3, groups: 4, canEdit: false, groupsOpen: false })), ["Applications"]);
     assert.deepEqual(names(programmeTabs({ ...open, intakeForm: true, intakeReview: true })), [
-      "Overview", "Applications", "Review", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings",
+      "Overview", "Review", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings",
     ]);
   });
   test("a reviewer of an intake is shown Review alone, and a lead is not shown more than they were", async () => {
@@ -92,52 +94,120 @@ describe("2. the page lease", () => {
 });
 
 // ---------------------------------------------------------------------------
-describe("3. what an application's page draws", () => {
+describe("3. what the screens draw", () => {
   const made = makeWorld("__intakeReviewScreens");
-  const { world, reset, call, formRoute } = made;
-  for (const [uid, role, name] of [["rhea", "committee", "Rhea Vance"]]) CAST[uid] = session(uid, role, true, name);
+  const { reset, call, formRoute } = made;
+  CAST.rhea = session("rhea", "committee", true, "Rhea Vance");
 
-  test("a reviewer's page, and a decider's", async () => {
+  async function drawn() {
+    const listRoute = await formRoute("programmes", "[programmeId]", "review");
     const oneRoute = await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]");
     const mineRoute = await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]", "mine");
+    const setupRoute = await formRoute("programmes", "[programmeId]", "review", "setup");
     const seed = applySeed({
       term: { reviewerUids: ["tess", "lloyd", "rhea"] },
       intake: { reviewerUids: ["lloyd", "rhea"] },
       over: {
         [settingsPath(INTAKE)]: { termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests: {}, outcomeWording: {}, questionsLockedAt: null },
+        [`termRankings/${TERM}__bea`]: { termId: TERM, uid: "bea", order: { [INTAKE]: 1 }, updatedAt: new Date("2027-01-12T10:00:00Z") },
         [appPath("bea")]: {
           termId: TERM, intakeId: INTAKE, uid: "bea", email: "bea@example.com", displayName: "Bea Lindqvist", via: "form", stage: "sent",
           answers: { [OWN_A]: { explain: "zz-screen-answer", link: "https://example.org/work" } },
           sharedSnapshot: { aboutYou: { fullName: "Bea L", preferredName: "Bea", universityEmail: "bea-uni@students.example.com", universityEmailVerified: true, status: "undergraduate", statusOther: "", subject: "Physics", expectedGraduation: "2028-06", motivation: "zz-motivation", interests: "" }, answers: { hope: "zz-hope" }, availability: null, takenAt: new Date("2027-01-12T10:00:00Z") },
           sentAt: new Date("2027-01-13T10:00:00Z"), afterDeadline: false, createdAt: new Date("2027-01-12T10:00:00Z"), updatedAt: new Date("2027-01-13T10:00:00Z"),
         },
+        [appPath("dina")]: {
+          termId: TERM, intakeId: INTAKE, uid: "dina", email: "dina@example.com", displayName: "Dina Ward", via: "form", stage: "started",
+          answers: { [OWN_A]: { explain: "zq-dina-draft" } }, sharedSnapshot: null, sentAt: null, afterDeadline: false,
+          createdAt: new Date("2027-01-12T10:00:00Z"), updatedAt: new Date("2027-01-12T11:00:00Z"),
+        },
       },
     });
     seed[setPath(OWN_A)].questions[0].scored = true;
-    for (const uid of ["rhea"]) seed[`users/${uid}`] = userDoc(CAST[uid]);
+    seed["users/rhea"] = userDoc(CAST.rhea);
     reset(seed);
-    const params = { roundId: TERM, programmeId: INTAKE, uid: "bea" };
-    await call("rhea", mineRoute.PUT, params, { body: { scores: { [`${OWN_A}.explain`]: 2 }, notes: {}, sectionNotes: {}, candidateNote: "RHEA-ONLY-IMPRESSION", lean: "unsure", flag: null, submit: true } });
-    const props = async (who) => (await call(who, oneRoute.GET, params)).body.application;
+    const params = { roundId: TERM, programmeId: INTAKE };
+    await call("rhea", mineRoute.PUT, { ...params, uid: "bea" }, { body: { scores: { [`${OWN_A}.explain`]: 2 }, notes: {}, sectionNotes: {}, candidateNote: "RHEA-ONLY-IMPRESSION", lean: "unsure", flag: null, submit: true } });
+    return {
+      one: async (who, uid) => (await call(who, oneRoute.GET, { ...params, uid })).body.application,
+      all: async (who) => (await call(who, listRoute.GET, params, { query: "?view=all" })).body.view,
+      queue: async (who) => (await call(who, listRoute.GET, params)).body.view,
+      setup: async (who) => (await call(who, setupRoute.GET, params)).body.setup,
+    };
+  }
 
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const paths = { api: "/api/x/review", page: "/admin/x/review" };
+
+  test("a reviewer's application page, and a decider's", async () => {
+    const get = await drawn();
     const OneApplication = (await loadTs("features/applications/intakeReview/OneApplication.tsx")).default;
     const draw = (application) => renderToStaticMarkup(createElement(OneApplication, { application, api: "/api/x", back: "/admin/x" }));
-
-    const reviewer = draw(await props("lloyd"));
-    for (const words of ["Your lean", "Your overall impression", "Flag for a decider", "Submit my review", "+ Standout", "− Worrying", "Section score", "Your score", "zz-screen-answer", "https://example.org/work", "Open example.org", "ranked"]) {
-      assert.ok(reviewer.includes(words) || words === "ranked", `a reviewer's page lacks ${words}`);
+    const reviewer = draw(await get.one("lloyd", "bea"));
+    for (const words of ["Your lean", "Your overall impression", "Flag for a decider", "Submit my review", "+ Standout", "− Worrying", "Section score", "Your score", "zz-screen-answer", "https://example.org/work", "Open example.org", "Bea Lindqvist"]) {
+      assert.ok(reviewer.includes(words), `a reviewer's page lacks ${words}`);
     }
+    assert.match(text(reviewer), /Sent 13 Jan 2027 · AGI Strategy Fellowship ranked 1st/);
     assert.ok(!/bea@example\.com|bea-uni|All reviews|RHEA-ONLY|Rhea Vance/.test(reviewer), "a reviewer's page holds an address or another reviewer's review");
+    assert.ok(!reviewer.includes("A decision on this application has been sent"));
 
-    const decider = draw(await props("tess"));
-    assert.ok(decider.includes("All reviews · deciders only"));
-    assert.ok(decider.includes("bea@example.com"));
-    assert.ok(decider.includes("RHEA-ONLY-IMPRESSION") || decider.includes("Rhea"), "the decider reads the other review");
+    const decider = draw(await get.one("tess", "bea"));
+    assert.ok(decider.includes("All reviews · deciders only") && decider.includes("bea@example.com"));
+    assert.ok(decider.includes("RHEA-ONLY-IMPRESSION") && /Rhea/.test(decider), "the decider reads the other review");
     assert.ok(!decider.includes("dangerouslySetInnerHTML"));
+    assert.equal(typeof (await loadTs("features/applications/intakeReview/DecidePanelSlot.tsx")).default, "function", "the decide panel has its named place");
+  });
 
-    const slot = await loadTs("features/applications/intakeReview/DecidePanelSlot.tsx");
-    assert.equal(typeof slot.default, "function", "the decide panel has its named place");
-    assert.match(draw(await props("tess")), /Submit my review/);
-    assert.equal(world.viewAs, false);
+  test("a started application says its answers are not shown, takes no review, and never says a decision was sent", async () => {
+    const get = await drawn();
+    const OneApplication = (await loadTs("features/applications/intakeReview/OneApplication.tsx")).default;
+    const html = renderToStaticMarkup(createElement(OneApplication, { application: await get.one("tess", "dina"), api: "/api/x", back: "/admin/x" }));
+    assert.ok(html.includes("This application has not been sent yet, so its answers are not shown for review."));
+    assert.ok(!html.includes("zq-dina-draft") && !html.includes("Submit my review") && !html.includes("A decision on this application has been sent"));
+  });
+
+  test("the deciders' screen: the tiles, the filters, the table and what each row shows", async () => {
+    const get = await drawn();
+    const Screen = (await loadTs("features/applications/intakeReview/IntakeReviewScreen.tsx")).default;
+    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "lead", initialAll: await get.all("tess"), initialQueue: null, initialSetup: await get.setup("tess") }));
+    const plain = text(html);
+    for (const words of ["All applications", "My queue", "Reviewers and batches", "Started, not sent", "In review", "On hold", "Ready to send", "Decision sent", "Flagged · 0", "Applicant", "Reviews", "Leans", "Flags", "Notes", "Decision", "Ranked 1st", "Bea Lindqvist", "Dina Ward", "1 of 1", "2.0", "Unsure", "Not sent"]) {
+      assert.ok(plain.includes(words), `the deciders' screen lacks ${words}`);
+    }
+    assert.ok(!/—|–/.test(plain), "no dash is used as an empty mark");
+    assert.match(html, /placeholder="Search names, emails or any answer"/);
+    assert.match(html, /aria-label="Ranked"/);
+  });
+
+  test("a reviewer's screen is My queue alone, with the board's words and no address", async () => {
+    const get = await drawn();
+    const Screen = (await loadTs("features/applications/intakeReview/IntakeReviewScreen.tsx")).default;
+    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", initialAll: null, initialQueue: await get.queue("lloyd"), initialSetup: null }));
+    const plain = text(html);
+    for (const words of ["A reviewer’s view", "My queue · 1 left of 1", "Review next", "Oldest first, then after-the-deadline ones. Flagged ones you raised stay in “Done”.", "Bea Lindqvist", "Ranked 1st"]) {
+      assert.ok(plain.includes(words), `a reviewer's queue lacks ${words}`);
+    }
+    assert.ok(!plain.includes("All applications") && !plain.includes("Reviewers and batches") && !/bea@example|Rhea|Dina/.test(html));
+    const done = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", initialAll: null, initialQueue: await get.queue("rhea"), initialSetup: null }));
+    assert.match(text(done), /My queue · 0 left of 1/);
+    assert.ok(text(done).includes("Done") && text(done).includes("Submitted"));
+  });
+
+  test("who reviews what: the board's words, the filter in words, and a Reassign button", async () => {
+    const get = await drawn();
+    const Reviewers = (await loadTs("features/applications/intakeReview/ReviewersAndBatches.tsx")).default;
+    const NO_FILTER = (await loadTs("features/applications/intakeReview/filterState.ts")).NO_FILTER;
+    const html = renderToStaticMarkup(createElement(Reviewers, { paths, initial: await get.setup("tess"), filters: { ...NO_FILTER, stage: "in-review" } }));
+    const plain = text(html);
+    for (const words of ["Who reviews what", "Every reviewer reviews every application", "Batches", "Reviews needed per application", "Split evenly", "Make a batch from the filter", "The filter on All applications: Stage: In review.", "Coverage: 1 of 1 applications have 1 review", "Reviewers", "+ Add a reviewer to this intake", "1 done"]) {
+      assert.ok(plain.includes(words), `who reviews what lacks ${words}`);
+    }
+    assert.ok(!html.includes("Reassign"), "no batches yet, so nothing to reassign to");
+  });
+
+  test("the lease: the admin layout's bar asks takesPageLease and nothing else decides", async () => {
+    const source = readFileSync(join(REPO, "src", "features", "admin", "AdminLockUI.tsx"), "utf8");
+    assert.match(source, /import \{ takesPageLease \} from "\.\/leaseExempt";/);
+    assert.match(source, /const pageKey = takesPageLease\(pathname\) \? pageKeyFromPath\(pathname\) : null;/);
   });
 });
