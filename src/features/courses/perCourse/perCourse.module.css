@@ -163,6 +163,17 @@
   text-wrap: pretty;
 }
 
+/* === From past fellows ===
+   The row runs edge to edge, so the section hides what drifts past its sides. */
+
+.fellows {
+  overflow: hidden;
+}
+
+.fellowsHead {
+  margin-bottom: var(--space-8);
+}
+
 /* === The closing band === */
 
 .closing {

@@ -369,6 +369,7 @@ describe("what the kept pages may read", () => {
       "src/app/(public)/courses/[courseId]/page.tsx",
       "src/app/(public)/courses/page.tsx",
       "src/app/(public)/page.tsx",
+      "src/features/courses/perCourse/PastFellows.tsx",
       "src/features/courses/perCourse/keptReads.ts",
       "src/layout/PublicFooter.tsx",
     ]);

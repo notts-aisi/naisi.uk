@@ -5,6 +5,7 @@ import { fetchCoursePage } from "@/features/courses/fetchCoursePage";
 import { fetchFormRoundForCourse } from "@/features/courses/fetchFormRound";
 import { fetchGroupPicker } from "@/features/courses/fetchGroupPicker";
 import { fetchLiveRoundForRuns } from "@/features/courses/fetchLiveRound";
+import { readPublishedTestimonials, readPublishedTestimonialsOrThrow } from "@/features/testimonials/fetchPublicTestimonials";
 import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
 import { readPublicIntakes } from "@/lib/applications/intakes/public";
 import { findPublicTerm } from "@/lib/applications/lifecycle/publicTerm";
@@ -95,5 +96,19 @@ export const keptLastTerm = keptForAMinute(
   "last-term",
   (courseId: string) => fetchLastTerm(courseId),
   (db, courseId) => readLastTerm(db, courseId),
+  { liveLogs: false },
+);
+
+/**
+ * A published course's testimonials, for "From past fellows". Asked only after
+ * the course page has found the course published, so the keys are bounded by
+ * the published courses. A course with none is an answer ([]) and is kept; a
+ * read that failed is not: the cache's read throws, `live` is the swallowing
+ * read as it was.
+ */
+export const keptTestimonials = keptForAMinute(
+  "testimonials",
+  (courseId: string) => readPublishedTestimonials(courseId),
+  (db, courseId) => readPublishedTestimonialsOrThrow(db, courseId),
   { liveLogs: false },
 );

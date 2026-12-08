@@ -38,8 +38,8 @@ import styles from "./perCourse.module.css";
  *
  * The page for an intake by invitation is the same page without any Apply
  * button: "By invitation only" stands in its place, and a way back to the
- * list of courses. `PastFellows` is the one place left for the drifting row
- * of what past fellows said.
+ * list of courses, and no row of what past fellows said (`PastFellows` is
+ * drawn only on a course people apply to).
  *
  * The page hands its client component (the circles) plain fields, never a
  * document: every prop of a client component is written into the HTML.
@@ -224,9 +224,9 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
         </Section>
       ) : null}
 
-      {/* The drifting row of what past fellows said. Draws nothing until the
-          package that builds it fills `PastFellows` in. */}
-      <PastFellows courseId={intake.courseId} />
+      {/* The drifting row of what past fellows said: a course people apply to,
+          and only for a course found published. It draws nothing with none. */}
+      {invited ? null : <PastFellows courseId={intake.courseId} />}
 
       {page.faq.length > 0 ? (
         <Section tone="raised" labelledBy="course-faq-heading">

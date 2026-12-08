@@ -1,4 +1,5 @@
 import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COURSE_TESTIMONIALS_COLLECTION } from "@/lib/applications/intakes/collections";
 import { normalizeTestimonial } from "@/lib/testimonials/normalise";
@@ -27,14 +28,24 @@ export async function readPublishedTestimonials(courseId: string): Promise<Publi
   const db = getAdminDb();
   if (!db) return [];
   try {
-    const [snap, course] = await Promise.all([
-      db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get(),
-      db.collection("courses").doc(courseId).get(),
-    ]);
-    const title = course.exists ? course.get("title") : "";
-    const docs = snap.docs.map((doc) => normalizeTestimonial(doc.id, doc.data() ?? {}));
-    return projectPublished(docs, typeof title === "string" ? title.trim() : "");
+    return await readPublishedTestimonialsOrThrow(db, courseId);
   } catch {
     return [];
   }
+}
+
+/**
+ * The same read, THROWING when it does not come back: for the page's kept read
+ * (`src/features/courses/perCourse/keptReads.ts`), which must not keep a failure
+ * as "no testimonials". `readPublishedTestimonials` answers as it always did.
+ */
+export async function readPublishedTestimonialsOrThrow(db: Firestore, courseId: string): Promise<PublicTestimonial[]> {
+  if (!courseId || courseId.includes("/")) return [];
+  const [snap, course] = await Promise.all([
+    db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get(),
+    db.collection("courses").doc(courseId).get(),
+  ]);
+  const title = course.exists ? course.get("title") : "";
+  const docs = snap.docs.map((doc) => normalizeTestimonial(doc.id, doc.data() ?? {}));
+  return projectPublished(docs, typeof title === "string" ? title.trim() : "");
 }

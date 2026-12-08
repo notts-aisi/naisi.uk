@@ -885,9 +885,9 @@ describe("the pages ask the reader and fall back to what they drew before", () =
     assert.match(hero, /actions \?\? heroActions\(\{ stage, closesAt, nextLabel \}\)/);
   });
 
-  test("the place for the testimonials row is on the page and draws nothing", async () => {
-    const fellows = await rendering.loadTs("features/courses/perCourse/PastFellows.tsx");
-    assert.equal(await fellows.default({ courseId: "c" }), null);
+  // The row itself (heading, quote, nothing with none, hidden values, the kept read) is held by
+  // `tests/past-fellows-row.test.mjs`.
+  test("the testimonials row is mounted on the page, after the cards", () => {
     assert.match(source("src", "features", "courses", "perCourse", "PerCoursePage.tsx"), /<PastFellows courseId=\{intake\.courseId\} \/>/);
   });
 
