@@ -225,7 +225,7 @@ const WEEK_READERS = {
   "src/lib/applications/handover/paintedWeekOfAvailability.ts":
     "the second source of the one reading: a person's own availability record for a named week, handed to paintedWeekOf as a sent week would be, so the two cannot disagree; no loader calls it yet, and it hands back a predicate and the first marks, never the week",
   "src/lib/applications/availability/model.ts":
-    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached only by the person's own routes and the page for their own record",
+    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, which no loader calls yet",
   "src/features/applications/availability/WhenYoureFreePage.tsx":
     "the person's own When you're free page: their own usual week and weeks, drawn back to them as they paint, for the signed-in person's own record only",
   "src/lib/applications/handover/board.ts": "the allocation board's fit marks, for the rows rowIsServedTo serves (an admin, and the lead whose programme's hand-over wrote them)",

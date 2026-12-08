@@ -41,6 +41,18 @@ import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/
  * stored week that cannot be read is an empty week (everything removed),
  * not the usual week, because the usual week may be the fuller of the two.
  *
+ * ## A mark that is no longer true does not count
+ *
+ * "This week is right" stamps `confirmedAt` AND `confirmedReading`: the week
+ * as it read at that moment (its seven days, joined). A mark counts only
+ * while the week still reads that way. So when the usual week changes, every
+ * week whose reading changes with it loses its mark, and a week that reads
+ * exactly the same keeps it, with no write to those weeks at all. Both
+ * writers of the usual week get this for free: `saveUsualWeek` is a
+ * merge-write with no read by design, and it is the reader that compares.
+ * A week's days are twelve hex characters a day (48 quarter hours), 84 in
+ * all.
+ *
  * ## Limits
  *
  * At most `MAX_WEEK_ENTRIES` week entries; a write prunes the weeks that
@@ -62,6 +74,8 @@ export type WeekChange = {
   removed: string[];
   /** When they said "This week is right" (an instant, ISO), or null. */
   confirmedAt: string | null;
+  /** The week as it read when it was marked right: its seven days joined. The mark counts only while this is still how the week reads. */
+  confirmedReading: string | null;
 };
 
 export type AvailabilityRecord = {
@@ -78,8 +92,10 @@ export type WeekReading = {
   mask: AvailabilityMask;
   /** Whether this week has any difference from the usual week. */
   changed: boolean;
-  /** When it was marked right, or null. */
+  /** When it was marked right, or null: also null when it was marked and has since changed (`markLost`). */
   confirmedAt: string | null;
+  /** It was marked right, and no longer reads as it did then (the usual week changed under it). */
+  markLost: boolean;
 };
 
 export type Columns = boolean[][];
@@ -201,18 +217,29 @@ function sameGrid(raw: unknown): boolean {
 }
 
 /** A week entry that cannot be read: an empty week, which is every usual-week slot removed and none added. */
-function unreadableWeek(confirmedAt: string | null): WeekChange {
-  return { added: daysOf(columnsOf([])), removed: daysOf(fullColumns()), confirmedAt };
+function unreadableWeek(): WeekChange {
+  return { added: daysOf(columnsOf([])), removed: daysOf(fullColumns()), confirmedAt: null, confirmedReading: null };
+}
+
+const READING = /^[0-9a-f]{84}$/;
+
+/** Whether two weeks' days claim the same slot, one as added and one as removed. */
+function overlaps(a: string[], b: string[]): boolean {
+  const x = columnsOf(a);
+  const y = columnsOf(b);
+  return x.some((column, d) => column.some((on, s) => on && y[d][s]));
 }
 
 function normaliseWeek(raw: unknown): WeekChange {
-  if (!raw || typeof raw !== "object") return unreadableWeek(null);
+  if (!raw || typeof raw !== "object") return unreadableWeek();
   const data = raw as Record<string, unknown>;
   const added = readDays(data.added);
   const removed = readDays(data.removed);
-  const confirmedAt = instantOf(data.confirmedAt);
-  if (!added || !removed) return unreadableWeek(confirmedAt);
-  return { added, removed, confirmedAt };
+  // A slot that is both added and removed says two things at once: unreadable.
+  if (!added || !removed || overlaps(added, removed)) return unreadableWeek();
+  const reading = typeof data.confirmedReading === "string" && READING.test(data.confirmedReading) ? data.confirmedReading : null;
+  const confirmedAt = reading ? instantOf(data.confirmedAt) : null;
+  return { added, removed, confirmedAt, confirmedReading: confirmedAt ? reading : null };
 }
 
 /**
@@ -243,11 +270,14 @@ export function normaliseAvailability(raw: unknown): AvailabilityRecord {
 export function readWeek(record: AvailabilityRecord, monday: string): WeekReading {
   const usual = columnsOf(record.usualWeek.days);
   const entry = isMonday(monday) ? own(record.weeks, monday) : undefined;
-  if (!entry) return { mask: maskOf(usual), changed: false, confirmedAt: null };
+  if (!entry) return { mask: maskOf(usual), changed: false, confirmedAt: null, markLost: false };
+  const mask = maskOf(applyDifferences(usual, entry));
+  const stands = entry.confirmedAt !== null && entry.confirmedReading === mask.days.join("");
   return {
-    mask: maskOf(applyDifferences(usual, entry)),
+    mask,
     changed: !isUnchanged(entry),
-    confirmedAt: entry.confirmedAt,
+    confirmedAt: stands ? entry.confirmedAt : null,
+    markLost: entry.confirmedAt !== null && !stands,
   };
 }
 
@@ -255,15 +285,25 @@ export function readWeek(record: AvailabilityRecord, monday: string): WeekReadin
 // Changing a record. Each returns a new record and never edits the one it is given.
 // ---------------------------------------------------------------------------
 
-/** Drops weeks that ended long ago, then the oldest beyond the cap. */
-export function prune(record: AvailabilityRecord, now: Date): AvailabilityRecord {
+/**
+ * Drops weeks that ended more than `PRUNE_AFTER_DAYS` days ago, then the
+ * oldest entries beyond the cap. A save never fails for want of room: the
+ * routes only allow the current week and the twelve after it, so the cap is
+ * met only by a record written some other way, and the oldest entry goes.
+ */
+export function prune(record: AvailabilityRecord, now: Date, keep?: string): AvailabilityRecord {
   const today = londonDateKey(now);
+  const room = MAX_WEEK_ENTRIES - (keep !== undefined && own(record.weeks, keep) ? 1 : 0);
   const kept = Object.keys(record.weeks)
-    .filter((key) => daysBetween(addDaysToKey(key, 7), today) < PRUNE_AFTER_DAYS)
+    .filter((key) => key !== keep)
+    // Kept until it is MORE than `PRUNE_AFTER_DAYS` days past its end.
+    .filter((key) => daysBetween(addDaysToKey(key, 7), today) <= PRUNE_AFTER_DAYS)
     .sort()
-    .slice(-MAX_WEEK_ENTRIES);
+    .slice(-room);
   const weeks: Record<string, WeekChange> = {};
   for (const key of kept) weeks[key] = own(record.weeks, key) as WeekChange;
+  // The week being written is never the one that goes.
+  if (keep !== undefined && own(record.weeks, keep)) weeks[keep] = own(record.weeks, keep) as WeekChange;
   return { ...record, weeks };
 }
 
@@ -283,23 +323,26 @@ export function withWeek(record: AvailabilityRecord, monday: string, days: strin
   const diff = differencesOf(usual, columnsOf(days));
   const next = { added: daysOf(diff.added), removed: daysOf(diff.removed) };
   const before = own(record.weeks, monday);
-  const same = before
-    ? before.added.join() === next.added.join() && before.removed.join() === next.removed.join()
-    : isUnchanged(next);
-  const confirmedAt = same ? (before?.confirmedAt ?? null) : null;
+  const reading = days.join("");
+  // The mark stays only when the week is painted exactly as it read when it was marked.
+  const stands = before?.confirmedAt != null && before.confirmedReading === reading;
   const weeks = { ...record.weeks };
-  if (isUnchanged(next) && confirmedAt === null) delete weeks[monday];
-  else weeks[monday] = { ...next, confirmedAt };
-  return prune({ ...record, weeks, updatedAt: now.toISOString() }, now);
+  if (isUnchanged(next) && !stands) delete weeks[monday];
+  else weeks[monday] = { ...next, confirmedAt: stands ? before!.confirmedAt : null, confirmedReading: stands ? reading : null };
+  return prune({ ...record, weeks, updatedAt: now.toISOString() }, now, monday);
 }
 
 /** Stamps "This week is right" on a week, as it stands. */
 export function withWeekRight(record: AvailabilityRecord, monday: string, now: Date): AvailabilityRecord {
-  const before = own(record.weeks, monday) ?? { added: daysOf(columnsOf([])), removed: daysOf(columnsOf([])), confirmedAt: null };
-  return prune(
-    { ...record, weeks: { ...record.weeks, [monday]: { ...before, confirmedAt: now.toISOString() } }, updatedAt: now.toISOString() },
-    now,
-  );
+  const reading = readWeek(record, monday).mask.days;
+  const before = own(record.weeks, monday) ?? { added: daysOf(columnsOf([])), removed: daysOf(columnsOf([])) };
+  const entry: WeekChange = {
+    added: before.added,
+    removed: before.removed,
+    confirmedAt: now.toISOString(),
+    confirmedReading: reading.join(""),
+  };
+  return prune({ ...record, weeks: { ...record.weeks, [monday]: entry }, updatedAt: now.toISOString() }, now, monday);
 }
 
 /** What a stored record is written as: plain fields, no undefined. */
@@ -310,7 +353,7 @@ export function storedForm(record: AvailabilityRecord): Record<string, unknown> 
     weeks: Object.fromEntries(
       Object.entries(record.weeks).map(([key, week]) => [
         key,
-        { added: [...week.added], removed: [...week.removed], confirmedAt: week.confirmedAt },
+        { added: [...week.added], removed: [...week.removed], confirmedAt: week.confirmedAt, confirmedReading: week.confirmedReading },
       ]),
     ),
     updatedAt: record.updatedAt,
@@ -325,14 +368,21 @@ export function storedForm(record: AvailabilityRecord): Record<string, unknown> 
 export type WeekView = { week: string; days: string[]; changed: boolean; confirmedAt: string | null };
 
 /** The person's own record as the page and the routes carry it: fields, never the stored document. */
-export type AvailabilityView = { usual: string[]; weeks: WeekView[] };
+export type AvailabilityView = {
+  usual: string[];
+  weeks: WeekView[];
+  /** How many of those weeks were marked right and have since changed under the mark. */
+  lostMarks: number;
+  /** Whether the person has a record at all (the usual week comes from an application, or from here). */
+  hasRecord: boolean;
+};
 
-export function viewOf(record: AvailabilityRecord, now: Date): AvailabilityView {
-  return {
-    usual: [...record.usualWeek.days],
-    weeks: changeableWeeks(now).map((week) => {
-      const reading = readWeek(record, week);
-      return { week, days: reading.mask.days, changed: reading.changed, confirmedAt: reading.confirmedAt };
-    }),
-  };
+export function viewOf(record: AvailabilityRecord, now: Date, hasRecord = true): AvailabilityView {
+  let lostMarks = 0;
+  const weeks = changeableWeeks(now).map((week) => {
+    const reading = readWeek(record, week);
+    if (reading.markLost) lostMarks += 1;
+    return { week, days: reading.mask.days, changed: reading.changed, confirmedAt: reading.confirmedAt };
+  });
+  return { usual: [...record.usualWeek.days], weeks, lostMarks, hasRecord };
 }

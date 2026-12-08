@@ -830,6 +830,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/availability/WhenYoureFreePage.tsx",
+    {
+      built: ["back.href"],
+      from: "the way back from the person's own When you're free page, a fixed path chosen on the server by the account's own role (their applications, or their profile); no stored or typed text",
+    },
+  ],
+  [
     "src/features/applications/people/ProgrammePeople.tsx",
     {
       built: ["item.href", "row.applicationHref", "row.groupsHref", "row.moveHref", "row.personHref", "row.visitHref"],

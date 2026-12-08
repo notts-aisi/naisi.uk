@@ -33,6 +33,11 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function makeDb() {
   const docs = new Map();
+  const versions = new Map();
+  const write = (path, data, options) => {
+    docs.set(path, options?.merge ? { ...(docs.get(path) ?? {}), ...data } : data);
+    versions.set(path, (versions.get(path) ?? 0) + 1);
+  };
   const refOf = (path) => ({
     path,
     id: path.split("/").pop(),
@@ -40,20 +45,31 @@ function makeDb() {
       return { exists: docs.has(path), id: path.split("/").pop(), data: () => docs.get(path) };
     },
     async set(data, options) {
-      docs.set(path, options?.merge ? { ...(docs.get(path) ?? {}), ...data } : data);
+      write(path, data, options);
     },
   });
   const db = {
     docs,
     collection: (name) => ({ doc: (id) => refOf(`${name}/${id}`) }),
+    /** Optimistic, as the real one is: a transaction whose reads changed under it runs again. */
     async runTransaction(fn) {
-      const tx = {
-        get: (ref) => ref.get(),
-        set: (ref, data, options) => {
-          docs.set(ref.path, options?.merge ? { ...(docs.get(ref.path) ?? {}), ...data } : data);
-        },
-      };
-      return fn(tx);
+      for (;;) {
+        const reads = new Map();
+        const writes = [];
+        const tx = {
+          get: async (ref) => {
+            reads.set(ref.path, versions.get(ref.path) ?? 0);
+            await Promise.resolve();
+            return ref.get();
+          },
+          set: (ref, data, options) => writes.push([ref.path, data, options]),
+        };
+        const out = await fn(tx);
+        if ([...reads].every(([path, v]) => (versions.get(path) ?? 0) === v)) {
+          for (const [path, data, options] of writes) write(path, data, options);
+          return out;
+        }
+      }
     },
   };
   return db;
@@ -143,7 +159,7 @@ describe("the routes, as every kind of caller", () => {
     ["read", () => routes.read.GET()],
     ["usual", () => put(routes.usual, { days: daysOf(USUAL_RUNS) })],
     ["week", () => put(routes.week, { week: THIS_WEEK, days: daysOf(USUAL_RUNS) })],
-    ["right", () => routes.right.POST(jsonReq({ week: THIS_WEEK }))],
+    ["right", () => routes.right.POST(jsonReq({ week: THIS_WEEK, days: daysOf(USUAL_RUNS), usual: daysOf([]) }))],
   ];
 
   for (const [name, call] of calls) {
@@ -208,7 +224,7 @@ describe("one person's week, end to end", () => {
     assert.equal(!thisWeek[1][1], true, "not free");
 
     // Marked right.
-    res = await routes.right.POST(jsonReq({ week: NEXT_WEEK }));
+    res = await routes.right.POST(jsonReq({ week: NEXT_WEEK, days: daysOf(changed), usual: daysOf(USUAL_RUNS) }));
     assert.equal(res.status, 200);
     assert.ok(res.body.availability.weeks.find((w) => w.week === NEXT_WEEK).confirmedAt);
 
@@ -247,7 +263,7 @@ describe("one person's week, end to end", () => {
     const sneaky = { uid: "zed", id: "zed", path: "availability/zed", ownerUid: "zed" };
     await put(routes.usual, { ...sneaky, days: daysOf(USUAL_RUNS) });
     await put(routes.week, { ...sneaky, week: NEXT_WEEK, days: daysOf([[2, 0, 4]]) });
-    await routes.right.POST(jsonReq({ ...sneaky, week: NEXT_WEEK }));
+    await routes.right.POST(jsonReq({ ...sneaky, week: NEXT_WEEK, days: daysOf(USUAL_RUNS), usual: daysOf(USUAL_RUNS) }));
     const read = await routes.read.GET();
     assert.equal(JSON.stringify(world.db.docs.get("availability/zed")), zedBefore);
     assert.deepEqual([...world.db.docs.keys()].sort(), ["availability/pat", "availability/zed"]);
@@ -264,7 +280,7 @@ describe("one person's week, end to end", () => {
     const tuesday = model.changeableWeeks(NOW)[1].replace(/\d\d$/, (d) => String(Number(d) + 1).padStart(2, "0"));
     for (const week of [tuesday, "2020-01-06", "nope", null, 7]) {
       assert.equal((await put(routes.week, { week, days: good })).status, 400, String(week));
-      assert.equal((await routes.right.POST(jsonReq({ week }))).status, 400, String(week));
+      assert.equal((await routes.right.POST(jsonReq({ week, days: good, usual: good }))).status, 400, String(week));
     }
     // More than twelve weeks ahead.
     const far = model.changeableWeeks(new Date(NOW.getTime() + 14 * 7 * 86400000)).at(-1);
@@ -290,12 +306,13 @@ describe("limits and fail-closed reading", () => {
       ...record,
       weeks: {
         [monday(-3)]: entry, // ended 2 weeks ago: kept
-        [monday(-5)]: entry, // ended 4 weeks ago: dropped
+        [monday(-5)]: entry, // ended exactly 28 days ago: kept (only MORE than 28 days goes)
+        [monday(-6)]: entry, // ended 35 days ago: dropped
         [monday(-9)]: entry, // long gone: dropped
       },
     };
     record = model.withWeekRight(record, monday(1), now);
-    assert.deepEqual(Object.keys(record.weeks).sort(), [monday(-3), monday(1)]);
+    assert.deepEqual(Object.keys(record.weeks).sort(), [monday(-5), monday(-3), monday(1)]);
 
     const many = {};
     for (let i = 0; i < 40; i += 1) many[monday(i)] = entry;
@@ -438,5 +455,197 @@ describe("the page and the routes are closed the way the brief says", () => {
       assert.ok(!/body\??\.(uid|id)\b/.test(source), "no id comes from the body");
       assert.ok(!/params/.test(source), "no id comes from the address");
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Marks, overlaps, the clock and two saves at once
+// ---------------------------------------------------------------------------
+
+describe("a mark that is no longer true does not count, whichever way the usual week was written", () => {
+  const writers = {
+    saveUsualWeek: (db, days) => store.saveUsualWeek(db, "pat", { days }, { now: NOW }),
+    changeUsualWeek: (db, days) => store.changeUsualWeek(db, "pat", days, NOW),
+  };
+  for (const [name, write] of Object.entries(writers)) {
+    test(`${name}: weeks whose reading changed lose the mark; a week that reads the same keeps it`, async () => {
+      const db = makeDb();
+      const U1 = daysOf([[1, 0, 8]]);
+      await store.changeUsualWeek(db, "pat", U1, NOW);
+      // A week emptied for a holiday, and marked right.
+      await store.markWeekRight(db, "pat", WEEKS[1], daysOf([]), U1, NOW);
+      // A week that adds Friday evening, marked right.
+      const withFriday = daysOf([[1, 0, 8], [5, 40, 48]]);
+      await store.markWeekRight(db, "pat", WEEKS[2], withFriday, U1, NOW);
+      let view = model.viewOf(await store.readOwnAvailability(db, "pat"), NOW);
+      assert.equal(view.lostMarks, 0);
+      assert.ok(view.weeks[1].confirmedAt && view.weeks[2].confirmedAt);
+
+      // The usual week now has Friday evening too.
+      await write(db, daysOf([[1, 0, 8], [5, 40, 48]]));
+      view = model.viewOf(await store.readOwnAvailability(db, "pat"), NOW);
+      assert.equal(view.weeks[1].confirmedAt, null, "the emptied week gained the new slots: no longer marked");
+      assert.equal(view.weeks[1].changed, true);
+      assert.ok(view.weeks[2].confirmedAt, "a week that reads exactly the same keeps its mark");
+      assert.equal(view.lostMarks, 1);
+      // A save of an identical usual week moves nothing.
+      await write(db, daysOf([[1, 0, 8], [5, 40, 48]]));
+      assert.equal(model.viewOf(await store.readOwnAvailability(db, "pat"), NOW).lostMarks, 1);
+      // Marking it again stands, and the count goes.
+      await store.markWeekRight(db, "pat", WEEKS[1], daysOf([[1, 0, 8], [5, 40, 48]]), daysOf([[1, 0, 8], [5, 40, 48]]), NOW);
+      assert.equal(model.viewOf(await store.readOwnAvailability(db, "pat"), NOW).lostMarks, 0);
+    });
+  }
+});
+
+describe("This week is right marks what the person is looking at", () => {
+  test("unsaved painting is saved and stamped together, and a moved usual week is refused with the fresh week", async () => {
+    asUser(person("pat", "member"));
+    const U = daysOf(USUAL_RUNS);
+    await put(routes.usual, { days: U });
+    const painted = daysOf([[2, 0, 4]]);
+    let res = await routes.right.POST(jsonReq({ week: NEXT_WEEK, days: painted, usual: U }));
+    assert.equal(res.status, 200);
+    const week = res.body.availability.weeks.find((w) => w.week === NEXT_WEEK);
+    assert.deepEqual(week.days, painted, "what was painted is what is stored");
+    assert.ok(week.confirmedAt);
+
+    // Another tab changed the usual week since this page was drawn.
+    await put(routes.usual, { days: daysOf([[4, 0, 8]]) });
+    const before = JSON.stringify(world.db.docs.get("availability/pat"));
+    res = await routes.right.POST(jsonReq({ week: THIS_WEEK, days: painted, usual: U }));
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /usual week changed/);
+    assert.deepEqual(res.body.availability.usual, daysOf([[4, 0, 8]]), "the fresh week comes back");
+    assert.equal(JSON.stringify(world.db.docs.get("availability/pat")), before, "nothing was written");
+  });
+});
+
+describe("an entry whose added and removed overlap is unreadable", () => {
+  test("it reads as an empty week, not a free one", () => {
+    const U = daysOf([[1, 0, 8]]);
+    const record = model.normaliseAvailability({
+      grid: GRID,
+      usualWeek: { ...GRID, days: U },
+      weeks: { [NEXT_WEEK]: { added: daysOf([[1, 0, 4]]), removed: daysOf([[1, 0, 2]]), confirmedAt: null } },
+    });
+    assert.deepEqual(model.readWeek(record, NEXT_WEEK).mask.days, daysOf([]));
+  });
+});
+
+describe("the clock, in London, whatever zone the server is in", () => {
+  const zones = ["UTC", "Pacific/Auckland", "America/Los_Angeles"];
+  const withZone = (zone, fn) => {
+    const old = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      fn();
+    } finally {
+      if (old === undefined) delete process.env.TZ;
+      else process.env.TZ = old;
+    }
+  };
+
+  test("a week containing the last Sunday of March or October is seven days, from a Monday, thirteen weeks on", () => {
+    for (const zone of zones) {
+      withZone(zone, () => {
+        for (const now of [new Date("2027-03-24T12:00:00Z"), new Date("2027-10-27T12:00:00Z")]) {
+          const weeks = model.changeableWeeks(now);
+          assert.equal(weeks.length, 13);
+          assert.ok(weeks.every(model.isMonday), zone);
+          assert.ok(weeks.every((w, i) => i === 0 || (Date.parse(w) - Date.parse(weeks[i - 1])) / 864e5 === 7), zone);
+          assert.ok(weeks.every((w) => model.isChangeableWeek(w, now)));
+        }
+        assert.equal(model.changeableWeeks(new Date("2027-03-24T12:00:00Z"))[0], "2027-03-22");
+        assert.equal(model.changeableWeeks(new Date("2027-10-27T12:00:00Z"))[0], "2027-10-25");
+      });
+    }
+  });
+
+  test("a week turns over at midnight in London, not in the server's zone", () => {
+    for (const zone of zones) {
+      withZone(zone, () => {
+        const monday = (iso) => model.mondayOfInstant(new Date(iso));
+        // The clocks went forward at 01:00 UTC on 28 March: Monday begins at 23:00 UTC on Sunday.
+        assert.equal(monday("2027-03-28T22:59:59Z"), "2027-03-22");
+        assert.equal(monday("2027-03-28T23:00:00Z"), "2027-03-29");
+        // They went back at 01:00 UTC on 31 October: Monday begins at 00:00 UTC on 1 November.
+        assert.equal(monday("2027-10-31T23:59:59Z"), "2027-10-25");
+        assert.equal(monday("2027-11-01T00:00:00Z"), "2027-11-01");
+        assert.equal(model.isChangeableWeek("2027-03-22", new Date("2027-03-28T22:59:59Z")), true);
+        assert.equal(model.isChangeableWeek("2027-03-22", new Date("2027-03-28T23:00:00Z")), false, "that week has ended");
+      });
+    }
+  });
+});
+
+describe("two saves at once", () => {
+  test("the usual week and one week saved together end as one order or the other, never torn", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const db = makeDb();
+      const U1 = daysOf([[1, 0, 8]]);
+      const U2 = daysOf([[2, 0, 8]]);
+      const painted = daysOf([[1, 0, 4], [3, 0, 4]]);
+      await store.changeUsualWeek(db, "pat", U1, NOW);
+      await Promise.all([store.changeUsualWeek(db, "pat", U2, NOW), store.changeWeek(db, "pat", NEXT_WEEK, painted, NOW)]);
+      const doc = db.docs.get("availability/pat");
+      assert.deepEqual(doc.usualWeek.days, U2);
+      const diff = (usual) => {
+        const d = model.differencesOf(availability.decodeMask(usual, GRID), availability.decodeMask(painted, GRID));
+        return { added: availability.encodeMask(d.added, GRID), removed: availability.encodeMask(d.removed, GRID) };
+      };
+      const entry = { added: doc.weeks[NEXT_WEEK].added, removed: doc.weeks[NEXT_WEEK].removed };
+      assert.ok(
+        JSON.stringify(entry) === JSON.stringify(diff(U1)) || JSON.stringify(entry) === JSON.stringify(diff(U2)),
+        "the week's differences were computed against a usual week that was stored",
+      );
+    }
+  });
+});
+
+describe("the 27th week entry", () => {
+  test("a save is never refused for want of room: the oldest other entry goes and the week written stays", async () => {
+    const db = makeDb();
+    const far = Array.from({ length: 26 }, (_, i) =>
+      new Date(Date.parse(`${THIS_WEEK}T12:00:00Z`) + (20 + i) * 7 * 864e5).toISOString().slice(0, 10),
+    );
+    const entry = { added: daysOf([]), removed: daysOf([]), confirmedAt: null, confirmedReading: null };
+    db.docs.set("availability/pat", {
+      grid: GRID,
+      usualWeek: { ...GRID, days: daysOf(USUAL_RUNS) },
+      weeks: Object.fromEntries(far.map((w) => [w, entry])),
+    });
+    assert.equal(model.normaliseAvailability(db.docs.get("availability/pat")).weeks[far[0]] !== undefined, true);
+    const record = await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[2, 0, 4]]), NOW);
+    const keys = Object.keys(record.weeks);
+    assert.equal(keys.length, model.MAX_WEEK_ENTRIES);
+    assert.ok(keys.includes(NEXT_WEEK), "the week just written is kept");
+    assert.ok(!keys.includes(far[0]), "the oldest other entry went");
+    // Marking right is no different.
+    const marked = await store.markWeekRight(db, "pat", THIS_WEEK, daysOf(USUAL_RUNS), daysOf(USUAL_RUNS), NOW);
+    assert.ok(Object.keys(marked.weeks).includes(THIS_WEEK));
+    assert.ok(Object.keys(marked.weeks).length <= model.MAX_WEEK_ENTRIES);
+  });
+});
+
+describe("the page's look", () => {
+  const css = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
+
+  test("changed time differs from usual time by more than colour, in the grid and in the legend", () => {
+    const grid = css("src/features/applications/apply/availability.module.css");
+    const page = css("src/features/applications/availability/availability.module.css");
+    assert.match(grid, /\.block\[data-changed="true"\]\s*\{[^}]*repeating-linear-gradient/);
+    assert.match(page, /\.swatch\[data-kind="changed"\]\s*\{[^}]*repeating-linear-gradient/);
+    const text = readFileSync(join(REPO_ROOT, "src/features/applications/apply/AvailabilityStep.tsx"), "utf8");
+    assert.match(text, /FREE_STATE_WORDS\.changed/, "the typed list says which is which in words");
+  });
+
+  test("only tokens that exist are used, and dates are in the meta face", () => {
+    const page = css("src/features/applications/availability/availability.module.css");
+    const tokens = css("src/theme/tokens.css") + css("src/theme/typography.css");
+    for (const [, name] of page.matchAll(/var\((--[a-z0-9-]+)/g)) {
+      assert.ok(tokens.includes(`${name}:`), `${name} is not a token`);
+    }
+    assert.ok(!page.includes("--font-mono"));
   });
 });

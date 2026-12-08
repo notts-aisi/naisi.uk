@@ -234,6 +234,12 @@ export function typedRun(fromText: string, toText: string, grid: AvailabilityGri
   return { ok: true, from, to };
 }
 
+/** What the two kinds of free time are called, on a week drawn against the usual week. */
+export const FREE_STATE_WORDS = {
+  usual: "Free (from your usual week)",
+  changed: "Free, changed for this week",
+} as const;
+
 /**
  * A day's painted runs split by where they come from, for a week drawn
  * against the usual week: slots free in the usual week too, and slots free

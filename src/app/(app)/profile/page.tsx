@@ -56,7 +56,7 @@ export default async function ProfilePage() {
       <ProfileSection
         headingId="free-heading"
         title="When you’re free"
-        description="Your usual week, and any week that differs from it."
+        description="When you’re usually free, and any week that differs from it."
       >
         <Link href="/profile/availability">Change when you’re free</Link>
       </ProfileSection>

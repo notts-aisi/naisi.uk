@@ -11,6 +11,8 @@ import {
   withUsualWeek,
   withWeek,
   withWeekRight,
+  readWeek,
+  viewOf,
   type AvailabilityRecord,
 } from "./model";
 
@@ -25,18 +27,33 @@ import {
 /** A request that cannot be honoured, with the sentence to say. The routes answer with `status`. */
 export class AvailabilityError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  /** Fields the route sends beside the sentence (the fresh view, on a refusal that shows it). */
+  extra: Record<string, unknown>;
+  constructor(message: string, status = 400, extra: Record<string, unknown> = {}) {
     super(message);
     this.name = "AvailabilityError";
     this.status = status;
+    this.extra = extra;
   }
 }
+
+export const USUAL_MOVED =
+  "Your usual week changed after this page was drawn. We’ve put the current week on the page; check it and try again.";
 
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
 
 function refOf(db: Firestore, uid: string) {
   return db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid));
+}
+
+/** The person's own record, and whether there is one at all. */
+export async function readOwnAvailabilityState(
+  db: Firestore,
+  uid: string,
+): Promise<{ record: AvailabilityRecord; exists: boolean }> {
+  const snap = await refOf(db, uid).get();
+  return { record: normaliseAvailability(snap.exists ? snap.data() : null), exists: snap.exists };
 }
 
 /** The person's own record: an empty one when they have none, or when what is stored cannot be read. */
@@ -116,14 +133,35 @@ export async function changeWeek(
   });
 }
 
-/** "This week is right": stamps the week as it stands. */
-export async function markWeekRight(db: Firestore, uid: string, monday: unknown, now: Date): Promise<AvailabilityRecord> {
+/**
+ * "This week is right", for the week AS THE PERSON SEES IT, in one
+ * transaction: `days` is the week as painted and `usual` the usual week the
+ * page drew it from. If the stored usual week is no longer that, nothing is
+ * written and the refusal carries the fresh view. Otherwise the week is saved
+ * when it differs from what is stored, and stamped, together or not at all.
+ */
+export async function markWeekRight(
+  db: Firestore,
+  uid: string,
+  monday: unknown,
+  days: unknown,
+  usual: unknown,
+  now: Date,
+): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
+  const week = readDays(days);
+  const drawnFrom = readDays(usual);
+  if (!week || !drawnFrom) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withWeekRight(normaliseAvailability(snap.exists ? snap.data() : null), monday, now);
-    tx.set(ref, storedForm(next));
-    return next;
+    let record = normaliseAvailability(snap.exists ? snap.data() : null);
+    if (record.usualWeek.days.join("") !== drawnFrom.join("")) {
+      throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, snap.exists) });
+    }
+    if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
+    record = withWeekRight(record, monday, now);
+    tx.set(ref, storedForm(record));
+    return record;
   });
 }

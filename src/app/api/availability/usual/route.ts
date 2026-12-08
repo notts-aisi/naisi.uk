@@ -23,7 +23,7 @@ export async function PUT(req: Request) {
     const record = await changeUsualWeek(db, user.uid, body?.days, now);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });
   } catch (err) {
-    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });
     console.error("[availability] usual week failed", err);
     return NextResponse.json({ error: "Could not save your usual week." }, { status: 500 });
   }

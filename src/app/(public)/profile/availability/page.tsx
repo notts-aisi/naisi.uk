@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BackIcon } from "@/features/applications/apply/icons";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import kit from "@/features/applications/kit/kit.module.css";
 import statusStyles from "@/features/applications/status/status.module.css";
@@ -10,7 +8,7 @@ import WhenYoureFreePage from "@/features/applications/availability/WhenYoureFre
 import { FREE_WORDS } from "@/features/applications/availability/words";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
 import { viewOf } from "@/lib/applications/availability/model";
-import { readOwnAvailability } from "@/lib/applications/availability/store";
+import { readOwnAvailabilityState } from "@/lib/applications/availability/store";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -59,26 +57,29 @@ export default async function WhenYoureFreeRoute() {
   }
 
   const db = getAdminDb();
-  const record = db ? await readOwnAvailability(db, user.uid) : null;
-  const back = user.role === "pending" ? "/applications" : "/profile";
+  let state: Awaited<ReturnType<typeof readOwnAvailabilityState>> | null = null;
+  try {
+    state = db ? await readOwnAvailabilityState(db, user.uid) : null;
+  } catch (err) {
+    // A read that fails draws the page's own line, never a 500.
+    console.error("[availability] page read failed", err);
+  }
+  const pending = user.role === "pending";
+  const back = { href: pending ? "/applications" : "/profile", label: pending ? "Your applications" : "Profile" };
 
   return (
     <ApplicationsRoot className={root}>
       <div className={styles.shell}>
-        <div className={statusStyles.bar}>
-          <Link href={back} className={statusStyles.back}>
-            <BackIcon size={20} />
-            <span>{user.role === "pending" ? "Your applications" : "Profile"}</span>
-          </Link>
-        </div>
         <div className={styles.column}>
           <div>
             <div className={`${kit.mono} ${styles.eyebrow}`}>Profile · {FREE_WORDS.title}</div>
             <h1 className={styles.title}>{FREE_WORDS.title}</h1>
           </div>
-          <p className={styles.intro}>{FREE_WORDS.intro}</p>
-          {record ? (
-            <WhenYoureFreePage initial={viewOf(record, new Date())} />
+          {state ? (
+            <>
+              <p className={styles.intro}>{state.exists ? FREE_WORDS.intro : FREE_WORDS.introNoRecord}</p>
+              <WhenYoureFreePage initial={viewOf(state.record, new Date(), state.exists)} back={back} />
+            </>
           ) : (
             <p role="alert">{FREE_WORDS.loadFailed}</p>
           )}

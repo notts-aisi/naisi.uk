@@ -24,7 +24,7 @@ export async function PUT(req: Request) {
     const record = await changeWeek(db, user.uid, body?.week, body?.days, now);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });
   } catch (err) {
-    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });
     console.error("[availability] week failed", err);
     return NextResponse.json({ error: "Could not save that week." }, { status: 500 });
   }

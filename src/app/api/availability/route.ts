@@ -3,7 +3,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { APPLICANT_RATE_LIMITS, tooManyAttempts } from "@/lib/applications/applicant/requests";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { viewOf } from "@/lib/applications/availability/model";
-import { readOwnAvailability } from "@/lib/applications/availability/store";
+import { readOwnAvailabilityState } from "@/lib/applications/availability/store";
 
 /**
  * Somebody's own usual week and the weeks they can change, as the "When
@@ -17,7 +17,8 @@ export async function GET() {
   const hit = rateLimit(`availability:read:${user.uid}`, APPLICANT_RATE_LIMITS.saveUidMax, APPLICANT_RATE_LIMITS.windowMs);
   if (!hit.ok) return tooManyAttempts(hit.retryAfterSeconds);
   try {
-    return NextResponse.json({ availability: viewOf(await readOwnAvailability(db, user.uid), new Date()) });
+    const state = await readOwnAvailabilityState(db, user.uid);
+    return NextResponse.json({ availability: viewOf(state.record, new Date(), state.exists) });
   } catch (err) {
     console.error("[availability] read failed", err);
     return NextResponse.json({ error: "Could not load when you’re free." }, { status: 500 });

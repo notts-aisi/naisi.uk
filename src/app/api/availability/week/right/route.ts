@@ -6,9 +6,11 @@ import { viewOf } from "@/lib/applications/availability/model";
 import { AvailabilityError, markWeekRight } from "@/lib/applications/availability/store";
 
 /**
- * `POST { week }`: "This week is right", on the caller's own record. Stamps
- * the week as it stands, the usual week included when it has no changes of
- * its own. Nothing is emailed.
+ * `POST { week, days, usual }`: "This week is right", on the caller's own
+ * record, for the week as the person sees it (`days`) and the usual week the
+ * page drew it from (`usual`): saved if it differs from what is stored, and
+ * stamped, in one transaction; refused with the fresh view if the usual week
+ * has changed since. Nothing is emailed.
  */
 export async function POST(req: Request) {
   const caller = await requireIntakeApplicant();
@@ -20,10 +22,10 @@ export async function POST(req: Request) {
   const body = await readJsonBody(req);
   try {
     const now = new Date();
-    const record = await markWeekRight(db, user.uid, body?.week, now);
+    const record = await markWeekRight(db, user.uid, body?.week, body?.days, body?.usual, now);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });
   } catch (err) {
-    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });
     console.error("[availability] mark right failed", err);
     return NextResponse.json({ error: "Could not mark that week." }, { status: 500 });
   }
