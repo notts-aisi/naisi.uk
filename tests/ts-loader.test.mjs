@@ -1581,6 +1581,14 @@ const USERS = new Map([
     "it runs the apply screen's save queue, the authReturn rule and the per-course list over stand-ins; only `server-only` is stubbed",
   ],
   [
+    "intake-decide-emails.test.mjs",
+    "it renders the outcome email template and reads its words and fingerprints; only `server-only` is stubbed",
+  ],
+  [
+    "intake-decide-screens.test.mjs",
+    "it renders the Ready to send screen and the decide panel's slot; only `server-only`, the link and the style sheets are stubbed",
+  ],
+  [
     "intake-confirmation-email.test.mjs",
     "it renders the confirmation email template and reads its words and fingerprint; only `server-only` is stubbed",
   ],

@@ -348,7 +348,7 @@ const APPLICATION_SIDE = [
   ["decide", ["applications", "[uid]", "decision"], "PUT", "zach", { programmeId: INTAKE, decision: "accept" }, { uid: "amara" }],
   ["decide, taken back", ["applications", "[uid]", "decision"], "DELETE", "zach", { programmeId: INTAKE, reason: "Decided in error." }, { uid: "amara" }],
   ["a second place, read", ["applications", "[uid]", "second-place"], "GET", "zach", undefined, { uid: "amara" }],
-  ["a second place, given", ["applications", "[uid]", "second-place"], "PUT", "zach", { programmeId: INTAKE, reason: "Room on the course." }, { uid: "amara" }],
+  ["a second place, given", ["applications", "[uid]", "second-place"], "PUT", "zach", { programmeId: INTAKE, reason: "Room on the course.", message: "A second place, from the committee." }, { uid: "amara" }],
   ["a second place, taken back", ["applications", "[uid]", "second-place"], "DELETE", "zach", { programmeId: INTAKE, reason: "Given in error." }, { uid: "amara" }],
   ["placement, read", ["applications", "[uid]", "placement"], "GET", "zach", undefined, { uid: "amara" }],
   ["pool: read", ["pool"], "GET", "zach"],
