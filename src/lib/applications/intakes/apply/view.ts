@@ -1,0 +1,164 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { formatRoundDeadline } from "@/lib/admissions/window";
+import { questionSegments } from "@/lib/answers/questionMaths";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { sendHoldFor } from "../../applicant/join";
+import type { FormQuestion, FormSet } from "../formModel";
+import { loadApplyContext, readerOf, type ApplyContext } from "./context";
+import type { AnswerValue } from "./model";
+import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
+import { applySections, askedQuestions, computeProgress } from "./progress";
+import { needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
+import { intakeTaking, type WhyNot } from "./window";
+
+/**
+ * WHAT THE APPLY PAGE AND THE APPLICATION PAGE DRAW, worked out on the server
+ * from the documents as they are NOW (never from the public course page,
+ * which may be half an hour old): the term, the intake's switch and dates,
+ * the sections, and the caller's own records.
+ *
+ * It answers a state for each way a person can arrive, and only the state
+ * that carries a form carries a question.
+ */
+
+/** "5 Feb 2027". */
+export const sentLabelOf = (at: Date): string => formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" });
+
+function questionProps(question: FormQuestion): QuestionProps {
+  return {
+    id: question.id,
+    segments: questionSegments(question.text),
+    help: question.help,
+    type: question.type,
+    options: [...question.options],
+    minWords: question.minWords,
+    maxWords: question.maxWords,
+    required: question.required,
+  };
+}
+
+function sectionProps(set: FormSet, kind: SectionProps["kind"]): SectionProps {
+  return {
+    id: set.id,
+    label: set.label,
+    intro: set.intro,
+    kind,
+    questions: askedQuestions(set).map(questionProps),
+  };
+}
+
+export type ApplyPage =
+  | { state: "missing" }
+  /** Signed in, but the account has no profile yet: it finishes that first. */
+  | { state: "no-profile"; course: string; term: string }
+  | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean }
+  | { state: "form"; props: ApplyProps };
+
+/**
+ * The page for a SIGNED-IN, not view-as, not rejected caller. The caller's
+ * records are read after the intake's own state, and only when there is a form
+ * to draw or a place to point them at.
+ */
+export async function loadApplyPage(db: Firestore, user: Applicant, termId: string, intakeId: string, now: Date): Promise<ApplyPage> {
+  const reader = readerOf(db);
+  const loaded = await loadApplyContext(db, reader, termId, intakeId, now);
+  if (!loaded.ok) return { state: "missing" };
+  const { context: ctx } = loaded;
+  const [state, account] = await Promise.all([readOwnState(db, reader, ctx, user.uid), readAccount(reader, db, user.uid)]);
+  const taking = intakeTaking(ctx.view, now);
+  const archived = ctx.term.round.archived === true;
+  if (!taking.ok || archived) {
+    return {
+      state: "unavailable",
+      course: ctx.entry.name,
+      term: ctx.term.round.label,
+      sentence: taking.ok ? "This term is closed." : taking.sentence,
+      why: taking.ok ? "closed" : taking.why,
+      opensLabel: ctx.view.opensAt ? formatRoundDeadline(ctx.view.opensAt) : null,
+      started: state.application !== null,
+      sent: state.application?.wasSent === true,
+    };
+  }
+  if (state.application?.wasSent) {
+    return {
+      state: "unavailable",
+      course: ctx.entry.name,
+      term: ctx.term.round.label,
+      sentence: "",
+      why: "closed",
+      opensLabel: null,
+      started: true,
+      sent: true,
+    };
+  }
+  if (!account.joined) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
+  return { state: "form", props: formProps(ctx, state, account, user, taking.late) };
+}
+
+function formProps(
+  ctx: ApplyContext,
+  state: OwnState,
+  account: Awaited<ReturnType<typeof readAccount>>,
+  user: Applicant,
+  late: boolean,
+): ApplyProps {
+  const sections = applySections(ctx.sets, ctx.intakeId);
+  const progress = computeProgress({
+    sections,
+    answers: state.application?.answers ?? {},
+    saved: state.saved.answers,
+    week: state.week,
+    needsRanking: needsRanking(state),
+    ranked: rankingCovers(state.ranking, [ctx.intakeId, ...state.others.keys()]),
+  });
+  const saved: Record<string, AnswerValue> = {};
+  const savedOn: Record<string, string> = {};
+  for (const set of sections.shared) {
+    for (const question of askedQuestions(set)) {
+      if (!Object.hasOwn(state.saved.answers, question.id)) continue;
+      const entry = state.saved.answers[question.id];
+      saved[question.id] = entry.value;
+      if (entry.updatedAt) savedOn[question.id] = sentLabelOf(entry.updatedAt);
+    }
+  }
+  const filledShared = progress.steps.filter((step) => step.kind === "shared" && step.done && step.setId !== null).map((step) => step.setId as string);
+  const items: RankItemProps[] = rankedIntakes(ctx, state).map((id) => {
+    const other = state.others.get(id);
+    const entry = ctx.term.programmes[id];
+    return {
+      intakeId: id,
+      name: entry?.shortName || entry?.name || id,
+      state: id === ctx.intakeId ? "this" : other?.wasSent ? "sent" : "started",
+      sentLabel: other?.wasSent && other.sentAt ? sentLabelOf(other.sentAt) : null,
+    };
+  });
+  return {
+    termId: ctx.termId,
+    intakeId: ctx.intakeId,
+    course: ctx.entry.name,
+    term: ctx.term.round.label,
+    applyBy: ctx.view.applyBy ? formatRoundDeadline(ctx.view.applyBy) : null,
+    late,
+    about: account.about,
+    hold: sendHoldFor({ joined: account.joined, role: user.role, about: account.about })?.message ?? null,
+    shared: sections.shared.map((set) => sectionProps(set, "shared")),
+    own: sections.own.map((set) => sectionProps(set, "own")),
+    timeSection: sections.timeSet ? sectionProps(sections.timeSet, "time") : null,
+    grid: sections.grid ? { setId: sections.grid.setId, questionId: sections.grid.question.id, required: sections.grid.question.required } : null,
+    saved,
+    savedOn,
+    answers: state.application?.answers ?? {},
+    usual: state.week,
+    started: state.application !== null,
+    otherCourses: [...state.others.keys()].map((id) => ctx.term.programmes[id]?.shortName || ctx.term.programmes[id]?.name || id),
+    filledShared,
+    ranking: {
+      needed: needsRanking(state),
+      ranked: rankingCovers(state.ranking, [ctx.intakeId, ...state.others.keys()]),
+      items,
+    },
+    firstProblems: progress.blockers,
+    pending: user.role === "pending",
+  };
+}
