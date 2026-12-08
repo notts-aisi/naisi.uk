@@ -20,7 +20,7 @@ import {
 import {
   type CourseLiveRound,
 } from "@/features/courses/fetchLiveRound";
-import type { PublicCoursePage } from "@/lib/firestore/coursePages";
+import { asCourseId, type PublicCoursePage } from "@/lib/firestore/coursePages";
 import { cohortLabel } from "@/lib/courses/cohortLabel";
 import { crestForCourse, crestForProgramme } from "@/lib/crests/resolve";
 import { linkPreviewImages } from "@/lib/linkPreviewCard";
@@ -180,6 +180,8 @@ export async function generateMetadata({
   params: Promise<{ courseId: string }>;
 }): Promise<Metadata> {
   const { courseId } = await params;
+  // An address that is no course id is asked about nowhere.
+  if (asCourseId(courseId) === null) return { title: "Course not found" };
   const found = await keptPublishedCourse(courseId);
   if (!found) return { title: "Course not found" };
   const page = await keptCoursePage(courseId);
@@ -212,19 +214,25 @@ export default async function PublicCoursePage({
   params: Promise<{ courseId: string }>;
 }) {
   const { courseId } = await params;
-  // Independent reads go together. An unpublished course throws the other two
-  // away, which is cheaper than serialising them on every hit.
-  const [found, runSet, page, term, lastTerm, intakes] = await Promise.all([
-    keptPublishedCourse(courseId),
+  // WHAT IS KEPT IS BOUNDED BY WHAT EXISTS, never by what is asked for. The
+  // address is the visitor's, so it is checked, and the course is asked for
+  // FIRST AND ALONE: an answer of "not there" or "not published" is used and
+  // not stored (`keptPublishedCourse`), and the page stops here, as it always
+  // did, before any other read. Only for a course that exists do the other
+  // reads run, and their keys are the published courses and their runs.
+  if (asCourseId(courseId) === null) notFound();
+  const found = await keptPublishedCourse(courseId);
+  // A draft or unknown course is a 404 either way, so a draft URL leaks
+  // nothing about whether the course exists.
+  if (!found) notFound();
+  // The rest are independent, so they go together.
+  const [runSet, page, term, lastTerm, intakes] = await Promise.all([
     keptCourseRunSet(courseId),
     keptCoursePage(courseId),
     keptPublicTerm(),
     keptLastTerm(courseId),
     keptPublicIntakes(),
   ]);
-  // A draft or unknown course is a 404 either way, so a draft URL leaks
-  // nothing about whether the course exists.
-  if (!found) notFound();
 
   // A course whose current intake is of a term whose courses each take their
   // own applications has its own page, drawn from that intake. Every other

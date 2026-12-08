@@ -10,8 +10,7 @@ import { readPublicIntakes } from "@/lib/applications/intakes/public";
 import { findPublicTerm } from "@/lib/applications/lifecycle/publicTerm";
 import { keptForAMinute } from "@/lib/cache/askedForAMinute";
 import { courseCrests } from "@/lib/crests/load";
-import { fetchLastTerm } from "@/lib/publicNumbers/fetch";
-import { PUBLIC_NUMBERS_COLLECTION, blockOf, latestOf, normalizePublicNumbers } from "@/lib/publicNumbers/model";
+import { fetchLastTerm, readLastTerm } from "@/lib/publicNumbers/fetch";
 import { fetchPublicIntakes } from "./fetchPublicIntakes";
 
 /**
@@ -28,21 +27,45 @@ import { fetchPublicIntakes } from "./fetchPublicIntakes";
  * cache runs, so a failure is not kept; its `live` is the swallowing read as
  * it was, which the page falls back to.
  *
+ * ONE PAGE CAN MIX MOMENTS. Each part of a page comes from its own entry, asked
+ * at its own instant within the last minute: the hero's stage and a card's
+ * state, or a course's window and its seat counts, may be a few seconds apart.
+ * That is accepted: every part is true within a minute of when it is drawn,
+ * the page never states one that contradicts another beyond that, and nothing
+ * here decides anything (the apply routes do).
+ *
  * NOT kept, on purpose: the upcoming events on the home page (a live list of
  * what has just been published), `/incubator`, and the check that a run is
  * the one an intake names (`fetchRunIsNamedByAnIntake`), which stands between
  * a visitor and an application the apply route would refuse and fails closed.
  */
 
-export const keptPublicTerm = keptForAMinute("public-term", () => fetchPublicTerm(), (db) =>
-  findPublicTerm(db, new Date()),
+export const keptPublicTerm = keptForAMinute(
+  "public-term",
+  () => fetchPublicTerm(),
+  (db) => findPublicTerm(db, new Date()),
+  { liveLogs: true },
 );
 
-export const keptPublicIntakes = keptForAMinute("public-intakes", () => fetchPublicIntakes(), (db) =>
-  readPublicIntakes(db, new Date()),
+export const keptPublicIntakes = keptForAMinute(
+  "public-intakes",
+  () => fetchPublicIntakes(),
+  (db) => readPublicIntakes(db, new Date()),
+  { liveLogs: true },
 );
 
-export const keptPublishedCourse = keptForAMinute("published-course", (courseId: string) => getPublishedCourse(courseId));
+/**
+ * ASKED FIRST AND ALONE for a course page, and an answer of "not there" or "not
+ * published" is used and never stored: what is kept is bounded by the courses
+ * that exist, never by the addresses somebody asks about (see
+ * `@/lib/cache/askedForAMinute`). The page stops on it before any other read.
+ */
+export const keptPublishedCourse = keptForAMinute(
+  "published-course",
+  (courseId: string) => getPublishedCourse(courseId),
+  undefined,
+  { keep: (answer) => answer !== null },
+);
 
 export const keptCourseRunSet = keptForAMinute("course-run-set", (courseId: string) => getCourseRunSet(courseId));
 
@@ -60,6 +83,7 @@ const keptCrestsOf = keptForAMinute(
   "course-crests",
   (courseIds: (string | null | undefined)[]) => fetchCourseCrests(courseIds),
   (db, courseIds) => courseCrests(db, courseIds),
+  { liveLogs: true },
 );
 
 /** With no course to ask about there is nothing to read, kept or not: the database is not asked. */
@@ -70,13 +94,6 @@ export const keptCourseCrests = (courseIds: (string | null | undefined)[]) =>
 export const keptLastTerm = keptForAMinute(
   "last-term",
   (courseId: string) => fetchLastTerm(courseId),
-  async (db, courseId) => {
-    if (!courseId || courseId.includes("/")) return null;
-    const snap = await db.collection(PUBLIC_NUMBERS_COLLECTION).where("courseId", "==", courseId).get();
-    const docs = snap.docs
-      .map((doc) => normalizePublicNumbers(doc.id, (doc.data() ?? {}) as Record<string, unknown>))
-      .filter((doc) => doc.courseId === courseId);
-    const latest = latestOf(docs);
-    return latest ? blockOf(latest) : null;
-  },
+  (db, courseId) => readLastTerm(db, courseId),
+  { liveLogs: false },
 );

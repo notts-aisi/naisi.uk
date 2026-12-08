@@ -87,7 +87,7 @@ const { loadTs } = createLoader({
     ["@/features/courses/CourseCTA", "export default function CourseCTA() { return null; }"],
     ["@/features/events/BlockView", "export default function BlockView() { return null; }"],
     ["next/link", `export default ({ href, className, children }) => ${handle}.h("a", { href, className }, children);`],
-    ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); } export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
+    ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); } export function unstable_rethrow() {} export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
     ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; } export async function fetchRunIsNamedByAnIntake() { return false; }"],
     ["@/features/courses/perCourse/intakeWords", "export function coursePath(id) { return '/courses/' + id; }"],
     ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; } export async function readPublicIntakes() { return { terms: [], current: null }; }"],

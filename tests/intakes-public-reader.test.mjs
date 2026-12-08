@@ -1137,10 +1137,16 @@ describe("the footer's link to lead a group", () => {
     assert.deepEqual(columns.map((column) => column.heading), nav.FOOTER_COLUMNS.map((column) => column.heading));
   });
 
-  test("the footer decides it from the pages' own read, shared inside a request", () => {
+  test("the footer decides it from the pages' own kept read", () => {
     const footer = source("src", "layout", "PublicFooter.tsx");
     assert.match(footer, /\(await keptPublicIntakes\(\)\)\.current !== null/);
     assert.match(footer, /footerColumnsFor\(perCourseTerm\)\.map\(/);
+  });
+
+  // The page's own (uncached) read shares one answer inside a request with `cache`. Since the pages and the
+  // footer ask the kept read, this is now the mechanism of the FALLBACK only: what the footer and the pages
+  // use when the kept read cannot answer, and what `/incubator` always uses.
+  test("the uncached read the kept one falls back to is shared inside a request", () => {
     const fetcher = source("src", "features", "courses", "perCourse", "fetchPublicIntakes.ts");
     assert.match(fetcher, /const worldOfThisRequest = cache\(\(\) => readWorld\(new Date\(\)\)\);/);
     assert.match(fetcher, /return now \? readWorld\(now\) : worldOfThisRequest\(\);/);

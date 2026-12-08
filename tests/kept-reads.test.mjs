@@ -6,8 +6,11 @@
  *
  * The pages stay rendered per request and the reads are kept with Next's data
  * cache (`unstable_cache`, which stores a result only after the function it
- * wraps has returned). Here the cache is a faithful stand-in with that one
- * property and a clock, so what is held is the wrapper's own rule:
+ * wraps has returned, and which on a request hands back an entry of ANY age
+ * and refreshes a stale one behind the request: read
+ * `node_modules/next/dist/server/web/spec-extension/unstable-cache.js`). Here
+ * the cache is a stand-in that does both, with a clock, so what is held is the
+ * wrapper's own rule:
  *
  *  - no database handle, or a read that throws: nothing is kept, the page's
  *    own read (`live`, unchanged) answers, and the NEXT call asks again;
@@ -17,7 +20,7 @@
  *  - nothing in the three pages, the footer or the kept reads reads a cookie,
  *    a header or the address, and no other file calls a kept read.
  */
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,16 +30,28 @@ import { createLoader } from "./lib/tsLoader.mjs";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = (...parts) => readFileSync(join(REPO_ROOT, ...parts), "utf8");
 
-globalThis.__kept = { db: {}, store: new Map(), now: 0 };
+globalThis.__kept = { db: {}, store: new Map(), now: 0, refreshes: [] };
 
-// A data cache with Next's rule: a result is stored only once the function has returned, and is fresh for `revalidate` seconds.
+// A data cache as Next's is on a request: a result is stored only once the function has returned; an entry is
+// handed back WHATEVER ITS AGE, and one past `revalidate` is refreshed behind the request.
 const CACHE = `
 export function unstable_cache(cb, keys, options) {
   return async (...args) => {
     const w = globalThis.__kept;
     const key = JSON.stringify([keys, args]);
     const hit = w.store.get(key);
-    if (hit && w.now - hit.at < options.revalidate * 1000) return hit.value;
+    if (hit) {
+      if (w.now - hit.at >= options.revalidate * 1000 && !hit.refreshing) {
+        hit.refreshing = true;
+        w.refreshes.push(
+          cb(...args).then(
+            (value) => { w.store.set(key, { value, at: w.now }); },
+            () => { hit.refreshing = false; },
+          ),
+        );
+      }
+      return hit.value;
+    }
     const value = await cb(...args);
     w.store.set(key, { value, at: w.now });
     return value;
@@ -47,6 +62,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/cache", CACHE],
+    ["next/navigation", "export function unstable_rethrow(err) { if (err && err.digest === 'NEXT_INTERNAL') throw err; }"],
     ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__kept.db; }"],
   ]),
 });
@@ -78,8 +94,13 @@ const quiet = async (fn) => {
   }
 };
 
+/** Lets every refresh Next would run behind a request finish. */
+const settle = () => Promise.all(globalThis.__kept.refreshes.splice(0));
+
 beforeEach(() => {
-  globalThis.__kept = { db: {}, store: new Map(), now: 0 };
+  globalThis.__kept = { db: {}, store: new Map(), now: 0, refreshes: [] };
+  // The wrapper's own clock is the stand-in's clock.
+  mock.method(Date, "now", () => globalThis.__kept.now);
 });
 
 describe("a read that was not answered is not kept", () => {
@@ -122,7 +143,7 @@ describe("a read that was not answered is not kept", () => {
 });
 
 describe("a read that was answered is kept for the minute", () => {
-  test("an answer of 'nothing there' is kept, and asked again only after the minute", async () => {
+  test("an answer of 'nothing there' is kept: the next call within the minute does not ask", async () => {
     const { asked, live, read } = reads({ value: null });
     const kept = keptForAMinute("t-nothing", live, read);
     assert.equal(await kept(), null);
@@ -131,10 +152,27 @@ describe("a read that was answered is kept for the minute", () => {
     globalThis.__kept.now = (KEPT_FOR_SECONDS - 1) * 1000;
     assert.equal(await kept(), null);
     assert.equal(asked.read, 1);
-    globalThis.__kept.now = (KEPT_FOR_SECONDS + 1) * 1000;
-    assert.equal(await kept(), null);
-    assert.equal(asked.read, 2, "after the minute it asks again");
     assert.equal(KEPT_FOR_SECONDS, 60);
+  });
+
+  test("an entry older than a minute is not used: the page's own read answers, and the next call within the minute uses the refreshed one", async () => {
+    let said = "first";
+    const { asked, live, read } = reads({ value: () => said });
+    const kept = keptForAMinute("t-stale", live, read);
+    assert.equal(await kept(), "first");
+    // A quiet spell: Next still hands the old entry back (and refreshes it behind the request).
+    said = "second";
+    globalThis.__kept.now = 5 * 3600 * 1000;
+    assert.equal(await kept(), "live", "an answer from hours ago is not shown");
+    assert.equal(asked.live, 1);
+    await settle();
+    assert.equal(asked.read, 2, "the entry was refreshed behind that call");
+    assert.equal(await kept(), "second", "within the minute the refreshed answer is used");
+    assert.equal(asked.live, 1);
+    globalThis.__kept.now += 59 * 1000;
+    assert.equal(await kept(), "second");
+    globalThis.__kept.now += 2 * 1000;
+    assert.equal(await kept(), "live", "and a minute later it is not");
   });
 
   test("an empty list and an empty map are answers too", async () => {
@@ -181,6 +219,78 @@ describe("a read that was answered is kept for the minute", () => {
     assert.equal(await kept("b"), "read b");
     assert.equal(await kept("a"), "read a");
     assert.equal(calls, 3, "a was kept, bad and b were asked once each");
+  });
+});
+
+describe("what is kept is bounded by what exists", () => {
+  test("an answer that is used and not kept is stored nowhere, asked again next time, and live is not asked", async () => {
+    const { asked, live, read } = reads({ value: null });
+    const kept = keptForAMinute("t-not-kept", live, read, { keep: (answer) => answer !== null });
+    assert.equal(await kept("made-up"), null);
+    assert.equal(await kept("made-up"), null);
+    assert.deepEqual(asked, { live: 0, read: 2 }, "asked again, and live never");
+    assert.equal(globalThis.__kept.store.size, 0, "nothing was stored for an address that is not a course");
+  });
+
+  test("an answer that is wanted is kept as before", async () => {
+    const { asked, live, read } = reads({ value: () => ({ title: "A course" }) });
+    const kept = keptForAMinute("t-keep", live, read, { keep: (answer) => answer !== null });
+    assert.deepEqual(await kept("real"), { title: "A course" });
+    assert.deepEqual(await kept("real"), { title: "A course" });
+    assert.equal(asked.read, 1);
+    assert.equal(globalThis.__kept.store.size, 1);
+  });
+
+  test("a made-up address is never asked about, and no other read runs for a course that is not there", () => {
+    const page = source("src", "app", "(public)", "courses", "[courseId]", "page.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const at = (needle) => page.indexOf(needle);
+    const body = page.slice(at("export default async function PublicCoursePage"));
+    assert.ok(body.indexOf("asCourseId(courseId) === null") < body.indexOf("keptPublishedCourse(courseId)"));
+    assert.ok(body.indexOf("if (!found) notFound();") < body.indexOf("keptCourseRunSet(courseId)"), "the page stops before any other read");
+    assert.ok(body.indexOf("keptPublishedCourse(courseId)") < body.indexOf("Promise.all"), "the published course is asked for first and alone");
+    assert.doesNotMatch(body.slice(0, body.indexOf("Promise.all")), /keptCourseRunSet|keptCoursePage|keptLastTerm|keptPublicTerm|keptPublicIntakes/);
+    const meta = page.slice(at("export async function generateMetadata"), at("export default async function PublicCoursePage"));
+    assert.ok(meta.indexOf("asCourseId(courseId) === null") < meta.indexOf("keptPublishedCourse(courseId)"));
+    assert.ok(meta.indexOf("keptPublishedCourse(courseId)") < meta.indexOf("keptCoursePage(courseId)"));
+    const kept = source("src", "features", "courses", "perCourse", "keptReads.ts");
+    assert.match(kept, /"published-course",[\s\S]*keep: \(answer\) => answer !== null/);
+  });
+});
+
+describe("the wrapper's own manners", () => {
+  test("a name is a key: one used twice throws when the module loads", () => {
+    keptForAMinute("t-name", async () => 1);
+    assert.throws(() => keptForAMinute("t-name", async () => 2), /used twice/);
+  });
+
+  test("Next's own errors are rethrown, never read as a failed read", async () => {
+    const internal = Object.assign(new Error("redirect"), { digest: "NEXT_INTERNAL" });
+    let liveCalls = 0;
+    const kept = keptForAMinute("t-internal", async () => (liveCalls += 1), async () => {
+      throw internal;
+    });
+    await assert.rejects(kept(), (err) => err === internal);
+    assert.equal(liveCalls, 0);
+  });
+
+  test("a failure is logged once, and not at all where the page's own read logs its own", async () => {
+    const logged = [];
+    const real = console.error;
+    console.error = (...args) => logged.push(args);
+    try {
+      const boom = async () => {
+        throw new Error("down");
+      };
+      await keptForAMinute("t-log-once", async () => "live", boom)();
+      assert.equal(logged.length, 1);
+      await keptForAMinute("t-log-live", async () => "live", boom, { liveLogs: true })();
+      assert.equal(logged.length, 1, "left to the page's own read to log");
+      globalThis.__kept.db = null;
+      await keptForAMinute("t-log-none", async () => "live", boom)();
+      assert.equal(logged.length, 1, "no database is not a failure to report");
+    } finally {
+      console.error = real;
+    }
   });
 });
 
