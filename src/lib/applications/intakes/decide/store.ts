@@ -46,7 +46,7 @@ import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
  * STAFF ONLY: this names the decisions collection through `./facts.ts`.
  */
 
-export type Refusal = { ok: false; status: 400 | 403 | 404 | 409; error: string };
+export type Refusal = { ok: false; status: 400 | 403 | 404 | 409 | 429 | 500; error: string };
 export type Done<T> = { ok: true; value: T };
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
