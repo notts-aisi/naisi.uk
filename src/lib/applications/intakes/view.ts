@@ -75,33 +75,61 @@ export type IntakeView = {
   status: IntakeStatus;
 };
 
+/** A time that is a time: a Date whose instant can be read. */
+const readable = (at: Date): boolean => at instanceof Date && !Number.isNaN(at.getTime());
+
+/** `now` is past `at`. Both are readable here: the callers fail closed first. */
 const after = (now: Date, at: Date | null) => at !== null && now.getTime() > at.getTime();
+
+/** `now` is before `at`. */
+const before = (now: Date, at: Date | null) => at !== null && now.getTime() < at.getTime();
 
 /**
  * Where a legacy intake stands by its form: a draft form is a draft, an open
  * one is open until its close and past the deadline after it, and a form that
  * has closed, is deciding, has settled or was cancelled is closed. So is a
  * programme taken off the form, and any programme on an archived form.
+ *
+ * It fails closed where that costs nothing: a clock reading that is not a
+ * time, and a window date the round's reader handed back as a Date that is
+ * not one. A window date stored as something that is not a date at all is
+ * read by the round's own reader as no date, as the form's own routes read
+ * it (`roundWindowState`), and is left that way here so the two agree. An
+ * open form whose opening is still ahead is not open yet, and reads `draft`,
+ * as an intake does.
  */
 function legacyStatus(form: ApplicationForm, closed: boolean, now: Date): IntakeStatus {
-  const { status, archived, closesAt } = form.round;
+  const { status, archived, opensAt, closesAt } = form.round;
+  if (!readable(now)) return "closed";
   if (closed || archived) return "closed";
   if (status === "draft") return "draft";
-  if (status === "open") return after(now, closesAt) ? "past-deadline" : "open";
-  return "closed";
+  if (status !== "open") return "closed";
+  if ((opensAt !== null && !readable(opensAt)) || (closesAt !== null && !readable(closesAt))) return "closed";
+  if (before(now, opensAt)) return "draft";
+  return after(now, closesAt) ? "past-deadline" : "open";
 }
 
 /**
- * Where a per-course intake stands by its own switch and its deadline. One
- * taken off its term, or on an archived term, is closed.
+ * Where a per-course intake stands by its own switch and its dates. One taken
+ * off its term, or on an archived term, is closed, and so is one with a
+ * stored date nobody can read, or read at a clock reading that is not a time.
+ * One switched to open whose opening is still ahead is a draft until then.
  */
 function perCourseStatus(
-  entry: { applications: "draft" | "open" | "closed"; applyBy: Date | null; closed: boolean },
+  entry: {
+    applications: "draft" | "open" | "closed";
+    opensAt: Date | null;
+    applyBy: Date | null;
+    closed: boolean;
+    datesUnreadable: boolean;
+  },
   archived: boolean,
   now: Date,
 ): IntakeStatus {
+  if (!readable(now) || entry.datesUnreadable) return "closed";
   if (entry.closed || archived || entry.applications === "closed") return "closed";
   if (entry.applications === "draft") return "draft";
+  if (before(now, entry.opensAt)) return "draft";
   return after(now, entry.applyBy) ? "past-deadline" : "open";
 }
 

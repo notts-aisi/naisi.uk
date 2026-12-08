@@ -70,6 +70,11 @@ function str(v: unknown, max: number): string {
   return typeof v === "string" ? v.slice(0, max) : "";
 }
 
+/** A field that holds something: not absent, and not a stored null. */
+function isStored(v: unknown): boolean {
+  return v !== undefined && v !== null;
+}
+
 /** "YYYY-MM-DD", or null. Never an instant. */
 export function civilDate(v: unknown): string | null {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
@@ -111,10 +116,15 @@ export function normaliseIntakeEntry(id: string, v: unknown): IntakeEntry {
   const raw = asRecord(v);
   const joinMode = raw.joinMode as JoinMode;
   const applications = raw.applications as IntakeApplications;
+  const opensAt = tsToDate(raw.opensAt);
+  const applyBy = tsToDate(raw.applyBy);
   return {
     ...normaliseProgramme(id, raw),
-    opensAt: tsToDate(raw.opensAt),
-    applyBy: tsToDate(raw.applyBy),
+    opensAt,
+    applyBy,
+    // A date that is stored and cannot be read is not an absent date: the
+    // view reads such an intake as closed (`intakeViewOf`).
+    datesUnreadable: (isStored(raw.opensAt) && opensAt === null) || (isStored(raw.applyBy) && applyBy === null),
     resultsBy: civilDate(raw.resultsBy),
     week1: civilDate(raw.week1),
     joinMode: JOIN_MODES.includes(joinMode) ? joinMode : "form",

@@ -84,8 +84,21 @@ export type IntakeEntryFields = {
   applications: IntakeApplications;
 };
 
+/**
+ * What reading an intake's entry found out about it, beside what is stored.
+ * Never stored.
+ */
+export type IntakeReadFacts = {
+  /**
+   * A stored `opensAt` or `applyBy` is there and cannot be read as an
+   * instant. Such an intake is never read as open: a deadline nobody can read
+   * is not a deadline that has not passed.
+   */
+  datesUnreadable: boolean;
+};
+
 /** One intake's programme entry, as this system reads it. */
-export type IntakeEntry = ProgrammeSettings & IntakeEntryFields;
+export type IntakeEntry = ProgrammeSettings & IntakeEntryFields & IntakeReadFacts;
 
 /** The fields a round carries when it is a per-course term. */
 export type PerCourseTermFields = {
@@ -205,7 +218,12 @@ export const INTAKE_LIMITS = {
  * Where an intake stands. WORKED OUT WHEN IT IS READ, NEVER STORED:
  *
  *  - `draft`, `open`, `past-deadline` (open, and after `applyBy`) and
- *    `closed` come from the intake's `applications` switch and its dates;
+ *    `closed` come from the intake's `applications` switch and its dates. An
+ *    intake switched to open whose `opensAt` is still ahead is not open yet,
+ *    and reads `draft`; one with no `opensAt` is open from the moment it is
+ *    switched;
+ *  - it FAILS CLOSED: a stored date that cannot be read, or a clock reading
+ *    that is not a time, reads `closed`, never `open`;
  *  - `running` and `completed` come from its run's own status, and win.
  */
 export type IntakeStatus = "draft" | "open" | "past-deadline" | "closed" | "running" | "completed";

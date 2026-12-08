@@ -579,6 +579,73 @@ describe("one intake shape for both kinds of term", () => {
     assert.equal(intakeView.intakeViewOf(intakeView.readTerm(TERM, termDoc()), "constructor", null, WHILE_SPRING_OPEN), null);
   });
 
+  test("it fails closed: a stored date nobody can read, or a clock reading that is not a time, is never open", () => {
+    const statusOf = (over, now = WHILE_SPRING_OPEN) =>
+      intakeView.intakeViewOf(
+        intakeView.readTerm(TERM, termDoc({ programmes: { [INTAKE]: intakeEntry({ applications: "open", ...over }) } })),
+        INTAKE,
+        null,
+        now,
+      ).status;
+    // The same intake, readable, is open: each case below differs from it by one thing.
+    assert.equal(statusOf({}), "open");
+    for (const [what, over] of [
+      ["a deadline stored as words", { applyBy: "the end of January" }],
+      ["a deadline stored as an empty string", { applyBy: "" }],
+      ["a deadline stored as a Date that is not one", { applyBy: new Date("not a day") }],
+      ["a deadline stored as a number", { applyBy: 1738367940 }],
+      ["an opening stored as an object with no date in it", { opensAt: { seconds: 1 } }],
+      ["an opening stored as words", { opensAt: "soon" }],
+    ]) {
+      assert.equal(statusOf(over), "closed", what);
+      assert.equal(intakeNormalise.normaliseIntakeEntry(INTAKE, intakeEntry(over)).datesUnreadable, true, what);
+    }
+    // A date that is not stored at all, or stored as null, is no date: open from the switch, with no deadline.
+    for (const over of [{ opensAt: null, applyBy: null }, { opensAt: undefined, applyBy: undefined }]) {
+      assert.equal(statusOf(over), "open");
+      assert.equal(statusOf(over, new Date("2099-01-01T00:00:00Z")), "open");
+      assert.equal(intakeNormalise.normaliseIntakeEntry(INTAKE, intakeEntry(over)).datesUnreadable, false);
+    }
+    // A clock reading that is not a time.
+    assert.equal(statusOf({}, new Date("not a time")), "closed");
+    assert.equal(statusOf({ opensAt: null, applyBy: null }, new Date(Number.NaN)), "closed");
+  });
+
+  test("an intake switched to open is a draft until its opening, and open from it", () => {
+    const at = (now, over = {}) =>
+      intakeView.intakeViewOf(
+        intakeView.readTerm(TERM, termDoc({ programmes: { [INTAKE]: intakeEntry({ applications: "open", ...over }) } })),
+        INTAKE,
+        null,
+        now,
+      ).status;
+    assert.equal(at(new Date("2027-01-04T08:59:59Z")), "draft", "a second before it opens");
+    assert.equal(at(new Date("2027-01-04T09:00:00Z")), "open", "the moment it opens");
+    assert.equal(at(new Date("2027-01-31T23:59:00Z")), "open", "the moment of the deadline");
+    assert.equal(at(new Date("2027-01-31T23:59:01Z")), "past-deadline", "a second after it");
+    assert.equal(at(new Date("2026-12-01T00:00:00Z"), { opensAt: null }), "open", "with no opening, open once switched");
+    // A draft stays a draft, and a closed intake stays closed, whatever the dates say.
+    assert.equal(at(new Date("2027-01-10T00:00:00Z"), { applications: "draft" }), "draft");
+    assert.equal(at(new Date("2027-01-10T00:00:00Z"), { applications: "closed" }), "closed");
+  });
+
+  test("the legacy reading fails closed the same way where it costs nothing, and Autumn still reads as it does", () => {
+    fresh();
+    const stored = world.db.read(`admissionRounds/${ROUND}`);
+    const legacy = (over, now) =>
+      intakeView.intakeViewOf(intakeView.readTerm(ROUND, { ...stored, ...over }), AGI, null, now).status;
+    // Autumn as it is stored: deciding, so closed, at any readable time.
+    assert.equal(legacy({}, WHILE_SPRING_OPEN), "closed");
+    assert.equal(legacy({}, new Date("2026-10-10T12:00:00Z")), "closed");
+    const open = { status: "open", opensAt: new Date("2026-10-06T09:00:00Z"), closesAt: new Date("2026-10-18T23:59:00Z") };
+    assert.equal(legacy(open, new Date("2026-10-10T12:00:00Z")), "open");
+    assert.equal(legacy(open, new Date("2026-10-05T12:00:00Z")), "draft", "an open form whose opening is ahead");
+    assert.equal(legacy(open, new Date("2026-10-19T12:00:00Z")), "past-deadline");
+    assert.equal(legacy(open, new Date("not a time")), "closed");
+    assert.equal(legacy({ ...open, closesAt: new Date("not a day") }, new Date("2026-10-10T12:00:00Z")), "closed");
+    assert.equal(legacy({ ...open, opensAt: new Date("not a day") }, new Date("2026-10-10T12:00:00Z")), "closed");
+  });
+
   test("a term's intakes, and a course's intakes across both kinds of term, newest first", async () => {
     fresh();
     const spring = await intakeLoad.loadTermIntakes(world.db, TERM, WHILE_SPRING_OPEN);
