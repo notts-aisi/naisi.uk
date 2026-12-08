@@ -815,6 +815,13 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/features/applications/applyIntake/ApplyCard.tsx",
+    {
+      built: ["action.href"],
+      from: "the card's actions: each a path on this site the page built from the term and course ids it was asked for (encoded) and fixed words, or the sign-in and register pages with the return address, never stored text",
+    },
+  ],
+  [
     "src/features/applications/kit/LinkedText.tsx",
     {
       authored: true,
@@ -1659,7 +1666,10 @@ describe("no other file under the form's folders makes an address out of stored 
       "src/features/applications/apply/fields.tsx",
       // The form builder's preview of a section's intro, drawn as an applicant will see it.
       "src/features/applications/formBuilder/FormBuilder.tsx",
-    ]);
+      // The apply screen for one course of a term: a section's intro and a question's help.
+      "src/features/applications/applyIntake/IntakeApply.tsx",
+      "src/features/applications/applyIntake/QuestionField.tsx",
+    ].sort());
   });
 
   test("nothing under the form's folders sets markup from a string, or sends the browser to an address in code", () => {

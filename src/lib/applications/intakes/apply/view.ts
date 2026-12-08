@@ -1,3 +1,4 @@
+import { own } from "../../keys";
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { formatRoundDeadline } from "@/lib/admissions/window";
@@ -116,8 +117,8 @@ function formProps(
   const savedOn: Record<string, string> = {};
   for (const set of sections.shared) {
     for (const question of askedQuestions(set)) {
-      if (!Object.hasOwn(state.saved.answers, question.id)) continue;
-      const entry = state.saved.answers[question.id];
+      const entry = own(state.saved.answers, question.id);
+      if (!entry) continue;
       saved[question.id] = entry.value;
       if (entry.updatedAt) savedOn[question.id] = sentLabelOf(entry.updatedAt);
     }
@@ -125,7 +126,7 @@ function formProps(
   const filledShared = progress.steps.filter((step) => step.kind === "shared" && step.done && step.setId !== null).map((step) => step.setId as string);
   const items: RankItemProps[] = rankedIntakes(ctx, state).map((id) => {
     const other = state.others.get(id);
-    const entry = ctx.term.programmes[id];
+    const entry = own(ctx.term.programmes, id);
     return {
       intakeId: id,
       name: entry?.shortName || entry?.name || id,
@@ -151,7 +152,7 @@ function formProps(
     answers: state.application?.answers ?? {},
     usual: state.week,
     started: state.application !== null,
-    otherCourses: [...state.others.keys()].map((id) => ctx.term.programmes[id]?.shortName || ctx.term.programmes[id]?.name || id),
+    otherCourses: [...state.others.keys()].map((id) => own(ctx.term.programmes, id)?.shortName || own(ctx.term.programmes, id)?.name || id),
     filledShared,
     ranking: {
       needed: needsRanking(state),

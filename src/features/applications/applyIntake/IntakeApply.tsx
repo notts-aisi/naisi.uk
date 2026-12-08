@@ -13,6 +13,7 @@ import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
 import { useHydrated } from "@/hooks/useHydrated";
+import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import { computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
 import { questionProblem } from "@/lib/applications/intakes/apply/answers";
@@ -89,10 +90,13 @@ export default function IntakeApply(props: ApplyProps) {
     const out: Values = {};
     for (const set of props.shared) {
       out[set.id] = {};
-      for (const question of set.questions) if (Object.hasOwn(props.saved, question.id)) out[set.id][question.id] = props.saved[question.id];
+      for (const question of set.questions) {
+        const kept = own(props.saved, question.id);
+        if (kept !== undefined) out[set.id][question.id] = kept;
+      }
     }
     for (const set of [...props.own, ...(props.timeSection ? [props.timeSection] : [])]) {
-      out[set.id] = { ...(Object.hasOwn(props.answers, set.id) ? props.answers[set.id] : {}) };
+      out[set.id] = { ...(own(props.answers, set.id) ?? {}) };
     }
     return out;
   });
@@ -281,8 +285,8 @@ export default function IntakeApply(props: ApplyProps) {
               onChange={(value) => change(set, q.id, value)}
               number={set.questions.length > 1 && !shared ? index + 1 : undefined}
             />
-            {shared && Object.hasOwn(props.savedOn, q.id) && values[set.id]?.[q.id] !== undefined ? (
-              <span className={`${kit.mono} ${styles.savedOn}`}>{W.savedAnswerLine(props.savedOn[q.id])}</span>
+            {shared && own(props.savedOn, q.id) !== undefined && values[set.id]?.[q.id] !== undefined ? (
+              <span className={`${kit.mono} ${styles.savedOn}`}>{W.savedAnswerLine(own(props.savedOn, q.id) ?? null)}</span>
             ) : null}
           </div>
         ))}

@@ -6,7 +6,7 @@ import { AVAILABILITY_GRID, normaliseAvailability } from "../../availability/mod
 import { AVAILABILITY_COLLECTION, availabilityId } from "../collections";
 import { aboutYouFromAccount } from "../../applicant/account";
 import { sendHoldFor } from "../../applicant/join";
-import { isId } from "../../keys";
+import { isId, own } from "../../keys";
 import type { AboutYou } from "../../model";
 import {
   INTAKE_APPLICATIONS_COLLECTION,
@@ -154,13 +154,13 @@ export const needsRanking = (state: Pick<OwnState, "others">): boolean => state.
 /** Whether the ranking puts every one of these intakes in a place. */
 export function rankingCovers(ranking: TermRankingDoc | null, intakeIds: readonly string[]): boolean {
   if (!ranking) return false;
-  return intakeIds.every((id) => Object.hasOwn(ranking.order, id));
+  return intakeIds.every((id) => own(ranking.order, id) !== undefined);
 }
 
 /** The intakes the person has an application to, this one included, in the order they chose, then the term's. */
 export function rankedIntakes(ctx: Pick<ApplyContext, "intakeId" | "term">, state: Pick<OwnState, "others" | "ranking">): string[] {
   const applied = ctx.term.programmeIds.filter((id) => id === ctx.intakeId || state.others.has(id));
-  const placeOf = (id: string) => (state.ranking && Object.hasOwn(state.ranking.order, id) ? state.ranking.order[id] : Number.POSITIVE_INFINITY);
+  const placeOf = (id: string) => ((state.ranking ? own(state.ranking.order, id) : undefined) ?? Number.POSITIVE_INFINITY);
   return [...applied].sort((a, b) => placeOf(a) - placeOf(b) || applied.indexOf(a) - applied.indexOf(b));
 }
 
@@ -301,7 +301,7 @@ export async function saveApplication(
       const given = new Map<string, AnswerValue | null>();
       for (const question of askedQuestions(set)) {
         if (!Object.hasOwn(body.answers, question.id)) continue;
-        const cleaned = cleanAnswer(question, body.answers[question.id]);
+        const cleaned = cleanAnswer(question, own(body.answers, question.id));
         if (!cleaned.ok) throw new ApplyRefusal(400, cleaned.error, { questionId: question.id });
         given.set(question.id, cleaned.value);
       }
@@ -309,7 +309,7 @@ export async function saveApplication(
         const current = normaliseSavedAnswers(user.uid, savedSnap?.exists ? savedSnap.data() : null);
         toSaved = mergedSaved(current.answers, given, now);
       } else {
-        const current = existing && Object.hasOwn(existing.answers, set.id) ? existing.answers[set.id] : {};
+        const current = (existing ? own(existing.answers, set.id) : undefined) ?? {};
         const next: Record<string, AnswerValue> = { ...current };
         for (const [id, value] of given) {
           if (value === null) delete next[id];
@@ -464,7 +464,7 @@ export async function sendApplication(
     const answers: Record<string, AnswerValue> = {};
     for (const set of sections.shared) {
       for (const question of askedQuestions(set)) {
-        const saved = Object.hasOwn(state.saved.answers, question.id) ? state.saved.answers[question.id] : undefined;
+        const saved = own(state.saved.answers, question.id);
         if (saved) answers[question.id] = saved.value;
       }
     }

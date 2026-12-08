@@ -83,6 +83,11 @@ import styles from "./home.module.css";
  * and the card offers the way to the list without naming anything on it. The
  * list itself says why it is not shown.
  */
+/** The Autumn rows: two fields of each leave, the two the card prints. */
+function autumnRows(rows: Awaited<ReturnType<typeof loadStatusRows>>): YourApplicationRow[] {
+  return rows.map((row) => ({ roundId: row.round.id, label: row.round.label }));
+}
+
 async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourApplicationRow[] | null> {
   if (viewingAs) return null;
   const db = getAdminDb();
@@ -92,7 +97,7 @@ async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourAppl
     const courseLines = await listOwnIntakeApplications(db, uid, new Date());
     return [
       ...courseLines.map((line) => ({ roundId: `${line.termId}__${line.intakeId}`, label: `${line.course} · ${line.term}`, href: line.href })),
-      ...rows.map((row) => ({ roundId: row.round.id, label: row.round.label })),
+      ...autumnRows(rows),
     ];
   } catch (err) {
     console.warn("[dashboard] could not read this member's applications", err);

@@ -1,3 +1,4 @@
+import { own } from "../../keys";
 import type { FormQuestion, FormSet } from "../formModel";
 import { questionProblem, valueIn } from "./answers";
 import { ORDER_FIRST, type AnswerValue } from "./model";
@@ -128,19 +129,19 @@ export function computeProgress(input: ProgressInput): Progress {
   const steps: StepProgress[] = [
     { id: "about", kind: "about", setId: null, done: true, counts: null, problems: [] },
   ];
-  const savedValue = (questionId: string) => input.saved[questionId]?.value;
+  const savedValue = (questionId: string) => own(input.saved, questionId)?.value;
   for (const set of sections.shared) {
-    const problems = sectionProblems(set, (id) => (Object.hasOwn(input.saved, id) ? savedValue(id) : undefined));
+    const problems = sectionProblems(set, savedValue);
     steps.push({
       id: `set:${set.id}`,
       kind: "shared",
       setId: set.id,
       done: problems.length === 0,
-      counts: sectionCounts(set, (id) => (Object.hasOwn(input.saved, id) ? savedValue(id) : undefined)),
+      counts: sectionCounts(set, savedValue),
       problems,
     });
   }
-  const appValue = (setId: string) => (id: string) => valueIn(Object.hasOwn(input.answers, setId) ? input.answers[setId] : undefined, id);
+  const appValue = (setId: string) => (id: string) => valueIn(own(input.answers, setId), id);
   for (const set of sections.own) {
     const problems = sectionProblems(set, appValue(set.id));
     steps.push({

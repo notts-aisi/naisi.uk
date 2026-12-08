@@ -223,7 +223,10 @@
   .aside[data-open="true"] {
     display: flex;
     position: fixed;
-    inset: 3.5rem 0 0 0;
+    top: 3.5rem;
+    right: 0;
+    left: 0;
+    bottom: calc(5rem + var(--app-bottom-inset, 0px));
     z-index: 30;
     max-width: none;
     padding: var(--space-4);

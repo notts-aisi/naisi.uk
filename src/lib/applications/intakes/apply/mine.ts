@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMaths";
+import { own } from "../../keys";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import type { FormSet } from "../formModel";
 import { loadApplyContext, readerOf, type ApplyContext } from "./context";
@@ -156,11 +157,11 @@ export async function loadOwnApplicationPage(
   if (application.stage === "sent" && application.wasSent) {
     const snapshot = application.sharedSnapshot;
     const shared = snapshot?.answers ?? {};
-    const own = (setId: string) => (id: string) => (Object.hasOwn(application.answers, setId) ? application.answers[setId][id] : undefined);
+    const ownOf = (setId: string) => (id: string) => own(own(application.answers, setId), id);
     const read: ReadOnlySection[] = [
-      ...sections.shared.map((set) => readOnly(set, "shared", (id) => (Object.hasOwn(shared, id) ? shared[id] : undefined))),
-      ...sections.own.map((set) => readOnly(set, "own", own(set.id))),
-      ...(sections.timeSet ? [readOnly(sections.timeSet, "time", own(sections.timeSet.id))] : []),
+      ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(shared, id))),
+      ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id))),
+      ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id))] : []),
     ];
     return {
       state: "sent",
@@ -175,11 +176,11 @@ export async function loadOwnApplicationPage(
 
   const progress = progressOf(ctx, state);
   const taking = intakeTaking(ctx.view, now);
-  const own = (setId: string) => (id: string) => (Object.hasOwn(application.answers, setId) ? application.answers[setId][id] : undefined);
+  const ownOf = (setId: string) => (id: string) => own(own(application.answers, setId), id);
   const read: ReadOnlySection[] = [
-    ...sections.shared.map((set) => readOnly(set, "shared", (id) => (Object.hasOwn(state.saved.answers, id) ? state.saved.answers[id].value : undefined))),
-    ...sections.own.map((set) => readOnly(set, "own", own(set.id))),
-    ...(sections.timeSet ? [readOnly(sections.timeSet, "time", own(sections.timeSet.id))] : []),
+    ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(state.saved.answers, id)?.value)),
+    ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id))),
+    ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id))] : []),
   ];
   return {
     state: "started",
