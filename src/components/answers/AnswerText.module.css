@@ -1,0 +1,53 @@
+/* An applicant's answer: plain text, with bullets and bold. The same look as
+   MemberText (src/components/ui/MemberText.module.css), which this sits
+   beside: white space as typed, and a long word wrapped wherever it must be. */
+
+.text {
+  margin: 0;
+  /* `anywhere`, not `break-word`: a pasted address or token with no break
+     opportunity would otherwise widen whatever the answer sits in. */
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+/* A blank line in the answer is the gap between two blocks. */
+.text > * + * {
+  margin-top: var(--space-4);
+}
+
+.paragraph {
+  margin: 0;
+  /* What keeps the applicant's line breaks without any parsing step that
+     could turn their characters into markup. */
+  white-space: pre-wrap;
+}
+
+.bullets {
+  margin: 0;
+  padding-left: var(--space-6);
+  list-style: disc;
+}
+
+.item {
+  white-space: pre-wrap;
+}
+
+.item + .item {
+  margin-top: var(--space-1);
+}
+
+.text strong {
+  font-weight: 700;
+  color: inherit;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* The block takes the width of whatever it is placed in, and
+     `overflow-wrap: anywhere` is what keeps it inside on a phone. The list
+     indent is a little smaller so a bullet keeps its words. */
+  .bullets {
+    padding-left: var(--space-5);
+  }
+}
