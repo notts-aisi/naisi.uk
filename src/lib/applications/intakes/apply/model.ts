@@ -131,4 +131,6 @@ export const NEEDS_SIGN_IN = "Sign in to apply.";
 export const COULD_NOT_SAVE = "We could not save that. Try again in a moment.";
 export const COULD_NOT_SEND = "We could not send your application. Try again in a moment.";
 export const NOT_YOUR_ORDER = "Put every course you have applied to in your order.";
+export const NO_LONGER_FITS = "This answer no longer fits the question as it is asked now.";
+export const ORDER_CLOSED = "None of the courses you applied to this term is taking applications now, so the order can’t be changed.";
 export const ORDER_FIRST = "Choose which course you would rather do before you send.";

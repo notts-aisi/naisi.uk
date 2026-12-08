@@ -60,6 +60,8 @@ export async function prepareConfirmationTest(db: Firestore, user: SessionUser, 
   if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
   const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
   if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
+  // Before anything is sent: a term that takes no writes records nothing, so it is sent nothing either.
+  if (found.closed) return { ok: false, status: 409, error: found.closed };
   if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
   const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());
   return { ok: true, course: found.entry.name, term: found.term.round.label, settings, fingerprint: confirmationWordingFingerprint(settings) };

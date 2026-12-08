@@ -165,6 +165,8 @@ export async function loadOwnApplicationPage(
   const state = await readOwnState(db, reader, ctx, user.uid);
   const application = state.application;
   const applyHref = `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
+  // An intake that was never switched on is not named to somebody with no application to it.
+  if (!application && ctx.entry.applications === "draft") return { state: "missing" };
   if (!application) return { state: "none", course: ctx.entry.name, term: ctx.term.round.label, applyHref };
   const sections = applySections(ctx.sets, ctx.intakeId);
 

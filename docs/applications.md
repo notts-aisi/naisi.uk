@@ -2588,6 +2588,8 @@ and the term's `sharedLockedAt` when they read open. A lock whose document or fi
 or unreadable refuses the send; a send never creates either document. After the transaction, one
 confirmation email goes to the address on the session.
 
+**The order of a person's courses** is held to the live check over every course it spans: it may change while at least one of the person's applications on the term (sent or not) is on an intake that still takes applications, and never on a term that is archived or being destroyed. **A link answer** passes the rule the reader's screen draws an Open button by (`isLinkAnswer`). **The send** rebuilds what it sends from the questions as they are stored now: an answer to a question no longer asked is dropped, and one that no longer fits its question refuses the send at that question. An intake that was never switched on is not named, on either page, to somebody with no application to it.
+
 **The lock.** Every writer reads the application inside its transaction and refuses once it
 reads as sent. `tests/intake-apply-routes.test.mjs` tries each route as the owner after a send
 and compares the whole database before and after.

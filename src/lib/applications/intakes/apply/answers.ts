@@ -1,3 +1,4 @@
+import { answerLinks } from "@/lib/answers/answerLink";
 import { countAnswerWords, wordFit } from "@/lib/answers/wordRange";
 import { own } from "../../keys";
 import type { FormQuestion } from "../formModel";
@@ -17,7 +18,18 @@ export type Cleaned = { ok: true; value: AnswerValue | null } | { ok: false; err
 export const NOT_THAT_KIND = "That answer isn’t the kind this question takes.";
 export const NOT_AN_OPTION = "That isn’t one of the options.";
 export const TOO_LONG = "That answer is too long to keep.";
+export const NOT_A_LINK = "This question asks for a link, and that isn’t one. Give a full address that starts with https://.";
 export const GRID_IS_THE_WEEK = "The availability grid is answered on the time step.";
+
+/**
+ * Whether a written answer is a link as the site draws one: up to five full addresses, each of which
+ * `answerLinks` (the reader's own screen) would give an Open button. What passes here is exactly what
+ * gets a button there.
+ */
+export function isLinkAnswer(text: string): boolean {
+  const read = answerLinks(text);
+  return read.kind === "links" && read.lines.every((line) => line.target !== null);
+}
 
 /** Line breaks as `\n`, and no control character but a tab or a line break. */
 function plain(text: string): string {
@@ -46,6 +58,7 @@ export function cleanAnswer(question: FormQuestion, raw: unknown): Cleaned {
       const max =
         question.type === "short" ? APPLY_LIMITS.shortChars : question.type === "long" ? APPLY_LIMITS.longChars : APPLY_LIMITS.linkChars;
       if (text.length > max) return { ok: false, error: TOO_LONG };
+      if (question.type === "link" && text !== "" && !isLinkAnswer(text)) return { ok: false, error: NOT_A_LINK };
       return { ok: true, value: text === "" ? null : text };
     }
     case "choice": {
@@ -105,7 +118,8 @@ export function questionProblem(question: FormQuestion, value: AnswerValue | und
       return null;
     }
     case "link":
-      return typeof value === "string" ? null : NOT_THAT_KIND;
+      if (typeof value !== "string") return NOT_THAT_KIND;
+      return isLinkAnswer(value.trim()) ? null : NOT_A_LINK;
     case "choice":
       return typeof value === "string" && question.options.includes(value) ? null : NOT_AN_OPTION;
     case "multi":

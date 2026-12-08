@@ -619,7 +619,7 @@ async function drainIntakeApplications(
     const privateIds = new Set<string>();
     for (const doc of snap.docs) {
       const key = parseIntakeApplicationId(doc.id);
-      if (key) privateIds.add(`${key.termId}__${key.uid}`);
+      if (key && key.termId === termId) privateIds.add(`${key.termId}__${key.uid}`);
     }
     const livePrivate = (
       await db.getAll(...[...privateIds].map((id) => db.collection(APPLICATION_PRIVATE_COLLECTION).doc(id)))

@@ -3,7 +3,7 @@ import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate
 import { COULD_NOT_SAVE, NOTHING_TO_SAVE } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
 import { saveRanking } from "@/lib/applications/intakes/apply/store";
-import { readJsonBody } from "@/lib/applications/applicant/requests";
+import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Put the caller's own applications in the order they would rather do them in.
@@ -34,6 +34,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
 
   try {
+    const paused = await applicationsPaused(db);
+    if (paused) return NextResponse.json({ error: paused }, { status: 503, headers: NOT_KEPT });
     const saved = await saveRanking(
       db,
       { uid: user.uid, email: user.email ?? null, role: user.role, displayName: user.displayName ?? null },
