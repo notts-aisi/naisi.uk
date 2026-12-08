@@ -4406,7 +4406,16 @@ const PER_COURSE_ROOTS = ["hubTermOf", "normalisePerCourseTerm", "normalisePerCo
  * Both directions: a file that calls a door and is not here fails, and so
  * does an entry for a file that calls none. Every door named here is a door
  * as well, so a caller of `loadHubProgrammeRun` has to be here as surely as a
- * caller of `hubTermOf`: the list is closed under calling.
+ * caller of `hubTermOf`: the list is closed under calling. That includes the
+ * three that say who leads a run (`readNamingProgramme`, `programmeLedBy`,
+ * `readRunLead`), which hand an intake's term id, kind and lead to their
+ * callers.
+ *
+ * ONE PLACE IT STOPS ON PURPOSE: `runStaffingOf` hands on `leadOf`, the ids of
+ * the programme or intake the caller leads, to some thirty routes that only
+ * test it for presence or compare it with a row's `fromForm`. Rather than list
+ * them all, the test below holds every file that READS the ids out of a
+ * `leadOf` to this list, so a new reader of them has to say what it does.
  */
 const PER_COURSE_READERS = new Map([
   [
@@ -4484,15 +4493,348 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/programmeLead.ts",
     {
-      doors: [],
+      doors: ["readNamingProgramme", "programmeLedBy", "readRunLead"],
       why:
-        "who leads a run is the lead of the programme that names it, on either kind of term; it hands back " +
-        "the term's and the programme's ids and the lead, never the term",
+        "who leads a run is the lead of the programme that names it, on either kind of term; it hands its " +
+        "callers the term's and the programme's ids, the programme's kind and short name, and the lead, so " +
+        "every caller is listed with what it does with them for an intake",
     },
   ],
   [
     "src/lib/courses/weekPlanEdit/facts.ts",
-    { doors: [], why: "the week plan's check reads the term that names the run; hands back facts about the run only" },
+    {
+      doors: ["namingOf"],
+      why:
+        "the week plan's check reads the term that names the run through hubTermOf, and namingOf hands the " +
+        "naming on to the plan's change and its view",
+    },
+  ],
+  // The callers of the doors above that read who leads a run, each with what it
+  // does with an intake's term: most only ask whether the caller leads, or who
+  // does, or the programme's name or kind; a few fall closed through loadForm.
+  [
+    "src/lib/courses/olderEditor/naming.ts",
+    { doors: ["namingProgrammeOf"], why: "readNamingProgramme once per render for the older run editor's pages, which use the naming's ids for links into the programme's hub" },
+  ],
+  [
+    "src/lib/courses/packsAndCases/readers.ts",
+    { doors: ["drawGate", "openDrawGroup"], why: "the draw's gate admits the lead of the programme or intake naming the group's run, and hands their ids on as leadOf, which two pages read for a link to the hub's Groups tab" },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/edit/[weekId]/page.tsx",
+    { doors: [], why: "for an admin, a link from a group's week to the same week on the programme's Weeks page in the hub; for an intake that week's page still says there is no programme here" },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/page.tsx",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
+    { doors: [], why: "whether the programme naming the run is an incubator; the route itself loads the programme through loadProgrammeRun, which answers none for an intake, so it falls closed first" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind/route.ts",
+    { doors: [], why: "loads the programme through loadProgrammeRun and the form through loadForm, both of which answer none for an intake, so it falls closed before it asks who leads the run" },
+  ],
+  [
+    "src/app/api/courses/[courseId]/templates/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/archive/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/attendance/push/route.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/ratings/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/remind/route.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/rooms-email/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/session/change/route.ts",
+    { doors: [], why: "a gate on the group's run, and whether its programme is an incubator: an intake's lead is admitted on their intake's run, and an intake answers its kind from its own entry" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/session/regular/route.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/weeks/[weekId]/blocks/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/weeks/[weekId]/fork/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/apply-template/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+    { doors: [], why: "the programme's short name for the words of a take-off; the row's own form is loaded by the row's fromForm through loadForm, never by the naming, and answers null for an intake" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/facilitators/asking/route.ts",
+    { doors: [], why: "hands the naming's ids to the facilitators' model, which loads the programme through loadProgrammeRun and answers none for an intake, so it falls closed" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/normalise-weeks/route.ts",
+    { doors: [], why: "readNamingProgramme as a yes or no: a run a programme or an intake names is the hub's to plan, and the older tidy stands aside for both; nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/reflections/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/status/route.ts",
+    { doors: [], why: "readNamingProgramme as a yes or no, whether a programme names the run: an intake's run counts as named, as a programme's does, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/week-plan/route.ts",
+    { doors: [], why: "a gate on the run, then namingOf hands the naming to the week plan's change, which reads the term through hubTermOf, so an intake's plan is changed as a programme's is" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/blocks/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/mode/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/owner/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/ready/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/settings/route.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/weeks/[weekId]/tell/route.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/applications/handover/runProgramme.ts",
+    { doors: [], why: "finds the programme on the combined forms alone (listForms), so an intake's run has no programme here, and asks readRunLead only of a naming a combined form gave" },
+  ],
+  [
+    "src/lib/applications/handover/teamsTell.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/applications/handover/whyOffered.ts",
+    { doors: [], why: "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run it falls closed" },
+  ],
+  [
+    "src/lib/courses/allocationPublish.ts",
+    { doors: [], why: "who signs the facilitators' email, the programme's short name and whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/coursework/door.ts",
+    { doors: [], why: "readRunLead for the lead's uid among the run's staff, whose names are scrubbed; the door itself loads the programme through loadProgrammeRun and loadForm, which answer none for an intake" },
+  ],
+  [
+    "src/lib/courses/excused/ask.ts",
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+  ],
+  [
+    "src/lib/courses/facilitatorAsks/act.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/facilitatorAsks/load.ts",
+    { doors: [], why: "readRunLead for who signs an ask; the model itself loads the programme through loadProgrammeRun, which answers none for an intake, so it falls closed first" },
+  ],
+  [
+    "src/lib/courses/facilitatorGuide/access.ts",
+    { doors: [], why: "programmeLedBy as a gate, whether the caller leads a programme or an intake naming a run of the course; nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/facilitatorGuide/weekRows.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/fillInBoxes/access.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/groupArchive/read.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/groupPage/load.ts",
+    { doors: [], why: "the programme's short name, whether it is an incubator and who leads it, which an intake answers from its own entry and its own lead; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/moveRequest/ask.ts",
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+  ],
+  [
+    "src/lib/courses/moveRequest/facts.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/programmeOverview.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/registerCorrection/column.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/registerCover/runsThings.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/registerEnding.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/registerRemind.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/registerTaskPeople.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/requests/decide.ts",
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+  ],
+  [
+    "src/lib/courses/requests/home.ts",
+    { doors: [], why: "programmeLedBy as a gate, whether the caller leads the run a request is about; nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/requests/load.ts",
+    { doors: [], why: "programmeLedBy for the runs whose requests the caller decides; each request's link to the hub is built from the ids stored on the request, which for an intake are the intake's" },
+  ],
+  [
+    "src/lib/courses/runStaffing.ts",
+    { doors: [], why: "hands its callers leadOf, the ids of the programme or intake the caller leads, which every caller tests for presence or compares with a row's fromForm; a file that reads the ids out of a leadOf is held to this list below" },
+  ],
+  [
+    "src/lib/courses/sessionChange/roomWrite.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/sessionChange/view.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/sessionReports/context.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/staffMove/plan.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/termRoomsEmail/send.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/updates/readers.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/visit/plan.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/courses/visitRequest/ask.ts",
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+  ],
+  [
+    "src/lib/courses/weekEdit/gate.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/weeksTab/load.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/whosComing.ts",
+    { doors: [], why: "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run it falls closed" },
+  ],
+  [
+    "src/lib/courses/writtenAnswers/access.ts",
+    { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/ratings/view.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/scheduler/jobs/registerReminders.ts",
+    { doors: [], why: "the lead who is given the register task, and the task's link to the programme's hub by the naming's ids; for an intake that hub page still says there is no programme here" },
+  ],
+  [
+    "src/lib/scheduler/jobs/weekReminders.ts",
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  [
+    "src/lib/surveys/checkIns/answerView.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/lib/surveys/checkIns/open.ts",
+    { doors: [], why: "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run it falls closed, and no check-in opens for an intake's group" },
+  ],
+  [
+    "src/lib/surveys/personFacts.ts",
+    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/runs/[runId]/layout.tsx",
+    { doors: [], why: "a link from the older run editor's head to the programme's Overview in the hub, by namingProgrammeOf; for an intake that page still says there is no programme here" },
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/runs/[runId]/page.tsx",
+    { doors: [], why: "the programme's name and where its group pages are in the hub, by namingProgrammeOf; for an intake those pages still say there is no programme here" },
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/runs/[runId]/weeks/[weekId]/page.tsx",
+    { doors: [], why: "a link from a week in the older editor to the same week on the programme's Weeks page, by namingProgrammeOf; for an intake that week's page still says there is no programme here" },
+  ],
+  [
+    "src/lib/courses/weekPlanEdit/view.ts",
+    { doors: [], why: "hands namingOf's naming to readDone, which reads the term through hubTermOf, and reads the course log by the term's id, which holds nothing for a per-course term" },
+  ],
+  [
+    "src/app/(app)/learn/draw/[groupId]/page.tsx",
+    { doors: [], why: "for an intake's lead, a link to the intake's Groups tab built from the draw gate's leadOf; that tab serves an intake" },
+  ],
+  [
+    "src/app/(app)/learn/pairs/[groupId]/page.tsx",
+    { doors: [], why: "for an intake's lead, a link to the intake's Groups tab built from the draw gate's leadOf; that tab serves an intake" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/draw/route.ts",
+    { doors: [], why: "openDrawGroup as the draw's gate: its leadOf is tested for presence and its ids are never read" },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/pairs/route.ts",
+    { doors: [], why: "openDrawGroup as the pairs' gate: its leadOf is tested for presence and its ids are never read" },
+  ],
+  [
+    "src/features/courses/register/HandOutRowLoader.tsx",
+    { doors: [], why: "drawGate for one row of a register's hand-out: its leadOf is tested for presence and its ids are never read" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx",
@@ -4507,6 +4849,23 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "the Weeks tab, for an intake as for a programme" },
   ],
 ]);
+
+/**
+ * The doors that hand on WHO LEADS A RUN and which programme or intake names
+ * it, never the term itself. A file that loads a round only through the
+ * combined form's own code may still call one of these, once it is listed
+ * above with what it does with an intake's ids: most only ask whether the
+ * caller leads, or who does, or the programme's name or kind.
+ */
+const LEAD_DOORS = [
+  "readNamingProgramme",
+  "programmeLedBy",
+  "readRunLead",
+  "namingOf",
+  "namingProgrammeOf",
+  "drawGate",
+  "openDrawGroup",
+];
 
 /** Every door: the roots and every door a reader exports. */
 const PER_COURSE_DOORS = [
@@ -4576,7 +4935,17 @@ describe("what every file that can address a round does with a per-course term",
       if (entry.perCourse === "serves") {
         assert.ok(doors.length > 0 || asked > 0, "it says it serves a per-course term and calls no door to one");
       } else if (entry.perCourse !== "defines") {
-        assert.deepEqual(doors, [], `it says \`${entry.perCourse}\` and calls a door to a per-course term`);
+        assert.deepEqual(
+          doors.filter((door) => !LEAD_DOORS.includes(door)),
+          [],
+          `it says \`${entry.perCourse}\` and calls a door to a per-course term`,
+        );
+        if (doors.length > 0) {
+          assert.ok(
+            PER_COURSE_READERS.has(rel(file)),
+            `it says \`${entry.perCourse}\` and asks who leads a run (${doors.join(", ")}) without saying what it does with an intake's ids`,
+          );
+        }
       }
       if (entry.perCourse === "defines") {
         assert.match(bare, /\bexport\s+function\s+isPerCourseTerm\s*\(/);
@@ -4614,12 +4983,30 @@ describe("the ways to a per-course term", () => {
     );
   });
 
+  test("every file that reads the ids out of a lead's programme is listed", () => {
+    const readers = sourceFiles(SRC)
+      .filter((file) => /\bleadOf\??\.(?:roundId|programmeId)\b/.test(codeOf(file)))
+      .map(rel)
+      .sort();
+    assert.ok(readers.length >= 1, "no file reads a leadOf's ids: the scan has stopped reading");
+    assert.deepEqual(
+      readers.filter((file) => !PER_COURSE_READERS.has(file)),
+      [],
+      "These read the term's or the programme's id out of a leadOf, which runStaffingOf and the draw's gate " +
+        "hand on, and are not in PER_COURSE_READERS. Say what each does with an intake's ids.",
+    );
+  });
+
   test("every door a file says it hands on is one it exports, with its reason", () => {
     for (const [file, entry] of PER_COURSE_READERS) {
       assert.ok(entry.why.length >= 40, `${file}: a reason is missing or too short to be one`);
       const { bare } = read(join(REPO_ROOT, ...file.split("/")));
       for (const door of entry.doors) {
-        assert.match(bare, new RegExp(String.raw`export\s+(?:async\s+)?function\s+${door}\s*\(`), `${file} does not export ${door}`);
+        assert.match(
+          bare,
+          new RegExp(String.raw`export\s+(?:(?:async\s+)?function\s+${door}\s*\(|const\s+${door}\s*=)`),
+          `${file} does not export ${door}`,
+        );
       }
     }
     for (const root of PER_COURSE_ROOTS) {
