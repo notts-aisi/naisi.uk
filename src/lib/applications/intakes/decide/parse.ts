@@ -105,3 +105,9 @@ export function parseInvite(body: unknown): Parsed<{ uid: string }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
   return { ok: true, value: { uid: body.uid } };
 }
+
+/** Which part to run: Claude's read or Pangram's check. */
+export function parseAssessPart(body: unknown): Parsed<{ part: "claude" | "pangram" }> {
+  if (!isRecord(body) || (body.part !== "claude" && body.part !== "pangram")) return bad();
+  return { ok: true, value: { part: body.part } };
+}

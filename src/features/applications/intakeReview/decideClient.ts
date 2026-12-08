@@ -42,3 +42,5 @@ export const sendAll = (api: string) => call<{ ok: true } & SendAllReceipt>(`${d
 export const sendTest = (api: string, kind: string) => call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind });
 export const reverseDecision = (api: string, uid: string, reason: string, message: string) =>
   call<{ ok: true; emailed: boolean }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
+export const runAssessment = (api: string, uid: string, part: "claude" | "pangram") =>
+  call<{ assessment: NonNullable<PanelView["assessment"]> }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}/assess`, "POST", { part });

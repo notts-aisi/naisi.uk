@@ -5,6 +5,7 @@ import Select from "@/components/ui/Select";
 import type { PanelView } from "@/lib/applications/intakes/decide/read";
 import { DECIDE_LIMITS, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
+import AssessmentBlock from "./AssessmentBlock";
 import { DecideError, loadPanel, reverseDecision, saveDecision } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
@@ -111,6 +112,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   }
 
   return (
+    <>
+    {panel.assessment ? <AssessmentBlock api={api} uid={uid} initial={panel.assessment} /> : null}
     <section className={styles.panel} aria-label="Decide">
       <h2 className={styles.title}>Decide</h2>
 
@@ -273,5 +276,6 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
       {error ? <p className={review.error} role="alert">{error}</p> : null}
       {said ? <p className={review.said} role="status">{said}</p> : null}
     </section>
+    </>
   );
 }

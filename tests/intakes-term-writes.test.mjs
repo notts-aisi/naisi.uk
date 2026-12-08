@@ -133,6 +133,18 @@ const WRITERS = {
     asks: "in-transaction",
     why: "creates one person's own record at an invitation-only intake, with an invitation on it",
   },
+  "src/lib/applications/intakes/decide/assess.ts#claim": {
+    asks: "in-transaction",
+    why: "claims one part of an application's assessment for an admin's press, refused once the term takes no writes",
+  },
+  "src/lib/applications/intakes/decide/assess.ts#store": {
+    asks: "in-transaction",
+    why: "keeps what Pangram or Claude answered, with who pressed the button, refused once the term takes no writes",
+  },
+  "src/lib/applications/intakes/decide/assess.ts#release": {
+    asks: false,
+    why: "lets go a claim whose call failed; it writes only the claim's own marker on the decision record and nothing an applicant or a term reads",
+  },
   "src/lib/applications/intakes/decide/handOver.ts#applyHandOver": {
     asks: false,
     why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned",

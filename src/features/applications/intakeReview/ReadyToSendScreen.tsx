@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
 import { DECIDE_LIMITS, TEST_FIRST_RULE } from "@/lib/applications/intakes/decide/model";
 import { secondPlaceTemplate } from "@/lib/applications/intakes/decide/words";
+import { own } from "@/lib/applications/keys";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import { DecideError, loadPreview, loadReady, saveDecision, sendAll, sendOne, sendTest } from "./decideClient";
 import styles from "./decide.module.css";
@@ -208,7 +209,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     type="checkbox"
                     checked={row.metOn !== null}
                     disabled={busy || row.metOn !== null}
-                    onChange={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: notes[row.uid] ?? "" }); })}
+                    onChange={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); })}
                   />
                   Met
                 </label>
@@ -217,12 +218,12 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                   style={{ flex: "1 1 14rem" }}
                   aria-label={`Interview notes for ${row.name}`}
                   placeholder="Interview notes"
-                  value={notes[row.uid] ?? ""}
+                  value={own(notes, row.uid) ?? ""}
                   maxLength={DECIDE_LIMITS.interviewNotes}
                   onChange={(event) => setNotes({ ...notes, [row.uid]: event.target.value })}
                 />
                 {row.metOn !== null ? (
-                  <button type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: notes[row.uid] ?? "" }); return "Notes saved."; })}>
+                  <button type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); return "Notes saved."; })}>
                     Save notes
                   </button>
                 ) : null}

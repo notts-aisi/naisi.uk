@@ -1602,6 +1602,14 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an invitation to an invitation-only intake, through inviteToIntake. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an admin's press for Pangram's check or Claude's read of one application, through runIntakeAssessment, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an assessment of one application. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",
@@ -2817,6 +2825,19 @@ const ROUND_READERS = new Map([
       proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
       why:
         "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/assess.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "runs Pangram's check or Claude's read on one application of an intake, handing the term it read in each transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is claimed or written",
     },
   ],
   [
@@ -5131,6 +5152,14 @@ const PER_COURSE_READERS = new Map([
   [
     "src/features/applications/intakeReview/DecidePanel.tsx",
     { doors: [], why: "the decide panel on one application of an intake, which reads and writes through the deciding routes and reaches no round itself" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/assess.ts",
+    { doors: ["runIntakeAssessment", "assessmentBlockOf"], why: "Pangram's check and Claude's read of one application of an intake, on an admin's press, and the block that shows them" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess/route.ts",
+    { doors: [], why: "an admin's request to run Pangram's check or Claude's read on one application, through runIntakeAssessment" },
   ],
   [
     "src/lib/applications/intakes/decide/facts.ts",

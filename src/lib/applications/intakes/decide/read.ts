@@ -4,7 +4,10 @@ import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { SessionUser } from "@/lib/firebase/session";
 import { namesFor } from "../../editor/people";
 import { isId } from "../../keys";
-import { canDecide, roleOnIntake } from "../access";
+import { canDecide, canReadAssessment, roleOnIntake } from "../access";
+import { assessmentBlockOf, currentFingerprint, type AssessmentBlock } from "./assess";
+import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
+import { intakeApplicationId } from "../collections";
 import { isIdPart } from "../collections";
 import { NO_NAME } from "../review/project";
 import { loadWorld } from "../review/world";
@@ -207,6 +210,8 @@ export type PanelView = {
   firstName: string;
   course: string;
   term: string;
+  /** Pangram's check and Claude's read, and when and by whom each was last run. PRESENT FOR AN ADMIN ALONE: the key is absent from everybody else's payload. */
+  assessment?: AssessmentBlock;
 };
 
 /** The decide panel of one application, for a decider. Everybody else, and the applicant themselves, is told "Not found". */
@@ -223,6 +228,13 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
   const state: PanelView["state"] = !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : "interview-sent";
+  // The admin-only block is built only for an admin: for anybody else the key is never there.
+  let assessment: AssessmentBlock | undefined;
+  if (canReadAssessment(user, world.access, { termId, intakeId, uid })) {
+    const raw = (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data();
+    const current = currentFingerprint({ app, entry: world.context.entry, term: world.context.term }, world.context.sets, intakeId);
+    assessment = await assessmentBlockOf(db, intakeId, (raw as Record<string, unknown> | undefined)?.assessment, current);
+  }
   const outcome = (waiting ?? (decision?.wasSent ? lastSentOutcome(decision) : decision?.outcome ?? null)) as DecideOutcome | null;
   return {
     ok: true,
@@ -239,12 +251,16 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       secondPlace: held.has(uid),
       intakes: world.context.term.programmeIds
         .filter((id) => id !== intakeId)
-        .map((id) => ({ id, name: world.context.term.programmes[id].name, invitationOnly: world.context.term.programmes[id].joinMode === "invitation" })),
+        .flatMap((id) => {
+          const entry = own(world.context.term.programmes, id);
+          return entry ? [{ id, name: entry.name, invitationOnly: entry.joinMode === "invitation" }] : [];
+        }),
       sentLine: last && last.outcome ? `${OUTCOME_LABEL[last.outcome as DecideOutcome] ?? "Sent"}${last.at ? `, ${day(last.at)}` : ""}` : null,
       reversals: decision?.reversals.length ?? 0,
       firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
       course: world.context.entry.name,
       term: world.context.term.round.label,
+      ...(assessment ? { assessment } : {}),
     },
   };
 }
