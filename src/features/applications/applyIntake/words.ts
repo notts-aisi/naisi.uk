@@ -20,7 +20,7 @@ export const LATE_LINE = "STILL OPEN · REVIEW NOT GUARANTEED";
 export const lateNote = (label: string | null) =>
   label
     ? `We read late applications when we can. Applying by ${label} was the safe bet.`
-    : "We read late applications when we can. Applying by the apply-by date was the safe bet.";
+    : "We read late applications when we can.";
 
 export const applyingFor = (course: string, term: string) => `${course}, ${term}`;
 
@@ -118,7 +118,7 @@ export const SAVE_WORDS = { saving: "Saving…", failed: "Not saved" } as const;
 
 export const GATE_TITLE = "Sign in to apply";
 export const GATE_BODY =
-  "Applications are tied to a NAISI account so your answers save as you write them. Any account can apply, including one you make in the next minute.";
+  "Applications are tied to a NAISI account so your answers save as you write them. Any account can apply, and making one takes a minute.";
 export const GATE_SIGN_IN = "Sign in or make an account";
 export const NO_PROFILE_TITLE = "Finish setting up your account";
 export const NO_PROFILE_BODY = "We need a few details about you before you apply. It takes a minute, and we’ll bring you straight back.";
@@ -134,7 +134,7 @@ export const CLOSED_TITLE = "Applications have closed";
 export const NOT_YET_TITLE = "Applications aren’t open yet";
 export const INVITATION_TITLE = "You join this course by invitation";
 export const opensLine = (label: string | null) => (label ? `Applications open on ${label}.` : "Applications open soon.");
-export const STARTED_NOT_SENT = "You started an application and didn’t send it, so we don’t have one from you. You can still read what you wrote.";
+export const STARTED_NOT_SENT = "Applications have closed, and this one wasn’t sent. You can still read what you wrote.";
 export const READ_WHAT_YOU_WROTE = "Read what you wrote";
 export const SENT_ALREADY = "You’ve sent this application.";
 export const SEE_YOUR_APPLICATION = "See your application";

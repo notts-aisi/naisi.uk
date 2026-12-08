@@ -69,7 +69,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     // Two first saves raced, and this one lost: the application exists now.
     if ((err as { code?: number }).code === 6) {
       return NextResponse.json(
-        { error: "Your application was being started in another tab. Nothing is lost, and this will be saved again in a moment.", retry: true },
+        { error: "You have this application open in another tab. Nothing is lost, and this tab will save again in a moment.", retry: true },
         { status: 409, headers: NOT_KEPT },
       );
     }

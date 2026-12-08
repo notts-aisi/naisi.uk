@@ -110,7 +110,7 @@ describe("a refusal says why, and only stops what it must", () => {
   });
 
   test("a 409 that says to retry is a try again, not a stop", async () => {
-    const { q, sent } = queue({ answers: [refusal(409, "Your application was being started in another tab.", true)] });
+    const { q, sent } = queue({ answers: [refusal(409, "You have this application open in another tab.", true)] });
     q.changed("set-a", "hope", "x");
     assert.equal(await q.flush(), false);
     assert.equal(q.failure().final, false);

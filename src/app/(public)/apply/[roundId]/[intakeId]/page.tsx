@@ -157,10 +157,13 @@ function Closed({
     why === "not-yet" ? W.NOT_YET_TITLE : why === "invitation" ? W.INVITATION_TITLE : why === "closed" ? W.CLOSED_TITLE : W.UNAVAILABLE_TITLE;
   return (
     <ApplyCard title={title} actions={startedHref ? [{ href: startedHref, label: W.READ_WHAT_YOU_WROTE }] : [{ href: "/courses", label: W.SEE_COURSES }]}>
-      <Body>
-        {W.applyingFor(course, term)}. {why === "not-yet" ? W.opensLine(opens) : sentence || "Applications for this course have closed."}
-      </Body>
-      {startedHref ? <Body>{W.STARTED_NOT_SENT}</Body> : null}
+      {startedHref ? (
+        <Body>{W.STARTED_NOT_SENT}</Body>
+      ) : (
+        <Body>
+          {W.applyingFor(course, term)}. {why === "not-yet" ? W.opensLine(opens) : sentence || "Applications for this course have closed."}
+        </Body>
+      )}
     </ApplyCard>
   );
 }

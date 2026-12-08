@@ -95,7 +95,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       <>
         <Card padding="lg" className={styles.empty}>
           <h2 className={styles.emptyTitle}>{W.startedLine(page.done, page.total)}</h2>
-          {page.closed ? <p className={styles.emptyBody}>{page.closed} {W.STARTED_NOT_SENT}</p> : null}
+          {page.closed ? <p className={styles.emptyBody}>{W.STARTED_NOT_SENT}</p> : null}
           {page.closed ? null : (
             <Link href={page.carryOnHref} className={styles.button}>{W.CARRY_ON}</Link>
           )}
