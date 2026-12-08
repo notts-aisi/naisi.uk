@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { UNSAVED_REASON_KEY } from "./IntakeTab";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Field } from "@/components/ui/Input";
@@ -26,6 +27,7 @@ import styles from "./courseAdmin.module.css";
  */
 export const ADD_BUTTON = "Add to a term";
 export const NO_KIND = "Say whether this course is a fellowship or an incubator, under Settings, before adding it to a term.";
+export const NO_FREE_TERM = "No term can take this course: every term has it already.";
 export const NO_TERMS = "There is no term to add this course to. Make one on the Programmes page first.";
 
 export default function AddToTermDialog({
@@ -51,6 +53,15 @@ export default function AddToTermDialog({
   const [fromLast, setFromLast] = useState<"last" | "blank">(lastTerm ? "last" : "blank");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Open with nothing left over from the last time. */
+  function openDialog() {
+    setTermId(firstFree);
+    setState(EMPTY_INTAKE_FORM);
+    setFromLast(lastTerm ? "last" : "blank");
+    setError(null);
+    setOpen(true);
+  }
 
   const term = terms.find((each) => each.id === termId) ?? null;
   const termOptions: ResponsiveSelectOption[] = terms.map((each) => ({
@@ -85,8 +96,13 @@ export default function AddToTermDialog({
     if (Object.keys(built.body).length > 0) {
       try {
         await saveIntakeRequest(term.id, intakeId, built.body);
-      } catch {
-        // The intake exists now: leave the dialog and say on the intake that its details did not save.
+      } catch (err) {
+        // The intake exists now: leave the dialog and say on the intake that its details did not save, in the server's words.
+        try {
+          window.sessionStorage.setItem(UNSAVED_REASON_KEY, err instanceof Error ? err.message : "");
+        } catch {
+          // Storage may be blocked: the intake's general note stands alone.
+        }
         router.push(`${target}&unsaved=1`);
         router.refresh();
         setOpen(false);
@@ -96,13 +112,16 @@ export default function AddToTermDialog({
     }
     router.push(target);
     router.refresh();
+    setTermId(firstFree);
+    setState(EMPTY_INTAKE_FORM);
+    setFromLast(lastTerm ? "last" : "blank");
     setOpen(false);
     setSaving(false);
   }
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{ADD_BUTTON}</Button>
+      <Button onClick={openDialog}>{ADD_BUTTON}</Button>
       <Modal open={open} onClose={() => (saving ? undefined : setOpen(false))} ariaLabel={`Add ${courseTitle} to a term`}>
         <div className={styles.dialog}>
           <h2 className={styles.dialogTitle}>Add {courseTitle} to a term</h2>
@@ -145,6 +164,9 @@ export default function AddToTermDialog({
                 The term&apos;s shared sections are added for you. Applications stay closed until you open them on the intake.
               </p>
             </>
+          )}
+          {hasKind && terms.length > 0 && !firstFree && (
+            <p className={styles.sentence}>{NO_FREE_TERM}</p>
           )}
           {error && (
             <p role="alert" className={styles.error}>

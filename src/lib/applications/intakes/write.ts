@@ -14,6 +14,7 @@ import { normalizeCourse } from "@/lib/firestore/courses";
 import { sanitizeWeeklyThemes } from "@/lib/firestore/coursePages";
 import { slugify } from "@/lib/firestore/slugId";
 import { currentAcademicYear } from "@/lib/firestore/users";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
 import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
@@ -535,6 +536,10 @@ export const BACK_TO_DRAFT = "An intake that has opened cannot go back to a draf
 export const CLOSE_AFTER_OPEN = "Applications have to close after they open.";
 export const NO_RUN_FOR_START = "The course run for this intake is no longer on the site, so its first day cannot be changed.";
 export const RUN_BEING_DESTROYED = "The course run for this intake is being deleted, so its first day cannot be changed.";
+export const RUN_STARTED = "The course run for this intake has started, so its first day can no longer be changed.";
+export const WEEK1_CANNOT_CLEAR = "A first day, once set, can be changed but not cleared. Set the new first day instead.";
+export const RESULTS_BEFORE_DEADLINE = "Results by cannot be before the apply-by day.";
+export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by day.";
 export const UNOPENED_CLOSE = "Open applications before closing them.";
 
 /** What an intake's configuration saved, and who it newly names or no longer names. */
@@ -607,6 +612,20 @@ export async function updateIntake(
     const joinMode = change.joinMode ?? entry.joinMode;
     if (opensAt && applyBy && applyBy.getTime() <= opensAt.getTime()) return refuse(400, CLOSE_AFTER_OPEN);
 
+    // The days after the deadline, as London civil dates, when this save touches any of the four.
+    if (
+      applyBy &&
+      (change.opensAt !== undefined || change.applyBy !== undefined || change.resultsBy !== undefined || change.week1 !== undefined)
+    ) {
+      const deadlineDay = londonDateKey(applyBy);
+      const results = change.resultsBy !== undefined ? change.resultsBy : entry.resultsBy;
+      const first = change.week1 !== undefined ? change.week1 : entry.week1;
+      if (results && results < deadlineDay) return refuse(400, RESULTS_BEFORE_DEADLINE);
+      if (first && first < deadlineDay) return refuse(400, WEEK1_BEFORE_DEADLINE);
+    }
+    // A first day, once set, is changed and never cleared: the run keeps the last one.
+    if (change.week1 === null && entry.week1 !== null) return refuse(400, WEEK1_CANNOT_CLEAR);
+
     // The switch.
     const from = entry.applications;
     const to = change.applications ?? from;
@@ -631,6 +650,7 @@ export async function updateIntake(
       const runData = runSnap.data() ?? {};
       if (runData.destroying === true) return refuse(409, RUN_BEING_DESTROYED);
       if (change.week1 !== runData.startDate) {
+        if (["running", "completed", "cancelled"].includes(runData.status)) return refuse(409, RUN_STARTED);
         const held = startDateRefusal(runData, lockSnap.exists ? (lockSnap.data() ?? {}) : undefined);
         if (held) return refuse(409, held);
         runWrite = { ref: runRef, startDate: change.week1 };

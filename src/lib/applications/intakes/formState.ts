@@ -112,3 +112,23 @@ export function bodyOfForm(state: IntakeFormState, from: IntakeFormState | null)
   if (changed("leadUid") && (state.leadUid !== "" || from !== null)) body.leadUid = state.leadUid || null;
   return { ok: true, body };
 }
+
+/** The fields of the form a server sentence can be about. */
+export type FieldKey = "lead" | "joinMode" | "opens" | "applyBy" | "results" | "week1" | "places";
+
+/**
+ * Which field a refusal's sentence is about, so the sentence can sit beside
+ * that field and mark it invalid. The server answers with one sentence and no
+ * field name, so this reads the sentence; one that names no field is null and
+ * is shown beside the button that was pressed.
+ */
+export function fieldOfError(text: string): FieldKey | null {
+  if (/results by/i.test(text)) return "results";
+  if (/week 1|first day/i.test(text)) return "week1";
+  if (/places/i.test(text)) return "places";
+  if (/\blead\b|cannot be named|has an account|choose the lead/i.test(text)) return "lead";
+  if (/invitation|join by/i.test(text)) return "joinMode";
+  if (/apply-by|close after they open|apply by/i.test(text)) return "applyBy";
+  if (/between 2020 and 2100|real date and time/i.test(text)) return "opens";
+  return null;
+}

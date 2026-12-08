@@ -100,6 +100,7 @@ export const NOT_A_DAY = "Give the day as a real calendar date.";
 export const NOT_PLACES = `Places is a whole number from 0 to ${MAX_PLACES}, or empty for no limit.`;
 export const NOT_A_JOIN_MODE = "People join by the application form or by invitation.";
 export const NOT_A_LEAD = "Choose the lead from the list.";
+export const INSTANT_RANGE = "Give a date and time between 2020 and 2100.";
 export const NOT_A_SWITCH = "Applications are a draft, open or closed.";
 export const NOT_A_TIMELINE = "Send the timeline as its phases and its weeks.";
 
@@ -165,6 +166,7 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     }
     const at = typeof value === "string" ? new Date(value) : null;
     if (!at || Number.isNaN(at.getTime())) return fail(NOT_AN_INSTANT);
+    if (at.getUTCFullYear() < 2020 || at.getUTCFullYear() > 2100) return fail(INSTANT_RANGE);
     change[key] = at;
   }
   for (const key of ["resultsBy", "week1"] as const) {
@@ -190,9 +192,8 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
   if ("leadUid" in body) {
     const value = body.leadUid;
     if (value === null) change.leadUid = null;
-    else if (typeof value === "string" && value.trim() && value.trim().length <= 128 && !value.includes("/")) {
-      change.leadUid = value.trim();
-    } else return fail(NOT_A_LEAD);
+    else if (isId(typeof value === "string" ? value.trim() : null)) change.leadUid = (value as string).trim();
+    else return fail(NOT_A_LEAD);
   }
   if ("applications" in body) {
     if (!INTAKE_APPLICATION_STATES.includes(body.applications as IntakeApplications)) return fail(NOT_A_SWITCH);

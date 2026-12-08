@@ -494,7 +494,7 @@ export default function CourseEditor({
           {admin && (
             <div id="kind-and-colour" className={page.anchor}>
               <KindAndColourCard
-                key={`kind-${course.id}-${course.kind ?? ""}-${course.colour ?? ""}`}
+                key={`kind-${course.id}`}
                 courseId={course.id}
                 kind={course.kind}
                 colour={course.colour}

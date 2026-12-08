@@ -2314,7 +2314,11 @@ account as `setProgrammeRoles` checks one, and the round's reviewer union and
 the reviewer flag are kept through the same parts (`everyoneNamedOn`,
 `cannotBeNamed`, `syncReviewerFlags`). Week 1 is also the intake's run's first
 day, held by the run's own refusals (`startDateRefusal`): not once its groups
-have gone out, nor while a publish is under way. The switch goes draft, open,
+have gone out, nor while a publish is under way, and in this writer not once
+the run is running, completed or cancelled. A first day, once set, is changed
+and never cleared, and results by and week 1 are not before the apply-by day
+(London civil dates). Instants are held to the years 2020 to 2100 and a lead to
+the shape of an id. The switch goes draft, open,
 closed, and closed to open again, never back to a draft. Opening is refused
 unless the intake's confirmation email has a current test
 (`confirmationTestIsCurrent`, `intakes/confirmationTest.ts`: the test's

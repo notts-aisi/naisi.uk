@@ -37,9 +37,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
-import { AGI, COURSE, INTAKE, RUN, ROUND, TERM, WHILE_SPRING_OPEN, termSeed } from "./lib/perCourseTermWorld.mjs";
+import { AGI, COURSE, INTAKE, RUN, ROUND, TERM, WHILE_SPRING_OPEN, intakeEntry, termSeed } from "./lib/perCourseTermWorld.mjs";
 
 CAST.cora = { ...session("cora", "member", false, "Cora Author"), permissions: { ...session("x", "member", false, "x").permissions, draftCourse: true } };
+
+CAST.cory = { ...session("cory", "member", false, "Cory Approver"), permissions: { ...session("x", "member", false, "x").permissions, approveCourse: true } };
+CAST.chas = session("chas", "committee", false, "Chas Pike");
 
 const made = makeWorld("__courseAdmin");
 const { world, reset, call, everything, formRoute, courseRoute, lib, loadTs } = made;
@@ -67,6 +70,8 @@ const fresh = (options = {}) =>
       ...options,
       over: {
         "users/cora": userDoc(CAST.cora),
+        "users/cory": userDoc(CAST.cory),
+        "users/chas": userDoc(CAST.chas),
         // The AGI course's page has two weekly themes the new intake's timeline starts from.
         [`coursePages/${COURSE.tais}`]: {
           weeklyThemes: [
@@ -200,6 +205,9 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
     ["claudia", "the lead of another programme", 403, false],
     ["nadia", "the lead of the term's other intake", 403, false],
     ["cora", "a course author", 403, false],
+    ["cory", "a course approver", 403, false],
+    ["chas", "committee who is not SU-recognised", 403, false],
+    ["yusuf", "SU-recognised committee named on nothing", 403, false],
     ["nobody", "a member", 403, false],
     [null, "somebody signed out", 401, false],
     ["zach", "an admin in a view-as session", 403, true],
@@ -323,6 +331,24 @@ describe("opening applications", () => {
     assert.deepEqual(world.mail, []);
   });
 
+  test("closed to open again needs a current test too: stale is refused, current is allowed", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    const path = settingsPath(termId, intakeId);
+    const settings = world.db.read(path);
+    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    assert.equal((await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy })).status, 200);
+    assert.equal((await put("zach", termId, intakeId, { applications: "closed" })).status, 200);
+    // The wording changes after the test: closed to open is refused.
+    world.db.poke(path, { outcomeWording: { confirmation: { subject: "Changed", body: "later" } } });
+    const stale = await put("zach", termId, intakeId, { applications: "open" });
+    assert.deepEqual([stale.status, stale.body], [409, { error: write.NO_CONFIRMATION_TEST }]);
+    // A test of the wording as it stands now lets it open.
+    const now = world.db.read(path);
+    world.db.poke(path, { emailTests: { confirmation: currentTest(now) } });
+    assert.equal((await put("zach", termId, intakeId, { applications: "open" })).status, 200);
+  });
+
   test("a draft cannot be closed, and a combined form's programme has no switch to move", async () => {
     fresh();
     const { termId, intakeId } = await termWithIntake();
@@ -368,7 +394,7 @@ describe("the confirmation test's standing", () => {
 
 describe("the lead is named against a live account, inside the transaction", () => {
   test("a member, somebody with no account and committee who are not SU-recognised are refused, and nothing is written", async () => {
-    fresh({ over: { "users/chas": userDoc(session("chas", "committee", false, "Chas Pike")) } });
+    fresh();
     const { termId, intakeId } = await termWithIntake();
     const before = everything();
     for (const uid of ["nobody", "ghost-with-no-account", "chas"]) {
@@ -402,6 +428,7 @@ describe("the lead is named against a live account, inside the transaction", () 
     const round = world.db.read(`admissionRounds/${termId}`);
     assert.deepEqual(round.reviewerUids, ["yusuf"]);
     // Tess still leads Autumn's programmes on another round, so she keeps her flag; Yusuf gains one.
+    assert.equal(world.db.read("users/tess").admissionsReviewer, true);
     assert.equal(world.db.read("users/yusuf").admissionsReviewer, true);
     const cleared = await put("zach", termId, intakeId, { leadUid: null });
     assert.equal(cleared.status, 200);
@@ -461,6 +488,77 @@ describe("week 1 is the intake's and its run's first day", () => {
   });
 });
 
+describe("the order and range of an intake's dates", () => {
+  test("week 1 is refused once the run is running, completed or cancelled", async () => {
+    for (const status of ["running", "completed", "cancelled"]) {
+      fresh();
+      const { termId, intakeId, runId } = await termWithIntake();
+      world.db.poke(`courseRuns/${runId}`, { status });
+      const before = everything();
+      const refused = await put("zach", termId, intakeId, { week1: "2027-06-14", places: 4 });
+      assert.deepEqual([refused.status, refused.body], [409, { error: write.RUN_STARTED }], status);
+      assert.equal(everything(), before, status);
+    }
+  });
+
+  test("a run that is no longer on the site refuses a new week 1", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.runId`]: "gone-run__run99999" });
+    const refused = await put("zach", termId, intakeId, { week1: "2027-06-14" });
+    assert.deepEqual([refused.status, refused.body], [409, { error: write.NO_RUN_FOR_START }]);
+  });
+
+  test("a first day, once set, cannot be cleared", async () => {
+    fresh();
+    const { termId, intakeId, runId } = await termWithIntake();
+    assert.equal((await put("zach", termId, intakeId, { week1: "2027-06-07" })).status, 200);
+    const before = everything();
+    const refused = await put("zach", termId, intakeId, { week1: null });
+    assert.deepEqual([refused.status, refused.body], [400, { error: write.WEEK1_CANNOT_CLEAR }]);
+    assert.equal(everything(), before);
+    assert.equal(world.db.read(`courseRuns/${runId}`).startDate, "2027-06-07");
+    // Clearing a first day that was never set is no change.
+    fresh();
+    const second = await termWithIntake();
+    assert.equal((await put("zach", second.termId, second.intakeId, { week1: null })).status, 200);
+  });
+
+  test("results by and week 1 are not before the apply-by day, compared as London days", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    const before = everything();
+    // Apply by 23:59 London on 20 May is 22:59 UTC the same day; a result on the 20th is fine, the 19th is not.
+    const early = await put("zach", termId, intakeId, { applyBy: FULL.applyBy, resultsBy: "2027-05-19" });
+    assert.deepEqual([early.status, early.body], [400, { error: write.RESULTS_BEFORE_DEADLINE }]);
+    const first = await put("zach", termId, intakeId, { applyBy: FULL.applyBy, week1: "2027-05-19" });
+    assert.deepEqual([first.status, first.body], [400, { error: write.WEEK1_BEFORE_DEADLINE }]);
+    assert.equal(everything(), before);
+    const fine = await put("zach", termId, intakeId, { applyBy: FULL.applyBy, resultsBy: "2027-05-20", week1: "2027-05-20" });
+    assert.equal(fine.status, 200, JSON.stringify(fine.body));
+    // Moving the deadline past an earlier results day is refused too.
+    const later = await put("zach", termId, intakeId, { applyBy: "2027-06-30T10:00:00.000Z" });
+    assert.deepEqual([later.status, later.body], [400, { error: write.RESULTS_BEFORE_DEADLINE }]);
+  });
+
+  test("an instant outside any real term and a lead that is not an id are answered 400, not 500", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    const before = everything();
+    for (const [body, error] of [
+      [{ opensAt: "1970-01-01T00:00:00.000Z" }, parse.INSTANT_RANGE],
+      [{ applyBy: "+275760-09-13T00:00:00.000Z" }, parse.INSTANT_RANGE],
+      [{ leadUid: "a/b" }, parse.NOT_A_LEAD],
+      [{ leadUid: "x".repeat(200) }, parse.NOT_A_LEAD],
+      [{ leadUid: "__proto__" }, parse.NOT_A_LEAD],
+    ]) {
+      const refused = await put("zach", termId, intakeId, body);
+      assert.deepEqual([refused.status, refused.body], [400, { error }], JSON.stringify(body));
+    }
+    assert.equal(everything(), before);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 6. A combined form
 // ---------------------------------------------------------------------------
@@ -474,6 +572,12 @@ describe("a combined form is refused and never written to", () => {
     assert.equal(everything(), before);
     const gone = await put("zach", "older-round", AGI, FULL);
     assert.equal(gone.status, 404);
+    // A round of the older kind that DOES hold an entry under that id is still no term.
+    world.db.poke("admissionRounds/older-round", { programmeIds: [AGI], programmes: { [AGI]: intakeEntry() } });
+    const beforeOlder = everything();
+    const older = await put("zach", "older-round", AGI, FULL);
+    assert.deepEqual([older.status, older.body], [404, { error: write.NO_TERM }]);
+    assert.equal(everything(), beforeOlder);
   });
 
   test("a programme the term does not hold is no intake", async () => {
@@ -705,5 +809,43 @@ describe("the pages hand an intake to an admin and to nobody else", () => {
     const programmes = source("admissions", "programmes", "page.tsx");
     assert.match(programmes, /db && admin \? await listPerCourseTerms\(db\) : \[\]/);
     assert.match(programmes, /\{admin && \(\s*<div className=\{shared\.headActions\}>\s*<MakeTermButton \/>/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The screens' own rules, held where they can be
+// ---------------------------------------------------------------------------
+
+describe("the screens", () => {
+  const src = (...parts) => readFileSync(join(import.meta.dirname, "..", "src", "features", "courses", ...parts), "utf8");
+
+  test("a timeline's rows are keyed by an id made when the row is added, never by its number", () => {
+    const editor = src("TimelineEditor.tsx");
+    assert.match(editor, /<div key=\{week\.key\} className=\{styles\.timelineRow\}>/);
+    assert.doesNotMatch(editor, /key=\{week\.number\}/);
+    assert.match(editor, /numberText/);
+  });
+
+  test("an intake tab offers Open the programme only for a combined form's programme", () => {
+    assert.match(src("IntakeTab.tsx"), /\{!perCourse && \(\s*<Link href=\{links\.hub\}/);
+  });
+
+  test("the stylesheet holds no hex colour, and the error colour has no fallback", () => {
+    const css = src("courseAdmin.module.css");
+    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
+    assert.match(css, /color: var\(--color-danger-text\);/);
+  });
+
+  test("the kind and colour card is keyed by the course alone, so its saved state survives a save", () => {
+    assert.match(src("CourseEditor.tsx"), /key=\{`kind-\$\{course\.id\}`\}/);
+  });
+
+  test("a refusal is placed beside the field its sentence is about", () => {
+    assert.equal(formState.fieldOfError("Set the apply-by date before opening applications."), "applyBy");
+    assert.equal(formState.fieldOfError("Results by cannot be before the apply-by day."), "results");
+    assert.equal(formState.fieldOfError("Week 1 cannot start before the apply-by day."), "week1");
+    assert.equal(formState.fieldOfError("Tess cannot be named here. Leads and reviewers have to be admins"), "lead");
+    assert.equal(formState.fieldOfError("Places is a whole number, or empty for no limit."), "places");
+    assert.equal(formState.fieldOfError("That did not save. Try again."), null);
   });
 });

@@ -23,6 +23,17 @@ export default function MakeTermButton() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Which field a refusal is about, so it sits beside that field. */
+  const field = error ? (/name/i.test(error) ? "name" : /day|date/i.test(error) ? "days" : null) : null;
+
+  function openDialog() {
+    setLabel("");
+    setStartsOn("");
+    setEndsOn("");
+    setError(null);
+    setOpen(true);
+  }
+
   async function submit() {
     setSaving(true);
     setError(null);
@@ -40,23 +51,56 @@ export default function MakeTermButton() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Make a term</Button>
+      <Button onClick={openDialog}>Make a term</Button>
       <Modal open={open} onClose={() => (saving ? undefined : setOpen(false))} ariaLabel="Make a term" width="sm">
         <div className={styles.dialog}>
           <h2 className={styles.dialogTitle}>Make a term</h2>
-          <Field id="term-name" label="Name" hint="Like Spring 2027.">
-            <Input id="term-name" value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} disabled={saving} />
+          <Field
+            id="term-name"
+            label="Name"
+            hint="Like Spring 2027."
+            error={field === "name" ? <span id="term-name-error" role="alert">{error}</span> : undefined}
+          >
+            <Input
+              id="term-name"
+              value={label}
+              maxLength={80}
+              onChange={(e) => setLabel(e.target.value)}
+              disabled={saving}
+              aria-invalid={field === "name" ? true : undefined}
+              aria-describedby={field === "name" ? "term-name-error" : undefined}
+            />
           </Field>
           <div className={styles.fieldGrid}>
-            <Field id="term-first" label="First day">
-              <Input id="term-first" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} disabled={saving} />
+            <Field
+              id="term-first"
+              label="First day"
+              error={field === "days" ? <span id="term-days-error" role="alert">{error}</span> : undefined}
+            >
+              <Input
+                id="term-first"
+                type="date"
+                value={startsOn}
+                onChange={(e) => setStartsOn(e.target.value)}
+                disabled={saving}
+                aria-invalid={field === "days" ? true : undefined}
+                aria-describedby={field === "days" ? "term-days-error" : undefined}
+              />
             </Field>
             <Field id="term-last" label="Last day">
-              <Input id="term-last" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} disabled={saving} />
+              <Input
+                id="term-last"
+                type="date"
+                value={endsOn}
+                onChange={(e) => setEndsOn(e.target.value)}
+                disabled={saving}
+                aria-invalid={field === "days" ? true : undefined}
+                aria-describedby={field === "days" ? "term-days-error" : undefined}
+              />
             </Field>
           </div>
           <p className={styles.quietNote}>The term starts empty. Add each course to it from the course&apos;s own page.</p>
-          {error && (
+          {error && !field && (
             <p role="alert" className={styles.error}>
               {error}
             </p>

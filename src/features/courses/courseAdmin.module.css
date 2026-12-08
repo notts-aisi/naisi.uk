@@ -109,7 +109,7 @@
 }
 .error {
   margin: 0;
-  color: var(--color-danger, #ff6b6b);
+  color: var(--color-danger-text);
 }
 .actions {
   display: flex;
@@ -139,6 +139,7 @@
   gap: var(--space-3);
 }
 .timelineRow {
+  min-width: 40rem;
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 12rem);
   gap: var(--space-3);
@@ -213,7 +214,6 @@
   .fieldGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .timelineRow,
   .phaseRow {
     grid-template-columns: minmax(0, 1fr);
   }
