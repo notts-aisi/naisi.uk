@@ -1,5 +1,6 @@
 import type { AvailabilityMask } from "@/lib/admissions/availability";
 import type { AboutYou } from "../../model";
+import type { ApplicationReply, ApplicationResult } from "./outcome";
 
 /**
  * AN APPLICANT'S RECORDS FOR A PER-COURSE TERM: their shape, in one place.
@@ -70,7 +71,8 @@ export type IntakeApplicationDoc = {
   /** From the session, never from a request. */
   email: string;
   displayName: string;
-  via: "form";
+  /** `invitation` when a decider created it by inviting the person to an invitation-only intake. */
+  via: "form" | "invitation";
   /**
    * `sent` only when the stored stage says exactly so. A stage that cannot be
    * read is not "sent" for showing it, and IS sent for refusing a change:
@@ -88,9 +90,12 @@ export type IntakeApplicationDoc = {
   afterDeadline: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
-  /** The next package's: nothing here writes or reads either. Always null. */
-  result: null;
-  reply: null;
+  /** What a send wrote (`./outcome.ts`). Null until one did, and for one that cannot be read. */
+  result: ApplicationResult | null;
+  /** True when the stored `result` says sent in any way. Never stored. Refuses a change to the decision. */
+  resultWasSent: boolean;
+  /** What the person answered. Null until they did. Written only by the applicant's own routes. */
+  reply: ApplicationReply | null;
 };
 
 /** One saved answer to a shared question. */
