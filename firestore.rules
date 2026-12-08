@@ -1793,7 +1793,15 @@ service cloud.firestore {
           // The crest is an admin's to set, through its own route, so every
           // other writer carries it through as it was.
           && request.resource.data.get('crest', null)
-            == resource.data.get('crest', null);
+            == resource.data.get('crest', null)
+          // What kind of course it is and the programme colour it is drawn
+          // in are an admin's to set, through their own route
+          // (/api/courses/[courseId]/kind-and-colour), held exactly as the
+          // crest is: every other writer carries both through as they were.
+          && request.resource.data.get('kind', null)
+            == resource.data.get('kind', null)
+          && request.resource.data.get('colour', null)
+            == resource.data.get('colour', null);
       }
       // When written work set for "the day before" a session is due
       // (CourseDoc.dayBeforeDueTime in src/lib/firestore/courses.ts): absent
@@ -1814,6 +1822,19 @@ service cloud.firestore {
         return !('crest' in request.resource.data)
           || request.resource.data.crest == null
           || request.resource.data.crest in ['agi-strategy', 'technical-ai-safety', 'governance-macrostrategy', 'alignment'];
+      }
+      // What kind of course it is (CourseDoc.kind) and its programme colour
+      // (CourseDoc.colour, the key of one --programme-<key> token, which are
+      // the crest keys), each one of its list or none. Set by an admin
+      // through /api/courses/[courseId]/kind-and-colour (Admin SDK); a client
+      // write is held to the shape whoever makes it, as the crest is.
+      function courseKindAndColourOk() {
+        return (!('kind' in request.resource.data)
+            || request.resource.data.kind == null
+            || request.resource.data.kind in ['fellowship', 'incubator'])
+          && (!('colour' in request.resource.data)
+            || request.resource.data.colour == null
+            || request.resource.data.colour in ['agi-strategy', 'technical-ai-safety', 'governance-macrostrategy', 'alignment']);
       }
       // A course's rubric for written answers (CourseDoc.rubric in
       // src/lib/firestore/courses.ts) is the server's: its route
@@ -1913,12 +1934,14 @@ service cloud.firestore {
         && request.resource.data.get('destroyAuditId', '') == ''
         && request.resource.data.get('archived', false) == false
         && request.resource.data.get('crest', null) == null
+        && request.resource.data.get('kind', null) == null
+        && request.resource.data.get('colour', null) == null
         && courseDayBeforeOk()
         && courseRubricUntouched()
         && courseRoutesUntouched()
         && coursePredictionCardUntouched();
 
-      allow update: if courseCrestOk() && courseDayBeforeOk() && courseRubricUntouched() && courseRoutesUntouched() && coursePredictionCardUntouched() && (isAdmin()
+      allow update: if courseCrestOk() && courseKindAndColourOk() && courseDayBeforeOk() && courseRubricUntouched() && courseRoutesUntouched() && coursePredictionCardUntouched() && (isAdmin()
         || (
           (canApproveCourse() || isCourseCollaborator()
             || (canDraftCourse() && isOwnCourse()))

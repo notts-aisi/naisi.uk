@@ -127,6 +127,7 @@ const GUARDED_TREES = [
  */
 const MUST_GUARD = [
   ["src/app/api/courses/[courseId]/crest/route.ts", "sets the programme crest a course shows on every page that names it"],
+  ["src/app/api/courses/[courseId]/kind-and-colour/route.ts", "sets what kind of course a course is and its colour, which decide whether it can be added to a term"],
   ["src/app/api/courses/[courseId]/destroy/route.ts", "destroys a course and everything under it"],
   ["src/app/api/courses/[courseId]/facilitator-guide/[slot]/route.ts", "loads a document into a course's facilitator guide, replacing what its facilitators read"],
   ["src/app/api/courses/[courseId]/page/route.ts", "rewrites the public marketing page a logged-out visitor reads"],

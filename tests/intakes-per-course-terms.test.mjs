@@ -669,6 +669,11 @@ const termsRoute = await loadTs(join("app", "api", "admissions", "forms", "terms
 const coursesRoute = await formRoute("courses");
 const NEW_TERM = { label: "Summer 2027", startsOn: "2027-04-26", endsOn: "2027-06-25" };
 
+/** The course route that sets a course's kind and colour, loaded once. */
+function loadKindRoute() {
+  return made.courseRoute("[courseId]", "kind-and-colour");
+}
+
 const roundPaths = () => world.db.paths().filter((path) => path.startsWith("admissionRounds/")).sort();
 
 describe("making a term", () => {
@@ -1016,6 +1021,79 @@ describe("adding a course to a term", () => {
     ]);
     assert.deepEqual([first.status, second.status].sort(), [201, 409]);
     assert.equal(world.db.read(`admissionRounds/${termId}`).programmeIds.length, 1);
+  });
+});
+
+describe("a course's kind and colour, set by an admin's route", () => {
+  const route = loadKindRoute();
+
+  test("an admin sets both and clears both, and nothing else on the course moves", async () => {
+    const { PUT } = await route;
+    fresh();
+    const before = world.db.read(`courses/${COURSE.other}`);
+    const set = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "incubator", colour: "alignment" } });
+    assert.deepEqual([set.status, set.body], [200, { kind: "incubator", colour: "alignment" }]);
+    const after = world.db.read(`courses/${COURSE.other}`);
+    assert.deepEqual([after.kind, after.colour], ["incubator", "alignment"]);
+    assert.equal(after.title, before.title);
+    const cleared = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: null, colour: null } });
+    assert.deepEqual([cleared.status, cleared.body], [200, { kind: null, colour: null }]);
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("everybody else is refused before the body is read, a view-as session included, and nothing is written", async () => {
+    const { PUT } = await route;
+    for (const [uid, who, status, viewAs] of [
+      ["tess", "an intake's lead", 403, false],
+      ["lloyd", "a reviewer", 403, false],
+      ["claudia", "the lead of another programme", 403, false],
+      ["nobody", "a member", 403, false],
+      [null, "somebody signed out", 401, false],
+      ["zach", "a view-as session", 403, true],
+    ]) {
+      fresh();
+      const before = everything();
+      const refused = await call(uid, PUT, { courseId: COURSE.other }, { body: { kind: "fellowship", colour: null }, viewAs });
+      assert.equal(refused.status, status, who);
+      assert.equal(everything(), before, who);
+    }
+  });
+
+  test("the body: both keys, each one of its list or null, read before the course", async () => {
+    const { PUT } = await route;
+    const kc = await lib("courses", "kindAndColour.ts");
+    for (const [body, error] of [
+      [{}, kc.SAY_KIND_AND_COLOUR],
+      [{ kind: "fellowship" }, kc.SAY_KIND_AND_COLOUR],
+      [{ kind: "workshop", colour: null }, kc.NOT_A_KIND],
+      [{ kind: null, colour: "#ffc530" }, kc.NOT_A_COLOUR],
+      [{ kind: null, colour: "violet" }, kc.NOT_A_COLOUR],
+    ]) {
+      fresh();
+      const before = everything();
+      // A course that is not there is answered the same: the body comes first.
+      for (const courseId of [COURSE.other, "no-such-course__c0urse99"]) {
+        const refused = await call("zach", PUT, { courseId }, { body });
+        assert.deepEqual([refused.status, refused.body], [400, { error }], JSON.stringify(body));
+      }
+      assert.equal(everything(), before);
+    }
+    fresh();
+    const missing = await call("zach", PUT, { courseId: "no-such-course__c0urse99" }, { body: { kind: null, colour: null } });
+    assert.equal(missing.status, 404);
+    fresh({ over: { [`courses/${COURSE.other}`]: { title: "Pre-course", status: "published", destroying: true } } });
+    const going = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "fellowship", colour: null } });
+    assert.equal(going.status, 409);
+  });
+
+  test("a course given its kind here can then be added to a term", async () => {
+    const { PUT } = await route;
+    fresh();
+    const refused = await call("zach", coursesRoute.POST, { roundId: TERM }, { body: { courseId: COURSE.other } });
+    assert.deepEqual([refused.status, refused.body], [409, { error: intakeWrite.COURSE_HAS_NO_KIND }]);
+    assert.equal((await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "fellowship", colour: null } })).status, 200);
+    const added = await call("zach", coursesRoute.POST, { roundId: TERM }, { body: { courseId: COURSE.other } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
   });
 });
 

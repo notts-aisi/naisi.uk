@@ -2254,7 +2254,10 @@ applications. The shapes are in `src/lib/applications/intakes/model.ts`.
 **A course says what it is.** `courses/{courseId}` carries `kind` (a
 fellowship or an incubator) and `colour` (the key of a programme colour
 token). A course made before these fields reads both as null, and a course
-with no kind is not added to a term until it says.
+with no kind is not added to a term until it says. An admin sets both through
+`PUT /api/courses/[courseId]/kind-and-colour`, the one writer; the rules hold
+them as they hold the crest: carried through unchanged by every other
+browser write, absent on a new course, and one of their lists or none.
 
 **Adding a course** (`addCourseToTerm` in `intakes/write.ts`) is an admin's,
 asked before anything is read and again in the transaction that writes. It

@@ -2115,6 +2115,14 @@ export const ROUTES = {
         "the admin meets the validation (the battery sends no crest).",
     },
   },
+  "/api/courses/[courseId]/kind-and-colour": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and " +
+        "the admin meets the validation (the battery sends neither a kind nor a colour).",
+    },
+  },
   "/api/courses/[courseId]/destroy": {
     POST: {
       expect: adminOnly(400),
@@ -7210,6 +7218,12 @@ export const REAL_ROUTES = {
   // ---- A course ----------------------------------------------------------
   "/api/courses/[courseId]/crest": {
     PUT: adminAlone("A course's crest", c(400, "An admin meets the body check: the battery sends no crest.")),
+  },
+  "/api/courses/[courseId]/kind-and-colour": {
+    PUT: adminAlone(
+      "A course's kind and colour",
+      c(400, "An admin meets the body check: the battery sends neither a kind nor a colour."),
+    ),
   },
   "/api/courses/[courseId]/destroy": {
     POST: adminAlone("Destroying a course", c(400, "An admin meets the body check: destroying needs the typed name.")),

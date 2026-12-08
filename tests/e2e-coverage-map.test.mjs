@@ -1068,6 +1068,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
   },
+  "/api/courses/[courseId]/kind-and-colour": {
+    reason:
+      "Courses: /api/courses/[courseId]/kind-and-colour is admin-only, sets two fields on a course, and tests/intakes-per-course-terms.test.mjs executes it as every kind of caller.",
+    coverWhen:
+      "When an admin screen sets a course's kind and colour, because from then on a course is added to a term only after somebody presses it.",
+  },
   "/api/courses/[courseId]/crest": {
     reason:
       "Courses: /api/courses/[courseId]/crest is admin-only, sets one mark beside a course's name, and is answered on the screen that called it.",
