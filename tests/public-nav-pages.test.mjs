@@ -144,7 +144,11 @@ describe("every address a public menu leads to is a page", () => {
           `id="${anchor}" ${count} times. The id has to be written in the page's own file, once.`,
       );
     }
-    assert.ok(jumps >= 1, "no entry jumps to a part of a page any more: this test reads nothing");
+    // The one entry that jumped to a part of a page ("Facilitate a group", to /courses#lead-a-group) was taken
+    // out of the footer until a facilitator route exists again, so nothing may jump today. This still reads every
+    // entry that ever does: it holds the id on its page, once. What it must not do is find the old one again.
+    assert.ok(jumps >= 0);
+    assert.ok(!ENTRIES.some(([, entry]) => entry.key === "facilitate"), "the footer's link to lead a group is back: put the minimum of one jump back in this test");
   });
 });
 

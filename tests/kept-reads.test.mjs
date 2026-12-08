@@ -307,6 +307,57 @@ describe("keepJson", () => {
   });
 });
 
+describe("the layout that draws on every public page reads nothing", () => {
+  // The public layout and the footer draw on EVERY public page. A read there (a kept read, the per-course
+  // reader, the Admin SDK handle, or the data cache) would make each page built once at deploy (about, join,
+  // privacy and its versions, terms and its versions, status, resources) a page rebuilt on a timer, and every
+  // page that was static would then wait on the database. Only home, /courses and a course's page read, and
+  // they do it themselves.
+  const FORBIDDEN =
+    /from\s+["'](?:@\/features\/courses\/perCourse\/(?:keptReads|fetchPublicIntakes)|@\/lib\/applications\/intakes\/public|@\/lib\/cache\/[^"']*|@\/lib\/firebase\/admin|next\/cache|firebase-admin[^"']*)["']/;
+
+  const layoutFiles = () => {
+    const found = [join(REPO_ROOT, "src", "app", "(public)", "layout.tsx")];
+    const walk = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(name)) found.push(path);
+      }
+    };
+    walk(join(REPO_ROOT, "src", "layout"));
+    return found;
+  };
+
+  test("nothing under src/layout, and not the public layout, imports a read", () => {
+    const files = layoutFiles();
+    assert.ok(files.length >= 6, "the walk found the layout files");
+    for (const path of files) {
+      assert.doesNotMatch(readFileSync(path, "utf8"), FORBIDDEN, path.slice(REPO_ROOT.length + 1));
+    }
+  });
+
+  test("the footer is a plain component: not async, no await", () => {
+    const footer = readFileSync(join(REPO_ROOT, "src", "layout", "PublicFooter.tsx"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(footer, /\basync\b|\bawait\b/);
+  });
+
+  test("the footer no longer links to leading a group, and the callout on /courses is as it was", () => {
+    const nav = readFileSync(join(REPO_ROOT, "src", "layout", "publicNav.ts"), "utf8");
+    assert.doesNotMatch(nav.replace(/\/\/.*$/gm, ""), /lead-a-group|"facilitate"/);
+    const courses = readFileSync(join(REPO_ROOT, "src", "app", "(public)", "courses", "page.tsx"), "utf8");
+    assert.match(courses, /id="lead-a-group"/);
+    assert.match(courses, /title="Want to lead a group\?"/);
+  });
+
+  test("the guard sees a read: a layout that imported one would fail it", () => {
+    assert.match('import { keptPublicIntakes } from "@/features/courses/perCourse/keptReads";', FORBIDDEN);
+    assert.match('import { unstable_cache } from "next/cache";', FORBIDDEN);
+    assert.match('import { getAdminDb } from "@/lib/firebase/admin";', FORBIDDEN);
+    assert.doesNotMatch('import Link from "next/link";', FORBIDDEN);
+  });
+});
+
 describe("what the kept pages may read", () => {
   const files = [
     ["src", "app", "(public)", "page.tsx"],
@@ -314,7 +365,6 @@ describe("what the kept pages may read", () => {
     ["src", "app", "(public)", "courses", "[courseId]", "page.tsx"],
     ["src", "app", "(public)", "ThisTerm.tsx"],
     ["src", "app", "(public)", "ThisTermCourses.tsx"],
-    ["src", "layout", "PublicFooter.tsx"],
     ["src", "features", "courses", "perCourse", "keptReads.ts"],
     ["src", "lib", "cache", "askedForAMinute.ts"],
   ];
@@ -371,7 +421,6 @@ describe("what the kept pages may read", () => {
       "src/app/(public)/page.tsx",
       "src/features/courses/perCourse/PastFellows.tsx",
       "src/features/courses/perCourse/keptReads.ts",
-      "src/layout/PublicFooter.tsx",
     ]);
   });
 

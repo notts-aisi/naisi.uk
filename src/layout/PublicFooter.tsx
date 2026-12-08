@@ -1,8 +1,7 @@
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
 import { LINKS_PAGE_PATH } from "@/content/socials";
-import { keptPublicIntakes } from "@/features/courses/perCourse/keptReads";
-import { LEGAL_ENTRIES, footerColumnsFor, shown, type ShownEntry } from "./publicNav";
+import { FOOTER_COLUMNS, LEGAL_ENTRIES, shown, type ShownEntry } from "./publicNav";
 import styles from "./PublicFooter.module.css";
 
 /**
@@ -29,10 +28,7 @@ function EntryLink({ entry }: { entry: ShownEntry }) {
   return <Link href={entry.href}>{entry.label}</Link>;
 }
 
-export default async function PublicFooter() {
-  // The pages' own read, kept for a minute and so shared with them: where the
-  // public term is a per-course term, there is no "lead a group" part to link.
-  const perCourseTerm = (await keptPublicIntakes()).current !== null;
+export default function PublicFooter() {
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
@@ -46,7 +42,7 @@ export default async function PublicFooter() {
             </p>
           </div>
           <div className={styles.columns}>
-            {footerColumnsFor(perCourseTerm).map((column) => {
+            {FOOTER_COLUMNS.map((column) => {
               const entries = shown(column.entries);
               // A column whose pages are all still to come is left out whole,
               // heading included.

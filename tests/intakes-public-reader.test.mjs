@@ -70,7 +70,6 @@ const tl = await loadTs("features/courses/perCourse/timelineWords.ts");
 const words = await loadTs("features/courses/perCourse/intakeWords.ts");
 const attribution = await loadTs("lib/campaign/attribution.ts");
 const coursePages = await loadTs("lib/firestore/coursePages.ts");
-const nav = await loadTs("layout/publicNav.ts");
 const route = await loadTs("app/api/courses/[courseId]/page/route.ts");
 
 // ---------------------------------------------------------------------------
@@ -1119,37 +1118,6 @@ describe("a course's own words about who it invites from", () => {
     assert.match(editor, /invitesFromCourseId: page\.invitesFromCourseId \|\| null,/);
     assert.match(editor, /<ResponsiveSelect[^>]*value=\{page\.invitesFromCourseId\}/);
     assert.doesNotMatch(editor, /<select/);
-  });
-});
-
-describe("the footer's link to lead a group", () => {
-  const entries = (columns) => columns.flatMap((column) => column.entries.map((entry) => entry.key));
-
-  test("with a combined form as the public term the footer is exactly as it was", () => {
-    assert.deepEqual(nav.footerColumnsFor(false), nav.FOOTER_COLUMNS);
-    assert.ok(entries(nav.footerColumnsFor(false)).includes("facilitate"));
-  });
-
-  test("with a per-course term the link is not drawn and nothing else changes", () => {
-    const columns = nav.footerColumnsFor(true);
-    assert.ok(!entries(columns).includes("facilitate"));
-    assert.deepEqual(entries(columns), entries(nav.FOOTER_COLUMNS).filter((key) => key !== "facilitate"));
-    assert.deepEqual(columns.map((column) => column.heading), nav.FOOTER_COLUMNS.map((column) => column.heading));
-  });
-
-  test("the footer decides it from the pages' own kept read", () => {
-    const footer = source("src", "layout", "PublicFooter.tsx");
-    assert.match(footer, /\(await keptPublicIntakes\(\)\)\.current !== null/);
-    assert.match(footer, /footerColumnsFor\(perCourseTerm\)\.map\(/);
-  });
-
-  // The page's own (uncached) read shares one answer inside a request with `cache`. Since the pages and the
-  // footer ask the kept read, this is now the mechanism of the FALLBACK only: what the footer and the pages
-  // use when the kept read cannot answer, and what `/incubator` always uses.
-  test("the uncached read the kept one falls back to is shared inside a request", () => {
-    const fetcher = source("src", "features", "courses", "perCourse", "fetchPublicIntakes.ts");
-    assert.match(fetcher, /const worldOfThisRequest = cache\(\(\) => readWorld\(new Date\(\)\)\);/);
-    assert.match(fetcher, /return now \? readWorld\(now\) : worldOfThisRequest\(\);/);
   });
 });
 
