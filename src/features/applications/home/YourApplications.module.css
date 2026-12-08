@@ -108,7 +108,19 @@
   color: var(--color-text-muted);
 }
 
+.news {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ok);
+}
+
 /* === Mobile === */
 @media (max-width: 48rem) { /* --bp-md */
-  /* The row stays one line: a name and one word. */
+  /* The row stays one line: a name and one word. "News on your application" is
+     longer, so it may drop under the name rather than squeeze it. */
+  .news {
+    flex-shrink: 1;
+    text-align: right;
+  }
 }
