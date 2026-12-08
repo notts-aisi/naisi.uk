@@ -2472,7 +2472,7 @@ const ROUND_READERS = new Map([
         "visitor's page as a field-by-field projection of the intakes shown, which carries no lead, " +
         "no reviewer, no places and nothing of an intake's settings but its timeline",
       asks: 0,
-      proof: ["const read = readTerm(doc.id, doc.data());", "if (term.round.archived) continue;"],
+      proof: ["const read = readTerm(doc.id, doc.data());", "term.round.archived || suspect?.term"],
       why:
         "reads the second kind of term for public pages (the course page, the courses list, the " +
         "home page and the incubator's forward) and never a combined form: it queries the one " +

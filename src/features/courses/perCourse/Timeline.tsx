@@ -5,7 +5,9 @@ import Chip from "@/components/ui/Chip";
 import styles from "./timeline.module.css";
 
 /**
- * A COURSE'S WEEKS AS A LINE OF NUMBERED CIRCLES.
+ * A COURSE'S WEEKS, AS A LINE OF NUMBERED CIRCLES OR AS TWO COLUMNS OF ROWS.
+ * Both are the same set of tabs with the same panel under them; `drawing` (the
+ * course page record's `timelineStyle`) only changes how the row is drawn.
  *
  * The weeks are a set of tabs: a click, a tap, or the arrow keys (with Home
  * and End) pick one, and its title, phase and summary show underneath. A week
@@ -32,13 +34,15 @@ export type TimelineCircle = {
 export type TimelineLegendRow = { id: string; label: string; colour: "programme" | "second" };
 
 type Props = {
+  /** `circles` is a line of numbered circles; `list` a grid of rows. */
+  drawing: "circles" | "list";
   weeks: TimelineCircle[];
   legend: TimelineLegendRow[];
   /** The number of the week that is happening, or null. */
   currentWeek: number | null;
 };
 
-export default function Timeline({ weeks, legend, currentWeek }: Props) {
+export default function Timeline({ drawing, weeks, legend, currentWeek }: Props) {
   const base = useId();
   const firstShown = Math.max(0, weeks.findIndex((week) => week.number === currentWeek));
   const [picked, setPicked] = useState(firstShown);
@@ -59,12 +63,10 @@ export default function Timeline({ weeks, legend, currentWeek }: Props) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     switch (event.key) {
       case "ArrowRight":
-      case "ArrowDown":
         event.preventDefault();
         move(at + 1);
         break;
       case "ArrowLeft":
-      case "ArrowUp":
         event.preventDefault();
         move(at - 1);
         break;
@@ -83,61 +85,75 @@ export default function Timeline({ weeks, legend, currentWeek }: Props) {
   const panelId = `${base}-panel`;
   const cells = { "--n": weeks.length } as CSSProperties;
 
+  const asList = drawing === "list";
+  const tablist = (
+    <div
+      role="tablist"
+      aria-label="The weeks"
+      aria-orientation="horizontal"
+      className={asList ? styles.listRow : styles.row}
+      onKeyDown={onKeyDown}
+    >
+      {weeks.map((week, index) => {
+        const selected = index === at;
+        const now = week.number === currentWeek;
+        return (
+          <button
+            key={week.number}
+            ref={(el) => {
+              tabs.current[index] = el;
+            }}
+            id={tabId(index)}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={panelId}
+            tabIndex={selected ? 0 : -1}
+            className={asList ? styles.rowWeek : styles.week}
+            data-colour={week.colour}
+            data-selected={selected ? "true" : undefined}
+            onClick={() => setPicked(index)}
+          >
+            <span className={asList ? styles.rowTag : styles.dot} aria-hidden="true">
+              {week.number}
+            </span>
+            <span className={asList ? styles.rowWords : styles.weekWords}>
+              <span className={styles.weekName}>Week {week.number}</span>
+              {week.phaseName ? <span className={styles.weekPhase}>{week.phaseName}</span> : null}
+              {now ? <span className={styles.thisWeek}>This week</span> : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const mark = shown.number === currentWeek;
+  const empty = !shown.summary;
+
   return (
     <div className={styles.circles}>
-      <div className={styles.scroller}>
-        <div className={styles.inner} style={cells}>
-          {weeks.length > 1 ? (
-            <div className={styles.track} aria-hidden="true">
-              <div className={styles.segments} style={{ gridTemplateColumns: `repeat(${weeks.length - 1}, minmax(0, 1fr))` }}>
-                {weeks.slice(0, -1).map((week) => (
-                  <span key={week.number} className={styles.segment} data-colour={week.colour} />
-                ))}
+      {asList ? (
+        tablist
+      ) : (
+        <div className={styles.scroller}>
+          <div className={styles.inner} style={cells}>
+            {weeks.length > 1 ? (
+              <div className={styles.track} aria-hidden="true">
+                <div className={styles.segments} style={{ gridTemplateColumns: `repeat(${weeks.length - 1}, minmax(0, 1fr))` }}>
+                  {weeks.slice(0, -1).map((week) => (
+                    <span key={week.number} className={styles.segment} data-colour={week.colour} />
+                  ))}
+                </div>
+                <span className={styles.pulse} />
               </div>
-              <span className={styles.pulse} />
-            </div>
-          ) : null}
-          <div
-            role="tablist"
-            aria-label="The weeks"
-            aria-orientation="horizontal"
-            className={styles.row}
-            onKeyDown={onKeyDown}
-          >
-            {weeks.map((week, index) => {
-              const selected = index === at;
-              const now = week.number === currentWeek;
-              return (
-                <button
-                  key={week.number}
-                  ref={(el) => {
-                    tabs.current[index] = el;
-                  }}
-                  id={tabId(index)}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls={panelId}
-                  tabIndex={selected ? 0 : -1}
-                  className={styles.week}
-                  data-colour={week.colour}
-                  data-selected={selected ? "true" : undefined}
-                  onClick={() => setPicked(index)}
-                >
-                  <span className={styles.dot} aria-hidden="true">
-                    {week.number}
-                  </span>
-                  <span className={styles.weekName}>Week {week.number}</span>
-                  {week.phaseName ? <span className={styles.weekPhase}>{week.phaseName}</span> : null}
-                  {now ? <span className={styles.thisWeek}>This week</span> : null}
-                </button>
-              );
-            })}
+            ) : null}
+            {tablist}
           </div>
         </div>
-      </div>
+      )}
 
-      {legend.length > 0 ? (
+      {!asList && legend.length > 0 ? (
         <ul className={styles.legend}>
           {legend.map((row) => (
             <li key={row.id} className={styles.legendRow}>
@@ -148,18 +164,34 @@ export default function Timeline({ weeks, legend, currentWeek }: Props) {
         </ul>
       ) : null}
 
-      <div id={panelId} role="tabpanel" aria-labelledby={tabId(at)} tabIndex={0} className={styles.panel}>
-        <p className={`meta ${styles.panelLabel}`}>
-          Week {shown.number}
-          {shown.phaseName ? ` · ${shown.phaseName}` : ""}
-          {shown.number === currentWeek ? <Chip tone="live" dot className={styles.panelNow}>This week</Chip> : null}
-        </p>
-        <h3 className={styles.panelTitle}>{shown.title || `Week ${shown.number}`}</h3>
-        {shown.summary ? (
-          <p className={styles.panelBody}>{shown.summary}</p>
-        ) : (
-          <p className={styles.inProgress}><Chip tone="warning">Curriculum in progress</Chip></p>
-        )}
+      {/* A polite live region: a week picked with the arrow keys is read out. */}
+      <div
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={tabId(at)}
+        aria-live="polite"
+        aria-atomic="true"
+        tabIndex={0}
+        className={styles.panel}
+      >
+        <div className={styles.panelMain}>
+          <p className={styles.panelLabel}>
+            Week {shown.number}
+            {shown.phaseName ? ` · ${shown.phaseName}` : ""}
+          </p>
+          <h3 className={styles.panelTitle}>{shown.title || `Week ${shown.number}`}</h3>
+          {shown.summary ? <p className={styles.panelBody}>{shown.summary}</p> : null}
+        </div>
+        {mark || empty ? (
+          <div className={styles.panelAside}>
+            {mark ? (
+              <Chip tone="live" dot>
+                This week
+              </Chip>
+            ) : null}
+            {empty ? <Chip tone="warning">Curriculum in progress</Chip> : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -32,7 +32,7 @@ export default function IntakeCard({ intake }: { intake: PublicIntake }) {
       <div className={styles.head}>
         <ProgrammeMark shown={shownCrest} size={48} />
         <div className={styles.titles}>
-          <p className={`meta ${styles.kind}`}>{kindWord(intake.kind)}</p>
+          <p className={styles.kind}>{kindWord(intake.kind)}</p>
           <h3 id={`${id}-name`} className={styles.name}>
             {intake.name}
           </h3>

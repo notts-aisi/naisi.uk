@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import shared from "@/features/programmes/programme.module.css";
-import type { ApplyView } from "./applyState";
+import { footLabel, type ApplyView } from "./applyState";
 import styles from "./apply.module.css";
 
 /**
@@ -17,7 +17,7 @@ import styles from "./apply.module.css";
 type Props = {
   view: ApplyView;
   placement: "hero" | "foot" | "bar";
-  /** The course's name, set beside the button in the bar. */
+  /** The course's name: beside the button in the bar, and in the closing band's "Apply for …". */
   courseName?: string;
 };
 
@@ -53,7 +53,7 @@ export default function ApplyBlock({ view, placement, courseName }: Props) {
   return (
     <div className={`${styles.apply} ${styles[placement]}`} data-state={view.state}>
       <Link href={view.href} className={`${shared.btn} ${shared.btnLg} ${look} ${styles.button}`}>
-        {view.label}
+        {placement === "foot" && courseName ? footLabel(view, courseName) : view.label}
       </Link>
       <div className={styles.words}>
         <p className={styles.line}>{view.line}</p>

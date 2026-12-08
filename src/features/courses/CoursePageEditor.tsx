@@ -676,7 +676,7 @@ export default function CoursePageEditor({ courseId }: Props) {
           <Field
             id="page-how-it-works"
             label="How it works"
-            hint="A short paragraph for the card on a course in a term of its own."
+            hint="A short paragraph for the card on a course in a term of its own. Left empty, the card is not drawn."
           >
             <CountedTextarea
               id="page-how-it-works"
@@ -692,7 +692,7 @@ export default function CoursePageEditor({ courseId }: Props) {
           <Field
             id="page-leave-with"
             label="What you leave with"
-            hint="A short paragraph for the card on a course in a term of its own."
+            hint="A short paragraph for the card on a course in a term of its own. Left empty, the card is not drawn."
           >
             <CountedTextarea
               id="page-leave-with"
@@ -931,7 +931,11 @@ export default function CoursePageEditor({ courseId }: Props) {
             For a course in a term of its own. The weeks themselves, with their phases, are set on
             the intake; this is only how they look.
           </p>
-          <Field id="page-timeline-style" label="Drawing">
+          <Field
+            id="page-timeline-style"
+            label="Drawing"
+            hint="A line of numbered circles, coloured by phase, with a dot that travels along it; or two columns of rows, one for each week. Either way a week picked shows its title and summary underneath."
+          >
             <ResponsiveSelect
               value={page.timelineStyle}
               onChange={(timelineStyle) => patch({ timelineStyle: timelineStyle as TimelineStyle })}

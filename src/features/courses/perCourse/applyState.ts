@@ -71,7 +71,11 @@ export type ApplyView =
       look: "primary" | "quiet";
     };
 
-/** Where the application is. Built from ids that are already shaped like ids. */
+/**
+ * Where the application is. The ids are the raw document ids, not checked
+ * ones; the address is safe because each is URL-encoded. (The public reader
+ * shows no term or intake whose id is not id-shaped, so none reaches here.)
+ */
 export function applyPath(termId: string, intakeId: string): string {
   return `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
 }
@@ -186,11 +190,16 @@ export function applyView(facts: ApplyFacts): ApplyView {
   };
 }
 
+/**
+ * The closing band's button: "Apply for <course>" where the top button reads
+ * "Apply now" (states 2 and 5), and the state's own words otherwise.
+ */
+export function footLabel(view: Extract<ApplyView, { kind: "action" }>, courseName: string): string {
+  return (view.state === 2 || view.state === 5) && courseName.trim() ? `Apply for ${courseName.trim()}` : view.label;
+}
+
 /** The words over a closing band for a state: its heading and the line under it. */
-export function closingWords(view: ApplyView): { title: string; sub: string } {
-  if (view.kind === "invitation") {
-    return { title: "By invitation only.", sub: "There is no application for this course." };
-  }
+export function closingWords(view: Extract<ApplyView, { kind: "action" }>): { title: string; sub: string } {
   switch (view.state) {
     case 1:
       return { title: "Not open yet.", sub: "Get the emails and we’ll say when applications open." };

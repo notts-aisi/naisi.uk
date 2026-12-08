@@ -85,7 +85,28 @@ export default async function FellowshipsPage() {
   // Autumn's combined form is the only term, this answers nothing and the
   // page below is drawn as it always was.
   const intakes = await fetchPublicIntakes();
-  if (intakes.current) return <CoursesListPage term={intakes.current} />;
+  if (intakes.current) {
+    // The courses on no part of the term are listed under its cards exactly as
+    // they are on the page below: nothing public disappears because a new
+    // term appeared.
+    const onTheTerm = new Set(intakes.current.intakes.map((intake) => intake.courseId));
+    const others = (await listPublishedCourses()).filter((entry) => !onTheTerm.has(entry.course.id));
+    return (
+      <>
+        <CoursesListPage term={intakes.current} />
+        {others.length > 0 ? (
+          <Section tone="raised" labelledBy="more-courses-heading">
+            <SectionHead id="more-courses-heading" eyebrow="More courses" space="tight" />
+            <div className={styles.grid}>
+              {others.map((entry) => (
+                <ProgrammeCard key={entry.course.id} {...courseCard(entry)} />
+              ))}
+            </div>
+          </Section>
+        ) : null}
+      </>
+    );
+  }
 
   const [term, entries] = await Promise.all([fetchPublicTerm(), listPublishedCourses()]);
   const { stage, opensAt, closesAt, decisionsByDate, applyPath } = term;

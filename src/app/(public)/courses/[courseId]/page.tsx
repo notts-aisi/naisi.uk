@@ -36,7 +36,10 @@ import {
   formatWindowDate,
   formatWindowDeadline,
 } from "@/lib/courses/window";
-import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
+import {
+  fetchPublicIntakes,
+  fetchRunIsNamedByAnIntake,
+} from "@/features/courses/perCourse/fetchPublicIntakes";
 import PerCoursePage from "@/features/courses/perCourse/PerCoursePage";
 import { currentIntakeFor } from "@/lib/applications/intakes/public";
 import CourseCTA, { type CourseCTARun } from "@/features/courses/CourseCTA";
@@ -242,7 +245,15 @@ export default async function PublicCoursePage({
   // from the APPLICATION run (the one people are joining), and the showcase
   // run's only job here is having supplied `weeks`.
   const { course, weeks } = found;
-  const applicationRun = runSet.featuredRun;
+  // The run an intake of a per-course term names takes no application of its
+  // own, so this page offers none for it, and states nothing of its window.
+  // This is the path a course takes when the intakes read above has failed
+  // (it then answers nothing, and the course is drawn here): without the
+  // check the run's own open window would draw an Apply button the apply
+  // route then refuses.
+  const featuredRun = runSet.featuredRun;
+  const applicationRun =
+    featuredRun && !(await fetchRunIsNamedByAnIntake(featuredRun.run.id)) ? featuredRun : null;
   // The round can only be asked for once the run ids are known: the join runs
   // backwards from `outcomeRunIds` until PR17 adds the forward pointer. The
   // term's application form is asked for beside it, by the course: it is null

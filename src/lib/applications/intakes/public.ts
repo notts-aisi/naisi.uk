@@ -14,6 +14,7 @@ import { PER_COURSE_FORM_VERSION, type ProgrammeKind } from "../model";
 import { isId } from "../normalise";
 import {
   INTAKE_SETTINGS_COLLECTION,
+  JOIN_MODES,
   intakeSettingsId,
   type IntakeEntry,
   type JoinMode,
@@ -158,17 +159,54 @@ export type PublicInputs = {
   courses: ReadonlyMap<string, PublishedCourseFacts>;
   /** Each intake's stored timeline, by `intakeSettingsId`. */
   timelines: ReadonlyMap<string, StoredTimeline>;
+  /** What the stored values said that the shared reader smoothed over, by term id (see `suspectOf`). */
+  suspect?: ReadonlyMap<string, Suspect>;
   now: Date;
 };
+
+/**
+ * WHAT A STORED TERM SAID THAT THE SHARED READER READ AS SOMETHING ELSE. The
+ * shared normaliser reads a `joinMode` that is not one of the two values as
+ * "form" and a `closed` or `archived` that is not a boolean as false. That is
+ * the right way to fail for the staff screens and the wrong way for a page any
+ * visitor can load, so this reader decides from the stored values: an intake
+ * whose stored `joinMode` is present and not one of the two, or whose `closed`
+ * is present and not a boolean, or a term whose `archived` is present and not
+ * a boolean, is NOT SHOWN.
+ */
+export type Suspect = { term: boolean; intakes: ReadonlySet<string> };
+
+/** A value that is stored (not absent, not null). */
+const stored = (v: unknown): boolean => v !== undefined && v !== null;
+
+/** The suspect parts of one stored term document. Pure. */
+export function suspectOf(raw: unknown): Suspect {
+  const doc = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const programmes = doc.programmes && typeof doc.programmes === "object" ? (doc.programmes as Record<string, unknown>) : {};
+  const intakes = new Set<string>();
+  for (const [id, entry] of Object.entries(programmes)) {
+    const e = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    const badMode = stored(e.joinMode) && !JOIN_MODES.includes(e.joinMode as JoinMode);
+    const badClosed = stored(e.closed) && typeof e.closed !== "boolean";
+    if (badMode || badClosed) intakes.add(id);
+  }
+  return { term: stored(doc.archived) && typeof doc.archived !== "boolean", intakes };
+}
 
 /** True when an intake takes applications by its form and its switch has been turned on at some point. */
 function switchedOn(entry: IntakeEntry): boolean {
   return entry.joinMode === "form" && (entry.applications === "open" || entry.applications === "closed");
 }
 
-/** An intake that is on the term and whose course is on the site: a candidate for being shown. */
-function candidate(entry: IntakeEntry, courses: PublicInputs["courses"]): boolean {
-  return !entry.closed && entry.courseId !== null && courses.has(entry.courseId);
+/** An intake that is on the term, readable, and whose course is on the site: a candidate for being shown. */
+function candidate(entry: IntakeEntry, courses: PublicInputs["courses"], suspect: Suspect | undefined): boolean {
+  return (
+    !entry.closed &&
+    !suspect?.intakes.has(entry.id) &&
+    isId(entry.id) &&
+    entry.courseId !== null &&
+    courses.has(entry.courseId)
+  );
 }
 
 function stageOf(entry: IntakeEntry, status: string): PublicIntakeStage {
@@ -225,20 +263,29 @@ function projectIntake(
   };
 }
 
-/** The intakes of one term that are shown, in the term's order. */
-function shownOf(term: PerCourseTerm, input: PublicInputs): PublicIntake[] {
+/** The entries of a term that are shown, in the term's order. Pure. */
+export function shownEntries(
+  term: PerCourseTerm,
+  courses: PublicInputs["courses"],
+  suspect: Suspect | undefined,
+): IntakeEntry[] {
+  // A term whose id is not id-shaped, or that is archived or has a stored
+  // `archived` that is not a boolean, shows nothing.
+  if (!isId(term.round.id) || term.round.archived || suspect?.term) return [];
   const entries = term.programmeIds
     .map((id) => own(term.programmes, id))
     .filter((entry): entry is IntakeEntry => entry !== undefined);
-  const byApplication = entries.filter((entry) => candidate(entry, input.courses) && switchedOn(entry));
+  const byApplication = entries.filter((entry) => candidate(entry, courses, suspect) && switchedOn(entry));
+  return entries.filter((entry) => {
+    if (!candidate(entry, courses, suspect)) return false;
+    return entry.joinMode === "invitation" ? byApplication.some((other) => other.id !== entry.id) : switchedOn(entry);
+  });
+}
+
+/** The intakes of one term that are shown, in the term's order. */
+function shownOf(term: PerCourseTerm, input: PublicInputs): PublicIntake[] {
   const out: PublicIntake[] = [];
-  for (const entry of entries) {
-    if (!candidate(entry, input.courses)) continue;
-    const shown =
-      entry.joinMode === "invitation"
-        ? byApplication.some((other) => other.id !== entry.id)
-        : switchedOn(entry);
-    if (!shown) continue;
+  for (const entry of shownEntries(term, input.courses, input.suspect?.get(term.round.id))) {
     const projected = projectIntake(term, entry, input);
     if (projected) out.push(projected);
   }
@@ -255,7 +302,6 @@ const startKey = (term: { startsOn: string | null }): string => term.startsOn ??
 export function buildPublicWorld(input: PublicInputs): PublicIntakeWorld {
   const terms: PublicPerCourseTerm[] = [];
   for (const term of input.terms) {
-    if (term.round.archived) continue;
     const intakes = shownOf(term, input);
     if (intakes.length === 0) continue;
     terms.push({ termId: term.round.id, label: term.round.label, startsOn: term.startsOn, intakes });
@@ -297,61 +343,60 @@ export function incubatorForward(world: PublicIntakeWorld): PublicIntake | null 
 
 type Snap = { id: string; data: () => DocumentData | undefined; exists?: boolean };
 
-async function readTerms(db: Firestore): Promise<PerCourseTerm[]> {
+async function readTerms(db: Firestore): Promise<{ terms: PerCourseTerm[]; suspect: Map<string, Suspect> }> {
   const found = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
-  const out: PerCourseTerm[] = [];
+  const terms: PerCourseTerm[] = [];
+  const suspect = new Map<string, Suspect>();
   for (const doc of found.docs as Snap[]) {
     const read = readTerm(doc.id, doc.data());
-    if (read && read.kind === "per-course") out.push(read.term);
+    if (!read || read.kind !== "per-course") continue;
+    terms.push(read.term);
+    suspect.set(read.term.round.id, suspectOf(doc.data()));
   }
-  return out;
-}
-
-/** The ids of what the intakes of some terms name, by what each is. */
-function namedBy(terms: readonly PerCourseTerm[]) {
-  const courseIds = new Set<string>();
-  const runIds = new Set<string>();
-  const settingIds: { termId: string; intakeId: string }[] = [];
-  for (const term of terms) {
-    if (term.round.archived) continue;
-    for (const id of term.programmeIds) {
-      const entry = own(term.programmes, id);
-      if (!entry) continue;
-      if (entry.courseId !== null && isId(entry.courseId)) courseIds.add(entry.courseId);
-      if (entry.runId !== null && isId(entry.runId)) runIds.add(entry.runId);
-      if (isId(term.round.id) && isId(entry.id)) settingIds.push({ termId: term.round.id, intakeId: entry.id });
-    }
-  }
-  return { courseIds: [...courseIds], runIds: [...runIds], settingIds };
+  return { terms, suspect };
 }
 
 /**
- * Everything a visitor may be told about the per-course terms, at `now`. Reads
- * every such term (a site has a handful over its whole life) and then the
- * courses and runs they name by id; the one query is one equality on one field
- * and needs no declared index.
+ * The courses worth reading: those of intakes that could be shown. Not a
+ * draft, not one taken off its term, not one whose stored values cannot be
+ * trusted, and nothing of a term that is archived or whose id is no id. An
+ * invitation-only intake counts only in a term that has an intake taking
+ * applications, which is the only way it is shown.
+ */
+function couldBeShown(terms: readonly PerCourseTerm[], suspect: ReadonlyMap<string, Suspect>): string[] {
+  const ids = new Set<string>();
+  for (const term of terms) {
+    const bad = suspect.get(term.round.id);
+    if (!isId(term.round.id) || term.round.archived || bad?.term) continue;
+    const entries = term.programmeIds
+      .map((id) => own(term.programmes, id))
+      .filter((entry): entry is IntakeEntry => entry !== undefined && !entry.closed && !bad?.intakes.has(entry.id) && isId(entry.id));
+    const taking = entries.some((entry) => switchedOn(entry) && isId(entry.courseId));
+    for (const entry of entries) {
+      if (!isId(entry.courseId)) continue;
+      if (switchedOn(entry) || (entry.joinMode === "invitation" && taking)) ids.add(entry.courseId);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Everything a visitor may be told about the per-course terms, at `now`.
+ *
+ * WHAT ONE PAGE VIEW COSTS in documents: one query for every per-course term
+ * (a site has a handful over its whole life; one equality on one field, no
+ * declared index), then one batched get of the courses of intakes that could
+ * be shown, then one batched get of the runs and one of the settings of the
+ * intakes that ARE shown. A draft, an intake taken off its term, an archived
+ * term or an intake whose course is not published costs a course read at
+ * most, and no run or settings read.
  */
 export async function readPublicIntakes(db: Firestore, now: Date = new Date()): Promise<PublicIntakeWorld> {
-  const terms = await readTerms(db);
+  const { terms, suspect } = await readTerms(db);
   if (terms.length === 0) return emptyPublicIntakeWorld();
-  const named = namedBy(terms);
 
-  const [courseSnaps, runSnaps, settingSnaps] = await Promise.all([
-    named.courseIds.length > 0
-      ? db.getAll(...named.courseIds.map((id) => db.collection("courses").doc(id)))
-      : Promise.resolve([]),
-    named.runIds.length > 0
-      ? db.getAll(...named.runIds.map((id) => db.collection("courseRuns").doc(id)))
-      : Promise.resolve([]),
-    named.settingIds.length > 0
-      ? db.getAll(
-          ...named.settingIds.map(({ termId, intakeId }) =>
-            db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)),
-          ),
-        )
-      : Promise.resolve([]),
-  ]);
-
+  const courseIds = couldBeShown(terms, suspect);
+  const courseSnaps = courseIds.length > 0 ? await db.getAll(...courseIds.map((id) => db.collection("courses").doc(id))) : [];
   const courses = new Map<string, PublishedCourseFacts>();
   for (const snap of courseSnaps) {
     if (!snap.exists) continue;
@@ -365,6 +410,25 @@ export async function readPublicIntakes(db: Firestore, now: Date = new Date()): 
       crest: course.crest,
     });
   }
+
+  const runIds = new Set<string>();
+  const settingIds: { termId: string; intakeId: string }[] = [];
+  for (const term of terms) {
+    for (const entry of shownEntries(term, courses, suspect.get(term.round.id))) {
+      if (isId(entry.runId)) runIds.add(entry.runId);
+      settingIds.push({ termId: term.round.id, intakeId: entry.id });
+    }
+  }
+  const [runSnaps, settingSnaps] = await Promise.all([
+    runIds.size > 0 ? db.getAll(...[...runIds].map((id) => db.collection("courseRuns").doc(id))) : Promise.resolve([]),
+    settingIds.length > 0
+      ? db.getAll(
+          ...settingIds.map(({ termId, intakeId }) =>
+            db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)),
+          ),
+        )
+      : Promise.resolve([]),
+  ]);
 
   const runs = new Map<string, IntakeRunFacts>();
   for (const snap of runSnaps) {
@@ -380,5 +444,29 @@ export async function readPublicIntakes(db: Firestore, now: Date = new Date()): 
     timelines.set(snap.id, { phases: settings.timeline.phases, weeks: settings.timeline.weeks });
   }
 
-  return buildPublicWorld({ terms, runs, courses, timelines, now });
+  return buildPublicWorld({ terms, runs, courses, timelines, suspect, now });
+}
+
+/**
+ * WHETHER A RUN IS THE ONE AN INTAKE NAMES, for the course page every other
+ * course is drawn by. The run an intake names takes no application of its own
+ * (`runTakesPeopleFromForm`), so that page must offer none for it even when
+ * the intakes read above has failed and the page has fallen back to the old
+ * path. Read from the stored documents directly, so a malformed field cannot
+ * throw here; and it FAILS CLOSED: a read that fails answers yes.
+ */
+export async function runIsNamedByAnIntake(db: Firestore, runId: string): Promise<boolean> {
+  try {
+    const found = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+    for (const doc of found.docs as Snap[]) {
+      const raw = doc.data();
+      const programmes = raw && typeof raw === "object" && raw.programmes && typeof raw.programmes === "object" ? raw.programmes : {};
+      for (const entry of Object.values(programmes as Record<string, unknown>)) {
+        if (entry && typeof entry === "object" && (entry as { runId?: unknown }).runId === runId) return true;
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }

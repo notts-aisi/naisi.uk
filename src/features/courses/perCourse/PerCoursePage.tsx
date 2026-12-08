@@ -17,7 +17,6 @@ import { applyView, closingWords, type MyApplication } from "./applyState";
 import { factsOf, kindWord } from "./intakeWords";
 import PastFellows from "./PastFellows";
 import Timeline, { type TimelineCircle } from "./Timeline";
-import TimelineList from "./TimelineList";
 import { colourOfWeek, currentWeekOf, legendOf, orderedWeeks } from "./timelineWords";
 import styles from "./perCourse.module.css";
 
@@ -112,10 +111,10 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   const drawnCards = cards.filter((card) => card.body.trim().length > 0);
   const whoGetsInvited = page.howSelectionWorks.trim();
   const aboutId = weeks.length > 0 || drawnCards.length > 0 ? "about" : null;
-  const closing = closingWords(view);
+  const closing = view.kind === "action" ? closingWords(view) : null;
 
   return (
-    <article style={colourStyle}>
+    <article style={colourStyle} className={styles.page}>
       <ProgrammeHero crumb>
         <Link href="/courses" className={shared.crumb}>
           <Arrow back />
@@ -125,7 +124,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
         <div className={styles.hero}>
           <header className={styles.heroMain}>
             <ProgrammeMark shown={shownCrest} size={64} className={styles.crestSmall} />
-            <p className={`meta ${styles.eyebrow}`}>
+            <p className={styles.eyebrow}>
               <span className={styles.eyebrowDot} aria-hidden="true" />
               {[kindWord(intake.kind), intake.termLabel].filter(Boolean).join(" · ")}
             </p>
@@ -154,7 +153,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
                 <ApplyBlock view={view} placement="hero" />
                 {aboutId ? (
                   <a href={`#${aboutId}`} className={styles.readFirst}>
-                    Read about the course first ↓
+                    Read about the course first <span aria-hidden="true">↓</span>
                   </a>
                 ) : null}
               </>
@@ -172,14 +171,27 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
             id="timeline-heading"
             eyebrow="The weeks"
             title={weeks.length === 1 ? "How the week runs" : `How the ${weeks.length} weeks run`}
-            lede={intro || undefined}
+            lede={
+              <>
+                {intro ? <>{intro} </> : null}
+                {page.timelineStyle === "list" ? (
+                  <span>Pick a week to see more.</span>
+                ) : (
+                  <>
+                    <span className={styles.hintWide}>Pick a week to see more.</span>
+                    <span className={styles.hintPhone}>Swipe along the weeks. Tap one to see more.</span>
+                  </>
+                )}
+              </>
+            }
             space="tight"
           />
-          {page.timelineStyle === "list" ? (
-            <TimelineList phases={intake.timeline.phases} weeks={weeks} currentWeek={currentWeek} />
-          ) : (
-            <Timeline weeks={circles} legend={legend} currentWeek={currentWeek} />
-          )}
+          <Timeline
+            drawing={page.timelineStyle}
+            weeks={circles}
+            legend={legend}
+            currentWeek={currentWeek}
+          />
         </Section>
       ) : null}
 
@@ -209,28 +221,24 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
         </Section>
       ) : null}
 
-      <ClosingBand labelledBy="per-course-closing-heading">
-        <div className={styles.closing}>
-          <h2 id="per-course-closing-heading" className={shared.bandTitle}>
-            {closing.title}
-          </h2>
-          <p className={shared.bandSub}>{closing.sub}</p>
-          {invited ? (
-            <Link href="/courses" className={`${shared.btn} ${shared.btnLg} ${shared.btnOutline}`}>
-              See all courses
-            </Link>
-          ) : (
-            <ApplyBlock view={view} placement="foot" />
-          )}
-          <p className={styles.contact}>
-            Questions? Email{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`} className={styles.contactLink}>
-              {CONTACT_EMAIL}
-            </a>
-            .
-          </p>
-        </div>
-      </ClosingBand>
+      {closing ? (
+        <ClosingBand labelledBy="per-course-closing-heading">
+          <div className={styles.closing}>
+            <h2 id="per-course-closing-heading" className={shared.bandTitle}>
+              {closing.title}
+            </h2>
+            <p className={shared.bandSub}>{closing.sub}</p>
+            <ApplyBlock view={view} placement="foot" courseName={title} />
+            <p className={styles.contact}>
+              Questions? Email{" "}
+              <a href={`mailto:${CONTACT_EMAIL}`} className={styles.contactLink}>
+                {CONTACT_EMAIL}
+              </a>
+              .
+            </p>
+          </div>
+        </ClosingBand>
+      ) : null}
 
       <div className={styles.barSlot}>
         <ApplyBlock view={view} placement="bar" courseName={title} />

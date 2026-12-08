@@ -88,7 +88,7 @@ const { loadTs } = createLoader({
     // place. No course is read here: each programme shows its own crest.
     ["./BrandMark.module.css", CLASS_NAMES],
     ["@/features/courses/fetchCrests", "export async function fetchCourseCrests() { return new Map(); }"],
-    ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; }"],
+    ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; } export async function fetchRunIsNamedByAnIntake() { return false; }"],
     ["@/features/courses/perCourse/intakeWords", "export function coursePath(id) { return '/courses/' + id; }"],
     ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; }"],
     ["@/features/courses/perCourse/CoursesListPage", "export default function CoursesListPage() { return null; }"],

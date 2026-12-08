@@ -50,8 +50,8 @@ import WorkOnAiSafety from "./WorkOnAiSafety";
 export const dynamic = "force-dynamic";
 
 export default async function Landing() {
-  const term = await fetchPublicTerm();
-  const intakes = await fetchPublicIntakes();
+  // Neither read can throw, so they run together.
+  const [term, intakes] = await Promise.all([fetchPublicTerm(), fetchPublicIntakes()]);
   if (intakes.current) {
     return (
       <>

@@ -86,6 +86,13 @@ const PLANTED = {
   outcome: "PLANTED-OUTCOME-WORDING-33e0",
   reviewNeeded: 7373,
   batch: "PLANTED-BATCH-LABEL-2c9d",
+  testUid: "PLANTED-EMAIL-TEST-UID-0b6e",
+  testWording: "PLANTED-EMAIL-TEST-FINGERPRINT-c41f",
+  locked: "2031-07-07",
+  author: "PLANTED-TERM-AUTHOR-UID-6aa3",
+  decider: "PLANTED-FINAL-DECIDER-UID-d2e8",
+  termReviewer: "PLANTED-TERM-REVIEWER-UID-8f10",
+  sharedLocked: "2032-08-08",
 };
 
 const EIGHT = {
@@ -114,9 +121,9 @@ function settingsDoc(termId, intakeId, timeline) {
     reviewMode: "batches",
     reviewsNeeded: PLANTED.reviewNeeded,
     batches: [{ id: "first", label: PLANTED.batch, sentBy: null }],
-    emailTests: {},
+    emailTests: { accept: { byUid: PLANTED.testUid, at: new Date("2027-01-05T10:00:00Z"), wording: PLANTED.testWording } },
     outcomeWording: { accept: { subject: PLANTED.outcome, body: PLANTED.outcome } },
-    questionsLockedAt: null,
+    questionsLockedAt: new Date(`${PLANTED.locked}T07:07:07Z`),
   };
 }
 
@@ -134,6 +141,7 @@ function planted({ term = {}, first = {}, second = {} } = {}) {
             groupCount: PLANTED.groupCount,
             emailWording: { accepted: { subject: PLANTED.wording, body: PLANTED.wording } },
             pitch: "A line of pitch.",
+            useScores: false,
             ...first,
           }),
           [INTAKE_TWO]: intakeEntry({
@@ -147,6 +155,10 @@ function planted({ term = {}, first = {}, second = {} } = {}) {
             ...second,
           }),
         },
+        authorUid: PLANTED.author,
+        finalDeciderUid: PLANTED.decider,
+        reviewerUids: [PLANTED.termReviewer],
+        sharedLockedAt: new Date(`${PLANTED.sharedLocked}T08:08:08Z`),
         ...term,
       },
     }),
@@ -172,7 +184,7 @@ describe("the public reader projects field by field", () => {
     for (const [what, value] of Object.entries(PLANTED)) {
       assert.ok(!everything.includes(String(value)), `${what} reached a public page's fields`);
     }
-    for (const word of ["leadUid", "reviewerUids", "places", "groupSize", "groupCount", "emailWording", "reviewMode", "reviewsNeeded", "batches", "outcomeWording", "authorUid", "applicationCounts"]) {
+    for (const word of ["leadUid", "reviewerUids", "places", "groupSize", "groupCount", "emailWording", "reviewMode", "reviewsNeeded", "batches", "outcomeWording", "authorUid", "applicationCounts", "emailTests", "questionsLockedAt", "useScores", "finalDeciderUid", "sharedLockedAt", "byUid", "wording", "runId", "leadUid"]) {
       assert.ok(!everything.includes(`"${word}"`), `${word} is a key of what it returns`);
     }
   });
@@ -210,6 +222,8 @@ describe("the public reader projects field by field", () => {
     assert.equal(eight.weeks.length, 8);
     assert.deepEqual(eight.phases.map((phase) => phase.colour), ["programme", "second"]);
     assert.equal(intakeOf(found, INTAKE_TWO).timeline.weeks.length, 6);
+    assert.deepEqual(Object.keys(eight.phases[0]).sort(), ["colour", "id", "name"]);
+    assert.deepEqual(Object.keys(eight.weeks[0]).sort(), ["number", "phaseId", "summary", "title"]);
   });
 
   test("it imports nothing that reads a review, a decision, an application or who has a role", () => {
@@ -356,6 +370,135 @@ describe("what is shown", () => {
   });
 });
 
+describe("a stored value that cannot be read never shows an intake", () => {
+  test("a joinMode that is present and not one of the two is not shown, whatever else it says", async () => {
+    for (const bad of ["invite", 7, true, ["form"], {}, ""]) {
+      planted({ second: { joinMode: bad } });
+      const found = await read();
+      assert.deepEqual(found.current?.intakes.map((i) => i.intakeId) ?? [], [INTAKE], `joinMode ${JSON.stringify(bad)}`);
+    }
+    // Absent is the shared reader's own default, form: still shown.
+    planted();
+    assert.equal((await read()).current.intakes.length, 2);
+  });
+
+  test("a closed that is present and not a boolean is not shown", async () => {
+    for (const bad of ["false", "yes", 0, 1, [], {}]) {
+      planted({ second: { closed: bad } });
+      const found = await read();
+      assert.deepEqual(found.current?.intakes.map((i) => i.intakeId) ?? [], [INTAKE], `closed ${JSON.stringify(bad)}`);
+    }
+  });
+
+  test("a term whose archived is present and not a boolean shows nothing", async () => {
+    for (const bad of ["false", 0, "no", {}]) {
+      planted({ term: { archived: bad } });
+      assert.equal((await read()).current, null, `archived ${JSON.stringify(bad)}`);
+    }
+  });
+
+  test("an invitation intake does not lean on an intake that cannot be read", async () => {
+    planted({ first: { joinMode: "nope" }, second: { joinMode: "invitation", applications: "draft" } });
+    assert.equal((await read()).current, null);
+  });
+
+  test("suspectOf reads the stored values, whatever the shared reader makes of them", () => {
+    const suspect = pub.suspectOf({ archived: "x", programmes: { a: { joinMode: "x" }, b: { closed: "no" }, c: { joinMode: "form", closed: false }, d: {} } });
+    assert.equal(suspect.term, true);
+    assert.deepEqual([...suspect.intakes].sort(), ["a", "b"]);
+    assert.deepEqual([...pub.suspectOf(null).intakes], []);
+  });
+
+  test("a term or an intake whose id is not id-shaped is not shown at all", async () => {
+    planted({ second: { applications: "draft" } });
+    const stored = world.db.read(`admissionRounds/${TERM}`);
+    world.db.seed("admissionRounds/odd.term", { ...stored, programmes: stored.programmes });
+    const odd = await read();
+    assert.deepEqual(odd.terms.map((t) => t.termId), [TERM], "a term whose id has a dot");
+    planted({ second: { applications: "draft" } });
+    const again = world.db.read(`admissionRounds/${TERM}`);
+    world.db.seed(`admissionRounds/${TERM}`, {
+      ...again,
+      programmeIds: [INTAKE, "bad id"],
+      programmes: { ...again.programmes, "bad id": intakeEntry({ applications: "open", courseId: COURSE_TWO, runId: RUN_TWO }) },
+    });
+    assert.deepEqual((await read()).current.intakes.map((i) => i.intakeId), [INTAKE]);
+  });
+});
+
+describe("what one page view reads", () => {
+  /** The documents asked of the database, by collection, while a read runs. */
+  async function reads(now) {
+    const asked = [];
+    const real = world.db.getAll.bind(world.db);
+    world.db.getAll = async (...refs) => {
+      for (const ref of refs) asked.push(ref.path);
+      return real(...refs);
+    };
+    try {
+      await pub.readPublicIntakes(world.db, now ?? WHILE_SPRING_OPEN);
+    } finally {
+      world.db.getAll = real;
+    }
+    return asked;
+  }
+
+  test("a course, a run and a settings document are read for an intake that could be shown", async () => {
+    planted();
+    const asked = await reads();
+    assert.ok(asked.includes(`courses/${COURSE.agi}`) && asked.includes(`courses/${COURSE_TWO}`));
+    assert.ok(asked.includes(`courseRuns/${RUN.agiSpring}`) && asked.includes(`courseRuns/${RUN_TWO}`));
+    assert.ok(asked.includes(`intakeSettings/${TERM}__${INTAKE}`) && asked.includes(`intakeSettings/${TERM}__${INTAKE_TWO}`));
+  });
+
+  test("a draft, a taken-off intake and an archived term cost no read of a course, a run or settings", async () => {
+    planted({ second: { applications: "draft" } });
+    let asked = await reads();
+    assert.ok(!asked.some((path) => path.includes(COURSE_TWO) || path.includes(RUN_TWO) || path.includes(INTAKE_TWO)), asked.join());
+    planted({ first: { closed: true }, second: { applications: "draft" } });
+    asked = await reads();
+    assert.deepEqual(asked, [], "nothing is shown, so nothing is read");
+    planted({ term: { archived: true } });
+    assert.deepEqual(await reads(), []);
+  });
+
+  test("an intake whose course is not published is read for its course and no further", async () => {
+    planted();
+    world.db.poke(`courses/${COURSE_TWO}`, { status: "draft" });
+    const asked = await reads();
+    assert.ok(asked.includes(`courses/${COURSE_TWO}`));
+    assert.ok(!asked.includes(`courseRuns/${RUN_TWO}`) && !asked.includes(`intakeSettings/${TERM}__${INTAKE_TWO}`));
+  });
+});
+
+describe("the run an intake names offers no application on the page every other course has", () => {
+  test("the check answers yes for the run an intake names, no for any other, and yes when the read fails", async () => {
+    planted();
+    assert.equal(await pub.runIsNamedByAnIntake(world.db, RUN.agiSpring), true);
+    assert.equal(await pub.runIsNamedByAnIntake(world.db, RUN_TWO), true);
+    assert.equal(await pub.runIsNamedByAnIntake(world.db, RUN.agi), false);
+    const broken = { collection: () => ({ where: () => ({ get: async () => { throw new Error("down"); } }) }) };
+    assert.equal(await pub.runIsNamedByAnIntake(broken, RUN.agi), true, "it fails closed");
+  });
+
+  test("it answers from stored values, so a document that would not normalise cannot take it down", async () => {
+    planted({ first: { joinMode: 99, closed: "x" } });
+    assert.equal(await pub.runIsNamedByAnIntake(world.db, RUN.agiSpring), true);
+  });
+
+  test("the old course page asks it before it takes the run as the one people apply to, and drops the run when it is named", () => {
+    const text = source("src", "app", "(public)", "courses", "[courseId]", "page.tsx");
+    assert.match(
+      text,
+      /const applicationRun =\s*featuredRun && !\(await fetchRunIsNamedByAnIntake\(featuredRun\.run\.id\)\) \? featuredRun : null;/,
+    );
+    // Everything that draws an Apply button or a link to the run's apply page reads `applicationRun` or `ctaRun`,
+    // which are built from it and from nothing else.
+    assert.ok(!/runSet\.featuredRun/.test(text.replace(/const featuredRun = runSet\.featuredRun;/, "")), "no other reader of the featured run");
+    assert.match(text, /const ctaRun = toCTARun\(applicationRun\);/);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 3. Where an intake is
 // ---------------------------------------------------------------------------
@@ -451,7 +594,7 @@ describe("the Apply button's six states and the invitation", () => {
   test("an intake by invitation has no button at all", () => {
     const v = view({ stage: "invitation" });
     assert.deepEqual(v, { kind: "invitation", label: "By invitation only" });
-    assert.equal(apply.closingWords(v).title, "By invitation only.");
+    // The invitation page has no closing band, so there are no closing words to ask for.
   });
 
   test("an application's own words never use the words an applicant is not shown", () => {
@@ -459,10 +602,22 @@ describe("the Apply button's six states and the invitation", () => {
     for (const stage of ["not-open", "open", "past-apply-by", "closed", "invitation"]) {
       for (const mine of [null, { stage: "started", sectionsDone: 1, sectionsTotal: 2, sentAt: null }, { stage: "sent", sectionsDone: 2, sectionsTotal: 2, sentAt: null }]) {
         const v = view({ stage, mine });
-        seen.push(JSON.stringify(v), JSON.stringify(apply.closingWords(v)));
+        seen.push(JSON.stringify(v), JSON.stringify(v.kind === "action" ? apply.closingWords(v) : ""));
       }
     }
     for (const text of seen) assert.doesNotMatch(text, /waitlist|rejected|\bpool\b|on hold|\bscore|\blean\b/i);
+  });
+
+  test("the closing band's button reads 'Apply for <course>' where the top one reads 'Apply now', and its own words otherwise", () => {
+    assert.equal(apply.footLabel(view({ stage: "open" }), "A course"), "Apply for A course");
+    assert.equal(apply.footLabel(view({ stage: "past-apply-by" }), "A course"), "Apply for A course");
+    assert.equal(apply.footLabel(view({ stage: "closed" }), "A course"), "Tell me about the next intake");
+    assert.equal(apply.footLabel(view({ stage: "not-open" }), "A course"), "Tell me when it opens");
+    assert.equal(
+      apply.footLabel(view({ stage: "open", mine: { stage: "started", sectionsDone: 1, sectionsTotal: 2, sentAt: null } }), "A course"),
+      "Continue your application",
+    );
+    assert.equal(apply.footLabel(view({ stage: "open" }), "  "), "Apply now");
   });
 
   test("the closing words follow the state", () => {
@@ -491,7 +646,6 @@ const rendering = createLoader({
 });
 const parts = {
   Timeline: (await rendering.loadTs("features/courses/perCourse/Timeline.tsx")).default,
-  TimelineList: (await rendering.loadTs("features/courses/perCourse/TimelineList.tsx")).default,
   ApplyBlock: (await rendering.loadTs("features/courses/perCourse/ApplyBlock.tsx")).default,
   IntakeCards: (await rendering.loadTs("features/courses/perCourse/IntakeCards.tsx")).default,
 };
@@ -516,7 +670,7 @@ describe("the timeline draws from data, and knows neither course", () => {
   test("eight weeks in two phases: a legend naming each phase and its weeks, in the words of the site", () => {
     const legend = tl.legendOf(EIGHT.phases, EIGHT.weeks).map((row) => row.label);
     assert.deepEqual(legend, ["Weeks 1 to 6: Readings and discussion", "Weeks 7 to 8: Your project"]);
-    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: null });
+    const markup = html("Timeline", { drawing: "circles", ...circlesOf(EIGHT), currentWeek: null });
     assert.equal((markup.match(/role="tab"/g) ?? []).length, 8);
     assert.match(markup, /Weeks 1 to 6: Readings and discussion/);
     assert.match(markup, /data-colour="second"/);
@@ -526,7 +680,7 @@ describe("the timeline draws from data, and knows neither course", () => {
   test("six weeks in one phase with no summaries: six circles, one legend row, 'Curriculum in progress' for the picked week", () => {
     const legend = tl.legendOf(SIX.phases, SIX.weeks).map((row) => row.label);
     assert.deepEqual(legend, ["Weeks 1 to 6: The sprint"]);
-    const markup = html("Timeline", { ...circlesOf(SIX), currentWeek: null });
+    const markup = html("Timeline", { drawing: "circles", ...circlesOf(SIX), currentWeek: null });
     assert.equal((markup.match(/role="tab"/g) ?? []).length, 6);
     assert.match(markup, /Curriculum in progress/);
     assert.doesNotMatch(markup, /data-colour="second"/);
@@ -535,7 +689,7 @@ describe("the timeline draws from data, and knows neither course", () => {
   });
 
   test("a picked week shows its title, phase and summary; the week that is happening is marked 'This week' and picked first", () => {
-    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: 3 });
+    const markup = html("Timeline", { drawing: "circles", ...circlesOf(EIGHT), currentWeek: 3 });
     assert.match(markup, /aria-selected="true"[^>]*tabindex="0"|tabindex="0"[^>]*aria-selected="true"/);
     assert.match(markup, /Why the third week matters\./);
     assert.match(markup, /This week/);
@@ -543,7 +697,7 @@ describe("the timeline draws from data, and knows neither course", () => {
   });
 
   test("the tabs are a roving set: one in the tab order", () => {
-    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: null });
+    const markup = html("Timeline", { drawing: "circles", ...circlesOf(EIGHT), currentWeek: null });
     assert.equal((markup.match(/tabindex="0"/g) ?? []).length, 2, "the picked tab and the panel");
     assert.equal((markup.match(/tabindex="-1"/g) ?? []).length, 7);
   });
@@ -555,15 +709,27 @@ describe("the timeline draws from data, and knows neither course", () => {
     assert.equal(tl.weeksInWords([]), "");
   });
 
-  test("the plain list: the same weeks grouped by phase, every one on the page", () => {
-    const markup = html("TimelineList", { phases: EIGHT.phases, weeks: EIGHT.weeks, currentWeek: 7 });
-    assert.equal((markup.match(/<li /g) ?? []).length, 8);
-    assert.ok(markup.indexOf("Weeks 1 to 6: Readings and discussion") < markup.indexOf("Weeks 7 to 8: Your project"));
+  test("the rows: the same tabs and panel as the circles, two columns of 'Week N' and its phase", () => {
+    const markup = html("Timeline", { drawing: "list", ...circlesOf(EIGHT), currentWeek: 7 });
+    assert.equal((markup.match(/role="tab"/g) ?? []).length, 8);
+    assert.match(markup, /role="tabpanel"/);
+    assert.match(markup, /class="listRow"/);
+    assert.doesNotMatch(markup, /class="track"|class="legend"|class="pulse"/, "no line, legend or travelling dot in the rows");
+    assert.match(markup, /Readings and discussion/);
     assert.match(markup, /This week/);
-    assert.doesNotMatch(markup, /role="tab"/);
-    const six = html("TimelineList", { phases: SIX.phases, weeks: SIX.weeks, currentWeek: null });
-    assert.equal((six.match(/<li /g) ?? []).length, 6);
-    assert.equal((six.match(/Curriculum in progress/g) ?? []).length, 6);
+    const six = html("Timeline", { drawing: "list", ...circlesOf(SIX), currentWeek: null });
+    assert.equal((six.match(/role="tab"/g) ?? []).length, 6);
+    assert.match(six, /Curriculum in progress/);
+  });
+
+  test("the panel is a live region with the week's marks beside its words, and only the left and right keys, Home and End move the circles", () => {
+    const markup = html("Timeline", { drawing: "circles", ...circlesOf(EIGHT), currentWeek: 3 });
+    assert.match(markup, /role="tabpanel"[^>]*aria-live="polite"|aria-live="polite"[^>]*role="tabpanel"/);
+    assert.match(markup, /class="panelMain"/);
+    assert.match(markup, /class="panelAside"/);
+    const code = source("src", "features", "courses", "perCourse", "Timeline.tsx");
+    assert.doesNotMatch(code, /ArrowUp|ArrowDown/);
+    for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) assert.match(code, new RegExp(`"${key}"`));
   });
 
   test("the week that is happening comes from week 1's date and nothing is marked outside the run", () => {
@@ -582,12 +748,11 @@ describe("the timeline draws from data, and knows neither course", () => {
     assert.equal(coursePages.asTimelineStyle("spiral"), "circles");
     assert.equal(coursePages.asTimelineStyle(undefined), "circles");
     const page = source("src", "features", "courses", "perCourse", "PerCoursePage.tsx");
-    assert.match(page, /page\.timelineStyle === "list"\s*\?\s*\(\s*<TimelineList/);
-    assert.match(page, /:\s*\(\s*<Timeline /);
+    assert.match(page, /<Timeline\s+drawing=\{page\.timelineStyle\}/);
   });
 
   test("no course's own name, week count, phase name or address is in the code that draws it", () => {
-    for (const file of ["PerCoursePage.tsx", "Timeline.tsx", "TimelineList.tsx", "timelineWords.ts", "applyState.ts", "intakeWords.ts", "IntakeCard.tsx", "ApplyBlock.tsx"]) {
+    for (const file of ["PerCoursePage.tsx", "Timeline.tsx", "timelineWords.ts", "applyState.ts", "intakeWords.ts", "IntakeCard.tsx", "ApplyBlock.tsx"]) {
       const text = source("src", "features", "courses", "perCourse", file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
       assert.doesNotMatch(text, /Technical AI|Alignment|AGI Strategy|Governance|Autumn|Spring|Fellowship Week|ai-safety@/i, file);
     }
@@ -668,7 +833,8 @@ describe("the pages ask the reader and fall back to what they drew before", () =
 
   test("/courses, the home page and /incubator each fall back when there is no per-course term", () => {
     const courses = source("src", "app", "(public)", "courses", "page.tsx");
-    assert.match(courses, /if \(intakes\.current\) return <CoursesListPage term=\{intakes\.current\} \/>;/);
+    assert.match(courses, /if \(intakes\.current\) \{[\s\S]*<CoursesListPage term=\{intakes\.current\} \/>[\s\S]*\.filter\(\(entry\) => !onTheTerm\.has\(entry\.course\.id\)\)|if \(intakes\.current\) \{[\s\S]*onTheTerm[\s\S]*<CoursesListPage term=\{intakes\.current\} \/>/);
+    assert.match(courses, /<ProgrammeCard key=\{entry\.course\.id\} \{\.\.\.courseCard\(entry\)\} \/>/, "the other published courses are drawn by the page's own card, as before");
     const home = source("src", "app", "(public)", "page.tsx");
     assert.match(home, /if \(intakes\.current\) \{/);
     assert.match(home, /actions=\{perCourseHeroActions\(\)\}/);
@@ -695,7 +861,7 @@ describe("the pages ask the reader and fall back to what they drew before", () =
 
   test("the circles are the only client component, and take fields, never a document", () => {
     const page = source("src", "features", "courses", "perCourse", "PerCoursePage.tsx");
-    assert.match(page, /<Timeline weeks=\{circles\} legend=\{legend\} currentWeek=\{currentWeek\} \/>/);
+    assert.match(page, /<Timeline\s+drawing=\{page\.timelineStyle\}\s+weeks=\{circles\}\s+legend=\{legend\}\s+currentWeek=\{currentWeek\}\s+\/>/);
     assert.doesNotMatch(page, /<Timeline [^>]*(?:intake|page)=/);
     assert.match(source("src", "features", "courses", "perCourse", "Timeline.tsx"), /^"use client";/);
   });
