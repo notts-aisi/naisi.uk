@@ -1,0 +1,60 @@
+/* A word count under a box: a thin bar and one line of words. */
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+  line-height: 1.3;
+  color: var(--color-text-muted);
+}
+
+.track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: var(--space-12);
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning);
+  transition: width var(--dur-quick) var(--ease-naisi);
+}
+
+.fill[data-fit="within"] {
+  background: var(--color-ok);
+}
+
+/* Where the least asked for sits on the bar. */
+.tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--color-text-muted);
+}
+
+.line {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.line[data-fit="within"] {
+  color: var(--color-ok);
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* The words keep their line and the bar takes what is left, so the two
+     still fit side by side on a phone. */
+  .meter {
+    gap: var(--space-2);
+  }
+}

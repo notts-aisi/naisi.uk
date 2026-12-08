@@ -411,6 +411,12 @@ const HELD = new Map([
       why: "which of a person's fill-in boxes under This week's work to name as first read: their words by box id, read by the week's own box ids",
     },
   ],
+  [
+    "src/lib/answers/wordRange.ts",
+    {
+      why: "the word-range check a route runs before it accepts a sent application: it reads the application's answers by each question's id, taken from the form's own questions, to count the words in each answer",
+    },
+  ],
 ]);
 
 /**

@@ -609,6 +609,20 @@ The same shape, older:
   handing a draft to an admin and never the programme's lead, their presses
   refusing everybody but an admin first, and a draft reaching a person's
   notes only through the notes' own store when an admin saves it.
+- `tests/answers-markup-boundary.test.mjs` keeps an applicant's answer out of
+  HTML and out of maths. Every file under `src/lib/answers` and
+  `src/components/answers` is read, `.js` and `.jsx` included, and one sets
+  markup from a string (`QuestionText.tsx`, a question's maths, KaTeX's own
+  MathML made on the server), once, from a maths segment; the compiler's parser
+  looks for every name markup is set under, as a property, a key, an
+  attribute or a string. In every file that deals in segments, nothing is cast
+  to `never`, `any` or `unknown`, no cast is cast again, and no `html` is
+  handed a cast. Across `src` only the `server-only` maths module imports
+  `katex`. `MATHS_READERS` lists every file that reaches the maths module in
+  any form, with what text it hands it, both ways; none exports what it took
+  from it, and none reaches the answer renderer. The answer renderer, and
+  every file that imports it, never reach the maths module however deep. Each
+  check is also run over made-up sources that break it.
 
 ### Settings that are not files
 
