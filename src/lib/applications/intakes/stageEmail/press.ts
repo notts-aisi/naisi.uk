@@ -27,7 +27,7 @@ import {
   tooManyForNow,
   type StageGroup,
 } from "./model";
-import { openStage, readPeople, type StagePerson } from "./read";
+import { openStage, peopleIn, readPeople, type StagePerson } from "./read";
 import { normaliseStageEmail, testIsCurrent, tallyOf, wordsFingerprint } from "./record";
 
 /**
@@ -89,12 +89,10 @@ export async function pressStageTest(
   const reader = readerOf(db);
   const open = await openStage(db, reader, termId, intakeId, now);
   if (!open || !canEmailByStage(actor, open.access)) return refuse(404, NOT_FOUND_ERROR);
-  const closed = termRefusesWrites(open.context.stored);
-  if (closed) return refuse(409, closed);
   const to = (actor.email ?? "").trim();
   if (!to) return refuse(409, NO_ADDRESS_FOR_TEST);
   const people = await readPeople(db, reader, open, actor);
-  const first = people[input.group][0];
+  const first = peopleIn(people, input.group)[0];
   if (!first) return refuse(409, NOBODY_TO_TEST_AS);
 
   // A draft is reused only while it is this intake's and unsent: a sent record is never written over.
@@ -122,9 +120,10 @@ export async function pressStageTest(
   return db.runTransaction(async (tx): Promise<Done<{ recordId: string; sentTo: string }> | Refusal> => {
     const again = await openStage(db, readerOf(db, tx), termId, intakeId, now);
     if (!again || !canEmailByStage(actor, again.access)) return refuse(404, NOT_FOUND_ERROR);
-    const stillClosed = termRefusesWrites(again.context.stored);
-    if (stillClosed) return refuse(409, stillClosed);
     const snap = await tx.get(recordRef);
+    const stored = again.context.stored;
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const existing = snap.exists ? normaliseStageEmail(snap.id, snap.data()) : null;
     if (snap.exists && (!existing || existing.termId !== termId || existing.intakeId !== intakeId || existing.wasSent)) {
       return refuse(409, NO_SUCH_RECORD);
@@ -210,10 +209,10 @@ export async function pressStageSend(
       const open = await openStage(db, reader, termId, intakeId, now);
       // WHO MAY, from the term this transaction read: a decider of this intake.
       if (!open || !canEmailByStage(actor, open.access)) return refuse(404, NOT_FOUND_ERROR);
-      const closed = termRefusesWrites(open.context.stored);
-      if (closed) return refuse(409, closed);
-
       const snap = await tx.get(recordRef);
+      const stored = open.context.stored;
+      const closed = termRefusesWrites(stored);
+      if (closed) return refuse(409, closed);
       const record = snap.exists ? normaliseStageEmail(snap.id, snap.data()) : null;
       if (!record || record.termId !== termId || record.intakeId !== intakeId) return refuse(404, NO_SUCH_RECORD);
       if (record.wasSent) {
@@ -227,7 +226,7 @@ export async function pressStageSend(
 
       // THE GROUP, AT THIS MOMENT.
       const people = await readPeople(db, reader, open, actor);
-      const members = people[input.group];
+      const members = peopleIn(people, input.group);
       const recipients = members.filter((person) => {
         const done = isDone(record, person.uid);
         if (done) return false;

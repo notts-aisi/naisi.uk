@@ -16,7 +16,7 @@ import {
   STAGE_GROUP_LABEL,
   type StageGroup,
 } from "./model";
-import { openStage, readPeople } from "./read";
+import { openStage, peopleIn, readPeople } from "./read";
 import { normaliseStageEmail, tallyOf } from "./record";
 
 /**
@@ -81,12 +81,12 @@ export async function readStageView(db: Firestore, actor: SessionUser, termId: s
       groups: STAGE_GROUPS.map((id) => ({
         id,
         label: STAGE_GROUP_LABEL[id],
-        count: people[id].length,
+        count: peopleIn(people, id).length,
         note: id === "on-hold" ? ON_HOLD_NOTE : null,
       })),
       sent: sentRecords.map((record) => {
         const standing = tallyOf(record);
-        const stillThere = record.group ? new Set(people[record.group].map((person) => person.uid)) : new Set<string>();
+        const stillThere = record.group ? new Set(peopleIn(people, record.group).map((person) => person.uid)) : new Set<string>();
         // "Missed" is who could be sent it right now: named on the record, not done, and still in the group.
         const missed = record.recipientUids.filter((uid) => stillThere.has(uid) && !own(record.claims, uid)?.doneAt).length;
         return {

@@ -335,6 +335,8 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send/route.ts", "sends a decision to a person, writes their own application and hands them onto a run"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts", "sends every tested waiting decision"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", "sends an outcome email to the caller's own address and records the test"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test/route.ts", "sends an email to the caller's own address and records the test on the stage email"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send/route.ts", "emails everybody in a group of an intake's applicants, as a notice, in the sender's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts", "reverses a sent decision and clears the person's own result, in an admin's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts", "creates a person's own record at an intake and emails them an invitation"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess/route.ts", "sends an application's answers to Pangram or Claude and keeps what comes back, in an admin's own name"],

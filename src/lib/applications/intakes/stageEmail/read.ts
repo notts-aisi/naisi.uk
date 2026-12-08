@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeUser } from "@/lib/firestore/users";
+import { own } from "../../keys";
 import { withoutOwnApplication, type IntakeAccess } from "../access";
 import { loadApplyContext, readerOf, type ApplyContext, type Reader } from "../apply/context";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -72,6 +73,9 @@ export function firstNameOf(account: { displayName?: string | null; profile?: { 
   return first ? first.slice(0, 60) : NO_FIRST_NAME;
 }
 
+/** The people in one group: read through `own`, so a group name nobody made reads as nobody. */
+export const peopleIn = (people: StagePeople, group: StageGroup): StagePerson[] => own(people, group) ?? [];
+
 const emptyPeople = (): StagePeople => ({ started: [], "in-review": [], "on-hold": [], "accepted-no-reply": [], everyone: [] });
 
 export async function readPeople(db: Firestore, reader: Reader, open: StageOpen, caller: SessionUser): Promise<StagePeople> {
@@ -131,7 +135,7 @@ export async function readPeople(db: Firestore, reader: Reader, open: StageOpen,
     const to = row.email || (user.email ?? "").trim();
     if (!to) continue;
     const person: StagePerson = { uid: row.fact.uid, to, firstName: firstNameOf(user) };
-    for (const group of STAGE_GROUPS) if (inGroup(group, row.fact, open.taking)) people[group].push(person);
+    for (const group of STAGE_GROUPS) if (inGroup(group, row.fact, open.taking)) peopleIn(people, group).push(person);
   }
   return people;
 }

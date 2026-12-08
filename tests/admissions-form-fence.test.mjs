@@ -1614,6 +1614,30 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an invitation to an invitation-only intake, through inviteToIntake. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the five groups of an intake's applicants and the emails sent to them from the Review tab, through readStageView, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the five groups of an intake's applicants and the emails sent to them from the Review tab, through readStageView. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an email to everybody at a stage as a test to its decider, through pressStageTest, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an email to everybody at a stage as a test to its decider, through pressStageTest. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an email to everybody at a stage, through pressStageSend, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an email to everybody at a stage, through pressStageSend. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": {
     kind: "form",
     perCourse: "serves",
@@ -5211,6 +5235,18 @@ const PER_COURSE_READERS = new Map([
     { doors: ["prepareOutcomeTest", "recordOutcomeTest"], why: "sending an intake's decider one of its outcome emails as a test, and recording it" },
   ],
   [
+    "src/lib/applications/intakes/stageEmail/read.ts",
+    { doors: ["openStage", "readPeople"], why: "an intake's applicants in the five groups an email by stage is written to, read through the apply package's own context reader" },
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/view.ts",
+    { doors: ["readStageView"], why: "the five groups with their counts and the emails sent from an intake's Review tab, for its deciders" },
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/press.ts",
+    { doors: ["pressStageTest", "pressStageSend"], why: "an email by stage tested on its decider and sent, each in a transaction that asks again who may and who is in the group" },
+  ],
+  [
     "src/lib/applications/intakes/decide/read.ts",
     { doors: ["readReadyToSend", "readPreview"], why: "an intake's waiting decisions, holds and interviews for its deciders, read through loadWorld" },
   ],
@@ -5245,6 +5281,18 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts",
     { doors: [], why: "a decider's request for every tested waiting decision's send, through sendAllReady" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/route.ts",
+    { doors: [], why: "a decider's request for the five groups of an intake's applicants and the emails sent to them, through readStageView" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test/route.ts",
+    { doors: [], why: "a decider's request for an email by stage as a test to its decider, through pressStageTest" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send/route.ts",
+    { doors: [], why: "a decider's request to send an email by stage, through pressStageSend" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts",

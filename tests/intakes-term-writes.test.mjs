@@ -102,6 +102,14 @@ const WRITERS = {
     why:
       "records a decider's test of an intake's confirmation email: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
   },
+  "src/lib/applications/intakes/stageEmail/press.ts#pressStageTest": {
+    asks: "in-transaction",
+    why: "records a decider's test of an email by stage on its record: the transaction reads the term through openStage and asks termRefusesWrites of it before it writes",
+  },
+  "src/lib/applications/intakes/stageEmail/press.ts#pressStageSend": {
+    asks: "in-transaction",
+    why: "plans the send of an email by stage, stamps its record and claims the notice lane's caps: the transaction reads the term through openStage and asks termRefusesWrites of it before it writes",
+  },
   "src/lib/applications/intakes/write.ts#addCourseToTerm": {
     asks: "in-transaction",
     why: "adds an intake to a stored term, its run, its side document and copied question sets, all in one transaction",
