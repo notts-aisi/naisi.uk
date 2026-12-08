@@ -742,6 +742,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an application form and name a lead on a programme, ahead of the first term decided on these screens.",
   },
+  "/api/admissions/forms/terms": {
+    reason:
+      "A term whose courses each take their own applications: an admin makes an empty one and reads the answer on the screen in front of them, and tests/intakes-per-course-terms.test.mjs executes the route as an admin, a lead, a reviewer, a member, somebody signed out and a view-as session.",
+    coverWhen:
+      "When an admin screen makes a per-course term, because from then on it is a button somebody presses rather than a request nobody sends.",
+  },
+  "/api/admissions/forms/[roundId]/courses": {
+    reason:
+      "Adding a course to a per-course term writes its intake, its draft run and its side document in one transaction; tests/intakes-per-course-terms.test.mjs executes every refusal and the copy of the last intake's questions as every kind of caller.",
+    coverWhen:
+      "When an admin screen adds a course to a term, because from then on an intake made here is one applicants can be sent to.",
+  },
   "/api/admissions/forms/[roundId]/review-settings": {
     reason:
       "Application review: the admin's switch is one boolean on the form, executed by tests/applications-review-routes.test.mjs with what it changes for every reviewer.",
@@ -1055,6 +1067,12 @@ const NOT_COVERED = {
       "Admin CRUD: /api/collaborators/[id] answers one admin's deliberate press, and its failure lands on that admin's own screen.",
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/courses/[courseId]/kind-and-colour": {
+    reason:
+      "Courses: /api/courses/[courseId]/kind-and-colour is admin-only, sets two fields on a course, and tests/intakes-per-course-terms.test.mjs executes it as every kind of caller.",
+    coverWhen:
+      "When an admin screen sets a course's kind and colour, because from then on a course is added to a term only after somebody presses it.",
   },
   "/api/courses/[courseId]/crest": {
     reason:

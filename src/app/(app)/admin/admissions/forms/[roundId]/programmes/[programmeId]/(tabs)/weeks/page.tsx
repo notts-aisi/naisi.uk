@@ -4,7 +4,7 @@ import CourseDocuments from "@/features/applications/weeks/CourseDocuments";
 import WeeksList from "@/features/applications/weeks/WeeksList";
 import styles from "@/features/applications/weeks/weeks.module.css";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { facilitatorGuideWriter } from "@/lib/courses/facilitatorGuide/access";
 import { readCourseDocumentsLoaded } from "@/lib/courses/facilitatorGuide/store";
 import { loadCourseDocuments } from "@/lib/courses/weeksTab/documents";
@@ -24,8 +24,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * controls, each only where its route would take it now
  * (`loadWeekPlanView`, the same judgement the route asks).
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
  * the form before the run is read, as the programme's other run tabs are. A
+ * term of either kind: a programme on a combined form, or an intake of a
+ * per-course term, whose run is its own. A
  * reviewer is told the tab is the lead's and an admin's; anybody with no
  * role on the programme is shown there is no programme here (the layout's).
  * A week whose first session has started offers its review to an admin, and
@@ -38,7 +40,7 @@ export default async function ProgrammeWeeksPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

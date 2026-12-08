@@ -121,6 +121,52 @@ function scanDeadlineNames(assert) {
  */
 const DEADLINE_NAMES = new Map([
   [
+    "sharedLockedAt",
+    {
+      files: [
+        "src/lib/applications/intakes/model.ts",
+        "src/lib/applications/intakes/normalise.ts",
+        "src/lib/applications/intakes/write.ts",
+      ],
+      promises: [
+        {
+          of: "when a per-course term's shared sections stopped taking changes",
+          binds: null,
+          why:
+            "A record of a moment that has happened: stamped the first time somebody sends an application " +
+            "that answers the term's shared sections. A new term is made with none, and nothing writes one yet.",
+          told: [],
+          notEnforced:
+            "It names a moment already past and bounds no person's write: what it records is that the shared " +
+            "questions have been answered, and the editor that will refuse a change after it is not built yet.",
+        },
+      ],
+    },
+  ],
+  [
+    "questionsLockedAt",
+    {
+      files: [
+        "src/lib/applications/intakes/model.ts",
+        "src/lib/applications/intakes/normalise.ts",
+        "src/lib/applications/intakes/write.ts",
+      ],
+      promises: [
+        {
+          of: "when an intake's own questions stopped taking changes",
+          binds: null,
+          why:
+            "A record of a moment that has happened, on the intake's side document: stamped the first time " +
+            "somebody sends an application to the intake. A new intake is made with none, and nothing writes one yet.",
+          told: [],
+          notEnforced:
+            "It names a moment already past and bounds no person's write: what it records is that the intake's " +
+            "questions have been answered, and the editor that will refuse a change after it is not built yet.",
+        },
+      ],
+    },
+  ],
+  [
     "locksAt",
     {
       files: ["src/lib/courses/weekWork/model.ts"],
@@ -185,6 +231,10 @@ const DEADLINE_NAMES = new Map([
         // `told` and `enforced` below are as they were.
         "src/lib/applications/editor/parse.ts",
         "src/lib/applications/editor/write.ts",
+        // A per-course term is made with the round's own fields, its close
+        // null: an intake's deadline is its own `applyBy`, which nothing
+        // tells an applicant or enforces until applications are built.
+        "src/lib/applications/intakes/write.ts",
         "src/lib/courses/enrolWindow.ts",
         "src/lib/courses/window.ts",
         "src/lib/events/checkIns.ts",

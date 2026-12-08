@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 
 /**
  * THE FENCE BETWEEN THE OLDER ROUND CODE AND AN APPLICATION FORM.
@@ -46,6 +46,20 @@ import { isApplicationForm } from "@/lib/applications/normalise";
  * A new route, page, job or lookup that reads a round fails that test until it
  * is listed, which is the point: somebody has to decide which of the three it
  * does before it can be pointed at a form.
+ *
+ * ## A term whose courses each take their own applications
+ *
+ * A second kind of term is stored on an admission round too: one whose
+ * courses each take their own applications (`formVersion: 3`,
+ * `src/lib/applications/intakes/model.ts`). The older code knows no more about
+ * it than about a form, so EVERYTHING ABOVE HOLDS FOR IT AS WELL. Each older
+ * place asks `isPerCourseTerm` beside `isApplicationForm` and does the same
+ * with the answer: the routes refuse it with the call below, in a sentence of
+ * its own, and the jobs and lookups leave it alone. The combined form's own
+ * code does not read it either: its loader answers null for one, so to that
+ * code a per-course term is a round that is not there. Only the course hub's
+ * loaders that opt in read one, through `hubTermOf`. The same test lists what
+ * every file that can address a round does about this kind, and executes it.
  */
 
 /**
@@ -65,6 +79,20 @@ export const MADE_ON_THE_APPLICATION_FORM =
   "Applications for this term are made on the application form.";
 
 /**
+ * What the older console says about a per-course term, to the people who work
+ * on rounds. Its own sentence, because what it says about a form is not true of
+ * one.
+ */
+export const NOT_EDITED_HERE_AS_A_TERM =
+  "This round is a term whose courses each take their own applications, so it is not edited here.";
+
+/**
+ * What the older apply flow says about a per-course term, to somebody who came
+ * to apply.
+ */
+export const MADE_ON_EACH_COURSE = "Applications for this term are made on each course's own page.";
+
+/**
  * The status every refusal here carries. Nothing is wrong with the request and
  * the caller may well be allowed to make it: it is the wrong door for what the
  * round is.
@@ -73,26 +101,36 @@ export const APPLICATION_FORM_REFUSAL_STATUS = 409;
 
 /**
  * The refusal an older route answers with when the round it loaded is an
- * application form, or null for a round of the older kind.
+ * application form or a per-course term, or null for a round of the older
+ * kind.
  *
  * Hand it the document exactly as Firestore returned it (`snap.data()`), not
  * the output of `normalizeAdmissionRound`: that normaliser predates the form
  * and drops the one field that says what the round is.
  *
- * `reader` chooses the sentence. Everything a member of staff reaches says
- * where a form is edited. The one older read an applicant's browser makes says
- * where applications are made.
+ * `reader` chooses the sentence, and so does the kind of term. Everything a
+ * member of staff reaches says where a form is edited, or that a per-course
+ * term is not edited here. The one older read an applicant's browser makes
+ * says where applications are made.
  */
 export function refuseApplicationForm(
   data: unknown,
   reader: "staff" | "applicant" = "staff",
 ): NextResponse | null {
-  if (!isApplicationForm(data)) return null;
-  return NextResponse.json(
-    {
-      error:
-        reader === "applicant" ? MADE_ON_THE_APPLICATION_FORM : EDITED_IN_THE_APPLICATION_FORM,
-    },
-    { status: APPLICATION_FORM_REFUSAL_STATUS },
-  );
+  if (isApplicationForm(data)) {
+    return NextResponse.json(
+      {
+        error:
+          reader === "applicant" ? MADE_ON_THE_APPLICATION_FORM : EDITED_IN_THE_APPLICATION_FORM,
+      },
+      { status: APPLICATION_FORM_REFUSAL_STATUS },
+    );
+  }
+  if (isPerCourseTerm(data)) {
+    return NextResponse.json(
+      { error: reader === "applicant" ? MADE_ON_EACH_COURSE : NOT_EDITED_HERE_AS_A_TERM },
+      { status: APPLICATION_FORM_REFUSAL_STATUS },
+    );
+  }
+  return null;
 }

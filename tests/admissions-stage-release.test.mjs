@@ -1014,6 +1014,52 @@ describe("an application form among the open rounds", () => {
   });
 });
 
+/**
+ * A TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS (`formVersion: 3`) is
+ * left out the same way: the very same world as the form's above, with the
+ * one field saying it is a per-course term. The test beside the form's shows
+ * that world announced without the field, so a skip that did nothing would
+ * fail here.
+ */
+describe("a per-course term among the open rounds", () => {
+  const term = { formVersion: 3 };
+
+  test("nobody live on one is mailed, pushed to, claimed or even read, and it is counted as left alone", async () => {
+    const db = makeDb(world({ apps: 3, roundOverrides: term }));
+    reset(db);
+    const queried = [];
+    globalThis.__queryHook = (name) => queried.push(name);
+
+    const { result, summary } = await runAdmissionsStageRelease(context().ctx);
+
+    assert.deepEqual(globalThis.__sends, [], "somebody on a per-course term was mailed by the older job");
+    assert.deepEqual(globalThis.__pushes, [], "somebody on a per-course term was pushed to by the older job");
+    assert.deepEqual(db.ids("schedulerMarkers"), [], "a marker was claimed for somebody on a per-course term");
+    assert.equal(summary.forms, 1);
+    assert.equal(summary.rounds, 0);
+    assert.equal(summary.stages, 0);
+    assert.equal(summary.audience, 0);
+    assert.equal(result.processed, 0);
+    assert.deepEqual(queried, ["admissionRounds"]);
+  });
+
+  test("a run scoped to one's stage announces nothing and gives no verdict", async () => {
+    const db = makeDb(world({ apps: 3, roundOverrides: term }));
+    reset(db);
+
+    const { summary, reason } = await runAdmissionsStageRelease(context().ctx, {
+      roundId: ROUND_ID,
+      stageId: STAGE_ID,
+    });
+
+    assert.deepEqual(globalThis.__sends, []);
+    assert.deepEqual(globalThis.__pushes, []);
+    assert.deepEqual(db.ids("schedulerMarkers"), []);
+    assert.equal(summary.forms, 1);
+    assert.equal(reason, null);
+  });
+});
+
 describe("the announcement also pushes", () => {
   test("one push per email, naming the round and the stage, landing on the form", async () => {
     const db = makeDb(world({ apps: 2 }));

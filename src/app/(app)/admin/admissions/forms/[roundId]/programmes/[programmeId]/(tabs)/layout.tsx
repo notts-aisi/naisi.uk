@@ -8,7 +8,7 @@ import shared from "@/features/applications/editor/editor.module.css";
 import styles from "@/features/applications/editor/ProgrammeFrame.module.css";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import { opensProgrammeGroups } from "@/lib/applications/access";
-import { loadProgrammeForStaff } from "@/lib/applications/editor/load";
+import { loadHubProgrammeForStaff } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { readTeamsTab } from "@/lib/applications/handover/teamsLoad";
 import { countPlaceHolders } from "@/lib/applications/people/load";
@@ -45,6 +45,12 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * so the page is never rendered for them at all. Each page under here still
  * asks its own question, because what a reviewer may open and what a lead may
  * open are not the same.
+ *
+ * A TERM OF EITHER KIND. The head is drawn for a programme on a combined form
+ * and for an intake of a per-course term alike (`loadHubProgrammeForStaff`).
+ * Each page under it decides for itself whether it serves an intake: a page
+ * that loads through the combined form's own loaders still says there is no
+ * programme here for one.
  *
  * The dates in the head are the form's own. They are the same for every
  * programme on it.
@@ -87,7 +93,7 @@ export default async function ProgrammeLayout({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const loaded = db ? await loadProgrammeForStaff(db, user, roundId, programmeId) : null;
+  const loaded = db ? await loadHubProgrammeForStaff(db, user, roundId, programmeId) : null;
   if (!loaded) return <NoProgrammeHere roundId={roundId} />;
 
   const { form, programme, context, role, applications } = loaded;

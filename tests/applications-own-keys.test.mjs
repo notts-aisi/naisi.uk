@@ -592,6 +592,7 @@ const CONTRACT = {
       "reads one stored programme entry it is handed; the id is only copied onto the result, " +
       "and normaliseFormFields is what decides which ids reach it",
     isApplicationForm: "reads one fixed field of a round document",
+    isPerCourseTerm: "reads one fixed field of a round document, as isApplicationForm does",
     normaliseFormFields: (name) => {
       const fields = normalise.normaliseFormFields(roundData({ programmeIds: [name, AGI] }));
       assert.deepEqual(fields.programmeIds, [AGI]);
@@ -629,6 +630,9 @@ const CONTRACT = {
     loadForm: "addresses a document by id and normalises it; reads no map by an id",
     loadQuestionSets: "lists a subcollection and normalises each document; reads no map by an id",
     loadOwnApplication: "addresses a document by id and normalises it; reads no map by an id",
+    loadTermForHub:
+      "addresses a document by id and normalises it as a term of either kind; reads no map by an id " +
+      "(the per-course reader holds its intakes to ids, as normaliseFormFields holds a form's)",
   },
   "roles.ts": {
     everyoneNamedOn:

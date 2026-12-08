@@ -1,0 +1,29 @@
+import { COURSE_KINDS, isProgrammeColour, type CourseKind, type ProgrammeColour } from "@/lib/firestore/courses";
+
+/**
+ * What kind of course a course is, and the programme colour it is drawn in,
+ * as an admin's request sends them (`PUT /api/courses/[courseId]/kind-and-colour`).
+ *
+ * Both are sent every time, each one of its own list or null for none, so a
+ * request says exactly what the course will carry and a half-sent body is not
+ * read as "leave the other as it was". Pure: nothing here reads a document.
+ */
+
+export type KindAndColourChoice =
+  | { ok: true; kind: CourseKind | null; colour: ProgrammeColour | null }
+  | { ok: false; error: string };
+
+export const SAY_KIND_AND_COLOUR = "Say what kind of course this is and its colour, or none for either.";
+export const NOT_A_KIND = "A course is a fellowship or an incubator, or neither yet.";
+export const NOT_A_COLOUR = "That is not one of the programme colours.";
+
+export function readKindAndColour(body: unknown): KindAndColourChoice {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: SAY_KIND_AND_COLOUR };
+  const raw = body as Record<string, unknown>;
+  if (!("kind" in raw) || !("colour" in raw)) return { ok: false, error: SAY_KIND_AND_COLOUR };
+  const kind = raw.kind === null ? null : COURSE_KINDS.includes(raw.kind as CourseKind) ? (raw.kind as CourseKind) : undefined;
+  if (kind === undefined) return { ok: false, error: NOT_A_KIND };
+  const colour = raw.colour === null ? null : isProgrammeColour(raw.colour) ? raw.colour : undefined;
+  if (colour === undefined) return { ok: false, error: NOT_A_COLOUR };
+  return { ok: true, kind, colour };
+}

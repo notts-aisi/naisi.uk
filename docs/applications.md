@@ -49,6 +49,10 @@ A round with `formVersion: 2` is an application form and is edited only by the
 application form's own routes. The older round editor and its routes belong to
 rounds without it.
 
+A round with `formVersion: 3` is the second kind of term, one whose courses
+each take their own applications: see "A term whose courses each take their
+own applications". Nothing in this table reads one.
+
 ### What is kept apart from an application
 
 Three things about a person are not on the application, and each is held
@@ -154,6 +158,17 @@ The routes under `/api/admissions/forms` are the form's own, and the routes
 under `/api/admissions/rounds` are the older ones. A form's own route reaches a
 round only through `src/lib/applications/`, whose loader answers null for a
 round that is not a form, so the fence holds in the other direction too.
+
+**A per-course term is fenced the same way.** Every older place that asks
+`isApplicationForm` asks `isPerCourseTerm` beside it and does the same with the
+answer: an older route refuses one (`refuseApplicationForm` refuses both
+kinds, each in its own sentence), and the older jobs and lookups leave one out.
+The combined form's own code never reads one either: `loadForm` answers null
+for it, so every route of the form's application side answers it as a round
+that is not there. Only the course hub's loaders that opt in read one, through
+`hubTermOf`. The fence test lists what every file that can address a round
+does with this kind (`perCourse`), lists every caller of a door to one
+(`PER_COURSE_READERS`), and runs every older handler against one.
 
 ## The four rules everything else follows from
 
@@ -2220,6 +2235,68 @@ somebody whose notes all came before their moment is read no further.
 `tests/applications-next-term.test.mjs` builds the page from a stored term
 holding every way to be left out, as an admin, a lead and a member.
 
+## A term whose courses each take their own applications
+
+The second kind of term. A course is made once and added to a term, and
+adding it makes an INTAKE: the course in that term, which takes its own
+applications. The shapes are in `src/lib/applications/intakes/model.ts`.
+
+| What | Where | Written by |
+| --- | --- | --- |
+| The term | `admissionRounds/{termId}` with `formVersion: 3`, its first and last day (`startsOn`, `endsOn`) and `sharedLockedAt` | An admin, through `POST /api/admissions/forms/terms` |
+| An intake | `programmes.<intakeId>` on the term: the combined form's programme fields, and beside them `opensAt`, `applyBy`, `resultsBy`, `week1`, `joinMode` and `applications` | An admin, through `POST /api/admissions/forms/[roundId]/courses` |
+| An intake's run | `courseRuns/{runId}`, a draft named for the term, made as a programme's new run is made, and named on the intake | The same press |
+| What the hub never reads | `intakeSettings/{termId}__{intakeId}`: the page's timeline, how applications are reviewed, email tests and wording, `questionsLockedAt` | The same press writes it empty |
+| The term's questions | `admissionRounds/{termId}/questionSets`, the form's own subcollection: shared sections scoped to everybody, an intake's own scoped to its id | The same press, when asked to start from the last intake's questions |
+
+`intakeSettings` is `allow read, write: if false`, as the rest are.
+
+**A course says what it is.** `courses/{courseId}` carries `kind` (a
+fellowship or an incubator) and `colour` (the key of a programme colour
+token). A course made before these fields reads both as null, and a course
+with no kind is not added to a term until it says. An admin sets both through
+`PUT /api/courses/[courseId]/kind-and-colour`, the one writer; the rules hold
+them as they hold the crest: carried through unchanged by every other
+browser write, absent on a new course, and one of their lists or none.
+
+**Adding a course** (`addCourseToTerm` in `intakes/write.ts`) is an admin's,
+asked before anything is read and again in the transaction that writes. It
+refuses a combined form (409), a round of the older kind (404), a term that
+holds its limit of courses or holds this course already (409), a course that
+is not there (404), archived or saying no kind (409), and a course with a run
+already named for the term (409). Asked to start from the last intake's
+questions, it copies every question set scoped to the course's intake on the
+term that began last, of either kind, with new set ids and the same question
+ids, and refuses (409) a copy that would give the intake more than 6 sets or
+the term's order more than 56: a term holds at most 8 shared sets and 6 for
+each of its at most 8 intakes, its own limits and never the combined form's
+12. Both of the term's orders are added to as they are stored and never
+rewritten from a reading of them. It emails nobody.
+
+**One intake shape for both kinds.** `intakeViewOf` (`intakes/view.ts`) reads
+a programme on Autumn's combined form and an intake of a per-course term into
+the same shape, and writes nothing of either. A combined form's programme is
+the `legacy` kind: its dates are the form's window and decision day, its week
+1 is its run's start, and it joins by the form. The status is worked out, never
+stored: draft, open, past the deadline and closed from the intake's switch and
+`applyBy` (or the form's status and close), then running and completed from
+the run's own status, which win. `intakes/load.ts` lists one term's intakes and
+one course's intakes across every term.
+
+**What reads one.** The course hub's head over a programme's tabs, its Groups
+tab, its Weeks tab, and who leads a run (`src/lib/courses/programmeLead.ts`)
+read a term of either kind, so an intake's lead leads its run. The run an
+intake names takes no application of its own, and no programme on a combined
+form can name it. Every other screen of the hub still loads through the
+combined form's own loaders, and says there is no programme here for an
+intake. Nothing public reads one: the home page and the course pages are told
+of no term, and `/apply/<termId>` is not found.
+
+`tests/intakes-per-course-terms.test.mjs` runs all of this as an admin, the
+intake's lead and reviewer, the lead of another programme, committee and a
+member, and runs every route of the combined form's application side against
+a per-course term.
+
 ## What deletes what
 
 | When | What goes | What stays |
@@ -2227,6 +2304,7 @@ holding every way to be left out, as an admin, a lead and a member.
 | A form is destroyed | The form, its question sets, every application with the access-requirements row, the decision document and the assessment beside it, every review, every decision document, and the log lines about the form's decisions | Each applicant's member record, the delivery log, the download log, the course runs, and on those runs the rows a hand-over wrote |
 | An account is deleted | Each of its applications with the access-requirements row, the decision document and the assessment beside it, the reviews about it, the reviews it wrote, and its name wherever a round carries it: the reviewer list, the final decider, and the lead and reviewers of each programme | Its member record, the log lines |
 | A course run is destroyed | Nothing on a form. The run's own rows go with it, the ones a hand-over wrote included | The form, with any programme whose `runId` named that run |
+| A per-course term is destroyed | The term and its question sets, by the round destroy | Each intake's side document in `intakeSettings`, and the course runs |
 | A course is destroyed | Nothing on a form | The form, with any programme whose `courseId` named that course |
 
 - **A form is destroyed through the round destroy**

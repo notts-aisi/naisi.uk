@@ -60,6 +60,15 @@ import type { CrestKey } from "@/lib/crests/keys";
 /** The value of `formVersion` on a round that is an application form. */
 export const FORM_VERSION = 2;
 
+/**
+ * The value of `formVersion` on a TERM WHOSE COURSES EACH TAKE THEIR OWN
+ * APPLICATIONS: the second kind of term, beside the combined form above. Its
+ * shape is in `./intakes/model.ts`. Nothing written for the combined form
+ * reads one: `loadForm` answers null for it, and the older round code refuses
+ * it as it refuses a form (`src/lib/admissions/formFence.ts`).
+ */
+export const PER_COURSE_FORM_VERSION = 3;
+
 /** Subcollection of a round: one document per question set. */
 export const QUESTION_SETS_SUBCOLLECTION = "questionSets";
 
@@ -345,7 +354,13 @@ export type FreedPlaceTest = DecisionEmailTest & {
 
 /** The fields an admission round carries when it is an application form. */
 export type ApplicationFormFields = {
-  formVersion: typeof FORM_VERSION;
+  /**
+   * 2 on a combined form. 3 only on a per-course term read the way the course
+   * hub reads a term (`hubTermOf` in `./intakes/normalise.ts`), where every
+   * field below but the programmes is empty: such a term has no decision day,
+   * no form-wide questions and no invitations.
+   */
+  formVersion: typeof FORM_VERSION | typeof PER_COURSE_FORM_VERSION;
   /** Programme ids in the order the Choose step shows them. */
   programmeIds: string[];
   programmes: Record<string, ProgrammeSettings>;

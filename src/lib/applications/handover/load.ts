@@ -30,8 +30,8 @@ import {
   RUN_LOCKED,
   RUN_TAKEN,
   isRowFrom,
-  listForms,
   listRunRows,
+  listTermsForHub,
   programmeNaming,
   readRun,
   runStanding,
@@ -272,7 +272,10 @@ export async function loadRunPanel(
   const run = runSnap && runSnap.exists ? readRun(runSnap.id, runSnap.data()) : null;
 
   const [forms, rows, standing] = await Promise.all([
-    listForms(db),
+    // Every term of either kind, as the writer reads them for its rule 5: a
+    // run an intake of a per-course term names is taken as surely as one a
+    // programme on a combined form names.
+    listTermsForHub(db),
     programme.runId === null ? ([] as CourseApplicationDoc[]) : listRunRows(db, programme.runId),
     run && runSnap ? loadRunStands(db, run.run, runSnap.data() ?? {}, now) : Promise.resolve(null),
   ]);

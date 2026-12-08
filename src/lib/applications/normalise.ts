@@ -19,6 +19,7 @@ import {
   APPLICATION_RESULT_KINDS,
   FORM_VERSION,
   NEVER_SCORED_TYPES,
+  PER_COURSE_FORM_VERSION,
   POOL_REASONS,
   PROGRAMME_DECISION_KINDS,
   PROGRAMME_EMAIL_KINDS,
@@ -236,9 +237,25 @@ function uidList(v: unknown, cap: number): string[] {
   return out;
 }
 
-/** True when a round is an application form of this version. */
+/**
+ * True when a round is an application form of this version: Autumn's ONE
+ * COMBINED FORM for every programme. This is the question "is a combined
+ * form", and the only one the form's own code asks before it reads a round as
+ * one. A per-course term is not a combined form.
+ */
 export function isApplicationForm(data: unknown): boolean {
   return asRecord(data).formVersion === FORM_VERSION;
+}
+
+/**
+ * True when a round is a TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS
+ * (`formVersion: 3`, `./intakes/model.ts`). The question "is a per-course
+ * term". Nothing that reads a combined form reads one; the older round code
+ * asks this beside `isApplicationForm` and stands aside for both
+ * (`src/lib/admissions/formFence.ts`).
+ */
+export function isPerCourseTerm(data: unknown): boolean {
+  return asRecord(data).formVersion === PER_COURSE_FORM_VERSION;
 }
 
 export function normaliseFormFields(data: unknown): ApplicationFormFields {

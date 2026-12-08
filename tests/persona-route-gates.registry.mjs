@@ -901,6 +901,23 @@ export const ROUTES = {
         "is read, and the admin meets the validation: a form needs a name.",
     },
   },
+  "/api/admissions/forms/terms": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Only an admin makes a term whose courses each take their own applications; everyone else is " +
+        "forbidden before the body is read, and the admin meets the validation: a term needs a name and two days.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/courses": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Only an admin adds a course to a term; everyone else, a programme's lead included, is forbidden " +
+        "before the body is read, and the admin meets the validation on an empty body before any read: a " +
+        "course has to be named.",
+    },
+  },
   "/api/admissions/forms/[roundId]": {
     GET: {
       expect: signedIn(404),
@@ -2096,6 +2113,14 @@ export const ROUTES = {
       why:
         "Admin only, decided before the body is read: every other session is forbidden and " +
         "the admin meets the validation (the battery sends no crest).",
+    },
+  },
+  "/api/courses/[courseId]/kind-and-colour": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "Admin only, decided before the body is read: every other session is forbidden and " +
+        "the admin meets the validation (the battery sends neither a kind nor a colour).",
     },
   },
   "/api/courses/[courseId]/destroy": {
@@ -7193,6 +7218,12 @@ export const REAL_ROUTES = {
   // ---- A course ----------------------------------------------------------
   "/api/courses/[courseId]/crest": {
     PUT: adminAlone("A course's crest", c(400, "An admin meets the body check: the battery sends no crest.")),
+  },
+  "/api/courses/[courseId]/kind-and-colour": {
+    PUT: adminAlone(
+      "A course's kind and colour",
+      c(400, "An admin meets the body check: the battery sends neither a kind nor a colour."),
+    ),
   },
   "/api/courses/[courseId]/destroy": {
     POST: adminAlone("Destroying a course", c(400, "An admin meets the body check: destroying needs the typed name.")),

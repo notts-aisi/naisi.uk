@@ -21,7 +21,7 @@ import {
   type AdmissionStageDoc,
 } from "@/lib/firestore/admissionRounds";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 
@@ -131,6 +131,8 @@ export async function loadAppointmentRound(
 ): Promise<AdmissionRoundDoc | null> {
   const snap = await db.collection(ROUNDS_COLLECTION).doc(roundId).get();
   if (!snap.exists || isApplicationForm(snap.data())) return null;
+  // Nor has a term whose courses each take their own applications.
+  if (isPerCourseTerm(snap.data())) return null;
   return normalizeAdmissionRound(snap.id, snap.data() ?? {});
 }
 

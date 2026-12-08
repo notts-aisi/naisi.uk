@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Badge from "@/components/ui/Badge";
-import { EDITED_IN_THE_APPLICATION_FORM } from "@/lib/admissions/formFence";
+import { EDITED_IN_THE_APPLICATION_FORM, NOT_EDITED_HERE_AS_A_TERM } from "@/lib/admissions/formFence";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import ApplicationFormDangerZone from "./ApplicationFormDangerZone";
 import styles from "./RoundEditor.module.css";
@@ -19,6 +19,10 @@ import styles from "./RoundEditor.module.css";
  * this decides it, with the question those pages ask of a caller, so the link
  * is only ever offered to somebody it will open for.
  *
+ * `perCourse` is a term whose courses each take their own applications. It is
+ * shown the same way, with the older routes' own sentence for one, and the
+ * page never offers it the link.
+ *
  * A server component. The sentence is the same one the older routes answer
  * with, read from the same constant, so the page and a refused save cannot
  * come to say different things.
@@ -32,13 +36,16 @@ export default function ApplicationFormStaffNotice({
   academicYear,
   isAdmin,
   canOpen,
+  perCourse = false,
 }: {
   roundId: string;
   label: string;
   academicYear: string;
   isAdmin: boolean;
   canOpen: boolean;
+  perCourse?: boolean;
 }) {
+  const kindLabel = perCourse ? "Term" : "Application form";
   return (
     <div className={styles.column}>
       <header className={styles.head}>
@@ -47,12 +54,12 @@ export default function ApplicationFormStaffNotice({
         </Link>
         <div className={styles.headRow}>
           <h1 className={styles.title}>{label}</h1>
-          <Badge tone="accent">Application form</Badge>
+          <Badge tone="accent">{kindLabel}</Badge>
         </div>
       </header>
 
       <section className={styles.section}>
-        <p style={{ margin: 0 }}>{EDITED_IN_THE_APPLICATION_FORM}</p>
+        <p style={{ margin: 0 }}>{perCourse ? NOT_EDITED_HERE_AS_A_TERM : EDITED_IN_THE_APPLICATION_FORM}</p>
         {canOpen && (
           <p style={{ margin: "var(--space-3) 0 0" }}>
             <Link href={applicationFormPath(roundId)}>Open the application form</Link>
@@ -64,7 +71,7 @@ export default function ApplicationFormStaffNotice({
         <ApplicationFormDangerZone
           roundId={roundId}
           label={label}
-          subtitle={academicYear ? `Application form · ${academicYear}` : "Application form"}
+          subtitle={academicYear ? `${kindLabel} · ${academicYear}` : kindLabel}
         />
       )}
     </div>

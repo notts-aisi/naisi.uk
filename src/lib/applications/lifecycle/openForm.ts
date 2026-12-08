@@ -4,8 +4,10 @@ import { pickLiveRound, type LiveRoundCandidate } from "@/lib/admissions/liveRou
 import { roundWindowState, type RoundWindowState } from "@/lib/admissions/window";
 import { ROUNDS_COLLECTION, type AdmissionRoundDoc } from "@/lib/firestore/admissionRounds";
 import { own } from "../keys";
-import { FORM_VERSION, type ProgrammeKind, type ProgrammeSettings } from "../model";
-import { isApplicationForm, normaliseForm, type ApplicationForm } from "../normalise";
+import { FORM_VERSION, PER_COURSE_FORM_VERSION, type ProgrammeKind, type ProgrammeSettings } from "../model";
+import type { PerCourseTermFields } from "../intakes/model";
+import { normalisePerCourseTermFields } from "../intakes/normalise";
+import { isApplicationForm, isPerCourseTerm, normaliseForm, type ApplicationForm } from "../normalise";
 import { openProgrammes } from "../sections";
 
 /**
@@ -64,7 +66,10 @@ import { openProgrammes } from "../sections";
  * `runTakesPeopleFromForm`. A programme names the course run its accepted
  * people go onto (`runId`), and from that moment the run's own way of
  * applying is shut, whatever the run's status and dates say. The answer is a
- * yes or a no and nothing about the form, so it can be given to anybody.
+ * yes or a no and nothing about the form, so it can be given to anybody. An
+ * intake of a per-course term names its run the same way and shuts it the
+ * same way; that is the only thing in this module that reads a per-course
+ * term, and nothing here offers one.
  *
  * ## The read
  *
@@ -328,5 +333,32 @@ export async function runTakesPeopleFromForm(db: Firestore, runId: string): Prom
       if (own(form.programmes, programmeId)?.runId === runId) return true;
     }
   }
+  // An intake of a per-course term names the run made for it the same way,
+  // and its people come through the intake's own application: the run's own
+  // way of applying is shut for it too, in every state.
+  for (const term of await readPerCourseTerms(db)) {
+    for (const intakeId of term.programmeIds) {
+      if (own(term.programmes, intakeId)?.runId === runId) return true;
+    }
+  }
   return false;
+}
+
+/**
+ * Every per-course term, whatever its state, with only its intakes read: one
+ * equality on one field. For `runTakesPeopleFromForm` and nothing else: a
+ * per-course term is never offered by the lookups above, which are the
+ * combined form's.
+ */
+async function readPerCourseTerms(db: Firestore): Promise<Pick<PerCourseTermFields, "programmeIds" | "programmes">[]> {
+  const snap = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+  const terms: Pick<PerCourseTermFields, "programmeIds" | "programmes">[] = [];
+  for (const doc of snap.docs) {
+    // Each stored document is asked the per-course question as well, as the
+    // forms above are asked theirs.
+    if (!isPerCourseTerm(doc.data())) continue;
+    const { programmeIds, programmes } = normalisePerCourseTermFields(doc.data());
+    terms.push({ programmeIds, programmes });
+  }
+  return terms;
 }

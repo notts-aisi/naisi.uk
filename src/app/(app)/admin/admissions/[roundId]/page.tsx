@@ -2,7 +2,7 @@ import ApplicationFormStaffNotice from "@/features/admissions/ApplicationFormSta
 import RoundEditor from "@/features/admissions/RoundEditor";
 import { ROUNDS_COLLECTION, canSeeRound } from "@/lib/admissions/roundRoutes";
 import { canSeeForm } from "@/lib/applications/access";
-import { isApplicationForm, normaliseFormFields } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm, normaliseFormFields } from "@/lib/applications/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -38,6 +38,10 @@ import { normalizeAdmissionRound } from "@/lib/firestore/admissionRounds";
  * admit: an admin, and anybody the form names as a lead or a reviewer.
  * Somebody who sees this round for another reason is not offered a link to a
  * page that would tell them there is no form there.
+ *
+ * A term whose courses each take their own applications is answered with the
+ * same notice, in its own sentence, and with no link: the form's own pages do
+ * not open for one.
  */
 export default async function RoundPage({
   params,
@@ -56,6 +60,7 @@ export default async function RoundPage({
         academicYear={form.academicYear}
         isAdmin={isAdmin}
         canOpen={form.canOpen}
+        perCourse={form.perCourse === true}
       />
     );
   }
@@ -81,11 +86,19 @@ export default async function RoundPage({
 async function applicationFormHere(
   user: SessionUser,
   roundId: string,
-): Promise<{ label: string; academicYear: string; canOpen: boolean } | null> {
+): Promise<{ label: string; academicYear: string; canOpen: boolean; perCourse?: true } | null> {
   const db = getAdminDb();
   if (!db) return null;
   try {
     const snap = await db.collection(ROUNDS_COLLECTION).doc(roundId).get();
+    // A term whose courses each take their own applications stands aside here
+    // the same way, in its own sentence. No page of the form's own opens for
+    // one, so nobody is offered a link.
+    if (snap.exists && isPerCourseTerm(snap.data())) {
+      const term = normalizeAdmissionRound(snap.id, snap.data() ?? {});
+      if (!canSeeRound(user, term)) return null;
+      return { label: term.label, academicYear: term.academicYear, canOpen: false, perCourse: true };
+    }
     if (!snap.exists || !isApplicationForm(snap.data())) return null;
     const round = normalizeAdmissionRound(snap.id, snap.data() ?? {});
     if (!canSeeRound(user, round)) return null;

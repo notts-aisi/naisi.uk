@@ -1359,6 +1359,66 @@ describe("an application form among the open rounds", () => {
   });
 });
 
+/**
+ * A TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS (`formVersion: 3`) is
+ * an admission round too, and is left out the same way. The very same round
+ * as the form's above, everything that would make an older round due, with
+ * the one field saying it is a per-course term: the test beside the form's
+ * shows that round mailed without the field, so a skip that did nothing would
+ * fail here.
+ */
+describe("a per-course term among the open rounds", () => {
+  const TERM_ID = "spring-2027__t3rm0001";
+  const term = (overrides = {}) =>
+    round({ formVersion: 3, kind: "enrolment", label: "Spring 2027", ...overrides });
+
+  function draftsOn(roundId) {
+    const rows = {};
+    for (const uid of ["uid001", "uid002", "uid003"]) {
+      rows[`${roundId}__${uid}`] = application(uid, { roundId });
+    }
+    return rows;
+  }
+
+  test("nobody holding a draft on one is mailed, claimed or even read, and it is counted as left alone", async () => {
+    const db = makeDb({
+      admissionRounds: { [TERM_ID]: term() },
+      admissionApplications: draftsOn(TERM_ID),
+      users: users(3),
+    });
+    reset(db);
+    const queried = [];
+    globalThis.__queryHook = (name) => queried.push(name);
+    const { ctx } = context({ now: JUST_AFTER_DUE });
+
+    const { result, summary } = await runAdmissionsReminders(ctx);
+
+    assert.equal(globalThis.__sends.length, 0, "somebody on a per-course term was mailed by the older job");
+    assert.deepEqual(db.ids("schedulerMarkers"), [], "a marker was claimed for somebody on a per-course term");
+    assert.equal(summary.forms, 1);
+    assert.equal(summary.rounds, 0);
+    assert.equal(result.processed, 0);
+    assert.deepEqual(queried, ["admissionRounds"]);
+  });
+
+  test("a run named for one sends nothing either", async () => {
+    const db = makeDb({
+      admissionRounds: { [TERM_ID]: term() },
+      admissionApplications: draftsOn(TERM_ID),
+      users: users(3),
+    });
+    reset(db);
+    const { ctx } = context({ now: JUST_AFTER_DUE });
+
+    const { summary } = await runAdmissionsReminders(ctx, { roundId: TERM_ID });
+
+    assert.equal(globalThis.__sends.length, 0);
+    assert.deepEqual(db.ids("schedulerMarkers"), []);
+    assert.equal(summary.forms, 1);
+    assert.equal(summary.rounds, 0);
+  });
+});
+
 describe("the Send now route", () => {
   const src = source(SEND_NOW);
 

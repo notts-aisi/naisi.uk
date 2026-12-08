@@ -3,7 +3,7 @@ import { buildStatusRow, sortStatusRows } from "./statusHub";
 import type { ApplicationStatusRow } from "./statusTypes";
 import { type Db } from "./applicantSession";
 import { ROUNDS_COLLECTION, STAGES_SUBCOLLECTION } from "./roundRoutes";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import {
   APPLICATIONS_COLLECTION,
   admissionApplicationId,
@@ -101,6 +101,9 @@ async function loadRoundBundle(db: Db, roundId: string): Promise<RoundBundle | n
   const ref = db.collection(ROUNDS_COLLECTION).doc(roundId);
   const snap = await ref.get();
   if (!snap.exists) return null;
+  // A term whose courses each take their own applications keeps none of them
+  // in this collection, so to this list it is a round that is not there.
+  if (isPerCourseTerm(snap.data())) return null;
   const round = normalizeAdmissionRound(snap.id, snap.data() ?? {});
   if (isApplicationForm(snap.data())) return { round, stages: [], applicationForm: true };
   const stagesSnap = await ref.collection(STAGES_SUBCOLLECTION).get();

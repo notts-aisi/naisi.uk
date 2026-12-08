@@ -1,0 +1,357 @@
+import { normalizeAdmissionRound } from "@/lib/firestore/admissionRounds";
+import { own } from "../keys";
+import {
+  APPLICATION_LIMITS,
+  PER_COURSE_FORM_VERSION,
+  type DecisionEmailTest,
+  type EmailWording,
+  type ProgrammeSettings,
+} from "../model";
+import {
+  isApplicationForm,
+  isId,
+  isPerCourseTerm,
+  normaliseForm,
+  normaliseProgramme,
+  type ApplicationForm,
+} from "../normalise";
+import {
+  INTAKE_APPLICATION_STATES,
+  INTAKE_LIMITS,
+  INTAKE_OUTCOMES,
+  JOIN_MODES,
+  PHASE_COLOURS,
+  REVIEW_MODES,
+  type IntakeApplications,
+  type IntakeEntry,
+  type IntakeOutcome,
+  type IntakeSettingsDoc,
+  type JoinMode,
+  type PerCourseTerm,
+  type PerCourseTermFields,
+  type PhaseColour,
+  type ReviewBatch,
+  type ReviewMode,
+  type TimelinePhase,
+  type TimelineWeek,
+} from "./model";
+
+/**
+ * Reading a per-course term, its intakes and their side documents.
+ *
+ * Every function here takes what Firestore handed back and returns the shape
+ * `./model.ts` declares, and nothing else, by the rules `../normalise.ts`
+ * reads the combined form by: a field this build does not know is dropped, a
+ * value of the wrong type becomes the empty value for its field, a list is cut
+ * at its cap, and nothing throws.
+ *
+ * Pure, with no Firestore import, so it runs in a route, in a test and in a
+ * page that has already been handed a projection.
+ */
+
+type Raw = Record<string, unknown>;
+
+function asRecord(v: unknown): Raw {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {};
+}
+
+function tsToDate(v: unknown): Date | null {
+  if (!v) return null;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+  if (typeof v === "string") {
+    const parsed = new Date(v);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const obj = v as { toDate?: () => Date };
+  return typeof obj?.toDate === "function" ? obj.toDate() : null;
+}
+
+function str(v: unknown, max: number): string {
+  return typeof v === "string" ? v.slice(0, max) : "";
+}
+
+/** A field that holds something: not absent, and not a stored null. */
+function isStored(v: unknown): boolean {
+  return v !== undefined && v !== null;
+}
+
+/** "YYYY-MM-DD", or null. Never an instant. */
+export function civilDate(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const [y, m, d] = v.split("-").map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d ? v : null;
+}
+
+/** A whole number in a range, or null. */
+function intIn(v: unknown, min: number, max: number): number | null {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  const n = Math.round(v);
+  return n >= min && n <= max ? n : null;
+}
+
+/** Distinct, well-formed ids, in the order given, cut at `cap`. */
+function idList(v: unknown, cap: number): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const raw of v) {
+    if (isId(raw) && !out.includes(raw)) out.push(raw);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// The term and its intakes
+// ---------------------------------------------------------------------------
+
+/**
+ * One intake's programme entry. Everything the combined form's programme
+ * carries is read by the combined form's own reader (`normaliseProgramme`),
+ * so the course hub reads it exactly as it reads one of Autumn's, and the
+ * intake's own fields beside it. An intake with no switch stored is a draft,
+ * and one with no join mode takes applications by its form.
+ */
+export function normaliseIntakeEntry(id: string, v: unknown): IntakeEntry {
+  const raw = asRecord(v);
+  const joinMode = raw.joinMode as JoinMode;
+  const applications = raw.applications as IntakeApplications;
+  const opensAt = tsToDate(raw.opensAt);
+  const applyBy = tsToDate(raw.applyBy);
+  return {
+    ...normaliseProgramme(id, raw),
+    opensAt,
+    applyBy,
+    // A date that is stored and cannot be read is not an absent date: the
+    // view reads such an intake as closed (`intakeViewOf`).
+    datesUnreadable: (isStored(raw.opensAt) && opensAt === null) || (isStored(raw.applyBy) && applyBy === null),
+    resultsBy: civilDate(raw.resultsBy),
+    week1: civilDate(raw.week1),
+    joinMode: JOIN_MODES.includes(joinMode) ? joinMode : "form",
+    applications: INTAKE_APPLICATION_STATES.includes(applications) ? applications : "draft",
+  };
+}
+
+/**
+ * A per-course term's own fields. `programmeIds` is the authority on which
+ * intakes exist and in what order, read as the combined form's is: an id with
+ * no entry of its OWN names no intake.
+ */
+export function normalisePerCourseTermFields(data: unknown): PerCourseTermFields {
+  const raw = asRecord(data);
+  const stored = asRecord(raw.programmes);
+  const programmeIds = idList(raw.programmeIds, APPLICATION_LIMITS.maxProgrammes).filter((id) => {
+    const entry = own(stored, id);
+    return Boolean(entry) && typeof entry === "object";
+  });
+  const programmes: Record<string, IntakeEntry> = {};
+  for (const id of programmeIds) programmes[id] = normaliseIntakeEntry(id, own(stored, id));
+  return {
+    formVersion: PER_COURSE_FORM_VERSION,
+    startsOn: civilDate(raw.startsOn),
+    endsOn: civilDate(raw.endsOn),
+    sharedLockedAt: tsToDate(raw.sharedLockedAt),
+    programmeIds,
+    programmes,
+    // A term's own cap, never the combined form's: a term holds its shared
+    // sections and each intake's own.
+    questionSetIds: idList(raw.questionSetIds, INTAKE_LIMITS.maxQuestionSets),
+  };
+}
+
+/**
+ * A round read as a per-course term: the round it is (the round's own reader,
+ * untouched, so its counters and its grid are read by the code that already
+ * reads them), and the term's own fields. The caller has asked
+ * `isPerCourseTerm` of the stored document first.
+ */
+export function normalisePerCourseTerm(id: string, data: unknown): PerCourseTerm {
+  return { round: normalizeAdmissionRound(id, asRecord(data)), ...normalisePerCourseTermFields(data) };
+}
+
+/**
+ * An intake's entry as the combined form's programme, field by field: the
+ * fields the hub was written for, and none of the intake's own.
+ */
+function programmeOfEntry(entry: IntakeEntry): ProgrammeSettings {
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    name: entry.name,
+    shortName: entry.shortName,
+    pitch: entry.pitch,
+    facts: entry.facts,
+    starts: entry.starts,
+    places: entry.places,
+    groupCount: entry.groupCount,
+    groupSize: entry.groupSize,
+    leadUid: entry.leadUid,
+    reviewerUids: [...entry.reviewerUids],
+    useScores: entry.useScores,
+    closed: entry.closed,
+    runId: entry.runId,
+    courseId: entry.courseId,
+    crest: entry.crest,
+    emailWording: { ...entry.emailWording },
+  };
+}
+
+/**
+ * A per-course term in the course hub's one shape (`ApplicationForm`): its
+ * round, and its intakes as programmes. Everything only a combined form has
+ * is empty, because a per-course term has none of it: no form-wide question
+ * order (the hub reads none), no facilitating question, no invitations, no
+ * decision day. So `decisionsSentAt` is null, and every hub screen that waits
+ * for decision day before it names anybody names nobody here.
+ *
+ * `formVersion` stays 3, so a reader that has to tell the two kinds apart
+ * still can.
+ */
+export function hubFormOfTerm(term: PerCourseTerm): ApplicationForm {
+  const programmes: ApplicationForm["programmes"] = {};
+  for (const id of term.programmeIds) {
+    const entry = own(term.programmes, id);
+    if (entry) programmes[id] = programmeOfEntry(entry);
+  }
+  return {
+    round: term.round,
+    formVersion: PER_COURSE_FORM_VERSION,
+    programmeIds: [...term.programmeIds],
+    programmes,
+    questionSetIds: [],
+    asksFacilitating: false,
+    invitationReplyBy: null,
+    placeConfirmBy: null,
+    revealOtherReviews: false,
+    noOfferWording: null,
+    decisionEmailTest: null,
+    freedPlaceTests: {},
+    decisionsSentAt: null,
+    decisionsSentByUid: null,
+  };
+}
+
+/**
+ * A STORED ROUND READ AS THE COURSE HUB READS A TERM, of either kind: a
+ * combined form as the form's own reader reads it, a per-course term through
+ * `hubFormOfTerm`, and null for a round of the older kind or for anything
+ * else.
+ *
+ * The one door by which the hub's loaders reach a per-course term. A loader
+ * that calls it serves both kinds; one that calls `loadForm` serves the
+ * combined form alone. `tests/admissions-form-fence.test.mjs` lists every
+ * caller.
+ */
+export function hubTermOf(id: string, data: unknown): ApplicationForm | null {
+  if (isApplicationForm(data)) return normaliseForm(id, data);
+  if (isPerCourseTerm(data)) return hubFormOfTerm(normalisePerCourseTerm(id, data));
+  return null;
+}
+
+/** Whether a hub reading is of a per-course term (true) or of a combined form (false). */
+export function isPerCourseReading(form: Pick<ApplicationForm, "formVersion">): boolean {
+  return form.formVersion === PER_COURSE_FORM_VERSION;
+}
+
+// ---------------------------------------------------------------------------
+// The side document
+// ---------------------------------------------------------------------------
+
+function asPhases(v: unknown): TimelinePhase[] {
+  if (!Array.isArray(v)) return [];
+  const out: TimelinePhase[] = [];
+  for (const entry of v) {
+    const raw = asRecord(entry);
+    if (!isId(raw.id) || out.some((phase) => phase.id === raw.id)) continue;
+    const colour = raw.colour as PhaseColour;
+    out.push({
+      id: raw.id,
+      name: str(raw.name, INTAKE_LIMITS.phaseName),
+      colour: PHASE_COLOURS.includes(colour) ? colour : "programme",
+    });
+    if (out.length >= INTAKE_LIMITS.maxPhases) break;
+  }
+  return out;
+}
+
+function asWeeks(v: unknown, phases: readonly TimelinePhase[]): TimelineWeek[] {
+  if (!Array.isArray(v)) return [];
+  const out: TimelineWeek[] = [];
+  for (const entry of v) {
+    const raw = asRecord(entry);
+    const number = intIn(raw.number, 1, INTAKE_LIMITS.maxTimelineWeeks);
+    if (number === null || out.some((week) => week.number === number)) continue;
+    // A week names a phase the timeline holds, or none: never one that is gone.
+    const phaseId = isId(raw.phaseId) && phases.some((phase) => phase.id === raw.phaseId) ? raw.phaseId : null;
+    out.push({
+      number,
+      title: str(raw.title, INTAKE_LIMITS.weekTitle),
+      phaseId,
+      summary: str(raw.summary, INTAKE_LIMITS.weekSummary),
+    });
+  }
+  return out.sort((a, b) => a.number - b.number);
+}
+
+function asBatches(v: unknown): ReviewBatch[] {
+  if (!Array.isArray(v)) return [];
+  const out: ReviewBatch[] = [];
+  for (const entry of v) {
+    const raw = asRecord(entry);
+    if (!isId(raw.id) || out.some((batch) => batch.id === raw.id)) continue;
+    out.push({ id: raw.id, label: str(raw.label, INTAKE_LIMITS.batchLabel), sentBy: tsToDate(raw.sentBy) });
+    if (out.length >= INTAKE_LIMITS.maxBatches) break;
+  }
+  return out;
+}
+
+function asWording(v: unknown): EmailWording | null {
+  const raw = asRecord(v);
+  const subject = str(raw.subject, APPLICATION_LIMITS.emailSubject);
+  const body = str(raw.body, APPLICATION_LIMITS.emailBody);
+  return subject || body ? { subject, body } : null;
+}
+
+/** A test that does not say who sent it, or carries no fingerprint, is no test. */
+function asEmailTest(v: unknown): DecisionEmailTest | null {
+  const raw = asRecord(v);
+  if (typeof raw.byUid !== "string" || !raw.byUid) return null;
+  if (typeof raw.wording !== "string" || !raw.wording) return null;
+  return { byUid: str(raw.byUid, 128), at: tsToDate(raw.at), wording: str(raw.wording, 128) };
+}
+
+/** An outcome's map, read by the outcome's OWN key: anything else stored is dropped. */
+function byOutcome<T>(v: unknown, read: (value: unknown) => T | null): Partial<Record<IntakeOutcome, T>> {
+  const raw = asRecord(v);
+  const out: Partial<Record<IntakeOutcome, T>> = {};
+  for (const outcome of INTAKE_OUTCOMES) {
+    const value = read(own(raw, outcome));
+    if (value !== null) out[outcome] = value;
+  }
+  return out;
+}
+
+/**
+ * `intakeSettings/{termId}__{intakeId}`. A document with nothing in it reads
+ * as an intake everybody reviews, once each, with no timeline yet.
+ */
+export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettingsDoc {
+  const raw = asRecord(data);
+  const timeline = asRecord(raw.timeline);
+  const phases = asPhases(timeline.phases);
+  const reviewMode = raw.reviewMode as ReviewMode;
+  return {
+    id,
+    termId: str(raw.termId, 120),
+    intakeId: isId(raw.intakeId) ? raw.intakeId : "",
+    timeline: { phases, weeks: asWeeks(timeline.weeks, phases) },
+    reviewMode: REVIEW_MODES.includes(reviewMode) ? reviewMode : "everyone",
+    reviewsNeeded: intIn(raw.reviewsNeeded, 1, INTAKE_LIMITS.maxReviewsNeeded) ?? 1,
+    batches: asBatches(raw.batches),
+    emailTests: byOutcome(raw.emailTests, asEmailTest),
+    outcomeWording: byOutcome(raw.outcomeWording, asWording),
+    questionsLockedAt: tsToDate(raw.questionsLockedAt),
+    createdAt: tsToDate(raw.createdAt),
+    updatedAt: tsToDate(raw.updatedAt),
+  };
+}

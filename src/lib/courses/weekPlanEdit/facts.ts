@@ -3,7 +3,7 @@ import type { Firestore, Query, Transaction } from "firebase-admin/firestore";
 import { decisionDayHasBegun } from "@/lib/applications/decisions";
 import { formRef } from "@/lib/applications/repo";
 import { own } from "@/lib/applications/keys";
-import { isApplicationForm, normaliseForm } from "@/lib/applications/normalise";
+import { hubTermOf, isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { readNamingProgramme, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { holdIsLive, readHold } from "@/lib/courses/weekEdit/lock";
 import { WEEK_HISTORY_SUBCOLLECTION, WEEK_LOCK_SUBCOLLECTION } from "@/lib/courses/weekEdit/paths";
@@ -214,9 +214,11 @@ export async function readDone(
   ]);
 
   const formData = formSnap.exists ? formSnap.data() : undefined;
-  const form = formData && isApplicationForm(formData) ? normaliseForm(formSnap.id, formData) : null;
+  // The term that names the run, of either kind. A per-course term has no
+  // decision day, so nobody on one has been told by it.
+  const form = formData ? hubTermOf(formSnap.id, formData) : null;
   // Anybody told, by a send that finished or one still under way.
-  const decisionsSent = form !== null && decisionDayHasBegun(form);
+  const decisionsSent = form !== null && !isPerCourseReading(form) && decisionDayHasBegun(form);
 
   const groupDocs = groups.docs.map((doc) => ({ ref: doc.ref, data: (doc.data() ?? {}) as Record<string, unknown> }));
   const [copies, markers] = await Promise.all([
@@ -286,12 +288,15 @@ export async function namingOf(db: Firestore, runId: string): Promise<NamingProg
   return readNamingProgramme(db, runId);
 }
 
-/** Whether the form still names this run on the programme, read in the transaction. */
+/**
+ * Whether the term still names this run on the programme, read in the
+ * transaction: a combined form, or a per-course term whose intake names it.
+ */
 export async function stillNames(db: Firestore, naming: NamingProgramme, runId: string, tx: Transaction): Promise<boolean> {
   const snap = await tx.get(formRef(db, naming.roundId));
   const data = snap.exists ? snap.data() : undefined;
-  if (!data || !isApplicationForm(data)) return false;
-  const form = normaliseForm(snap.id, data);
+  const form = data ? hubTermOf(snap.id, data) : null;
+  if (!form) return false;
   return own(form.programmes, naming.programmeId)?.runId === runId;
 }
 

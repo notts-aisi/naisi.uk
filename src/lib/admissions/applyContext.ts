@@ -31,9 +31,10 @@ import {
 } from "./roundRoutes";
 import { roundWindowState } from "./window";
 import { APPLY_RATE_LIMITS, type RecaptchaAction } from "./applyRoutes";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import {
   APPLICATION_FORM_REFUSAL_STATUS,
+  MADE_ON_EACH_COURSE,
   MADE_ON_THE_APPLICATION_FORM,
 } from "./formFence";
 
@@ -232,6 +233,11 @@ export async function loadRound(db: Db, roundId: string): Promise<AdmissionRound
   }
   if (isApplicationForm(snap.data())) {
     throw new ApplyError(MADE_ON_THE_APPLICATION_FORM, APPLICATION_FORM_REFUSAL_STATUS);
+  }
+  // A term whose courses each take their own applications, refused the same
+  // way and after the same two answers, in its own sentence.
+  if (isPerCourseTerm(snap.data())) {
+    throw new ApplyError(MADE_ON_EACH_COURSE, APPLICATION_FORM_REFUSAL_STATUS);
   }
   return round;
 }
