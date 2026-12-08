@@ -1131,7 +1131,7 @@ test("MODEL: every admissions step is best-effort and none can abort the cascade
   assert.equal((block.match(/\btry \{/g) ?? []).length, 12, "one try per step");
   // One more `partialFailure` than tries: an account whose id cannot be a
   // document's id is residue, not a skip (the saved answers and week step).
-  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 12);
+  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 13);
   assert.match(block, /clearAdmissionRoundRoles\(db, uid\)/);
   for (const step of [
     /deleteIntakeApplications\(db, uid\)/,
