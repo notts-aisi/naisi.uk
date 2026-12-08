@@ -20,9 +20,12 @@ import styles from "../../applications.module.css";
  * NOT SENT: where they are, and a link to carry on. SENT, being read or put
  * aside: one sentence, "Sent [date]. We're reading applications as they come
  * in, and we'll be in touch.", then their answers, read-only. That sentence
- * is all a person sees: THIS PAGE READS NOTHING THE COMMITTEE WROTE, and has
- * one named place (`OutcomeSlot`) for what the next package shows once a
- * decision is sent.
+ * is all a person sees until something is sent: THIS PAGE READS NOTHING THE
+ * COMMITTEE WROTE. Once a send has written a readable `result` on the person's
+ * own application, one card by outcome is drawn in the named place
+ * (`OutcomeSlot`), above their answers; a `result` that cannot be read draws
+ * nothing and the sentence stays. An invitation to an intake joined by
+ * invitation has no application, so its page is the card alone.
  *
  * In `(public)` for the combined form's reason (a pending account must reach
  * it), and in the proxy's protected prefixes: it is per-account state, so a
@@ -80,6 +83,10 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
     );
   }
   const title = W.applyingFor(page.course, page.term);
+  if (page.state === "invited") {
+    // An invitation to an intake joined by invitation: there is no application to read back.
+    return shell(<OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />, title);
+  }
   if (page.state === "none") {
     return shell(
       <Card padding="lg" className={styles.empty}>
@@ -110,7 +117,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       <Card padding="lg" className={styles.empty}>
         <p className={styles.emptyBody}>{W.sentOn(page.sentLabel)}</p>
       </Card>
-      <OutcomeSlot termId={roundId} intakeId={intakeId} />
+      <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>
       <p className={styles.rowBlurb}>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
       <ReadOnlyAnswers about={page.about} sections={page.sections} />

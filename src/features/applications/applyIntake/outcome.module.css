@@ -1,0 +1,241 @@
+/* ============================================================
+   The card a person meets on their application's page once
+   something has been sent, and the buttons that answer it.
+   Colours, spacing and radii are the site's tokens. A button is
+   44px high at least (docs/touch-targets.md).
+   ============================================================ */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: var(--space-6) 0;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.accept {
+  border-color: var(--color-success);
+}
+
+.interview {
+  border-color: var(--color-accent);
+}
+
+.suggest {
+  border-color: var(--color-warning);
+}
+
+.invitation {
+  border-color: var(--color-ok);
+}
+
+.closedLine {
+  margin: var(--space-6) 0;
+  color: var(--color-text-muted);
+}
+
+.chip {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.chipAccept {
+  background: var(--color-success-soft);
+  color: var(--color-ok);
+}
+
+.chipInterview {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.chipSuggest {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.chipInvitation {
+  background: var(--color-success-soft);
+  color: var(--color-ok);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* The decider's own words for this person, drawn as plain text on the page's own ground. */
+.message {
+  align-self: stretch;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.said {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.primary,
+.quiet,
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  border: 0;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.quiet {
+  border: 1px solid var(--color-border-strong);
+  background: none;
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.quiet:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.primary:disabled,
+.quiet:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.primary:focus-visible,
+.quiet:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+
+/* A plain link, as the board draws "Book a time" and "See upcoming events". */
+.link {
+  padding: 0;
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.link:hover {
+  color: var(--color-accent-text-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* === Giving the place back === */
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+
+.askTitle {
+  margin: 0;
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.box {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 1px;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .card {
+    padding: var(--space-5);
+  }
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  .actions > * {
+    flex: 1 1 100%;
+  }
+  .link {
+    min-height: 44px;
+  }
+}
