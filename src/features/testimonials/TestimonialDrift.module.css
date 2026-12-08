@@ -4,10 +4,19 @@
  */
 
 .viewport {
-  overflow-x: auto;
+  --drift-gap: var(--space-4);
+  --drift-side: var(--space-6);
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: var(--space-1) 0;
+  padding: var(--space-1) var(--drift-side);
+}
+/* While it drifts the viewport never scrolls sideways; by hand is for the stopped and reduced-motion states. */
+.drifting {
+  overflow-x: hidden;
+}
+.still,
+.stopped {
+  overflow-x: auto;
 }
 .viewport::-webkit-scrollbar {
   display: none;
@@ -15,11 +24,13 @@
 
 .track {
   display: flex;
-  gap: var(--space-4);
   width: max-content;
   margin: 0;
-  padding: 0 var(--space-6);
+  padding: 0;
   list-style: none;
+}
+/* The gap rides on each card, so half the track is exactly one half's cards and gaps. */
+.drifting .track {
   animation: drift var(--drift-seconds, 60s) linear infinite;
 }
 
@@ -46,6 +57,7 @@
 .card {
   flex: none;
   width: 21.25rem;
+  margin-inline-end: var(--drift-gap);
   border-radius: var(--radius-lg);
 }
 .card:focus-visible {
@@ -115,11 +127,14 @@
 
 /* Reduced motion: nothing moves. The copies go, and the row is a scrollable list. */
 @media (prefers-reduced-motion: reduce) {
-  .track {
+  .drifting .track {
     animation: none;
   }
   .copy {
     display: none;
+  }
+  .drifting {
+    overflow-x: auto;
   }
   .viewport {
     scrollbar-width: thin;
@@ -133,13 +148,21 @@
 
 /* Phones: narrower cards, and a slower drift. */
 @media (max-width: 36rem) {
-  .track {
-    gap: var(--space-3);
-    padding: 0 var(--space-4);
+  .viewport {
+    --drift-gap: var(--space-3);
+    --drift-side: var(--space-4);
+  }
+  .drifting .track {
     animation-duration: calc(var(--drift-seconds, 60s) * 1.6);
   }
   .card {
     width: 18.75rem;
+  }
+  /* A link a thumb presses is 44px tall. */
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .figure {
     padding: var(--space-4);

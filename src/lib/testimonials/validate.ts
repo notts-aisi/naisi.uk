@@ -1,5 +1,5 @@
-import { FIELD_KEYS, LIMITS, LINK_KEYS, DELETE_CONFIRMATION, type Consent, type FieldKey, type TestimonialField } from "./model";
-import { isCivilDate, keptLink, oneLine, passage } from "./text";
+import { FIELD_KEYS, LIMITS, DELETE_CONFIRMATION, type Consent, type FieldKey, type TestimonialField } from "./model";
+import { isCivilDate, keptLinkFor, oneLine, passage } from "./text";
 import { FIELD_LABELS, REFUSALS } from "./words";
 
 /** The body of a request, read; or the sentence to refuse it with. */
@@ -45,15 +45,22 @@ function readConsentHow(value: unknown): Read<string> {
   return { ok: true, value: how };
 }
 
-/** One line's new value, checked: its limit, and for an address that it can be opened. */
+/**
+ * One line's new value, checked. An address is held to its limit as it will be
+ * STORED (the parsed address, which can be longer than what was typed) and, for
+ * LinkedIn, to LinkedIn's own host.
+ */
 function readFieldValue(key: FieldKey, value: unknown): Read<string> {
   const text = oneLine(value);
-  if (text.length > LIMITS.field[key]) return fail(REFUSALS.fieldTooLong(FIELD_LABELS[key], LIMITS.field[key]));
-  if (text !== "" && (LINK_KEYS as readonly string[]).includes(key)) {
-    const kept = keptLink(text);
-    if (!kept) return fail(REFUSALS.linkNotOpenable(FIELD_LABELS[key]));
+  const label = FIELD_LABELS[key];
+  if (key === "linkedin" || key === "website") {
+    if (text === "") return { ok: true, value: "" };
+    const kept = keptLinkFor(key, text);
+    if (!kept) return fail(REFUSALS.linkNotOpenable(label, key === "linkedin"));
+    if (kept.href.length > LIMITS.field[key]) return fail(REFUSALS.fieldTooLong(label, LIMITS.field[key]));
     return { ok: true, value: kept.href };
   }
+  if (text.length > LIMITS.field[key]) return fail(REFUSALS.fieldTooLong(label, LIMITS.field[key]));
   return { ok: true, value: text };
 }
 

@@ -1,5 +1,5 @@
 import { type FieldKey, type TestimonialDoc } from "./model";
-import { keptLink } from "./text";
+import { keptLinkFor } from "./text";
 import { LINKEDIN_LINK, PUBLIC_WHO_FALLBACK, WEBSITE_LINK } from "./words";
 
 /**
@@ -27,25 +27,33 @@ function shownValue(doc: TestimonialDoc, key: FieldKey): string {
   return field.shown && field.value !== "" ? field.value : "";
 }
 
-/** The attribution line when nothing else is shown, and so the page never draws an empty one. */
-function fallbackMeta(doc: TestimonialDoc, courseTitle: string, nameShown: boolean): string {
-  if (nameShown) return doc.intakeLabel;
-  return [courseTitle, doc.intakeLabel].filter((part) => part !== "").join(" · ");
+/**
+ * The second line. It always ENDS with the term: "[School] · [Year] · [term]",
+ * "[School] · [term]", "[term]" alone. The term is the shown "Course and term"
+ * line when there is one, otherwise the term the testimonial is labelled with.
+ * With nothing at all shown (not even the name) it is the course and the term.
+ */
+function attribution(doc: TestimonialDoc, courseTitle: string, nameShown: boolean): string {
+  const front = (["school", "year"] as const).map((key) => shownValue(doc, key)).filter(Boolean);
+  const courseTerm = shownValue(doc, "courseTerm");
+  if (!nameShown && front.length === 0 && courseTerm === "") {
+    return [courseTitle, doc.intakeLabel].filter((part) => part !== "").join(" · ");
+  }
+  return [...front, courseTerm || doc.intakeLabel].filter((part) => part !== "").join(" · ");
 }
 
 export function projectTestimonial(doc: TestimonialDoc, courseTitle: string): PublicTestimonial {
   const name = shownValue(doc, "name");
-  const parts = (["school", "year", "courseTerm"] as const).map((key) => shownValue(doc, key)).filter(Boolean);
   const links: PublicTestimonialLink[] = [];
   for (const [key, label] of [["linkedin", LINKEDIN_LINK], ["website", WEBSITE_LINK]] as const) {
     const value = shownValue(doc, key);
-    const kept = value ? keptLink(value) : null;
+    const kept = value ? keptLinkFor(key, value) : null;
     if (kept) links.push({ label, href: kept.href });
   }
   return {
     quote: doc.quote,
     who: name || PUBLIC_WHO_FALLBACK,
-    meta: parts.length > 0 ? parts.join(" · ") : fallbackMeta(doc, courseTitle, name !== ""),
+    meta: attribution(doc, courseTitle, name !== ""),
     links,
   };
 }

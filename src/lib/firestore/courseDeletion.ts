@@ -26,6 +26,7 @@ import { TEAMS_COLLECTION } from "@/lib/courses/teams/model";
 import { COURSE_AUDIT_COLLECTION } from "./courseAudit";
 import { COURSE_PAGES_COLLECTION } from "./coursePages";
 import { countCourseGuide, courseGuideRefs } from "@/lib/courses/facilitatorGuide/store";
+import { COURSE_TESTIMONIALS_COLLECTION } from "@/lib/applications/intakes/collections";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
 import { COURSE_SESSION_REPORTS_COLLECTION } from "./courseSessionReports";
@@ -604,6 +605,15 @@ export type CourseDestroyCounts = {
    * holds nothing personal, so it is not part of the per-account sweep.
    */
   facilitatorGuide: number;
+  /**
+   * `courseTestimonials`, the words of past fellows kept under this course,
+   * each with a named person's details (what they agreed to show, and the
+   * consent). DESTROYED with the course, in the same final batch as its page
+   * and guide: once the course is gone no screen can reach them, and a
+   * person's words and details must not outlive the only place they could be
+   * withdrawn from. A course holds at most thirty, far under a batch's 500.
+   */
+  testimonials: number;
   /**
    * `courseTemplates` snapshots whose provenance names this course. NOT
    * deleted: templates are frozen snapshots (v2 decision 2) and orphaned
@@ -2420,7 +2430,7 @@ export async function countCourseDestroyTargets(
   db: Firestore,
   course: CourseDoc,
 ): Promise<CourseDestroyCounts> {
-  const [runs, templates, pageSnap, facilitatorGuide] = await Promise.all([
+  const [runs, templates, pageSnap, facilitatorGuide, testimonials] = await Promise.all([
     countAgg(db.collection("courseRuns").where("courseId", "==", course.id)),
     // Ships in V2-2; counting the empty collection reads 0 until then.
     countAgg(db.collection("courseTemplates").where("courseId", "==", course.id)),
@@ -2429,8 +2439,9 @@ export async function countCourseDestroyTargets(
     // less.
     db.collection(COURSE_PAGES_COLLECTION).doc(course.id).get(),
     countCourseGuide(db, course.id),
+    countAgg(db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", course.id)),
   ]);
-  return { runs, templates, coursePages: pageSnap.exists ? 1 : 0, facilitatorGuide };
+  return { runs, templates, coursePages: pageSnap.exists ? 1 : 0, facilitatorGuide, testimonials };
 }
 
 /**
@@ -2581,10 +2592,15 @@ export async function destroyCourseCascade(
     // and two a week, far under a batch's 500), each gone with it or not at
     // all. Its addresses only are read.
     const guideRefs = await courseGuideRefs(db, courseId);
+    // The course's testimonials go in the same batch, by their addresses only.
+    const testimonialRefs = (
+      await db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).select().get()
+    ).docs.map((doc) => doc.ref);
 
     const totals: Record<string, number> = { courses: 1 };
     if (pageSnap.exists) totals.coursePages = 1;
     if (guideRefs.length > 0) totals.facilitatorGuide = guideRefs.length;
+    if (testimonialRefs.length > 0) totals.testimonials = testimonialRefs.length;
     const finalBatch = db.batch();
     finalBatch.update(auditRef, {
       ...auditIncrements(totals),
@@ -2592,6 +2608,7 @@ export async function destroyCourseCascade(
       completedAt: FieldValue.serverTimestamp(),
     });
     for (const ref of guideRefs) finalBatch.delete(ref);
+    for (const ref of testimonialRefs) finalBatch.delete(ref);
     finalBatch.delete(pageRef);
     finalBatch.delete(courseRef);
     await finalBatch.commit();

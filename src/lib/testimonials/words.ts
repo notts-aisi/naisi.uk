@@ -14,7 +14,7 @@ export const PUBLIC_ROW_LABEL = "Testimonials from past fellows. Hover or focus 
 export const PUBLIC_WHO_FALLBACK = "Fellow";
 export const OPENS_IN_NEW_TAB = "(opens in a new tab)";
 export const LINKEDIN_LINK = "LinkedIn";
-export const WEBSITE_LINK = "Website";
+export const WEBSITE_LINK = "Personal website";
 
 export const FIELD_LABELS: Record<FieldKey, string> = {
   name: "Name",
@@ -26,7 +26,7 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
 };
 
 export const SCREEN = {
-  eyebrow: "Testimonials · admins only",
+  eyebrow: (course: string) => `${course} · Testimonials · admins only`,
   title: "Testimonials",
   add: "+ Add a testimonial",
   listNote: "Drag to set the order they drift past in. Only Published ones show on the course page.",
@@ -71,7 +71,15 @@ export const SCREEN = {
   loadFailed: "The testimonials did not load. Reload the page to try again.",
   saveFailed: "That did not save. Try again.",
   orderFailed: "The new order did not save. It has been put back.",
-  previewWho: "Fellow",
+  anonymous: "Fellow (anonymous)",
+  addLimit: (limit: number) => `A course holds at most ${limit} testimonials. Delete one to add another.`,
+  reasonNeeded: "A reason is needed before you can save.",
+  close: "Close",
+  discardTitle: "Discard your changes?",
+  discardBody: "What you have typed on this testimonial has not been saved.",
+  discardKeep: "Keep editing",
+  discardConfirm: "Discard changes",
+  moved: (position: number, total: number) => `Moved to position ${position} of ${total}`,
 } as const;
 
 /** The history line for a change; the field name is the only thing about a value that is ever kept. */
@@ -83,7 +91,6 @@ export const HISTORY = {
   changedTerm: "changed the term",
   changedConsentDate: "changed the consent date",
   changedConsentHow: "changed how consent was given",
-  moved: "changed its place in the order",
   changedField: (label: string) => `changed ${label}`,
   switchedOff: (label: string) => `switched off ${label}`,
   switchedOn: (label: string) => `switched on ${label}`,
@@ -110,8 +117,10 @@ export const REFUSALS = {
   consentHowRequired: "Say how the person agreed, for example by email.",
   consentHowTooLong: (limit: number) => `How consent was given is longer than ${limit} characters.`,
   fieldTooLong: (label: string, limit: number) => `${label} is longer than ${limit} characters.`,
-  linkNotOpenable: (label: string) =>
-    `${label} must be a full address starting with https:// that can be opened.`,
+  linkNotOpenable: (label: string, linkedin = false) =>
+    linkedin
+      ? `${label} must be a full https:// address on linkedin.com that can be opened.`
+      : `${label} must be a full address starting with https:// that can be opened.`,
   reasonRequired: "Switching a line off needs a reason. Say why.",
   reasonTooLong: (limit: number) => `The reason is longer than ${limit} characters.`,
   nothingToChange: "There is nothing to change.",

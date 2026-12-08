@@ -1,9 +1,9 @@
 import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { canManageTestimonials } from "./access";
+import { COURSE_TESTIMONIALS_COLLECTION } from "@/lib/applications/intakes/collections";
+import { canManageTestimonials } from "@/lib/applications/intakes/access";
 import { applyChange, whatLine } from "./changes";
-import { TESTIMONIALS_COLLECTION } from "./collection";
 import { blankFields, FIELD_KEYS, LIMITS, type HistoryLine, type TestimonialDoc } from "./model";
 import { inOrder, normalizeTestimonial } from "./normalise";
 import type { NewTestimonial, TestimonialPatch } from "./validate";
@@ -24,7 +24,7 @@ const refuse = (status: number, error: string): Refusal => ({ ok: false, status,
 
 /** A course's testimonials, in order, as stored. Admin-side: every value, shown or not. */
 export async function listForCourse(db: Firestore, courseId: string): Promise<TestimonialDoc[]> {
-  const snap = await db.collection(TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get();
+  const snap = await db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get();
   return inOrder(snap.docs.map((doc) => normalizeTestimonial(doc.id, doc.data() ?? {})));
 }
 
@@ -56,7 +56,9 @@ export async function listForAdmin(db: Firestore, courseId: string): Promise<Adm
 async function stillAdmin(tx: Transaction, db: Firestore, actor: SessionUser): Promise<boolean> {
   if (!canManageTestimonials(actor)) return false;
   const snap = await tx.get(db.collection("users").doc(actor.uid));
-  return snap.exists && snap.get("role") === "admin" && canManageTestimonials({ ...actor, role: "admin" });
+  if (!snap.exists) return false;
+  const role = snap.get("role");
+  return typeof role === "string" && canManageTestimonials({ ...actor, role: role as SessionUser["role"] });
 }
 
 function line(actor: SessionUser, what: string, why: string): HistoryLine {
@@ -75,7 +77,7 @@ export async function addTestimonial(
     const course = await tx.get(db.collection("courses").doc(courseId));
     if (!course.exists) return refuse(404, REFUSALS.noCourse);
     if (course.get("destroying") === true) return refuse(409, REFUSALS.courseBeingDeleted);
-    const existing = await tx.get(db.collection(TESTIMONIALS_COLLECTION).where("courseId", "==", courseId));
+    const existing = await tx.get(db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId));
     if (existing.docs.length >= LIMITS.perCourse) return refuse(409, REFUSALS.tooMany(LIMITS.perCourse));
     const order = existing.docs.reduce((top, doc) => Math.max(top, normalizeTestimonial(doc.id, doc.data() ?? {}).order), -1) + 1;
 
@@ -85,7 +87,7 @@ export async function addTestimonial(
       const value = patch?.value ?? "";
       fields[key] = { value, shown: value !== "" && patch?.shown === true };
     }
-    const ref = db.collection(TESTIMONIALS_COLLECTION).doc();
+    const ref = db.collection(COURSE_TESTIMONIALS_COLLECTION).doc();
     const history = [line(actor, whatLine([HISTORY.added, ...(input.published ? [HISTORY.published] : [])]), "")];
     const stored = {
       courseId,
@@ -112,7 +114,7 @@ export async function changeTestimonial(
   if (!canManageTestimonials(actor)) return refuse(403, REFUSALS.onlyAdmins);
   return db.runTransaction(async (tx) => {
     if (!(await stillAdmin(tx, db, actor))) return refuse(403, REFUSALS.onlyAdmins);
-    const ref = db.collection(TESTIMONIALS_COLLECTION).doc(id);
+    const ref = db.collection(COURSE_TESTIMONIALS_COLLECTION).doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists) return refuse(404, REFUSALS.noTestimonial);
     const current = normalizeTestimonial(snap.id, snap.data() ?? {});
@@ -122,7 +124,8 @@ export async function changeTestimonial(
     if (applied.what.length === 0) return refuse(400, REFUSALS.nothingToChange);
     // Switching a line off needs a reason, and the value stays stored.
     if (applied.switchedOff && patch.reason === "") return refuse(400, REFUSALS.reasonRequired);
-    if (current.history.length >= LIMITS.history) return refuse(409, REFUSALS.historyFull);
+    // A full history never blocks a withdrawal: switching lines off and unpublishing are let through.
+    if (current.history.length >= LIMITS.history && !applied.onlyWithdraws) return refuse(409, REFUSALS.historyFull);
 
     const history = [...current.history, line(actor, whatLine(applied.what), patch.reason)];
     const next = {
@@ -148,23 +151,15 @@ export async function reorderTestimonials(
   if (!canManageTestimonials(actor)) return refuse(403, REFUSALS.onlyAdmins);
   return db.runTransaction(async (tx) => {
     if (!(await stillAdmin(tx, db, actor))) return refuse(403, REFUSALS.onlyAdmins);
-    const snap = await tx.get(db.collection(TESTIMONIALS_COLLECTION).where("courseId", "==", courseId));
+    const snap = await tx.get(db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId));
     const held = new Map(snap.docs.map((doc) => [doc.id, normalizeTestimonial(doc.id, doc.data() ?? {})]));
     if (held.size !== ids.length || !ids.every((id) => held.has(id))) return refuse(409, REFUSALS.orderMismatch);
-    const writes: Array<{ id: string; order: number; history: HistoryLine[] }> = [];
+    // The order is not something about the person: no history line is written, and every
+    // card that moves is written, so a reorder is never answered 200 with one skipped.
     ids.forEach((id, order) => {
-      const current = held.get(id)!;
-      if (current.order === order) return;
-      if (current.history.length >= LIMITS.history) return;
-      writes.push({ id, order, history: [...current.history, line(actor, HISTORY.moved, "")] });
+      if (held.get(id)!.order === order) return;
+      tx.update(db.collection(COURSE_TESTIMONIALS_COLLECTION).doc(id), { order, updatedAt: FieldValue.serverTimestamp() });
     });
-    for (const write of writes) {
-      tx.update(db.collection(TESTIMONIALS_COLLECTION).doc(write.id), {
-        order: write.order,
-        history: write.history,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
     return { ok: true as const, ids: [...ids] };
   });
 }
@@ -179,7 +174,7 @@ export async function deleteTestimonial(
   if (!canManageTestimonials(actor)) return refuse(403, REFUSALS.onlyAdmins);
   return db.runTransaction(async (tx) => {
     if (!(await stillAdmin(tx, db, actor))) return refuse(403, REFUSALS.onlyAdmins);
-    const ref = db.collection(TESTIMONIALS_COLLECTION).doc(id);
+    const ref = db.collection(COURSE_TESTIMONIALS_COLLECTION).doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.get("courseId") !== courseId) return refuse(404, REFUSALS.noTestimonial);
     tx.delete(ref);

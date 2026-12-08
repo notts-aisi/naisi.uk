@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { canManageTestimonials } from "@/lib/testimonials/access";
+import { canManageTestimonials } from "@/lib/applications/intakes/access";
 import { openDatabase } from "@/lib/testimonials/gate";
 import { REFUSALS } from "@/lib/testimonials/words";
 import { addTestimonial, listForAdmin } from "@/lib/testimonials/store";

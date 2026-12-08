@@ -436,7 +436,7 @@ const RUN_COUNT_KEYS = [
  * facilitator guide (`courseFacilitatorGuide`), deleted in the course's final
  * batch with its page, and on the manifest because the cascade deletes it.
  */
-const COURSE_COUNT_KEYS = ["runs", "coursePages", "facilitatorGuide", "templates"];
+const COURSE_COUNT_KEYS = ["runs", "coursePages", "facilitatorGuide", "testimonials", "templates"];
 
 /** Counters whose rows SURVIVE the cascade — never part of the death toll. */
 const SURVIVING_COUNT_KEYS = [
@@ -490,7 +490,7 @@ test("GUARD — the survivors are not counted as deaths, and the arithmetic foll
   const counts = Object.fromEntries(
     [...RUN_COUNT_KEYS, ...COURSE_COUNT_KEYS].map((k) => [k, 10]),
   );
-  // Fifty-four counters at ten rows each: forty-eight that die,
+  // Fifty-five counters at ten rows each: forty-nine that die,
   // `materialNotes`, `auditRows`, `schedulerMarkers`, the V3 `coursePages`,
   // the V3 W2 `registerTasks`, the course hub's `pitches`, `updates`,
   // `groupNotes`, `groupSharedNotes`, `sessionReports`, `placementNotes`, `requests`, v13's `bestAnswers`
@@ -501,15 +501,15 @@ test("GUARD — the survivors are not counted as deaths, and the arithmetic foll
   // `teamEntries`, `finishing`, `facilitating`, `ratings`, `certificates`,
   // `anonymousFeedback`, `predictions`, `recordOpenings`, `checkInWeeks`,
   // the weeks' `weekHistory` and `weekEditLocks`,
-  // and the course's `facilitatorGuide` among them, plus the six survivors
+  // and the course's `facilitatorGuide` and `testimonials` among them, plus the six survivors
   // (`admissionSeatOffers` is released, `dataExportRows` is retained,
   // `certificatesKept` stays without its run, `workRatingsKept` stays with
   // the person rated).
-  assert.equal(sumCounts(counts), 540);
+  assert.equal(sumCounts(counts), 550);
   // The progress denominator counts only what actually dies, so a large
   // retained counter cannot inflate it into a bar that never fills. Adding a
   // survivor must not move this number; adding a DESTROYED counter must.
-  assert.equal(destroyedTotal(counts), 480);
+  assert.equal(destroyedTotal(counts), 490);
 });
 
 test("MODEL — every key the cascade can report has copy, including the ones the manifest never shows", () => {
@@ -1023,6 +1023,13 @@ test("MODEL — a course is destroyed run-by-run, and its own cascade never fans
     );
   }
   assert.match(courseCascade, /finalBatch\.delete\(courseRef\)/);
+  // A course's testimonials name real people and nothing can reach them once
+  // the course is gone: they are read by address, counted, and deleted in the
+  // same final batch as the page and the guide.
+  assert.match(courseCascade, /COURSE_TESTIMONIALS_COLLECTION\)\.where\("courseId", "==", courseId\)/);
+  assert.match(courseCascade, /for \(const ref of testimonialRefs\) finalBatch\.delete\(ref\)/);
+  assert.match(courseCascade, /totals\.testimonials = testimonialRefs\.length/);
+  assert.match(ENGINE, /countAgg\(db\.collection\(COURSE_TESTIMONIALS_COLLECTION\)\.where\("courseId", "==", course\.id\)\)/);
   // And the race re-check: a run created between the blocker check and the
   // marker landing must stop the delete, or its courseId is orphaned forever.
   assert.match(courseCascade, /lateRuns/);

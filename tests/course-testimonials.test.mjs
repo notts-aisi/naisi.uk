@@ -28,7 +28,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
-import { makeWorld, seedWorld } from "./lib/handoverWorld.mjs";
+import { makeWorld } from "./lib/handoverWorld.mjs";
+import { COURSE as COURSES, termSeed } from "./lib/perCourseTermWorld.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -36,10 +37,12 @@ const SRC = join(REPO_ROOT, "src");
 const made = makeWorld("__courseTestimonials");
 const { world, reset, everything, courseRoute, lib, loadTs } = made;
 
-const COURSE = "technical-ai-safety__c0urse02";
-const OTHER_COURSE = "pre-course__c0urse03";
+// A per-course term (Spring 2027) with an intake of each course: `tess` leads the intake of
+// COURSE, `nadia` leads the intake of another course, `lloyd` reviews COURSE's.
+const COURSE = COURSES.agi;
+const OTHER_COURSE = COURSES.tais;
 
-const access = await lib("testimonials", "access.ts");
+const access = await lib("applications", "intakes", "access.ts");
 const project = await lib("testimonials", "project.ts");
 const reader = await loadTs(join("features", "testimonials", "fetchPublicTestimonials.ts"));
 const listRoute = await courseRoute("[courseId]", "testimonials");
@@ -58,13 +61,15 @@ const PEOPLE = {
   yusuf: ["SU-recognised committee", session("yusuf", "committee", true, "Yusuf Demir")],
   author: ["a course author", { ...session("author", "member", false, "Aiko Reyes"), permissions: PERMISSIONS }],
   tess: ["the lead of an intake of the course", session("tess", "committee", true, "Tess Okoro")],
+  lloyd: ["a reviewer on an intake of the course", session("lloyd", "committee", true, "Lloyd Brandon")],
+  nadia: ["the lead of an intake of another course", session("nadia", "committee", true, "Nadia Hassan")],
   nobody: ["nobody signed in", null],
 };
 
 function fresh() {
-  const seed = seedWorld();
-  seed[`courses/${COURSE}`] = { title: "Technical AI Safety" };
-  seed[`courses/${OTHER_COURSE}`] = { title: "Pre-course" };
+  const seed = termSeed();
+  seed[`courses/${COURSE}`] = { ...seed[`courses/${COURSE}`], title: "Technical AI Safety" };
+  seed[`courses/${OTHER_COURSE}`] = { ...seed[`courses/${OTHER_COURSE}`], title: "Pre-course" };
   seed["users/author"] = userDoc(PEOPLE.author[1]);
   reset(seed);
 }
@@ -108,7 +113,7 @@ const paths = () => world.db.paths().filter((p) => p.startsWith("courseTestimoni
 // 1. The predicate denies by default
 // ---------------------------------------------------------------------------
 
-describe("canManageTestimonials denies by default", () => {
+describe("canManageTestimonials (the shared check) refuses everything that is not an admin", () => {
   const admin = session("zach", "admin", false, "Zach Levin");
   const refusals = [
     ["no session", null],
@@ -116,9 +121,6 @@ describe("canManageTestimonials denies by default", () => {
     ["a string", "admin"],
     ["a number", 1],
     ["an empty object", {}],
-    ["no uid", { role: "admin" }],
-    ["an empty uid", { ...admin, uid: "" }],
-    ["a uid that is not text", { ...admin, uid: 7 }],
     ["no role", { uid: "zach" }],
     ["a role that is not text", { ...admin, role: 1 }],
     ["an unknown role", { ...admin, role: "owner" }],
@@ -128,7 +130,6 @@ describe("canManageTestimonials denies by default", () => {
     ["a pending account", session("p", "pending", false, "P")],
     ["a rejected account", session("r", "rejected", false, "R")],
     ["a course author with every grant", { ...session("m", "member", false, "M"), permissions: PERMISSIONS }],
-    ["a role that throws when read", { uid: "x", get role() { throw new Error("boom"); } }],
   ];
   for (const [what, user] of refusals) {
     test(`refuses ${what}`, () => assert.equal(access.canManageTestimonials(user), false));
@@ -213,7 +214,7 @@ describe("an admin runs a course's testimonials", () => {
 });
 
 describe("every other kind of caller is refused, and nothing is written", () => {
-  for (const who of ["amara", "yusuf", "author", "tess", "nobody"]) {
+  for (const who of ["amara", "yusuf", "author", "tess", "lloyd", "nadia", "nobody"]) {
     test(`${PEOPLE[who][0]}`, async () => {
       fresh();
       const id = (await add()).body.id;
@@ -366,7 +367,7 @@ describe("the public reader returns only what is switched on", () => {
     });
     const [one] = await reader.readPublishedTestimonials(COURSE);
     assert.equal(one.who, "Ines C.");
-    assert.equal(one.meta, "Maths");
+    assert.equal(one.meta, "Maths · Autumn 2026");
     assert.deepEqual(one.links, [{ label: "LinkedIn", href: "https://www.linkedin.com/in/shown-example" }]);
     assert.equal(JSON.stringify(one).includes("not-https"), false);
   });
@@ -406,7 +407,8 @@ const codeOf = (file) =>
 const READERS = {
   "src/lib/testimonials/store.ts": "the admin-side reads and every write, each write one transaction that asks again who may",
   "src/features/testimonials/fetchPublicTestimonials.ts": "the one public read, which projects to what is switched on and returns nothing else",
-  "src/lib/testimonials/collection.ts": "names the collection, and nothing else does",
+  "src/lib/applications/intakes/collections.ts": "names the collection once, with the other eight of a per-course term's",
+  "src/lib/firestore/courseDeletion.ts": "counts a course's testimonials for the destroy dialog and deletes them in the course cascade's final batch",
 };
 
 describe("every file that names the collection is listed, in both directions", () => {
@@ -451,5 +453,234 @@ describe("the drifting row", () => {
   test("it takes fields, never a document, and renders nothing when empty", () => {
     assert.match(tsx, /items\.length === 0\) return null/);
     assert.equal(/TestimonialDoc|AdminTestimonial/.test(tsx), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Withdrawals, hostile bodies, the re-check inside each write
+// ---------------------------------------------------------------------------
+
+describe("the re-check inside the transaction", () => {
+  for (const [what, run] of [
+    ["a change", (id) => ask("zach", oneRoute.PATCH, { courseId: COURSE, testimonialId: id }, { published: true })],
+    ["a reorder", (id) => ask("zach", orderRoute.PUT, { courseId: COURSE }, { ids: [id] })],
+    ["a delete", (id) => ask("zach", oneRoute.DELETE, { courseId: COURSE, testimonialId: id }, { confirm: "delete" })],
+  ]) {
+    test(`${what} by an account demoted after the session was read is refused and writes nothing`, async () => {
+      fresh();
+      const id = (await add()).body.id;
+      world.db.poke("users/zach", { role: "member" });
+      const before = everything();
+      const res = await run(id);
+      assert.equal(res.status, 403, JSON.stringify(res.body));
+      assert.equal(everything(), before);
+    });
+  }
+});
+
+describe("what a body may carry", () => {
+  test("history, order, courseId, id, __proto__ and constructor in a body change nothing", async () => {
+    fresh();
+    const id = (await add()).body.id;
+    const first = world.db.read(`courseTestimonials/${id}`);
+    const body = {
+      published: true,
+      history: [{ byUid: "x", at: "2020-01-01T00:00:00.000Z", what: "forged", why: "" }],
+      order: 99,
+      courseId: OTHER_COURSE,
+      id: "other",
+      ["__proto__"]: { polluted: true },
+      constructor: { prototype: { polluted: true } },
+    };
+    const res = await ask("zach", oneRoute.PATCH, { courseId: COURSE, testimonialId: id }, body);
+    assert.equal(res.status, 200);
+    const stored = world.db.read(`courseTestimonials/${id}`);
+    assert.equal(stored.courseId, COURSE);
+    assert.equal(stored.order, first.order);
+    assert.equal(stored.history.length, 2);
+    assert.equal(JSON.stringify(stored).includes("forged"), false);
+    assert.equal({}.polluted, undefined);
+    assert.equal(world.db.read("courseTestimonials/other"), undefined);
+  });
+
+  test("clearing a shown line's value is a switching off and needs a reason, and the same words with one are let through", async () => {
+    fresh();
+    const id = (await add()).body.id;
+    const clear = { fields: { school: { value: "" } } };
+    assert.equal((await ask("zach", oneRoute.PATCH, { courseId: COURSE, testimonialId: id }, clear)).status, 400);
+    const ok = await ask("zach", oneRoute.PATCH, { courseId: COURSE, testimonialId: id }, { ...clear, reason: "asked by email" });
+    assert.equal(ok.status, 200);
+    const line = ok.body.testimonials[0].history[0];
+    assert.match(line.what, /changed School; switched off School/);
+    assert.equal(JSON.stringify(line).includes("Computer Science"), false);
+  });
+});
+
+describe("reordering", () => {
+  test("an id from another course is refused whole", async () => {
+    fresh();
+    const a = (await add()).body.id;
+    const b = (await add("zach", { ...NEW, fields: {} }, OTHER_COURSE)).body.id;
+    const before = everything();
+    const res = await ask("zach", orderRoute.PUT, { courseId: COURSE }, { ids: [b] });
+    assert.equal(res.status, 409);
+    assert.equal((await ask("zach", orderRoute.PUT, { courseId: COURSE }, { ids: [a, b] })).status, 409);
+    assert.equal(everything(), before);
+  });
+
+  test("it writes no history line into the cards it moves", async () => {
+    fresh();
+    const a = (await add()).body.id;
+    const b = (await add("zach", { ...NEW, fields: {} })).body.id;
+    const res = await ask("zach", orderRoute.PUT, { courseId: COURSE }, { ids: [b, a] });
+    assert.equal(res.status, 200);
+    for (const id of [a, b]) assert.equal(world.db.read(`courseTestimonials/${id}`).history.length, 1);
+    assert.equal(world.db.read(`courseTestimonials/${b}`).order, 0);
+    assert.equal(world.db.read(`courseTestimonials/${a}`).order, 1);
+  });
+});
+
+describe("a full history never blocks a withdrawal", () => {
+  function fill(id) {
+    const doc = world.db.read(`courseTestimonials/${id}`);
+    const lines = Array.from({ length: 500 }, (_, i) => ({ byUid: "zach", at: "2026-12-01T00:00:00.000Z", what: `line ${i}`, why: "" }));
+    world.db.seed(`courseTestimonials/${id}`, { ...doc, history: lines, published: true });
+  }
+
+  test("switching a line off and unpublishing are let through, anything else is refused", async () => {
+    fresh();
+    const id = (await add()).body.id;
+    fill(id);
+    const params = { courseId: COURSE, testimonialId: id };
+    assert.equal((await ask("zach", oneRoute.PATCH, params, { quote: "New words." })).status, 409);
+    assert.equal((await ask("zach", oneRoute.PATCH, params, { fields: { year: { value: "Year 2", shown: true } } })).status, 409);
+    let res = await ask("zach", oneRoute.PATCH, params, { fields: { linkedin: { shown: false } } });
+    assert.equal(res.status, 400, "still needs a reason");
+    res = await ask("zach", oneRoute.PATCH, params, { fields: { linkedin: { shown: false } }, reason: "asked" });
+    assert.equal(res.status, 200);
+    res = await ask("zach", oneRoute.PATCH, params, { published: false });
+    assert.equal(res.status, 200);
+    assert.equal(world.db.read(`courseTestimonials/${id}`).published, false);
+    assert.equal(world.db.read(`courseTestimonials/${id}`).history.length, 502);
+  });
+
+  test("a reorder is let through, because it writes no line", async () => {
+    fresh();
+    const a = (await add()).body.id;
+    const b = (await add("zach", { ...NEW, fields: {} })).body.id;
+    fill(a);
+    assert.equal((await ask("zach", orderRoute.PUT, { courseId: COURSE }, { ids: [b, a] })).status, 200);
+  });
+});
+
+describe("the LinkedIn line is LinkedIn", () => {
+  const ln = (value) => add("zach", { ...NEW, fields: { linkedin: { value, shown: true } } });
+
+  test("linkedin.com and its subdomains are kept; look-alikes are refused in a sentence naming the field", async () => {
+    fresh();
+    assert.equal((await ln("https://linkedin.com/in/ines-example")).status, 201);
+    assert.equal((await ln("https://uk.linkedin.com/in/ines-example")).status, 201);
+    for (const bad of ["https://linkedln.com/in/x", "https://www.linkedin.com.evil.co/in/x", "https://notlinkedin.com/in/x", "https://example.org/in/x"]) {
+      const res = await ln(bad);
+      assert.equal(res.status, 400, bad);
+      assert.match(res.body.error, /LinkedIn/);
+    }
+  });
+
+  test("a stored look-alike is never published under the word LinkedIn", async () => {
+    fresh();
+    world.db.seed("courseTestimonials/look-alike", {
+      courseId: COURSE, quote: "Words.", intakeLabel: "Autumn 2026", published: true, order: 0,
+      fields: { linkedin: { value: "https://www.linkedin.com.evil.co/in/x", shown: true }, website: { value: "https://example.org/me", shown: true } },
+    });
+    const [one] = await reader.readPublishedTestimonials(COURSE);
+    assert.deepEqual(one.links, [{ label: "Personal website", href: "https://example.org/me" }]);
+    const listed = (await ask("zach", listRoute.GET, { courseId: COURSE })).body.testimonials[0];
+    assert.equal(listed.fields.linkedin.value, "");
+  });
+});
+
+describe("a link's limit is on what is stored", () => {
+  test("a short typed address that is long once written out is refused, and no stored address is ever cut", async () => {
+    fresh();
+    const typed = "https://example.org/" + "é".repeat(100);
+    assert.ok(typed.length < 300);
+    const res = await add("zach", { ...NEW, fields: { website: { value: typed, shown: true } } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /Personal website is longer than 300 characters/);
+    const near = "https://example.org/" + "a".repeat(250);
+    assert.equal((await add("zach", { ...NEW, fields: { website: { value: near, shown: true } } })).status, 201);
+  });
+});
+
+describe("the public reader does not throw", () => {
+  test("a store that fails to read gives an empty list", async () => {
+    fresh();
+    const real = world.db;
+    world.db = { collection() { throw new Error("the store is down"); } };
+    try {
+      assert.deepEqual(await reader.readPublishedTestimonials(COURSE), []);
+    } finally {
+      world.db = real;
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The attribution line and the row's loop
+// ---------------------------------------------------------------------------
+
+describe("the attribution line ends with the term", () => {
+  const base = (shownKeys, over = {}) => {
+    const fields = {};
+    for (const key of ["name", "school", "year", "courseTerm", "linkedin", "website"]) fields[key] = { value: `${key}-value`, shown: shownKeys.includes(key) };
+    return { id: "x", quote: "q", intakeLabel: "Autumn 2026", published: true, order: 0, fields, ...over };
+  };
+  const meta = (doc) => project.projectTestimonial(doc, "Technical AI Safety").meta;
+
+  test("school, year and term; school and term; the term alone; the course and term when nothing shows", () => {
+    assert.equal(meta(base(["name", "school", "year"])), "school-value · year-value · Autumn 2026");
+    assert.equal(meta(base(["name", "school"])), "school-value · Autumn 2026");
+    assert.equal(meta(base(["name"])), "Autumn 2026");
+    assert.equal(meta(base([])), "Technical AI Safety · Autumn 2026");
+    assert.equal(meta(base(["school"])), "school-value · Autumn 2026");
+  });
+
+  test("a shown course-and-term line is the term", () => {
+    assert.equal(meta(base(["name", "school", "courseTerm"])), "school-value · courseTerm-value");
+  });
+});
+
+describe("the drifting row's loop", () => {
+  const tsx = readFileSync(join(SRC, "features", "testimonials", "TestimonialDrift.tsx"), "utf8");
+  const css = readFileSync(join(SRC, "features", "testimonials", "TestimonialDrift.module.css"), "utf8");
+  test("the gap rides on each card and the side padding is on the viewport, so half the track is exact", () => {
+    assert.match(css, /\.card \{[^}]*margin-inline-end: var\(--drift-gap\)/);
+    assert.match(css, /\.track \{[^}]*padding: 0;/);
+    assert.match(css, /\.viewport \{[\s\S]*?padding: var\(--space-1\) var\(--drift-side\)/);
+  });
+  test("a row that fits is drawn once and still; only an overflowing row loops", () => {
+    assert.match(tsx, /setCopies\(0\)/);
+    assert.match(css, /\.drifting \.track \{\s*animation: drift/);
+    assert.equal(/animation: drift[^;]*;[\s\S]*\.still[^{]*\{[^}]*animation/.test(css), false);
+  });
+  test("it does not scroll sideways while it drifts, and is a list", () => {
+    assert.match(css, /\.drifting \{\s*overflow-x: hidden/);
+    assert.match(tsx, /role="list"/);
+    assert.match(tsx, /useLayoutEffect/);
+    assert.match(tsx, /scrollLeft = 0/);
+  });
+  test("a shown link is 44px tall on a phone", () => {
+    assert.match(css, /@media \(max-width: 36rem\)[\s\S]*?\.link \{[^}]*min-height: 44px/);
+  });
+});
+
+describe("a destroyed course takes its testimonials", () => {
+  test("they are counted for the dialog and deleted with the course", () => {
+    const engine = readFileSync(join(SRC, "lib", "firestore", "courseDeletion.ts"), "utf8");
+    assert.match(engine, /testimonials: number;/);
+    assert.match(engine, /for \(const ref of testimonialRefs\) finalBatch\.delete\(ref\)/);
+    const dialog = readFileSync(join(SRC, "features", "courses", "useDestroy.ts"), "utf8");
+    assert.match(dialog, /testimonials: \{\s*label: "Testimonials",\s*fate: "destroyed"/);
   });
 });

@@ -10,7 +10,7 @@ import { readRunProgrammes } from "@/lib/courses/coursePage/runProgrammes";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireCourseAuthorPage } from "@/lib/firebase/pageGates";
 import { normalizeCourse } from "@/lib/firestore/courses";
-import { canManageTestimonials } from "@/lib/testimonials/access";
+import { canManageTestimonials } from "@/lib/applications/intakes/access";
 import { listForAdmin } from "@/lib/testimonials/store";
 import styles from "@/features/courses/courseAdmin.module.css";
 

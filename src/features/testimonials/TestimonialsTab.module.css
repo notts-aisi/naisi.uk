@@ -44,7 +44,6 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  cursor: grab;
 }
 .itemOpen {
   border-color: var(--color-accent);
@@ -188,7 +187,35 @@
   font-size: 0.875rem;
 }
 .mono {
-  font-family: "Space Mono", ui-monospace, monospace;
+  font-family: var(--font-mono);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.handle {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  min-width: 44px;
+  justify-content: center;
+  color: var(--color-text-muted);
+  cursor: grab;
+  user-select: none;
+}
+.itemDragging {
+  opacity: 0.5;
 }
 .actions {
   display: flex;

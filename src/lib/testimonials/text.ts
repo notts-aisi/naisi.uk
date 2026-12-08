@@ -27,6 +27,24 @@ export function keptLink(value: string): { href: string; host: string } | null {
   return target;
 }
 
+/** LinkedIn's own addresses: `linkedin.com` and anything under it. */
+export function isLinkedInHost(host: string): boolean {
+  // `host` is the parsed hostname: its last two labels must be LinkedIn's.
+  return host.split(".").slice(-2).join(".") === "linkedin.com";
+}
+
+/**
+ * An address that may be kept for one of the two link lines: `keptLink`'s
+ * rule, and for LinkedIn the host must be LinkedIn's own, so a look-alike is
+ * never kept (or shown) under that word.
+ */
+export function keptLinkFor(key: "linkedin" | "website", value: string): { href: string; host: string } | null {
+  const kept = keptLink(value);
+  if (!kept) return null;
+  if (key === "linkedin" && !isLinkedInHost(kept.host)) return null;
+  return kept;
+}
+
 /** A real civil date (YYYY-MM-DD). */
 export function isCivilDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

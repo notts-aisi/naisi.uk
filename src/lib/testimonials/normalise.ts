@@ -1,5 +1,5 @@
-import { blankFields, FIELD_KEYS, LIMITS, LINK_KEYS, type HistoryLine, type TestimonialDoc } from "./model";
-import { isCivilDate, keptLink, oneLine, passage } from "./text";
+import { blankFields, FIELD_KEYS, LIMITS, type HistoryLine, type TestimonialDoc } from "./model";
+import { isCivilDate, keptLinkFor, oneLine, passage } from "./text";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,11 +16,14 @@ export function normalizeTestimonial(id: string, data: Record<string, unknown>):
   const stored = isRecord(data.fields) ? data.fields : {};
   for (const key of FIELD_KEYS) {
     const entry = isRecord(stored[key]) ? stored[key] : {};
-    let value = oneLine(entry.value).slice(0, LIMITS.field[key]);
+    // An address is held to its limit as stored, never cut (a cut address is not the address).
+    let value = oneLine(entry.value);
     let shown = entry.shown === true;
-    if ((LINK_KEYS as readonly string[]).includes(key) && value !== "") {
-      const kept = keptLink(value);
-      value = kept ? kept.href : "";
+    if (key === "linkedin" || key === "website") {
+      const kept = value === "" ? null : keptLinkFor(key, value);
+      value = kept && kept.href.length <= LIMITS.field[key] ? kept.href : "";
+    } else {
+      value = value.slice(0, LIMITS.field[key]);
     }
     if (value === "") shown = false;
     fields[key] = { value, shown };

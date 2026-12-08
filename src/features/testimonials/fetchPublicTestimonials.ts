@@ -1,6 +1,6 @@
 import "server-only";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { TESTIMONIALS_COLLECTION } from "@/lib/testimonials/collection";
+import { COURSE_TESTIMONIALS_COLLECTION } from "@/lib/applications/intakes/collections";
 import { normalizeTestimonial } from "@/lib/testimonials/normalise";
 import { projectPublished, type PublicTestimonial } from "@/lib/testimonials/project";
 
@@ -16,6 +16,9 @@ import { projectPublished, type PublicTestimonial } from "@/lib/testimonials/pro
  * shown links. A hidden value, the consent, the history, who added it and
  * the document's id never leave it.
  *
+ * It does not decide a course is public: its caller has already decided to show
+ * the course, and it is called from nowhere else.
+ *
  * It answers an empty list rather than throwing: a course page must not fail
  * because its testimonials could not be read.
  */
@@ -25,7 +28,7 @@ export async function readPublishedTestimonials(courseId: string): Promise<Publi
   if (!db) return [];
   try {
     const [snap, course] = await Promise.all([
-      db.collection(TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get(),
+      db.collection(COURSE_TESTIMONIALS_COLLECTION).where("courseId", "==", courseId).get(),
       db.collection("courses").doc(courseId).get(),
     ]);
     const title = course.exists ? course.get("title") : "";

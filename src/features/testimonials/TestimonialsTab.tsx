@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field, Input, Textarea } from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
@@ -22,10 +22,10 @@ type Props = { courseId: string; courseTitle: string; initial: AdminTestimonial[
 const NEW = "new";
 
 function whoOf(t: AdminTestimonial): string {
-  return t.fields.name.value || SCREEN.previewWho;
+  return t.fields.name.value || SCREEN.anonymous;
 }
 
-function moved(ids: string[], from: number, to: number): string[] {
+function movedList(ids: string[], from: number, to: number): string[] {
   const next = [...ids];
   const [one] = next.splice(from, 1);
   next.splice(to, 0, one);
@@ -39,51 +39,99 @@ function moved(ids: string[], from: number, to: number): string[] {
  */
 export default function TestimonialsTab({ courseId, courseTitle, initial }: Props) {
   const [list, setList] = useState(initial);
-  const [openId, setOpenId] = useState<string | null>(null);
+  /** Which one is open. `slot` changes when a different one is opened, so a new editor starts fresh; adding keeps it. */
+  const [open, setOpen] = useState<{ slot: number; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState<(() => void) | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const focusAfter = useRef<{ id: string; dir: "up" | "down" } | null>(null);
 
-  async function applyOrder(ids: string[]) {
+  /** Run `go` now, or after the person has said they are happy to lose what they typed. */
+  function unlessUnsaved(go: () => void) {
+    if (dirty) setAsking(() => go);
+    else go();
+  }
+  const openOne = (id: string) => unlessUnsaved(() => { setDirty(false); setOpen((o) => ({ slot: (o?.slot ?? 0) + 1, id })); });
+
+  async function applyOrder(ids: string[], moved: { id: string; dir: "up" | "down" } | null) {
     const before = list;
     setList(ids.map((id) => before.find((t) => t.id === id)!));
     setError(null);
+    if (moved) {
+      focusAfter.current = moved;
+      setAnnounce(SCREEN.moved(ids.indexOf(moved.id) + 1, ids.length));
+    }
     try {
       setList((await reorderRequest(courseId, ids)).testimonials);
     } catch (err) {
       setList(before);
+      setAnnounce("");
       setError(err instanceof Error ? err.message : SCREEN.orderFailed);
     }
   }
 
+  // After a move by button, focus stays on a button that is still enabled.
+  useEffect(() => {
+    const moved = focusAfter.current;
+    if (!moved || !listRef.current) return;
+    focusAfter.current = null;
+    const index = list.findIndex((t) => t.id === moved.id);
+    const dir = moved.dir === "up" && index === 0 ? "down" : moved.dir === "down" && index === list.length - 1 ? "up" : moved.dir;
+    listRef.current.querySelector<HTMLElement>(`[data-move="${moved.id}:${dir}"]`)?.focus();
+  }, [list]);
+
   const ids = list.map((t) => t.id);
-  const open = openId === NEW ? null : (list.find((t) => t.id === openId) ?? null);
+  const atLimit = list.length >= LIMITS.perCourse;
+  const openDoc = open && open.id !== NEW ? (list.find((t) => t.id === open.id) ?? null) : null;
 
   return (
     <div className={styles.wrap}>
       <section className={styles.listColumn} aria-labelledby="testimonials-title">
-        <span className={styles.eyebrow}>{SCREEN.eyebrow}</span>
+        <span className={styles.eyebrow}>{SCREEN.eyebrow(courseTitle || "This course")}</span>
         <h2 id="testimonials-title" className={styles.title}>{SCREEN.title}</h2>
-        <Button onClick={() => setOpenId(NEW)} disabled={list.length >= LIMITS.perCourse}>
-          {SCREEN.add}
-        </Button>
+        <div className={styles.addRow}>
+          <Button onClick={() => unlessUnsaved(() => { setDirty(false); setOpen((o) => ({ slot: (o?.slot ?? 0) + 1, id: NEW })); })} disabled={atLimit}>
+            {SCREEN.add}
+          </Button>
+          {atLimit && <span className={styles.note}>{SCREEN.addLimit(LIMITS.perCourse)}</span>}
+        </div>
         {error && <Notice tone="warning" role="alert">{error}</Notice>}
+        <p className={styles.srOnly} role="status" aria-live="polite">{announce}</p>
         {list.length === 0 && <p className={styles.note}>{SCREEN.empty}</p>}
-        <ul className={styles.list}>
+        <ul className={styles.list} ref={listRef}>
           {list.map((t, index) => (
             <li
               key={t.id}
-              className={`${styles.item} ${t.id === openId ? styles.itemOpen : ""}`}
-              draggable
-              onDragStart={() => setDragging(t.id)}
-              onDragEnd={() => setDragging(null)}
+              className={`${styles.item} ${t.id === open?.id ? styles.itemOpen : ""} ${t.id === dragging ? styles.itemDragging : ""}`}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => {
                 const from = dragging ? ids.indexOf(dragging) : -1;
+                const moving = dragging;
                 setDragging(null);
-                if (from >= 0 && from !== index) void applyOrder(moved(ids, from, index));
+                if (from >= 0 && from !== index && moving) {
+                  void applyOrder(movedList(ids, from, index), null);
+                  setAnnounce(SCREEN.moved(index + 1, ids.length));
+                }
               }}
             >
-              <button type="button" className={styles.itemOpenButton} onClick={() => setOpenId(t.id)} aria-pressed={t.id === openId}>
+              <span
+                className={styles.handle}
+                draggable
+                title={SCREEN.dragHandle}
+                aria-hidden="true"
+                onDragStart={(e) => {
+                  setDragging(t.id);
+                  const card = e.currentTarget.closest("li");
+                  if (card) e.dataTransfer.setDragImage(card, 16, 16);
+                }}
+                onDragEnd={() => setDragging(null)}
+              >
+                ⠿
+              </span>
+              <button type="button" className={styles.itemOpenButton} onClick={() => openOne(t.id)} aria-pressed={t.id === open?.id}>
                 <span className={styles.itemHead}>
                   <strong>{whoOf(t)}</strong>
                   <span className={`${styles.pill} ${t.published ? styles.pillOn : ""}`}>
@@ -93,8 +141,8 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
                 <span className={styles.excerpt}>{t.quote}</span>
               </button>
               <span className={styles.moves}>
-                <button type="button" className={styles.move} disabled={index === 0} onClick={() => void applyOrder(moved(ids, index, index - 1))} aria-label={`${SCREEN.moveUp}: ${whoOf(t)}`}>↑</button>
-                <button type="button" className={styles.move} disabled={index === list.length - 1} onClick={() => void applyOrder(moved(ids, index, index + 1))} aria-label={`${SCREEN.moveDown}: ${whoOf(t)}`}>↓</button>
+                <button type="button" className={styles.move} data-move={`${t.id}:up`} disabled={index === 0} onClick={() => void applyOrder(movedList(ids, index, index - 1), { id: t.id, dir: "up" })} aria-label={`${SCREEN.moveUp}: ${whoOf(t)}`}>↑</button>
+                <button type="button" className={styles.move} data-move={`${t.id}:down`} disabled={index === list.length - 1} onClick={() => void applyOrder(movedList(ids, index, index + 1), { id: t.id, dir: "down" })} aria-label={`${SCREEN.moveDown}: ${whoOf(t)}`}>↓</button>
               </span>
             </li>
           ))}
@@ -102,19 +150,44 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
         <p className={styles.note}>{SCREEN.listNote}</p>
       </section>
 
-      {(openId === NEW || open) && (
+      {open && (open.id === NEW || openDoc) && (
         <Editor
-          key={openId ?? ""}
+          key={open.slot}
           courseId={courseId}
           courseTitle={courseTitle}
-          saved={open}
+          saved={openDoc}
+          onDirty={setDirty}
           onList={(next, id) => {
             setList(next);
-            if (id) setOpenId(id);
+            // Adding keeps the same editor, now showing the saved one.
+            if (id) setOpen((o) => (o ? { slot: o.slot, id } : o));
           }}
-          onClose={() => setOpenId(null)}
+          onClose={() => unlessUnsaved(() => { setDirty(false); setOpen(null); })}
+          onDeleted={() => { setDirty(false); setOpen(null); }}
         />
       )}
+
+      <Modal open={asking !== null} onClose={() => setAsking(null)} ariaLabel={SCREEN.discardTitle} width="sm">
+        {(dismiss) => (
+          <div className={styles.modal}>
+            <h3 className={styles.modalTitle}>{SCREEN.discardTitle}</h3>
+            <p>{SCREEN.discardBody}</p>
+            <div className={styles.actions}>
+              <Button variant="secondary" onClick={dismiss}>{SCREEN.discardKeep}</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const go = asking;
+                  setAsking(null);
+                  go?.();
+                }}
+              >
+                {SCREEN.discardConfirm}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -148,24 +221,46 @@ function Editor({
   courseId,
   courseTitle,
   saved,
+  onDirty,
   onList,
   onClose,
+  onDeleted,
 }: {
   courseId: string;
   courseTitle: string;
   saved: AdminTestimonial | null;
+  onDirty: (dirty: boolean) => void;
   onList: (next: AdminTestimonial[], id?: string) => void;
   onClose: () => void;
+  onDeleted: () => void;
 }) {
   const [draft, setDraft] = useState(() => draftOf(saved));
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Opening one shows it (below the list on a phone) and moves focus to its heading.
+  useEffect(() => {
+    const heading = headingRef.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start" });
+  }, []);
+
+  const dirty = JSON.stringify({ ...draft, reason: "" }) !== JSON.stringify({ ...draftOf(saved), reason: "" });
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "warning"; text: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState("");
 
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
-  const setField = (key: FieldKey, patch: Partial<TestimonialField>) =>
+  // Any edit clears "Saved.".
+  const set = (patch: Partial<Draft>) => {
+    setMessage((m) => (m?.text === SCREEN.saved ? null : m));
+    setDraft((d) => ({ ...d, ...patch }));
+  };
+  const setField = (key: FieldKey, patch: Partial<TestimonialField>) => {
+    setMessage((m) => (m?.text === SCREEN.saved ? null : m));
     setDraft((d) => ({ ...d, fields: { ...d.fields, [key]: { ...d.fields[key], ...patch } } }));
+  };
 
   const turningOff = saved ? FIELD_KEYS.filter((key) => saved.fields[key].shown && !draft.fields[key].shown) : [];
   const needsReason = turningOff.length > 0;
@@ -183,6 +278,9 @@ function Editor({
           fields: draft.fields,
         });
         onList(result.testimonials, result.id);
+        // What the server stored (trimmed, addresses written out) is what the editor now shows.
+        const stored = result.testimonials.find((t) => t.id === result.id);
+        if (stored) setDraft(draftOf(stored));
       } else {
         const fields: Record<string, Partial<TestimonialField>> = {};
         for (const key of FIELD_KEYS) {
@@ -203,7 +301,8 @@ function Editor({
         if (Object.keys(consent).length > 0) body.consent = consent;
         const result = await changeTestimonialRequest(courseId, saved.id, body);
         onList(result.testimonials);
-        setDraft((d) => ({ ...d, reason: "" }));
+        const stored = result.testimonials.find((t) => t.id === saved.id);
+        if (stored) setDraft(draftOf(stored));
       }
       setMessage({ tone: "info", text: SCREEN.saved });
     } catch (err) {
@@ -220,7 +319,7 @@ function Editor({
       const result = await deleteTestimonialRequest(courseId, saved.id, typed);
       setDeleting(false);
       onList(result.testimonials);
-      onClose();
+      onDeleted();
     } catch (err) {
       setMessage({ tone: "warning", text: err instanceof Error ? err.message : SCREEN.saveFailed });
       setDeleting(false);
@@ -239,7 +338,7 @@ function Editor({
   return (
     <section className={styles.editor} aria-labelledby="testimonial-editor-title">
       <div className={styles.editorHead}>
-        <h2 id="testimonial-editor-title" className={styles.editorTitle}>{heading}</h2>
+        <h2 id="testimonial-editor-title" ref={headingRef} tabIndex={-1} className={styles.editorTitle}>{heading}</h2>
         <Switch checked={draft.published} onChange={(published) => set({ published })} label={SCREEN.published} />
       </div>
 
@@ -269,21 +368,37 @@ function Editor({
             <Switch
               checked={draft.fields[key].shown}
               onChange={(shown) => setField(key, { shown })}
-              label={draft.fields[key].shown ? SCREEN.shown : SCREEN.switchedOff}
+              label={
+                <>
+                  <span className={styles.srOnly}>{FIELD_LABELS[key]}: </span>
+                  {draft.fields[key].shown ? SCREEN.shown : SCREEN.switchedOff}
+                </>
+              }
               disabled={draft.fields[key].value.trim() === ""}
             />
           </div>
         ))}
       </div>
       {needsReason && (
-        <Field id="t-reason" label={SCREEN.reasonLabel} hint={SCREEN.reasonHint}>
-          <Input id="t-reason" maxLength={LIMITS.reason} value={draft.reason} onChange={(e) => set({ reason: e.target.value })} />
+        <Field
+          id="t-reason"
+          label={SCREEN.reasonLabel}
+          hint={draft.reason.trim() === "" ? `${SCREEN.reasonNeeded} ${SCREEN.reasonHint}` : SCREEN.reasonHint}
+        >
+          <Input
+            id="t-reason"
+            required
+            aria-required="true"
+            maxLength={LIMITS.reason}
+            value={draft.reason}
+            onChange={(e) => set({ reason: e.target.value })}
+          />
         </Field>
       )}
 
       <div className={styles.two}>
         <Field id="t-consent-on" label={SCREEN.consentOn}>
-          <Input id="t-consent-on" type="date" value={draft.consentOn} onChange={(e) => set({ consentOn: e.target.value })} />
+          <Input id="t-consent-on" type="date" className={styles.mono} value={draft.consentOn} onChange={(e) => set({ consentOn: e.target.value })} />
         </Field>
         <Field id="t-consent-how" label={SCREEN.consentHow}>
           <Input
@@ -311,6 +426,7 @@ function Editor({
 
       {message && <Notice tone={message.tone} role={message.tone === "warning" ? "alert" : "status"}>{message.text}</Notice>}
       <div className={styles.actions}>
+        <Button variant="secondary" onClick={onClose} disabled={busy}>{SCREEN.close}</Button>
         {saved && <Button variant="secondary" onClick={() => { setTyped(""); setDeleting(true); }} disabled={busy}>{SCREEN.delete}</Button>}
         <Button onClick={() => void save()} disabled={busy || (needsReason && draft.reason.trim() === "")}>
           {busy ? SCREEN.saving : SCREEN.save}
