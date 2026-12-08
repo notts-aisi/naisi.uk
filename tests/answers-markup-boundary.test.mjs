@@ -15,41 +15,59 @@
  *
  * What keeps them apart, each held here:
  *
- *  1. ONE FILE SETS HTML. Under the two folders, `QuestionText.tsx` is the
- *     only file that sets markup from a string, it does so once, from a
- *     maths segment's `html`, and the top of the file says so. Every way of
- *     setting markup from a string is looked for, in code only (comments and
- *     the words inside strings are not code).
- *  2. KATEX IS THE MATHS MODULE'S ALONE. Across `src`, only `questionMaths.ts`
- *     imports `katex`, its first line is `import "server-only"` (so
+ *  1. ONE FILE SETS HTML. Every file under the two folders is read, whatever
+ *     its kind (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`; a stylesheet is
+ *     the only other kind allowed there). `QuestionText.tsx` is the only one
+ *     that sets markup from a string, it does so once, from a maths segment's
+ *     `html`, and the top of the file says so. Markup set from a string is
+ *     looked for by the compiler's parser, in code only, under every name it
+ *     goes by, however the name is written: a property (`.innerHTML`), a key
+ *     in brackets or in an object (`node["innerHTML"]`, `{ innerHTML }`,
+ *     `{ ["dangerouslySetInnerHTML"]: … }`), an attribute's name handed as a
+ *     string (`setAttribute("srcdoc", …)`), or a call (`insertAdjacentHTML`,
+ *     `createContextualFragment`, `DOMParser`, `document.write`).
+ *  2. A SEGMENT'S HTML IS KATEX'S. `RenderedMaths` is made only in the maths
+ *     module. In every file that deals in segments (it names `QuestionSegment`,
+ *     `RenderedMaths`, `QuestionText` or the maths module, or writes
+ *     `kind: "maths"`), nothing is cast to `never`, `any` or `unknown`, no
+ *     cast is cast again, and no `html` is handed a cast at all.
+ *  3. KATEX IS THE MATHS MODULE'S ALONE. Across `src`, only `questionMaths.ts`
+ *     imports `katex`, and its first line is `import "server-only"` (so
  *     `tests/client-server-boundary.test.mjs` keeps it out of every browser
- *     bundle), and only it makes a `RenderedMaths`.
- *  3. THE ANSWER RENDERER NEVER REACHES MATHS. Everything the two answer
- *     files import, however deep, is walked: none of it is the maths module,
- *     the maths component or `katex`.
- *  4. NOTHING THAT IMPORTS THE ANSWER RENDERER IMPORTS THE MATHS MODULE. A
- *     file holding both is a file where an answer could be put through
- *     KaTeX. A screen that shows a question with maths and an answer beneath
- *     it gets its segments from a file that does not import the answer
- *     renderer (a server page, say), and hands them down.
- *  5. NOTHING RE-EXPORTS EITHER, so every file that uses one names it, and
- *     the two checks above see every user.
+ *     bundle).
+ *  4. EVERY READER OF THE MATHS MODULE IS LISTED. `MATHS_READERS` names every
+ *     file under `src`, `scripts` and `tests` that reaches `questionMaths.ts` in
+ *     any form (an import, a type import, a re-export, `require`, `import()`),
+ *     each with what text it hands `questionSegments`, both ways: a reader
+ *     not on the list fails, and so does an entry that no longer reads it. No
+ *     reader under `src` exports a name it took from the module, and none
+ *     reaches the answer renderer.
+ *  5. THE ANSWER RENDERER NEVER REACHES MATHS, AND NEITHER DOES ITS USER.
+ *     Everything the two answer files import, however deep, is walked, and so
+ *     is everything each file that imports them imports: none of it is the
+ *     maths module or `katex`. So a helper that wraps `questionSegments` cannot
+ *     sit beside the answer renderer either. A screen that shows a question
+ *     with maths and an answer beneath it makes the segments where the answer
+ *     renderer is not imported (a server page, say) and hands them down.
+ *     Nothing re-exports the answer renderer, so every user names it.
  *
  * Each check is a function, run over the real tree and, so a check that has
  * quietly stopped looking fails rather than passes, over sources made up to
  * break it.
+ *
+ * What it cannot see: a name built at run time (`"inner" + "HTML"`), and
+ * segments that arrive as parsed JSON, which need no cast to look like
+ * segments. Segments travel from the server to a component as props.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { resolveImport, walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SRC = join(REPO_ROOT, "src");
 const rel = (file) => relative(REPO_ROOT, file).split(sep).join("/");
 const read = (file) => readFileSync(join(REPO_ROOT, file), "utf8");
 
@@ -63,96 +81,207 @@ const SETS_HTML = {
 };
 
 const MATHS_MODULE = "src/lib/answers/questionMaths.ts";
-const MATHS_FILES = [MATHS_MODULE, SETS_HTML.file];
 const MATHS_PACKAGE = "katex";
 const ANSWER_RENDERER = ["src/lib/answers/answerText.ts", "src/components/answers/AnswerText.tsx"];
 
+/**
+ * Every file that reaches the maths module, and what text it hands
+ * `questionSegments`. Under `src` a reader is any file with a module reference
+ * that resolves to the module; under `scripts` and `tests`, any file that
+ * names it.
+ */
+const MATHS_READERS = new Map([
+  [
+    "src/components/answers/QuestionText.tsx",
+    "imports only the type of a segment, to draw segments the server made; it hands questionSegments no text",
+  ],
+  [
+    "tests/answers-question-maths.test.mjs",
+    "hands questionSegments the question texts in its tables (ordinary, hostile and layout maths) and the form builder's example",
+  ],
+  [
+    "tests/answers-markup-boundary.test.mjs",
+    "names the module to hold this list and the rules round it; it hands questionSegments no text",
+  ],
+]);
+
 // ---------------------------------------------------------------------------
-// The checks, as functions of what they read
+// Reading files
 // ---------------------------------------------------------------------------
 
-/** Every way of setting markup from a string, and what to call it. */
-const HTML_SETTERS = [
-  [/\bdangerouslySetInnerHTML\b/g, "dangerouslySetInnerHTML"],
-  [/\b__html\b/g, "an __html payload"],
-  [/\.\s*(innerHTML|outerHTML)\b/g, "innerHTML or outerHTML"],
-  [/\binsertAdjacentHTML\b/g, "insertAdjacentHTML"],
-  [/\bdocument\s*\.\s*write(ln)?\b/g, "document.write"],
-  [/\bcreateContextualFragment\b/g, "createContextualFragment"],
-  [/\b(set|parse)HTMLUnsafe\b/g, "setHTMLUnsafe or parseHTMLUnsafe"],
-  [/\bDOMParser\b/g, "DOMParser"],
-  [/\bsrcdoc\b/gi, "an iframe's srcdoc"],
-];
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const STYLESHEET = /\.module\.css$/;
 
-/** Each way a piece of source sets markup from a string, once per time it does. Code only. */
-function htmlSettersIn(source) {
-  const code = stripSource(source);
-  const found = [];
-  for (const [pattern, what] of HTML_SETTERS) {
-    const times = (code.match(pattern) ?? []).length;
-    for (let at = 0; at < times; at += 1) found.push(what);
+/** Every file under a folder, any kind, depth first, leaving out installed packages. */
+function* filesUnder(dir) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir).sort()) {
+    if (entry === "node_modules") continue;
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) yield* filesUnder(full);
+    else yield full;
   }
-  return found;
 }
 
+const codeFilesUnder = (folder) => [...filesUnder(join(REPO_ROOT, folder))].map(rel).filter((file) => CODE.test(file));
+
+function parse(name, text) {
+  const kind = name.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : name.endsWith(".jsx")
+      ? ts.ScriptKind.JSX
+      : /\.(js|mjs|cjs)$/.test(name)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+  return ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, kind);
+}
+
+/** A string written out in full: `"x"`, `'x'` or a template with nothing put into it. */
+const literalText = (node) =>
+  node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
+
 /**
- * Every specifier a module pulls VALUES from, read with the compiler's
- * parser: imports (a type-only import is erased, so it is not one), exports
- * from another module, and `import("…")`. `reexport` marks the second kind.
+ * Every module a file refers to, in every form: an import (`typeOnly` when the
+ * whole statement is erased), an export from another module (`reexport`), an
+ * `import x = require(…)`, a `require(…)`, an `import(…)` and an
+ * `import("…")` type. `names` are the local names an import binds.
  */
-function valueImportsIn(name, text) {
-  const source = ts.createSourceFile(
-    name,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    name.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const out = [];
+function moduleRefsIn(name, text) {
+  const source = parse(name, text);
+  const refs = [];
   const allTypes = (elements) => elements.length > 0 && elements.every((element) => element.isTypeOnly);
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) {
       const clause = node.importClause;
+      const named = clause?.namedBindings;
+      const names = [];
+      if (clause?.name) names.push(clause.name.text);
+      if (named && ts.isNamespaceImport(named)) names.push(named.name.text);
+      if (named && ts.isNamedImports(named)) for (const element of named.elements) names.push(element.name.text);
       const typeOnly =
         clause !== undefined &&
-        (clause.isTypeOnly ||
-          (!clause.name &&
-            clause.namedBindings !== undefined &&
-            ts.isNamedImports(clause.namedBindings) &&
-            allTypes(clause.namedBindings.elements)));
-      if (!typeOnly) out.push({ specifier: node.moduleSpecifier.text, reexport: false });
+        (clause.isTypeOnly || (!clause.name && named !== undefined && ts.isNamedImports(named) && allTypes(named.elements)));
+      refs.push({ specifier: node.moduleSpecifier.text, typeOnly, reexport: false, names });
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
       const typeOnly =
         node.isTypeOnly ||
         (node.exportClause !== undefined && ts.isNamedExports(node.exportClause) && allTypes(node.exportClause.elements));
-      if (!typeOnly) out.push({ specifier: node.moduleSpecifier.text, reexport: true });
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      out.push({ specifier: node.arguments[0].text, reexport: false });
+      refs.push({ specifier: node.moduleSpecifier.text, typeOnly, reexport: true, names: [] });
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      const specifier = literalText(node.moduleReference.expression);
+      if (specifier !== null) refs.push({ specifier, typeOnly: node.isTypeOnly, reexport: false, names: [node.name.text] });
+    } else if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const isImport = callee.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire = ts.isIdentifier(callee) && callee.text === "require";
+      const specifier = literalText(node.arguments[0]);
+      if ((isImport || isRequire) && specifier !== null) {
+        refs.push({ specifier, typeOnly: false, reexport: false, names: [] });
+      }
+    } else if (ts.isImportTypeNode(node)) {
+      const specifier = ts.isLiteralTypeNode(node.argument) ? literalText(node.argument.literal) : null;
+      if (specifier !== null) refs.push({ specifier, typeOnly: true, reexport: false, names: [] });
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return out;
+  return refs;
 }
 
 /** Specifiers that are not code and import nothing. */
 const NOT_CODE = /\.(css|scss|sass|json|png|jpe?g|svg|webp|gif|avif|woff2?|md|txt|ico)$/i;
 
-/** The real tree: a file is read off disk, and a specifier resolved as the loaders resolve it. */
+const RESOLVE_ORDER = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
+
+/** The real tree: a file is read off disk, and a local specifier resolved to a code file. */
 const REAL = {
   read,
   resolve(from, specifier) {
     if (!specifier.startsWith(".") && !specifier.startsWith("@/")) return { package: specifier };
     if (NOT_CODE.test(specifier)) return { none: true };
-    const target = resolveImport(join(REPO_ROOT, from), specifier, SRC);
-    return target ? { file: rel(target) } : { unresolved: `${from} -> ${specifier}` };
+    const base = specifier.startsWith("@/") ? join(REPO_ROOT, "src", specifier.slice(2)) : join(REPO_ROOT, from, "..", specifier);
+    for (const ending of RESOLVE_ORDER) {
+      const candidate = `${base}${ending}`;
+      if (CODE.test(candidate) && existsSync(candidate) && statSync(candidate).isFile()) return { file: rel(candidate) };
+    }
+    return { unresolved: `${from} -> ${specifier}` };
   },
 };
+
+// ---------------------------------------------------------------------------
+// The checks, as functions of what they read
+// ---------------------------------------------------------------------------
+
+/** The names markup is set from a string under, in lower case. */
+const HTML_SETTERS = new Set([
+  "dangerouslysetinnerhtml",
+  "__html",
+  "innerhtml",
+  "outerhtml",
+  "insertadjacenthtml",
+  "createcontextualfragment",
+  "sethtmlunsafe",
+  "parsehtmlunsafe",
+  "sethtml",
+  "domparser",
+  "parsefromstring",
+  "srcdoc",
+  "inserthtml",
+]);
+
+/**
+ * Each name a piece of code sets markup from a string under, once per time it
+ * is written: as a name, a property, an attribute, a key, or a string handed
+ * to anything. And `document.write`, however it is reached. Comments are not
+ * code, so a comment naming one is not counted.
+ */
+function htmlSettersIn(name, text) {
+  const found = [];
+  const isDocument = (node) => /(^|\.)document$/.test(node.getText());
+  const visit = (node) => {
+    const written = ts.isIdentifier(node) || ts.isPrivateIdentifier(node) ? node.text : literalText(node);
+    if (written !== null && HTML_SETTERS.has(written.toLowerCase())) found.push(written.toLowerCase());
+    if (ts.isPropertyAccessExpression(node) && /^write(ln)?$/.test(node.name.text) && isDocument(node.expression)) {
+      found.push("document.write");
+    }
+    if (ts.isElementAccessExpression(node) && /^write(ln)?$/.test(literalText(node.argumentExpression) ?? "") && isDocument(node.expression)) {
+      found.push("document.write");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(name, text));
+  return found;
+}
+
+/** A file that deals in segments, so its casts are read. */
+const DEALS_IN_SEGMENTS = /QuestionSegment|RenderedMaths|QuestionText|questionMaths|\bkind\s*:\s*["'`]maths["'`]/;
+
+/**
+ * The casts a file deals in segments with that could pass anything off as a
+ * segment's markup: one to `never`, `any` or `unknown`, a cast of a cast, any
+ * cast handed to `html`, and a cast to `RenderedMaths` anywhere but the maths
+ * module.
+ */
+function castsIn(name, text, { mathsModule }) {
+  const found = [];
+  const unwrap = (node) => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node);
+  const isCast = (node) => ts.isAsExpression(node) || ts.isTypeAssertionExpression(node);
+  const visit = (node) => {
+    if (isCast(node)) {
+      const type = node.type.getText().trim();
+      if (/^(never|any|unknown)$/.test(type)) found.push(`as ${type}`);
+      if (isCast(unwrap(node.expression))) found.push("a cast of a cast");
+      if (/\bRenderedMaths\b/.test(type) && name !== mathsModule) found.push("as RenderedMaths");
+    }
+    if (ts.isPropertyAssignment(node)) {
+      const key = ts.isIdentifier(node.name) ? node.name.text : literalText(node.name);
+      if (key === "html" && isCast(unwrap(node.initializer))) found.push("html handed a cast");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(name, text));
+  return found;
+}
 
 /**
  * Everything `entries` reach through value imports, however deep: each module
@@ -166,7 +295,8 @@ function reachOf(entries, world) {
   const queue = [...entries];
   while (queue.length > 0) {
     const file = queue.shift();
-    for (const { specifier } of valueImportsIn(file, world.read(file))) {
+    for (const { specifier, typeOnly } of moduleRefsIn(file, world.read(file))) {
+      if (typeOnly) continue;
       const target = world.resolve(file, specifier);
       if (target.package) {
         if (!packages.has(target.package)) packages.set(target.package, reached.get(file));
@@ -182,63 +312,105 @@ function reachOf(entries, world) {
 }
 
 /**
- * Of `files`, each one that imports a file of `renderer` and also imports a
- * file of `maths` or the package `mathsPackage`, with what it imports of
- * each. And each one that re-exports a file of either, which would hide a
- * user from that check.
+ * Of `files`, every one with a module reference that resolves to one of
+ * `targets`, with the references, and every specifier that would not resolve.
  */
-function mixingIn(files, world, { renderer, maths, mathsPackage }) {
-  const mixing = [];
-  const reexporting = [];
+function referrersOf(files, targets, world) {
+  const referrers = new Map();
   const unresolved = [];
   for (const file of files) {
-    const imports = valueImportsIn(file, world.read(file)).map((entry) => ({
-      ...entry,
-      target: world.resolve(file, entry.specifier),
-    }));
-    for (const { target } of imports) if (target.unresolved) unresolved.push(target.unresolved);
-    const of = (set) => imports.filter(({ target }) => target.file && set.includes(target.file));
-    const answers = of(renderer);
-    const mathsImports = [...of(maths), ...imports.filter(({ target }) => target.package === mathsPackage)];
-    if (answers.length > 0 && mathsImports.length > 0) {
-      mixing.push({ file, answers: answers.map((a) => a.specifier), maths: mathsImports.map((m) => m.specifier) });
-    }
-    for (const { target, reexport, specifier } of imports) {
-      if (reexport && target.file && (renderer.includes(target.file) || maths.includes(target.file))) {
-        reexporting.push(`${file} re-exports ${specifier}`);
+    for (const ref of moduleRefsIn(file, world.read(file))) {
+      const target = world.resolve(file, ref.specifier);
+      if (target.unresolved) unresolved.push(target.unresolved);
+      if (target.file && targets.includes(target.file)) {
+        if (!referrers.has(file)) referrers.set(file, []);
+        referrers.get(file).push({ ...ref, target: target.file });
       }
     }
   }
-  return { mixing, reexporting, unresolved };
+  return { referrers, unresolved };
+}
+
+/**
+ * The names a file exports that it took from `module`: a re-export from it,
+ * an imported name in an export list, `export default` of one, an exported
+ * constant that is one, and an exported type that is one.
+ */
+function exportsTakenFrom(file, module, world) {
+  const text = world.read(file);
+  const refs = moduleRefsIn(file, text);
+  const taken = new Set();
+  const out = [];
+  for (const ref of refs) {
+    if (world.resolve(file, ref.specifier).file !== module) continue;
+    if (ref.reexport) out.push(`re-exports ${ref.specifier}`);
+    for (const one of ref.names) taken.add(one);
+  }
+  const isTaken = (node) => {
+    let at = node;
+    while (ts.isPropertyAccessExpression(at)) at = at.expression;
+    return ts.isIdentifier(at) && taken.has(at.text);
+  };
+  const exported = (node) => (node.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+  for (const statement of parse(file, text).statements) {
+    if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      for (const element of statement.exportClause.elements) {
+        const local = (element.propertyName ?? element.name).text;
+        if (taken.has(local)) out.push(`exports ${local}`);
+      }
+    } else if (ts.isExportAssignment(statement) && isTaken(statement.expression)) {
+      out.push(`exports ${statement.expression.getText()} as its default`);
+    } else if (ts.isVariableStatement(statement) && exported(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (declaration.initializer && isTaken(declaration.initializer)) out.push(`exports ${declaration.initializer.getText()}`);
+      }
+    } else if (ts.isTypeAliasDeclaration(statement) && exported(statement) && ts.isTypeReferenceNode(statement.type)) {
+      let typeName = statement.type.typeName;
+      while (ts.isQualifiedName(typeName)) typeName = typeName.left;
+      if (taken.has(typeName.text)) out.push(`exports the type ${statement.type.getText()}`);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
 // The real tree
 // ---------------------------------------------------------------------------
 
-const folderFiles = FOLDERS.flatMap((folder) => [...walkSource(join(REPO_ROOT, folder))].map(rel));
-const everyFile = [...walkSource(SRC)].map(rel);
+const folderFiles = FOLDERS.flatMap((folder) => [...filesUnder(join(REPO_ROOT, folder))].map(rel));
+const folderCode = folderFiles.filter((file) => CODE.test(file));
+const srcCode = codeFilesUnder("src");
 
 describe("the walk reads what it says it reads", () => {
-  test("the two folders hold both renderers", () => {
-    for (const file of [...ANSWER_RENDERER, ...MATHS_FILES]) {
-      assert.ok(folderFiles.includes(file), `${file} is not under ${FOLDERS.join(" or ")}`);
+  test("the two folders hold both renderers, and only code and stylesheets", () => {
+    for (const file of [...ANSWER_RENDERER, MATHS_MODULE, SETS_HTML.file]) {
+      assert.ok(folderCode.includes(file), `${file} is not under ${FOLDERS.join(" or ")}`);
     }
-    assert.ok(folderFiles.length >= 8, `only ${folderFiles.length} files were read under the two folders`);
-  });
-
-  test("the whole of src is read", () => {
-    assert.ok(everyFile.length > 1000, `only ${everyFile.length} files were read under src`);
-    assert.ok(everyFile.includes("src/components/ui/MemberText.tsx"));
-  });
-
-  test("the import reader finds the imports it is known to hold, and skips a type-only one", () => {
-    const component = valueImportsIn(SETS_HTML.file, read(SETS_HTML.file)).map((entry) => entry.specifier);
-    assert.deepEqual(component, ["react"], "QuestionText's type-only import of the maths module is erased");
-    const renderer = valueImportsIn(ANSWER_RENDERER[1], read(ANSWER_RENDERER[1])).map((entry) => entry.specifier);
-    assert.deepEqual(renderer, ["react", "@/lib/answers/answerText", "./AnswerText.module.css"]);
+    assert.ok(folderCode.length >= 8, `only ${folderCode.length} code files were read under the two folders`);
     assert.deepEqual(
-      valueImportsIn(MATHS_MODULE, read(MATHS_MODULE)).map((entry) => entry.specifier),
+      folderFiles.filter((file) => !CODE.test(file) && !STYLESHEET.test(file)),
+      [],
+      "a file under the answers folders is neither code nor a stylesheet, so nothing here reads it",
+    );
+  });
+
+  test("the whole of src is read, whatever kind of code a file is", () => {
+    assert.ok(srcCode.length > 1000, `only ${srcCode.length} files were read under src`);
+    assert.ok(srcCode.includes("src/components/ui/MemberText.tsx"));
+    assert.ok(srcCode.some((file) => file.endsWith(".js")), "no .js file under src was read");
+  });
+
+  test("the reference reader finds the references it is known to hold", () => {
+    assert.deepEqual(
+      moduleRefsIn(SETS_HTML.file, read(SETS_HTML.file)).map(({ specifier, typeOnly }) => [specifier, typeOnly]),
+      [["react", false], ["@/lib/answers/questionMaths", true]],
+    );
+    assert.deepEqual(
+      moduleRefsIn(ANSWER_RENDERER[1], read(ANSWER_RENDERER[1])).map(({ specifier }) => specifier),
+      ["react", "@/lib/answers/answerText", "./AnswerText.module.css"],
+    );
+    assert.deepEqual(
+      moduleRefsIn(MATHS_MODULE, read(MATHS_MODULE)).map(({ specifier }) => specifier),
       ["server-only", "katex"],
     );
   });
@@ -246,19 +418,18 @@ describe("the walk reads what it says it reads", () => {
 
 describe("one file under the two folders sets HTML", () => {
   test(`it is ${SETS_HTML.file}, and no other file does`, () => {
-    const setters = folderFiles
-      .map((file) => ({ file, found: htmlSettersIn(read(file)) }))
+    const setters = folderCode
+      .map((file) => ({ file, found: htmlSettersIn(file, read(file)) }))
       .filter(({ found }) => found.length > 0);
     assert.deepEqual(
-      setters.map(({ file }) => file),
-      [SETS_HTML.file],
+      setters.map(({ file, found }) => `${file}: ${found.join(", ")}`),
+      [`${SETS_HTML.file}: dangerouslysetinnerhtml, __html`],
       "a file under the answers folders sets markup from a string. An answer is drawn as text nodes " +
         "(AnswerText); the only markup set from a string is a question's maths, in QuestionText.",
     );
   });
 
   test("it sets HTML once, from a maths segment's html, and nothing else", () => {
-    assert.deepEqual(htmlSettersIn(read(SETS_HTML.file)).sort(), ["an __html payload", "dangerouslySetInnerHTML"]);
     const code = stripSource(read(SETS_HTML.file), { keepStrings: true });
     assert.match(
       code,
@@ -275,26 +446,88 @@ describe("one file under the two folders sets HTML", () => {
   });
 });
 
+describe("a segment's html is KaTeX's", () => {
+  test("no file that deals in segments casts anything to look like one", () => {
+    const dealing = srcCode.filter((file) => DEALS_IN_SEGMENTS.test(read(file)));
+    for (const file of [MATHS_MODULE, SETS_HTML.file]) assert.ok(dealing.includes(file), `${file} was not read`);
+    const casting = dealing
+      .map((file) => ({ file, found: castsIn(file, read(file), { mathsModule: MATHS_MODULE }) }))
+      .filter(({ found }) => found.length > 0)
+      .map(({ file, found }) => `${file}: ${found.join(", ")}`);
+    assert.deepEqual(casting, [], "a segment's html is made by questionSegments and by nothing else");
+  });
+
+  test("the maths module makes RenderedMaths, from KaTeX's output, in one place", () => {
+    const code = stripSource(read(MATHS_MODULE), { keepStrings: true });
+    assert.equal((code.match(/\bas RenderedMaths\b/g) ?? []).length, 1);
+    assert.match(code, /return renderToString\(source, \{ \.\.\.KATEX_OPTIONS \}\) as RenderedMaths;/);
+  });
+});
+
 describe("KaTeX is the maths module's alone", () => {
-  test("only the maths module imports katex, in any form", () => {
-    const importers = everyFile
+  test("only the maths module refers to katex, in any form", () => {
+    const referrers = srcCode
       .filter((file) => /katex/i.test(read(file)))
       .filter((file) =>
-        valueImportsIn(file, read(file)).some(({ specifier }) => specifier === MATHS_PACKAGE || specifier.startsWith(`${MATHS_PACKAGE}/`)),
+        moduleRefsIn(file, read(file)).some(({ specifier }) => specifier === MATHS_PACKAGE || specifier.startsWith(`${MATHS_PACKAGE}/`)),
       );
-    assert.deepEqual(importers, [MATHS_MODULE]);
+    assert.deepEqual(referrers, [MATHS_MODULE]);
   });
 
   test("the maths module is server-only, first thing", () => {
     const code = stripSource(read(MATHS_MODULE), { keepStrings: true }).trimStart();
     assert.ok(code.startsWith('import "server-only";'), `${MATHS_MODULE} does not open with import "server-only"`);
   });
+});
 
-  test("only the maths module makes a RenderedMaths", () => {
-    const makers = everyFile
-      .filter((file) => read(file).includes("RenderedMaths"))
-      .filter((file) => /\bas\s+RenderedMaths\b/.test(stripSource(read(file))));
-    assert.deepEqual(makers, [MATHS_MODULE]);
+describe("every reader of the maths module is listed", () => {
+  const { referrers, unresolved } = referrersOf(
+    srcCode.filter((file) => /questionmaths/i.test(read(file))),
+    [MATHS_MODULE],
+    REAL,
+  );
+  const srcReaders = [...referrers.keys()];
+  const otherReaders = [...codeFilesUnder("scripts"), ...codeFilesUnder("tests")].filter((file) =>
+    read(file).includes("questionMaths"),
+  );
+
+  test("the list and the files that read it agree, both ways", () => {
+    assert.deepEqual(unresolved, [], "a reference the reader could not follow is a hole in it");
+    assert.deepEqual(
+      [...srcReaders, ...otherReaders].sort(),
+      [...MATHS_READERS.keys()].sort(),
+      "the files that reach src/lib/answers/questionMaths.ts and MATHS_READERS disagree. A new reader goes " +
+        "on the list with what text it hands questionSegments; an entry that no longer reads it comes off.",
+    );
+    for (const [file, why] of MATHS_READERS) assert.ok(why.length >= 40, `${file} is listed with no real reason`);
+  });
+
+  test("a file under src that names the module in code reaches it in a form the reader follows", () => {
+    for (const file of srcCode) {
+      if (file === MATHS_MODULE) continue;
+      if (/questionMaths/.test(stripSource(read(file), { keepStrings: true }))) {
+        assert.ok(referrers.has(file), `${file} names the maths module in a way the reader cannot follow`);
+      }
+    }
+  });
+
+  test("no reader under src exports a name it took from the module", () => {
+    const exporting = srcReaders.flatMap((file) => exportsTakenFrom(file, MATHS_MODULE, REAL).map((what) => `${file} ${what}`));
+    assert.deepEqual(exporting, []);
+  });
+
+  test("no reader reaches the answer renderer", () => {
+    for (const file of srcReaders) {
+      const { reached, unresolved: holes } = reachOf([file], REAL);
+      assert.deepEqual(holes, []);
+      for (const renderer of ANSWER_RENDERER) {
+        assert.ok(!reached.has(renderer), `${file} reaches the answer renderer: ${(reached.get(renderer) ?? []).join(" -> ")}`);
+      }
+    }
+    for (const file of otherReaders) {
+      if (file === "tests/answers-markup-boundary.test.mjs") continue;
+      assert.ok(!/answerText|AnswerText/.test(read(file)), `${file} loads the answer renderer as well as the maths module`);
+    }
   });
 });
 
@@ -302,34 +535,37 @@ describe("the answer renderer and the maths renderer are kept apart", () => {
   test("nothing the answer renderer imports, however deep, is maths", () => {
     const { reached, packages, unresolved } = reachOf(ANSWER_RENDERER, REAL);
     assert.deepEqual(unresolved, [], "an import the walk could not follow is a hole in it");
-    // The walk is not vacuous: the renderer's own two files reach each other and react.
     assert.ok(reached.has(ANSWER_RENDERER[0]) && reached.has(ANSWER_RENDERER[1]));
     assert.ok(packages.has("react"));
-    for (const file of MATHS_FILES) {
+    for (const file of [MATHS_MODULE, SETS_HTML.file]) {
       assert.ok(!reached.has(file), `the answer renderer reaches ${file}: ${(reached.get(file) ?? []).join(" -> ")}`);
     }
     assert.ok(!packages.has(MATHS_PACKAGE), `the answer renderer reaches katex: ${(packages.get(MATHS_PACKAGE) ?? []).join(" -> ")}`);
   });
 
-  test("no file that imports the answer renderer imports the maths module, and nothing re-exports either", () => {
-    // A file that uses either names it (nothing re-exports them, held below),
-    // so only files whose text names one need reading.
-    const candidates = everyFile.filter((file) => /answertext|questionmaths|questiontext/i.test(read(file)));
-    const { mixing, reexporting, unresolved } = mixingIn(candidates, REAL, {
-      renderer: ANSWER_RENDERER,
-      maths: [MATHS_MODULE],
-      mathsPackage: MATHS_PACKAGE,
-    });
-    assert.deepEqual(unresolved, []);
-    assert.deepEqual(
-      mixing.map(({ file, answers, maths }) => `${file} imports ${answers.join(", ")} and ${maths.join(", ")}`),
-      [],
-      "a file imports the answer renderer and the maths module. Make the question's segments where " +
-        "the answer renderer is not imported (a server page, say) and hand them down to QuestionText.",
+  test("nothing a user of the answer renderer imports, however deep, is the maths module, and nothing re-exports the renderer", () => {
+    const { referrers, unresolved } = referrersOf(
+      srcCode.filter((file) => /answertext/i.test(read(file))),
+      ANSWER_RENDERER,
+      REAL,
     );
-    assert.deepEqual(reexporting, []);
-    // The candidates include the renderer's own files, so the reading happened.
-    for (const file of ANSWER_RENDERER) assert.ok(candidates.includes(file));
+    assert.deepEqual(unresolved, []);
+    // The renderer's own component imports its function, so the reading happened.
+    assert.ok(referrers.has(ANSWER_RENDERER[1]));
+    const users = [...referrers.keys()];
+    for (const user of users) {
+      for (const ref of referrers.get(user)) {
+        assert.ok(!ref.reexport, `${user} re-exports ${ref.specifier}, which hides its users from this check`);
+      }
+      const { reached, packages, unresolved: holes } = reachOf([user], REAL);
+      assert.deepEqual(holes, []);
+      assert.ok(
+        !reached.has(MATHS_MODULE),
+        `${user} imports the answer renderer and reaches the maths module: ${(reached.get(MATHS_MODULE) ?? []).join(" -> ")}. ` +
+          "Make the question's segments where the answer renderer is not imported and hand them down to QuestionText.",
+      );
+      assert.ok(!packages.has(MATHS_PACKAGE), `${user} imports the answer renderer and reaches katex`);
+    }
   });
 });
 
@@ -346,69 +582,114 @@ function world(files) {
 }
 
 describe("each check fails when the thing it looks for is there", () => {
-  test("every way of setting markup from a string is found, and none in a comment or a string", () => {
-    const setters = [
-      "<div dangerouslySetInnerHTML={{ __html: text }} />",
-      "node.innerHTML = text;",
-      "node . outerHTML = text;",
-      'node.insertAdjacentHTML("beforeend", text);',
-      "document.write(text);",
-      "document.writeln(text);",
-      "range.createContextualFragment(text);",
-      "node.setHTMLUnsafe(text);",
-      "Document.parseHTMLUnsafe(text);",
-      'new DOMParser().parseFromString(text, "text/html");',
-      "<iframe srcDoc={text} />",
-      "createElement(\"div\", { dangerouslySetInnerHTML: { __html: text } });",
-    ];
-    for (const line of setters) assert.ok(htmlSettersIn(line).length > 0, `${line} was not found`);
+  test("markup set from a string is found, however it is written, and never in a comment", () => {
+    const setters = {
+      "a JSX attribute": "const a = <div dangerouslySetInnerHTML={{ __html: text }} />;",
+      "a computed JSX key": 'const a = <div {...{ ["dangerouslySetInnerHTML"]: { ["__html"]: text } }} />;',
+      "a property": "node.innerHTML = text;",
+      "a key in brackets": 'node["innerHTML"] = text;',
+      "a key in a template": "node[`outerHTML`] = text;",
+      "an object handed over": "Object.assign(node, { innerHTML: text });",
+      "a quoted key": 'Object.assign(node, { "outerHTML": text });',
+      "outerHTML": "node.outerHTML = text;",
+      "insertAdjacentHTML": 'node.insertAdjacentHTML("beforeend", text);',
+      "document.write": "document.write(text);",
+      "document.writeln": "window.document.writeln(text);",
+      "document['write']": 'document["write"](text);',
+      "createContextualFragment": "range.createContextualFragment(text);",
+      "setHTMLUnsafe": "node.setHTMLUnsafe(text);",
+      "parseHTMLUnsafe": "Document.parseHTMLUnsafe(text);",
+      "DOMParser": 'new DOMParser().parseFromString(text, "text/html");',
+      "an iframe's srcdoc": "const a = <iframe srcDoc={text} />;",
+      "srcdoc as an attribute name": 'frame.setAttribute("srcdoc", text);',
+      "srcdoc in any letter case": 'frame.setAttribute("SRCDOC", text);',
+      "createElement with the key": 'createElement("div", { dangerouslySetInnerHTML: { __html: text } });',
+      "execCommand": 'document.execCommand("insertHTML", false, text);',
+    };
+    for (const [what, line] of Object.entries(setters)) {
+      for (const name of ["probe.tsx", "probe.js", "probe.jsx"]) {
+        if (name === "probe.js" && line.includes("<")) continue;
+        assert.ok(htmlSettersIn(name, line).length > 0, `${what} in ${name} was not found: ${line}`);
+      }
+    }
     assert.deepEqual(
-      htmlSettersIn('// dangerouslySetInnerHTML is not used here\nconst note = "innerHTML"; /* __html */'),
+      htmlSettersIn("probe.ts", '// dangerouslySetInnerHTML and node.innerHTML\n/* __html */\nconst note = "plain";\nstream.write(x);'),
       [],
     );
   });
 
-  test("an answer renderer that imports maths, however deep, is found", () => {
-    const files = new Map([
-      ["answerText", 'import { helper } from "helper";'],
-      ["AnswerText", 'import { answerBlocks } from "answerText";'],
-      ["helper", 'export { questionSegments } from "questionMaths";'],
-      ["questionMaths", 'import "server-only";\nimport { renderToString } from "katex";'],
-    ]);
-    const { reached, packages } = reachOf(["answerText", "AnswerText"], world(files));
-    assert.deepEqual(reached.get("questionMaths"), ["answerText", "helper", "questionMaths"]);
-    assert.ok(packages.has("katex"));
-    // And a type-only import is not a reach.
-    const typed = new Map([
-      ["AnswerText", 'import type { QuestionSegment } from "questionMaths";\nimport { type X } from "questionMaths";'],
-      ["questionMaths", 'import "katex";'],
-    ]);
-    assert.ok(!reachOf(["AnswerText"], world(typed)).reached.has("questionMaths"));
+  test("a cast that passes something off as a segment's markup is found", () => {
+    const casts = {
+      "as never": 'const s = { kind: "maths", source, html: text as never };',
+      "as any": "const html = text as any;",
+      "as unknown as": "const html = text as unknown as RenderedMaths;",
+      "an angle cast": "const html = <never>text;",
+      "a cast handed to html": "const s = { html: (text as string) };",
+      "a quoted html key": 'const s = { "html": text as Brand };',
+      "RenderedMaths outside the module": "const html = text as RenderedMaths;",
+    };
+    for (const [what, line] of Object.entries(casts)) {
+      assert.ok(castsIn("probe.ts", line, { mathsModule: "elsewhere.ts" }).length > 0, `${what} was not found: ${line}`);
+    }
+    assert.deepEqual(castsIn("module.ts", "const h = render(x) as RenderedMaths; const l = [1] as const;", { mathsModule: "module.ts" }), []);
+    assert.ok(DEALS_IN_SEGMENTS.test('const s = { kind: "maths" };'));
+    assert.ok(!DEALS_IN_SEGMENTS.test('const option = { id: "maths" };'));
   });
 
-  test("a file that imports both renderers is found, and so is one that re-exports either", () => {
+  test("every form of reaching the maths module is a reference to it", () => {
+    const files = new Map([
+      ["questionMaths", ""],
+      ["valueImport", 'import { questionSegments } from "questionMaths";'],
+      ["typeImport", 'import type { QuestionSegment } from "questionMaths";'],
+      ["typeOfImport", 'type S = import("questionMaths").QuestionSegment;'],
+      ["reexport", 'export * from "questionMaths";'],
+      ["required", 'const maths = require("questionMaths");'],
+      ["importEquals", 'import maths = require("questionMaths");'],
+      ["dynamic", 'const maths = await import("questionMaths");'],
+      ["templateDynamic", "const maths = await import(`questionMaths`);"],
+      ["unrelated", 'import { other } from "elsewhere";'],
+    ]);
+    const { referrers } = referrersOf([...files.keys()], ["questionMaths"], world(files));
+    assert.deepEqual([...referrers.keys()], [
+      "valueImport",
+      "typeImport",
+      "typeOfImport",
+      "reexport",
+      "required",
+      "importEquals",
+      "dynamic",
+      "templateDynamic",
+    ]);
+  });
+
+  test("a reader that hands on what it took from the module is found", () => {
+    const files = new Map([
+      ["questionMaths", ""],
+      ["relay", 'export { questionSegments } from "questionMaths";'],
+      ["list", 'import { questionSegments } from "questionMaths";\nexport { questionSegments as segments };'],
+      ["byDefault", 'import { questionSegments } from "questionMaths";\nexport default questionSegments;'],
+      ["constant", 'import * as maths from "questionMaths";\nexport const segments = maths.questionSegments;'],
+      ["typeAlias", 'import type { QuestionSegment } from "questionMaths";\nexport type Segment = QuestionSegment;'],
+      ["wrapper", 'import { questionSegments } from "questionMaths";\nexport function segmentsOf(t: string) { return questionSegments(t); }'],
+    ]);
+    const handOn = (file) => exportsTakenFrom(file, "questionMaths", world(files)).length > 0;
+    for (const file of ["relay", "list", "byDefault", "constant", "typeAlias"]) assert.ok(handOn(file), `${file} was not found`);
+    // A wrapper exports a name of its own: it is a reader, so it must be listed with a reason.
+    assert.ok(!handOn("wrapper"));
+    assert.ok(referrersOf(["wrapper"], ["questionMaths"], world(files)).referrers.has("wrapper"));
+  });
+
+  test("a user of the answer renderer that reaches maths through a helper is found", () => {
     const files = new Map([
       ["AnswerText", ""],
-      ["questionMaths", ""],
-      ["page", 'import AnswerText from "AnswerText";\nimport { questionSegments } from "questionMaths";'],
-      ["sneaky", 'import AnswerText from "AnswerText";\nconst k = await import("katex");'],
+      ["questionMaths", 'import "server-only";\nimport { renderToString } from "katex";'],
+      ["helper", 'import { questionSegments } from "questionMaths";\nexport const segmentsOf = (t: string) => questionSegments(t);'],
+      ["page", 'import AnswerText from "AnswerText";\nimport { segmentsOf } from "helper";'],
       ["typesOnly", 'import AnswerText from "AnswerText";\nimport type { QuestionSegment } from "questionMaths";'],
-      ["fine", 'import { questionSegments } from "questionMaths";'],
-      ["barrel", 'export { default as AnswerText } from "AnswerText";\nexport * from "questionMaths";'],
     ]);
-    const { mixing, reexporting } = mixingIn([...files.keys()], world(files), {
-      renderer: ["AnswerText"],
-      maths: ["questionMaths"],
-      mathsPackage: "katex",
-    });
-    assert.deepEqual(mixing.map(({ file }) => file), ["page", "sneaky", "barrel"]);
-    assert.deepEqual(reexporting, ["barrel re-exports AnswerText", "barrel re-exports questionMaths"]);
-  });
-
-  test("the files this guard names are all there", () => {
-    for (const file of [...ANSWER_RENDERER, ...MATHS_FILES]) {
-      assert.ok(existsSync(join(REPO_ROOT, file)), `${file} is named here and does not exist`);
-    }
-    assert.ok(SETS_HTML.why.length >= 20);
+    const reaches = (file) => reachOf([file], world(files)).reached.has("questionMaths");
+    assert.ok(reaches("page"));
+    assert.ok(!reaches("typesOnly"));
+    assert.deepEqual(reachOf(["page"], world(files)).reached.get("questionMaths"), ["page", "helper", "questionMaths"]);
   });
 });
