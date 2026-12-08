@@ -129,6 +129,7 @@ const SURFACE_LABELS: Record<string, string> = {
   "course-week-remind-by-hand": "reminder by hand about a week",
   messages: "a message from Messages",
   "event-invitation": "invitation to a programme's event",
+  "intake-applicants": "email to a course's applicants",
 };
 
 function kindBadge(kind: string, surface?: string) {

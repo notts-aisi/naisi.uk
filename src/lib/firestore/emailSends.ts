@@ -232,7 +232,12 @@ export type EmailSendSurface =
   // A message written in Messages (docs/messages.md) that goes as a programme
   // notice: an admin, a programme's lead or a group's facilitator writing to
   // people they run a programme for, about running it.
-  | "messages";
+  | "messages"
+  // An email a decider of a per-course intake writes to the people at one
+  // stage of their application, whichever stage (src/lib/email/intakeStageEmail.ts).
+  // The name says nothing about the stage, on purpose: the people on hold are
+  // not told they are.
+  | "intake-applicants";
 
 export type EmailSend = {
   messageId: string;
