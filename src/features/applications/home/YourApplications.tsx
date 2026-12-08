@@ -32,6 +32,8 @@ export type YourApplicationRow = {
   roundId: string;
   /** What the list of applications calls it: "Autumn 2026". */
   label: string;
+  /** Where it opens, when that is not `/applications/<roundId>`: a course of a per-course term. */
+  href?: string;
 };
 
 /** Past this the list is one click away, and a summary card should stay one. */
@@ -57,7 +59,7 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
         <ul className={styles.list}>
           {rows.slice(0, MAX_ROWS).map((row) => (
             <li key={row.roundId}>
-              <Link href={`${LIST_PATH}/${encodeURIComponent(row.roundId)}`} className={styles.row}>
+              <Link href={row.href ?? `${LIST_PATH}/${encodeURIComponent(row.roundId)}`} className={styles.row}>
                 <span className={styles.name}>{row.label}</span>
                 <span className={styles.open}>Open</span>
               </Link>

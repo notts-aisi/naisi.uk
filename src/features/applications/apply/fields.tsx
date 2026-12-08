@@ -245,7 +245,8 @@ export function Group({
   error,
   children,
 }: {
-  legend: string;
+  /** The question's words: a plain string, or the pieces of one with maths in it. */
+  legend: ReactNode;
   help?: string;
   optional?: boolean;
   error?: string | null;
@@ -270,7 +271,7 @@ export function Group({
 }
 
 type ChoiceProps = {
-  legend: string;
+  legend: ReactNode;
   help?: string;
   optional?: boolean;
   error?: string | null;

@@ -105,17 +105,17 @@ async function answerOf(response: Response, fallback: string): Promise<Answer> {
   };
 }
 
-async function load(roundId: string): Promise<Answer> {
+async function load(where: string): Promise<Answer> {
   try {
-    return await answerOf(await fetch(url(roundId), { cache: "no-store" }), NOT_LOADED);
+    return await answerOf(await fetch(where, { cache: "no-store" }), NOT_LOADED);
   } catch {
     return { ok: false, status: 0, error: OFFLINE, retry: true };
   }
 }
 
-async function save(roundId: string, accessRequirements: string, leaving: boolean): Promise<Answer> {
+async function save(where: string, accessRequirements: string, leaving: boolean): Promise<Answer> {
   try {
-    const response = await fetch(url(roundId), {
+    const response = await fetch(where, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ accessRequirements }),
@@ -132,8 +132,15 @@ export function useAccessRequirements({
   roundId,
   enabled,
   saveDraftFirst,
+  endpoint,
 }: {
   roundId: string;
+  /**
+   * Where the answer is read and saved, when it is not the combined form's own
+   * route for this round: a per-course term keeps it behind an intake's own
+   * route. Absent, the combined form's route, exactly as it was.
+   */
+  endpoint?: string;
   /** False when nothing may be read or saved: this is a view-as session. */
   enabled: boolean;
   /** Saves the draft if it needs saving. Resolves true once the server holds it. */
@@ -165,7 +172,7 @@ export function useAccessRequirements({
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void load(roundId).then((answer) => {
+    void load(endpoint ?? url(roundId)).then((answer) => {
       if (!current) return;
       if (!answer.ok) {
         setStatus({ kind: "unloaded", message: answer.error });
@@ -180,7 +187,7 @@ export function useAccessRequirements({
     return () => {
       current = false;
     };
-  }, [roundId, enabled, asked]);
+  }, [roundId, endpoint, enabled, asked]);
 
   const clearTimer = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -227,7 +234,7 @@ export function useAccessRequirements({
           setStatus({ kind: "failed", message: DRAFT_NOT_SAVED, final: false });
           return false;
         }
-        const answer = await save(roundId, typed, leaving);
+        const answer = await save(endpoint ?? url(roundId), typed, leaving);
         if (answer.ok) {
           stored.current = answer.accessRequirements;
           waitingSince.current = null;
@@ -256,7 +263,7 @@ export function useAccessRequirements({
       }
       return ok;
     },
-    [roundId, clearTimer, schedule],
+    [roundId, endpoint, clearTimer, schedule],
   );
 
   useEffect(() => {

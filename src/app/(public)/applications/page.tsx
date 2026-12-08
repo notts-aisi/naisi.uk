@@ -17,6 +17,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { ADMISSION_APPLICATION_STATUS_LABEL } from "@/lib/firestore/admissionApplications";
+import { listOwnIntakeApplications } from "@/lib/applications/intakes/apply/mine";
+import * as W from "@/features/applications/applyIntake/words";
 import styles from "./applications.module.css";
 
 /**
@@ -178,6 +180,12 @@ export default async function ApplicationsPage() {
   // says: the same chip and the same title, from the one place they are
   // written. A row with no entry keeps the words below.
   const formWords = await loadListWords(db, user.uid, rows.map((row) => row.round.id), new Date());
+  // One line for each application to a course of a term whose courses each take their own. A
+  // failed read leaves these out and never the Autumn list beside them.
+  const courseLines = await listOwnIntakeApplications(db, user.uid, new Date()).catch((err) => {
+    console.warn("[applications] could not read the per-course applications", err);
+    return [];
+  });
 
   return (
     <section className={styles.page}>
@@ -190,7 +198,33 @@ export default async function ApplicationsPage() {
           </p>
         </header>
 
-        {rows.length === 0 ? (
+        {courseLines.length > 0 ? (
+          <ul className={styles.list}>
+            {courseLines.map((line) => (
+              <li key={`${line.termId}__${line.intakeId}`}>
+                <Card padding="lg" className={styles.row}>
+                  <div className={styles.rowHead}>
+                    <div>
+                      <h2 className={styles.rowTitle}>
+                        {line.course} · {line.term}
+                      </h2>
+                      <p className={styles.rowYear}>
+                        {line.state === "sent" ? W.sentLine(line.sentLabel) : W.startedLine(line.done, line.total)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className={styles.rowActions}>
+                    <Link href={line.href} className={styles.button}>
+                      Open
+                    </Link>
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {rows.length === 0 && courseLines.length === 0 ? (
           <Card padding="lg" className={styles.empty}>
             <h2 className={styles.emptyTitle}>Nothing here yet</h2>
             <p className={styles.emptyBody}>
@@ -202,7 +236,7 @@ export default async function ApplicationsPage() {
               See what is running
             </Link>
           </Card>
-        ) : (
+        ) : rows.length === 0 ? null : (
           <ul className={styles.list}>
             {rows.map((row) => {
               const facts = [

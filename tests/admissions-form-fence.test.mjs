@@ -1393,6 +1393,64 @@ const ROUND_SURFACES = {
       "only through updateIntake, which answers a combined form with its own refusal and a round of the " +
       "older kind as no term, so nothing is written to either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends one intake's confirmation email to the caller as a test and records that it went, through " +
+      "prepareConfirmationTest and recordConfirmationTest, each of which reads the round, asks what it is " +
+      "(readTerm) and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's test of its confirmation email, which the intake's switch needs before it opens. " +
+      "It reaches the round only through the two readers, which answer a combined form and a round of the " +
+      "older kind as no intake, so nothing is written to either, and it emails only the caller",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "starts and saves one person's application to one intake of a per-course term through saveApplication, " +
+      "whose transaction reads the round through loadApplyContext, which asks what it is (readTerm) and " +
+      "answers a combined form and a round of the older kind as no application form before anything is written",
+    why:
+      "the per-course term's own applicant route, with an intake in its address. It reaches the round only " +
+      "through loadApplyContext, which answers a combined form and a round of the older kind as no form, so " +
+      "nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends one person's application to one intake of a per-course term through sendApplication, whose " +
+      "transaction reads the round through loadApplyContext and answers a combined form and a round of the " +
+      "older kind as no application form before anything is written",
+    why:
+      "the per-course term's own send. It reaches the round only through loadApplyContext, which answers a " +
+      "combined form and a round of the older kind as no form, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "puts one person's applications to a per-course term in their order through saveRanking, whose " +
+      "transaction reads the round through loadApplyContext and answers a combined form and a round of the " +
+      "older kind as no application form before anything is written",
+    why:
+      "the per-course term's own order of preference. It reaches the round only through loadApplyContext, " +
+      "which answers a combined form and a round of the older kind as no form, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "reads and saves one person's access-requirements answer for a per-course term, through " +
+      "loadApplyContext, which answers a combined form and a round of the older kind as no application form " +
+      "before anything is read or written",
+    why:
+      "the per-course term's own door to the access-requirements answer, beside the combined form's. It " +
+      "reaches the round only through loadApplyContext, which answers a combined form and a round of the " +
+      "older kind as no form, so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",

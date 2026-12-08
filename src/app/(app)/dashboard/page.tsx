@@ -7,6 +7,7 @@ import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { beforeGroupsCardsFor, type BeforeGroupsCard } from "@/lib/courses/weekOne/cards";
 import { surveysWaitingFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { loadStatusRows } from "@/lib/admissions/statusHubData";
+import { listOwnIntakeApplications } from "@/lib/applications/intakes/apply/mine";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import YourApplications, {
   type YourApplicationRow,
@@ -88,7 +89,11 @@ async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourAppl
   if (!db) return null;
   try {
     const rows = await loadStatusRows(db, uid, new Date());
-    return rows.map((row) => ({ roundId: row.round.id, label: row.round.label }));
+    const courseLines = await listOwnIntakeApplications(db, uid, new Date());
+    return [
+      ...courseLines.map((line) => ({ roundId: `${line.termId}__${line.intakeId}`, label: `${line.course} · ${line.term}`, href: line.href })),
+      ...rows.map((row) => ({ roundId: row.round.id, label: row.round.label })),
+    ];
   } catch (err) {
     console.warn("[dashboard] could not read this member's applications", err);
     return null;

@@ -1,0 +1,247 @@
+/* ============================================================
+   The apply screen for one course of a term. The frame, the
+   fields and the phone's bars are the combined form's own
+   (apply/form.module.css); this holds what is new: the saved
+   answers notice, the second application's summary, the check
+   list, and the one-question-at-a-time layout on a phone.
+   ============================================================ */
+
+.laptopOnly {
+  display: inline;
+}
+
+.phoneOnly {
+  display: none;
+}
+
+.sectionsButton {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.sectionsButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.aside {
+  min-width: 0;
+}
+
+.applyingFor {
+  font-size: var(--text-base, 1rem);
+  line-height: 1.3;
+  color: var(--color-text);
+}
+
+.sectionButton {
+  width: 100%;
+  text-align: left;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  min-height: 52px;
+}
+
+.sectionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sectionSub {
+  font-size: var(--text-xs, 0.8125rem);
+  color: var(--color-text-muted);
+}
+
+.applyBy {
+  margin: 0;
+  font-size: var(--text-xs, 0.8125rem);
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.courseOnly {
+  font-size: var(--text-xs, 0.8125rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-live);
+}
+
+.question {
+  display: block;
+}
+
+.savedNotice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-live) 8%, transparent);
+}
+
+.savedNotice p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.savedOn {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs, 0.8125rem);
+  color: var(--color-text-muted);
+}
+
+.meterIntro {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.summary,
+.checkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.summaryRow,
+.checkRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.checkRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+}
+
+.summaryMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--color-live);
+  color: var(--color-floor);
+  font-size: var(--text-xs, 0.8125rem);
+  font-weight: 700;
+}
+
+.summaryMark[data-new="true"] {
+  background: none;
+  border: 1px solid var(--color-control-border);
+  color: var(--color-text-muted);
+}
+
+.summaryNote,
+.checkState {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.checkRow[data-state="fix"] .checkState {
+  color: var(--color-danger, #ff8a8a);
+}
+
+.checkRow[data-state="done"] .checkState {
+  color: var(--color-live);
+}
+
+.checkName {
+  font-weight: 600;
+}
+
+.about {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.aboutRow {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: var(--space-3);
+}
+
+.aboutRow dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.aboutRow dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Wide content scrolls inside its own container, never the page. */
+.checkList,
+.summary {
+  min-width: 0;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .laptopOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: inline;
+  }
+
+  /* One question at a time, inside a section. All of them stay in the page. */
+  .question[data-here="false"] {
+    display: none;
+  }
+
+  .aside {
+    display: none;
+  }
+
+  .aside[data-open="true"] {
+    display: flex;
+    position: fixed;
+    inset: 3.5rem 0 0 0;
+    z-index: 30;
+    max-width: none;
+    padding: var(--space-4);
+    overflow-y: auto;
+    background: var(--color-floor);
+  }
+
+  .aboutRow {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .checkRow {
+    grid-template-columns: 1fr auto;
+  }
+
+  .checkState {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
