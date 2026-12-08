@@ -5965,6 +5965,20 @@ export const PAGES = {
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Review tab is drawn for an admin, its lead and its reviewers, and a programme the caller has no role on, one that does not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the page's own reader, which asks who the caller is on THIS intake and whether the application is theirs to read: an application the caller may not read, one that does not exist, their own and one of Autumn's combined form all render the same 'not here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -9292,6 +9306,22 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": (() => {
     const base = programmePage("the programme's Application form.");
     const combined = (who) => c("noProgramme", `${who}, but this programme is on Autumn's combined form, whose questions are edited on its own form page: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": (() => {
+    const base = programmePage("the intake's Review tab.");
+    const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake to review: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": (() => {
+    const base = programmePage("one application of an intake.");
+    const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: the page is drawn 'not here'.`);
     return {
       another: { ...base.another, admin: combined("An admin") },
       theirs: { ...base.theirs, lead: combined("The programme's own lead") },

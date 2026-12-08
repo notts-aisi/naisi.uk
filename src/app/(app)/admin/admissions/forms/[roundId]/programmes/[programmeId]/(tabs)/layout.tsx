@@ -272,6 +272,7 @@ export default async function ProgrammeLayout({
         teams={teamsTab ? { count: teamsTab.count } : null}
         weeks={weeks}
         intakeForm={isPerCourseReading(form)}
+        intakeReview={isPerCourseReading(form)}
       />
       {children}
     </ApplicationsRoot>

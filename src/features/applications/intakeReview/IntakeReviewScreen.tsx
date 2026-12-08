@@ -1,0 +1,71 @@
+"use client";
+
+import { useState } from "react";
+import type { IntakeRole } from "@/lib/applications/intakes/access";
+import type { AllView, QueueView } from "@/lib/applications/intakes/review/project";
+import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
+import AllApplications from "./AllApplications";
+import MyQueue from "./MyQueue";
+import ReviewersAndBatches from "./ReviewersAndBatches";
+import styles from "./intakeReview.module.css";
+
+/**
+ * An intake's Review tab: "All applications" and "Reviewers and batches" for
+ * its deciders (admins and the course's lead), "My queue" for everybody who
+ * reviews, a decider included. A reviewer is shown "My queue" alone.
+ *
+ * The first view is drawn from what the page read on the server; the rest
+ * are fetched as they are opened. Every one is chosen for the caller's role
+ * on the server, so nothing here decides who may see what.
+ */
+
+export type ReviewPaths = {
+  /** The API under the intake: `/api/admissions/forms/<term>/programmes/<intake>/review`. */
+  api: string;
+  /** The page's own address, with no trailing slash. */
+  page: string;
+};
+
+type View = "all" | "mine" | "batches";
+
+export default function IntakeReviewScreen({
+  paths,
+  role,
+  initialQueue,
+  initialAll,
+}: {
+  paths: ReviewPaths;
+  role: IntakeRole;
+  initialQueue: QueueView | null;
+  initialAll: AllView | null;
+}) {
+  const decider = role === "admin" || role === "lead";
+  const [view, setView] = useState<View>(decider ? "all" : "mine");
+  const tabs: { id: View; label: string }[] = [
+    ...(decider ? [{ id: "all" as const, label: "All applications" }] : []),
+    { id: "mine", label: "My queue" },
+    ...(decider ? [{ id: "batches" as const, label: "Reviewers and batches" }] : []),
+  ];
+  return (
+    <ApplicationsRoot className={styles.page}>
+      {tabs.length > 1 ? (
+        <div className={styles.views} role="group" aria-label="Views">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`${styles.view} ${view === tab.id ? styles.viewOn : ""}`}
+              aria-pressed={view === tab.id}
+              onClick={() => setView(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} /> : null}
+      {view === "mine" ? <MyQueue paths={paths} initial={initialQueue} /> : null}
+      {view === "batches" && decider ? <ReviewersAndBatches paths={paths} /> : null}
+    </ApplicationsRoot>
+  );
+}

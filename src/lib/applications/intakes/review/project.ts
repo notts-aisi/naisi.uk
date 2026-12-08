@@ -26,6 +26,7 @@ import {
   sectionScoreOf,
   type ReviewSection,
 } from "./shape";
+import { ordinal } from "./ordinal";
 import { stageCounts, stageMatches, stageOf } from "./stage";
 
 /**
@@ -87,12 +88,6 @@ export type Context = {
 
 const NO_NAME = "Somebody with no name set";
 const nameOf = (names: ReadonlyMap<string, string>, uid: string) => names.get(uid) ?? NO_NAME;
-
-export const ordinal = (n: number): string => {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
-};
 
 const dateLabel = (at: Date): string => formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" });
 
@@ -533,4 +528,4 @@ export function oneFor(
   };
 }
 
-export { STAGE_NAMES };
+export { STAGE_NAMES, ordinal };

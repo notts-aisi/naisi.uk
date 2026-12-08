@@ -673,6 +673,22 @@ const ROUND_SURFACES = {
       "Autumn's combined form is drawn 'there is no programme here': its questions are edited on its own " +
       "form page",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Review tab, through intakeRoleFor and readIntakeList, which read a per-course term and answer nothing for a combined form",
+    why:
+      "an intake's Review tab, for the roles that review it. A programme of Autumn's combined form is drawn 'there is no programme here' (or 'not here'): it has no intake to review",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one application of an intake, through readIntakeApplication, which read a per-course term and answer nothing for a combined form",
+    why:
+      "one application of an intake, for the roles that review it. A programme of Autumn's combined form is drawn 'there is no programme here' (or 'not here'): it has no intake to review",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     kind: "form",
     perCourse: "not-found",
@@ -4908,6 +4924,14 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/route.ts",
+    { doors: [], why: "one application of an intake for the role that asks, through readIntakeApplication" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",
+    { doors: [], why: "an intake's Review tab for its deciders and reviewers, through intakeRoleFor and readIntakeList" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/page.tsx",
     { doors: [], why: "one application of an intake for the role that asks, through readIntakeApplication" },
   ],
   [

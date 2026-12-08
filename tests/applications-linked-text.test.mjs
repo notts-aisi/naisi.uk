@@ -1060,6 +1060,27 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/intakeReview/AllApplications.tsx",
+    {
+      built: ["`${base}/${encodeURIComponent(row.uid)}`"],
+      from: "one application's own page: the review pages' path the server handed over and the applicant's account id, encoded. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/MyQueue.tsx",
+    {
+      built: ["`${base}/${encodeURIComponent(row.uid)}`", "`${base}/${encodeURIComponent(view.next)}`"],
+      from: "one application's own page: the review pages' path the server handed over and the applicant's account id, encoded. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/OneApplication.tsx",
+    {
+      built: ["back"],
+      from: "the Review tab's own address, which the page builds from the term's and the intake's ids in the address, encoded, and hands over",
+    },
+  ],
+  [
     "src/features/applications/editor/ProgrammeTabs.tsx",
     { built: ["`${base}/${tab.segment}`"], from: "a programme's own pages: its path and one of the tabs listed in the file" },
   ],
