@@ -77,6 +77,7 @@ mock.timers.enable({ apis: ["Date"], now: PLACED_ON });
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
 
 const REASON = "Placed on a second programme by the committee, joining in week 3.";
+const MESSAGE = "We would like to offer you a second place, from the committee.";
 const CORRECTION = "Caught up on week 1 with the facilitator.";
 
 const formPathOf = () => `admissionRounds/${ROUND}`;
@@ -266,7 +267,7 @@ for (const [label, X, rankedTais] of [
       assert.equal(seat(X), undefined);
     });
 
-    test("1. Give a second place: the readers say AGI Strategy and Technical AI Safety, and nobody is emailed", async () => {
+    test("1. Give a second place: the readers say AGI Strategy and Technical AI Safety, and the person is emailed the admin's message and nobody else", async () => {
       const agiBefore = structuredClone(world.db.read(decisionPath(X)).programmes[AGI]);
       const application = JSON.stringify(world.db.read(applicationPath(X)));
       const read = await call("zach", secondPlace.GET, { roundId: ROUND, uid: X });
@@ -274,7 +275,7 @@ for (const [label, X, rankedTais] of [
       assert.deepEqual(read.body.secondPlace.holds, { programmeId: AGI, shortName: world.db.read(formPathOf()).programmes[AGI].shortName });
       assert.deepEqual(read.body.secondPlace.given, []);
       assert.ok(read.body.secondPlace.choices.some((choice) => choice.programmeId === TAIS));
-      const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON } });
+      const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON, message: MESSAGE } });
       assert.equal(given.status, 200, JSON.stringify(given.body));
       assert.deepEqual(
         given.body.secondPlace.given.map((place) => [place.programmeId, place.reason, place.seated]),
@@ -298,7 +299,10 @@ for (const [label, X, rankedTais] of [
       assert.equal(lines.length, 1);
       assert.deepEqual([lines[0].subjectUid, lines[0].roundId, lines[0].runId, lines[0].programmeId, lines[0].reason], [X, ROUND, "", TAIS, REASON]);
       assert.ok(!JSON.stringify(lines[0]).includes(name()), "the line does not name them");
-      assert.deepEqual(mailNow(), []);
+      // The admin's own message goes to them at that moment, and to nobody else.
+      assert.equal(mailNow().length, 1);
+      assert.ok(JSON.stringify(world.mail[0]).includes(MESSAGE));
+      world.mail.length = 0;
       assert.deepEqual(world.pushes, []);
 
       const places = await readPlaces();
@@ -585,7 +589,7 @@ for (const [label, X, rankedTais] of [
  * about.
  */
 async function inGroupT(X) {
-  const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON } });
+  const given = await call("zach", secondPlace.PUT, { roundId: ROUND, uid: X }, { body: { programmeId: TAIS, reason: REASON, message: MESSAGE } });
   assert.equal(given.status, 200, JSON.stringify(given.body));
   assert.equal((await join_.press("zach", TAIS)).status, 200);
   assert.deepEqual((await placeOn(RUN.tais, [{ uid: X, groupId: T }])).body, { ok: true, placed: 1, rejected: [] });

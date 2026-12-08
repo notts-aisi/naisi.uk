@@ -551,8 +551,11 @@ const REGISTRY = {
     "The call site of the test: an admin or the intake's lead presses \"Send me a test\", and it goes to the address on their own session and nobody else.",
   ),
   "src/lib/email/intakeOutcome.ts#sendEmail": T(
-    "The seven emails a decision sends (a place, an invitation to talk, another course, an invitation, a kind no, a reversal, a second place) to the person it is about, and the same email marked as a test to the decider who asked, at the address on their own session. Each answers a decision somebody pressed send on and consults no notification preference. A hold and a decline have no email kind and send nothing.",
-    2,
+    "The seven emails a decision sends (a place, an invitation to talk, another course, an invitation, a kind no, a reversal, a second place) to the person it is about, and the same email marked as a test to the decider who asked, at the address on their own session. Each answers a decision somebody pressed send on and consults no notification preference. A hold and a decline have no email kind and send nothing. The same second-place email also goes, once, to the person on Autumn's combined form when an admin gives them a second place, with the admin's own message.",
+    3,
+  ),
+  "src/lib/applications/intake/secondPlace.ts#sendSecondPlaceMessage": T(
+    "The call site of the combined form's second-place message: once, after the place is written, to the person it is about, carrying the message the admin wrote and pressed send on. A place taken back sends nothing, and a second press of the same give is refused before this point.",
   ),
   "src/lib/applications/intakes/decide/sendOne.ts#sendIntakeOutcome": T(
     "The call site of those emails: once per send, after the send's transaction has committed, behind a claimed marker on the decision so a retry or a second press cannot send it twice.",

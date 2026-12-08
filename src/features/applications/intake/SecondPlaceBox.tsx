@@ -5,6 +5,7 @@ import CountedTextarea from "@/components/ui/CountedTextarea";
 import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { SecondPlaceView } from "@/lib/applications/intake/secondPlace";
+import { secondPlaceMessageTemplate } from "@/lib/applications/intake/secondPlaceWords";
 import { own } from "@/lib/applications/keys";
 import { givenWords, inAGroupStill, takenBackWords } from "@/lib/applications/intake/secondPlaceWords";
 import { APPLICATION_LIMITS } from "@/lib/applications/model";
@@ -16,7 +17,7 @@ import styles from "./PlacementBox.module.css";
  * source of truth). Where they hold a place; each second place, with who gave
  * it and why, and Take the second place back while they are not on that
  * programme's run; and Give a second place: one of the form's other
- * programmes and a reason. Nobody is emailed.
+ * programmes, a reason and the admin's own message to them, which is emailed when they press the button.
  */
 
 type Props = {
@@ -30,12 +31,13 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
   const [view, setView] = useState(initial);
   const [picked, setPicked] = useState("");
   const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
   const [backReason, setBackReason] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  const send = async (method: "PUT" | "DELETE", programmeId: string, why: string, after: (shortName: string) => string) => {
+  const send = async (method: "PUT" | "DELETE", programmeId: string, why: string, after: (shortName: string) => string, words = "") => {
     setBusy(true);
     setError(null);
     setDone(null);
@@ -47,7 +49,7 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
       const response = await fetch(`${apiBase}/applications/${encodeURIComponent(view.uid)}/second-place`, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ programmeId, reason: why }),
+        body: JSON.stringify(method === "PUT" ? { programmeId, reason: why, message: words } : { programmeId, reason: why }),
       });
       const data = (await response.json().catch(() => ({}))) as { secondPlace?: SecondPlaceView; error?: string };
       if (!response.ok || !data.secondPlace) {
@@ -57,6 +59,7 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
       setView(data.secondPlace);
       setPicked("");
       setReason("");
+      setMessage("");
       setBackReason({});
       setDone(after(shortName));
     } catch {
@@ -112,7 +115,17 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
           <label className={styles.line} htmlFor={`second-${view.uid}`}>
             Give a second place on
           </label>
-          <Select id={`second-${view.uid}`} value={picked} disabled={!hydrated || busy} onChange={(event) => setPicked(event.target.value)}>
+          <Select
+            id={`second-${view.uid}`}
+            value={picked}
+            disabled={!hydrated || busy}
+            onChange={(event) => {
+              setPicked(event.target.value);
+              const choice = view.choices.find((each) => each.programmeId === event.target.value);
+              // The message starts from a template for the admin to edit; nothing is sent until they press the button.
+              setMessage(choice ? secondPlaceMessageTemplate({ firstName: view.name.trim().split(/\s+/)[0] ?? "", programme: choice.shortName, term: view.term }) : "");
+            }}
+          >
             <option value="">Choose a programme</option>
             {view.choices.map((choice) => (
               <option key={choice.programmeId} value={choice.programmeId}>
@@ -131,11 +144,22 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
             disabled={!hydrated || busy}
             onChange={(event) => setReason(event.target.value)}
           />
+          <label className={styles.line} htmlFor={`second-message-${view.uid}`}>
+            Your message to them. It is emailed when you press the button.
+          </label>
+          <CountedTextarea
+            id={`second-message-${view.uid}`}
+            rows={6}
+            value={message}
+            max={4000}
+            disabled={!hydrated || busy}
+            onChange={(event) => setMessage(event.target.value)}
+          />
           <button
             type="button"
             className={styles.place}
-            disabled={!hydrated || busy || !picked || !reason.trim()}
-            onClick={() => void send("PUT", picked, reason, givenWords)}
+            disabled={!hydrated || busy || !picked || !reason.trim() || !message.trim()}
+            onClick={() => void send("PUT", picked, reason, givenWords, message)}
           >
             {busy ? "Giving…" : "Give a second place"}
           </button>

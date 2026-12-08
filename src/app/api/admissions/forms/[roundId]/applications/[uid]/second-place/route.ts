@@ -18,13 +18,14 @@ import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
  * rules are in `src/lib/applications/intake/secondPlace.ts`.
  *
  *   GET                              what they hold, and any second place
- *   PUT    { programmeId, reason }   give one on another programme
+ *   PUT    { programmeId, reason, message }   give one on another programme, with the admin's own message to them
  *   DELETE { programmeId, reason }   take one back, while they have no row on its run
  *
  * PUT writes an Accept and the exception onto the decision document and one
- * line to the course log, in one transaction; DELETE takes both back and
- * writes its own line. Nobody is emailed, and the person's own application is
- * never written.
+ * line to the course log, in one transaction, and then emails the person the
+ * admin's own message (required: a blank one is refused before anything is
+ * read); DELETE takes both back and writes its own line and emails nobody. The
+ * person's own application is never written.
  *
  * Only an admin, refused before anything is read; a view-as session is
  * refused before a PUT or a DELETE, and the body is checked before the form
@@ -65,7 +66,7 @@ async function write(req: Request, ctx: Ctx, user: SessionUser, takingBack: bool
   const input = { programmeId: parsed.programmeId, reason: parsed.reason };
   const result = takingBack
     ? await takeSecondPlaceBack(db, user, roundId, uid, input)
-    : await giveSecondPlace(db, user, roundId, uid, input);
+    : await giveSecondPlace(db, user, roundId, uid, { ...input, message: parsed.message });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ secondPlace: result.secondPlace }, { headers: noStore });
 }

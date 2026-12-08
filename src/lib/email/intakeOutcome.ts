@@ -4,6 +4,7 @@ import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords"
 import { intakeApplicationUrl, NO_SITE_ADDRESS } from "@/lib/email/intakeConfirmation";
 import { outcomeLines, type OutcomeEmailKind, type OutcomeValues } from "@/lib/applications/intakes/decide/words";
 import type { EmailWording } from "@/lib/applications/model";
+import { admissionApplicationUrl } from "@/lib/email/admissionEmails";
 import { sendEmail } from "@/lib/email/send";
 
 /**
@@ -75,5 +76,26 @@ export async function sendIntakeOutcomeTest(args: Args & { byUid: string }) {
     kind: "application-test",
     actorUid: args.byUid,
     referenceId: `${args.termId}__${args.intakeId}`,
+  });
+}
+
+/**
+ * The admin's own message about a second place on Autumn's combined form, to
+ * the person, when the place is given. The same email as a per-course second
+ * place (`second-place`), drawn from the same words, linking to the person's
+ * application page on the combined form. Never sent for a place taken back.
+ */
+export async function sendSecondPlaceMessage(args: { to: string; roundId: string; course: string; term: string; message: string; actorUid: string }) {
+  const applicationUrl = admissionApplicationUrl(args.roundId, "status");
+  if (!applicationUrl) throw new Error(NO_SITE_ADDRESS);
+  const values: OutcomeValues = { course: args.course, term: args.term, applicationUrl, message: args.message, bookingLink: "", otherCourse: "" };
+  const lines = outcomeLines("second-place", values, null);
+  return sendEmail({
+    to: args.to,
+    subject: lines.subject,
+    react: ApplicationOutcomeEmail({ lines, applicationUrl }),
+    kind: "application",
+    actorUid: args.actorUid,
+    referenceId: args.roundId,
   });
 }
