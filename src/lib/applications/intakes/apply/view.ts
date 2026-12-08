@@ -108,22 +108,36 @@ function formProps(
   const progress = computeProgress({
     sections,
     answers: state.application?.answers ?? {},
-    saved: state.saved.answers,
+    sharedHeld: state.saved.answers,
     week: state.week,
     needsRanking: needsRanking(state),
     ranked: rankingCovers(state.ranking, [ctx.intakeId, ...state.others.keys()]),
   });
-  const saved: Record<string, AnswerValue> = {};
+  const heldShared: Record<string, AnswerValue> = {};
   const savedOn: Record<string, string> = {};
   for (const set of sections.shared) {
     for (const question of askedQuestions(set)) {
       const entry = own(state.saved.answers, question.id);
       if (!entry) continue;
-      saved[question.id] = entry.value;
+      heldShared[question.id] = entry.value;
       if (entry.updatedAt) savedOn[question.id] = sentLabelOf(entry.updatedAt);
     }
   }
-  const filledShared = progress.steps.filter((step) => step.kind === "shared" && step.done && step.setId !== null).map((step) => step.setId as string);
+  // "Filled in from your saved answers" is said only of answers saved BEFORE this application was started,
+  // so a first application never tells somebody that their own typing was filled in for them. A save that
+  // starts an application and the answer in it land in the same moment, so a little margin is allowed.
+  const startedAt = state.application?.createdAt ?? null;
+  const beforeStart = (at: Date | null) => startedAt === null || (at !== null && at.getTime() < startedAt.getTime() - 5000);
+  const filledShared = progress.steps
+    .filter((step) => step.kind === "shared" && step.done && step.setId !== null)
+    .filter((step) => {
+      const set = sections.shared.find((each) => each.id === step.setId);
+      return (set ? askedQuestions(set) : []).every((question) => {
+        const entry = own(state.saved.answers, question.id);
+        return entry === undefined || beforeStart(entry.updatedAt);
+      });
+    })
+    .map((step) => step.setId as string);
   const items: RankItemProps[] = rankedIntakes(ctx, state).map((id) => {
     const other = state.others.get(id);
     const entry = own(ctx.term.programmes, id);
@@ -147,7 +161,7 @@ function formProps(
     own: sections.own.map((set) => sectionProps(set, "own")),
     timeSection: sections.timeSet ? sectionProps(sections.timeSet, "time") : null,
     grid: sections.grid ? { setId: sections.grid.setId, questionId: sections.grid.question.id, required: sections.grid.question.required } : null,
-    saved,
+    keptAnswers: heldShared,
     savedOn,
     answers: state.application?.answers ?? {},
     usual: state.week,

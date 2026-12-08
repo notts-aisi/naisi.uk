@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import {
   loadOwnTermAccessRequirements,
@@ -34,8 +33,6 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
 type Ctx = { params: Promise<{ roundId: string; intakeId: string }> };
 
 export async function GET(_req: Request, ctx: Ctx) {
-  const blocked = await assertNotImpersonating();
-  if (blocked) return blocked;
   const caller = await requireIntakeApplicant();
   if (caller instanceof NextResponse) return caller;
   const { user, db } = caller;
@@ -52,8 +49,6 @@ export async function GET(_req: Request, ctx: Ctx) {
 }
 
 export async function PUT(req: Request, ctx: Ctx) {
-  const blocked = await assertNotImpersonating();
-  if (blocked) return blocked;
   const caller = await requireIntakeApplicant();
   if (caller instanceof NextResponse) return caller;
   const { user, db } = caller;

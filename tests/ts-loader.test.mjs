@@ -1571,6 +1571,10 @@ const USERS = new Map([
       "Only `server-only` is stubbed",
   ],
   [
+    "intake-apply-screen.test.mjs",
+    "it runs the apply screen's save queue, the authReturn rule and the per-course list over stand-ins; only `server-only` is stubbed",
+  ],
+  [
     "intake-confirmation-email.test.mjs",
     "it renders the confirmation email template and reads its words and fingerprint; only `server-only` is stubbed",
   ],

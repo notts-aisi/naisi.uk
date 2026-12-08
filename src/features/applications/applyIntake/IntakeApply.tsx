@@ -16,7 +16,8 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import { computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
-import { questionProblem } from "@/lib/applications/intakes/apply/answers";
+import { problemToShow } from "@/lib/applications/intakes/apply/answers";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { base, rankRequest, sendRequest } from "./client";
@@ -91,7 +92,7 @@ export default function IntakeApply(props: ApplyProps) {
     for (const set of props.shared) {
       out[set.id] = {};
       for (const question of set.questions) {
-        const kept = own(props.saved, question.id);
+        const kept = own(props.keptAnswers, question.id);
         if (kept !== undefined) out[set.id][question.id] = kept;
       }
     }
@@ -104,6 +105,7 @@ export default function IntakeApply(props: ApplyProps) {
   const columns = useMemo(() => columnsOf(days), [days]);
   const [order, setOrder] = useState(props.ranking.items.map((item) => item.intakeId));
   const [ranked, setRanked] = useState(props.ranking.ranked);
+  const [editedToday, setEditedToday] = useState<ReadonlySet<string>>(new Set());
   const [rankNote, setRankNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const saver = useApplySaver({
@@ -120,11 +122,11 @@ export default function IntakeApply(props: ApplyProps) {
   });
 
   const progress = useMemo(() => {
-    const saved: Record<string, { value: AnswerValue }> = {};
+    const heldShared: Record<string, { value: AnswerValue }> = {};
     for (const set of props.shared) {
       for (const question of set.questions) {
         const value = values[set.id]?.[question.id];
-        if (value !== undefined) saved[question.id] = { value };
+        if (value !== undefined) heldShared[question.id] = { value };
       }
     }
     const answers: Record<string, Record<string, AnswerValue>> = {};
@@ -143,7 +145,7 @@ export default function IntakeApply(props: ApplyProps) {
           : null,
       },
       answers,
-      saved,
+      sharedHeld: heldShared,
       week: days,
       needsRanking: props.ranking.needed,
       ranked,
@@ -161,6 +163,8 @@ export default function IntakeApply(props: ApplyProps) {
   const [sendError, setSendError] = useState<string | null>(null);
   const [issues, setIssues] = useState<Problem[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
+  const sectionsButton = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLElement>(null);
 
   const stepAt = steps.findIndex((step) => step.id === at);
   const step = stepAt >= 0 ? steps[stepAt] : null;
@@ -192,21 +196,43 @@ export default function IntakeApply(props: ApplyProps) {
     }
   };
 
-  const goTo = useCallback(
-    (id: string, last = false) => {
-      void saver.flush(false, true);
-      setAt(id);
-      setQuestion(last ? 9999 : 0);
-      setSectionsOpen(false);
-      setTimeout(() => heading.current?.focus(), 0);
-      if (typeof window !== "undefined") window.scrollTo({ top: 0 });
-    },
-    [saver],
-  );
+  // Leaving "Your choices" saves the order as it is shown, its default included, so a person who is happy
+  // with it never has to find a button. The order is also saved on every move.
+  const leavingRank = at === "rank" && !ranked;
+  const goTo = (id: string, last = false) => {
+    void saver.flush(false, true);
+    if (leavingRank && id !== "rank") void reorder(order);
+    setAt(id);
+    setQuestion(last ? 9999 : 0);
+    closeSections(false);
+    setTimeout(() => heading.current?.focus(), 0);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  };
+
+  /** Closes the phone's list of sections; focus goes back to the button that opened it unless a move is taking it elsewhere. */
+  function closeSections(refocus: boolean) {
+    setSectionsOpen(false);
+    if (refocus) setTimeout(() => sectionsButton.current?.focus(), 0);
+  }
+
+  useEffect(() => {
+    if (!sectionsOpen) return;
+    const first = sheet.current?.querySelector<HTMLElement>('[aria-current="step"]') ?? sheet.current?.querySelector<HTMLElement>("button");
+    first?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSectionsOpen(false);
+        setTimeout(() => sectionsButton.current?.focus(), 0);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sectionsOpen]);
 
   const change = (set: SectionProps, questionId: string, value: AnswerValue | null) => {
     setValues((now2) => ({ ...now2, [set.id]: { ...now2[set.id], [questionId]: value === null ? undefined : value } }));
     saver.changed(set.id, questionId, value);
+    setEditedToday((now2) => new Set(now2).add(questionId));
   };
 
   const paint = (next: DayColumns) => {
@@ -230,14 +256,27 @@ export default function IntakeApply(props: ApplyProps) {
     } else setRankNote({ ok: false, text: result.error });
   }
 
+  /** The step a problem belongs to, so each thing missing on Check and send is a link to it. */
+  const stepOfProblem = (problem: Problem): string | null => {
+    const owner = steps.find((each) => each.problems.includes(problem));
+    return owner ? owner.id : null;
+  };
+
   async function send() {
     setAttempted(true);
     setSendError(null);
     setSending(true);
-    const saved = await saver.flush(false, true);
-    if (!saved) {
+    const wasSaved = await saver.flush(false, true);
+    if (!wasSaved) {
       setSending(false);
-      setSendError("We could not save your latest changes, so nothing was sent. Try again in a moment.");
+      const refused = saver.failure();
+      // A refusal for good (the intake has closed, the session has ended) is said in the server's own
+      // sentence, and what was written is kept; anything else is a try-again.
+      setSendError(
+        refused?.final
+          ? `${refused.message} ${W.KEPT_ON_SCREEN}`
+          : "We could not save your latest changes, so nothing was sent. Try again in a moment.",
+      );
       return;
     }
     const result = await sendRequest(props.termId, props.intakeId);
@@ -255,12 +294,7 @@ export default function IntakeApply(props: ApplyProps) {
     const set = setOf(setId);
     const q = set?.questions.find((each) => each.id === questionId);
     if (!q) return null;
-    const message = questionProblem(
-      { id: q.id, text: "", help: "", type: q.type, options: q.options, minWords: q.minWords, maxWords: q.maxWords, required: q.required, scored: false },
-      value,
-    );
-    // A blank required answer is shown only once somebody has tried to send.
-    return message && (attempted || (value !== undefined && message !== "This question needs an answer.")) ? message : null;
+    return problemToShow(asQuestion(q), value, attempted);
   };
 
   const sectionView = (set: SectionProps, shared: boolean) => {
@@ -285,8 +319,10 @@ export default function IntakeApply(props: ApplyProps) {
               onChange={(value) => change(set, q.id, value)}
               number={set.questions.length > 1 && !shared ? index + 1 : undefined}
             />
-            {shared && own(props.savedOn, q.id) !== undefined && values[set.id]?.[q.id] !== undefined ? (
-              <span className={`${kit.mono} ${styles.savedOn}`}>{W.savedAnswerLine(own(props.savedOn, q.id) ?? null)}</span>
+            {shared && values[set.id]?.[q.id] !== undefined && (editedToday.has(q.id) || own(props.savedOn, q.id) !== undefined) ? (
+              <span className={`${kit.mono} ${styles.savedOn}`}>
+                {W.savedAnswerLine(editedToday.has(q.id) ? formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" }) : (own(props.savedOn, q.id) ?? null))}
+              </span>
             ) : null}
           </div>
         ))}
@@ -294,11 +330,12 @@ export default function IntakeApply(props: ApplyProps) {
     );
   };
 
-  const stateOf = (index: number): "current" | "done" | "fix" | "todo" => {
+  const stateOf = (index: number): "current" | "done" | "fix" | "todo" | "optional" => {
     const each = steps[index];
     if (each.id === at) return "current";
     if (each.kind === "check") return "todo";
     if (issues.some((issue) => issue.setId === each.setId && each.setId !== null) && !each.done) return "fix";
+    if (each.optional) return "optional";
     return each.done ? "done" : "todo";
   };
 
@@ -399,11 +436,6 @@ export default function IntakeApply(props: ApplyProps) {
           onReorder={(ids) => void reorder(ids)}
         />
         <p className={form.help}>{W.RANK_HELP}</p>
-        {!ranked ? (
-          <button type="button" className={form.ghost} onClick={() => void reorder(order)} disabled={!hydrated}>
-            {W.RANK_KEEP}
-          </button>
-        ) : null}
         {rankNote ? <p role={rankNote.ok ? "status" : "alert"} className={rankNote.ok ? form.help : form.error}>{rankNote.text}</p> : null}
       </div>
     );
@@ -420,12 +452,12 @@ export default function IntakeApply(props: ApplyProps) {
         ) : null}
         <ul className={styles.checkList}>
           {steps.filter((s) => s.kind !== "check").map((s) => {
-            const state = s.problems.length > 0 ? "fix" : s.done ? "done" : "todo";
+            const state = s.problems.length > 0 ? "fix" : s.optional ? "optional" : s.done ? "done" : "todo";
             return (
               <li key={s.id} className={styles.checkRow} data-state={state}>
                 <span className={styles.checkName}>{nameOf(s.id)}</span>
                 <span className={styles.checkState}>
-                  {state === "done" ? W.stateLabel.done : state === "fix" ? s.problems[0]?.message ?? W.stateLabel.fix : s.kind === "time" ? W.NO_TIMES : W.stateLabel.optional}
+                  {state === "done" ? W.stateLabel.done : state === "fix" ? (s.problems[0]?.message ?? W.stateLabel.fix) : state === "optional" ? W.stateLabel.optional : W.stateLabel.todo}
                 </span>
                 <button type="button" className={form.textLink} onClick={() => goTo(s.id)}>{W.CHANGE}</button>
               </li>
@@ -433,6 +465,22 @@ export default function IntakeApply(props: ApplyProps) {
           })}
         </ul>
         <AccessRequirementsBox access={access} />
+        {progress.blockers.length > 0 ? (
+          <div id="still-needed" className={form.notice} data-tone="warn">
+            <p><strong>{W.STILL_NEEDED}</strong></p>
+            <ul className={styles.missing}>
+              {steps.flatMap((each) =>
+                each.problems.map((problem) => (
+                  <li key={`${each.id}:${problem.questionId ?? "x"}`}>
+                    <button type="button" className={form.textLink} onClick={() => goTo(stepOfProblem(problem) ?? each.id)}>
+                      {nameOf(each.id)}: {problem.message}
+                    </button>
+                  </li>
+                )),
+              )}
+            </ul>
+          </div>
+        ) : null}
         {sendError ? (
           <div className={form.notice} data-tone="warn" role="alert">
             <p>{sendError}</p>
@@ -449,19 +497,24 @@ export default function IntakeApply(props: ApplyProps) {
   const here = questions > 0 ? Math.min(question, questions - 1) : 0;
   const more = questions > 0 && here < questions - 1;
   const name = at === "summary" ? W.SECOND_EYEBROW : nameOf(at);
-  const percent = Math.round(((Math.max(stepAt, 0) + 1) / steps.length) * 100);
   const done = progress.doneCount;
   const stateWord = saver.state.kind === "saved" ? "saved" : saver.state.kind === "failed" ? "not saved" : saver.state.kind === "saving" ? "saving" : "not saved yet";
   const nextLabel = (
     <>
-      <span className={styles.phoneOnly}>{more ? W.NEXT_QUESTION : "Continue"}</span>
+      <span className={styles.phoneOnly}>{questions > 0 ? W.NEXT_QUESTION : "Continue"}</span>
       <span className={styles.laptopOnly}>{W.SAVE_AND_CONTINUE}</span>
     </>
   );
 
   const primary = (className: string) =>
     isLast ? (
-      <button type="button" className={`${kit.primary} ${className}`} onClick={() => void send()} disabled={!hydrated || sending}>
+      <button
+        type="button"
+        className={`${kit.primary} ${className}`}
+        onClick={() => void send()}
+        disabled={!hydrated || sending || progress.blockers.length > 0}
+        aria-describedby={progress.blockers.length > 0 ? "still-needed" : undefined}
+      >
         <span>{sending ? W.SENDING : W.SEND}</span>
         <SendIcon />
       </button>
@@ -497,18 +550,34 @@ export default function IntakeApply(props: ApplyProps) {
           </div>
           <div className={form.appBarTitle}>{props.course}</div>
           <div className={form.appBarSide} data-end="true">
-            <button type="button" className={styles.sectionsButton} onClick={() => setSectionsOpen((open) => !open)} aria-expanded={sectionsOpen}>
+            <button
+              ref={sectionsButton}
+              type="button"
+              className={styles.sectionsButton}
+              onClick={() => (sectionsOpen ? closeSections(true) : setSectionsOpen(true))}
+              aria-expanded={sectionsOpen}
+              aria-controls="intake-sections"
+            >
               {W.SECTIONS_BUTTON}
             </button>
           </div>
         </header>
-        <div role="progressbar" aria-label={`Step ${stepAt + 1} of ${steps.length}`} aria-valuenow={Math.max(stepAt, 0) + 1} aria-valuemin={1} aria-valuemax={steps.length} className={form.progress}>
-          <div className={form.progressFill} style={{ width: `${percent}%` }} />
+        <div
+          role="progressbar"
+          aria-label={stepAt >= 0 ? `Step ${stepAt + 1} of ${steps.length}` : W.SECOND_EYEBROW}
+          aria-valuenow={stepAt >= 0 ? stepAt + 1 : undefined}
+          aria-valuemin={1}
+          aria-valuemax={steps.length}
+          className={styles.segments}
+        >
+          {steps.map((each, index) => (
+            <span key={each.id} className={styles.segment} data-state={stepAt === index ? "current" : each.done ? "done" : "todo"} />
+          ))}
         </div>
       </div>
 
       <div className={form.columns}>
-        <aside className={`${form.aside} ${styles.aside}`} data-open={sectionsOpen ? "true" : "false"}>
+        <aside id="intake-sections" ref={sheet} className={`${form.aside} ${styles.aside}`} data-open={sectionsOpen ? "true" : "false"}>
           <div className={form.asideHead}>
             <span className={`${kit.mono} ${form.eyebrow}`}>Applying for</span>
             <strong className={styles.applyingFor}>{W.applyingFor(props.course, props.term)}</strong>
@@ -521,12 +590,13 @@ export default function IntakeApply(props: ApplyProps) {
                 return (
                   <li key={each.id}>
                     <button type="button" className={`${form.sectionLink} ${styles.sectionButton}`} aria-current={state === "current" ? "step" : undefined} data-state={state} onClick={() => goTo(each.id)}>
-                      <span className={form.sectionMark}>{state === "done" ? <TickIcon size={14} strokeWidth={2.8} /> : index + 1}</span>
+                      <span className={form.sectionMark}>{state === "done" || (state === "current" && each.done) ? <TickIcon size={14} strokeWidth={2.8} /> : index + 1}</span>
                       <span className={styles.sectionText}>
                         <span>{nameOf(each.id)}</span>
                         {subOf(each.id) ? <span className={styles.sectionSub}>{subOf(each.id)}</span> : null}
                       </span>
-                      {state === "done" ? <span className="visually-hidden">, done</span> : null}
+                      {state === "done" || (state === "current" && each.done) ? <span className="visually-hidden">, done</span> : null}
+                      {state === "optional" ? <span className="visually-hidden">, optional</span> : null}
                     </button>
                   </li>
                 );
@@ -543,13 +613,16 @@ export default function IntakeApply(props: ApplyProps) {
           <p className={form.asideHelp}>
             Questions? <a href="mailto:ai-safety@uonsu.com">ai-safety@uonsu.com</a>
           </p>
+          <Link href="/dashboard" className={styles.finishLink}>
+            {W.FINISH_LATER}
+          </Link>
         </aside>
 
         <div className={form.main}>
           <div className={form.stepRow}>
             <span className={`${kit.mono} ${form.stepLine}`}>
               <span className={styles.laptopOnly}>{W.applyingFor(props.course, props.term)}</span>
-              <span className={styles.phoneOnly}>{W.PHONE_LINE(Math.max(stepAt, 0) + 1, steps.length, name, stateWord)}</span>
+              <span className={styles.phoneOnly}>{stepAt >= 0 ? W.PHONE_LINE(stepAt + 1, steps.length, name, stateWord) : name}</span>
             </span>
             <span className={form.desktopStatus}>
               <SaveLine state={saver.state} now={now} />
@@ -583,11 +656,14 @@ export default function IntakeApply(props: ApplyProps) {
 
       <div className={form.bottomBar}>
         <div className={form.bottomActions}>
-          {questions > 0 && here > 0 ? (
-            <button type="button" className={form.finishLater} onClick={() => setQuestion(here - 1)}>{W.BACK}</button>
-          ) : (
-            <Link href="/dashboard" className={form.finishLater}>{W.FINISH_LATER}</Link>
-          )}
+          <button
+            type="button"
+            className={form.finishLater}
+            disabled={!hydrated || (!(questions > 0 && here > 0) && !backStep)}
+            onClick={() => (questions > 0 && here > 0 ? setQuestion(here - 1) : backStep ? goTo(backStep.id, true) : undefined)}
+          >
+            {W.BACK}
+          </button>
           {primary(form.continue)}
         </div>
       </div>

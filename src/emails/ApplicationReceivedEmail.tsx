@@ -4,7 +4,7 @@ import EmailChrome, { emailFooterTextStyle, emailLinkStyle } from "./EmailChrome
 
 type Props = {
   lines: ConfirmationLines;
-  /** Where the applicant reads their application back. "" leaves the link out. */
+  /** Where the applicant reads their application back. Required: a receipt is never drawn without it. */
   applicationUrl: string;
 };
 
@@ -26,18 +26,18 @@ type Props = {
  * recipient caused it by pressing send.
  */
 export default function ApplicationReceivedEmail({ lines, applicationUrl }: Props) {
+  // The link is part of what the receipt promises, so a receipt with none is not drawn.
+  if (!applicationUrl || !lines.linkLabel) throw new Error("no-application-address");
   return (
     <EmailChrome
       subject={lines.subject}
       preheader={lines.received}
       footerSlot={
-        applicationUrl && lines.linkLabel ? (
-          <Text style={emailFooterTextStyle}>
-            <Link href={applicationUrl} style={emailLinkStyle}>
-              {lines.linkLabel}
-            </Link>
-          </Text>
-        ) : undefined
+        <Text style={emailFooterTextStyle}>
+          <Link href={applicationUrl} style={emailLinkStyle}>
+            {lines.linkLabel}
+          </Link>
+        </Text>
       }
     >
       <Text style={paragraph}>{lines.received}</Text>

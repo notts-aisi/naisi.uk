@@ -70,6 +70,20 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
   return lines;
 }
 
+/**
+ * The same list, for a screen that also shows something else of the person's
+ * (the dashboard's card beside Autumn's): a failure to read it is logged and
+ * answers with none, so it can never take the rest of the screen with it.
+ */
+export async function listOwnIntakeApplicationsOrNone(db: Firestore, uid: string, now: Date): Promise<MyApplicationLine[]> {
+  try {
+    return await listOwnIntakeApplications(db, uid, now);
+  } catch (err) {
+    console.warn("[applications] could not read the per-course applications", err);
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------------------
 // One application's own page
 // ---------------------------------------------------------------------------

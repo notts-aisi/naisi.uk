@@ -2344,14 +2344,32 @@ describe("the route files", () => {
     };
     roots.forEach(walk);
     assert.ok(files.length >= 15, `only ${files.length} files found: the walk has stopped seeing the lane`);
-    // Two doors under the forms' routes are not the review lane and send mail on purpose: the applicant's
-    // own routes for a course of a per-course term (its send emails the applicant their receipt), and
-    // a decider's test of that receipt to their own address. Each is held to its class in
-    // notification-classification, and neither reads a review.
-    const NOT_THE_LANE = /[\\/]intakes[\\/]\[intakeId\][\\/]application[\\/]|[\\/]confirmation-test[\\/]/;
-    for (const file of files.filter((each) => !NOT_THE_LANE.test(each))) {
+    // Two route files under the forms' routes are not the review lane and send mail on purpose, and only they
+    // are let past the mail check, each by its full path and for its reason. Any other file in either folder is
+    // scanned like the rest. Each is held to its class in notification-classification, and neither reads a review.
+    const MAY_SEND_MAIL = new Map([
+      [
+        "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts",
+        "sends an applicant the receipt for their own application, once, to the address on their own session",
+      ],
+      [
+        "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts",
+        "sends a decider a test of that receipt, to the address on their own session and nobody else's",
+      ],
+    ]);
+    const relOf = (file) => file.slice(REPO_ROOT.length + 1).split("\\").join("/");
+    assert.deepEqual(
+      files.map(relOf).filter((file) => MAY_SEND_MAIL.has(file)).sort(),
+      [...MAY_SEND_MAIL.keys()].sort(),
+      "an exempt route file is gone, or the walk no longer sees it",
+    );
+    for (const file of files) {
       const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^[ \t]*\/\/.*$/gm, " ");
-      assert.doesNotMatch(code, /sendEmail|@\/lib\/email\//, `${file} can send email`);
+      if (MAY_SEND_MAIL.has(relOf(file))) {
+        assert.doesNotMatch(code, /@\/lib\/applications\/review/, `${file} reads the review lane`);
+      } else {
+        assert.doesNotMatch(code, /sendEmail|@\/lib\/email\//, `${file} can send email`);
+      }
       assert.doesNotMatch(code, /applicationCounts/, `${file} moves a counter, which only a change of status may`);
       // The application is read (to know its ranking) and never written.
       assert.doesNotMatch(code, /appRef\.(set|update|delete|create)\(|tx\.(set|update|delete|create)\(\s*appRef/, `${file} writes an application`);

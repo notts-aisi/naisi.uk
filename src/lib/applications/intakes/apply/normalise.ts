@@ -169,14 +169,14 @@ export function normaliseSavedAnswers(uid: string, data: unknown): SavedAnswersD
 export function normaliseTermRanking(id: string, data: unknown): TermRankingDoc | null {
   const key = parseTermRankingId(id);
   if (!key) return null;
-  const order: Record<string, number> = {};
+  const places: Record<string, number> = {};
   let count = 0;
   for (const [intakeId, place] of Object.entries(asRecord(asRecord(data).order))) {
     if (!isIdPart(intakeId)) continue;
     if (typeof place !== "number" || !Number.isInteger(place) || place < 1 || place > APPLY_LIMITS.maxRanked) continue;
-    order[intakeId] = place;
+    places[intakeId] = place;
     count += 1;
     if (count >= APPLY_LIMITS.maxRanked) break;
   }
-  return { id, termId: key.termId, uid: key.uid, order, updatedAt: tsToDate(asRecord(data).updatedAt) };
+  return { id, termId: key.termId, uid: key.uid, places, updatedAt: tsToDate(asRecord(data).updatedAt) };
 }

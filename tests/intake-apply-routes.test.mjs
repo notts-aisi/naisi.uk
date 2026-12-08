@@ -25,6 +25,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
+import { renderToStaticMarkup } from "react-dom/server";
 import { makeWorld } from "./lib/handoverWorld.mjs";
 
 // The view-as guard answers with a real `NextResponse`, as the site's does, so a gate that
@@ -137,6 +138,9 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal(world.mail[0].to, "bea@example.com");
     assert.equal(world.mail[0].kind, "application");
     assert.match(world.mail[0].subject, /We have your application for AGI Strategy Fellowship, Spring 2027/);
+    // The receipt carries its link, to the application's own page, whenever the site's address is set.
+    const html = renderToStaticMarkup(world.mail[0].react);
+    assert.ok(html.includes(`href="https://naisi.invalid/applications/${TERM}/${INTAKE}"`), html);
     // Pressed again, it is refused and emails nobody.
     assert.equal((await send("bea")).status, 409);
     assert.equal(world.mail.length, 1);
@@ -153,6 +157,23 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal((await send("wen")).status, 200);
     assert.equal(world.mail.length, 1);
     assert.equal(world.mail[0].to, "wen@example.com");
+  });
+
+  test("with no address for the site the receipt is not sent without its link, and the send stands", async () => {
+    fresh();
+    await fillIn("bea");
+    const was = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    try {
+      assert.equal((await send("bea")).status, 200);
+      assert.equal(world.mail.length, 0, "no receipt without its link");
+      assert.equal(world.db.read(appPath("bea")).stage, "sent");
+      const test = await call("zach", testRoute.POST, { roundId: TERM, programmeId: INTAKE }, { body: { kind: "confirmation" } });
+      assert.equal(test.status, 500, "a test that cannot carry its link says it could not send");
+      assert.equal(world.mail.length, 0);
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = was;
+    }
   });
 
   test("a failed email does not undo the send", async () => {

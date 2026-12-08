@@ -111,8 +111,8 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
         <p className={styles.emptyBody}>{W.sentOn(page.sentLabel)}</p>
       </Card>
       <OutcomeSlot termId={roundId} intakeId={intakeId} />
-      <h2>{W.YOUR_ANSWERS}</h2>
-      <p>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
+      <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>
+      <p className={styles.rowBlurb}>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
       <ReadOnlyAnswers about={page.about} sections={page.sections} />
     </>,
     title,

@@ -26,6 +26,15 @@ export function intakeApplicationUrl(termId: string, intakeId: string): string {
   return `${base}/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
 }
 
+/**
+ * The receipt always carries its link, so one that cannot be given a link is
+ * not sent at all and says so, rather than going without it unnoticed: the
+ * send route logs the refusal and the application stays sent, and the test
+ * route tells the decider it could not be sent. Every backend sets
+ * `NEXT_PUBLIC_APP_URL`.
+ */
+export const NO_SITE_ADDRESS = "The site's own address is not set, so the confirmation email cannot carry its link and was not sent.";
+
 type Args = {
   to: string;
   termId: string;
@@ -43,6 +52,7 @@ export async function sendIntakeConfirmation(args: Args) {
     term: args.term,
     applicationUrl: intakeApplicationUrl(args.termId, args.intakeId),
   };
+  if (!values.applicationUrl) throw new Error(NO_SITE_ADDRESS);
   const lines = confirmationLines(values, args.wording);
   return sendEmail({
     to: args.to,
@@ -61,6 +71,7 @@ export async function sendIntakeConfirmationTest(args: Args & { byUid: string })
     term: args.term,
     applicationUrl: intakeApplicationUrl(args.termId, args.intakeId),
   };
+  if (!values.applicationUrl) throw new Error(NO_SITE_ADDRESS);
   const lines = confirmationLines(values, args.wording);
   const subject = `${TEST_SUBJECT_MARK}${lines.subject}`;
   return sendEmail({

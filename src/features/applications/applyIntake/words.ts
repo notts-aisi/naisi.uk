@@ -57,7 +57,6 @@ export const RANK_TITLE = "Which would you rather do?";
 export const RANK_LEDE =
   "Most people do one course a term. If more than one says yes, we’ll use your order to choose. It won’t count against you anywhere.";
 export const RANK_HELP = "Drag to reorder, or use the arrows. Changing the order here changes it on every application this term.";
-export const RANK_KEEP = "Keep this order";
 export const RANK_KEPT = "Order saved.";
 export const rankState = (state: "sent" | "started" | "this", sentLabel: string | null) =>
   state === "this" ? "This one" : state === "sent" ? `Sent ${sentLabel ?? ""}`.trim() : "Started";
@@ -94,13 +93,14 @@ export const stateLabel = {
   optional: "Optional",
 } as const;
 
+export const STILL_NEEDED = "Still needed before you can send:";
+export const KEPT_ON_SCREEN = "What you wrote is kept on this screen.";
+
 export const NOT_SAVED_KEEP = "What you’ve typed is still on this screen, and we’ll keep trying.";
 export const NOT_SAVED_FINAL = "What you’ve typed is still on this screen.";
 export const HOLD_TITLE = "Check your university email before you send.";
 export const holdBody = (message: string) => message;
-export const ORDER_OWED = "Choose which course you would rather do before you send.";
 export const CHANGE = "Change";
-export const NO_TIMES = "No times painted yet";
 
 export function savedAgo(seconds: number): string {
   if (seconds < 5) return "Saved just now";
@@ -110,7 +110,7 @@ export function savedAgo(seconds: number): string {
   return "Saved earlier";
 }
 
-export const SAVE_WORDS = { saving: "Saving…", failed: "Not saved", idle: "Nothing saved yet" } as const;
+export const SAVE_WORDS = { saving: "Saving…", failed: "Not saved" } as const;
 
 // ---------------------------------------------------------------------------
 // The cards a person meets instead of the form
@@ -150,4 +150,3 @@ export const WEEK_SENT = "Your usual week was sent with this application.";
 export const NO_ANSWER = "No answer";
 export const startedLine = (done: number, total: number) => `Started · ${done} of ${total} sections`;
 export const sentLine = (label: string | null) => (label ? `Sent ${label}` : "Sent");
-export const MY_APPLICATIONS_NOTE = "One line each. Open one to read it.";

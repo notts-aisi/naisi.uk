@@ -100,7 +100,7 @@ describe("the records read back fail closed", () => {
 
   test("a ranking keeps whole places from one", () => {
     const ranking = normalise.normaliseTermRanking(`${TERM}__bea`, { order: { a: 1, b: 2.5, c: 0, d: "1", e: 3 } });
-    assert.deepEqual(ranking.order, { a: 1, e: 3 });
+    assert.deepEqual(ranking.places, { a: 1, e: 3 });
     assert.equal(normalise.normaliseTermRanking("nope", {}), null);
   });
 });
@@ -384,7 +384,8 @@ describe("a second application", () => {
     const walked = store.progressOf(loaded.context, state);
     const byId = Object.fromEntries(walked.steps.map((step) => [step.id, step]));
     assert.equal(byId[`set:${SHARED_A}`].done, true, "the shared writing is filled in from saved answers");
-    assert.equal(byId[`set:${SHARED_B}`].done, true);
+    assert.equal(byId[`set:${SHARED_B}`].optional, true, "a section of optional questions nobody has answered in is neither done nor owed");
+    assert.equal(byId[`set:${SHARED_B}`].done, false);
     assert.equal(byId[`set:${OWN_TWO}`].done, false, "the course's own is new");
     assert.equal(store.needsRanking(state), true);
     assert.ok(walked.blockers.some((blocker) => /rather do/.test(blocker.message)), "the order is owed");
@@ -445,5 +446,89 @@ describe("progress counts the sections the same way for everybody", () => {
     assert.deepEqual(windowLib.intakeTaking({ ...base, status: "past-deadline" }, NOW()), { ok: true, late: true });
     for (const status of ["draft", "closed", "running", "completed"]) assert.equal(windowLib.intakeTaking({ ...base, status }, NOW()).ok, false, status);
     assert.equal(windowLib.intakeTaking({ joinMode: "invitation", opensAt: null, status: "open" }, NOW()).ok, false);
+  });
+});
+
+describe("optional sections and the time step", () => {
+  const walk = async (uid = "bea", intakeId = INTAKE) => {
+    const contexts = await lib("applications", "intakes", "apply", "context.ts");
+    const reader = contexts.readerOf(world.db);
+    const loaded = await contexts.loadApplyContext(world.db, reader, TERM, intakeId, NOW());
+    return store.progressOf(loaded.context, await store.readOwnState(world.db, reader, loaded.context, uid));
+  };
+
+  test("a section of optional questions reads optional until something in it is answered, and is left out of the count", async () => {
+    fresh();
+    const before = await walk();
+    const optional = before.steps.find((step) => step.id === `set:${SHARED_B}`);
+    assert.equal(optional.optional, true);
+    assert.equal(optional.done, false);
+    // About you, the shared writing, the course's reading and the time step: the optional section is not counted.
+    assert.equal(before.totalCount, 4);
+    await answer(SHARED_B, { how: "A little" });
+    const after = await walk();
+    const answered = after.steps.find((step) => step.id === `set:${SHARED_B}`);
+    assert.equal(answered.optional, false);
+    assert.equal(answered.done, true);
+    assert.equal(after.totalCount, 5);
+  });
+
+  test("the time step never blocks, and is done, where the term's grid is not required", async () => {
+    fresh();
+    const walked = await walk();
+    const time = walked.steps.find((step) => step.id === "time");
+    assert.equal(time.done, true, "nothing painted, and nothing owed");
+    assert.deepEqual(time.problems, []);
+  });
+
+  test("where the grid is required, nothing painted is a problem until time is", async () => {
+    const seed = applySeed();
+    seed[`admissionRounds/${TERM}/questionSets/${SHARED_B}`].questions[0].required = true;
+    reset(seed);
+    const before = await walk();
+    const time = before.steps.find((step) => step.id === "time");
+    assert.equal(time.done, false);
+    assert.equal(time.problems.length, 1);
+    await week(Array.from({ length: 7 }, () => "f".repeat(12)));
+    assert.equal((await walk()).steps.find((step) => step.id === "time").done, true);
+  });
+});
+
+describe("what the apply page says was filled in", () => {
+  test("a first application never tells somebody their own typing was filled in; a second one does", async () => {
+    fresh();
+    const view = await lib("applications", "intakes", "apply", "view.ts");
+    await answer(SHARED_A, { hope: words(10) });
+    const first = await view.loadApplyPage(world.db, user("bea"), TERM, INTAKE, NOW());
+    assert.equal(first.state, "form");
+    assert.deepEqual(first.props.filledShared, [], "typed in this application, minutes ago");
+    // The same answer, saved well before an application is started, is filled in for it.
+    world.db.poke("savedAnswers/bea", { "answers.hope.updatedAt": new Date(Date.now() - 86_400_000) });
+    const second = await view.loadApplyPage(world.db, user("bea"), TERM, INTAKE_TWO, NOW());
+    assert.equal(second.state, "form");
+    assert.deepEqual(second.props.filledShared, [SHARED_A]);
+  });
+
+  test("with no application started, an answer saved before is filled in", async () => {
+    fresh();
+    world.db.seed("savedAnswers/ines", { uid: "ines", answers: { hope: { value: words(10), updatedAt: new Date("2026-11-01T10:00:00Z") } } });
+    const view = await lib("applications", "intakes", "apply", "view.ts");
+    const page = await view.loadApplyPage(world.db, user("ines"), TERM, INTAKE, NOW());
+    assert.deepEqual(page.props.filledShared, [SHARED_A]);
+    assert.equal(page.props.keptAnswers.hope, words(10));
+  });
+});
+
+describe("what to show beneath a box", () => {
+  const hope = () => formNormalise.normaliseFormSet(SHARED_A, TERM, world.db.read(`admissionRounds/${TERM}/questionSets/${SHARED_A}`)).questions[0];
+  test("a short answer says nothing red while somebody is on the way, and too many words says so at once", () => {
+    fresh();
+    const question = hope();
+    assert.equal(answers.problemToShow(question, words(2), false), null);
+    assert.equal(answers.problemToShow(question, "", false), null);
+    assert.match(answers.problemToShow(question, words(41), false), /at most 40 words/);
+    assert.match(answers.problemToShow(question, words(2), true), /at least 5 words/);
+    assert.equal(answers.problemToShow(question, "", true), answers.REQUIRED);
+    assert.equal(answers.problemToShow(question, words(10), true), null);
   });
 });

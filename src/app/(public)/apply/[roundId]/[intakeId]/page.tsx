@@ -59,11 +59,9 @@ export default async function ApplyIntakePage({ params }: Params) {
 
   if (user && viewingAs) {
     return (
-      <ApplicationsRoot className={`${form.tokens} ${form.root}`}>
-        <ApplyCard title={VIEW_AS_NOTICE.title}>
-          <Body>{VIEW_AS_NOTICE.body}</Body>
-        </ApplyCard>
-      </ApplicationsRoot>
+      <ApplyCard title={VIEW_AS_NOTICE.title}>
+        <Body>{VIEW_AS_NOTICE.body}</Body>
+      </ApplyCard>
     );
   }
   if (user?.role === "rejected") {

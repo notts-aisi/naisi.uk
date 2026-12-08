@@ -53,9 +53,9 @@ describe("what it says", () => {
     assert.match(html, /Read your application on the site/);
   });
 
-  test("no address, no link", () => {
-    const html = draw(words.confirmationLines({ ...VALUES, applicationUrl: "" }, null), "");
-    assert.doesNotMatch(html, /Read your application/);
+  test("a receipt is never drawn without its link: with no address the template refuses, and says nothing is sent", () => {
+    assert.throws(() => draw(words.confirmationLines({ ...VALUES, applicationUrl: "" }, null), ""), /no-application-address/);
+    assert.throws(() => draw(words.confirmationLines(VALUES, null), ""), /no-application-address/);
   });
 
   test("the intake's own wording replaces the subject and adds its paragraphs, and is drawn as text", () => {

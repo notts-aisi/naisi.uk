@@ -72,7 +72,9 @@ export default function QuestionField({
       {problem}
     </p>
   ) : null;
-  const describedBy = [question.help && `${id}-h`, `${id}-w`, problem && `${id}-e`].filter(Boolean).join(" ") || undefined;
+  const metered = (question.type === "short" || question.type === "long") && (question.minWords !== null || question.maxWords !== null);
+  const describedBy =
+    [question.help && `${id}-h`, question.type === "long" && `${id}-f`, metered && `${id}-w`, problem && `${id}-e`].filter(Boolean).join(" ") || undefined;
 
   switch (question.type) {
     case "short":

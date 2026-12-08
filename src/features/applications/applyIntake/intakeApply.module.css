@@ -162,7 +162,7 @@
 }
 
 .checkRow[data-state="fix"] .checkState {
-  color: var(--color-danger, #ff8a8a);
+  color: var(--color-danger-text);
 }
 
 .checkRow[data-state="done"] .checkState {
@@ -194,6 +194,43 @@
 .aboutRow dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.missing {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.finishLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-muted);
+}
+
+/* The phone's progress: one segment for each step, coloured done, current or still to do. */
+.segments {
+  display: flex;
+  gap: 4px;
+  padding: 0 var(--space-4);
+}
+
+.segment {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.segment[data-state="done"] {
+  background: var(--color-live);
+}
+
+.segment[data-state="current"] {
+  background: var(--color-accent);
 }
 
 /* Wide content scrolls inside its own container, never the page. */

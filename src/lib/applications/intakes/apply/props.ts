@@ -60,7 +60,7 @@ export type ApplyProps = {
   timeSection: SectionProps | null;
   grid: GridProps;
   /** The person's saved answers to this term's shared questions, by question id. */
-  saved: Record<string, AnswerValue>;
+  keptAnswers: Record<string, AnswerValue>;
   /** "5 Feb 2027" for each saved answer, by question id. */
   savedOn: Record<string, string>;
   /** This application's own answers, by section id then question id. */

@@ -154,13 +154,13 @@ export const needsRanking = (state: Pick<OwnState, "others">): boolean => state.
 /** Whether the ranking puts every one of these intakes in a place. */
 export function rankingCovers(ranking: TermRankingDoc | null, intakeIds: readonly string[]): boolean {
   if (!ranking) return false;
-  return intakeIds.every((id) => own(ranking.order, id) !== undefined);
+  return intakeIds.every((id) => own(ranking.places, id) !== undefined);
 }
 
 /** The intakes the person has an application to, this one included, in the order they chose, then the term's. */
 export function rankedIntakes(ctx: Pick<ApplyContext, "intakeId" | "term">, state: Pick<OwnState, "others" | "ranking">): string[] {
   const applied = ctx.term.programmeIds.filter((id) => id === ctx.intakeId || state.others.has(id));
-  const placeOf = (id: string) => ((state.ranking ? own(state.ranking.order, id) : undefined) ?? Number.POSITIVE_INFINITY);
+  const placeOf = (id: string) => ((state.ranking ? own(state.ranking.places, id) : undefined) ?? Number.POSITIVE_INFINITY);
   return [...applied].sort((a, b) => placeOf(a) - placeOf(b) || applied.indexOf(a) - applied.indexOf(b));
 }
 
@@ -170,7 +170,7 @@ export function progressOf(ctx: ApplyContext, state: OwnState): Progress {
   return computeProgress({
     sections: applySections(ctx.sets, ctx.intakeId),
     answers: state.application?.answers ?? {},
-    saved: state.saved.answers,
+    sharedHeld: state.saved.answers,
     week: state.week,
     needsRanking: needsRanking(state),
     ranked: rankingCovers(state.ranking, applied),
@@ -369,7 +369,7 @@ export async function saveRanking(
   user: Applicant,
   termId: string,
   intakeId: string,
-  order: readonly unknown[],
+  chosen: readonly unknown[],
   now: Date,
 ): Promise<{ order: string[] }> {
   return db.runTransaction(async (tx: Transaction) => {
@@ -378,9 +378,9 @@ export async function saveRanking(
     const state = await readOwnState(db, reader, ctx, user.uid);
     if (!state.application) throw new ApplyRefusal(409, NOT_STARTED);
     const applied = [ctx.intakeId, ...state.others.keys()];
-    const given = order.filter((id): id is string => typeof id === "string");
+    const given = chosen.filter((id): id is string => typeof id === "string");
     const exact =
-      given.length === order.length &&
+      given.length === chosen.length &&
       given.length === applied.length &&
       new Set(given).size === given.length &&
       given.every((id) => applied.includes(id));
@@ -464,8 +464,8 @@ export async function sendIntakeApplication(
     const answers: Record<string, AnswerValue> = {};
     for (const set of sections.shared) {
       for (const question of askedQuestions(set)) {
-        const saved = own(state.saved.answers, question.id);
-        if (saved) answers[question.id] = saved.value;
+        const kept = own(state.saved.answers, question.id);
+        if (kept) answers[question.id] = kept.value;
       }
     }
     const availability: AvailabilityMask | null = state.week.some((day) => /[1-9a-f]/i.test(day))

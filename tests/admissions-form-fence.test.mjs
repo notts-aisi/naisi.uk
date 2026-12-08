@@ -4820,7 +4820,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/apply/mine.ts",
-    { doors: ["listOwnIntakeApplications", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
+    { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
   ],
   [
     "src/lib/applications/intakes/confirmationRecord.ts",

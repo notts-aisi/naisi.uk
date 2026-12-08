@@ -336,7 +336,9 @@ describe("every route and page that can reach an answer", () => {
         const body = code.slice(code.indexOf("{", code.indexOf(")", match.index)));
         assert.match(
           body,
-          /^\{\s*const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/,
+          // The applicant gate for an intake (`requireIntakeApplicant`) refuses a view-as session first, so a
+          // per-course term's door may open with it instead of the guard on its own line.
+          /^\{\s*(?:const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;|const caller = await requireIntakeApplicant\(\);\s*if \(caller instanceof NextResponse\) return caller;)/,
           `${file} ${match[1]} serves somebody their own answer and does not refuse a view-as ` +
             "session as its first statement. During one the session is the member's, so this " +
             "would hand an admin their answer with nothing recording it.",

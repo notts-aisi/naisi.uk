@@ -76,7 +76,7 @@ describe("nothing an applicant reads uses the words they never see", () => {
   test("every file that writes sentences for the screens is on the list", () => {
     const folder = "src/features/applications/applyIntake";
     const listed = FILES.filter((file) => file.startsWith(folder)).map((file) => file.slice(folder.length + 1));
-    const present = readdirSync(join(ROOT, folder)).filter((name) => /\.tsx?$/.test(name) && name !== "client.ts" && name !== "useApplySaver.ts");
+    const present = readdirSync(join(ROOT, folder)).filter((name) => /\.tsx?$/.test(name) && name !== "client.ts" && name !== "useApplySaver.ts" && name !== "saveQueue.ts");
     assert.deepEqual(listed.sort(), present.sort());
   });
 });

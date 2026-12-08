@@ -108,7 +108,7 @@ export type TermRankingDoc = {
   id: string;
   termId: string;
   uid: string;
-  order: Record<string, number>;
+  places: Record<string, number>;
   updatedAt: Date | null;
 };
 

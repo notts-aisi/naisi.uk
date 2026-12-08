@@ -1,4 +1,4 @@
-import { countAnswerWords } from "@/lib/answers/wordRange";
+import { countAnswerWords, wordFit } from "@/lib/answers/wordRange";
 import { own } from "../../keys";
 import type { FormQuestion } from "../formModel";
 import { APPLY_LIMITS, type AnswerValue } from "./model";
@@ -111,6 +111,22 @@ export function questionProblem(question: FormQuestion, value: AnswerValue | und
     case "multi":
       return Array.isArray(value) && value.every((item) => question.options.includes(item)) ? null : NOT_AN_OPTION;
   }
+}
+
+/**
+ * WHAT TO SHOW BENEATH A BOX, AS SOMEBODY TYPES. Once a send has been tried every
+ * problem shows. Before that a blank required answer says nothing, and writing
+ * that is still short says nothing red: the word meter beside the box is what
+ * shows while a person is on their way to the minimum. "Too many words" may
+ * show at once, and so may an answer that is not of the question's type.
+ */
+export function problemToShow(question: FormQuestion, value: AnswerValue | undefined | null, attempted: boolean): string | null {
+  const message = questionProblem(question, value);
+  if (!message) return null;
+  if (attempted) return message;
+  if (message === REQUIRED) return null;
+  if ((question.type === "short" || question.type === "long") && typeof value === "string" && wordFit(value, question).fit !== "over") return null;
+  return message;
 }
 
 /** One answer out of a map by the question's own key. */

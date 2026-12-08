@@ -7,7 +7,7 @@ import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { beforeGroupsCardsFor, type BeforeGroupsCard } from "@/lib/courses/weekOne/cards";
 import { surveysWaitingFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { loadStatusRows } from "@/lib/admissions/statusHubData";
-import { listOwnIntakeApplications } from "@/lib/applications/intakes/apply/mine";
+import { listOwnIntakeApplicationsOrNone } from "@/lib/applications/intakes/apply/mine";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import YourApplications, {
   type YourApplicationRow,
@@ -94,7 +94,8 @@ async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourAppl
   if (!db) return null;
   try {
     const rows = await loadStatusRows(db, uid, new Date());
-    const courseLines = await listOwnIntakeApplications(db, uid, new Date());
+    // Its own failure handling: a failed read of these leaves Autumn's row where it was.
+    const courseLines = await listOwnIntakeApplicationsOrNone(db, uid, new Date());
     return [
       ...courseLines.map((line) => ({ roundId: `${line.termId}__${line.intakeId}`, label: `${line.course} · ${line.term}`, href: line.href })),
       ...autumnRows(rows),

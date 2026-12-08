@@ -92,7 +92,7 @@ export type ProgressInput = {
   /** The application's own answers, by section id. */
   answers: Readonly<Record<string, Readonly<Record<string, AnswerValue>>>>;
   /** The person's saved answers to shared questions, by question id. */
-  saved: Readonly<Record<string, { value: AnswerValue }>>;
+  sharedHeld: Readonly<Record<string, { value: AnswerValue }>>;
   /** The person's usual week. */
   week: readonly string[] | null;
   /** Whether the term holds a second application of theirs, which needs the order. */
@@ -109,6 +109,12 @@ export type StepProgress = {
   setId: string | null;
   /** Done for the mark beside the section. About you is done by being read from the account. */
   done: boolean;
+  /**
+   * A section that asks nothing required and has nothing answered in it yet:
+   * neither done nor owed, so it reads "Optional" and is left out of the count
+   * until something in it is answered.
+   */
+  optional: boolean;
   /** Answered of asked, for "1 of 3 answered". Null where the step asks no questions. */
   counts: { answered: number; total: number } | null;
   problems: Problem[];
@@ -123,33 +129,44 @@ export type Progress = {
   totalCount: number;
 };
 
+/** A section that asks nothing required and has no answer in it yet. */
+function isOptionalAndEmpty(set: FormSet, counts: { answered: number }): boolean {
+  return !askedQuestions(set).some((question) => question.required) && counts.answered === 0;
+}
+
 /** The whole walk, from what is stored. */
 export function computeProgress(input: ProgressInput): Progress {
   const { sections } = input;
   const steps: StepProgress[] = [
-    { id: "about", kind: "about", setId: null, done: true, counts: null, problems: [] },
+    { id: "about", kind: "about", setId: null, done: true, optional: false, counts: null, problems: [] },
   ];
-  const savedValue = (questionId: string) => own(input.saved, questionId)?.value;
+  const savedValue = (questionId: string) => own(input.sharedHeld, questionId)?.value;
   for (const set of sections.shared) {
     const problems = sectionProblems(set, savedValue);
+    const counts = sectionCounts(set, savedValue);
+    const optional = isOptionalAndEmpty(set, counts);
     steps.push({
       id: `set:${set.id}`,
       kind: "shared",
       setId: set.id,
-      done: problems.length === 0,
-      counts: sectionCounts(set, savedValue),
+      done: problems.length === 0 && !optional,
+      optional,
+      counts,
       problems,
     });
   }
   const appValue = (setId: string) => (id: string) => valueIn(own(input.answers, setId), id);
   for (const set of sections.own) {
     const problems = sectionProblems(set, appValue(set.id));
+    const counts = sectionCounts(set, appValue(set.id));
+    const optional = isOptionalAndEmpty(set, counts);
     steps.push({
       id: `set:${set.id}`,
       kind: "own",
       setId: set.id,
-      done: problems.length === 0,
-      counts: sectionCounts(set, appValue(set.id)),
+      done: problems.length === 0 && !optional,
+      optional,
+      counts,
       problems,
     });
   }
@@ -162,19 +179,22 @@ export function computeProgress(input: ProgressInput): Progress {
     id: "time",
     kind: "time",
     setId: sections.timeSet?.id ?? null,
-    // Done when the week has time in it and what the course asks is in order.
-    done: timeProblems.length === 0 && weekHasTime(input.week),
+    // Done when nothing it asks is missing. Where the term's grid is absent or not required it never
+    // blocks, and it never holds the count short of its total.
+    done: timeProblems.length === 0,
+    optional: false,
     counts: sections.timeSet ? sectionCounts(sections.timeSet, appValue(sections.timeSet.id)) : null,
     problems: timeProblems,
   });
   const rankProblems: Problem[] = [];
   if (input.needsRanking) {
     if (!input.ranked) rankProblems.push({ setId: null, questionId: null, message: ORDER_FIRST });
-    steps.push({ id: "rank", kind: "rank", setId: null, done: input.ranked, counts: null, problems: rankProblems });
+    steps.push({ id: "rank", kind: "rank", setId: null, done: input.ranked, optional: false, counts: null, problems: rankProblems });
   }
-  const counted = steps.length;
+  // An optional section nobody has answered in is neither done nor owed: it is left out of both numbers.
+  const counted = steps.filter((step) => !step.optional).length;
   const doneCount = steps.filter((step) => step.done).length;
-  steps.push({ id: "check", kind: "check", setId: null, done: false, counts: null, problems: [] });
+  steps.push({ id: "check", kind: "check", setId: null, done: false, optional: false, counts: null, problems: [] });
   const blockers = steps.flatMap((step) => step.problems);
   return { steps, blockers, doneCount, totalCount: counted };
 }
