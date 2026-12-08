@@ -1586,6 +1586,22 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "a reversal of a sent decision, through reverseDecision, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to a reversal of a sent decision, through reverseDecision. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an invitation to an invitation-only intake, through inviteToIntake, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an invitation to an invitation-only intake, through inviteToIntake. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",
@@ -2771,6 +2787,32 @@ const ROUND_READERS = new Map([
       perCourse: "serves",
       perCourseWhy:
         "sends one decision on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/reverse.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reverses a sent decision on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/invite.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "invites a person to an intake on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
       asks: 0,
       proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
       why:
@@ -5069,6 +5111,26 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/apply/mine.ts",
     { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/reverse.ts",
+    { doors: ["reverseDecision"], why: "one sent decision's reversal, with the place on the run given back" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/invite.ts",
+    { doors: ["inviteToIntake"], why: "one person's invitation to an invitation-only intake" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts",
+    { doors: [], why: "a decider's request to reverse a sent decision, through reverseDecision" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts",
+    { doors: [], why: "a decider's request to invite a person to an intake, through inviteToIntake" },
+  ],
+  [
+    "src/features/applications/intakeReview/DecidePanel.tsx",
+    { doors: [], why: "the decide panel on one application of an intake, which reads and writes through the deciding routes and reaches no round itself" },
   ],
   [
     "src/lib/applications/intakes/decide/facts.ts",

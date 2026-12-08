@@ -335,6 +335,8 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send/route.ts", "sends a decision to a person, writes their own application and hands them onto a run"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts", "sends every tested waiting decision"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", "sends an outcome email to the caller's own address and records the test"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts", "reverses a sent decision and clears the person's own result, in an admin's own name"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts", "creates a person's own record at an intake and emails them an invitation"],
   ["src/app/api/admissions/forms/[roundId]/question-preview/route.ts", "reads a question's text as segments for a decider; writes nothing, and is refused in a view-as session with the rest"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/route.ts", "changes what applicants are shown about a programme, the wording of its emails, and closes it"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/roles/route.ts", "names a programme's lead and reviewers, which grants access to applications"],

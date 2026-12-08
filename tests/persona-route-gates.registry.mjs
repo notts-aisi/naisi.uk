@@ -1333,6 +1333,20 @@ export const ROUTES = {
         "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone (a reversal) or the intake's deciders (an invitation), asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone (a reversal) or the intake's deciders (an invitation), asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -7031,6 +7045,8 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": { GET: noIntakeHere("Ready to send and what goes with it") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": { GET: noIntakeHere("Ready to send and what goes with it") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {

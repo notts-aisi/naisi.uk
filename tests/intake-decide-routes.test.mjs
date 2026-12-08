@@ -33,6 +33,8 @@ const sendAllRoute = await formRoute("programmes", "[programmeId]", "decide", "s
 const readyRoute = await formRoute("programmes", "[programmeId]", "decide", "ready");
 const previewRoute = await formRoute("programmes", "[programmeId]", "decide", "preview");
 const testRoute = await formRoute("programmes", "[programmeId]", "decide", "test");
+const reverseRoute = await formRoute("programmes", "[programmeId]", "decide", "reverse");
+const inviteRoute = await formRoute("programmes", "[programmeId]", "decide", "invite");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 
 for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"], ["eli", "Eli Moss"]]) CAST[uid] = session(uid, "member", false, name);
@@ -60,6 +62,7 @@ const decide = (who, uid, body, extra = {}) => call(who, decideRoute.PUT, P({ ui
 const ready = (who, extra = {}) => call(who, readyRoute.GET, P(), extra);
 const send = (who, body, extra = {}) => call(who, sendRoute.POST, P(), { body, ...extra });
 const NOT_THEM = ["lloyd", "nadia", "yusuf", "nobody", "bea"];
+const reverse = (who, body, extra = {}) => call(who, reverseRoute.POST, P(), { body, ...extra });
 
 describe("every route refuses a view-as session and a signed-out caller, and writes nothing", () => {
   test("each one", async () => {
@@ -72,6 +75,8 @@ describe("every route refuses a view-as session and a signed-out caller, and wri
       [readyRoute.GET, P(), undefined],
       [previewRoute.GET, P(), undefined],
       [testRoute.POST, P(), { kind: "accept" }],
+      [reverseRoute.POST, P(), { uid: "bea", reason: "r", message: "m" }],
+      [inviteRoute.POST, P(), { uid: "bea" }],
     ]) {
       assert.equal((await call("tess", handler, params, { body, viewAs: true })).status, 403, handler.name);
       assert.equal((await call(null, handler, params, { body })).status, 401, handler.name);
@@ -183,5 +188,32 @@ describe("the test to yourself", () => {
     assert.equal(world.db.read(settingsPath(INTAKE)).emailTests.accept.byUid, "tess");
     await decide("tess", "bea", accept);
     assert.equal((await send("tess", { uid: "bea" })).status, 200);
+  });
+});
+
+describe("a reversal and an invitation", () => {
+  test("a reversal is an admin's alone: the lead is told Not found, and the admin's own press sends the message", async () => {
+    reset(seed(["accept", "not-this-time", "lets-talk", "reversal"]));
+    await decide("tess", "bea", accept);
+    assert.equal((await send("tess", { uid: "bea" })).status, 200);
+    world.mail.length = 0;
+    const body = { uid: "bea", reason: "Wrong person", message: "We got that wrong, Bea." };
+    for (const who of [...NOT_THEM, "tess"]) assert.deepEqual([(await reverse(who, body)).status], [404], who);
+    assert.equal((await reverse("zach", { ...body, message: " " })).status, 400);
+    assert.equal(world.mail.length, 0);
+    const done = await reverse("zach", body);
+    assert.deepEqual([done.status, done.body.emailed], [200, true]);
+    assert.equal(world.db.read(appPath("bea")).result, null);
+    assert.equal(world.mail.length, 1);
+    assert.equal((await reverse("zach", body)).status, 409);
+  });
+
+  test("an invitation is a decider's: others are told Not found", async () => {
+    reset({ ...applySeed({ intake: { joinMode: "invitation" } }), [settingsPath(INTAKE)]: tested(["invitation"]) });
+    for (const who of NOT_THEM) assert.equal((await call(who, inviteRoute.POST, P(), { body: { uid: "ines" } })).status, 404, who);
+    const done = await call("tess", inviteRoute.POST, P(), { body: { uid: "ines" } });
+    assert.deepEqual([done.status, done.body.emailed], [200, true]);
+    assert.equal(world.mail.length, 1);
+    assert.equal((await call("tess", inviteRoute.POST, P(), { body: {} })).status, 400);
   });
 });

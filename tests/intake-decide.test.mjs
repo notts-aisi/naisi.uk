@@ -31,6 +31,8 @@ const { world, reset, lib } = made;
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
+const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
 
 for (const [uid, role, name] of [
   ["cora", "member", "Cora Hale"],
@@ -280,5 +282,103 @@ describe("an interview", () => {
     await deliver("tess", "ines", first);
     await deliver("tess", "ines", second);
     assert.equal(world.mail.length, 2);
+  });
+});
+
+describe("a reversal", () => {
+  const reverse = (actor, uid, input) => reverseLib.reverseDecision(world.db, as(actor), TERM, INTAKE, uid, input, t(8));
+  const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+
+  async function accepted() {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const sent = await send("tess", "bea");
+    await deliver("tess", "bea", sent);
+    world.mail.length = 0;
+    return sent;
+  }
+
+  test("only an admin reverses, and a blank reason or message is refused", async () => {
+    await accepted();
+    for (const who of ["tess", "lloyd", "nadia", "bea"]) assert.equal((await reverse(who, "bea", GOOD)).status, 404, who);
+    assert.equal((await reverse("zach", "bea", { ...GOOD, message: "  " })).status, 400);
+    assert.equal((await reverse("zach", "bea", { ...GOOD, reason: "" })).status, 400);
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept");
+    assert.equal(world.mail.length, 0, "nothing sends by itself");
+  });
+
+  test("a reversal clears the result, gives the place back, returns the decision to the list and emails the admin's message once", async () => {
+    await accepted();
+    const row = `courseApplications/${INTAKE_RUN}__bea`;
+    assert.ok(world.db.read(row));
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(world.db.read(appPath("bea")).result, null);
+    assert.equal(world.db.read(row), undefined, "the place on the run is given back");
+    const decision = world.db.read(decisionPath("bea"));
+    assert.deepEqual([decision.outcome, decision.sentAt, decision.sent], [null, null, []]);
+    assert.deepEqual([decision.reversals.length, decision.reversals[0].byUid, decision.reversals[0].reason, decision.reversals[0].was], [1, "zach", GOOD.reason, "accept"]);
+    assert.equal(await deliver("zach", "bea", done), true);
+    assert.equal(await deliver("zach", "bea", done), false);
+    assert.equal(world.mail.length, 1);
+    assert.match(JSON.stringify(world.mail[0]), /got that wrong/);
+    // A new decision goes through Ready to send as any other, and its email is not swallowed by the old marker.
+    assert.equal((await decide("tess", "bea", notThis)).ok, true);
+    const again = await send("tess", "bea");
+    assert.equal(again.ok, true, JSON.stringify(again));
+    assert.equal(await deliver("tess", "bea", again), true);
+    assert.equal(world.mail.length, 2);
+  });
+
+  test("a reversal needs the reversal email tested, and refuses a person already in a group", async () => {
+    reset(seed({ over: { [settingsPath(INTAKE)]: testedSettings(INTAKE, ["accept"]) } }));
+    await decide("tess", "bea", accept);
+    await send("tess", "bea");
+    assert.match((await reverse("zach", "bea", GOOD)).error, /Reversal test first/);
+    reset(seed({ over: { [`courseEnrolments/${INTAKE_RUN}__bea`]: { runId: INTAKE_RUN, uid: "bea", role: "learner", status: "active" } } }));
+    await decide("tess", "bea", accept);
+    await send("tess", "bea");
+    const refused = await reverse("zach", "bea", GOOD);
+    assert.equal(refused.status, 409);
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept");
+  });
+
+  test("nothing sent means nothing to reverse", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    assert.equal((await reverse("zach", "bea", GOOD)).status, 409);
+  });
+});
+
+describe("an invitation", () => {
+  const invite = (actor, uid, intakeId = INTAKE) => inviteLib.inviteToIntake(world.db, as(actor), TERM, intakeId, uid, t(9));
+  const invitationSeed = (over = {}) => {
+    const base = applySeed({ intake: { joinMode: "invitation" } });
+    base[settingsPath(INTAKE)] = testedSettings(INTAKE);
+    return { ...base, ...over };
+  };
+
+  test("a decider creates the person's own record with an invitation on it, and it is emailed once", async () => {
+    reset(invitationSeed());
+    const done = await invite("tess", "bea");
+    assert.equal(done.ok, true, JSON.stringify(done));
+    const record = world.db.read(appPath("bea"));
+    assert.deepEqual([record.via, record.result.outcome, record.invitedByUid, record.reply], ["invitation", "invitation", "tess", null]);
+    assert.equal(await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value), true);
+    assert.equal(await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value), false);
+    assert.equal(world.mail.length, 1);
+    assert.equal((await invite("tess", "bea")).status, 409, "once");
+  });
+
+  test("not by anybody else, not to a form-taking intake, not untested, not to the wrong sort of account", async () => {
+    reset(invitationSeed());
+    for (const who of ["lloyd", "nadia", "yusuf", "nobody", "bea"]) assert.equal((await invite(who, "ines")).status, 404, who);
+    assert.equal((await invite("tess", "tess")).status, 404);
+    assert.equal((await invite("tess", "wen")).status, 409, "a pending account");
+    reset(invitationSeed({ [settingsPath(INTAKE)]: testedSettings(INTAKE, ["accept"]) }));
+    assert.match((await invite("tess", "bea")).error, /Invitation test first/);
+    reset(seed());
+    assert.equal((await invite("tess", "bea")).status, 409);
+    assert.equal(world.mail.length, 0);
   });
 });

@@ -99,3 +99,9 @@ export function parseTestKind(body: unknown, kinds: readonly string[]): Parsed<s
 }
 
 export const isUid = (v: unknown): v is string => isIdPart(v) && isId(v);
+
+/** An invitation: who. */
+export function parseInvite(body: unknown): Parsed<{ uid: string }> {
+  if (!isRecord(body) || !isIdPart(body.uid)) return bad();
+  return { ok: true, value: { uid: body.uid } };
+}

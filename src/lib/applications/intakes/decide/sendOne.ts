@@ -62,7 +62,8 @@ import type { Done, Refusal } from "./store";
  */
 
 export type SentDecision = {
-  outcome: DecideOutcome;
+  /** What was sent; null for a reversal, which is a message and no outcome. */
+  outcome: DecideOutcome | null;
   kind: OutcomeEmailKind | null;
   secondPlace: boolean;
   /** Where the emailed copy goes, or "" when the application carries no address. */
@@ -73,8 +74,9 @@ export type SentDecision = {
   bookingLink: string;
   otherCourse: string;
   wording: { subject: string; body: string } | null;
-  /** The marker's path on the decision document. */
+  /** The marker's path, on the decision document (or on the application, for an invitation). */
   marker: string;
+  markerOn?: "application";
   handedOver: boolean;
 };
 
@@ -197,7 +199,8 @@ export async function sendDecision(
  */
 export async function deliverSentDecision(db: Firestore, actor: SessionUser, termId: string, intakeId: string, uid: string, sent: SentDecision): Promise<boolean> {
   if (!sent.kind || !sent.to) return false;
-  const ref = db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid));
+  const id = intakeApplicationId(termId, intakeId, uid);
+  const ref = db.collection(sent.markerOn === "application" ? INTAKE_APPLICATIONS_COLLECTION : INTAKE_DECISIONS_COLLECTION).doc(id);
   try {
     if (!(await claimEmail(db, ref, sent.marker))) return false;
     await sendIntakeOutcome({

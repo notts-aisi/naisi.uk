@@ -125,6 +125,14 @@ const WRITERS = {
     asks: "in-transaction",
     why: "sends one decision: stamps it, writes the person's own result and hands an accepted person onto the intake's run, together",
   },
+  "src/lib/applications/intakes/decide/reverse.ts#reverseDecision": {
+    asks: "in-transaction",
+    why: "reverses a sent decision: returns it to unsent, clears the person's own result and gives an accepted person's place on the run back",
+  },
+  "src/lib/applications/intakes/decide/invite.ts#inviteToIntake": {
+    asks: "in-transaction",
+    why: "creates one person's own record at an invitation-only intake, with an invitation on it",
+  },
   "src/lib/applications/intakes/decide/handOver.ts#applyHandOver": {
     asks: false,
     why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned",

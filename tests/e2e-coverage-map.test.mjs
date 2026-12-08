@@ -2168,6 +2168,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
+    reason:
+      "A reversal of a sent decision, which is an admin's alone: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": {
+    reason:
+      "An invitation to an invitation-only intake: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     reason:
       "A per-course term's sections: made by an admin (shared) or an intake's lead (their own), executed by tests/intake-form-builder.test.mjs as every kind of caller, the locks included.",
