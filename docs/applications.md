@@ -2621,9 +2621,7 @@ Nothing here sends an email, and nothing is written to an applicant's own record
 batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads
 and writes their own review alone. A decider (an admin, or the intake's lead) reads every application,
 started ones too, with addresses and every submitted review. The Pangram check and the Claude read are
-admins' alone and are not carried to an intake's application yet: they are built on the combined form's
-stored assessments, so carrying them over takes a new store, a new job and a paid call, not a reader and
-a panel. Nobody reads, reviews or sees in a list their own application, whatever their role. Every answer
+admins' alone and run only on an admin's press (see "Deciding and sending" below). Nobody reads, reviews or sees in a list their own application, whatever their role. Every answer
 to "may not read it", "not there" and "your own" is the same `404 Not found`.
 
 **What leaves the server** is chosen field by field for the role in `review/project.ts` (`queueFor`,
@@ -2674,8 +2672,89 @@ caller is on the intake.
 (`src/features/admin/leaseExempt.ts`, held by `tests/intake-review-screens.test.mjs`, which walks every
 admin page): several people review at once, and every write is a transaction.
 
-**The decide panel** goes in `DecidePanelSlot.tsx`, drawn below "All reviews · deciders only". It draws
-nothing yet.
+**The decide panel** goes in `DecidePanelSlot.tsx`, drawn below "All reviews · deciders only"
+(see "Deciding and sending" below).
+
+### Deciding and sending
+
+Deciding is a decider's act (an admin, or the intake's lead, never on their own application) and sending
+is a separate act. The code is in `src/lib/applications/intakes/decide/`, the screens in
+`src/features/applications/intakeReview/` (`DecidePanel.tsx`, `ReadyToSendScreen.tsx`) and the routes
+under `/api/admissions/forms/[roundId]/programmes/[programmeId]/decide`.
+
+**The life of a decision** (`intakeDecisions/{applicationId}`): decided and unsent (`outcome` is accept,
+interview, suggest, not-this-time or decline), on hold (a reason and an optional look-again day, and no
+outcome), sent (the send wrote the person's own `result` and an entry in `sent[]`), and reversed. A
+decision changes or clears until it is sent. Nothing is emailed by deciding, holding or declining, and
+**on hold and decline never email anybody**: they have no email kind. After a Let's talk (`interview`)
+is sent, the application shows "Invited" until a decider ticks "Met", with notes; then a final outcome is
+chosen and goes through Ready to send again as the second entry of `sent[]`. That final outcome is
+PENDING because it is not what was last sent (`decide/state.ts`, `pendingOutcome`), and `stageOf` reads it
+as ready to send.
+
+**The outcome a person is sent** is two fields on their own application, declared in one applicant-safe
+file (`intakes/apply/outcome.ts`): `result`, written only by a send, and `reply`, written only by the
+applicant's own routes. Each is read back fail closed: a `result` that cannot be read shows nothing of an
+outcome and still counts as sent for refusing a change. An invitation to an invitation-only intake is the
+person's own application record at that intake, `via: "invitation"`, created by a decider's send
+(`decide/invite.ts`); it is stored as not sent by the person, so a staff list shows it as started.
+
+**A send** (`decide/sendOne.ts`, `sendDecision`) is one application and one transaction. It reads the
+term, the intake and its settings, the decision, the application and the person's other applications to the
+term, and refuses: not a decider of this intake (`Not found`); the term takes no writes; nothing waiting;
+the kind's email not tested for this intake as it is worded now; a second place sent by somebody who is not
+an admin, or by an admin with no message; and an accept that cannot be handed onto the run. It writes
+together the decision (`sentAt`, `sentByUid`, an entry in `sent[]`) and the person's `result`, and for an
+accept the hand-over onto the intake's run. That is the only moment anything here changes an applicant's own
+document. The email goes AFTER the commit, once, behind a claimed marker on the decision
+(`decide/emailMarker.ts`): a request cut off between the commit and the email can be retried, and a double
+press cannot send twice.
+
+**The hand-over of one accepted person** (`decide/handOver.ts`) is the combined form's hand-over done for one
+person of a per-course term, beside it and not in place of it, because the combined form's reads the combined
+form's decisions: it writes the same row, `courseApplications/{runId}__{uid}` with
+`fromForm { roundId: termId, programmeId: intakeId }`, moves the run's accepted count by one and writes one
+line to the course log, in the send's own transaction, after asking `handOverBlocker` of what that
+transaction read. A draft run that can leave draft starts running with the first person handed over, as the
+press does; a run that cannot take people refuses the send with the hand-over's own sentence.
+
+**The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
+are seven kinds, all transactional: accepted, Let's talk, another course, invitation, not this time, a
+reversal and a second place. Every sentence comes from `outcomeLines` and the template writes none of its
+own. Each kind has its own test to yourself per intake (`POST …/decide/test`, `decide/outcomeRecord.ts`),
+recorded in `intakeSettings.emailTests.<kind>` with a fingerprint of the wording (`decide/outcomeTest.ts`,
+which extends the confirmation test's mechanism), and a send of a kind with no current test is refused. A
+decline sends nothing and needs no test. Nothing an applicant typed goes into an email.
+
+**Ready to send** is a tab of the intake for its deciders, outside the one-admin-at-a-time lease like the
+review pages. It lists each decided unsent application with "Preview email" (the email as that person
+would get it), the tests per kind, and "Send n now", which sends every listed application whose kind is
+tested and only those, one transaction each, and answers with counts. On hold and Interviews are on the same
+page.
+
+**A second place** is an accept for somebody who already holds a place on another intake of the term (a
+sent accept, or an accepted invitation). The lead can decide it; only an admin can send it, with the admin's
+own message, pre-filled from a template and edited, which is emailed at that moment as the second-place
+kind. A blank message is refused. On Autumn's combined form the same message is now required when a second
+place is given, and is emailed then (`intake/secondPlace.ts`); that is the one change to Autumn's side.
+
+**A reversal** (`decide/reverse.ts`) is an admin's alone (`canReverseSentDecision`), with a reason, kept in
+`reversals[]` by account id, and a message to the person that the admin writes or edits and presses send on:
+blank is refused and nothing sends by itself. One transaction returns the decision to unsent, clears the
+person's `result` (their page reads the pending sentence again), and for an accept removes the hand-over row
+and moves the run's count back. `leaveRun` is not used: it is the leaver's own door and emails them that they
+left. A person already in a group of the run is refused, with a sentence to take them off the run first.
+The person's `reply` is the applicant's and is not written.
+
+**The Pangram check and the Claude read** (`decide/assess.ts`, `…/decide/applications/[uid]/assess`) run
+only when an admin presses the button on one application. Neither the intake's lead nor a reviewer is sent
+the block (the key is absent), neither runs automatically, and each says when it was last run and by whom.
+They use the combined form's clients unchanged; what is sent is the application's answers and the
+person's own "why", with no name, address, account id, review, lean or score, and Claude is asked for its
+blind first pass alone. The record is kept staff-only on the application's decision record
+(`intakeDecisions/{id}.assessment`), so no new collection was needed: the term's destroy and an
+account's deletion already find it. A part cannot be run again for two minutes, and a call in flight holds
+a claim that is let go on failure.
 
 ## What deletes what
 

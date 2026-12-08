@@ -1028,6 +1028,28 @@ Not covered, on purpose: the sign-in provider's own verification and
 password-reset mail (sent by the provider to the address the person typed), and
 web push (it reaches only devices that subscribed on that copy of the site).
 
+## The emails a decision on an intake's application sends
+
+On a term whose courses each take their own applications, a decider's send emails the person it is about,
+once, after the send commits (`docs/applications.md`, "Deciding and sending"). All seven are transactional
+(they answer a decision somebody pressed send on and consult no notification preference), come through
+`sendEmail()` in `src/lib/email/intakeOutcome.ts` as `application` (and `application-test` for a test to
+the decider's own address), and draw every sentence from `src/lib/applications/intakes/decide/words.ts`.
+
+| Kind | To | Says |
+| --- | --- | --- |
+| accepted | the applicant | a place on the course this term, and a link to their application |
+| Let's talk | the applicant | the decider's own message, "Book a time" if a link was given, a link |
+| another course | the applicant | that another course suits them better, and the decider's line if any |
+| invitation | the person invited | that they are invited, and where to accept or decline |
+| not this time | the applicant | the intake's own kind no, and that we would love them at our events |
+| reversal | the applicant | the admin's own message |
+| second place | the person | the admin's own message |
+
+Nothing is emailed for an on-hold decision, a decline, a reply, a review or to a reviewer. Each kind needs
+one test to yourself per intake, current for the words as they are now. A second place on Autumn's
+combined form sends the same second-place email, with the admin's own message, when the place is given.
+
 ## Which address mail comes from
 
 There are two, so somebody reading their inbox can tell the newsletter from
