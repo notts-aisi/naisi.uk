@@ -29,6 +29,8 @@ import SectionHead from "@/features/programmes/SectionHead";
 import Steps, { type Step } from "@/features/programmes/Steps";
 import { SESSION_TIMES, weeklyHoursWords } from "@/features/programmes/words";
 import shared from "@/features/programmes/programme.module.css";
+import CoursesListPage from "@/features/courses/perCourse/CoursesListPage";
+import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
 import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
 import TermApplyLink from "@/features/term/TermApplyLink";
 import TermDates from "@/features/term/TermDates";
@@ -78,6 +80,34 @@ export const dynamic = "force-dynamic";
 const MAILING_LIST = "/#stay-in-touch";
 
 export default async function FellowshipsPage() {
+  // A term whose courses each take their own applications has its own list:
+  // one card for each course, each a link to the course's page. While
+  // Autumn's combined form is the only term, this answers nothing and the
+  // page below is drawn as it always was.
+  const intakes = await fetchPublicIntakes();
+  if (intakes.current) {
+    // The courses on no part of the term are listed under its cards exactly as
+    // they are on the page below: nothing public disappears because a new
+    // term appeared.
+    const onTheTerm = new Set(intakes.current.intakes.map((intake) => intake.courseId));
+    const others = (await listPublishedCourses()).filter((entry) => !onTheTerm.has(entry.course.id));
+    return (
+      <>
+        <CoursesListPage term={intakes.current} />
+        {others.length > 0 ? (
+          <Section tone="raised" labelledBy="more-courses-heading">
+            <SectionHead id="more-courses-heading" eyebrow="More courses" space="tight" />
+            <div className={styles.grid}>
+              {others.map((entry) => (
+                <ProgrammeCard key={entry.course.id} {...courseCard(entry)} />
+              ))}
+            </div>
+          </Section>
+        ) : null}
+      </>
+    );
+  }
+
   const [term, entries] = await Promise.all([fetchPublicTerm(), listPublishedCourses()]);
   const { stage, opensAt, closesAt, decisionsByDate, applyPath } = term;
   // The course behind each of the term's programmes, whatever its status, so

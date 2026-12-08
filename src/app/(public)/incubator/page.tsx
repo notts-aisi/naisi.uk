@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import { fetchCourseCrests } from "@/features/courses/fetchCrests";
+import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
+import { coursePath } from "@/features/courses/perCourse/intakeWords";
+import { incubatorForward } from "@/lib/applications/intakes/public";
 import Arrow from "@/features/programmes/Arrow";
 import { bandWords } from "@/features/programmes/bandWords";
 import Callout from "@/features/programmes/Callout";
@@ -69,6 +73,13 @@ type Phase = {
 };
 
 export default async function IncubatorPage() {
+  // When the public term is one whose courses each take their own
+  // applications and holds exactly one incubator that is by invitation only,
+  // that course's own page is the incubator's page: forward there, for now
+  // (a temporary redirect, decided from the records). Otherwise this page.
+  const forward = incubatorForward(await fetchPublicIntakes());
+  if (forward) redirect(coursePath(forward.courseId));
+
   const term = await fetchPublicTerm();
   const incubators = term.programmes.filter((programme) => programme.kind === "incubator");
   const onTheForm = incubators.length > 0;

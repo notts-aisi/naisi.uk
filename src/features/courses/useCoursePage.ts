@@ -12,6 +12,7 @@ import {
   type CoursePageFaq,
   type CoursePageJourneyStep,
   type CoursePageTheme,
+  type TimelineStyle,
 } from "@/lib/firestore/coursePages";
 
 /**
@@ -89,6 +90,10 @@ export type CoursePagePayload = {
   formatText: string;
   sessionsText: string;
   weeklyHoursText: string;
+  timelineStyle: TimelineStyle;
+  howItWorks: string;
+  whatYouLeaveWith: string;
+  timelineIntro: string;
   weeklyThemes: CoursePageTheme[];
   sampleWeekNumber: number | null;
   faq: CoursePageFaq[];

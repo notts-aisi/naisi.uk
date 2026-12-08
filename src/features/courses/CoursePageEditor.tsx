@@ -18,6 +18,7 @@ import {
   COURSE_PAGE_LIMITS,
   isSafeCoverImageUrl,
   type CoursePageDoc,
+  type TimelineStyle,
 } from "@/lib/firestore/coursePages";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { cohortLabel } from "@/lib/courses/cohortLabel";
@@ -76,6 +77,11 @@ import styles from "./CoursePageEditor.module.css";
 
 type Props = { courseId: string };
 
+const TIMELINE_STYLE_OPTIONS: ResponsiveSelectOption[] = [
+  { value: "circles", label: "A line of numbered circles" },
+  { value: "list", label: "A plain list, grouped by phase" },
+];
+
 /** React list keys. Not ids: nothing here is ever stored under one. */
 let rowSeq = 0;
 function rowKey(): string {
@@ -96,6 +102,10 @@ type PageDraft = {
   formatText: string;
   sessionsText: string;
   weeklyHoursText: string;
+  timelineStyle: TimelineStyle;
+  howItWorks: string;
+  whatYouLeaveWith: string;
+  timelineIntro: string;
   themes: ThemeRow[];
   /** "" = no sample week. A string because it is bound to a select. */
   sampleWeekNumber: string;
@@ -116,6 +126,10 @@ function draftFrom(page: CoursePageDoc | null): PageDraft {
     formatText: page?.formatText ?? "",
     sessionsText: page?.sessionsText ?? "",
     weeklyHoursText: page?.weeklyHoursText ?? "",
+    timelineStyle: page?.timelineStyle ?? "circles",
+    howItWorks: page?.howItWorks ?? "",
+    whatYouLeaveWith: page?.whatYouLeaveWith ?? "",
+    timelineIntro: page?.timelineIntro ?? "",
     themes: (page?.weeklyThemes ?? []).map((t) => ({
       key: rowKey(),
       weekNumber: String(t.weekNumber),
@@ -338,6 +352,10 @@ export default function CoursePageEditor({ courseId }: Props) {
       formatText: page.formatText,
       sessionsText: page.sessionsText,
       weeklyHoursText: page.weeklyHoursText,
+      timelineStyle: page.timelineStyle,
+      howItWorks: page.howItWorks,
+      whatYouLeaveWith: page.whatYouLeaveWith,
+      timelineIntro: page.timelineIntro,
       // ALWAYS sent. See the module comment.
       weeklyThemes: themes,
       sampleWeekNumber: page.sampleWeekNumber ? Number(page.sampleWeekNumber) : null,
@@ -598,7 +616,11 @@ export default function CoursePageEditor({ courseId }: Props) {
           </p>
 
           <div className={styles.grid}>
-            <Field id="page-format" label="Format" hint="e.g. In person, in small groups">
+            <Field
+              id="page-format"
+              label="Format"
+              hint="e.g. In person, in small groups. Also the short third fact under the title of a course in a term of its own, so keep it brief."
+            >
               <Input
                 id="page-format"
                 value={page.formatText}
@@ -647,6 +669,38 @@ export default function CoursePageEditor({ courseId }: Props) {
               max={COURSE_PAGE_LIMITS.howSelectionWorks}
               onChange={(e) => patch({ howSelectionWorks: e.target.value })}
               placeholder="Two reviewers read every application without names attached."
+              disabled={saving}
+            />
+          </Field>
+
+          <Field
+            id="page-how-it-works"
+            label="How it works"
+            hint="A short paragraph for the card on a course in a term of its own. Left empty, the card is not drawn."
+          >
+            <CountedTextarea
+              id="page-how-it-works"
+              rows={4}
+              value={page.howItWorks}
+              max={COURSE_PAGE_LIMITS.howItWorks}
+              onChange={(e) => patch({ howItWorks: e.target.value })}
+              placeholder="Readings each week, then a group discussion."
+              disabled={saving}
+            />
+          </Field>
+
+          <Field
+            id="page-leave-with"
+            label="What you leave with"
+            hint="A short paragraph for the card on a course in a term of its own. Left empty, the card is not drawn."
+          >
+            <CountedTextarea
+              id="page-leave-with"
+              rows={4}
+              value={page.whatYouLeaveWith}
+              max={COURSE_PAGE_LIMITS.whatYouLeaveWith}
+              onChange={(e) => patch({ whatYouLeaveWith: e.target.value })}
+              placeholder="A piece of your own work, and a clear idea of what to do next."
               disabled={saving}
             />
           </Field>
@@ -863,6 +917,45 @@ export default function CoursePageEditor({ courseId }: Props) {
               onChange={(sampleWeekNumber) => patch({ sampleWeekNumber })}
               options={sampleOptions}
               ariaLabel="Sample week"
+              disabled={saving}
+            />
+          </Field>
+        </section>
+      </Card>
+
+      {/* === The timeline of a course in a term of its own === */}
+      <Card padding="lg">
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>How the weeks are drawn</h2>
+          <p className={styles.hint}>
+            For a course in a term of its own. The weeks themselves, with their phases, are set on
+            the intake; this is only how they look.
+          </p>
+          <Field
+            id="page-timeline-style"
+            label="Drawing"
+            hint="A line of numbered circles, coloured by phase, with a dot that travels along it; or two columns of rows, one for each week. Either way a week picked shows its title and summary underneath."
+          >
+            <ResponsiveSelect
+              value={page.timelineStyle}
+              onChange={(timelineStyle) => patch({ timelineStyle: timelineStyle as TimelineStyle })}
+              options={TIMELINE_STYLE_OPTIONS}
+              ariaLabel="How the weeks are drawn"
+              disabled={saving}
+            />
+          </Field>
+          <Field
+            id="page-timeline-intro"
+            label="Line under the heading"
+            hint="Optional. One or two sentences above the weeks."
+          >
+            <CountedTextarea
+              id="page-timeline-intro"
+              rows={3}
+              value={page.timelineIntro}
+              max={COURSE_PAGE_LIMITS.timelineIntro}
+              onChange={(e) => patch({ timelineIntro: e.target.value })}
+              placeholder="Six weeks of readings and group discussion, then two weeks on your own piece of work."
               disabled={saving}
             />
           </Field>

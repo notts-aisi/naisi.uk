@@ -2289,8 +2289,8 @@ read a term of either kind, so an intake's lead leads its run. The run an
 intake names takes no application of its own, and no programme on a combined
 form can name it. Every other screen of the hub still loads through the
 combined form's own loaders, and says there is no programme here for an
-intake. Nothing public reads one: the home page and the course pages are told
-of no term, and `/apply/<termId>` is not found.
+intake. The public pages read one through one reader (see "What the
+public sees" below), and `/apply/<termId>` is not found.
 
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
@@ -2331,6 +2331,44 @@ combined form is refused with a 409 and never written to.
 intake's lead and reviewer, the lead of another programme, committee and a
 member, and runs every route of the combined form's application side against
 a per-course term.
+
+### What the public sees
+
+One server-only reader, `src/lib/applications/intakes/public.ts`, hands the
+public pages a field-by-field projection of the terms and their intakes: no
+lead, reviewer, place count or setting but the intake's timeline.
+
+- **An intake is shown** when its course is published, it is still on its
+  term, and either people join it by application and its stored switch is
+  `open` or `closed` (whatever its dates), or people join it by invitation and
+  another intake of its term that takes applications is shown. A draft is never
+  shown, and nothing of an archived term is.
+- **The public term** is the per-course term with a shown intake whose first
+  day is latest. With none, the pages ask `findPublicTerm` as they always have.
+  A course's **current intake** is its shown intake on the public term, else
+  its most recent shown one.
+- **Where an intake is** is `intakeViewOf`'s answer in a visitor's terms: not
+  open yet, open, past the apply-by date, closed, or by invitation.
+
+When the public term is a per-course term, `/courses` and the home page's "This
+term" draw one card for each shown intake, the home page's two buttons are
+"Explore our courses" and "Get the emails", and `/incubator` forwards to the
+course page of its one shown invitation-only incubator. A course whose current
+intake is of such a term is drawn by `PerCoursePage`
+(`src/features/courses/perCourse/`): the timeline from the intake's settings
+(circles or a plain list, by the course page record's `timelineStyle`), the
+three cards from the record, and the Apply button's six states from the
+intake's dates (`applyState.ts`; the person's own application is a `mine` prop
+nothing hands it yet). "Tell me when it opens" and "Tell me about the next
+intake" go to the home page's mailing list with `?course=<id>`, which the form
+records in the subscription's `source` (`src/lib/campaign/attribution.ts`).
+`PastFellows` is the place left for the drifting row of what past fellows said.
+Every other course, and every page while Autumn's combined form is the only
+public term, is drawn as it was.
+
+`tests/intakes-public-reader.test.mjs` holds the projection (every private
+field planted and searched for), what is shown, the six states, the timeline
+for two differently shaped courses, and the page record's new words.
 
 ## What deletes what
 

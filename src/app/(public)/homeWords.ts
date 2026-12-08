@@ -77,6 +77,18 @@ export function heroActions(facts: HeroActionFacts): { primary: HeroAction; seco
   }
 }
 
+/**
+ * The hero's two buttons when the public term is one whose courses each take
+ * their own applications. Nothing about where such a term is changes them:
+ * each course's own state is on its card and its page.
+ */
+export function perCourseHeroActions(): { primary: HeroAction; secondary: HeroAction } {
+  return {
+    primary: { kind: "link", label: "Explore our courses", href: "/courses" },
+    secondary: { kind: "link", label: "Get the emails", href: `#${STAY_IN_TOUCH_ID}` },
+  };
+}
+
 /** The chip a programme's card carries for a stage, or null for none. */
 export type ProgrammeChip = { tone: "live" | "success" | "neutral"; label: string };
 

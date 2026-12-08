@@ -18,6 +18,9 @@
  *   links:fellowship         ...after pressing the fellowship button there
  *   qr:flyer                 arrived from the code whose slug is "flyer"
  *   qr:flyer:fellowship      ...and pressed the fellowship button
+ *   homepage:course:<id>     the form on the home page, reached from a
+ *                            course's "Tell me when it opens" or "Tell me
+ *                            about the next intake" button (`?course=<id>`)
  *
  * Everything here is client-supplied text, so both parts are held to a closed
  * shape before they are sent. The subscriptions route clamps `source` to 80
@@ -49,6 +52,25 @@ export function isLinkInterest(value: unknown): value is LinkInterest {
 }
 
 /**
+ * A course id as the address bar may carry it: letters, digits, hyphen and
+ * underscore, forty at most. Longer than the ids the site makes, shorter than
+ * the room `source` has beside a code's slug and an interest (80 characters),
+ * so a course can ride along with either.
+ */
+const COURSE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * The course in a location's query string (`?course=<id>`), or null. Left as
+ * typed: course ids are case-sensitive. Says nothing about whether one exists.
+ */
+export function courseFromSearch(search: string): string | null {
+  const raw = new URLSearchParams(search).get("course");
+  if (!raw) return null;
+  const id = raw.trim();
+  return COURSE_ID.test(id) ? id : null;
+}
+
+/**
  * The slug in a location's query string, or null when there is none worth
  * keeping. Lowercased first, because a code somebody retypes by hand arrives
  * as `/q/FLYER` and the redirect passes the segment through as it came.
@@ -77,5 +99,7 @@ export function attributedSource(args: {
 }): string {
   const slug = campaignSlugFromSearch(args.search);
   const origin = slug ? `qr:${slug}` : args.source;
-  return isLinkInterest(args.interest) ? `${origin}:${args.interest}` : origin;
+  const course = courseFromSearch(args.search);
+  const withCourse = course ? `${origin}:course:${course}` : origin;
+  return isLinkInterest(args.interest) ? `${withCourse}:${args.interest}` : withCourse;
 }

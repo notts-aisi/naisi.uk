@@ -839,6 +839,7 @@ const NOT_UNDER_THE_BAR = {
   "features/maintenance/StatusPage.module.css .modalBackdrop": OUTSIDE,
   "features/applications/apply/form.module.css .bottomBar": OUTSIDE,
   "app/(auth)/register/registerSignIn.module.css .navPane": OUTSIDE,
+  "features/courses/perCourse/perCourse.module.css .barSlot": OUTSIDE,
 };
 
 /** Comments blanked, so a rule in a comment is not a rule. */
