@@ -48,6 +48,8 @@ import {
   COURSE,
   INTAKE,
   INTAKE_SET,
+  INTAKE_TWO,
+  RUN_TWO,
   ROUND,
   RUN,
   TERM,
@@ -84,6 +86,7 @@ const READERS = [
   ["tess", "the intake's lead"],
   ["lloyd", "the intake's reviewer"],
   ["claudia", "the lead of another programme"],
+  ["nadia", "the lead of the term's other intake"],
   ["yusuf", "SU-recognised committee named on nothing"],
   ["nobody", "a member"],
 ];
@@ -99,7 +102,7 @@ const userOf = (uid) => sessionOf(uid);
 
 describe("the course hub's own staff loader loads a per-course term's intake", () => {
   test("as each reader, with the role each has on it", async () => {
-    const expected = { zach: "admin", tess: "lead", lloyd: "reviewer", claudia: null, yusuf: null, nobody: null };
+    const expected = { zach: "admin", tess: "lead", lloyd: "reviewer", claudia: null, nadia: null, yusuf: null, nobody: null };
     for (const [uid, who] of READERS) {
       fresh();
       const loaded = await editorLoad.loadHubProgrammeForStaff(world.db, userOf(uid), TERM, INTAKE);
@@ -148,9 +151,55 @@ describe("the course hub's own staff loader loads a per-course term's intake", (
   });
 });
 
+describe("the lead of the term's other intake", () => {
+  test("is let in by the term's own check, and only their role on each intake decides what they read", async () => {
+    const access = await lib("applications", "access.ts");
+    fresh();
+    const nadia = userOf("nadia");
+    const hub = await repo.loadTermForHub(world.db, TERM);
+    // The one case where the term's own check passes and the intake's role is all that stops the read.
+    assert.equal(access.canSeeForm(nadia, hub), true);
+    assert.equal(await editorLoad.loadHubProgrammeForStaff(world.db, nadia, TERM, INTAKE), null);
+    assert.deepEqual(await peopleInGroups.loadPeopleInGroups(world.db, nadia, TERM, INTAKE), { status: "none" });
+    assert.deepEqual(await programmeRun.loadHubProgrammeRun(world.db, nadia, TERM, INTAKE), { status: "none" });
+    assert.equal(await programmeLead.programmeLedBy(world.db, nadia, RUN.agiSpring), null);
+    // Her own intake opens for her, as Tess's does for Tess, and not the other way round.
+    assert.equal((await editorLoad.loadHubProgrammeForStaff(world.db, nadia, TERM, INTAKE_TWO))?.role, "lead");
+    const groups = await peopleInGroups.loadPeopleInGroups(world.db, nadia, TERM, INTAKE_TWO);
+    assert.equal(groups.status === "ok" && groups.view.run?.id, RUN_TWO);
+    const run = await programmeRun.loadHubProgrammeRun(world.db, nadia, TERM, INTAKE_TWO);
+    assert.equal(run.status === "ok" && run.view.run?.id, RUN_TWO);
+    assert.deepEqual(await programmeLead.programmeLedBy(world.db, nadia, RUN_TWO), { roundId: TERM, programmeId: INTAKE_TWO });
+    const tess = userOf("tess");
+    assert.equal(await editorLoad.loadHubProgrammeForStaff(world.db, tess, TERM, INTAKE_TWO), null);
+    assert.deepEqual(await peopleInGroups.loadPeopleInGroups(world.db, tess, TERM, INTAKE_TWO), { status: "none" });
+    assert.deepEqual(await programmeRun.loadHubProgrammeRun(world.db, tess, TERM, INTAKE_TWO), { status: "none" });
+  });
+});
+
+describe("a lead or reviewer who no longer meets the bar", () => {
+  test("reads nothing through the three hub loaders, as they read nothing through the run's lead", async () => {
+    const fallen = {
+      "users/tess": userDoc(session("tess", "committee", false, "Tess Okoro")),
+      "users/lloyd": userDoc(session("lloyd", "member", false, "Lloyd Brandon")),
+    };
+    for (const uid of ["tess", "lloyd"]) {
+      fresh({ over: fallen });
+      const who = userOf(uid);
+      assert.equal(await editorLoad.loadHubProgrammeForStaff(world.db, who, TERM, INTAKE), null, uid);
+      assert.deepEqual(await peopleInGroups.loadPeopleInGroups(world.db, who, TERM, INTAKE), { status: "none" }, uid);
+      assert.deepEqual(await programmeRun.loadHubProgrammeRun(world.db, who, TERM, INTAKE), { status: "none" }, uid);
+    }
+    // And while they stand, they read what their role gives them.
+    fresh();
+    assert.equal((await editorLoad.loadHubProgrammeForStaff(world.db, userOf("tess"), TERM, INTAKE))?.role, "lead");
+    assert.equal((await editorLoad.loadHubProgrammeForStaff(world.db, userOf("lloyd"), TERM, INTAKE))?.role, "reviewer");
+  });
+});
+
 describe("the Groups tab's load serves a per-course term's intake", () => {
   test("as each reader", async () => {
-    const expected = { zach: "ok", tess: "ok", lloyd: "not-yours", claudia: "none", yusuf: "none", nobody: "none" };
+    const expected = { zach: "ok", tess: "ok", lloyd: "not-yours", claudia: "none", nadia: "none", yusuf: "none", nobody: "none" };
     for (const [uid, who] of READERS) {
       fresh();
       const outcome = await peopleInGroups.loadPeopleInGroups(world.db, userOf(uid), TERM, INTAKE);
@@ -179,7 +228,7 @@ describe("the Groups tab's load serves a per-course term's intake", () => {
 
 describe("the Weeks tab's load serves a per-course term's intake", () => {
   test("as each reader, and the run's weeks are read by the run as before", async () => {
-    const expected = { zach: "ok", tess: "ok", lloyd: "not-yours", claudia: "none", yusuf: "none", nobody: "none" };
+    const expected = { zach: "ok", tess: "ok", lloyd: "not-yours", claudia: "none", nadia: "none", yusuf: "none", nobody: "none" };
     for (const [uid, who] of READERS) {
       fresh();
       const outcome = await programmeRun.loadHubProgrammeRun(world.db, userOf(uid), TERM, INTAKE);
@@ -243,7 +292,7 @@ describe("the intake's lead leads its run", () => {
 
   test("the run's own routes take the intake's lead as its lead: the allocation board opens for them", async () => {
     const board = await made.courseRoute("runs", "[runId]", "allocation");
-    const expected = { zach: 200, tess: 200, lloyd: 403, claudia: 403, yusuf: 403, nobody: 403 };
+    const expected = { zach: 200, tess: 200, lloyd: 403, claudia: 403, nadia: 403, yusuf: 403, nobody: 403 };
     for (const [uid, who] of READERS) {
       fresh();
       const response = await call(uid, board.GET, { runId: RUN.agiSpring }, { course: true });
@@ -506,7 +555,7 @@ describe("reading a per-course term", () => {
   test("the hub's reading of a term is the combined form's shape, with nothing only a combined form has", () => {
     const hub = intakeNormalise.hubTermOf(TERM, termDoc());
     assert.equal(hub.formVersion, 3);
-    assert.deepEqual(hub.programmeIds, [INTAKE]);
+    assert.deepEqual(hub.programmeIds, [INTAKE, INTAKE_TWO]);
     assert.deepEqual(
       Object.keys(hub.programmes[INTAKE]).sort(),
       Object.keys(normalise.normaliseProgramme(INTAKE, {})).sort(),
@@ -651,7 +700,7 @@ describe("one intake shape for both kinds of term", () => {
   test("a term's intakes, and a course's intakes across both kinds of term, newest first", async () => {
     fresh();
     const spring = await intakeLoad.loadTermIntakes(world.db, TERM, WHILE_SPRING_OPEN);
-    assert.deepEqual(spring.map((view) => [view.intakeId, view.status]), [[INTAKE, "open"]]);
+    assert.deepEqual(spring.map((view) => [view.intakeId, view.status]), [[INTAKE, "open"], [INTAKE_TWO, "draft"]]);
     const autumn = await intakeLoad.loadTermIntakes(world.db, ROUND, WHILE_SPRING_OPEN);
     assert.deepEqual(autumn.map((view) => view.termKind), ["legacy", "legacy", "legacy"]);
     assert.equal(await intakeLoad.loadTermIntakes(world.db, "older-round", WHILE_SPRING_OPEN), null);

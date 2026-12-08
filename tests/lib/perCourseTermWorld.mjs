@@ -7,10 +7,12 @@
  * the course runs). Autumn is exactly `namedSeed()`: nothing of it is changed
  * here. On top of it:
  *
- *  - SPRING 2027 (`TERM`), a per-course term (`formVersion: 3`) with one
- *    intake, `INTAKE`: the AGI Strategy course, whose run is the AGI course's
- *    draft Spring run (`RUN.agiSpring`). Tess leads it and Lloyd reviews it.
- *    It takes applications now, until the end of January.
+ *  - SPRING 2027 (`TERM`), a per-course term (`formVersion: 3`) with two
+ *    intakes. `INTAKE` is the AGI Strategy course, whose run is the AGI
+ *    course's draft Spring run (`RUN.agiSpring`); Tess leads it and Lloyd
+ *    reviews it, and it takes applications now, until the end of January.
+ *    `INTAKE_TWO` is another course with its own run (`RUN_TWO`), still a
+ *    draft, led by Nadia.
  *  - One question set scoped to that intake, so a later term can start from
  *    its questions.
  *  - The two courses say what kind they are. The pre-course says nothing, as
@@ -24,17 +26,26 @@
  *  - `lloyd`, the intake's reviewer, who reviews AGI Strategy on Autumn;
  *  - `claudia`, the lead of another programme: AGI Strategy on Autumn, whose
  *    run is the Autumn run, and nothing on Spring;
+ *  - `nadia`, the lead of Spring's OTHER intake (Alignment Research, its own
+ *    course and run): she has a role on the term, so the term's own check
+ *    lets her in, and only her role on each intake decides what she reads;
  *  - `yusuf`, SU-recognised committee named on nothing here;
  *  - `nobody`, a member on nothing;
  *  - and a view-as session, which a suite asks for with `{ viewAs: true }`.
  */
-import { AGI, COURSE, GRID, ROUND, RUN, namedSeed } from "./handoverWorld.mjs";
+import { session, userDoc } from "./applicationsSmallTerm.mjs";
+import { AGI, COURSE, GRID, ROUND, RUN, namedSeed, runDoc } from "./handoverWorld.mjs";
 
 export { AGI, COURSE, GRID, ROUND, RUN };
 
 export const TERM = "spring-2027__t3rm0001";
 export const INTAKE = "agi-strategy-fellowship-sp27";
 export const INTAKE_SET = "agi-strategy-sp27-qs01";
+
+/** Spring's second intake: another course, its own run, led by Nadia. */
+export const INTAKE_TWO = "alignment-research-sp27";
+export const COURSE_TWO = "alignment-research__c0urse04";
+export const RUN_TWO = "alignment-research-spring-2027__run00005";
 
 /** While Spring takes applications. */
 export const WHILE_SPRING_OPEN = new Date("2027-01-10T12:00:00Z");
@@ -55,7 +66,7 @@ export const question = (id, text, over = {}) => ({
   ...over,
 });
 
-/** Spring's one intake, as the writer stores one, with `over` laid on top. */
+/** Spring's AGI Strategy intake, as the writer stores one, with `over` laid on top. */
 export function intakeEntry(over = {}) {
   return {
     kind: "fellowship",
@@ -101,7 +112,7 @@ export function termDoc(over = {}) {
     availabilityGrid: GRID,
     applicationCounts: { draft: 0, submitted: 0 },
     // Who the term names, as a combined form keeps the union.
-    reviewerUids: ["tess", "lloyd"],
+    reviewerUids: ["tess", "lloyd", "nadia"],
     finalDeciderUid: null,
     reminderOffsets: [],
     outcomeRunIds: [],
@@ -112,8 +123,19 @@ export function termDoc(over = {}) {
     startsOn: "2027-01-25",
     endsOn: "2027-03-26",
     sharedLockedAt: null,
-    programmeIds: [INTAKE],
-    programmes: { [INTAKE]: intakeEntry() },
+    programmeIds: [INTAKE, INTAKE_TWO],
+    programmes: {
+      [INTAKE]: intakeEntry(),
+      [INTAKE_TWO]: intakeEntry({
+        name: "Alignment Research",
+        shortName: "Alignment Research",
+        leadUid: "nadia",
+        reviewerUids: [],
+        runId: RUN_TWO,
+        courseId: COURSE_TWO,
+        applications: "draft",
+      }),
+    },
     questionSetIds: [INTAKE_SET],
     ...over,
   };
@@ -138,5 +160,14 @@ export function termSeed({ term = {}, over = {} } = {}) {
   };
   seed[`courses/${COURSE.agi}`] = { ...seed[`courses/${COURSE.agi}`], kind: "fellowship", colour: "agi-strategy" };
   seed[`courses/${COURSE.tais}`] = { ...seed[`courses/${COURSE.tais}`], kind: "fellowship", colour: "technical-ai-safety" };
+  seed[`courses/${COURSE_TWO}`] = { title: "Alignment Research", status: "published", kind: "incubator", colour: "alignment" };
+  seed[`courseRuns/${RUN_TWO}`] = runDoc({
+    courseId: COURSE_TWO,
+    courseTitle: "Alignment Research",
+    label: "Spring 2027",
+    status: "draft",
+    startDate: "2027-02-08",
+  });
+  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
   return { ...seed, ...over };
 }
