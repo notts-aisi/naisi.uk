@@ -1,0 +1,382 @@
+/**
+ * APPLYING TO AN INTAKE: THE ROUTES, AS EVERY KIND OF CALLER (run via `npm test`).
+ *
+ * The four applicant routes under
+ * `/api/admissions/forms/[roundId]/intakes/[intakeId]/application` and the
+ * staff route that tests the confirmation email are run for real, against a
+ * small in-memory Firestore, with the mail door recording what it is handed
+ * and sending nothing. Held here, as a member AND as a pending account (never
+ * only as an admin):
+ *
+ * 1. Every applicant route refuses a signed-out caller, a rejected account
+ *    and a view-as session, and writes and reads nothing for any of them.
+ * 2. A person starts, leaves, comes back to what they wrote, and sends; the
+ *    confirmation email is asked for ONCE, to their session's address, with
+ *    the link to their application.
+ * 3. A request that carries another person's uid, address or application id
+ *    changes nothing of theirs: the session names who.
+ * 4. After sending, every route that writes is tried by the owner and
+ *    changes nothing, and the application's document is byte for byte what
+ *    it was.
+ * 5. The test of the confirmation email is sent to the caller's own address
+ *    by an admin or the intake's lead, refused for everybody else, goes stale
+ *    when the template's words change, and lets an admin open the intake.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
+import { makeWorld } from "./lib/handoverWorld.mjs";
+
+// The view-as guard answers with a real `NextResponse`, as the site's does, so a gate that
+// asks `instanceof NextResponse` of it sees one.
+const made = makeWorld("__intakeApplyRoutes", [
+  [
+    "@/lib/firebase/impersonation",
+    "export async function assertNotImpersonating() {\n" +
+      '  return globalThis["__intakeApplyRoutes"].viewAs ? globalThis["__intakeApplyNR"].json({ error: "view-as" }, { status: 403 }) : null;\n' +
+      "}\n" +
+      "export async function getImpersonator() { return globalThis[\"__intakeApplyRoutes\"].viewAs ? { actorUid: \"zach\", actorName: \"Zach\" } : null; }\n" +
+      "export function markerIsLive(marker, currentUid) { return marker !== null && marker.actorUid !== currentUid; }",
+  ],
+]);
+const { world, reset, call, everything, formRoute, lib } = made;
+
+const saveRoute = await formRoute("intakes", "[intakeId]", "application");
+const sendRoute = await formRoute("intakes", "[intakeId]", "application", "send");
+const rankRoute = await formRoute("intakes", "[intakeId]", "application", "ranking");
+const accessRoute = await formRoute("intakes", "[intakeId]", "application", "access-requirements");
+const testRoute = await formRoute("programmes", "[programmeId]", "intake", "confirmation-test");
+const intakeRoute = await formRoute("programmes", "[programmeId]", "intake");
+const confirmationTest = await lib("applications", "intakes", "confirmationTest.ts");
+const confirmationWords = await lib("applications", "intakes", "confirmationWords.ts");
+const normalise = await lib("applications", "intakes", "normalise.ts");
+
+// The class `NextResponse` is, taken from a response a route gives a signed-out caller.
+{
+  made.world.user = null;
+  const probe = await saveRoute.PUT(new Request("https://naisi.invalid/api", { method: "PUT", body: "{}" }), { params: Promise.resolve({ roundId: TERM, intakeId: INTAKE }) }).catch(() => null);
+  globalThis.__intakeApplyNR = probe?.constructor;
+}
+
+const fresh = (options) => reset(applySeed(options));
+const P = (intakeId = INTAKE) => ({ roundId: TERM, intakeId });
+const put = (who, body, extra = {}, intakeId = INTAKE) => call(who, saveRoute.PUT, P(intakeId), { body, ...extra });
+const send = (who, extra = {}, intakeId = INTAKE) => call(who, sendRoute.POST, P(intakeId), extra);
+const rank = (who, order, extra = {}, intakeId = INTAKE) => call(who, rankRoute.PUT, P(intakeId), { body: { order }, ...extra });
+const access = (who, text, extra = {}) => call(who, accessRoute.PUT, P(), { body: { accessRequirements: text }, ...extra });
+
+const answers = (setId, values) => ({ kind: "answers", setId, answers: values });
+const FULL_WEEK = Array.from({ length: 7 }, () => "f".repeat(12));
+
+async function fillIn(who) {
+  assert.equal((await put(who, answers(SHARED_A, { hope: words(10) }))).status, 200);
+  assert.equal((await put(who, answers(OWN_A, { explain: words(5) }))).status, 200);
+  assert.equal((await put(who, { kind: "week", days: FULL_WEEK })).status, 200);
+}
+
+describe("every applicant route refuses who it must, and touches nothing", () => {
+  const calls = [
+    ["save", (who, extra) => put(who, { kind: "start" }, extra)],
+    ["send", (who, extra) => send(who, extra)],
+    ["ranking", (who, extra) => rank(who, [INTAKE], extra)],
+    ["access (write)", (who, extra) => access(who, "step-free rooms", extra)],
+    ["access (read)", (who, extra) => call(who, accessRoute.GET, P(), extra)],
+  ];
+
+  for (const [name, run] of calls) {
+    test(`${name}: signed out is 401`, async () => {
+      fresh();
+      const before = everything();
+      assert.equal((await run(null, {})).status, 401);
+      assert.equal(everything(), before);
+    });
+
+    test(`${name}: a rejected account is 403`, async () => {
+      fresh();
+      const before = everything();
+      assert.equal((await run("rex", {})).status, 403);
+      assert.equal(everything(), before);
+    });
+
+    test(`${name}: a view-as session is refused first, even for a member with a started application`, async () => {
+      fresh();
+      await fillIn("bea");
+      const before = everything();
+      const refused = await run("bea", { viewAs: true });
+      assert.equal(refused.status, 403);
+      assert.equal(refused.body.error, "view-as");
+      assert.equal(everything(), before);
+    });
+  }
+});
+
+describe("a member starts, leaves, comes back and sends", () => {
+  test("through the routes, with the one confirmation email", async () => {
+    fresh();
+    const first = await put("bea", answers(SHARED_A, { hope: words(10) }));
+    assert.equal(first.status, 200);
+    assert.deepEqual(Object.keys(first.body).sort(), ["created", "ok", "savedAt"]);
+    assert.equal(first.body.created, true);
+    assert.equal((await put("bea", answers(OWN_A, { explain: words(5) }))).body.created, false);
+    // Coming back is the same state, from the same documents.
+    assert.equal(world.db.read(appPath("bea")).answers[OWN_A].explain, words(5));
+    // An answer outside its range saves (a draft) and then stops the send.
+    assert.equal((await put("bea", answers(OWN_A, { explain: words(40) }))).status, 200);
+    await put("bea", { kind: "week", days: FULL_WEEK });
+    const stopped = await send("bea");
+    assert.equal(stopped.status, 400);
+    assert.match(stopped.body.error, /need attention/);
+    assert.ok(stopped.body.issues.some((issue) => issue.questionId === "explain"));
+    assert.equal(world.mail.length, 0, "a refused send emails nobody");
+    await put("bea", answers(OWN_A, { explain: words(6) }));
+    const sent = await send("bea");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(Object.keys(sent.body).sort(), ["href", "ok", "sentLabel"]);
+    assert.equal(sent.body.href, `/applications/${TERM}/${INTAKE}`);
+    assert.equal(world.mail.length, 1);
+    assert.equal(world.mail[0].to, "bea@example.com");
+    assert.equal(world.mail[0].kind, "application");
+    assert.match(world.mail[0].subject, /We have your application for AGI Strategy Fellowship, Spring 2027/);
+    // Pressed again, it is refused and emails nobody.
+    assert.equal((await send("bea")).status, 409);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("a pending account applies, and is held at the send until its address is checked", async () => {
+    fresh();
+    await fillIn("wen");
+    const held = await send("wen");
+    assert.equal(held.status, 409);
+    assert.match(held.body.error, /Check your university email/);
+    assert.equal(world.mail.length, 0);
+    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
+    assert.equal((await send("wen")).status, 200);
+    assert.equal(world.mail.length, 1);
+    assert.equal(world.mail[0].to, "wen@example.com");
+  });
+
+  test("a failed email does not undo the send", async () => {
+    fresh();
+    await fillIn("bea");
+    world.mailFate = () => "fail";
+    assert.equal((await send("bea")).status, 200);
+    assert.equal(world.db.read(appPath("bea")).stage, "sent");
+  });
+
+  test("the access-requirements answer is one per person per term, apart from every application", async () => {
+    fresh();
+    // No application yet: nothing is written, and it says it will be saved again.
+    const early = await access("bea", "step-free rooms");
+    assert.equal(early.status, 409);
+    assert.equal(early.body.retry, true);
+    assert.equal(world.db.read(accessPath("bea")), undefined);
+    await put("bea", { kind: "start" });
+    assert.equal((await access("bea", "  step-free rooms  ")).status, 200);
+    assert.deepEqual(world.db.read(accessPath("bea")), { accessRequirements: "step-free rooms" });
+    assert.equal((await call("bea", accessRoute.GET, P())).body.accessRequirements, "step-free rooms");
+    // The second application reads the same one, and the first holds no copy.
+    await put("bea", { kind: "start" }, {}, INTAKE_TWO);
+    assert.equal((await call("bea", accessRoute.GET, P(INTAKE_TWO))).body.accessRequirements, "step-free rooms");
+    assert.equal(JSON.stringify(world.db.read(appPath("bea"))).includes("step-free"), false);
+    assert.equal(JSON.stringify(world.db.read("savedAnswers/bea") ?? {}).includes("step-free"), false);
+    assert.equal((await access("bea", "x".repeat(1501))).status, 400);
+    assert.equal(world.db.read(accessPath("ines")), undefined);
+  });
+});
+
+describe("the request never names who", () => {
+  test("a uid, an address or an application id in the body or the path changes nothing of anybody else's", async () => {
+    fresh();
+    await fillIn("ines");
+    const ines = JSON.stringify([world.db.read(appPath("ines")), world.db.read("savedAnswers/ines"), world.db.read("availability/ines")]);
+    const hostile = { uid: "ines", email: "ines@example.com", applicationId: `${TERM}__${INTAKE}__ines`, displayName: "Ines" };
+    assert.equal((await put("bea", { ...answers(SHARED_A, { hope: words(7) }), ...hostile })).status, 200);
+    assert.equal((await put("bea", { kind: "week", days: FULL_WEEK, ...hostile })).status, 200);
+    assert.equal((await rank("bea", [INTAKE], {}, INTAKE)).status, 200);
+    assert.equal((await access("bea", "mine")).status, 200);
+    assert.equal(JSON.stringify([world.db.read(appPath("ines")), world.db.read("savedAnswers/ines"), world.db.read("availability/ines")]), ines);
+    assert.equal(world.db.read(appPath("bea")).email, "bea@example.com");
+    assert.equal(world.db.read(appPath("bea")).uid, "bea");
+    assert.equal(world.db.read(accessPath("ines")), undefined);
+    assert.equal(world.db.read(rankingPath("ines")), undefined);
+  });
+
+  test("an id that is not an id answers as an intake that is not there", async () => {
+    fresh();
+    for (const [roundId, intakeId] of [[TERM, "__proto__"], ["__proto__", INTAKE], [TERM, "a__b"], [TERM, "nope"], ["autumn-2026__sm4llt3rm", INTAKE]]) {
+      const answer = await call("bea", saveRoute.PUT, { roundId, intakeId }, { body: { kind: "start" } });
+      assert.equal(answer.status, 404, `${roundId} ${intakeId}`);
+      assert.equal(answer.body.error, "There is no application form here.");
+    }
+    assert.equal(world.db.read(appPath("bea")), undefined);
+  });
+});
+
+describe("a body that is not a save", () => {
+  test("is 400, and writes nothing", async () => {
+    fresh();
+    const before = everything();
+    for (const body of [undefined, null, [], "start", {}, { kind: "answers" }, { kind: "answers", setId: 5, answers: {} }, { kind: "week", days: "x" }, { kind: "launch" }]) {
+      const answer = await call("bea", saveRoute.PUT, P(), { body });
+      assert.equal(answer.status, 400, JSON.stringify(body));
+    }
+    assert.equal((await put("bea", answers("no-such-section", { a: "b" }))).status, 404);
+    assert.equal((await put("bea", answers(OWN_TWO, { other: "x" }))).status, 404, "another course's section is not this application's");
+    assert.equal((await put("bea", answers(OWN_A, { explain: 5 }))).status, 400);
+    assert.equal((await put("bea", { kind: "week", days: ["f", "f"] })).status, 400);
+    assert.equal(everything(), before);
+  });
+});
+
+describe("after sending, every route that writes changes nothing", () => {
+  test("the owner tries each, and the application is byte for byte what it was", async () => {
+    fresh();
+    await fillIn("bea");
+    await put("bea", answers(OWN_A, { explain: words(6) }));
+    assert.equal((await send("bea")).status, 200);
+    const application = JSON.stringify(world.db.read(appPath("bea")));
+    const everythingBefore = everything();
+    const mailBefore = world.mail.length;
+    const tries = [
+      () => put("bea", answers(OWN_A, { explain: "a changed answer for the reading" })),
+      () => put("bea", answers(SHARED_A, { hope: words(12) })),
+      () => put("bea", { kind: "week", days: Array.from({ length: 7 }, () => "0".repeat(12)) }),
+      () => put("bea", { kind: "start" }),
+      () => send("bea"),
+      () => access("bea", "changed"),
+    ];
+    for (const attempt of tries) assert.equal((await attempt()).status, 409);
+    assert.equal(JSON.stringify(world.db.read(appPath("bea"))), application);
+    assert.equal(everything(), everythingBefore, "no record of any kind moved");
+    assert.equal(world.mail.length, mailBefore);
+  });
+
+  test("a changed saved answer, made from a second application, leaves the sent one as sent", async () => {
+    fresh();
+    await fillIn("bea");
+    await send("bea");
+    const snapshot = JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot);
+    assert.equal((await put("bea", answers(SHARED_A, { hope: `${words(9)} more` }), {}, INTAKE_TWO)).status, 200);
+    assert.equal(world.db.read("savedAnswers/bea").answers.hope.value, `${words(9)} more`);
+    assert.equal(JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot), snapshot);
+  });
+});
+
+describe("the second application and the order", () => {
+  test("the order is asked for, saved from either course, and one record for both", async () => {
+    fresh();
+    await fillIn("bea");
+    await send("bea");
+    assert.equal((await put("bea", answers(OWN_TWO, { other: "Because." }), {}, INTAKE_TWO)).status, 200);
+    const owed = await send("bea", {}, INTAKE_TWO);
+    assert.equal(owed.status, 400);
+    assert.match(owed.body.error, /rather do/);
+    assert.equal((await rank("bea", [INTAKE], {}, INTAKE_TWO)).status, 400);
+    assert.equal((await rank("bea", [INTAKE_TWO, INTAKE], {}, INTAKE_TWO)).status, 200);
+    assert.equal((await rank("bea", [INTAKE, INTAKE_TWO], {}, INTAKE)).status, 200);
+    assert.deepEqual(world.db.read(rankingPath("bea")).order, { [INTAKE]: 1, [INTAKE_TWO]: 2 });
+    assert.equal((await send("bea", {}, INTAKE_TWO)).status, 200);
+    assert.equal(world.mail.length, 2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The test of the confirmation email
+// ---------------------------------------------------------------------------
+
+describe("the test of the confirmation email", () => {
+  const press = (who, extra = {}, programmeId = INTAKE) => call(who, testRoute.POST, { roundId: TERM, programmeId }, extra);
+  const recorded = (intakeId = INTAKE) => normalise.normaliseIntakeSettings("x", world.db.read(settingsPath(intakeId))).emailTests.confirmation ?? null;
+
+  test("an admin and the intake's lead each send it to their own address and nowhere else", async () => {
+    fresh();
+    const admin = await press("zach");
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    assert.equal(admin.body.sentTo, "zach@example.com");
+    assert.equal(world.mail.length, 1);
+    assert.equal(world.mail[0].to, "zach@example.com");
+    assert.equal(world.mail[0].kind, "application-test");
+    assert.match(world.mail[0].subject, /^\[Test\] We have your application/);
+    assert.equal(recorded().byUid, "zach");
+    const lead = await press("tess");
+    assert.equal(lead.status, 200);
+    assert.equal(world.mail[1].to, "tess@example.com");
+    assert.equal(recorded().byUid, "tess");
+    // Only that intake's record moved.
+    assert.equal(recorded(INTAKE_TWO), null);
+    // The switch itself did not move.
+    assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].applications, "open");
+  });
+
+  for (const [name, who, extra, status] of [
+    ["a reviewer of the intake", "lloyd", {}, 403],
+    ["the lead of another intake", "nadia", {}, 403],
+    ["a member", "bea", {}, 403],
+    ["committee named on nothing", "yusuf", {}, 403],
+    ["somebody signed out", null, {}, 401],
+    ["a view-as session of the lead", "tess", { viewAs: true }, 403],
+  ]) {
+    test(`${name} is refused, and nothing is sent or recorded`, async () => {
+      fresh();
+      const before = everything();
+      assert.equal((await press(who, extra)).status, status);
+      assert.equal(world.mail.length, 0);
+      assert.equal(everything(), before);
+    });
+  }
+
+  test("the lead of another intake cannot test this one even asked through that intake's path", async () => {
+    fresh();
+    assert.equal((await press("nadia", {}, INTAKE_TWO)).status, 200, "she may test her own");
+    assert.equal(world.mail[0].to, "nadia@example.com");
+    assert.equal((await press("nadia", {}, INTAKE)).status, 403);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("an unknown intake or a combined form is not there", async () => {
+    fresh();
+    assert.equal((await press("zach", {}, "nope")).status, 404);
+    assert.equal((await call("zach", testRoute.POST, { roundId: "autumn-2026__sm4llt3rm", programmeId: INTAKE })).status, 404);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("an address that is not delivered to records nothing", async () => {
+    fresh();
+    world.mailFate = () => "suppressed";
+    const answer = await press("zach");
+    assert.equal(answer.status, 409);
+    assert.equal(recorded(), null);
+  });
+
+  test("a recorded test is current, and goes stale when the template's words change", async () => {
+    fresh();
+    await press("zach");
+    const settings = () => normalise.normaliseIntakeSettings("x", world.db.read(settingsPath(INTAKE)));
+    assert.equal(confirmationTest.confirmationTestIsCurrent(settings()), true);
+    // The same settings, with one sentence of the template edited.
+    const lines = confirmationWords.confirmationLines(confirmationWords.CONFIRMATION_SAMPLE, null);
+    const edited = { ...lines, reading: `${lines.reading} Soon.` };
+    assert.notEqual(confirmationTest.confirmationWordingFingerprint(settings(), edited), confirmationTest.confirmationWordingFingerprint(settings()));
+    const stale = { ...settings(), emailTests: { confirmation: { ...settings().emailTests.confirmation, wording: confirmationTest.confirmationWordingFingerprint(settings(), lines) } } };
+    assert.equal(confirmationTest.confirmationTestIsCurrent(stale), true);
+    assert.equal(confirmationTest.confirmationWordingFingerprint(stale, edited) === stale.emailTests.confirmation.wording, false);
+    // The intake's own wording changing makes it stale too.
+    world.db.poke(settingsPath(INTAKE), { outcomeWording: { confirmation: { subject: "Got it", body: "" } } });
+    assert.equal(confirmationTest.confirmationTestIsCurrent(settings()), false);
+  });
+
+  test("with it current an admin can open the intake, and without it cannot", async () => {
+    fresh({ intake: { applications: "draft" } });
+    const open = () => call("zach", intakeRoute.PUT, { roundId: TERM, programmeId: INTAKE }, { body: { applications: "open" } });
+    const refused = await open();
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /test of the confirmation email/);
+    await press("zach");
+    assert.equal((await open()).status, 200);
+    assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].applications, "open");
+    // Edit the intake's wording, and it cannot be opened again until it is tested again.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    world.db.poke(settingsPath(INTAKE), { outcomeWording: { confirmation: { subject: "Got it", body: "" } } });
+    assert.equal((await open()).status, 409);
+  });
+});
