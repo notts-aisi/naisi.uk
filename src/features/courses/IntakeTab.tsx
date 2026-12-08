@@ -11,7 +11,7 @@ import type { IntakePanel } from "@/lib/applications/intakes/panel";
 import { SWITCH_WORDS } from "@/lib/applications/intakes/words";
 import IntakeFields from "./IntakeFields";
 import TimelineEditor from "./TimelineEditor";
-import { saveIntakeRequest, type IntakeBody } from "./intakeMutations";
+import { saveIntakeRequest, sendConfirmationTestRequest, type IntakeBody } from "./intakeMutations";
 import styles from "./courseAdmin.module.css";
 
 /**
@@ -74,6 +74,8 @@ export default function IntakeTab({
   const [busy, setBusy] = useState<"details" | "timeline" | "switch" | null>(null);
   const [error, setError] = useState<{ area: Area; text: string } | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testNote, setTestNote] = useState<{ ok: boolean; text: string } | null>(null);
   // The server's own sentence about why the details did not save when the intake was made.
   const reason = useSyncExternalStore(subscribeNothing, () => (unsaved ? readReason() : null), () => null);
 
@@ -98,6 +100,22 @@ export default function IntakeTab({
       setError({ area: kind, text: err instanceof Error ? err.message : "That did not save. Try again." });
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** Sends the confirmation email to the caller's own address and says, honestly, what happened. */
+  async function sendTest() {
+    setTesting(true);
+    setTestNote(null);
+    try {
+      const { sentTo } = await sendConfirmationTestRequest(current.termId, current.intakeId);
+      setCurrent((now) => ({ ...now, confirmation: "fresh" }));
+      setTestNote({ ok: true, text: `Test sent to ${sentTo}. Nobody else was emailed.` });
+      router.refresh();
+    } catch (err) {
+      setTestNote({ ok: false, text: err instanceof Error ? err.message : "The test did not send. Try again." });
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -184,6 +202,21 @@ export default function IntakeTab({
                     : "Applications are not open yet. They open when you press the button, if the intake has an apply-by date and its confirmation email has been tested."}
               </p>
               {blockedSentence && <p className={styles.sentence}>{blockedSentence}</p>}
+              <div className={styles.actions}>
+                <Button variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
+                  {testing ? "Sending…" : "Send me a test"}
+                </Button>
+                {current.confirmation === "fresh" && !testNote && (
+                  <span role="status" className={styles.quietNote}>
+                    The confirmation email has been tested as it is worded now.
+                  </span>
+                )}
+                {testNote && (
+                  <span role={testNote.ok ? "status" : "alert"} className={testNote.ok ? styles.quietNote : styles.error}>
+                    {testNote.text}
+                  </span>
+                )}
+              </div>
               {switchState !== "open" && dirty && <p className={styles.sentence}>{SAVE_FIRST}</p>}
               <div className={styles.actions}>
                 {switchState === "open" ? (
