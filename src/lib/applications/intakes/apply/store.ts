@@ -272,7 +272,7 @@ function mergedSaved(
  * and only while the intake is taking applications; once it has been sent,
  * none of them changes anything.
  */
-export async function saveApplication(
+export async function saveIntakeApplication(
   db: Firestore,
   user: Applicant,
   termId: string,
@@ -426,7 +426,7 @@ export const SOME_NEED_ATTENTION = "Some answers still need attention before you
  * that is missing or unreadable refuses the send: a send never creates a
  * document, and never writes a lock it could not read.
  */
-export async function sendApplication(
+export async function sendIntakeApplication(
   db: Firestore,
   user: Applicant,
   termId: string,

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { parseSave } from "@/lib/applications/intakes/apply/parse";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
-import { saveApplication } from "@/lib/applications/intakes/apply/store";
+import { saveIntakeApplication } from "@/lib/applications/intakes/apply/store";
 import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/requests";
 import { COULD_NOT_SAVE } from "@/lib/applications/intakes/apply/model";
 
@@ -54,7 +54,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     const paused = await applicationsPaused(db);
     if (paused) return NextResponse.json({ error: paused }, { status: 503, headers: NOT_KEPT });
     const now = new Date();
-    const saved = await saveApplication(
+    const saved = await saveIntakeApplication(
       db,
       { uid: user.uid, email: user.email ?? null, role: user.role, displayName: user.displayName ?? null },
       roundId,

@@ -42,9 +42,9 @@ const user = (uid) => ({ uid, email: CAST[uid].email, role: CAST[uid].role, disp
 const fresh = (options) => reset(applySeed(options));
 
 const answer = (setId, body, uid = "bea", intakeId = INTAKE) =>
-  store.saveApplication(world.db, user(uid), TERM, intakeId, { kind: "answers", setId, answers: body }, NOW());
-const week = (days, uid = "bea") => store.saveApplication(world.db, user(uid), TERM, INTAKE, { kind: "week", days }, NOW());
-const send = (uid = "bea", intakeId = INTAKE) => store.sendApplication(world.db, user(uid), TERM, intakeId, NOW());
+  store.saveIntakeApplication(world.db, user(uid), TERM, intakeId, { kind: "answers", setId, answers: body }, NOW());
+const week = (days, uid = "bea") => store.saveIntakeApplication(world.db, user(uid), TERM, INTAKE, { kind: "week", days }, NOW());
+const send = (uid = "bea", intakeId = INTAKE) => store.sendIntakeApplication(world.db, user(uid), TERM, intakeId, NOW());
 const refused = async (promise, status, pattern) => {
   await assert.rejects(promise, (err) => {
     assert.equal(err.name, "ApplyRefusal", String(err?.stack ?? err));
@@ -270,7 +270,7 @@ describe("the intake is read live at the start, the save and the send", () => {
     fresh();
     for (const [term, intake] of [["autumn-2026__sm4llt3rm", INTAKE], [TERM, "no-such-intake"], [TERM, "__proto__"], ["__proto__", INTAKE], [TERM, "a__b"]]) {
       await assert.rejects(
-        store.saveApplication(world.db, user("bea"), term, intake, { kind: "start" }, NOW()),
+        store.saveIntakeApplication(world.db, user("bea"), term, intake, { kind: "start" }, NOW()),
         (err) => err.status === 404 && /no application form here/.test(err.message),
         `${term} ${intake}`,
       );
@@ -345,7 +345,7 @@ describe("after sending nothing changes the application", () => {
       () => answer(OWN_A, { explain: "changed words here now" }),
       () => answer(SHARED_A, { hope: "changed words here now please" }),
       () => week(Array.from({ length: 7 }, () => "0".repeat(12))),
-      () => store.saveApplication(world.db, user("bea"), TERM, INTAKE, { kind: "start" }, NOW()),
+      () => store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE, { kind: "start" }, NOW()),
       () => send(),
     ];
     for (const attempt of tries) await refused(attempt(), 409, /already sent/);
@@ -366,7 +366,7 @@ describe("after sending nothing changes the application", () => {
     await send();
     const snapshot = JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot);
     // The person starts another application and changes a saved answer there.
-    await store.saveApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "answers", setId: SHARED_A, answers: { hope: `${words(9)} more` } }, NOW());
+    await store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "answers", setId: SHARED_A, answers: { hope: `${words(9)} more` } }, NOW());
     assert.equal(world.db.read("savedAnswers/bea").answers.hope.value, `${words(9)} more`);
     assert.equal(JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot), snapshot);
   });
@@ -390,7 +390,7 @@ describe("a second application", () => {
     assert.ok(walked.blockers.some((blocker) => /rather do/.test(blocker.message)), "the order is owed");
 
     // Start it, answer its own, paint nothing new (the week is carried).
-    await store.saveApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "answers", setId: OWN_TWO, answers: { other: "Because." } }, NOW());
+    await store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "answers", setId: OWN_TWO, answers: { other: "Because." } }, NOW());
     await refused(send("bea", INTAKE_TWO), 400, /rather do/);
     // The order: both courses, once each.
     await refused(store.saveRanking(world.db, user("bea"), TERM, INTAKE_TWO, [INTAKE], NOW()), 400, /every course/);
@@ -406,7 +406,7 @@ describe("a second application", () => {
     fresh();
     await fillIn();
     await send();
-    await store.saveApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "start" }, NOW());
+    await store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE_TWO, { kind: "start" }, NOW());
     const sentBefore = JSON.stringify(world.db.read(appPath("bea")));
     await store.saveRanking(world.db, user("bea"), TERM, INTAKE_TWO, [INTAKE, INTAKE_TWO], NOW());
     await store.saveRanking(world.db, user("bea"), TERM, INTAKE, [INTAKE_TWO, INTAKE], NOW());
@@ -418,7 +418,7 @@ describe("a second application", () => {
     fresh();
     await refused(store.saveRanking(world.db, user("bea"), TERM, INTAKE, [INTAKE], NOW()), 409, /haven’t started/);
     await fillIn("ines");
-    await store.saveApplication(world.db, user("ines"), TERM, INTAKE_TWO, { kind: "start" }, NOW());
+    await store.saveIntakeApplication(world.db, user("ines"), TERM, INTAKE_TWO, { kind: "start" }, NOW());
     await store.saveRanking(world.db, user("ines"), TERM, INTAKE, [INTAKE, INTAKE_TWO], NOW());
     assert.equal(world.db.read(rankingPath("bea")), undefined);
     assert.ok(world.db.read(rankingPath("ines")));

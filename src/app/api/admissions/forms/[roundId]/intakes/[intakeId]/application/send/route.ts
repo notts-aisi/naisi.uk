@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { COULD_NOT_SEND } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
-import { sendApplication } from "@/lib/applications/intakes/apply/store";
+import { sendIntakeApplication } from "@/lib/applications/intakes/apply/store";
 import { sentLabelOf } from "@/lib/applications/intakes/apply/view";
 import { applicationsPaused } from "@/lib/applications/applicant/requests";
 import { sendIntakeConfirmation } from "@/lib/email/intakeConfirmation";
@@ -13,7 +13,7 @@ import { sendIntakeConfirmation } from "@/lib/email/intakeConfirmation";
  *   POST - no body. It takes NOTHING from the request.
  *
  * Everything is decided inside one transaction from what it reads
- * (`sendApplication`): the term takes writes, the intake is taking
+ * (`sendIntakeApplication`): the term takes writes, the intake is taking
  * applications NOW, the application is the caller's and has not been sent,
  * every required answer is there and inside its range, the order is given
  * where one is owed, and the two locks can be read. It then writes the stage,
@@ -43,7 +43,7 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     const paused = await applicationsPaused(db);
     if (paused) return NextResponse.json({ error: paused }, { status: 503, headers: NOT_KEPT });
-    const sent = await sendApplication(
+    const sent = await sendIntakeApplication(
       db,
       { uid: user.uid, email: user.email ?? null, role: user.role, displayName: user.displayName ?? null },
       roundId,

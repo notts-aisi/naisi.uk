@@ -2344,7 +2344,12 @@ describe("the route files", () => {
     };
     roots.forEach(walk);
     assert.ok(files.length >= 15, `only ${files.length} files found: the walk has stopped seeing the lane`);
-    for (const file of files) {
+    // Two doors under the forms' routes are not the review lane and send mail on purpose: the applicant's
+    // own routes for a course of a per-course term (its send emails the applicant their receipt), and
+    // a decider's test of that receipt to their own address. Each is held to its class in
+    // notification-classification, and neither reads a review.
+    const NOT_THE_LANE = /[\\/]intakes[\\/]\[intakeId\][\\/]application[\\/]|[\\/]confirmation-test[\\/]/;
+    for (const file of files.filter((each) => !NOT_THE_LANE.test(each))) {
       const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^[ \t]*\/\/.*$/gm, " ");
       assert.doesNotMatch(code, /sendEmail|@\/lib\/email\//, `${file} can send email`);
       assert.doesNotMatch(code, /applicationCounts/, `${file} moves a counter, which only a change of status may`);
