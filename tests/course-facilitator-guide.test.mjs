@@ -872,6 +872,7 @@ describe("8. destroying a course takes its facilitator guide, in its final batch
       templates: 0,
       coursePages: 1,
       facilitatorGuide: 2,
+      testimonials: 0,
     });
     const result = await engine.destroyCourseCascade(db, id, { actorUid: "zach", actorName: "Zach Levin" });
     assert.equal(result.complete, true);
@@ -880,6 +881,24 @@ describe("8. destroying a course takes its facilitator guide, in its final batch
       [`courseFacilitatorGuide/${id}__handbook`, `courseFacilitatorGuide/${id}__w03-plan`, `coursePages/${id}`, `courses/${id}`],
     ]);
     assert.equal(db.has(`courseFacilitatorGuide/${COURSE.agi}__handbook`), true);
+  });
+
+  test("a course's testimonials are counted and deleted in the same batch, and another course's are not touched", async () => {
+    const { engine, makeCascadeDb } = await loadCourseDestroy();
+    const id = "weather-fellowship__c0urse09";
+    const db = makeCascadeDb({
+      [`courses/${id}`]: { title: "Weather Fellowship", status: "archived" },
+      "courseTestimonials/t1": { courseId: id, quote: "Words." },
+      "courseTestimonials/t2": { courseId: id, quote: "More words." },
+      "courseTestimonials/t3": { courseId: COURSE.agi, quote: "Another course's words." },
+    });
+    assert.equal((await engine.countCourseDestroyTargets(db, { id, title: "Weather Fellowship" })).testimonials, 2);
+    const result = await engine.destroyCourseCascade(db, id, { actorUid: "zach", actorName: "Zach Levin" });
+    assert.equal(result.complete, true);
+    assert.equal(result.deleted.testimonials, 2);
+    assert.equal(db.has("courseTestimonials/t1"), false);
+    assert.equal(db.has("courseTestimonials/t2"), false);
+    assert.equal(db.has("courseTestimonials/t3"), true);
   });
 });
 

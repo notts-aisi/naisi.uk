@@ -49,6 +49,11 @@ const MUTATION_HELPERS = {
   // page: the counting POST is fired by the landing page for exactly that
   // reason, and the short link's own GET must never grow a call to this.
   recordScan: "increments a printed code's scan counter for the day",
+  // A course's testimonials: each writes a named person's words and details in one transaction.
+  addTestimonial: "adds a testimonial, a past fellow's words and what shows beside them, to a course",
+  changeTestimonial: "changes, publishes or hides a testimonial, appending a line to its history",
+  reorderTestimonials: "sets the order a course's testimonials drift past in",
+  deleteTestimonial: "deletes a testimonial for good, its history included",
   // Not a Firestore write, but a side effect a prefetch/scanner must not
   // trigger: a GET that mails a NAISI-signed message from the sending domain on
   // a machine's fetch is the same hazard class as a GET that writes.

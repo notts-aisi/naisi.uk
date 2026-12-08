@@ -1,0 +1,170 @@
+/*
+ * The drifting row of testimonials. Colours, spacing and radii read the
+ * tokens in src/theme/tokens.css. The motion is a CSS animation only.
+ */
+
+.viewport {
+  --drift-gap: var(--space-4);
+  --drift-side: var(--space-6);
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: var(--space-1) var(--drift-side);
+}
+/* While it drifts the viewport never scrolls sideways; by hand is for the stopped and reduced-motion states. */
+.drifting {
+  overflow-x: hidden;
+}
+.still,
+.stopped {
+  overflow-x: auto;
+}
+.viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The gap rides on each card, so half the track is exactly one half's cards and gaps. */
+.drifting .track {
+  animation: drift var(--drift-seconds, 60s) linear infinite;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Paused while the pointer is over the row or anything in it has focus. */
+.viewport:hover .track,
+.viewport:focus-within .track {
+  animation-play-state: paused;
+}
+
+/* After a touch the finger is in charge: no animation, the row is swiped. */
+.stopped .track {
+  animation: none;
+}
+
+.card {
+  flex: none;
+  width: 21.25rem;
+  margin-inline-end: var(--drift-gap);
+  border-radius: var(--radius-lg);
+}
+.card:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.figure {
+  margin: 0;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.quote {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  font-size: 0.875rem;
+}
+.who {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.meta {
+  color: var(--color-text-muted);
+}
+.link {
+  min-height: 1.5rem;
+  color: var(--color-accent-text);
+  overflow-wrap: anywhere;
+}
+.link:hover {
+  color: var(--color-accent-text-hover);
+}
+.link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Reduced motion: nothing moves. The copies go, and the row is a scrollable list. */
+@media (prefers-reduced-motion: reduce) {
+  .drifting .track {
+    animation: none;
+  }
+  .copy {
+    display: none;
+  }
+  .drifting {
+    overflow-x: auto;
+  }
+  .viewport {
+    scrollbar-width: thin;
+    padding-bottom: var(--space-2);
+  }
+  .viewport::-webkit-scrollbar {
+    display: block;
+    height: 8px;
+  }
+}
+
+/* Phones: narrower cards, and a slower drift. */
+@media (max-width: 36rem) {
+  .viewport {
+    --drift-gap: var(--space-3);
+    --drift-side: var(--space-4);
+  }
+  .drifting .track {
+    animation-duration: calc(var(--drift-seconds, 60s) * 1.6);
+  }
+  .card {
+    width: 18.75rem;
+  }
+  /* A link a thumb presses is 44px tall. */
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .figure {
+    padding: var(--space-4);
+  }
+}

@@ -495,6 +495,11 @@ const COUNT_META: Record<string, CountMeta> = {
     fate: "destroyed",
     note: "The course’s session plans, week notes and its own documents for facilitators. Course material, not member work, and it goes with the course it belongs to.",
   },
+  testimonials: {
+    label: "Testimonials",
+    fate: "destroyed",
+    note: "The words of past fellows kept under this course, with the lines they agreed to show beside them and the record of their consent. They name real people, no screen can reach them once the course is gone, so they go with it.",
+  },
   dataExportRows: {
     label: "Download-log rows",
     fate: "retained",
