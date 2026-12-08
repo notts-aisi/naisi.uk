@@ -462,6 +462,100 @@ export type AccountDeletionSummary = {
   warning?: string;
 };
 
+/**
+ * WHAT A PERSON DELETING THEIR OWN ACCOUNT IS SENT BACK, named field by field.
+ *
+ * The two routes a person deletes their own account through
+ * (`/api/account/delete` and the decline branch of `/api/account/reconsent`)
+ * answer with these fields of the summary and no others. They are exactly the
+ * fields those routes sent before a per-course term's collections were added,
+ * left as they were. The counts of a per-course term's collections
+ * (`intakeApplicationsDeleted` and the rest) are NOT among them: a count of
+ * the reviews or decisions about a person tells them what the committee wrote
+ * about them. The server logs the whole summary, and tests read it.
+ *
+ * A field added to the summary is sent to nobody until it is added here, and
+ * `tests/account-self-deletion-answer.test.mjs` holds every field of the
+ * summary to this list or to its own list of what is held back, with why.
+ */
+export const SELF_DELETION_ANSWER_FIELDS = [
+  "subscriptionsDeleted",
+  "pushSubscriptionsDeleted",
+  "calendarLinkDeleted",
+  "surveyPeopleDeleted",
+  "surveyAnswersNamesTakenOff",
+  "kairosChoiceDeleted",
+  "programmeRatingsDeleted",
+  "eventCheckInsNamesTakenOff",
+  "eventInvitationsDeleted",
+  "registrationDeleted",
+  "collaboratorDeleted",
+  "userDocDeleted",
+  "emailVerificationsDeleted",
+  "courseApplicationsDeleted",
+  "courseEnrolmentsDeleted",
+  "courseProgressDeleted",
+  "courseExerciseResponsesDeleted",
+  "schedulerMarkersDeleted",
+  "courseAttendanceMarksCleared",
+  "coursePitchesCleared",
+  "courseTeamsCleared",
+  "courseTeamEntriesCleared",
+  "courseFinishingCleared",
+  "courseFacilitatingCleared",
+  "courseGroupNotesDeleted",
+  "courseGroupSharedNotesDeleted",
+  "coursePlacementNotesDeleted",
+  "coursePacksAndCasesDeleted",
+  "courseWeekWorkDeleted",
+  "courseWorkLogDeleted",
+  "courseHandRemindersDeleted",
+  "courseWeekEmailClaimsDeleted",
+  "courseFeedbackDeleted",
+  "courseFeedbackCleared",
+  "courseWorkRatingsDeleted",
+  "coursePairsDeleted",
+  "courseCertificatesDeleted",
+  "courseCertificatesKept",
+  "coursePredictionsDeleted",
+  "courseSessionReportsCleared",
+  "admissionApplicationsDeleted",
+  "admissionApplicationPrivateDeleted",
+  "admissionDecisionsDeleted",
+  "admissionAssessmentsDeleted",
+  "admissionReviewsDeleted",
+  "admissionReviewsAuthoredDeleted",
+  "admissionRoundRolesCleared",
+  "membershipsDeleted",
+  "membershipImportRowsDeleted",
+  "worksheetResponsesRetained",
+  "memberRecordApplicationsRetained",
+  "conductFlagDeleted",
+  "memberNotesDeleted",
+  "coursePangramChecksDeleted",
+  "courseBestAnswersCleared",
+  "courseWeekReviewsCleared",
+  "courseNoteDraftsDeleted",
+  "noteSourcesCleared",
+  "reviewFollowUpsDeleted",
+  "courseRequestsDeleted",
+  "courseExplainersCleared",
+  "courseMoveReasonsCleared",
+  "authDeleted",
+  "warning",
+] as const satisfies readonly (keyof AccountDeletionSummary)[];
+
+export type SelfDeletionAnswer = Pick<AccountDeletionSummary, (typeof SELF_DELETION_ANSWER_FIELDS)[number]>;
+
+/** The summary as a person deleting their own account is sent it: the fields above, each one present only if it is in the summary. */
+export function selfDeletionAnswer(summary: AccountDeletionSummary): Partial<SelfDeletionAnswer> {
+  const out: Partial<Record<keyof AccountDeletionSummary, unknown>> = {};
+  for (const field of SELF_DELETION_ANSWER_FIELDS) {
+    if (summary[field] !== undefined) out[field] = summary[field];
+  }
+  return out as Partial<SelfDeletionAnswer>;
+}
+
 // ---------------------------------------------------------------------------
 // Course cascade helpers
 // ---------------------------------------------------------------------------
@@ -2875,12 +2969,21 @@ export async function deleteAccountCascade(
     partialFailure = true;
   }
   // The person's own: their saved answers and their week at their id, and
-  // their ranking of each term's courses by the `uid` each carries. A uid that
-  // is not an id part could never have been written to by a builder.
+  // their ranking of each term's courses by the `uid` each carries. An
+  // account whose id is not an id part has no document at an id a builder
+  // could make, but that is not proof nothing is there: it is NOT skipped in
+  // silence. It is logged and kept as residue, so the registration row stays
+  // and somebody looks.
   try {
     if (isIdPart(uid)) {
       summary.savedAnswersDeleted = await deleteDocAtUid(db, SAVED_ANSWERS_COLLECTION, savedAnswersId(uid));
       summary.availabilityDeleted = await deleteDocAtUid(db, AVAILABILITY_COLLECTION, availabilityId(uid));
+    } else {
+      console.error(
+        "[deleteAccount] saved answers / week not looked for: the account id is not one their documents can be at:",
+        uid,
+      );
+      partialFailure = true;
     }
   } catch (err) {
     console.error("[deleteAccount] saved answers / week delete failed:", uid, err);

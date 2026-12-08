@@ -2246,7 +2246,7 @@ applications. The shapes are in `src/lib/applications/intakes/model.ts`.
 | The term | `admissionRounds/{termId}` with `formVersion: 3`, its first and last day (`startsOn`, `endsOn`) and `sharedLockedAt` | An admin, through `POST /api/admissions/forms/terms` |
 | An intake | `programmes.<intakeId>` on the term: the combined form's programme fields, and beside them `opensAt`, `applyBy`, `resultsBy`, `week1`, `joinMode` and `applications` | An admin, through `POST /api/admissions/forms/[roundId]/courses` |
 | An intake's run | `courseRuns/{runId}`, a draft named for the term, made as a programme's new run is made, and named on the intake | The same press |
-| What the hub never reads | `intakeSettings/{termId}__{intakeId}`: the page's timeline, how applications are reviewed, email tests and wording, `questionsLockedAt` | The same press writes it empty |
+| What the hub never reads | `intakeSettings/{termId}__{intakeId}`: the page's timeline, how applications are reviewed, email tests and wording, `questionsLockedAt` | The same press writes it, with no batches and the timeline copied from the course page's weekly themes |
 | The term's questions | `admissionRounds/{termId}/questionSets`, the form's own subcollection: shared sections scoped to everybody, an intake's own scoped to its id | The same press, when asked to start from the last intake's questions |
 
 **The term's collections, named once.** Nine collections hold what a term
@@ -2344,8 +2344,26 @@ intake or one of its collections asks `termRefusesWrites`
 (`intakes/writable.ts`) inside the transaction that writes, of the term that
 transaction read: a term marked `destroying` by the round destroy, or
 archived, as a combined form's writers refuse an archived form, is refused in
-one sentence. `tests/intakes-term-writes.test.mjs` lists every function under
-`intakes/` that writes, with where it asks.
+one sentence: adding a course to the term, and configuring one of its intakes
+(`updateIntake`). `tests/intakes-term-writes.test.mjs` lists every function
+under `intakes/` that writes, with where it asks.
+
+**An applicant route for an intake gates through `requireIntakeApplicant`**
+(`intakes/applicantGate.ts`): a view-as session is refused first, then the
+applicant lane's own bar (`requireApplicant`). It is the marker the boundary
+guard goes by: every file that calls it is a root of the walk that keeps
+`intakes/staffCollections.ts` out of an applicant's reach, and a route under
+an applicant's path (`apply`, `application`, `applications/me`) that reads an
+intake's applications without calling it fails `tests/applications-boundary.test.mjs`.
+
+**What a person deleting their own account is sent.** The two routes that
+delete the caller's own account answer with the summary's fields named one by
+one (`selfDeletionAnswer` in `src/lib/firestore/accountDeletion.ts`): the
+fields they always sent, and none of a per-course term's counts, because a
+count of the reviews or decisions about a person tells them what the
+committee wrote about them. The server logs the whole summary.
+`tests/account-self-deletion-answer.test.mjs` holds every field of the summary
+to being sent or held back, with why.
 
 **A course says what it is.** `courses/{courseId}` carries `kind` (a
 fellowship or an incubator) and `colour` (the key of a programme colour
@@ -2900,8 +2918,9 @@ All in `src/lib/applications/`.
 
 ## Rules for anything built on this
 
-- **A route that serves an applicant** is gated by `requireApplicant()` and
-  imports `repo.ts`, never `staffRepo.ts`. It returns a projection listed field
+- **A route that serves an applicant** is gated by `requireApplicant()` (by
+  `requireIntakeApplicant()` for an applicant to an intake of a per-course
+  term) and imports `repo.ts`, never `staffRepo.ts` or `intakes/staffCollections.ts`. It returns a projection listed field
   by field, never a spread of a stored document.
 - **Anything that reads the caller's own application asks first whether the
   session is a view-as session**, and reads nothing if it is: a route refuses

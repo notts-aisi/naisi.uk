@@ -544,3 +544,67 @@ describe("the role predicates are held", () => {
     for (const code of no) assert.equal(takesTheRole(code, here), false, code);
   });
 });
+
+// ---------------------------------------------------------------------------
+// The gate of an applicant route for an intake
+// ---------------------------------------------------------------------------
+
+/**
+ * `requireIntakeApplicant` (`src/lib/applications/intakes/applicantGate.ts`)
+ * is the one gate an applicant route for an intake calls, and the marker the
+ * boundary guard makes a root of. Run with the session, the view-as marker
+ * and the Admin SDK handle faked: a view-as session is refused before the
+ * session is even asked, a signed-out caller and a rejected account are
+ * refused, and a pending account is let through.
+ */
+const gateLoader = createLoader({
+  stubs: new Map([
+    ["server-only", "export {};"],
+    [
+      "next/server",
+      "export class NextResponse {\n" +
+        "  constructor(body, init) { this.body = body; this.status = (init && init.status) || 200; }\n" +
+        "  static json(body, init) { return new NextResponse(body, init); }\n" +
+        "}",
+    ],
+    ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__intakeGate.db; }"],
+    [
+      "@/lib/firebase/session",
+      "export async function getCurrentUser() { globalThis.__intakeGate.asked += 1; return globalThis.__intakeGate.user; }",
+    ],
+    [
+      "@/lib/firebase/impersonation",
+      "export async function assertNotImpersonating() {\n" +
+        "  return globalThis.__intakeGate.viewAs ? { status: 403, body: { error: 'view-as' } } : null;\n" +
+        "}",
+    ],
+  ]),
+});
+const { requireIntakeApplicant } = await gateLoader.loadTs("lib/applications/intakes/applicantGate.ts");
+
+describe("the gate an applicant route for an intake calls", () => {
+  const run = async (state) => {
+    globalThis.__intakeGate = { db: { fake: true }, asked: 0, viewAs: false, user: null, ...state };
+    const answer = await requireIntakeApplicant();
+    return { answer, asked: globalThis.__intakeGate.asked };
+  };
+
+  test("a view-as session is refused, before the session is asked", async () => {
+    const { answer, asked } = await run({ viewAs: true, user: person("mo", "member", false) });
+    assert.equal(answer.status, 403);
+    assert.equal(asked, 0);
+  });
+
+  test("a signed-out caller and a rejected account are refused", async () => {
+    assert.equal((await run({ user: null })).answer.status, 401);
+    assert.equal((await run({ user: person("ro", "rejected", false) })).answer.status, 403);
+  });
+
+  test("a member, and a pending account, are let through with the session and the handle", async () => {
+    for (const user of [person("mo", "member", false), person("pat", "pending", false)]) {
+      const { answer } = await run({ user });
+      assert.equal(answer.user, user);
+      assert.deepEqual(answer.db, { fake: true });
+    }
+  });
+});

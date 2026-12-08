@@ -561,7 +561,9 @@ export type Configured = { runId: string | null; added: string[]; removed: strin
  * inside it:
  *
  *  - the term (404 for none or a round of the older kind; 409 for a combined
- *    form, which this never writes to) and the intake on it (404);
+ *    form, which this never writes to, and for a term being destroyed or
+ *    archived, `termRefusesWrites` in `./writable.ts`) and the intake on it
+ *    (404);
  *  - the lead, when it changes, against their LIVE user document: an admin or
  *    SU-recognised committee, as `setProgrammeRoles` asks (`cannotBeNamed`).
  *    The round's `reviewerUids` union is kept as that function keeps it
@@ -606,6 +608,10 @@ export async function updateIntake(
     const stored = termSnap.data();
     if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
     if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    // A term being destroyed, or archived, takes nothing more, an intake's
+    // configuration included: asked of the term this transaction read.
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const term = normalisePerCourseTerm(termSnap.id, stored);
     const entry = own(term.programmes, intakeId);
     if (!entry) return refuse(404, NO_INTAKE);

@@ -1570,6 +1570,11 @@ const USERS = new Map([
       "term being destroyed or archived, because a refusal inside a transaction is only real when the transaction " +
       "runs; the Admin SDK's sentinels come from the cascade store",
   ],
+  [
+    "account-self-deletion-answer.test.mjs",
+    "it runs the two routes a person deletes their own account through, and the cascade behind them, because what " +
+      "a person is sent back is only real when the route answers; the session, the view-as guard and Auth are stubbed",
+  ],
 ]);
 
 /**

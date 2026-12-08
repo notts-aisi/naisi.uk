@@ -20,9 +20,10 @@
  *     after the term is read and before the first write, and its answer is
  *     returned as the refusal.
  *  2. THE QUESTION, as a table, failing closed.
- *  3. THE WRITER, executed: adding a course to a term being destroyed or
- *     archived is refused in one sentence and writes nothing, and the same
- *     term without either goes on past the question.
+ *  3. THE WRITERS, executed: adding a course to a term, and configuring an
+ *     intake on one, are each refused in one sentence on a term being
+ *     destroyed or archived and write nothing, and the same term without
+ *     either goes on past the question.
  *
  * Real: `writable.ts`, `write.ts` and everything it loads but the Admin SDK.
  * Faked: `server-only` and the Admin SDK's sentinels and handle
@@ -36,7 +37,7 @@ import { CASCADE_FIRESTORE_STUB, makeCascadeDb } from "./lib/cascadeStore.mjs";
 import { scanModule, walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
-import { TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { INTAKE, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INTAKES = join(REPO_ROOT, "src", "lib", "applications", "intakes");
@@ -75,6 +76,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "adds an intake to a stored term, its run, its side document and copied question sets, all in one transaction",
   },
+  "src/lib/applications/intakes/write.ts#updateIntake": {
+    asks: "in-transaction",
+    why: "configures one intake of a stored term: its dates, places, lead, join mode, switch, timeline and its run's first day",
+  },
   "src/lib/applications/intakes/write.ts#createPerCourseTerm": {
     asks: false,
     why:
@@ -99,7 +104,7 @@ describe("1. every writer under intakes/ asks, or says why it cannot", () => {
   const found = writers();
 
   test("the list is the tree, both ways", () => {
-    assert.ok(found.size >= 2, `only ${found.size} writer(s) found: the scan has stopped seeing them`);
+    assert.ok(found.size >= 3, `only ${found.size} writer(s) found: the scan has stopped seeing them`);
     assert.deepEqual(
       [...found.keys()].sort(),
       Object.keys(WRITERS).sort(),
@@ -197,5 +202,39 @@ describe("3. adding a course to a term being destroyed or archived", () => {
     const result = await write.addCourseToTerm(db, ADMIN, TERM, { courseId: "not-a-course-here", startFromLastIntake: false });
     // The course is not on the site: a refusal from after the question, so the question let it by.
     assert.deepEqual(result, { ok: false, status: 404, error: write.NO_COURSE });
+  });
+});
+
+describe("3b. configuring an intake of a term being destroyed or archived", () => {
+  for (const [marker, sentence] of [
+    [{ destroying: true, destroyAuditId: "audit1" }, writable.TERM_BEING_DESTROYED],
+    [{ archived: true }, writable.TERM_ARCHIVED],
+  ]) {
+    test(`is refused, writing nothing: ${JSON.stringify(marker)}`, async () => {
+      const seeded = { [`admissionRounds/${TERM}`]: termDoc(marker) };
+      const db = makeCascadeDb(seeded);
+      const result = await write.updateIntake(db, ADMIN, TERM, INTAKE, { places: 30 });
+      assert.deepEqual(result, { ok: false, status: 409, error: sentence });
+      assert.deepEqual(db.paths(), [`admissionRounds/${TERM}`], "nothing was written beside the term");
+      assert.deepEqual(db.read(`admissionRounds/${TERM}`), seeded[`admissionRounds/${TERM}`], "and the term is as it was");
+    });
+  }
+
+  test("the control: the same term with neither takes the change", async () => {
+    const db = makeCascadeDb({ [`admissionRounds/${TERM}`]: termDoc({ destroying: false }) });
+    const result = await write.updateIntake(db, ADMIN, TERM, INTAKE, { places: 30 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(db.read(`admissionRounds/${TERM}`).programmes[INTAKE].places, 30);
+  });
+
+  test("an intake id that could not be one is refused as no intake, never thrown on", async () => {
+    const db = makeCascadeDb({ [`admissionRounds/${TERM}`]: termDoc() });
+    for (const bad of ["a__b", "_leading", "a.b"]) {
+      assert.deepEqual(await write.updateIntake(db, ADMIN, TERM, bad, { places: 30 }), {
+        ok: false,
+        status: 404,
+        error: write.NO_INTAKE,
+      });
+    }
   });
 });

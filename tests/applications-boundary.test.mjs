@@ -45,6 +45,16 @@
  * dynamic import is followed whether its path is quoted or a backtick
  * template; one whose path is not a plain literal fails the walk outright,
  * because nobody can say where it goes.
+ *
+ * AN APPLICANT ROUTE FOR AN INTAKE MUST GATE THROUGH `requireIntakeApplicant`
+ * (`src/lib/applications/intakes/applicantGate.ts`), which refuses a view-as
+ * session and then applies the applicant lane's own bar. It is the marker
+ * this file goes by: every file that calls it is an applicant root, the day it
+ * appears, and a route under an applicant's path (`apply`, `application`,
+ * `applications/me`) that reads an intake's applications without calling it
+ * fails here. The applicant's pages under `src/app/(public)/apply/` and
+ * `src/app/(public)/applications/` are roots already, as every page in the
+ * public tree is.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -219,9 +229,16 @@ function applicantRoots() {
     if (path === "src/lib/applications/repo.ts") roots.push(file);
     else if (path.startsWith("src/app/(public)/")) roots.push(file);
     else if (path.startsWith("src/app/api/") && /requireApplicant\(/.test(codeOf(file))) roots.push(file);
+    // The marker an applicant route for an intake gates through, wherever it
+    // is called, and the gate itself.
+    else if (path === INTAKE_APPLICANT_GATE || INTAKE_APPLICANT_MARKER.test(codeOf(file))) roots.push(file);
   }
   return roots;
 }
+
+/** The gate an applicant route for an intake calls, and the call that marks it. */
+const INTAKE_APPLICANT_GATE = "src/lib/applications/intakes/applicantGate.ts";
+const INTAKE_APPLICANT_MARKER = /\brequireIntakeApplicant\s*\(/;
 
 test("no file that serves an applicant can reach the reviews or the decisions", () => {
   const roots = applicantRoots();
@@ -443,6 +460,64 @@ test("a name is read wherever it stands in a string or a template, and never in 
     'console.error("[deleteAccount] intake reviews failed");',
   ];
   for (const code of unnamed) assert.equal(namesIntakeStaffData(code), false, code);
+});
+
+/**
+ * A route under an applicant's path: a segment `apply` or `application`, or
+ * `applications/me`, as every applicant route of the combined form is laid
+ * out. A staff route reads `applications/[uid]` and never these.
+ */
+const APPLICANT_PATH = /\/(?:apply|application)(?:\/|$)|\/applications\/me(?:\/|$)/;
+
+/** Whether a route's code reads an intake's applications: by the constant, by the id builder, or by the name in a string. */
+function readsIntakeApplications(source) {
+  const literals = [];
+  const code = stripSource(source, { keepStrings: true, literals });
+  if (/\bINTAKE_APPLICATIONS_COLLECTION\b|\bintakeApplicationId\s*\(/.test(code)) return true;
+  return literals.some((body) => /intakeApplications/.test(body.replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, " ")));
+}
+
+/** The routes under an applicant's path that read an intake's applications and do not call the marker. */
+function ungatedIntakeApplicantRoutes(files) {
+  return files
+    .filter(({ path }) => path.startsWith("src/app/api/") && /\/route\.tsx?$/.test(path))
+    .filter(({ path }) => APPLICANT_PATH.test(dirname(path)))
+    .filter(({ source }) => readsIntakeApplications(source))
+    .filter(({ source }) => !INTAKE_APPLICANT_MARKER.test(stripSource(source)))
+    .map(({ path }) => path);
+}
+
+test("an applicant route that reads an intake's applications gates through the marker", () => {
+  const files = sourceFiles(join(SRC, "app", "api")).map((file) => ({ path: rel(file), source: sourceOf(file) }));
+  assert.ok(
+    files.some(({ path }) => APPLICANT_PATH.test(dirname(path))),
+    "the walk finds no route under an applicant's path at all, so it is asserting about nothing",
+  );
+  assert.deepEqual(
+    ungatedIntakeApplicantRoutes(files),
+    [],
+    "a route under an applicant's path reads an intake's applications without calling requireIntakeApplicant. " +
+      "An applicant route for an intake gates through it, so the boundary walk makes it a root.",
+  );
+});
+
+test("the marker check reads a route the way it should, both ways", () => {
+  const route = (path, source) => ({ path, source });
+  const reads = 'const ref = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(t, i, user.uid));';
+  const gated = `const caller = await requireIntakeApplicant();\n${reads}`;
+  assert.deepEqual(
+    ungatedIntakeApplicantRoutes([
+      route("src/app/api/admissions/terms/[termId]/apply/route.ts", reads),
+      route("src/app/api/admissions/terms/[termId]/application/send/route.ts", "db.doc(`intakeApplications/${id}`);"),
+      route("src/app/api/admissions/terms/[termId]/apply/route.ts", gated),
+      route("src/app/api/admissions/forms/[roundId]/applications/[uid]/route.ts", reads),
+      route("src/app/api/admissions/terms/[termId]/apply/route.ts", "// INTAKE_APPLICATIONS_COLLECTION, in prose only"),
+    ]),
+    ["src/app/api/admissions/terms/[termId]/apply/route.ts", "src/app/api/admissions/terms/[termId]/application/send/route.ts"],
+    "an ungated read on an applicant's path is caught; a gated one, a staff path and a comment are not",
+  );
+  assert.ok(applicantRoots().some((file) => rel(file) === INTAKE_APPLICANT_GATE), "the gate itself is a root");
+  assert.ok(INTAKE_APPLICANT_MARKER.test("const caller = await requireIntakeApplicant();"));
 });
 
 test("nothing the public pages or the applicant-safe names module reach holds a dynamic import the walk cannot follow", () => {
