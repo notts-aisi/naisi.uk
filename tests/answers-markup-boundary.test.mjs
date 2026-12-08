@@ -105,6 +105,10 @@ const MATHS_READERS = new Map([
     "hands questionSegments each stored question's text, which a decider wrote, so the builder's first draw of a question is made on the server",
   ],
   [
+    "src/lib/applications/intakes/review/project.ts",
+    "hands questionSegments each stored question's text, which a decider wrote, so a review screen's questions are drawn from segments the server made; the applicants' answers beside them are drawn by the answer renderer from a separate component",
+  ],
+  [
     "src/lib/applications/intakes/apply/view.ts",
     "hands questionSegments each stored question's text, which a decider wrote, so the apply screen's questions are drawn from segments the server made and maths never renders in a browser",
   ],
