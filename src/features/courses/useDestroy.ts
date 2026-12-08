@@ -219,6 +219,36 @@ const COUNT_META: Record<string, CountMeta> = {
     fate: "destroyed",
     note: "What Claude and Pangram made of each application, for the admins who decided. It is never copied to a member record.",
   },
+  intakeSettings: {
+    label: "Intake settings",
+    fate: "destroyed",
+    note: "What each course on the term keeps beside its intake: its page's timeline, how its applications are reviewed and in which batches, and the wording of its outcome emails.",
+  },
+  intakeApplications: {
+    label: "Applications to the term's courses",
+    fate: "destroyed",
+    note: "Including every answer given. A term people have sent applications to is not destroyed, so these were never sent.",
+  },
+  intakeDecisions: {
+    label: "Decisions on applications to the term's courses",
+    fate: "destroyed",
+    note: "What was decided about each application. Each goes with the application it is about.",
+  },
+  intakeReviews: {
+    label: "Reviews of applications to the term's courses",
+    fate: "destroyed",
+    note: "Each reviewer's scores, notes, lean and flag about an application.",
+  },
+  intakeStageEmails: {
+    label: "Emails sent to a stage",
+    fate: "destroyed",
+    note: "The record of each email a course's lead or an admin sent to everybody at a stage of its applications.",
+  },
+  termRankings: {
+    label: "Rankings of the term's courses",
+    fate: "destroyed",
+    note: "Each person's order of preference for the courses on this term. Their saved answers and their week are theirs, not the term's, and stay.",
+  },
   enrolments: { label: "Enrolments", fate: "destroyed" },
   progress: {
     label: "Progress rows",

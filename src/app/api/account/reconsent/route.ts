@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { clearSessionCookieOnly, getSessionUid } from "@/lib/firebase/session";
-import { deleteAccountCascade } from "@/lib/firestore/accountDeletion";
+import { deleteAccountCascade, selfDeletionAnswer } from "@/lib/firestore/accountDeletion";
 import { courseworkUseStampFor } from "@/lib/legal/courseworkUseStamp";
 import { CURRENT_POLICY_VERSION } from "@/lib/legal/policies";
 
@@ -122,7 +122,10 @@ export async function POST(req: Request) {
     const summary = await deleteAccountCascade(auth, db, uid);
     await clearSessionCookieOnly();
     return NextResponse.json(
-      { ok: true, ...summary },
+      // The fields a person is sent of their own deletion, named one by one
+      // (`selfDeletionAnswer`): the counts of what staff wrote about them on
+      // an intake stay in the summary the server logs, and are not sent.
+      { ok: true, ...selfDeletionAnswer(summary) },
       summary.warning ? { status: 207 } : undefined,
     );
   } catch (err) {

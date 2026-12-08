@@ -12,10 +12,9 @@ import {
 import { own } from "../keys";
 import { PER_COURSE_FORM_VERSION, type ProgrammeKind } from "../model";
 import { isId } from "../normalise";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collections";
 import {
-  INTAKE_SETTINGS_COLLECTION,
   JOIN_MODES,
-  intakeSettingsId,
   type IntakeEntry,
   type JoinMode,
   type PerCourseTerm,
@@ -198,12 +197,18 @@ function switchedOn(entry: IntakeEntry): boolean {
   return entry.joinMode === "form" && (entry.applications === "open" || entry.applications === "closed");
 }
 
-/** An intake that is on the term, readable, and whose course is on the site: a candidate for being shown. */
+/**
+ * An intake that is on the term, readable, and whose course is on the site: a
+ * candidate for being shown. Its id has to be one its settings' id can be
+ * built from (`isIdPart`, stricter than `isId`), so an intake stored under an
+ * id that cannot be one hides that intake alone and never reaches the builder,
+ * which would throw and take the whole term off every page.
+ */
 function candidate(entry: IntakeEntry, courses: PublicInputs["courses"], suspect: Suspect | undefined): boolean {
   return (
     !entry.closed &&
     !suspect?.intakes.has(entry.id) &&
-    isId(entry.id) &&
+    isIdPart(entry.id) &&
     entry.courseId !== null &&
     courses.has(entry.courseId)
   );
@@ -370,7 +375,8 @@ function couldBeShown(terms: readonly PerCourseTerm[], suspect: ReadonlyMap<stri
     if (!isId(term.round.id) || term.round.archived || bad?.term) continue;
     const entries = term.programmeIds
       .map((id) => own(term.programmes, id))
-      .filter((entry): entry is IntakeEntry => entry !== undefined && !entry.closed && !bad?.intakes.has(entry.id) && isId(entry.id));
+      // Held to the same id rule as `candidate`.
+      .filter((entry): entry is IntakeEntry => entry !== undefined && !entry.closed && !bad?.intakes.has(entry.id) && isIdPart(entry.id));
     const taking = entries.some((entry) => switchedOn(entry) && isId(entry.courseId));
     for (const entry of entries) {
       if (!isId(entry.courseId)) continue;

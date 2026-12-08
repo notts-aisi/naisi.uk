@@ -1546,6 +1546,35 @@ const USERS = new Map([
       "which notes a lead may read is decided across the programme's door, the form's place test, the one rule in " +
       "the notes model and two stored instants together. Claude's door is stubbed and never asked",
   ],
+  [
+    "intake-collections.test.mjs",
+    "it executes the module that names a per-course term's collections and builds every id, and the server-only " +
+      "one that names the committee's three, because what a builder refuses and what a parser reads back are only " +
+      "real when they run. Only `server-only` is stubbed",
+  ],
+  [
+    "intakes-who-sees-what.test.mjs",
+    "it executes every predicate a staff route for an intake asks, with the real standing check behind each, as " +
+      "every kind of account, because who sees what is only real when the predicates and the bars answer together. " +
+      "Only `server-only` is stubbed",
+  ],
+  [
+    "intakes-deletion.test.mjs",
+    "it runs the round destroy and the account cascade over a per-course term's collections, so its graph is both " +
+      "cascades, the member-record sweep, the audit rows and every normaliser; the Admin SDK's sentinels come from " +
+      "the cascade store",
+  ],
+  [
+    "intakes-term-writes.test.mjs",
+    "it executes the question every writer of a per-course term asks and runs the writer that adds a course to a " +
+      "term being destroyed or archived, because a refusal inside a transaction is only real when the transaction " +
+      "runs; the Admin SDK's sentinels come from the cascade store",
+  ],
+  [
+    "account-self-deletion-answer.test.mjs",
+    "it runs the two routes a person deletes their own account through, and the cascade behind them, because what " +
+      "a person is sent back is only real when the route answers; the session, the view-as guard and Auth are stubbed",
+  ],
 ]);
 
 /**

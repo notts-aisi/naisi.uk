@@ -1,0 +1,240 @@
+/**
+ * A TERM BEING DESTROYED, OR ARCHIVED, TAKES NO WRITES.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The round destroy marks a term `destroying` and then removes it in pages,
+ * so between two pages it is half gone. A writer that went on adding to it
+ * (an intake, its run, its side document, question sets) would leave
+ * documents hanging from a term whose next page deletes it.
+ * `termRefusesWrites` (`src/lib/applications/intakes/writable.ts`) is the one
+ * question every writer of a term, an intake or one of a term's collections
+ * asks, inside the transaction that writes, of the term that transaction
+ * read; archived refuses too, as the combined form's own writers refuse an
+ * archived form.
+ *
+ *  1. THE TREE. Every function under `src/lib/applications/intakes/` that
+ *     writes is listed with where it asks, both ways, so a writer another
+ *     package adds there has to ask too, or say in writing why it cannot.
+ *     An entry that asks is read: the call comes inside `runTransaction`,
+ *     after the term is read and before the first write, and its answer is
+ *     returned as the refusal.
+ *  2. THE QUESTION, as a table, failing closed.
+ *  3. THE WRITERS, executed: adding a course to a term, and configuring an
+ *     intake on one, are each refused in one sentence on a term being
+ *     destroyed or archived and write nothing, and the same term without
+ *     either goes on past the question.
+ *
+ * Real: `writable.ts`, `write.ts` and everything it loads but the Admin SDK.
+ * Faked: `server-only` and the Admin SDK's sentinels and handle
+ * (`tests/lib/cascadeStore.mjs`).
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CASCADE_FIRESTORE_STUB, makeCascadeDb } from "./lib/cascadeStore.mjs";
+import { scanModule, walkSource } from "./lib/functionScan.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { INTAKE, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const INTAKES = join(REPO_ROOT, "src", "lib", "applications", "intakes");
+const rel = (file) => relative(REPO_ROOT, file).split("\\").join("/");
+
+const { loadTs } = createLoader({
+  stubs: new Map([
+    ["server-only", "export {};"],
+    ["firebase-admin/firestore", CASCADE_FIRESTORE_STUB],
+  ]),
+});
+const writable = await loadTs("lib/applications/intakes/writable.ts");
+const write = await loadTs("lib/applications/intakes/write.ts");
+
+// ---------------------------------------------------------------------------
+// 1. The tree
+// ---------------------------------------------------------------------------
+
+/**
+ * A write: a set, update, create or delete on a transaction, a batch or a
+ * reference held in a name ending `Ref`, or a batch committed.
+ */
+const WRITES = /\b(?:tx|txn|transaction|batch|bulk|writer)\.(?:set|update|create|delete)\s*\(|\.commit\s*\(|\b\w*[Rr]ef\.(?:set|update|create|delete)\s*\(/;
+
+/**
+ * Every function under `src/lib/applications/intakes/` that writes, keyed
+ * `file#function`, and where it asks whether the term takes writes:
+ *
+ *  - `asks: "in-transaction"`: it calls `termRefusesWrites` inside its
+ *    transaction, after it reads the term and before its first write, and
+ *    refuses with what it is told;
+ *  - `asks: false`, with `why`: it cannot ask, and why that is safe.
+ */
+const WRITERS = {
+  "src/lib/applications/intakes/write.ts#addCourseToTerm": {
+    asks: "in-transaction",
+    why: "adds an intake to a stored term, its run, its side document and copied question sets, all in one transaction",
+  },
+  "src/lib/applications/intakes/write.ts#updateIntake": {
+    asks: "in-transaction",
+    why: "configures one intake of a stored term: its dates, places, lead, join mode, switch, timeline and its run's first day",
+  },
+  "src/lib/applications/intakes/write.ts#createPerCourseTerm": {
+    asks: false,
+    why:
+      "makes a NEW term: there is no stored term to ask, and it writes with create, which refuses an id already " +
+      "stored, so it can never write over a term being destroyed",
+  },
+};
+
+function writers() {
+  const found = new Map();
+  for (const file of walkSource(INTAKES)) {
+    const scanned = scanModule(file);
+    for (const fn of scanned.functions.values()) {
+      const body = stripSource(fn.body);
+      if (WRITES.test(body)) found.set(`${rel(file)}#${fn.name}`, { fn, body });
+    }
+  }
+  return found;
+}
+
+describe("1. every writer under intakes/ asks, or says why it cannot", () => {
+  const found = writers();
+
+  test("the list is the tree, both ways", () => {
+    assert.ok(found.size >= 3, `only ${found.size} writer(s) found: the scan has stopped seeing them`);
+    assert.deepEqual(
+      [...found.keys()].sort(),
+      Object.keys(WRITERS).sort(),
+      "a function under src/lib/applications/intakes/ writes and is not listed in WRITERS, or a listed one no " +
+        "longer writes. A writer of a term, an intake or one of a term's collections asks termRefusesWrites " +
+        "inside the transaction that writes, of the term that transaction read.",
+    );
+    for (const [key, entry] of Object.entries(WRITERS)) {
+      assert.ok(entry.why.length > 40, `${key} needs its reason`);
+      if (entry.asks === false) {
+        assert.ok(!/\btermRefusesWrites\s*\(/.test(found.get(key).body), `${key} says it cannot ask, and asks`);
+      }
+    }
+  });
+
+  test("each that asks does so inside its transaction, after reading the term and before its first write", () => {
+    for (const [key, entry] of Object.entries(WRITERS)) {
+      if (entry.asks !== "in-transaction") continue;
+      const { body } = found.get(key);
+      const transaction = body.search(/\.runTransaction\s*\(/);
+      const asked = body.search(/\btermRefusesWrites\s*\(/);
+      const read = body.indexOf("tx.get(", transaction);
+      const written = body.slice(transaction).search(WRITES);
+      assert.ok(transaction !== -1, `${key} has no transaction`);
+      assert.ok(asked > transaction, `${key} asks before its transaction, so the answer is not of what it writes on`);
+      assert.ok(read !== -1 && read < asked, `${key} asks before it has read the term`);
+      assert.ok(written !== -1 && transaction + written > asked, `${key} writes before it asks`);
+      assert.match(
+        body.slice(asked, asked + 200),
+        /termRefusesWrites\s*\(\s*stored\s*\)\s*;\s*if\s*\(\s*closed\s*\)\s*return\s+refuse\(\s*409\s*,\s*closed\s*\)/,
+        `${key} asks and does not refuse with the answer`,
+      );
+    }
+  });
+
+  test("the scan sees each shape of write, and not a read", () => {
+    for (const code of ["tx.set(ref, {})", "batch.delete(ref)", "await batch.commit()", "termRef.update({})", "tx.create(a, b)"]) {
+      assert.ok(WRITES.test(code), code);
+    }
+    for (const code of ["tx.get(ref)", "seen.delete(id)", "ids.add(x)", "db.collection(x).doc(y).get()"]) {
+      assert.ok(!WRITES.test(code), code);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The question
+// ---------------------------------------------------------------------------
+
+describe("2. whether a stored term takes writes", () => {
+  test("being destroyed or archived refuses, in one sentence each, and it fails closed", () => {
+    const { termRefusesWrites, TERM_BEING_DESTROYED, TERM_ARCHIVED } = writable;
+    assert.equal(termRefusesWrites({ destroying: true }), TERM_BEING_DESTROYED);
+    assert.equal(termRefusesWrites({ destroying: true, archived: true }), TERM_BEING_DESTROYED);
+    assert.equal(termRefusesWrites({ archived: true }), TERM_ARCHIVED);
+    // Anything stored that is not absent, null or false reads as set.
+    assert.equal(termRefusesWrites({ destroying: "yes" }), TERM_BEING_DESTROYED);
+    assert.equal(termRefusesWrites({ archived: 1 }), TERM_ARCHIVED);
+    for (const open of [{}, { destroying: false, archived: false }, { destroying: null }, undefined, null, "x", []]) {
+      assert.equal(termRefusesWrites(open), null, JSON.stringify(open));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. The writer, executed
+// ---------------------------------------------------------------------------
+
+const ADMIN = {
+  uid: "zach",
+  email: "zach@example.com",
+  role: "admin",
+  suRecognised: false,
+  displayName: "Zach Levin",
+  permissions: {},
+};
+
+describe("3. adding a course to a term being destroyed or archived", () => {
+  for (const [marker, sentence] of [
+    [{ destroying: true, destroyAuditId: "audit1" }, writable.TERM_BEING_DESTROYED],
+    [{ archived: true }, writable.TERM_ARCHIVED],
+  ]) {
+    test(`is refused, writing nothing: ${JSON.stringify(marker)}`, async () => {
+      const seeded = { [`admissionRounds/${TERM}`]: termDoc(marker) };
+      const db = makeCascadeDb(seeded);
+      const result = await write.addCourseToTerm(db, ADMIN, TERM, { courseId: "agi-strategy__c0urse01", startFromLastIntake: false });
+      assert.deepEqual(result, { ok: false, status: 409, error: sentence });
+      assert.deepEqual(db.paths(), [`admissionRounds/${TERM}`], "nothing was written beside the term");
+      assert.deepEqual(db.read(`admissionRounds/${TERM}`), seeded[`admissionRounds/${TERM}`], "and the term is as it was");
+    });
+  }
+
+  test("the control: the same term with neither goes on past the question", async () => {
+    const db = makeCascadeDb({ [`admissionRounds/${TERM}`]: termDoc({ destroying: false }) });
+    const result = await write.addCourseToTerm(db, ADMIN, TERM, { courseId: "not-a-course-here", startFromLastIntake: false });
+    // The course is not on the site: a refusal from after the question, so the question let it by.
+    assert.deepEqual(result, { ok: false, status: 404, error: write.NO_COURSE });
+  });
+});
+
+describe("3b. configuring an intake of a term being destroyed or archived", () => {
+  for (const [marker, sentence] of [
+    [{ destroying: true, destroyAuditId: "audit1" }, writable.TERM_BEING_DESTROYED],
+    [{ archived: true }, writable.TERM_ARCHIVED],
+  ]) {
+    test(`is refused, writing nothing: ${JSON.stringify(marker)}`, async () => {
+      const seeded = { [`admissionRounds/${TERM}`]: termDoc(marker) };
+      const db = makeCascadeDb(seeded);
+      const result = await write.updateIntake(db, ADMIN, TERM, INTAKE, { places: 30 });
+      assert.deepEqual(result, { ok: false, status: 409, error: sentence });
+      assert.deepEqual(db.paths(), [`admissionRounds/${TERM}`], "nothing was written beside the term");
+      assert.deepEqual(db.read(`admissionRounds/${TERM}`), seeded[`admissionRounds/${TERM}`], "and the term is as it was");
+    });
+  }
+
+  test("the control: the same term with neither takes the change", async () => {
+    const db = makeCascadeDb({ [`admissionRounds/${TERM}`]: termDoc({ destroying: false }) });
+    const result = await write.updateIntake(db, ADMIN, TERM, INTAKE, { places: 30 });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(db.read(`admissionRounds/${TERM}`).programmes[INTAKE].places, 30);
+  });
+
+  test("an intake id that could not be one is refused as no intake, never thrown on", async () => {
+    const db = makeCascadeDb({ [`admissionRounds/${TERM}`]: termDoc() });
+    for (const bad of ["a__b", "_leading", "a.b"]) {
+      assert.deepEqual(await write.updateIntake(db, ADMIN, TERM, bad, { places: 30 }), {
+        ok: false,
+        status: 404,
+        error: write.NO_INTAKE,
+      });
+    }
+  });
+});

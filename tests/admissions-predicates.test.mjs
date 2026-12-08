@@ -1123,8 +1123,25 @@ test("MODEL: every admissions step is best-effort and none can abort the cascade
   // application, its access-requirements row and the decision document beside
   // it leave in one batch, so the count of steps did not move when the
   // decision document arrived.
-  assert.equal((block.match(/\btry \{/g) ?? []).length, 5, "one try per step");
-  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 5);
+  //
+  // Then a per-course term's collections, six steps more by the same rule:
+  // its applications with the decision at each id, the reviews about the
+  // account and by it, the saved answers and week, the rankings, and its
+  // name on the intakes' review batches.
+  assert.equal((block.match(/\btry \{/g) ?? []).length, 11, "one try per step");
+  // One more `partialFailure` than tries: an account whose id cannot be a
+  // document's id is residue, not a skip (the saved answers and week step).
+  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 12);
   assert.match(block, /clearAdmissionRoundRoles\(db, uid\)/);
+  for (const step of [
+    /deleteIntakeApplications\(db, uid\)/,
+    /INTAKE_REVIEWS_COLLECTION, uid, "applicantUid"/,
+    /INTAKE_REVIEWS_COLLECTION, uid, "reviewerUid"/,
+    /SAVED_ANSWERS_COLLECTION/,
+    /TERM_RANKINGS_COLLECTION, uid\)/,
+    /clearIntakeBatchNames\(db, uid\)/,
+  ]) {
+    assert.match(block, step);
+  }
   assert.doesNotMatch(block, /\bthrow\b/);
 });

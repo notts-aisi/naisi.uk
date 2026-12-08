@@ -127,13 +127,8 @@ export type PerCourseTerm = PerCourseTermFields & { round: AdmissionRoundDoc };
 // What the hub never reads
 // ---------------------------------------------------------------------------
 
-/** The collection of each intake's side document. */
-export const INTAKE_SETTINGS_COLLECTION = "intakeSettings";
-
-/** An intake's side document's id. Construct only: never parsed back apart. */
-export function intakeSettingsId(termId: string, intakeId: string): string {
-  return `${termId}__${intakeId}`;
-}
+// The side document's collection and its id are named and built in
+// `./collections.ts`, with every other collection of a per-course term.
 
 /** Which colour a phase of the timeline is drawn in: the course's own, or the second one. */
 export type PhaseColour = "programme" | "second";
@@ -159,11 +154,27 @@ export type ReviewMode = "everyone" | "batches";
 export const REVIEW_MODES: readonly ReviewMode[] = ["everyone", "batches"];
 
 /**
- * One batch of applications, read together: the applications sent before
- * `sentBy` that no earlier batch holds. Shape only; the package that builds
- * reviewing writes it.
+ * One batch of an intake's applications and the reviewers who read it.
+ * Unless the stored mode is exactly "everyone", a reviewer reads only the
+ * applications of the people in a batch they are in, so with batches on and
+ * none made a reviewer reads nothing; a decider reads every one
+ * (`./access.ts`).
+ *
+ *  - `reviewerUids`: who reads the batch. Each of them has to be named on the
+ *    intake as well, and to stand behind the reviewer's bar when it is used:
+ *    a name here grants nothing on its own.
+ *  - `applicantUids`: whose applications are in it, by the applicant's uid
+ *    (the application's id is built from the intake and the uid).
+ *
+ * Shape only; the package that builds reviewing writes it. A batch is read by
+ * its own lists and never worked out from dates.
  */
-export type ReviewBatch = { id: string; label: string; sentBy: Date | null };
+export type ReviewBatch = {
+  id: string;
+  label: string;
+  reviewerUids: string[];
+  applicantUids: string[];
+};
 
 /**
  * The outcomes an intake's decision can have, and so the emails it can word:
@@ -193,7 +204,19 @@ export type IntakeSettingsDoc = {
   termId: string;
   intakeId: string;
   timeline: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
+  /**
+   * The mode, for a screen to show. "everyone" when nothing readable is
+   * stored, so read {@link IntakeSettingsDoc.reviewModeUnreadable} before
+   * deciding anything from it.
+   */
   reviewMode: ReviewMode;
+  /**
+   * The stored mode is not exactly one of the two (absent included, so a
+   * document read from nothing says so). Never stored. A reviewer of such an
+   * intake reads only what a batch names them for (`./access.ts`): the
+   * default a screen shows is never what lets a reviewer read everything.
+   */
+  reviewModeUnreadable: boolean;
   /** How many reviews an application wants before it counts as read. */
   reviewsNeeded: number;
   batches: ReviewBatch[];
@@ -231,6 +254,10 @@ export const INTAKE_LIMITS = {
   weekSummary: 300,
   maxBatches: 12,
   batchLabel: 60,
+  /** A batch's readers: at most as many as an intake has reviewers. */
+  maxBatchReviewers: APPLICATION_LIMITS.maxProgrammeReviewers,
+  /** A batch's applicants. An intake is a few hundred people at the most. */
+  maxBatchApplicants: 600,
   maxReviewsNeeded: 12,
 } as const;
 

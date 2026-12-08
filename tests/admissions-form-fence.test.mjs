@@ -2044,9 +2044,12 @@ const ROUND_READERS = new Map([
     {
       kind: "both",
       perCourse: "both",
+      asksPerCourse: 1,
       perCourseWhy:
-        "drains a per-course term by its id as it drains any round, its question sets included. The " +
-        "side documents of its intakes are not among what it drains",
+        "drains a per-course term by its id as it drains any round, its question sets included. It " +
+        "asks the stored round once whether it is one, and for one drains the term's own collections " +
+        "too (its intakes' applications with the decision at each id, reviews, stage emails, rankings " +
+        "and side documents), and is held by its intakes rather than its status",
       proof: ["QUESTION_SETS_SUBCOLLECTION", "DECISIONS_COLLECTION"],
       why:
         "the round destroy. It drains by the round's id whatever kind the round is, and it takes " +

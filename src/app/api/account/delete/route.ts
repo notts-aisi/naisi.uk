@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { clearSessionCookieOnly, getSessionUid } from "@/lib/firebase/session";
-import { deleteAccountCascade } from "@/lib/firestore/accountDeletion";
+import { deleteAccountCascade, selfDeletionAnswer } from "@/lib/firestore/accountDeletion";
 
 /**
  * Self-service deletion of the SIGNED-IN user's OWN account — scoped to
@@ -57,7 +57,10 @@ export async function POST() {
     // The account is gone — drop the (now-orphaned) session cookie on this device.
     await clearSessionCookieOnly();
     return NextResponse.json(
-      { ok: true, ...summary },
+      // The fields a person is sent of their own deletion, named one by one
+      // (`selfDeletionAnswer`): the counts of what staff wrote about them on
+      // an intake stay in the summary the server logs, and are not sent.
+      { ok: true, ...selfDeletionAnswer(summary) },
       summary.warning ? { status: 207 } : undefined,
     );
   } catch (err) {
