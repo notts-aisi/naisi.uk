@@ -380,13 +380,13 @@ const TEXT_ALONE = {
     "https://docs.xn--80ak6aa92e.com/",
   ],
   "a backslash anywhere": [
-    "https://evil.org\\@good.org",
+    "https://evil.example.org\\@good.example.org",
     "https:\\\\example.org",
     "https://good.org\\evil.org",
     "https://good.org/a\\b",
   ],
   "a name before the site": [
-    "https://example.org@elsewhere.org/",
+    "https://example.org@elsewhere.example.org/",
     "https://user:secret@example.org/",
     "https://:secret@example.org/",
   ],
