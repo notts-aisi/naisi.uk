@@ -239,6 +239,17 @@ describe("the intake's lead leads its run", () => {
     assert.equal(await programmeLead.programmeLedBy(world.db, userOf("tess"), RUN.agiSpring), null);
   });
 
+  test("the run's own routes take the intake's lead as its lead: the allocation board opens for them", async () => {
+    const board = await made.courseRoute("runs", "[runId]", "allocation");
+    const expected = { zach: 200, tess: 200, lloyd: 403, claudia: 403, yusuf: 403, nobody: 403 };
+    for (const [uid, who] of READERS) {
+      fresh();
+      const response = await call(uid, board.GET, { runId: RUN.agiSpring }, { course: true });
+      assert.equal(response.status, expected[uid], `${who}: ${JSON.stringify(response.body).slice(0, 200)}`);
+      if (response.status === 200) assert.equal(response.body.run.id, RUN.agiSpring);
+    }
+  });
+
   test("one programme or nobody: a run named on both kinds of term is led through neither", async () => {
     fresh({ term: { programmes: { [INTAKE]: intakeEntry({ runId: RUN.agi }) } } });
     assert.equal(await programmeLead.readNamingProgramme(world.db, RUN.agi), null);
@@ -344,6 +355,30 @@ describe("the combined form's application side answers a per-course term as a ro
     fresh();
     assert.deepEqual(await statusHub.loadStatusRowForRound(world.db, "nobody", TERM, WHILE_SPRING_OPEN), { roundMissing: true });
     assert.deepEqual(await statusHub.loadStatusRows(world.db, "nobody", WHILE_SPRING_OPEN), []);
+  });
+});
+
+describe("the public pages, when the only term is a per-course one", () => {
+  /** Spring 2027 alone: Autumn's form has gone. */
+  const springAlone = () => {
+    const seed = termSeed();
+    for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${ROUND}`)) delete seed[path];
+    return reset(seed);
+  };
+
+  test("the home page is told of no term, and so draws itself without one and offers no way to apply", async () => {
+    const publicTerm = await lib("applications", "lifecycle", "publicTerm.ts");
+    springAlone();
+    const told = await publicTerm.findPublicTerm(world.db, WHILE_SPRING_OPEN);
+    assert.equal(told.stage, "none");
+    assert.equal(told.applyPath, null);
+    assert.deepEqual(told.programmes, []);
+  });
+
+  test("a course's page and the catalogue are told of no form, and the open form is none", async () => {
+    springAlone();
+    assert.deepEqual([...(await openForm.findFormsByCourse(world.db, WHILE_SPRING_OPEN)).keys()], []);
+    assert.equal(await openForm.findOpenForm(world.db, WHILE_SPRING_OPEN), null);
   });
 });
 
