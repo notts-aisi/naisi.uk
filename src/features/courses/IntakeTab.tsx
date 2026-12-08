@@ -30,7 +30,7 @@ import styles from "./courseAdmin.module.css";
 
 export const OPEN_BLOCKED_NO_TEST =
   "Send yourself a test of the confirmation email before opening applications. Nothing is sent to anybody else.";
-export const COMBINED_NOTE = "This is Autumn's combined form. It is changed on the form's own page, and nothing about it is changed here.";
+export const COMBINED_NOTE = "This term has one combined application form. It is changed on the form's own page, and nothing about it is changed here.";
 export const UNSAVED_NOTE = "The intake was made, but its details did not save. Set them below and save.";
 export const UNSAVED_REASON_KEY = "naisi.addToTerm.unsaved";
 export const SAVE_FIRST = "Save your changes first.";

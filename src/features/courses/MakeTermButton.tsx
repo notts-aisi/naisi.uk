@@ -58,7 +58,7 @@ export default function MakeTermButton() {
           <Field
             id="term-name"
             label="Name"
-            hint="Like Spring 2027."
+            hint="A season and a year."
             error={field === "name" ? <span id="term-name-error" role="alert">{error}</span> : undefined}
           >
             <Input
