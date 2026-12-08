@@ -15,6 +15,7 @@ import {
   normaliseQuestionSet,
   type ApplicationForm,
 } from "./normalise";
+import { hubTermOf } from "./intakes/normalise";
 
 /**
  * Reading the parts of the application system an APPLICANT'S pages are built
@@ -47,6 +48,23 @@ export async function loadForm(db: Firestore, roundId: string): Promise<Applicat
   const snap = await formRef(db, roundId).get();
   if (!snap.exists || !isApplicationForm(snap.data())) return null;
   return normaliseForm(snap.id, snap.data());
+}
+
+/**
+ * A TERM OF EITHER KIND, as the course hub reads one: a combined form, or a
+ * per-course term in the same shape (`hubTermOf`). Null when there is no such
+ * round or it is of the older kind.
+ *
+ * For the hub's loaders that opt in to per-course terms, and for nothing that
+ * reads an application, a review, a decision or a question set: everything
+ * written for the combined form loads through `loadForm` above, which answers
+ * null for a per-course term. `tests/admissions-form-fence.test.mjs` lists
+ * every caller.
+ */
+export async function loadTermForHub(db: Firestore, roundId: string): Promise<ApplicationForm | null> {
+  const snap = await formRef(db, roundId).get();
+  if (!snap.exists) return null;
+  return hubTermOf(snap.id, snap.data());
 }
 
 /** Every question set on the form. Order them with `orderedSets(form, sets)`. */

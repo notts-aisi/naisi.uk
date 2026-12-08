@@ -33,7 +33,7 @@ import { formatRoundDate, formatRoundDeadline } from "@/lib/admissions/window";
 import ApplyFlow from "@/features/admissions/ApplyFlow";
 import { renderApplicationForm } from "@/features/applications/apply/ApplyScreen";
 import { loadFormTitle } from "@/lib/applications/applicant/store";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import styles from "./apply.module.css";
 
 /**
@@ -141,6 +141,9 @@ async function loadRound(
   const round = normalizeAdmissionRound(roundSnap.id, roundSnap.data() ?? {});
   if (round.archived || round.status === "draft") return null;
   if (isApplicationForm(roundSnap.data())) return null;
+  // A term whose courses each take their own applications is not applied to
+  // here either: to this page it is a round that is not there.
+  if (isPerCourseTerm(roundSnap.data())) return null;
 
   const now = new Date();
   const stagesSnap = await roundRef.collection(STAGES_SUBCOLLECTION).get();

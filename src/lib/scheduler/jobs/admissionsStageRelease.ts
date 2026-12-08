@@ -141,7 +141,7 @@ import {
 } from "@/lib/admissions/stageRelease";
 import { STAGES_SUBCOLLECTION } from "@/lib/admissions/roundRoutes";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import { APPLICATIONS_COLLECTION } from "@/lib/firestore/admissionApplications";
 import {
   ROUNDS_COLLECTION,
@@ -356,6 +356,9 @@ async function loadRounds(
     const snap = await db.collection(ROUNDS_COLLECTION).doc(roundId).get();
     if (!snap.exists) return { rounds: [], forms: 0 };
     if (isApplicationForm(snap.data())) return { rounds: [], forms: 1 };
+    // A term whose courses each take their own applications is left out and
+    // counted the same way: nothing older emails anybody about one.
+    if (isPerCourseTerm(snap.data())) return { rounds: [], forms: 1 };
     return { rounds: [normalizeAdmissionRound(snap.id, snap.data() ?? {})], forms: 0 };
   }
   const query = await db
@@ -367,6 +370,7 @@ async function loadRounds(
   let forms = 0;
   for (const doc of query.docs) {
     if (isApplicationForm(doc.data())) forms += 1;
+    else if (isPerCourseTerm(doc.data())) forms += 1;
     else rounds.push(normalizeAdmissionRound(doc.id, doc.data()));
   }
   return { rounds, forms };

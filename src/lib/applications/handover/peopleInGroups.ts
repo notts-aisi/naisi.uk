@@ -7,7 +7,7 @@ import { own } from "../keys";
 import { isId } from "../normalise";
 import { readProgrammePeople } from "../people/load";
 import { statusWords } from "../people/words";
-import { loadForm } from "../repo";
+import { loadTermForHub } from "../repo";
 import { RUNS_COLLECTION, readRun } from "./run";
 
 /**
@@ -32,6 +32,11 @@ import { RUNS_COLLECTION, readRun } from "./run";
  * from the form's own settings before the run or anybody is read. A
  * reviewer is answered `not-yours`, and anybody with no role on the
  * programme as for a programme that is not there.
+ *
+ * A TERM OF EITHER KIND (`loadTermForHub`): a programme on a combined form,
+ * or an intake of a per-course term, whose run is its own. A per-course term
+ * has no decision day, so the board names nobody for one beside the run's own
+ * list.
  *
  * NOBODY IS READ UNTIL DECISIONS HAVE BEEN SENT, as on the People tab. No
  * address, no access requirement, no painted week and no answer leaves this
@@ -80,7 +85,8 @@ export async function loadPeopleInGroups(
   programmeId: string,
 ): Promise<PeopleInGroupsOutcome> {
   if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
-  const form = await loadForm(db, roundId);
+  // A term of either kind: a combined form, or a per-course term's intake.
+  const form = await loadTermForHub(db, roundId);
   if (!form) return { status: "none" };
   const programme = own(form.programmes, programmeId);
   if (!programme) return { status: "none" };

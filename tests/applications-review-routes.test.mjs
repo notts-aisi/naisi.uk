@@ -2225,6 +2225,7 @@ describe("who is shown other reviewers' scores is one rule, and an admin is neve
     ["lib/applications/normalise.ts", "reads the stored field into the form, as a boolean"],
     ["lib/applications/scoring.ts", "THE RULE: the one place the switch is read as a condition"],
     ["lib/applications/editor/write.ts", "a new form starts with it off"],
+    ["lib/applications/intakes/normalise.ts", "a per-course term read in the hub's shape has it off: such a term has no review of the combined form's"],
     ["lib/applications/review/decide.ts", "the admin's writer for it, and that writer's result"],
     ["lib/applications/review/detail.ts", "reports the switch's position to an admin, for the control that flips it"],
     ["lib/applications/review/types.ts", "the payload field that report travels in"],

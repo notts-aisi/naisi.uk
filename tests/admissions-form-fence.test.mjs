@@ -260,12 +260,14 @@ const OLDER_PLUMBING = [
 const ROUND_SURFACES = {
   "/(app)/admin/(admin-only)/surveys/kairos/[roundId]/[programmeId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the Kairos report for one programme of an application form. It reaches the round only through " +
       "loadKairosProgramme, which starts from the form's own loader and answers null for a round that is not a form",
   },
   "/(app)/admin/(admin-only)/surveys/check-ins/[roundId]/[programmeId]/chart": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Make a chart across one programme's check-ins, an admin's. It reaches the round only through the form's " +
       "own loader (loadForm), which answers null for a round that is not a form; check-ins are opened only for a " +
@@ -273,6 +275,7 @@ const ROUND_SURFACES = {
   },
   "/api/surveys/check-ins/[roundId]/[programmeId]/chart": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Make a chart's numbers across one programme's check-ins, an admin's. It reaches the round only through " +
       "the form's own loader (loadForm), which answers null for a round that is not a form; check-ins are opened " +
@@ -280,6 +283,8 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/[roundId]": {
     kind: "older",
+    perCourse: "refuses",
+    asksPerCourse: 1,
     page: {
       fence: "asks",
       notice: "ApplicationFormStaffNotice",
@@ -291,6 +296,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/[roundId]/appointments": {
     kind: "older",
+    perCourse: "refuses",
     page: {
       fence: "loadAppointmentRound",
       why:
@@ -301,6 +307,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one term's programmes, for anybody with a role on the form. It reaches the round only " +
       "through loadFormForStaff, which starts from the form's own loader and answers null for " +
@@ -308,6 +315,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/form": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the application form's editor, an admin's. The round comes from loadFormForStaff and " +
       "the question sets from the form's own repository, so a round of the older kind renders " +
@@ -315,6 +323,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/next-term": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Next term: who to ask, an admin's page. It loads the round with the form's own loader, " +
       "which answers null for a round that is not a form, and the page then answers as it does " +
@@ -322,6 +331,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/pool": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the pooled applicants, an admin's page. It loads the round with the form's own loader, " +
       "which answers null for a round that is not a form, and the page then answers as it " +
@@ -329,6 +339,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/applications": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the list of one programme's applications. It loads through loadProgrammeBoard, which " +
       "starts from the form's own loader, so a round of the older kind has no programme and no " +
@@ -336,6 +347,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/applications/freed-places": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the page that offers a programme's freed places. It loads through loadOfferBoard, which " +
       "starts from the form's own loader, so a round of the older kind has no programme here " +
@@ -343,6 +355,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/written": {
     kind: "forwards",
+    perCourse: "reads-nothing",
     why:
       "the programme's lead's review page for written answers, retired: its address forwards, from the address alone, to " +
       "the reading view of one person's week (`./coursework/[uid]`) or the page of one question (`./question`), each with " +
@@ -350,12 +363,17 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/applications/[uid]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one application, to read, score and decide. It loads through loadReview, which starts " +
       "from the form's own loader and finds nothing for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx": {
     kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the head of the course hub's tabbed pages, for a programme on a combined form and an intake of a " +
+      "per-course term alike, through loadHubProgrammeForStaff; each page beneath decides for itself",
     why:
       "the header and tab strip over one programme's tabbed pages, its settings and its list " +
       "of applications. It loads the programme through loadProgrammeForStaff, which starts " +
@@ -363,6 +381,10 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups": {
     kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "People in groups for an intake of a per-course term too, through loadPeopleInGroups, which reads a " +
+      "term of either kind; such a term has no decision day, so the board names nobody beside the run's list",
     why:
       "one programme's Groups tab, People in groups: the run's allocation board, the programme's lead's and an " +
       "admin's. It reaches the round only through loadPeopleInGroups, which starts from the form's own loader and " +
@@ -370,6 +392,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/circles": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Circles' old address, which forwards an admin and the programme's lead to People in groups shown as Rings. " +
       "It reaches the round only through the form's own loader (loadForm), which answers nothing for a round that " +
@@ -377,12 +400,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/publish": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Groups tab, Publish's own page for the run it names. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one group's own page under the programme's Groups tab, the programme's lead's and an admin's. It reaches the " +
       "round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round " +
@@ -392,6 +417,7 @@ const ROUND_SURFACES = {
   // and the report its writer writes in a facilitator's place, under its page.
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/register": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one group's register under its page in the programme's Groups tab, the programme's lead's and an admin's. It " +
       "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' " +
@@ -399,6 +425,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/report": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one session's report, written by whoever took its register in a facilitator's place, under the group's page in " +
       "the programme's Groups tab. It reaches the round only through loadProgrammeRun, which starts from the form's own " +
@@ -406,6 +433,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Groups tab, its All groups view (once Sessions), each group of the run it names, and its archived groups. It " +
       "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' " +
@@ -413,6 +441,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Groups tab, its Times view, the programme's lead's and an admin's. It reaches the round only " +
       "through loadTimesPicture, which starts from the form's own loader and answers 'none' for a round that is not a " +
@@ -420,6 +449,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/publish": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Groups tab, Publish's own page, the programme's lead's and an admin's. It reaches the round " +
       "only through loadProgrammeRun and the getReady reader, each of which starts from the form's own loader and " +
@@ -427,66 +457,77 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Groups tab, its Facilitators view. It reaches the round only through loadProgrammeRun, which " +
       "starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the programme's Coursework tab, for its lead and admins. It reaches the round only through loadProgrammeRun, " +
       "which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one person's coursework on the programme, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one person's page on the programme, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "moving one person on the programme to another group for good, for its lead and admins. It reaches the round " +
       "only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "arranging a one-week visit to another group's session for one person on the programme, for its lead and admins. It reaches " +
       "the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one question of a week across a group of the programme's run, for its lead and admins. It reaches the round only " +
       "through openLeadDoor, which calls loadProgrammeRun, starting from the form's own loader and answering 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/reflections": {
     kind: "forwards",
+    perCourse: "reads-nothing",
     why:
       "the lead's and admins' reading of one group's reflections, retired: its address forwards, from the address alone, " +
       "to the page of one question across the group (`./question`, its own entry above), reading nothing",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the lead's and admins' view of one group's week. It reaches the round only through openLeadDoor, which calls " +
       "loadProgrammeRun, starting from the form's own loader and answering 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Attendance tab, every register of the run it names. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's People tab, everyone who holds a place on it or gave it back. It reaches the round only " +
       "through loadProgrammePeople, which starts from the form's own loader and answers 'none' for a round that " +
@@ -494,6 +535,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "a programme's own address with no tab, which forwards to its Overview or its applications. It reaches the " +
       "round only through loadFormForStaff, the form's own loader, which answers null for a round that is not " +
@@ -501,6 +543,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Overview tab, the week, sessions and registers of the run it names. It reaches the round " +
       "only through loadProgrammeRun and the form's own loader, each of which answers 'none' or null for a round " +
@@ -508,6 +551,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview/certificates": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the preview of one certificate and its email, for a programme's lead and admins. It reaches the round " +
       "only through loadCertificatesPreview, which starts from the form's own loader and answers 'none' for a " +
@@ -515,6 +559,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/pitches": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the pitches from one programme's pitching week, for its lead and admins. It reaches the " +
       "round only through loadProgrammePitches, which starts from the form's own loader and " +
@@ -522,54 +567,63 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Messages tab, the updates to the people on the run it names. It reaches the round only " +
       "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "a programme's Surveys tab, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one of a programme's surveys' results, for its lead and admins. It reaches the round only " +
       "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the Surveys tab's Before view, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/check-ins": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the Surveys tab's Check-ins view, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the Surveys tab's End view, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the Surveys tab's Follow-ups view, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "a programme's session reports, for its lead and admins. It reaches the round only through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/teams": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an incubator's Teams tab, for its lead and admins. It reaches the round only through " +
       "loadProgrammeTeams, which starts from the form's own loader and answers 'none' for a round " +
@@ -577,6 +631,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/teams/[teamId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one team's page, read only, for an incubator's lead and admins. It reaches the round only through " +
       "teamsGate, which starts from the form's own loader and answers 'none' for a round that is not a form, " +
@@ -584,6 +639,7 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's Ratings, what each group's facilitators said about their fellows at the end. It reaches the " +
       "round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round " +
@@ -591,60 +647,73 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks": {
     kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Weeks tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term " +
+      "of either kind; the run's weeks are read by the run as before",
     why:
       "one programme's Weeks tab, the weeks of the run it names, for its lead and admins. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form, and the page then says there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Copy weeks from the course, a page of one programme's Weeks tab. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "A week's review, an admin's alone: loadProgrammeRun first, which reads the round through the form's own " +
       "loader and answers 'none' for a round that is not a form, then the review's own door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/explainer": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Schedule an explainer, under a week's review, an admin's alone: loadProgrammeRun first, which reads the " +
       "round through the form's own loader and answers 'none' for a round that is not a form, then the review's own door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/notes": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "A week's notes about people, an admin's drafts and the lead's saved notes: loadProgrammeRun first, which reads " +
       "the round through the form's own loader and answers 'none' for a round that is not a form, then the week's door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one week's page on a programme's Weeks tab. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "A week's history, from a week's page on a programme's Weeks tab. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Preview as a fellow, from a week's page on a programme's Weeks tab. " +
       "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/setup": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's settings, for its lead and for admins. It loads through loadSetup, " +
       "which starts from the form's own loader and finds nothing for a round that is not a form",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one programme's answers to its anonymous keep, change and drop form, for its lead and admins. It reaches " +
       "the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for " +
@@ -652,6 +721,7 @@ const ROUND_SURFACES = {
   },
   "/(public)/applications/[roundId]": {
     kind: "both",
+    perCourse: "not-found",
     proof: ["await renderApplicationStatus({", "if (loaded.applicationForm) notFound();"],
     why:
       "one address for both kinds. A form this caller may be told about is shown by the form's " +
@@ -663,6 +733,7 @@ const ROUND_SURFACES = {
   },
   "/(public)/applications/[roundId]/free": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "changing when you're free, for somebody holding a place on a fellowship until groups go out. " +
       "It reaches the round only through loadWhenFree, which starts from the form's own loader and " +
@@ -670,7 +741,13 @@ const ROUND_SURFACES = {
   },
   "/(public)/apply/[roundId]": {
     kind: "both",
-    proof: ["await renderApplicationForm({", "if (isApplicationForm(roundSnap.data())) return null;"],
+    perCourse: "not-found",
+    asksPerCourse: 1,
+    proof: [
+      "await renderApplicationForm({",
+      "if (isApplicationForm(roundSnap.data())) return null;",
+      "if (isPerCourseTerm(roundSnap.data())) return null;",
+    ],
     why:
       "one address for both kinds. A form that is there to be seen is shown by the form's own " +
       "screen, which the page asks for first and returns. Everything after that is the older " +
@@ -680,24 +757,28 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/rooms": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the week's rooms, an admin's and a programme's lead's page. It loads the round with the form's own loader, " +
       "which answers null for a round that is not a form, and the page then draws 'there is no programme here'",
   },
   "/(app)/admin/admissions/forms/[roundId]/rooms/term": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the term's rooms, the same gate and the same loader as the week's rooms: a round of the older kind is " +
       "answered as a form with no programme the reader may see",
   },
   "/(app)/admin/admissions/forms/[roundId]/send": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the decision day send, an admin's page. It loads the round with the form's own loader, " +
       "so a round of the older kind has no decision day to draw and is answered as not found",
   },
   "/api/admissions/forms/[roundId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads and changes the form itself: its name, its dates, the order of its programmes, a " +
       "new programme. The GET loads through loadFormForStaff and the PATCH writes through " +
@@ -705,6 +786,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/application": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the applicant's own read and draft save on a form. It reaches the round only through " +
       "loadVisibleForm, which starts from the form's own loader and answers null for a round " +
@@ -712,6 +794,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/application/access-requirements": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads and saves the caller's own access-requirements answer on a form. It loads the " +
       "round through the form's own loader, which answers null for a round that is not a " +
@@ -719,6 +802,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/application/reply": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "records the applicant's reply to what decision day told them. It loads the round " +
       "through the form's own loader, which answers null for a round that is not a form, and " +
@@ -726,6 +810,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/application/availability": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "changes the week a place painted until groups go out. It loads the round through the form's " +
       "own loader, which answers null for a round that is not a form, and writes through " +
@@ -733,6 +818,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/application/send": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sends the applicant's stored draft as their application. It loads the round through " +
       "loadVisibleForm, the same way, and writes through sendApplication, which is handed the " +
@@ -740,12 +826,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/applications/[uid]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads one application for review through loadReview, which starts from the form's own " +
       "loader and answers 404 for a round that is not a form, as for a form that is not there",
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/access-requirements": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin opens one applicant's access-requirements answer through " +
       "openAccessRequirements, which starts from the form's own loader and answers not found " +
@@ -753,6 +841,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/assessment": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin reads or asks for Claude's read and Pangram's check of one application " +
       "through loadReview, which starts from the form's own loader and answers 404 for a " +
@@ -760,6 +849,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/decision": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "records and revokes a programme's decision through decideApplication and " +
       "revokeAcceptance. Each reads the round inside its transaction and stops unless it is a " +
@@ -767,12 +857,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/review": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "saves the caller's own scores and comments through saveReview, and reads the " +
       "application back through loadReview. Both start from the form's own loader",
   },
   "/api/admissions/forms/[roundId]/pool": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads the pooled applicants and picks what each will hear. The round comes from the " +
       "form's own loader, and setPooledOutcome reads it again inside its transaction and stops " +
@@ -780,6 +872,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/pool/note": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "saves or drafts the personal note in a pooled applicant's invitation. setInviteNote reads the " +
       "round inside its transaction and stops unless it is a form; draftInviteNote starts from the " +
@@ -787,6 +880,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads and changes one programme's settings. It loads through loadSetup and writes " +
       "through changeProgramme, and both stop at a round that is not a form before anything " +
@@ -794,42 +888,49 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/intake": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin plans the whole intake from the form's own loader (loadForm), and not found " +
       "answers a round that is not a form before anybody's application is read",
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/placement": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one person's placement goes through loadIntake, which starts from the form's own loader and " +
       "answers 404 for a round that is not a form, before anybody's application is read",
   },
   "/api/admissions/forms/[roundId]/applications/[uid]/second-place": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "one person's second place starts from the form's own loader (loadForm), and not found answers a round that " +
       "is not a form, before their application or their decisions are read",
   },
   "/api/admissions/forms/[roundId]/intake/fill": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the fill goes through loadIntake, which starts from the form's own loader and answers 404 for " +
       "a round that is not a form, before anybody's application is read",
   },
   "/api/admissions/forms/[roundId]/intake": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin's plan of the whole intake goes through loadIntake, which starts from the form's " +
       "own loader and answers 404 for a round that is not a form, before anybody's application is read",
   },
   "/api/admissions/forms/[roundId]/intake/clear": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "clearing every read goes through clearReads, which starts from the form's own loader and " +
       "answers 404 for a round that is not a form, before anything is deleted",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin asks for an arrangement of a programme's people into groups through " +
       "loadArranging, which starts from the form's own loader and answers 404 for a round " +
@@ -837,6 +938,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Review with Claude on a week of the programme's run, an admin's alone, through openWeekReview and the " +
       "coursework door, which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) " +
@@ -844,6 +946,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/follow-up": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "A follow-up task from a week's review, an admin's alone, through openWeekReview and the coursework door, " +
       "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that " +
@@ -851,6 +954,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/explainers": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Scheduling an explainer from a week's review, an admin's alone, through openWeekReview and the coursework " +
       "door, which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round " +
@@ -858,12 +962,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/explainers/[explainerId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Cancelling an explainer, an admin's alone, through loadProgrammeRun, which reads the round through the form's " +
       "own loader and answers 'none' (a 404) for a round that is not a form, before the explainer is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/draft": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Claude drafts one person's end-of-week note, an admin's alone, through openWeekNotes and the coursework door, " +
       "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is " +
@@ -871,6 +977,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]/save": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Save an end-of-week note, an admin's alone, through openWeekNotes and the coursework door, which starts from " +
       "loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not a form, before " +
@@ -878,6 +985,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Discard an end-of-week draft, an admin's alone, through openWeekNotes and the coursework door, which starts " +
       "from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not a form, " +
@@ -885,6 +993,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/best-answers": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Claude's best answers to a week of the programme's run, an admin's alone, through openCourseworkDoor, " +
       "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round " +
@@ -892,18 +1001,21 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/pangram": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "who a week's Pangram check would send, an admin's alone, through openCourseworkDoor, which answers " +
       "'none' (a 404) for a round that is not a form before anybody's coursework is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/pangram": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "Pangram's readings of one person's coursework, an admin's alone, through openCourseworkDoor, which " +
       "answers 'none' (a 404) for a round that is not a form before their coursework is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "moving one person on the programme to another group for good, for its lead and admins, through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' (a 404) for a round that is not " +
@@ -911,6 +1023,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "arranging or calling off a one-week visit for one person on the programme, for its lead and admins, through " +
       "loadProgrammeRun, which starts from the form's own loader and answers 'none' (a 404) for a round that is not " +
@@ -918,12 +1031,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "setting the week one person has been in their group since, for an admin, through loadProgrammeRun, which " +
       "starts from the form's own loader and answers 'none' (a 404) for a round that is not a form, before the seat is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the notes about one person on the programme, for its lead and admins, through openProgrammeNotes, which " +
       "starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not " +
@@ -931,12 +1046,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes/[noteId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "changing or deleting one note about a person on the programme, through the same door as the list, which " +
       "answers 'none' (a 404) for a round that is not a form before the note is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin's Circles arranging, on People in groups shown as Rings, reads the run's groups as they are through loadCircles, " +
       "which starts from the form's own loader and answers 'none' (a 404) for a round that is not a form, " +
@@ -944,6 +1061,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arranging": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the programme's lead's arranging, on People in groups, reads the run's groups as they are through loadLeadArranging, " +
       "which starts from loadArranging and the form's own loader and answers Not found (a 404) for a round that is not a form, " +
@@ -951,6 +1069,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/panel": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "the person's panel on People in groups, read for everybody on the board through loadBoardPanel, which " +
       "starts from the Groups tab's own loader (loadProgrammeRun, the form's) and answers 'none' (a 404) for a " +
@@ -958,6 +1077,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/assessments": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "an admin reads the Claude and Pangram marks on one programme's list through " +
       "loadProgrammeBoard, which starts from the form's own loader and answers 404 for a " +
@@ -965,6 +1085,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/applications": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "lists a programme's applications through loadProgrammeBoard and decides several at once " +
       "through decideMany, whose every decision is a transaction that reads the round and " +
@@ -972,12 +1093,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/roles": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "names a programme's lead and reviewers through setProgrammeRoles, the one writer, " +
       "which asks whether the round is a form before its transaction and again inside it",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "names the course run a programme places people on, through setProgrammeRun, and reads " +
       "the panel beside it through loadRunPanel. The writer is a transaction that reads the " +
@@ -985,6 +1108,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/hand-over": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "hands the people who hold a place on a programme over to its course run, through " +
       "handOverProgramme. It loads the round with the form's own loader before it reads " +
@@ -993,6 +1117,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/details": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "saves the details of the course run a programme names, through saveRunDetails. It loads " +
       "the round with the form's own loader, which reads only a form, before it reads the run, " +
@@ -1000,6 +1125,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/new": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "makes a new course run and names it on a programme, through makeProgrammeRun, a transaction " +
       "that reads the round and stops unless it is a form before it writes, and answers with the " +
@@ -1007,6 +1133,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run/roles": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "takes somebody off a role of the course run a programme names, through removeFromRunRole, " +
       "which loads the round with the form's own loader before it reads the run, and answers with " +
@@ -1014,6 +1141,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/freed-places": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "offers a programme's freed places after decision day, through offerFreedPlaces, and sends " +
       "the emails still to go. Each press loads the round with the form's own loader before it " +
@@ -1022,12 +1150,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/freed-places/test": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sends the admin a test of a freed-place email, through sendFreedPlaceTest, which loads " +
       "the round with the form's own loader and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "every register of the run a programme names, as a CSV for its lead and admins. It reaches the round only " +
       "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is " +
@@ -1035,6 +1165,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "emails the facilitators of one group of the run a programme names about an unfinished register. It " +
       "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers " +
@@ -1042,6 +1173,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/check-ins/remind": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "emails the facilitators of one group of the run a programme names that a session's check-in or register " +
       "is not done, an admin's press. It reaches the round only through loadProgrammeRun, which starts from the " +
@@ -1049,6 +1181,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "emails the people holding a place on a programme who have not said when they are free. It reaches the " +
       "round only through loadProgrammeRun and the form's own loader, each of which answers 'none' or null for a " +
@@ -1056,6 +1189,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/finishing": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "records whether one person finished the run a programme names, through decideFinished. It " +
       "reaches the round only through loadProgrammeRun, which starts from the form's own loader and " +
@@ -1063,18 +1197,21 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/certificates": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "makes and emails a programme's certificates, through sendCertificates, which loads the round with the " +
       "form's own loader and finds nothing for a round that is not a form, so nothing is made or sent for one",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/certificates/test": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sends the caller a test of the certificate email, through sendCertificateTest, which loads the round " +
       "with the form's own loader and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/ask": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "asks one person to facilitate a group of the run a programme names, through askToFacilitate, " +
       "which reaches the round only through loadProgrammeRun and the form's own loader, and answers a " +
@@ -1082,12 +1219,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/ask/test": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sends a test of the ask's email, through sendAskTest, which reaches the round as the ask does " +
       "and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/case/draft": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "drafts the sentence that makes the case to somebody who did not offer, through draftCase, which " +
       "reaches the round only through askContext and the form's own loader, and answers a round that " +
@@ -1095,12 +1234,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/remind": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reminds one person of their ask, through remindAsk, which reaches the round as the ask does " +
       "and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/training": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets the facilitators' training of the run a programme names, through setTraining, which " +
       "reaches the round only through loadProgrammeRun and answers a round that is not a form as a " +
@@ -1108,6 +1249,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/finishing/rule": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets the rule for who finished the run a programme names, through setFinishRule, which reaches " +
       "the round only through loadProgrammeRun and answers a round that is not a form as a programme " +
@@ -1115,36 +1257,42 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups-go-out": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets the day groups go out on the run a programme names, reaching the round only through " +
       "loadProgrammeRun, which answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "adds a group to the run a programme names, from the Groups tab's Times view, reaching the round " +
       "only through loadProgrammeRun, which answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets a group's weekly room through setGroupRoom, after loadProgrammeRun, which reaches the round only " +
       "through the form's own loader and answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets a group's own places through setGroupPlaces, after loadProgrammeRun, which reaches the round only " +
       "through the form's own loader and answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "renames a group through renameGroup, after loadProgrammeRun, which reaches the round only through the " +
       "form's own loader and answers a round that is not a form as a programme that is not here",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets one group's campus on the run a programme names, from the Room panel of the group's page, " +
       "reaching the round only through loadProgrammeRun, which answers a round that is not a form as a " +
@@ -1152,6 +1300,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/time": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "changes one group's day and start on the run a programme names, from the Groups tab's Times view, " +
       "reaching the round only through loadProgrammeRun, which answers a round that is not a form as a " +
@@ -1159,6 +1308,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "makes and changes an incubator's teams, through actOnTeams. It loads the round with the " +
       "form's own loader before it reads anybody's application or team, and answers a round that " +
@@ -1166,6 +1316,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/pitching-week": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "saves pitching week's settings on the run a programme names, from Groups, Pitches, through " +
       "savePitchingWeek, which loads the round with the form's own loader before it reads the run, and " +
@@ -1173,18 +1324,21 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/tell": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "emails everyone in an incubator's teams their team, through sendTeamEmails, which loads the " +
       "round with the form's own loader and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/tell/test": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sends the caller a test of the team email, through sendTeamEmailTest, which loads the round " +
       "with the form's own loader and finds nothing for a round that is not a form",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/hand-in": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "sets an incubator's hand-in dates on the run its programme names. It loads the round through " +
       "teamsGate, the form's own loader, before it reads or writes the run, and answers a round that is " +
@@ -1192,13 +1346,26 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/test-email": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "mails whoever asked one of a programme's own decision emails. It loads the round with " +
       "the form's own loader, which answers null for a round that is not a form, so no test is " +
       "made from a round of the older kind and the caller is told the programme is not here",
   },
+  "/api/admissions/forms/[roundId]/courses": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "adds a course to a per-course term through addCourseToTerm, whose transaction reads the round and " +
+      "asks what it is before it writes the intake, its run and its side document",
+    why:
+      "adds a course to a term whose courses each take their own applications. It reaches the round only " +
+      "through addCourseToTerm, which answers a combined form with its own refusal and a round of the older " +
+      "kind as no term, so nothing is written to either",
+  },
   "/api/admissions/forms/[roundId]/review-settings": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "switches whether a first review shows other reviewers' scores, through " +
       "setRevealOtherReviews, which loads the round with the form's own loader before it " +
@@ -1206,6 +1373,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/send": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "reads the decision day line-up and runs the send through runDecisionDay, which loads " +
       "the round with the form's own loader before it publishes anything and refuses a round " +
@@ -1213,6 +1381,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/send/test": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "mails the admin one of the form's three decision emails through sendTestEmail, and " +
       "records on the form who tested and when. sendTestEmail loads the round with the form's " +
@@ -1220,12 +1389,14 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/sets": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "lists the form's question sets for the editor and adds one. It loads through loadEditor " +
       "and writes through createSet, whose transaction stops unless the round is a form",
   },
   "/api/admissions/forms/[roundId]/sets/[setId]": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "edits and deletes one question set through changeSet and deleteSet. Each reads the " +
       "round inside its transaction and stops unless it is a form, so a question set is never " +
@@ -1233,6 +1404,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/status": {
     kind: "form",
+    perCourse: "not-found",
     why:
       "opens, closes, reopens and settles a form through moveFormStatus, the one writer of a " +
       "form's status. Its transaction reads the round and stops unless it is a form, so the " +
@@ -1240,6 +1412,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       GET: {
         fence: "refuses",
@@ -1260,6 +1433,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/apply": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       GET: {
         fence: "loadRound",
@@ -1284,6 +1458,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/apply/stage/[stageId]": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "loadRound",
@@ -1293,6 +1468,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/apply/submit": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "loadRound",
@@ -1304,6 +1480,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/decide": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "refuses",
@@ -1319,6 +1496,10 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/destroy": {
     kind: "both",
+    perCourse: "both",
+    perCourseWhy:
+      "destroys a per-course term by its id as it destroys any round, behind the same admin gate and " +
+      "confirmation",
     proof: ["destroyRoundCascade("],
     why:
       "destroying is the one older action a form shares. The cascade takes a form's question " +
@@ -1327,6 +1508,10 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/destroy-manifest": {
     kind: "both",
+    perCourse: "both",
+    perCourseWhy:
+      "counts what destroying a per-course term would take, by its id, as it counts for any round, so " +
+      "one can be destroyed",
     proof: ["countRoundDestroyTargets("],
     why:
       "the live counts behind the destroy dialog, which include a form's question sets and " +
@@ -1334,6 +1519,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/reminders/send-now": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "refuses",
@@ -1346,6 +1532,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/roles": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       PUT: {
         fence: "refuses",
@@ -1359,6 +1546,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/stages": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       GET: {
         fence: "refuses",
@@ -1372,6 +1560,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/stages/[stageId]": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       PUT: {
         fence: "refuses",
@@ -1389,6 +1578,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/stages/[stageId]/release": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "refuses",
@@ -1401,6 +1591,7 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/rounds/[roundId]/status": {
     kind: "older",
+    perCourse: "refuses",
     handlers: {
       POST: {
         fence: "refuses",
@@ -1785,6 +1976,11 @@ const ROUND_READERS = new Map([
     "src/app/api/admissions/rounds/route.ts",
     {
       kind: "lists",
+      perCourse: "lists",
+      perCourseWhy:
+        "lists a per-course term to the older console like any round the caller may see, through " +
+        "serialiseRound, which carries nothing a term keeps for itself; every route behind the list " +
+        "refuses one",
       proof: ["rounds.map(serialiseRound)", "clonedFromRoundId: null"],
       why:
         "the older console's list and its create. The GET lists every round the caller may see, " +
@@ -1798,7 +1994,9 @@ const ROUND_READERS = new Map([
     "src/features/courses/fetchLiveRound.ts",
     {
       kind: "skips",
+      perCourse: "skips",
       asks: 2,
+      asksPerCourse: 2,
       why:
         "the round a public course page speaks about as that course's own intake. Both fetchers " +
         "drop a form before it can be ranked, so a course page never offers one that way: how " +
@@ -1809,7 +2007,9 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/applyContext.ts",
     {
       kind: "refuses",
+      perCourse: "refuses",
       asks: 1,
+      asksPerCourse: 1,
       why: SHARED_LOADERS.loadRound.why,
     },
   ],
@@ -1817,7 +2017,9 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/appointmentQueueData.ts",
     {
       kind: "refuses",
+      perCourse: "refuses",
       asks: 1,
+      asksPerCourse: 1,
       why: SHARED_LOADERS.loadAppointmentRound.why,
     },
   ],
@@ -1825,6 +2027,10 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/destroy.ts",
     {
       kind: "both",
+      perCourse: "both",
+      perCourseWhy:
+        "drains a per-course term by its id as it drains any round, its question sets included. The " +
+        "side documents of its intakes are not among what it drains",
       proof: ["QUESTION_SETS_SUBCOLLECTION", "DECISIONS_COLLECTION"],
       why:
         "the round destroy. It drains by the round's id whatever kind the round is, and it takes " +
@@ -1835,6 +2041,10 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/memberRecordSync.ts",
     {
       kind: "both",
+      perCourse: "both",
+      perCourseWhy:
+        "a per-course term keeps none of its applications in the collection this walks, so nothing of " +
+        "one turns up here to be read as either kind",
       proof: ["normaliseApplication(", "buildFormApplicationRecord("],
       why:
         "writes the record the committee keeps about each application. It decides per " +
@@ -1845,6 +2055,7 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/roundRoutes.ts",
     {
       kind: "names",
+      perCourse: "names",
       why:
         "passes on the collection's name, decides who may see a round it is handed and builds " +
         "the older wire shapes. It reads no document, so there is nothing here to point at a form",
@@ -1854,7 +2065,9 @@ const ROUND_READERS = new Map([
     "src/lib/admissions/statusHubData.ts",
     {
       kind: "lists",
-      proof: ["isApplicationForm(snap.data())", "applicationForm: true"],
+      perCourse: "not-found",
+      asksPerCourse: 1,
+      proof: ["isApplicationForm(snap.data())", "applicationForm: true", "if (isPerCourseTerm(snap.data())) return null;"],
       why:
         "the list of one person's applications. An application made on a form stays in it, " +
         "because a list that said nothing had been applied for would read as the site having " +
@@ -1866,6 +2079,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/applicant/store.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 0,
       proof: ["const form = await loadForm(db, roundId);", "form: ApplicationForm,", "loaded: LoadedForm,"],
       why:
@@ -1879,6 +2093,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/decisionDay/pool.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 2,
       proof: ["const form = await loadForm(db, roundId);"],
       why:
@@ -1891,6 +2106,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/decisionDay/send.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["const form = await loadForm(db, roundId);"],
       why:
@@ -1903,6 +2119,10 @@ const ROUND_READERS = new Map([
     "src/lib/applications/editor/load.ts",
     {
       kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "loadHubProgrammeForStaff reads a term of either kind through loadTermForHub, for the head the " +
+        "course hub's tabbed pages sit under; every other loader here reads the combined form alone",
       asks: 1,
       proof: ['.where("formVersion", "==", FORM_VERSION)', "loadForm(db, roundId)"],
       why:
@@ -1915,6 +2135,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/editor/write.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["formVersion: FORM_VERSION", "await readForm(tx, db, roundId)"],
       why:
@@ -1927,6 +2148,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/lifecycle/move.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["if (!snap.exists || !raw || !isApplicationForm(raw)) return NO_FORM;"],
       why:
@@ -1939,20 +2161,31 @@ const ROUND_READERS = new Map([
     "src/lib/applications/lifecycle/openForm.ts",
     {
       kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "runTakesPeopleFromForm reads every per-course term's intakes, so the run an intake names " +
+        "takes no application of its own; nothing else here reads or offers one",
       asks: 1,
+      asksPerCourse: 1,
       proof: ['.where("formVersion", "==", FORM_VERSION)', "if (!isApplicationForm(doc.data())) continue;"],
       why:
         "which application form is open, for a page that offers Apply. It asks the database for " +
         "forms only, and asks each stored document the question again before it reads it as " +
-        "one, so a round of the older kind is never the form a visitor is sent to",
+        "one, so a round of the older kind is never the form a visitor is sent to. A per-course " +
+        "term is read in one place, runTakesPeopleFromForm, to shut the run an intake names, and " +
+        "is offered by nothing here",
     },
   ],
   [
     "src/lib/applications/normalise.ts",
     {
       kind: "form",
+      perCourse: "defines",
+      perCourseWhy:
+        "defines isPerCourseTerm beside isApplicationForm: each asks one fixed field of the stored " +
+        "document, and neither answers yes for the other kind",
       asks: 0,
-      proof: ["export function isApplicationForm("],
+      proof: ["export function isApplicationForm(", "export function isPerCourseTerm("],
       why:
         "defines the question itself, and reads a form by handing the round to the older " +
         "normaliser for the fields a form keeps from a round (the window, the grid, the counters)",
@@ -1962,6 +2195,10 @@ const ROUND_READERS = new Map([
     "src/lib/applications/repo.ts",
     {
       kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "loadTermForHub, the course hub's door to a term of either kind, beside loadForm, which " +
+        "answers null for a per-course term",
       asks: 1,
       why: "the form's own loader, which answers null for a round that is not a form",
     },
@@ -1970,6 +2207,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/review/decide.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 2,
       proof: ["const form = await loadForm(db, roundId);"],
       why:
@@ -1982,6 +2220,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/intake/secondPlace.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 2,
       proof: ["const form = await loadForm(db, roundId);"],
       why:
@@ -1994,6 +2233,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/freedPlaces/offer.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 2,
       proof: ["const form = await loadForm(db, roundId);", "const formSnap = await tx.get(formRef(db, roundId));"],
       why:
@@ -2006,6 +2246,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/handover/handOver.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["const form = await loadForm(db, roundId);", "await tx.get(formRef(db, roundId))"],
       why:
@@ -2018,6 +2259,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/handover/onAcceptance.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["await tx.get(formRef(db, form.round.id))"],
       why:
@@ -2030,6 +2272,11 @@ const ROUND_READERS = new Map([
     "src/lib/applications/handover/run.ts",
     {
       kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "listTermsForHub reads every term of either kind, for which programme names a run and who " +
+        "leads it, and the writer's rule that no other programme names a run asks it too, so a run an " +
+        "intake names cannot be named on a combined form as well",
       asks: 3,
       proof: ['.where("formVersion", "==", FORM_VERSION)', "const snap = await tx.get(roundRef);"],
       why:
@@ -2043,6 +2290,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/handover/pitchingWeekSave.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ["const snap = await tx.get(formRef(db, roundId));"],
       why:
@@ -2055,18 +2303,24 @@ const ROUND_READERS = new Map([
     "src/lib/courses/weekPlanEdit/facts.ts",
     {
       kind: "form",
-      asks: 2,
-      proof: ["const snap = await tx.get(formRef(db, naming.roundId));"],
+      perCourse: "serves",
+      perCourseWhy:
+        "reads the term that names a run through hubTermOf, so the Weeks tab's plan of an intake's run " +
+        "is judged and changed as a combined form's programme's run is",
+      asks: 0,
+      proof: ["const snap = await tx.get(formRef(db, naming.roundId));", "hubTermOf(snap.id, data)", "hubTermOf(formSnap.id, formData)"],
       why:
-        "the week plan's check reads the form that names the run, for whether decisions are sent and " +
-        "whether the programme still names the run, and asks of each read that it is a form before it " +
-        "reads one, so a round of the older kind is read as no form",
+        "the week plan's check reads the term that names the run, for whether decisions are sent and " +
+        "whether the programme still names the run. Each read goes through hubTermOf, which reads a " +
+        "combined form or a per-course term and answers null for a round of the older kind, so that " +
+        "round is read as no form; a per-course term has no decision day, so nobody on one is told",
     },
   ],
   [
     "src/lib/applications/roles.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 2,
       why:
         "the one writer of a programme's lead and reviewers. It asks before the transaction and " +
@@ -2077,6 +2331,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/status/record.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 0,
       proof: ["form: ApplicationForm,", "const roundRef = formRef(db, roundId);", "tx.update(roundRef, {"],
       why:
@@ -2091,6 +2346,7 @@ const ROUND_READERS = new Map([
     "src/lib/applications/status/restore.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 0,
       proof: ["form: ApplicationForm,", "roundRef: formRef(db, roundId)", "tx.update(ref, update);"],
       why:
@@ -2104,6 +2360,10 @@ const ROUND_READERS = new Map([
     "src/lib/firestore/accountDeletion.ts",
     {
       kind: "both",
+      perCourse: "both",
+      perCourseWhy:
+        "clears a deleted account from the lead and the reviewers of every programme entry on any " +
+        "round, so from an intake of a per-course term as from a programme on a combined form",
       proof: ["clearAdmissionRoundRoles", 'new FieldPath("programmes"'],
       why:
         "takes a deleted account out of every round that names it: the reviewer list and the " +
@@ -2114,16 +2374,69 @@ const ROUND_READERS = new Map([
     "src/lib/firestore/admissionRounds.ts",
     {
       kind: "names",
+      perCourse: "names",
       why:
         "defines the collection's name and the older normaliser. It reads no document, so there " +
         "is nothing here to point at a form",
     },
   ],
   [
+    "src/lib/applications/intakes/normalise.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a per-course term (normalisePerCourseTerm) and defines hubTermOf, the one door by which the " +
+        "course hub reads a term of either kind: a combined form by the form's own reader, a per-course " +
+        "term in the same shape with nothing only a combined form has",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(data)) return normaliseForm(id, data);"],
+      why:
+        "the per-course term's reader. It hands a round to the older normaliser only for the fields a " +
+        "term keeps from a round, and reads a combined form only through the form's own reader, after " +
+        "asking, so a round of the older kind is no term to it",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/load.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "loads one term's intakes and one course's intakes across both kinds of term, each stored round " +
+        "read by readTerm, for the intake view",
+      asks: 0,
+      proof: ["const read = readTerm(snap.id, snap.data());", "const read = readTerm(doc.id, doc.data());"],
+      why:
+        "reads every term of either kind and asks each stored round what it is through readTerm, which " +
+        "asks the contract's two questions and answers null for a round of the older kind",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/write.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the two writers of a per-course term: making one, and adding a course to one inside a " +
+        "transaction that reads the term and asks what it is before it writes",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
+      why:
+        "makes a term of the second kind and adds a course to one. Adding reads the round in its " +
+        "transaction and asks first: a combined form is refused with its own sentence, and a round of " +
+        "the older kind is no term",
+    },
+  ],
+  [
     "src/lib/scheduler/jobs/admissionsReminders.ts",
     {
       kind: "skips",
+      perCourse: "skips",
       asks: 2,
+      asksPerCourse: 2,
       why:
         "walks every open round and sends whoever holds a draft the older apply flow's reminder. " +
         "A form is left out of the walk and out of a run named for one round, and counted, so " +
@@ -2134,7 +2447,9 @@ const ROUND_READERS = new Map([
     "src/lib/scheduler/jobs/admissionsStageRelease.ts",
     {
       kind: "skips",
+      perCourse: "skips",
       asks: 2,
+      asksPerCourse: 2,
       why:
         "walks every open round and tells everybody live on it about a newly released stage, by " +
         "email and by push. A form has no stages. It is left out of the walk and out of a run " +
@@ -2145,6 +2460,7 @@ const ROUND_READERS = new Map([
     "src/lib/scheduler/jobs/applicationInvitationReminders.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ['.where("formVersion", "==", FORM_VERSION)', ".filter((doc) => isApplicationForm(doc.data()))"],
       why:
@@ -2157,6 +2473,7 @@ const ROUND_READERS = new Map([
     "src/lib/scheduler/jobs/applicationPlaceConfirmations.ts",
     {
       kind: "form",
+      perCourse: "not-found",
       asks: 1,
       proof: ['.where("formVersion", "==", FORM_VERSION)', ".filter((doc) => isApplicationForm(doc.data()))"],
       why:
@@ -2288,6 +2605,13 @@ const CLONE_MENTIONS = new Map([
     {
       proof: "clonedFromRoundId: null",
       why: "makes a new application form from a name and writes null: a form has no source either, and the create reads no round",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/write.ts",
+    {
+      proof: "clonedFromRoundId: null",
+      why: "makes a new per-course term from a name and two days and writes null: a term has no source, and the make reads no round",
     },
   ],
   [
@@ -3334,7 +3658,12 @@ async function call(entry, roundId) {
 
 const isRefusal = (response) =>
   response.status === fence.APPLICATION_FORM_REFUSAL_STATUS &&
-  [fence.EDITED_IN_THE_APPLICATION_FORM, fence.MADE_ON_THE_APPLICATION_FORM].includes(response.body?.error);
+  [
+    fence.EDITED_IN_THE_APPLICATION_FORM,
+    fence.MADE_ON_THE_APPLICATION_FORM,
+    fence.NOT_EDITED_HERE_AS_A_TERM,
+    fence.MADE_ON_EACH_COURSE,
+  ].includes(response.body?.error);
 
 describe("the refusal itself", () => {
   test("an application form is refused, in the words for whoever is reading", () => {
@@ -4009,5 +4338,536 @@ describe("the round a course page speaks about", () => {
     });
     const { rounds } = await listLiveRoundsByCourse(known, NOW);
     assert.deepEqual([...rounds.entries()].map(([course, round]) => [course, round.id]), [["course-1", OLDER_ID]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. A term whose courses each take their own applications
+// ---------------------------------------------------------------------------
+
+/**
+ * A SECOND KIND OF TERM IS STORED ON AN ADMISSION ROUND: one whose courses
+ * each take their own applications (`formVersion: 3`,
+ * `src/lib/applications/intakes/model.ts`). Every file the two walks above
+ * find, and every route, page and layout with a round id in its address,
+ * says in its entry what it does with one (`perCourse`), and what it says is
+ * read out of its source and executed here, as the claims about a form are.
+ *
+ * What a claim may be, and what each is held to:
+ */
+const PER_COURSE_CLAIMS = {
+  refuses:
+    "older code that refuses one as it refuses a form: a route through refuseApplicationForm, which " +
+    "refuses both kinds, or a shared loader, and a file of its own asking isPerCourseTerm beside every " +
+    "isApplicationForm it asks",
+  skips: "older code that leaves one out, asking isPerCourseTerm beside every isApplicationForm it asks",
+  "not-found":
+    "reaches a round only through the combined form's own code, which answers null for one, so to it a " +
+    "per-course term is a round that is not there; it calls nothing that reads one",
+  serves: "reads one on purpose, through a door below, and says what it does with it",
+  defines: "defines the question itself",
+  both: "serves every kind of round on purpose, and says what it does with this one",
+  lists: "lists one as it lists any round, on purpose, and says how",
+  names: "reads no document, so there is nothing to point at one",
+  "reads-nothing": "a page that forwards from its address alone and reads nothing",
+};
+
+/** Which claims each kind of entry may make. */
+const CLAIMS_BY_KIND = {
+  older: ["refuses"],
+  form: ["not-found", "serves", "defines"],
+  both: ["both", "not-found"],
+  forwards: ["reads-nothing"],
+  skips: ["skips"],
+  refuses: ["refuses"],
+  lists: ["lists", "not-found"],
+  names: ["names"],
+};
+
+/** The claims that need a sentence of their own about this kind of term. */
+const SAYS_WHY = new Set(["serves", "defines", "both", "lists"]);
+
+/** The per-course question, as the older code asks it beside the combined form's. */
+const ASKS_PER_COURSE = /\bisPerCourseTerm\s*\(/;
+
+/**
+ * THE WAYS TO A PER-COURSE TERM. A function that reads or writes a stored
+ * round as one on its caller's behalf, or hands one on, is a DOOR. These
+ * three are where it starts.
+ */
+const PER_COURSE_ROOTS = ["hubTermOf", "normalisePerCourseTerm", "normalisePerCourseTermFields"];
+
+/**
+ * EVERY FILE IN `src` THAT CALLS A DOOR, with the doors it exports in turn
+ * (`doors`: the functions that hand a per-course term, or its intakes, on to
+ * whoever calls them) and what it does. A file with no doors of its own uses
+ * what it read and hands nothing of the term on.
+ *
+ * Both directions: a file that calls a door and is not here fails, and so
+ * does an entry for a file that calls none. Every door named here is a door
+ * as well, so a caller of `loadHubProgrammeRun` has to be here as surely as a
+ * caller of `hubTermOf`: the list is closed under calling.
+ */
+const PER_COURSE_READERS = new Map([
+  [
+    "src/lib/applications/intakes/normalise.ts",
+    {
+      doors: ["hubTermOf", "normalisePerCourseTerm", "normalisePerCourseTermFields"],
+      why: "the per-course term's own reader, and hubTermOf, which reads a term of either kind in the hub's shape",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/view.ts",
+    { doors: ["readTerm"], why: "reads a stored round as a term of either kind for the one intake shape" },
+  ],
+  [
+    "src/lib/applications/intakes/load.ts",
+    {
+      doors: ["loadTermIntakes", "listCourseIntakes"],
+      why: "a term's intakes and a course's intakes across both kinds of term, for staff; nothing calls them yet",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/write.ts",
+    {
+      doors: ["createPerCourseTerm", "addCourseToTerm"],
+      why:
+        "the two writers: makes a per-course term, and adds a course to one after reading it and every " +
+        "term for the course's last intake; each hands back ids",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/terms/route.ts",
+    { doors: [], why: "an admin's request to make a per-course term, through createPerCourseTerm" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/courses/route.ts",
+    { doors: [], why: "an admin's request to add a course to a per-course term, through addCourseToTerm" },
+  ],
+  [
+    "src/lib/applications/repo.ts",
+    { doors: ["loadTermForHub"], why: "loadTermForHub, the hub's loader for a term of either kind" },
+  ],
+  [
+    "src/lib/applications/editor/load.ts",
+    {
+      doors: ["loadHubProgrammeForStaff"],
+      why: "the head of the course hub's tabbed pages, for a programme on a combined form or an intake",
+    },
+  ],
+  [
+    "src/lib/applications/handover/peopleInGroups.ts",
+    { doors: ["loadPeopleInGroups"], why: "the Groups tab's load, for a term of either kind" },
+  ],
+  [
+    "src/lib/applications/handover/programmeRun.ts",
+    { doors: ["loadHubProgrammeRun"], why: "the Weeks tab's load, for a term of either kind; loadProgrammeRun reads the combined form alone" },
+  ],
+  [
+    "src/lib/applications/handover/run.ts",
+    {
+      doors: ["listTermsForHub"],
+      why: "every term of either kind, for which programme names a run; the writer's rule 5 asks it in its transaction",
+    },
+  ],
+  [
+    "src/lib/applications/handover/load.ts",
+    {
+      doors: [],
+      why: "the run picker marks a run another term's programme names as taken, as the writer refuses it; hands back the note only",
+    },
+  ],
+  [
+    "src/lib/applications/lifecycle/openForm.ts",
+    { doors: [], why: "runTakesPeopleFromForm shuts the run an intake names; answers yes or no only" },
+  ],
+  [
+    "src/lib/courses/programmeLead.ts",
+    {
+      doors: [],
+      why:
+        "who leads a run is the lead of the programme that names it, on either kind of term; it hands back " +
+        "the term's and the programme's ids and the lead, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/weekPlanEdit/facts.ts",
+    { doors: [], why: "the week plan's check reads the term that names the run; hands back facts about the run only" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx",
+    { doors: [], why: "the head of the hub's tabbed pages, drawn for an intake as for a programme" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/page.tsx",
+    { doors: [], why: "People in groups, for an intake as for a programme" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/page.tsx",
+    { doors: [], why: "the Weeks tab, for an intake as for a programme" },
+  ],
+]);
+
+/** Every door: the roots and every door a reader exports. */
+const PER_COURSE_DOORS = [
+  ...new Set([...PER_COURSE_ROOTS, ...[...PER_COURSE_READERS.values()].flatMap((entry) => entry.doors)]),
+];
+
+/** How many times a file calls `name`, not counting where it defines it. */
+function callsOf(bare, name) {
+  return countOf(bare, new RegExp(String.raw`\b${name}\s*\(`)) - countOf(bare, new RegExp(String.raw`\bfunction\s+${name}\s*\(`));
+}
+
+/** The doors a file calls. */
+function doorsCalledIn(bare) {
+  return PER_COURSE_DOORS.filter((name) => callsOf(bare, name) > 0);
+}
+
+/** The source file behind an entry of either registry. */
+function fileOfSurface(key) {
+  const file = key.endsWith("/layout.tsx") ? join(APP, key.slice(1)) : null;
+  if (file) return file;
+  for (const name of ["route.ts", "page.tsx"]) {
+    const path = join(APP, key.slice(1), name);
+    if (existsSync(path)) return path;
+  }
+  return null;
+}
+
+describe("what every file that can address a round does with a per-course term", () => {
+  const entries = [
+    ...Object.entries(ROUND_SURFACES).map(([key, entry]) => [key, entry, fileOfSurface(key)]),
+    ...[...ROUND_READERS].map(([file, entry]) => [file, entry, join(REPO_ROOT, ...file.split("/"))]),
+  ];
+
+  test("every claim is one this file knows, made by a kind that may make it, with its reason where one is owed", () => {
+    for (const [key, entry] of entries) {
+      assert.ok(Object.hasOwn(PER_COURSE_CLAIMS, entry.perCourse ?? ""), `${key}: \`${entry.perCourse}\` is not a claim about a per-course term`);
+      assert.ok(CLAIMS_BY_KIND[entry.kind]?.includes(entry.perCourse), `${key}: a \`${entry.kind}\` entry may not claim \`${entry.perCourse}\``);
+      if (SAYS_WHY.has(entry.perCourse)) {
+        assert.ok(
+          typeof entry.perCourseWhy === "string" && entry.perCourseWhy.length >= 40,
+          `${key}: claims \`${entry.perCourse}\` and does not say what it does with a per-course term`,
+        );
+      }
+    }
+  });
+
+  for (const [key, entry, file] of entries) {
+    test(`${key} does what it says with a per-course term`, () => {
+      assert.ok(file && existsSync(file), `${key}: its file could not be found`);
+      const { bare, scope } = read(file);
+      const asked = countOf(bare, ASKS_PER_COURSE) - countOf(bare, /\bfunction\s+isPerCourseTerm\s*\(/);
+      assert.equal(
+        asked,
+        entry.asksPerCourse ?? 0,
+        "It does not ask isPerCourseTerm the number of times its entry says (`asksPerCourse`). A place that " +
+          "reads rounds and stopped asking is a place that now treats a per-course term as something else.",
+      );
+      if (asked > 0 && countOf(bare, /\bfunction\s+isPerCourseTerm\s*\(/) === 0) {
+        assert.equal(
+          scope.imports.get("isPerCourseTerm") === NORMALISE_MODULE ||
+            rel(join(dirname(file), scope.imports.get("isPerCourseTerm") ?? "")) === NORMALISE_FILE,
+          true,
+          "it asks a question of its own instead of the contract's isPerCourseTerm",
+        );
+      }
+      const doors = doorsCalledIn(bare);
+      if (entry.perCourse === "serves") {
+        assert.ok(doors.length > 0 || asked > 0, "it says it serves a per-course term and calls no door to one");
+      } else if (entry.perCourse !== "defines") {
+        assert.deepEqual(doors, [], `it says \`${entry.perCourse}\` and calls a door to a per-course term`);
+      }
+      if (entry.perCourse === "defines") {
+        assert.match(bare, /\bexport\s+function\s+isPerCourseTerm\s*\(/);
+      }
+      // Older code asks the per-course question beside every form question it asks.
+      if (entry.kind === "skips" || entry.kind === "refuses") {
+        assert.equal(asked, entry.asks, "it asks isApplicationForm more times than it asks isPerCourseTerm");
+      }
+      if (entry.kind === "older" && entry.page?.fence === "asks") {
+        assert.ok(asked > 0, "the older page asks whether the round is a form and not whether it is a per-course term");
+      }
+    });
+  }
+});
+
+describe("the ways to a per-course term", () => {
+  const callers = sourceFiles(SRC)
+    .map((file) => [rel(file), file])
+    .filter(([, file]) => doorsCalledIn(stripSource(readFileSync(file, "utf8"))).length > 0)
+    .map(([path]) => path)
+    .sort();
+
+  test("every file that calls a door is listed, and every entry still calls one", () => {
+    assert.ok(callers.length >= 10, `only ${callers.length} files call a door: the scan has stopped reading`);
+    assert.deepEqual(
+      callers.filter((file) => !PER_COURSE_READERS.has(file)),
+      [],
+      "These read a per-course term, or reach one through a door, and are not in PER_COURSE_READERS. Say " +
+        "what each does with one, and name the doors it hands on, before it is pointed at one.",
+    );
+    assert.deepEqual(
+      [...PER_COURSE_READERS.keys()].filter((file) => !callers.includes(file)),
+      [],
+      "PER_COURSE_READERS lists a file that calls no door any more. Delete the entry.",
+    );
+  });
+
+  test("every door a file says it hands on is one it exports, with its reason", () => {
+    for (const [file, entry] of PER_COURSE_READERS) {
+      assert.ok(entry.why.length >= 40, `${file}: a reason is missing or too short to be one`);
+      const { bare } = read(join(REPO_ROOT, ...file.split("/")));
+      for (const door of entry.doors) {
+        assert.match(bare, new RegExp(String.raw`export\s+(?:async\s+)?function\s+${door}\s*\(`), `${file} does not export ${door}`);
+      }
+    }
+    for (const root of PER_COURSE_ROOTS) {
+      assert.ok(
+        [...PER_COURSE_READERS.values()].some((entry) => entry.doors.includes(root)),
+        `${root} is a root nobody exports`,
+      );
+    }
+  });
+
+  test("the combined form's own loader is no door, so everything written for the form stays shut", () => {
+    for (const name of ["loadForm", "loadFormForStaff", "loadProgrammeForStaff", "loadProgrammeRun", "listForms", "readForms"]) {
+      assert.ok(!PER_COURSE_DOORS.includes(name), `${name} is listed as a door to a per-course term`);
+    }
+    const repo = read(join(SRC, "lib", "applications", "repo.ts"));
+    const loadForm = repo.scope.locals.get("loadForm")?.text ?? "";
+    assert.match(loadForm, /!isApplicationForm\s*\(\s*snap\.data\s*\(\s*\)\s*\)/, "loadForm no longer asks whether the round is a combined form");
+    assert.deepEqual(doorsCalledIn(loadForm), [], "loadForm reaches a per-course term");
+  });
+});
+
+describe("the older code's own lines about a per-course term", () => {
+  const bodyOf = (file, name) => {
+    const reading = read(join(REPO_ROOT, ...file.split("/")));
+    const span = reading.scope.locals.get(name);
+    assert.ok(span, `${file} no longer defines ${name}`);
+    return span.text;
+  };
+
+  test("loadRound refuses one in its own words, after the same two not-found answers and the form's", () => {
+    const body = bodyOf(SHARED_LOADERS.loadRound.file, "loadRound");
+    const form = at(body, ASKS);
+    const perCourse = at(body, ASKS_PER_COURSE);
+    assert.ok(at(body, "round.archived") < perCourse && form < perCourse && perCourse < Infinity, "the order is: is it there, is it public, is it a form, is it a term");
+    assert.match(
+      body.slice(perCourse),
+      /^isPerCourseTerm\s*\(\s*snap\.data\s*\(\s*\)\s*\)\s*\)\s*\{\s*throw new ApplyError\s*\(\s*MADE_ON_EACH_COURSE\s*,\s*APPLICATION_FORM_REFUSAL_STATUS\s*\)/,
+    );
+    assert.ok(perCourse < at(body, /\breturn\s+round\b/));
+  });
+
+  test("loadAppointmentRound answers null for one before it reads it as a round", () => {
+    const body = bodyOf(SHARED_LOADERS.loadAppointmentRound.file, "loadAppointmentRound");
+    assert.match(body, /if\s*\(\s*isPerCourseTerm\s*\(\s*snap\.data\s*\(\s*\)\s*\)\s*\)\s*return null/);
+    assert.ok(at(body, ASKS_PER_COURSE) < at(body, /\bnormalizeAdmissionRound\s*\(/));
+  });
+
+  test("the status loader answers one as a round that is not there, before it reads it or its stages", () => {
+    const bundle = bodyOf(STATUS_LOADER.file, "loadRoundBundle");
+    assert.match(bundle, /if\s*\(\s*isPerCourseTerm\s*\(\s*snap\.data\s*\(\s*\)\s*\)\s*\)\s*return null\s*;/);
+    assert.ok(at(bundle, ASKS_PER_COURSE) < at(bundle, /\bnormalizeAdmissionRound\s*\(/));
+    assert.ok(at(bundle, ASKS_PER_COURSE) < at(bundle, "STAGES_SUBCOLLECTION"));
+  });
+
+  test("the apply page's older loader stops at one before it reads stages or an application", () => {
+    const body = read(join(APP, "(public)", "apply", "[roundId]", "page.tsx")).scope.locals.get("loadRound")?.text ?? "";
+    assert.match(body, /if\s*\(\s*isPerCourseTerm\s*\(\s*roundSnap\.data\s*\(\s*\)\s*\)\s*\)\s*return null\s*;/);
+    const asks = at(body, ASKS_PER_COURSE);
+    assert.ok(asks < at(body, "STAGES_SUBCOLLECTION") && asks < at(body, "admissionApplicationId("));
+  });
+
+  test("the older round page shows the notice for one only to somebody who may see the round, with no way on", () => {
+    const reading = read(join(APP, "(app)", "admin", "admissions", "[roundId]", "page.tsx"));
+    const body = reading.scope.locals.get("applicationFormHere")?.text ?? "";
+    const asks = at(body, ASKS_PER_COURSE);
+    assert.ok(asks < Infinity && asks < at(body, ASKS), "the page asks whether the round is a form before it asks whether it is a term");
+    assert.match(body, /if\s*\(\s*!canSeeRound\s*\(\s*user\s*,\s*term\s*\)\s*\)\s*return null/);
+    assert.match(body, /canOpen:\s*false,\s*perCourse:\s*true/);
+    assert.match(reading.bare, /perCourse=\{form\.perCourse === true\}/);
+    const notice = read(join(SRC, "features", "admissions", "ApplicationFormStaffNotice.tsx"));
+    assert.ok(importsFrom(notice.scope, "NOT_EDITED_HERE_AS_A_TERM", FENCE_MODULE));
+    assert.match(notice.bare, /\{\s*perCourse\s*\?\s*NOT_EDITED_HERE_AS_A_TERM\s*:\s*EDITED_IN_THE_APPLICATION_FORM\s*\}/);
+  });
+
+  test("the applicant's sentence about one is spoken where the form's is, and nowhere else", () => {
+    const speakers = sourceFiles(SRC)
+      .filter((file) => /\bMADE_ON_EACH_COURSE\b/.test(codeOf(file)))
+      .map(rel)
+      .sort();
+    assert.deepEqual(speakers, ["src/lib/admissions/applyContext.ts", "src/lib/admissions/formFence.ts"]);
+  });
+});
+
+/** A per-course term: the same round document, carrying the one field that says so, and its intakes. */
+function perCourseTermDoc(overrides = {}) {
+  return roundDoc({
+    label: "Spring 2027",
+    slug: "spring-2027",
+    formVersion: 3,
+    startsOn: "2027-01-25",
+    endsOn: "2027-03-26",
+    sharedLockedAt: null,
+    programmeIds: ["agi-strategy-sp27"],
+    programmes: {
+      "agi-strategy-sp27": {
+        kind: "fellowship",
+        name: "AGI Strategy Fellowship",
+        shortName: "AGI Strategy",
+        leadUid: "lead-1",
+        reviewerUids: ["reviewer-1"],
+        runId: "agi-strategy-spring-2027__run00002",
+        courseId: "agi-strategy-fellowship__c0urse01",
+        applications: "open",
+        joinMode: "form",
+      },
+    },
+    questionSetIds: [],
+    reviewerUids: ["lead-1", "reviewer-1"],
+    ...overrides,
+  });
+}
+
+const TERM_ID = "spring-2027__t3rm0001";
+
+describe("the refusal, for a per-course term", () => {
+  test("one is refused, in its own words for whoever is reading", () => {
+    const staff = fence.refuseApplicationForm(perCourseTermDoc());
+    assert.deepEqual([staff.status, staff.body], [409, { error: fence.NOT_EDITED_HERE_AS_A_TERM }]);
+    const applicant = fence.refuseApplicationForm(perCourseTermDoc(), "applicant");
+    assert.deepEqual([applicant.status, applicant.body], [409, { error: fence.MADE_ON_EACH_COURSE }]);
+  });
+
+  test("the two sentences, which use no word an applicant never reads and carry no dash", async () => {
+    assert.equal(
+      fence.NOT_EDITED_HERE_AS_A_TERM,
+      "This round is a term whose courses each take their own applications, so it is not edited here.",
+    );
+    assert.equal(fence.MADE_ON_EACH_COURSE, "Applications for this term are made on each course's own page.");
+    const { WORDS_APPLICANTS_NEVER_SEE } = await loadTs("lib/applications/words.ts");
+    for (const sentence of [fence.NOT_EDITED_HERE_AS_A_TERM, fence.MADE_ON_EACH_COURSE]) {
+      for (const word of WORDS_APPLICANTS_NEVER_SEE) assert.ok(!sentence.toLowerCase().includes(word));
+      assert.ok(!/[–—]/.test(sentence));
+    }
+  });
+});
+
+describe("every older handler, called with a per-course term", () => {
+  for (const entry of OLDER_HANDLERS) {
+    const name = `${entry.key} ${entry.method}`;
+    const sentence = () => (entry.reader === "applicant" ? fence.MADE_ON_EACH_COURSE : fence.NOT_EDITED_HERE_AS_A_TERM);
+
+    test(`${name} refuses an open per-course term, writes nothing and sends nothing`, async () => {
+      const seed = { [`admissionRounds/${TERM_ID}`]: perCourseTermDoc() };
+      const db = stage({ user: entry.user, seed });
+      const response = await call(entry, TERM_ID);
+      assert.deepEqual([response.status, response.body], [409, { error: sentence() }]);
+      assert.deepEqual(db.writes, [], "a refused request wrote something");
+      assert.deepEqual(globalThis.__fence.sends, [], "a refused request sent something");
+      assert.deepEqual(db.read(`admissionRounds/${TERM_ID}`), seed[`admissionRounds/${TERM_ID}`]);
+    });
+
+    if (entry.draftIsHidden) {
+      test(`${name} reads a per-course term nobody has opened as a round that is not there`, async () => {
+        for (const hidden of [{ status: "draft" }, { archived: true }]) {
+          const db = stage({ user: entry.user, seed: { [`admissionRounds/${TERM_ID}`]: perCourseTermDoc(hidden) } });
+          const response = await call(entry, TERM_ID);
+          assert.deepEqual([response.status, response.body], [404, { error: "Round not found." }], JSON.stringify(hidden));
+          assert.deepEqual(db.writes, []);
+        }
+      });
+    }
+  }
+
+  for (const entry of OLDER_HANDLERS.filter((each) => each.reader !== "applicant")) {
+    test(`${entry.key} ${entry.method} gives somebody with no role the answer it gives for nothing`, async () => {
+      const db = stage({ user: MEMBER, seed: { [`admissionRounds/${TERM_ID}`]: perCourseTermDoc() } });
+      const onTerm = await call(entry, TERM_ID);
+      assert.ok(!isRefusal(onTerm), "somebody with no role was told the round is a term");
+      assert.deepEqual(db.writes, []);
+      stage({ user: MEMBER, seed: {} });
+      const onNothing = await call(entry, "no-such-round");
+      assert.deepEqual([onTerm.status, onTerm.body], [onNothing.status, onNothing.body]);
+    });
+  }
+});
+
+describe("the shared loaders and the combined form's own, run with a per-course term", () => {
+  test("loadRound throws the per-course sentence for an open one, and not found for one nobody has opened", async () => {
+    const { ApplyError, loadRound } = await loadTs("lib/admissions/applyContext.ts");
+    const db = makeDb({
+      [`admissionRounds/${TERM_ID}`]: perCourseTermDoc(),
+      "admissionRounds/draft-term": perCourseTermDoc({ status: "draft" }),
+    });
+    await assert.rejects(loadRound(db, TERM_ID), (err) => {
+      assert.ok(err instanceof ApplyError);
+      assert.deepEqual([err.status, err.message], [409, fence.MADE_ON_EACH_COURSE]);
+      return true;
+    });
+    await assert.rejects(loadRound(db, "draft-term"), (err) => {
+      assert.deepEqual([err.status, err.message], [404, "Round not found."]);
+      return true;
+    });
+  });
+
+  test("loadAppointmentRound answers null for one, whatever kind its document carries", async () => {
+    const { loadAppointmentRound } = await loadTs("lib/admissions/appointmentQueueData.ts");
+    const db = makeDb({ [`admissionRounds/${TERM_ID}`]: perCourseTermDoc({ kind: "appointment" }) });
+    assert.equal(await loadAppointmentRound(db, TERM_ID), null);
+  });
+
+  test("the status loader answers one as a round that is not there", async () => {
+    const hub = await loadTs("lib/admissions/statusHubData.ts");
+    const db = makeDb({ [`admissionRounds/${TERM_ID}`]: perCourseTermDoc() });
+    assert.deepEqual(await hub.loadStatusRowForRound(db, "member-1", TERM_ID, new Date("2027-01-10T12:00:00Z")), {
+      roundMissing: true,
+    });
+  });
+
+  test("the combined form's loader answers null for one, and the hub's reads it as a term", async () => {
+    const repo = await loadTs("lib/applications/repo.ts");
+    const db = makeDb({ [`admissionRounds/${TERM_ID}`]: perCourseTermDoc(), [`admissionRounds/${FORM_ID}`]: formDoc() });
+    assert.equal(await repo.loadForm(db, TERM_ID), null);
+    const term = await repo.loadTermForHub(db, TERM_ID);
+    assert.equal(term.formVersion, 3);
+    assert.deepEqual(term.programmeIds, ["agi-strategy-sp27"]);
+    // A combined form reads the same through either.
+    assert.deepEqual(await repo.loadTermForHub(db, FORM_ID), await repo.loadForm(db, FORM_ID));
+    assert.equal(await repo.loadTermForHub(db, OLDER_ID), null);
+  });
+
+  test("a course page's lookups leave one out", async () => {
+    const NOW = new Date("2027-01-10T12:00:00.000Z");
+    const { fetchLiveRoundForRuns, listLiveRoundsByCourse } = await loadTs("features/courses/fetchLiveRound.ts");
+    const names = { outcomeRunIds: ["run-1"], status: "open" };
+    stage({ user: null, seed: { [`admissionRounds/${TERM_ID}`]: perCourseTermDoc(names) } });
+    assert.equal(await fetchLiveRoundForRuns(["run-1"], NOW), null);
+    const known = new Map([["run-1", { id: "run-1", courseId: "course-1" }]]);
+    assert.deepEqual([...(await listLiveRoundsByCourse(known, NOW)).rounds.keys()], []);
+  });
+});
+
+describe("what the older round page returns for a per-course term", () => {
+  test("the notice says it is not edited here, offers no way on, and gives an admin the danger zone", async () => {
+    globalThis.__fence = { h: createElement };
+    const { default: ApplicationFormStaffNotice } = await notices.loadTs("features/admissions/ApplicationFormStaffNotice.tsx");
+    const html = renderToStaticMarkup(
+      createElement(ApplicationFormStaffNotice, {
+        roundId: TERM_ID,
+        label: "Spring 2027",
+        academicYear: "2026/27",
+        isAdmin: true,
+        canOpen: false,
+        perCourse: true,
+      }),
+    );
+    assert.ok(html.includes(`<p style="margin:0">${fence.NOT_EDITED_HERE_AS_A_TERM}</p>`), html);
+    assert.ok(!html.includes(fence.EDITED_IN_THE_APPLICATION_FORM), html);
+    assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]), ["/admin/admissions"]);
+    assert.ok(html.includes('data-subtitle="Term · 2026/27"'), html);
   });
 });

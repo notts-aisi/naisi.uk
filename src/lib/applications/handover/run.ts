@@ -24,7 +24,8 @@ import {
 import { slugId } from "@/lib/firestore/slugId";
 import { canRunTerm } from "../access";
 import { own } from "../keys";
-import { FORM_VERSION } from "../model";
+import { FORM_VERSION, PER_COURSE_FORM_VERSION } from "../model";
+import { hubTermOf } from "../intakes/normalise";
 import { isApplicationForm, isId, normaliseForm, type ApplicationForm } from "../normalise";
 import { formRef } from "../repo";
 
@@ -201,6 +202,23 @@ function formsQuery(db: Firestore) {
   return db.collection(ROUNDS_COLLECTION).where("formVersion", "==", FORM_VERSION);
 }
 
+/** Every per-course term, whatever its state. One equality on one field. */
+function perCourseTermsQuery(db: Firestore) {
+  return db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION);
+}
+
+/** Each stored per-course term, as the hub reads a term (`hubTermOf`). */
+function perCourseTermsOf(docs: readonly { id: string; data: () => DocumentData | undefined }[]): ApplicationForm[] {
+  const terms: ApplicationForm[] = [];
+  for (const doc of docs) {
+    // The query asks the database for per-course terms; each stored document
+    // is read by the hub's own door, which asks again.
+    const term = hubTermOf(doc.id, doc.data());
+    if (term) terms.push(term);
+  }
+  return terms;
+}
+
 function formsOf(docs: readonly { id: string; data: () => DocumentData | undefined }[]): ApplicationForm[] {
   const forms: ApplicationForm[] = [];
   for (const doc of docs) {
@@ -230,6 +248,29 @@ export function programmeNaming(
 /** Every application form, for the picker. The writer reads them in its own transaction. */
 export async function listForms(db: Firestore): Promise<ApplicationForm[]> {
   return formsOf((await formsQuery(db).get()).docs);
+}
+
+/**
+ * EVERY TERM OF EITHER KIND, whatever its state: the combined forms, as
+ * `listForms` reads them, then the per-course terms, each in the hub's shape.
+ * Two equalities on one field, one query each.
+ *
+ * For the questions asked about a RUN: which programme names it
+ * (`programmeNaming`, the writer's rule 5) and who leads it
+ * (`src/lib/courses/programmeLead.ts`). An intake's run is named by its
+ * programme entry as a combined form's is, so it has to be seen by both. Every
+ * other reader of `listForms` reads the combined forms alone.
+ */
+export async function listTermsForHub(db: Firestore): Promise<ApplicationForm[]> {
+  const [forms, terms] = await Promise.all([formsQuery(db).get(), perCourseTermsQuery(db).get()]);
+  return [...formsOf(forms.docs), ...perCourseTermsOf(terms.docs)];
+}
+
+/** `listTermsForHub`, read through the caller's transaction. */
+async function listTermsIn(tx: Transaction, db: Firestore): Promise<ApplicationForm[]> {
+  const forms = await tx.get(formsQuery(db));
+  const terms = await tx.get(perCourseTermsQuery(db));
+  return [...formsOf(forms.docs), ...perCourseTermsOf(terms.docs)];
 }
 
 /**
@@ -276,7 +317,8 @@ export async function setProgrammeRun(
       }
       const rows = await tx.get(rowsQuery(db, runId));
       if (rows.docs.length > 0) return refuse(409, RUN_HAS_APPLICATIONS);
-      const named = programmeNaming(formsOf((await tx.get(formsQuery(db))).docs), runId);
+      // On any term of either kind: an intake's run is named the same way.
+      const named = programmeNaming(await listTermsIn(tx, db), runId);
       if (named) return refuse(409, RUN_TAKEN);
     }
 
@@ -327,6 +369,60 @@ export type NewRunInput = {
   cohort: RunCohort | null;
   startDate: string;
 };
+
+/**
+ * A NEW DRAFT RUN OF A COURSE, as it is stored: exactly the fields the older
+ * course editor's New run writes (`createRun` in
+ * `src/features/courses/courseMutations.ts`): a draft, every server owned
+ * field clean, the channel `cohort:<runId>`, `authorUid` as its author. The
+ * one field beside them is the cohort, written only when one was given, as
+ * the run's details save it; never a stored null.
+ *
+ * The reference and the data, for the caller's own transaction to create.
+ * Used by `makeProgrammeRun` below and by adding a course to a per-course
+ * term (`../intakes/write.ts`), so the two make the same run.
+ */
+export function newDraftRun(
+  db: Firestore,
+  courseId: string,
+  courseTitle: string,
+  input: NewRunInput,
+  authorUid: string,
+): { ref: DocumentReference; data: DocumentData; label: string } {
+  const title = courseTitle.trim().slice(0, COURSE_FIELD_LIMITS.title);
+  const label = input.label.trim().slice(0, COURSE_FIELD_LIMITS.runLabel);
+  const ref = db.collection(RUNS_COLLECTION).doc(slugId(`${title} ${label}`));
+  return {
+    ref,
+    label,
+    data: {
+      courseId,
+      courseTitle: title,
+      label,
+      academicYear: input.academicYear.trim().slice(0, COURSE_FIELD_LIMITS.academicYear),
+      status: "draft",
+      startDate: input.startDate,
+      weekPlan: [],
+      applicationForm: [],
+      applicationsOpenAt: null,
+      applicationsCloseAt: null,
+      applicationCap: null,
+      admissionsReviewerUids: [],
+      runFacilitatorUids: [],
+      trackLeadUids: [],
+      applicationCounts: EMPTY_APPLICATION_COUNTS,
+      groupCount: 0,
+      enrolMode: "admissions",
+      streams: [],
+      enrolledCount: 0,
+      channel: courseRunChannel(ref.id),
+      authorUid,
+      ...(input.cohort ? { cohort: input.cohort } : {}),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+  };
+}
 
 /**
  * MAKE A NEW RUN OF THE PROGRAMME'S COURSE AND NAME IT ON THE PROGRAMME, in
@@ -385,40 +481,13 @@ export async function makeProgrammeRun(
       // instead, by the picker's own rules, so the refusal says only what works.
       const standing = runStanding(readRun(clash.id, clash.data()), courseId);
       const ownRows = standing.ok ? (await tx.get(rowsQuery(db, clash.id))).docs.length : 0;
-      const named = standing.ok && ownRows === 0 ? programmeNaming(formsOf((await tx.get(formsQuery(db))).docs), clash.id) : null;
+      const named = standing.ok && ownRows === 0 ? programmeNaming(await listTermsIn(tx, db), clash.id) : null;
       return refuse(409, runLabelTaken(input.label, standing.ok && ownRows === 0 && named === null));
     }
 
     const rawTitle = (courseSnap.data() ?? {}).title;
-    const title = (typeof rawTitle === "string" ? rawTitle : "").trim().slice(0, COURSE_FIELD_LIMITS.title);
-    const label = input.label.trim().slice(0, COURSE_FIELD_LIMITS.runLabel);
-    const ref = db.collection(RUNS_COLLECTION).doc(slugId(`${title} ${label}`));
-    tx.create(ref, {
-      courseId,
-      courseTitle: title,
-      label,
-      academicYear: input.academicYear.trim().slice(0, COURSE_FIELD_LIMITS.academicYear),
-      status: "draft",
-      startDate: input.startDate,
-      weekPlan: [],
-      applicationForm: [],
-      applicationsOpenAt: null,
-      applicationsCloseAt: null,
-      applicationCap: null,
-      admissionsReviewerUids: [],
-      runFacilitatorUids: [],
-      trackLeadUids: [],
-      applicationCounts: EMPTY_APPLICATION_COUNTS,
-      groupCount: 0,
-      enrolMode: "admissions",
-      streams: [],
-      enrolledCount: 0,
-      channel: courseRunChannel(ref.id),
-      authorUid: actor.uid,
-      ...(input.cohort ? { cohort: input.cohort } : {}),
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    const { ref, data, label } = newDraftRun(db, courseId, typeof rawTitle === "string" ? rawTitle : "", input, actor.uid);
+    tx.create(ref, data);
     tx.update(roundRef, {
       [`programmes.${programmeId}.runId`]: ref.id,
       updatedAt: FieldValue.serverTimestamp(),

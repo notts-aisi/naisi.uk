@@ -4038,6 +4038,20 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- A term whose courses each take their own applications ------------
+    // (src/lib/applications/intakes/). The term itself is an admission round
+    // (`formVersion: 3`) and its question sets are the round's own
+    // subcollection, so both are already shut above.
+    //
+    //  - `intakeSettings/{termId}__{intakeId}` holds what the course hub never
+    //    reads about one intake: its page's timeline, how its applications are
+    //    reviewed, its email tests and the wording of its outcome emails.
+    //    Written by an admin's route when a course is added to a term, and
+    //    read and written by routes only, so every browser is refused.
+    match /intakeSettings/{settingsId} {
+      allow read, write: if false;
+    }
+
     // === end V3 W1 PR4: admissions =======================================
 
     // =====================================================================

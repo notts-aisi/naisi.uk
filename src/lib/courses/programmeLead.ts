@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
 import type { ProgrammeKind } from "@/lib/applications/model";
 import type { ApplicationForm } from "@/lib/applications/normalise";
@@ -15,8 +15,10 @@ import { firstWord } from "@/lib/firestore/applicationEmails";
  * A course run has no lead of its own. A programme on an application form
  * names the run its people go onto (`programmes.<id>.runId`, written only by
  * `setProgrammeRun` in `src/lib/applications/handover/run.ts`), and that
- * programme's lead (`programmes.<id>.leadUid`) leads the run. Two kinds of
- * code ask about them:
+ * programme's lead (`programmes.<id>.leadUid`) leads the run. An intake of a
+ * per-course term names the run made for it the same way (written when the
+ * course is added to the term, `src/lib/applications/intakes/write.ts`), and
+ * its lead leads that run. Two kinds of code ask about them:
  *
  *  - A GATE asks whether the person making the request is that lead
  *    (`programmeLedBy`), and holds them to the bar with their live session.
@@ -86,10 +88,15 @@ export function namingProgrammeIn(
   return found.length === 1 ? found[0] : null;
 }
 
-/** The programme that names this run, read from every form: one equality on one field, the hand-over's own read. */
+/**
+ * The programme that names this run, read from every term of either kind
+ * (`listTermsForHub`: one equality on one field for each kind). An intake of
+ * a per-course term names its own run as a programme on a combined form
+ * does, and its lead leads that run the same way.
+ */
 export async function readNamingProgramme(db: Firestore, runId: string): Promise<NamingProgramme | null> {
   if (!runId) return null;
-  return namingProgrammeIn(await listForms(db), runId);
+  return namingProgrammeIn(await listTermsForHub(db), runId);
 }
 
 /**

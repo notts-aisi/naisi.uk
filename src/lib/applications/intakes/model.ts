@@ -1,0 +1,226 @@
+import type { AdmissionRoundDoc } from "@/lib/firestore/admissionRounds";
+import type {
+  DecisionEmailTest,
+  EmailWording,
+  PER_COURSE_FORM_VERSION,
+  ProgrammeSettings,
+} from "../model";
+
+/**
+ * A TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS: its shape, in one
+ * place. Types and limits, no behaviour (that is `./normalise.ts`, `./view.ts`
+ * and `./write.ts`).
+ *
+ * ## The words
+ *
+ *  - A COURSE is the lasting thing (`courses/{courseId}`): its page, crest,
+ *    kind and colour. It outlives its terms.
+ *  - A TERM is a season. Spring 2027 is one. A term is stored on an admission
+ *    round, as the combined form is, and says which kind it is by
+ *    `formVersion`: 2 for Autumn's one combined form, 3 for a term whose
+ *    courses each take their own applications.
+ *  - AN INTAKE is a course in a term. It is the term's programme entry
+ *    (`programmes.<intakeId>`, the combined form's `ProgrammeSettings` with the
+ *    fields below beside them) and the course run made for it
+ *    (`courseRuns/{runId}`), so groups, weeks, attendance, coursework and
+ *    messages stay keyed by the run and the existing course hub serves it.
+ *
+ * ## Where each piece is stored
+ *
+ *  - THE TERM is `admissionRounds/{termId}` with `formVersion: 3` and the
+ *    fields in {@link PerCourseTermFields}, beside every field a round keeps.
+ *  - EACH INTAKE is `programmes.<intakeId>` on the term, in
+ *    {@link IntakeEntry}, and its run.
+ *  - WHAT THE HUB NEVER READS about an intake (its page's timeline, how it is
+ *    reviewed, its email tests and wording, when its questions locked) is
+ *    `intakeSettings/{termId}__{intakeId}`, in {@link IntakeSettingsDoc}.
+ *  - THE TERM'S QUESTION SETS are `admissionRounds/{termId}/questionSets`,
+ *    the combined form's own subcollection and shape. A shared section is a
+ *    set with scope `everybody`; an intake's own sections are sets scoped to
+ *    its programme id.
+ *
+ * Every one of these is `allow read, write: if false` in the rules. Nothing is
+ * read or written from a browser; routes on the Admin SDK are the boundary.
+ *
+ * ## What reads it
+ *
+ * Nothing written for the combined form. Its loader (`loadForm`) answers null
+ * for a per-course term, and the older round code refuses one as it refuses a
+ * form (`src/lib/admissions/formFence.ts`). The course hub reads one only
+ * through `hubTermOf` (`./normalise.ts`), which the loaders that opt in call;
+ * `tests/admissions-form-fence.test.mjs` lists every file that can address a
+ * round with what it does about this kind.
+ */
+
+/** How somebody joins an intake: by its application form, or by invitation only (no form, no Apply button). */
+export type JoinMode = "form" | "invitation";
+
+export const JOIN_MODES: readonly JoinMode[] = ["form", "invitation"];
+
+/**
+ * Whether an intake takes applications: not yet, now, or no longer. An
+ * admin's switch, stored. Whether its deadline has passed is worked out from
+ * `applyBy` when it is read, never stored.
+ */
+export type IntakeApplications = "draft" | "open" | "closed";
+
+export const INTAKE_APPLICATION_STATES: readonly IntakeApplications[] = ["draft", "open", "closed"];
+
+/** The fields an intake's programme entry carries beside the combined form's `ProgrammeSettings`. */
+export type IntakeEntryFields = {
+  /** When applications open. An instant; null until somebody sets it. */
+  opensAt: Date | null;
+  /** The deadline. An instant; past it an open intake is "past the deadline". */
+  applyBy: Date | null;
+  /**
+   * The day results are promised by, as a CIVIL date ("YYYY-MM-DD",
+   * Europe/London): a promise about a day, as the combined form's
+   * `decisionsByDate` is, and never compared against an instant.
+   */
+  resultsBy: string | null;
+  /** The Monday of week 1, as a civil date. */
+  week1: string | null;
+  joinMode: JoinMode;
+  applications: IntakeApplications;
+};
+
+/** One intake's programme entry, as this system reads it. */
+export type IntakeEntry = ProgrammeSettings & IntakeEntryFields;
+
+/** The fields a round carries when it is a per-course term. */
+export type PerCourseTermFields = {
+  formVersion: typeof PER_COURSE_FORM_VERSION;
+  /** The term's first and last day, as civil dates. */
+  startsOn: string | null;
+  endsOn: string | null;
+  /**
+   * When the term's shared sections stopped taking changes: stamped the
+   * first time anybody sends an application that answers them. Null until
+   * then.
+   */
+  sharedLockedAt: Date | null;
+  /** Intake ids, in the order the term lists them. */
+  programmeIds: string[];
+  programmes: Record<string, IntakeEntry>;
+  /** Question set ids, in the order the term asks them. */
+  questionSetIds: string[];
+};
+
+/** A per-course term as the rest of this system reads it: the round it is, and the fields above. */
+export type PerCourseTerm = PerCourseTermFields & { round: AdmissionRoundDoc };
+
+// ---------------------------------------------------------------------------
+// What the hub never reads
+// ---------------------------------------------------------------------------
+
+/** The collection of each intake's side document. */
+export const INTAKE_SETTINGS_COLLECTION = "intakeSettings";
+
+/** An intake's side document's id. Construct only: never parsed back apart. */
+export function intakeSettingsId(termId: string, intakeId: string): string {
+  return `${termId}__${intakeId}`;
+}
+
+/** Which colour a phase of the timeline is drawn in: the course's own, or the second one. */
+export type PhaseColour = "programme" | "second";
+
+export const PHASE_COLOURS: readonly PhaseColour[] = ["programme", "second"];
+
+/** One phase of the timeline an intake's page shows: "Reading groups", "Project". */
+export type TimelinePhase = { id: string; name: string; colour: PhaseColour };
+
+/** One week of that timeline, in the phase it belongs to. */
+export type TimelineWeek = {
+  /** 1 for week 1. */
+  number: number;
+  title: string;
+  /** A phase's id, or null for a week in no phase. */
+  phaseId: string | null;
+  summary: string;
+};
+
+/** Whether every reviewer reads every application, or applications are read in batches. */
+export type ReviewMode = "everyone" | "batches";
+
+export const REVIEW_MODES: readonly ReviewMode[] = ["everyone", "batches"];
+
+/**
+ * One batch of applications, read together: the applications sent before
+ * `sentBy` that no earlier batch holds. Shape only; the package that builds
+ * reviewing writes it.
+ */
+export type ReviewBatch = { id: string; label: string; sentBy: Date | null };
+
+/**
+ * The outcomes an intake's decision can have, and so the emails it can word:
+ * Accept, Let's talk, Another course, Not this time, and Decline.
+ */
+export type IntakeOutcome = "accept" | "lets-talk" | "another-course" | "not-this-time" | "decline";
+
+export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
+  "accept",
+  "lets-talk",
+  "another-course",
+  "not-this-time",
+  "decline",
+];
+
+/** `intakeSettings/{termId}__{intakeId}`, as this system reads it. */
+export type IntakeSettingsDoc = {
+  id: string;
+  termId: string;
+  intakeId: string;
+  timeline: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
+  reviewMode: ReviewMode;
+  /** How many reviews an application wants before it counts as read. */
+  reviewsNeeded: number;
+  batches: ReviewBatch[];
+  /** The last test of each outcome's email, by outcome. */
+  emailTests: Partial<Record<IntakeOutcome, DecisionEmailTest>>;
+  /** The intake's own wording for each outcome's email. */
+  outcomeWording: Partial<Record<IntakeOutcome, EmailWording>>;
+  /** When the intake's own questions stopped taking changes. Null until then. */
+  questionsLockedAt: Date | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
+
+/** Budgets for what an intake's side document holds. */
+export const INTAKE_LIMITS = {
+  maxPhases: 6,
+  phaseName: 40,
+  maxTimelineWeeks: 20,
+  weekTitle: 80,
+  weekSummary: 300,
+  maxBatches: 12,
+  batchLabel: 60,
+  maxReviewsNeeded: 12,
+} as const;
+
+// ---------------------------------------------------------------------------
+// The intake view
+// ---------------------------------------------------------------------------
+
+/**
+ * Where an intake stands. WORKED OUT WHEN IT IS READ, NEVER STORED:
+ *
+ *  - `draft`, `open`, `past-deadline` (open, and after `applyBy`) and
+ *    `closed` come from the intake's `applications` switch and its dates;
+ *  - `running` and `completed` come from its run's own status, and win.
+ */
+export type IntakeStatus = "draft" | "open" | "past-deadline" | "closed" | "running" | "completed";
+
+export const INTAKE_STATUSES: readonly IntakeStatus[] = [
+  "draft",
+  "open",
+  "past-deadline",
+  "closed",
+  "running",
+  "completed",
+];
+
+/**
+ * Which kind of term an intake is in. `legacy` is Autumn's combined form, whose
+ * programmes are each read as an intake without anything of theirs rewritten.
+ */
+export type IntakeTermKind = "legacy" | "per-course";

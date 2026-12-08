@@ -140,9 +140,46 @@ export type CourseDoc = {
    * route; null for a course with none, which shows no card on any week.
    */
   predictionCard: PredictionCard | null;
+  /**
+   * A fellowship or the incubator: what kind of course this is, whatever term
+   * it runs in. Absent on every course made before courses took their own
+   * applications, and read as null then: nothing guesses a kind for a course
+   * that has none, so a course is added to a term only once it says
+   * (`src/lib/applications/intakes/write.ts`).
+   */
+  kind: CourseKind | null;
+  /**
+   * The programme colour this course is drawn in: one of the programme colour
+   * tokens in `src/theme/tokens.css` (`--programme-<key>`), whose keys are the
+   * crest keys. Null for a course with none, and for every course made before
+   * the field existed.
+   */
+  colour: ProgrammeColour | null;
   createdAt?: Date | null;
   updatedAt?: Date | null;
 };
+
+/** What kind of course a course is. The same two kinds a programme on a form has. */
+export type CourseKind = "fellowship" | "incubator";
+
+export const COURSE_KINDS: readonly CourseKind[] = ["fellowship", "incubator"];
+
+/**
+ * A programme colour: the key of one `--programme-<key>` token in
+ * `src/theme/tokens.css`. Those tokens are one per programme crest, so the
+ * keys are the crest keys and are checked by the crest's own check.
+ */
+export type ProgrammeColour = CrestKey;
+
+/** True for a value that names a programme colour token. */
+export function isProgrammeColour(value: unknown): value is ProgrammeColour {
+  return isCrestKey(value);
+}
+
+/** A stored kind, or null: an absent or unknown kind is never read as one. */
+function asCourseKind(value: unknown): CourseKind | null {
+  return COURSE_KINDS.includes(value as CourseKind) ? (value as CourseKind) : null;
+}
 
 // ---- Course run ----
 
@@ -1418,6 +1455,9 @@ export function normalizeCourse(id: string, data: Raw): CourseDoc {
     crest: isCrestKey(data.crest) ? data.crest : null,
     routes: normalizeCourseRoutes(data.routes),
     predictionCard: normalizePredictionCard(data.predictionCard),
+    // Absent on every course made before these fields: read as none, never guessed.
+    kind: asCourseKind(data.kind),
+    colour: isProgrammeColour(data.colour) ? data.colour : null,
     createdAt: tsToDate(data.createdAt),
     updatedAt: tsToDate(data.updatedAt),
   };

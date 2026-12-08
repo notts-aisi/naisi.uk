@@ -1,6 +1,6 @@
 import "server-only";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { isApplicationForm } from "@/lib/applications/normalise";
+import { isApplicationForm, isPerCourseTerm } from "@/lib/applications/normalise";
 import { normalizeAdmissionRound } from "@/lib/firestore/admissionRounds";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { pickLiveRound, type LiveRoundCandidate } from "@/lib/admissions/liveRound";
@@ -143,6 +143,7 @@ export async function fetchLiveRoundForRuns(
 
   const candidates: RoundCandidate[] = snap.docs
     .filter((doc) => !isApplicationForm(doc.data()))
+    .filter((doc) => !isPerCourseTerm(doc.data()))
     .map((doc) => toCandidate(normalizeAdmissionRound(doc.id, doc.data() ?? {})));
 
   const best = pickLiveRound(candidates, now);
@@ -241,6 +242,7 @@ export async function listLiveRoundsByCourse(
 
   const rounds = snap.docs
     .filter((doc) => !isApplicationForm(doc.data()))
+    .filter((doc) => !isPerCourseTerm(doc.data()))
     .map((doc) => normalizeAdmissionRound(doc.id, doc.data() ?? {}));
 
   // Runs a round names that the caller did not already hold, resolved in one

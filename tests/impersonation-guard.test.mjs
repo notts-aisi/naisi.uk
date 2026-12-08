@@ -314,6 +314,8 @@ const MUST_GUARD = [
   ["src/app/api/admissions/rounds/[roundId]/decide/route.ts", "decides somebody's application, writes them onto a run's facilitator list and emails them the answer"],
   ["src/app/api/admissions/forms/route.ts", "makes an application form, the thing a whole term applies to"],
   ["src/app/api/admissions/forms/[roundId]/route.ts", "changes a form's dates and order and adds a programme to it"],
+  ["src/app/api/admissions/forms/terms/route.ts", "makes a term whose courses each take their own applications"],
+  ["src/app/api/admissions/forms/[roundId]/courses/route.ts", "adds a course to a term, making its intake and the course run people will be placed on"],
   ["src/app/api/admissions/forms/[roundId]/sets/route.ts", "adds a question set to the form applicants answer"],
   ["src/app/api/admissions/forms/[roundId]/sets/[setId]/route.ts", "writes and deletes the questions applicants are asked"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/route.ts", "changes what applicants are shown about a programme, the wording of its emails, and closes it"],

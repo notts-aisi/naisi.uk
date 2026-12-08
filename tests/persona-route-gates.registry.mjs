@@ -901,6 +901,23 @@ export const ROUTES = {
         "is read, and the admin meets the validation: a form needs a name.",
     },
   },
+  "/api/admissions/forms/terms": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Only an admin makes a term whose courses each take their own applications; everyone else is " +
+        "forbidden before the body is read, and the admin meets the validation: a term needs a name and two days.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/courses": {
+    POST: {
+      expect: adminOnly(400),
+      why:
+        "Only an admin adds a course to a term; everyone else, a programme's lead included, is forbidden " +
+        "before the body is read, and the admin meets the validation on an empty body before any read: a " +
+        "course has to be named.",
+    },
+  },
   "/api/admissions/forms/[roundId]": {
     GET: {
       expect: signedIn(404),

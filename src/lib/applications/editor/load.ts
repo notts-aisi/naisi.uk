@@ -8,7 +8,8 @@ import { canEditProgramme, canRunTerm, canSeeForm, roleOnProgramme } from "../ac
 import { isInTerm, tallyTerm, type TermTally } from "../decisions";
 import { FORM_VERSION, type ProgrammeSettings, type QuestionSetDoc } from "../model";
 import { isApplicationForm, isId, normaliseForm, type ApplicationForm } from "../normalise";
-import { loadForm, loadQuestionSets } from "../repo";
+import { isPerCourseReading } from "../intakes/normalise";
+import { loadForm, loadQuestionSets, loadTermForHub } from "../repo";
 import { reviewingHasBegunOn } from "../scoring";
 import { rankedProgrammes } from "../sections";
 import { listDecisions, listReviews, listSentApplications, listSentApplicationsOnce } from "../staffRepo";
@@ -58,7 +59,16 @@ export async function loadFormForStaff(
   now: Date = new Date(),
 ): Promise<LoadedForm | null> {
   if (!isId(roundId)) return null;
-  const form = await loadForm(db, roundId);
+  return loadedFor(db, user, await loadForm(db, roundId), now);
+}
+
+/** What a staff screen is drawn from, for somebody with a role on the form they are handed. */
+async function loadedFor(
+  db: Firestore,
+  user: SessionUser,
+  form: ApplicationForm | null,
+  now: Date,
+): Promise<LoadedForm | null> {
   if (!form || !canSeeForm(user, form)) return null;
   const names = await namesOnForm(db, form);
   return { form, context: contextFor(user, form, names, now) };
@@ -200,7 +210,39 @@ export async function loadProgrammeForStaff(
   now: Date = new Date(),
 ): Promise<LoadedProgramme | null> {
   if (!isId(programmeId)) return null;
-  const loaded = await loadFormForStaff(db, user, roundId, now);
+  return programmeFor(db, user, await loadFormForStaff(db, user, roundId, now), programmeId);
+}
+
+/**
+ * ONE PROGRAMME OF A TERM OF EITHER KIND, for anybody with a role on it: a
+ * programme on a combined form, as `loadProgrammeForStaff` reads it, or an
+ * intake of a per-course term, read through `loadTermForHub` in the same
+ * shape. For the head the course hub's tabbed pages sit under, and nothing
+ * else: every screen of the combined form's own (Settings, the list of
+ * applications, People) still loads through `loadProgrammeForStaff`, which
+ * answers null for a per-course term.
+ *
+ * An intake has no applications on the combined form's list, so its count is
+ * nought and nothing of that list is read.
+ */
+export async function loadHubProgrammeForStaff(
+  db: Firestore,
+  user: SessionUser,
+  roundId: string,
+  programmeId: string,
+  now: Date = new Date(),
+): Promise<LoadedProgramme | null> {
+  if (!isId(roundId) || !isId(programmeId)) return null;
+  return programmeFor(db, user, await loadedFor(db, user, await loadTermForHub(db, roundId), now), programmeId);
+}
+
+/** The programme on a loaded term, for somebody with a role on it, or null. */
+async function programmeFor(
+  db: Firestore,
+  user: SessionUser,
+  loaded: LoadedForm | null,
+  programmeId: string,
+): Promise<LoadedProgramme | null> {
   if (!loaded) return null;
   // The programme has to be one the form itself holds before anything asks
   // about a role on it.
@@ -212,7 +254,7 @@ export async function loadProgrammeForStaff(
     ...loaded,
     programme,
     role,
-    applications: await countApplicationsTo(db, loaded.form, programmeId),
+    applications: isPerCourseReading(loaded.form) ? 0 : await countApplicationsTo(db, loaded.form, programmeId),
   };
 }
 

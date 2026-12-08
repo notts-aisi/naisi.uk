@@ -8,7 +8,7 @@ import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/co
 import { opensProgrammeGroups, roleOnProgramme } from "../access";
 import { own } from "../keys";
 import { isId, type ApplicationForm } from "../normalise";
-import { loadForm } from "../repo";
+import { loadForm, loadTermForHub } from "../repo";
 import { RUNS_COLLECTION, readRun } from "./run";
 
 /**
@@ -65,7 +65,34 @@ export async function loadProgrammeRun(
   programmeId: string,
 ): Promise<ProgrammeRunOutcome> {
   if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
-  const form = await loadForm(db, roundId);
+  return programmeRunOf(db, actor, await loadForm(db, roundId), programmeId);
+}
+
+/**
+ * THE RUN OF A PROGRAMME ON A TERM OF EITHER KIND: a programme on a combined
+ * form, as `loadProgrammeRun` reads it, or an intake of a per-course term,
+ * read through `loadTermForHub` in the same shape. The same answers, decided
+ * the same way. For the course hub's tabs that opt in to per-course terms
+ * (the Weeks tab); every other caller of `loadProgrammeRun` still answers a
+ * per-course term as no programme here.
+ */
+export async function loadHubProgrammeRun(
+  db: Firestore,
+  actor: SessionUser,
+  roundId: string,
+  programmeId: string,
+): Promise<ProgrammeRunOutcome> {
+  if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
+  return programmeRunOf(db, actor, await loadTermForHub(db, roundId), programmeId);
+}
+
+/** The view, from a term already read (or null for none). */
+async function programmeRunOf(
+  db: Firestore,
+  actor: SessionUser,
+  form: ApplicationForm | null,
+  programmeId: string,
+): Promise<ProgrammeRunOutcome> {
   if (!form) return { status: "none" };
   const programme = own(form.programmes, programmeId);
   if (!programme) return { status: "none" };
