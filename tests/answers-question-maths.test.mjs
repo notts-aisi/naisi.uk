@@ -10,7 +10,9 @@
  *  2. WHAT KATEX IS ASKED: the options are pinned (MathML only, trust off, a
  *     mistake caught and drawn as the source text), and the output for every
  *     command that could load something or set an attribute holds no link,
- *     no script, no image, no style and no handler.
+ *     no script, no image, no style and no handler. Maths that uses a command
+ *     which only moves or paints (`\kern`, `\rule`, `\raisebox` and the rest)
+ *     is drawn as its source, and ordinary maths carries no style attribute.
  *  3. THE COMPONENT (`src/components/answers/QuestionText.tsx`) draws a text
  *     segment as text and a maths segment as KaTeX's markup, and nothing else.
  *  4. THE FORM BUILDER'S SENTENCE about maths, and its example, describe what
@@ -24,7 +26,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 
 const { loadTs } = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
 
-const { questionSegments, KATEX_OPTIONS, MAX_MATHS } = await loadTs("lib/answers/questionMaths.ts");
+const { questionSegments, KATEX_OPTIONS, MAX_MATHS, LAYOUT_COMMANDS } = await loadTs("lib/answers/questionMaths.ts");
 const { default: QuestionText } = await loadTs("components/answers/QuestionText.tsx");
 const hints = await loadTs("lib/answers/hints.ts");
 
@@ -75,6 +77,27 @@ const ROWS = [
   ["a macro that never stops", "$\\def\\a{\\a}\\a$", [T("$\\def\\a{\\a}\\a$")]],
   ["maths and a mistake side by side", "$x$ and $\\frac{$", [M("x"), T(" and $\\frac{$")]],
 
+  // --- a command that only moves or paints: its source, like a mistake ---
+  ["a negative kern", "$\\kern-1000em x$", [T("$\\kern-1000em x$")]],
+  ["a kern in mu", "$\\mkern-500mu x$", [T("$\\mkern-500mu x$")]],
+  ["a skip in mu", "$\\mskip-500mu x$", [T("$\\mskip-500mu x$")]],
+  ["a horizontal skip", "$\\hskip-10em x$", [T("$\\hskip-10em x$")]],
+  ["a horizontal space", "$\\hspace{-5em}x$", [T("$\\hspace{-5em}x$")]],
+  ["a starred horizontal space", "$\\hspace*{-5em}x$", [T("$\\hspace*{-5em}x$")]],
+  ["a raised box", "$\\raisebox{-1000em}{x}$", [T("$\\raisebox{-1000em}{x}$")]],
+  ["a rule pushed down", "$\\rule[-1000em]{1em}{1em}$", [T("$\\rule[-1000em]{1em}{1em}$")]],
+  ["a large rule", "$\\rule{500em}{500em}$", [T("$\\rule{500em}{500em}$")]],
+  ["a coloured box", "$\\colorbox{red}{x}$", [T("$\\colorbox{red}{x}$")]],
+  ["a framed coloured box", "$\\fcolorbox{red}{blue}{x}$", [T("$\\fcolorbox{red}{blue}{x}$")]],
+  ["overlaps", "$\\llap{x}\\rlap{y}\\clap{z}$", [T("$\\llap{x}\\rlap{y}\\clap{z}$")]],
+  ["maths overlaps", "$\\mathllap{x}$ $\\mathrlap{y}$ $\\mathclap{z}$", [T("$\\mathllap{x}$ $\\mathrlap{y}$ $\\mathclap{z}$")]],
+  ["a smash", "$\\smash{x}$", [T("$\\smash{x}$")]],
+  ["phantoms", "$\\phantom{x}$ $\\hphantom{y}$ $\\vphantom{z}$", [T("$\\phantom{x}$ $\\hphantom{y}$ $\\vphantom{z}$")]],
+  ["a macro that would hide one", "$\\def\\k{\\kern}\\k-9em x$", [T("$\\def\\k{\\kern}\\k-9em x$")]],
+  ["only that piece is refused", "$x$ then $\\kern-9em y$", [M("x"), T(" then $\\kern-9em y$")]],
+  ["a longer name is not the command", "$\\kernel$", [T("$\\kernel$")]],
+  ["the word without a backslash is maths", "$kern$", [M("kern")]],
+
   // --- hostile: text stays text ---
   ["markup outside maths is text", "<script>alert(1)</script> $x$", [T("<script>alert(1)</script> "), M("x")]],
   ["a markdown link is text", "[click](javascript:alert(1))", [T("[click](javascript:alert(1))")]],
@@ -95,6 +118,14 @@ describe("where maths starts and stops", () => {
         assert.ok(segment.text.length > 0, name);
         if (at > 0) assert.notEqual(segments[at - 1].kind, "text", `${name}: two text segments side by side`);
       });
+    }
+  });
+
+  test("every command that only moves or paints makes its maths text", () => {
+    assert.ok(LAYOUT_COMMANDS.length >= 19);
+    for (const name of LAYOUT_COMMANDS) {
+      const text = `$\\${name}{x}$`;
+      assert.deepEqual(shape(questionSegments(text)), [T(text)], name);
     }
   });
 
@@ -156,10 +187,34 @@ const HOSTILE_MATHS = [
   "\\text{\" onmouseover=\"alert(1)}",
   "\\color{red}{x}",
   "\\textcolor{#f00}{x}",
-  "\\rule{500em}{500em}",
-  "\\kern{500em}x",
   "\\operatorname{<b>}",
   "\\mathrm{&amp;}",
+];
+
+/** Maths a question might really hold. Each draws, and none of it moves or paints anything. */
+const ORDINARY_MATHS = [
+  "\\lambda",
+  "10^7",
+  "x_1 + x_2",
+  "\\frac{a}{b}",
+  "\\sqrt{x}",
+  "\\sum_{i=1}^n i",
+  "\\int_0^1 f(x)\\,dx",
+  "\\lim_{x \\to 0} \\frac{\\sin x}{x}",
+  "\\mathbb{R}",
+  "\\alpha + \\beta",
+  "\\hat{x}",
+  "\\overline{x}",
+  "\\binom{n}{k}",
+  "\\left( x \\right)",
+  "\\text{word}",
+  "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}",
+  "\\boxed{x}",
+  "\\xrightarrow{f}",
+  "\\underbrace{x}_{a}",
+  "\\color{red}{x}",
+  "\\quad x",
+  "p(\\theta \\mid D) \\propto p(D \\mid \\theta)\\,p(\\theta)",
 ];
 
 describe("what KaTeX is asked, and what it gives back", () => {
@@ -199,15 +254,25 @@ describe("what KaTeX is asked, and what it gives back", () => {
       }
     }
     // Most of them draw, so the checks above read real output.
-    assert.ok(drawn >= 15, `only ${drawn} of ${HOSTILE_MATHS.length} were drawn as maths`);
+    assert.ok(drawn >= 14, `only ${drawn} of ${HOSTILE_MATHS.length} were drawn as maths`);
   });
 
-  test("a refused command is drawn in the error colour, and the size of anything is capped", () => {
+  test("a refused command is drawn in the error colour", () => {
     const [href] = questionSegments("$\\href{javascript:alert(1)}{x}$");
     assert.equal(href.kind, "maths");
     assert.match(href.html, /<mstyle mathcolor="#ff7a7f"><mtext>\\href<\/mtext><\/mstyle>/);
-    const [rule] = questionSegments("$\\rule{500em}{500em}$");
-    assert.match(rule.html, /width="10em" height="10em"/);
+  });
+
+  test("ordinary maths draws, with no style attribute and nothing that moves or paints", () => {
+    for (const source of ORDINARY_MATHS) {
+      const segments = questionSegments(`$${source}$`);
+      assert.equal(segments.length, 1, source);
+      assert.equal(segments[0].kind, "maths", `${source} was not drawn as maths`);
+      for (const tag of tagsIn(segments[0].html)) {
+        assert.ok(!/\sstyle\s*=/i.test(tag), `${source} drew ${tag}`);
+        assert.ok(!/\s(voffset|mathbackground)\s*=|\swidth\s*=\s*"-/i.test(tag), `${source} drew ${tag}`);
+      }
+    }
   });
 
   test("the source, wherever KaTeX repeats it, is escaped", () => {

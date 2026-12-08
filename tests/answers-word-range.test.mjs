@@ -3,10 +3,14 @@
  *
  * Run with `npm test` (Node's built-in runner, no dependencies).
  *
- *  1. THE COUNT (`wordFit` in `src/lib/answers/wordRange.ts`) is the form's
- *     own `countWords`, run here over the same texts, and the fit against a
- *     range is held at every edge: one word under, on each bound, one over.
- *     A bound that is not a whole number not below nought is no bound.
+ *  1. THE COUNT (`countAnswerWords` and `wordFit` in
+ *     `src/lib/answers/wordRange.ts`): ordinary prose counts exactly as the
+ *     Autumn form's `countWords` counts it, a bullet's dash is not a word, and
+ *     nothing invisible is a word or joins two words into one (the two
+ *     attacks: words joined by a blank that draws as nothing, and spaces
+ *     between characters that take up no room). The fit against a range is
+ *     held at every edge, and a bound that is not a whole number not below
+ *     nought is no bound.
  *  2. THE SERVER CHECK (`answersOutsideRange`) returns the ids of the answers
  *     outside their range, in question order, and nothing else. A blank, a
  *     missing or a non-text answer is another check's to refuse, and a
@@ -28,7 +32,7 @@ const { loadTs } = createLoader({ stubs: new Map([["./WordMeter.module.css", STY
 const range = await loadTs("lib/answers/wordRange.ts");
 const { countWords } = await loadTs("lib/applications/validate.ts");
 const { default: WordMeter } = await loadTs("components/answers/WordMeter.tsx");
-const { wordFit, answersOutsideRange, wordMeterWords, rangeWords, LONG_ANSWER_WORDS } = range;
+const { countAnswerWords, wordFit, answersOutsideRange, wordMeterWords, rangeWords, LONG_ANSWER_WORDS } = range;
 
 const words = (n) => Array.from({ length: n }, (_, at) => `w${at}`).join(" ");
 
@@ -36,23 +40,76 @@ const words = (n) => Array.from({ length: n }, (_, at) => `w${at}`).join(" ");
 // 1. The count
 // ---------------------------------------------------------------------------
 
-describe("the count is the form's own", () => {
-  test("every text counts as countWords counts it", () => {
-    const texts = [
+describe("what counts as a word", () => {
+  test("ordinary prose counts exactly as the Autumn form's countWords counts it", () => {
+    const prose = [
       "",
       "   ",
       "one",
       "  one  two  ",
       "one\ntwo\tthree",
-      "- a bullet\n- **bold** words",
-      "hyphen-ated words, and punctuation .",
-      " non breaking spaces",
-      "　ideographic　space",
+      "I read the article twice. The second time, I took notes on the parts about scaling.",
+      "Hyphen-ated words, numbers like 10,000 and 3.5, and it's all one count.",
+      "In 2026 I wrote 3 short papers on interpretability.\n\nThe first was about probes.",
+      "Caf\u00e9 na\u00efve r\u00e9sum\u00e9 \u00fcber",
+      "\u00a0non\u00a0breaking\u00a0spaces",
+      "\u3000ideographic\u3000space",
       words(1000),
     ];
-    for (const text of texts) {
-      assert.equal(wordFit(text, {}).count, countWords(text), JSON.stringify(text.slice(0, 40)));
+    for (const text of prose) {
+      assert.equal(countAnswerWords(text), countWords(text), JSON.stringify(text.slice(0, 40)));
+      assert.equal(wordFit(text, {}).count, countAnswerWords(text));
     }
+  });
+
+  test("a bulleted answer counts its words and not its dashes", () => {
+    const text = "- first point here\n- **second** point\n-\n- -";
+    assert.equal(countAnswerWords(text), 5);
+    assert.equal(countWords(text), 10, "the Autumn counter would count the dashes");
+  });
+
+  test("a run of marks with no letter or digit is not a word", () => {
+    assert.equal(countAnswerWords("\u2014 \u2026 !! ** ( ) -- \u00b7"), 0);
+    assert.equal(countAnswerWords("yes \u2014 really"), 2);
+  });
+
+  test("words joined by a blank that draws as nothing are still that many words", () => {
+    for (const blank of ["\u2800", "\u3164", "\u115f", "\u1160", "\uffa0", "\u200b", "\u2060", "\ufeff", "\u00ad"]) {
+      const joined = Array.from({ length: 1500 }, (_, at) => `w${at}`).join(blank);
+      if (["\u2800", "\u3164", "\u200b"].includes(blank)) {
+        assert.equal(countWords(joined), 1, "the attack is real against a white-space split");
+      }
+      assert.equal(countAnswerWords(joined), 1500, `joined by U+${blank.codePointAt(0).toString(16)}`);
+      assert.equal(wordFit(joined, LONG_ANSWER_WORDS).fit, "over");
+    }
+  });
+
+  test("characters that take up no room, with spaces between them, are no words at all", () => {
+    for (const invisible of ["\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u2800", "\u3164", "\u00ad", "\u202e"]) {
+      const padding = Array.from({ length: 300 }, () => invisible).join(" ");
+      if (["\u200b", "\u2800", "\u3164"].includes(invisible)) {
+        assert.equal(countWords(padding), 300, "the attack is real against a white-space split");
+      }
+      assert.equal(countAnswerWords(padding), 0, `U+${invisible.codePointAt(0).toString(16)}`);
+      assert.equal(wordFit(padding, LONG_ANSWER_WORDS).fit, "under");
+      assert.equal(countAnswerWords(`${padding} ${words(10)}`), 10);
+    }
+  });
+
+  test("a script that writes no space between words counts each unbroken run as one word: a known limit", () => {
+    // Chinese, Japanese and Thai put no space between words, so each run is one
+    // word here. Telling those words apart needs a dictionary. This test pins
+    // the limit so a change to it is a decision, not an accident.
+    assert.equal(countAnswerWords("\u6211\u559c\u6b22\u5b66\u4e60\u4eba\u5de5\u667a\u80fd\u5b89\u5168"), 1);
+    assert.equal(countAnswerWords("\u0e09\u0e31\u0e19\u0e0a\u0e2d\u0e1a\u0e2d\u0e48\u0e32\u0e19"), 1);
+    assert.equal(countAnswerWords("\u6211\u559c\u6b22 AI \u5b89\u5168"), 3);
+  });
+
+  test("a very long answer is counted in time that grows with its length", () => {
+    const text = "word \u200b".repeat(100_000);
+    const before = performance.now();
+    assert.equal(countAnswerWords(text), 100_000);
+    assert.ok(performance.now() - before < 3000);
   });
 
   test("the fit at every edge of a range", () => {

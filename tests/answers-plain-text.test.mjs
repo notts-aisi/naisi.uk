@@ -17,9 +17,12 @@
  *     it holds.
  *  4. THE SENTENCE beside an answer box describes what is drawn: its two
  *     examples come back as a bullet and as bold.
- *  5. A LINK AN APPLICANT GAVE (`answerLinkHref`, `AnswerLink`) gets an Open
- *     button only for an http or https address on a named site, and the text
- *     is shown as typed either way.
+ *  5. A LINK AN APPLICANT GAVE (`answerLinkTarget`, `answerLinks`,
+ *     `AnswerLink`) gets an Open button naming its site only for an http or
+ *     https address whose site, as typed, is the site the parser found: plain
+ *     ASCII, a public name, never one that answers only on the reader's own
+ *     machine or network. An answer of up to five addresses is a line each;
+ *     anything else is the text alone. The text is shown as typed either way.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +42,7 @@ const { loadTs } = createLoader({
 
 const { answerBlocks } = await loadTs("lib/answers/answerText.ts");
 const { default: AnswerText } = await loadTs("components/answers/AnswerText.tsx");
-const { answerLinkHref, MAX_ANSWER_LINK } = await loadTs("lib/answers/answerLink.ts");
+const { answerLinkTarget, answerLinks, MAX_ANSWER_LINK, MAX_ANSWER_LINKS } = await loadTs("lib/answers/answerLink.ts");
 const { default: AnswerLink } = await loadTs("components/answers/AnswerLink.tsx");
 const hints = await loadTs("lib/answers/hints.ts");
 const { default: AnswerFormatHint } = await loadTs("components/answers/AnswerFormatHint.tsx");
@@ -304,23 +307,30 @@ describe("the sentence beside an answer box describes what is drawn", () => {
   });
 });
 
+
 // ---------------------------------------------------------------------------
 // 5. A link an applicant gave
 // ---------------------------------------------------------------------------
 
-/** Text that gets an Open button, and the address the button goes to. */
+/** An address that gets an Open button, where the button goes, and the site it names. */
 const OPENS = [
-  ["https://example.org", "https://example.org/"],
-  ["http://example.org/cv.pdf", "http://example.org/cv.pdf"],
-  ["HTTPS://Example.ORG/Path", "https://example.org/Path"],
-  ["Http://example.org", "http://example.org/"],
-  ["  https://github.com/someone/repo  ", "https://github.com/someone/repo"],
-  ["https://docs.google.com/document/d/abc123/edit?usp=sharing#heading=h.1", "https://docs.google.com/document/d/abc123/edit?usp=sharing#heading=h.1"],
-  ["https://example.org:8443/notebook", "https://example.org:8443/notebook"],
-  ["https://example.org/a<b>\"c\"", "https://example.org/a%3Cb%3E%22c%22"],
+  ["https://example.org", "https://example.org/", "example.org"],
+  ["http://example.org/cv.pdf", "http://example.org/cv.pdf", "example.org"],
+  ["HTTPS://Example.ORG/Path", "https://example.org/Path", "example.org"],
+  ["Http://example.org", "http://example.org/", "example.org"],
+  ["  https://github.com/someone/repo  ", "https://github.com/someone/repo", "github.com"],
+  [
+    "https://docs.google.com/document/d/abc123/edit?usp=sharing#heading=h.1",
+    "https://docs.google.com/document/d/abc123/edit?usp=sharing#heading=h.1",
+    "docs.google.com",
+  ],
+  ["https://example.org:8443/notebook", "https://example.org:8443/notebook", "example.org"],
+  ["https://example.org?q=1", "https://example.org/?q=1", "example.org"],
+  ["https://example.org/a<b>\"c\"", "https://example.org/a%3Cb%3E%22c%22", "example.org"],
+  ["https://www.linkedin.com/in/someone", "https://www.linkedin.com/in/someone", "www.linkedin.com"],
 ];
 
-/** Text that gets no button, grouped by why. */
+/** One address that gets no button, grouped by why. */
 const TEXT_ALONE = {
   "another scheme": [
     "javascript:alert(1)",
@@ -341,12 +351,10 @@ const TEXT_ALONE = {
     "www.example.org",
     "http:example.org",
     "https:/example.org",
-    "https:\\\\example.org",
   ],
   "a sentence with an address in it": [
     "see https://example.org",
     "https://example.org and more",
-    "https://example.org\nhttps://elsewhere.example",
   ],
   "a character a parser would drop, or that hides what the address says": [
     "https://exa\tmple.org",
@@ -354,69 +362,216 @@ const TEXT_ALONE = {
     "https://example.org/‮gro",
     "​https://example.org",
     "https://example.org/​",
+    "https://exa­mple.org",
     "https://example.org/\u0000",
   ],
+  "a character that only looks like a slash or a letter in the site": [
+    "https://docs.google.com∕document∕d∕abc.attacker.com",
+    "https://docs.google.com⁄document⁄d⁄abc.attacker.com",
+    "https://docs.google.com⠀document.attacker.com",
+    "https://аpple.com",
+    "https://exámple.org",
+    "https://example．org",
+    "https://example。org",
+  ],
+  "an international name, as typed or in its xn-- form": [
+    "https://bücher.example.org",
+    "https://xn--pple-43d.com",
+    "https://docs.xn--80ak6aa92e.com/",
+  ],
+  "a backslash anywhere": [
+    "https://evil.org\\@good.org",
+    "https:\\\\example.org",
+    "https://good.org\\evil.org",
+    "https://good.org/a\\b",
+  ],
   "a name before the site": [
-    "https://example.org@elsewhere.example/",
+    "https://example.org@elsewhere.org/",
     "https://user:secret@example.org/",
     "https://:secret@example.org/",
   ],
   "no named site": [
     "https://",
     "https:///cv",
-    "https://localhost/cv",
     "http://127.0.0.1:8080/admin",
     "http://192.168.1.1/",
     "http://2130706433/",
     "http://0x7f.1/",
     "http://[::1]/",
     "https://example",
+    "https://example.org.",
     "https://exa_mple.org",
     "https://-example.org",
+    "https://example.org:port/",
+  ],
+  "a name that answers only on the reader's own machine or network, or nowhere": [
+    "https://localhost/cv",
+    "https://LOCALHOST:3000/",
+    "https://foo.localhost:3000/",
+    "http://printer.local/",
+    "HTTP://PRINTER.LOCAL/",
+    "https://wiki.internal/",
+    "http://nas.lan/",
+    "http://router.home/",
+    "http://router.home.arpa/",
+    "https://site.test/",
+    "https://site.invalid/",
+    "https://site.example/",
   ],
 };
 
-const OPEN_BUTTON = /<a href="([^"]*)" target="_blank" rel="noopener nofollow" class="open">Open<span class="visually-hidden"> this link \(opens in a new tab\)<\/span><span aria-hidden="true"> ↗<\/span><\/a>/;
+const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-describe("a link an applicant gave", () => {
-  for (const [text, href] of OPENS) {
-    test(`gets an Open button: ${JSON.stringify(text)}`, () => {
-      assert.equal(answerLinkHref(text), href);
+const BUTTON =
+  /<a href="([^"]*)" target="_blank" rel="noopener noreferrer nofollow" class="open">Open ([^<]*)<span class="visually-hidden"> \(opens in a new tab\)<\/span><span aria-hidden="true"> ↗<\/span><\/a>/g;
+
+/** Each row of a drawn link answer: the text shown, and the button's address and label, if any. */
+function rowsIn(html) {
+  const inner = /^<div class="links">([\s\S]*)<\/div>$/.exec(html);
+  assert.ok(inner, `not one block of link rows: ${html}`);
+  const rows = [];
+  const row = /<div class="link"><span class="address">([\s\S]*?)<\/span>((?:<a [\s\S]*?<\/a>)?)<\/div>/g;
+  let read = "";
+  for (const match of inner[1].matchAll(row)) {
+    read += match[0];
+    const button = [...match[2].matchAll(BUTTON)];
+    assert.ok(button.length <= 1);
+    if (match[2] !== "") assert.equal(button.length, 1, `a button drawn some other way: ${match[2]}`);
+    rows.push({
+      text: unescape(match[1]),
+      href: button.length ? unescape(button[0][1]) : null,
+      label: button.length ? unescape(button[0][2]) : null,
+    });
+  }
+  assert.equal(read, inner[1], `something other than rows was drawn: ${html}`);
+  return rows;
+}
+
+const drawLink = (text, props = {}) => renderToStaticMarkup(createElement(AnswerLink, { text, ...props }));
+
+describe("one address an applicant gave", () => {
+  for (const [text, href, host] of OPENS) {
+    test(`gets an Open button naming its site: ${JSON.stringify(text)}`, () => {
+      assert.deepEqual(answerLinkTarget(text), { href, host });
     });
   }
 
   for (const [why, texts] of Object.entries(TEXT_ALONE)) {
-    test(`is text alone: ${why}`, () => {
-      for (const text of texts) assert.equal(answerLinkHref(text), null, JSON.stringify(text));
+    test(`gets no button: ${why}`, () => {
+      for (const text of texts) assert.equal(answerLinkTarget(text), null, JSON.stringify(text));
     });
   }
+
+  test("the button goes to the site the text names, letter for letter, wherever it is opened", () => {
+    for (const [text] of OPENS) {
+      const { href, host } = answerLinkTarget(text);
+      assert.equal(new URL(href).hostname, host);
+      assert.ok(text.toLowerCase().includes(`//${host}`), `${JSON.stringify(text)} does not name ${host}`);
+    }
+  });
 
   test("an address is opened up to its longest length, and not one character beyond", () => {
     const head = "https://example.org/";
     const longest = head + "a".repeat(MAX_ANSWER_LINK - head.length);
-    assert.equal(answerLinkHref(longest), longest);
-    assert.equal(answerLinkHref(`${longest}a`), null);
+    assert.equal(answerLinkTarget(longest).href, longest);
+    assert.equal(answerLinkTarget(`${longest}a`), null);
+  });
+});
+
+describe("an answer of addresses", () => {
+  const A = "https://www.linkedin.com/in/someone";
+  const B = "https://github.com/someone";
+  const line = (text) => ({ text, target: answerLinkTarget(text) });
+
+  test("one address is one line", () => {
+    assert.deepEqual(answerLinks(`  ${B}  `), { kind: "links", lines: [line(B)] });
   });
 
-  test("the component shows the text as typed, and the button only where the function gave an address", () => {
-    const drawLink = (text) => renderToStaticMarkup(createElement(AnswerLink, { text }));
-    for (const [text, href] of OPENS) {
-      const html = drawLink(text);
-      const button = OPEN_BUTTON.exec(html);
-      assert.ok(button, `${JSON.stringify(text)} has no Open button`);
-      assert.equal(unescape(button[1]), href);
-      assert.equal((html.match(/<a /g) ?? []).length, 1);
-      // The text is a text node of its own, outside the button.
-      const shown = /^<div class="link"><span class="address">([\s\S]*?)<\/span><a /.exec(html);
-      assert.ok(shown, `${JSON.stringify(text)} is not shown as text before the button`);
-      assert.equal(unescape(shown[1]), text);
+  test("addresses split by spaces or line breaks are a line each", () => {
+    assert.deepEqual(answerLinks(`${A} ${B}`), { kind: "links", lines: [line(A), line(B)] });
+    assert.deepEqual(answerLinks(`${A}\n\n${B}\n`), { kind: "links", lines: [line(A), line(B)] });
+  });
+
+  test("a comma after an address is part of that address, as typed: the button still names its site", () => {
+    const lines = answerLinks(`${A}, ${B}`).lines;
+    assert.deepEqual(lines.map((one) => one.text), [`${A},`, B]);
+    assert.deepEqual(lines[0].target, { href: `${A},`, host: "www.linkedin.com" });
+  });
+
+  test("each line is held to the rules on its own", () => {
+    assert.deepEqual(answerLinks(`${B} http://printer.local/`), {
+      kind: "links",
+      lines: [line(B), { text: "http://printer.local/", target: null }],
+    });
+  });
+
+  test(`up to ${MAX_ANSWER_LINKS} addresses, and no more`, () => {
+    const five = Array.from({ length: MAX_ANSWER_LINKS }, (_, at) => `${B}/${at}`);
+    assert.equal(answerLinks(five.join(" ")).lines.length, MAX_ANSWER_LINKS);
+    const six = [...five, `${B}/6`].join(" ");
+    assert.deepEqual(answerLinks(six), { kind: "text", text: six });
+  });
+
+  test("words with addresses, or nothing at all, are the text alone", () => {
+    for (const text of [
+      `LinkedIn: ${A}`,
+      `${A} and ${B}`,
+      `${A} , ${B}`,
+      `(${A})`,
+      "see my GitHub",
+      "",
+      "   ",
+      "www.example.org github.com/someone",
+    ]) {
+      assert.deepEqual(answerLinks(text), { kind: "text", text }, JSON.stringify(text));
     }
+  });
+});
+
+describe("the component", () => {
+  test("one address: the text as typed, then a button naming its site", () => {
+    assert.equal(
+      drawLink("https://github.com/someone/repo"),
+      '<div class="links"><div class="link"><span class="address">https://github.com/someone/repo</span>' +
+        '<a href="https://github.com/someone/repo" target="_blank" rel="noopener noreferrer nofollow" class="open">' +
+        'Open github.com<span class="visually-hidden"> (opens in a new tab)</span><span aria-hidden="true"> ↗</span></a>' +
+        "</div></div>",
+    );
+  });
+
+  test("every address that gets a button is drawn with it, to the address the function gave", () => {
+    for (const [text, href, host] of OPENS) {
+      assert.deepEqual(rowsIn(drawLink(text)), [{ text: text.trim(), href, label: host }], JSON.stringify(text));
+    }
+  });
+
+  test("every address that gets no button is drawn as its text, with no address anywhere", () => {
     for (const text of Object.values(TEXT_ALONE).flat()) {
       const html = drawLink(text);
       assert.ok(!html.includes("<a"), `${JSON.stringify(text)} was drawn with a button`);
       assert.ok(!html.includes("href"), `${JSON.stringify(text)} was drawn with an address`);
-      const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-      assert.equal(html, `<div class="link"><span class="address">${escaped}</span></div>`);
+      const read = answerLinks(text);
+      const shown = read.kind === "text" ? [read.text] : read.lines.map((one) => one.text);
+      assert.equal(
+        html,
+        `<div class="links">${shown.map((one) => `<div class="link"><span class="address">${escape(one)}</span></div>`).join("")}</div>`,
+      );
     }
+  });
+
+  test("two addresses are two rows, each with its own button", () => {
+    assert.deepEqual(rowsIn(drawLink("https://www.linkedin.com/in/someone\nhttps://github.com/someone")), [
+      { text: "https://www.linkedin.com/in/someone", href: "https://www.linkedin.com/in/someone", label: "www.linkedin.com" },
+      { text: "https://github.com/someone", href: "https://github.com/someone", label: "github.com" },
+    ]);
+  });
+
+  test("words with an address are one row of text with no button", () => {
+    const text = "My GitHub is https://github.com/someone";
+    assert.deepEqual(rowsIn(drawLink(text)), [{ text, href: null, label: null }]);
+  });
+
+  test("a caller's look is added to the block's own", () => {
+    assert.match(drawLink("https://example.org", { className: "answer" }), /^<div class="links answer">/);
   });
 });

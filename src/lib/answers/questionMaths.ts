@@ -30,7 +30,14 @@ import { renderToString, type KatexOptions } from "katex";
  *  - `$$`, which is two dollar signs, never empty maths or display maths
  *    (so `$$x$$` is text too);
  *  - maths KaTeX cannot read, or longer than `MAX_MATHS` characters, which is
- *    drawn as the source text, dollar signs and all.
+ *    drawn as the source text, dollar signs and all;
+ *  - maths that uses a command which only moves or paints
+ *    (`LAYOUT_COMMANDS`: `\kern`, `\raisebox`, `\rule`, `\colorbox`, `\smash`,
+ *    `\phantom` and the rest), drawn as its source text like a mistake.
+ *    `maxSize` caps a size an admin types but not a negative one, so
+ *    `\kern-1000em` or `\rule[-1000em]{1em}{1em}` could draw over the rest of
+ *    the page. Only admins write question text, so this is a second fence,
+ *    not the first: nothing a question needs is lost by it.
  *
  * `\$` is an escaped dollar: outside maths it is drawn as `$`, and inside
  * maths it is KaTeX's own dollar sign and closes nothing.
@@ -65,6 +72,32 @@ export type QuestionSegment =
 
 /** The longest maths drawn as maths. Longer is drawn as the text it is. */
 export const MAX_MATHS = 1000;
+
+/** Commands that only move or paint. Maths that uses one is drawn as its source text. */
+export const LAYOUT_COMMANDS = Object.freeze([
+  "kern",
+  "mkern",
+  "mskip",
+  "hskip",
+  "hspace",
+  "raisebox",
+  "rule",
+  "colorbox",
+  "fcolorbox",
+  "llap",
+  "rlap",
+  "clap",
+  "mathllap",
+  "mathrlap",
+  "mathclap",
+  "smash",
+  "phantom",
+  "hphantom",
+  "vphantom",
+] as const);
+
+/** One of `LAYOUT_COMMANDS`, as a command: the backslash, the name, and no letter after it. */
+const LAYOUT_COMMAND = new RegExp(`\\\\(?:${LAYOUT_COMMANDS.join("|")})(?![A-Za-z])`);
 
 export const KATEX_OPTIONS = Object.freeze({
   /** MathML alone: browsers draw it natively, with no stylesheet or fonts. */
@@ -158,7 +191,7 @@ export function questionSegments(text: string): QuestionSegment[] {
       continue;
     }
     const source = text.slice(at + 1, close);
-    const html = source.length > MAX_MATHS ? null : renderMaths(source);
+    const html = source.length > MAX_MATHS || LAYOUT_COMMAND.test(source) ? null : renderMaths(source);
     if (html === null) {
       plain += text.slice(at, close + 1);
     } else {

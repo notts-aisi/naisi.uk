@@ -1,5 +1,4 @@
 import { own } from "@/lib/applications/keys";
-import { countWords } from "@/lib/applications/validate";
 
 /**
  * HOW LONG A WRITTEN ANSWER SHOULD BE.
@@ -11,9 +10,23 @@ import { countWords } from "@/lib/applications/validate";
  *
  * ONE COUNT, BOTH SIDES. `wordFit` is what the word meter shows while
  * somebody types and what `answersOutsideRange` asks before an application is
- * accepted, and it counts with `countWords` from
- * `src/lib/applications/validate.ts`, the counter the form already uses. So
- * the number on the screen is the number the server holds the answer to.
+ * accepted, and both count with `countAnswerWords` below. So the number on
+ * the screen is the number the server holds the answer to.
+ *
+ * WHAT A WORD IS. A run of characters with no space in it that holds at
+ * least one letter or digit, in any alphabet. A space is anything JavaScript
+ * calls white space, any separator, any control or invisible formatting
+ * character, and the characters that draw as nothing (the braille blank and
+ * the Hangul fillers). So nothing invisible is a word, nothing invisible joins
+ * two words into one, and the "-" that begins a bullet is not a word. Ordinary
+ * prose counts exactly as the Autumn form's `countWords` counts it
+ * (`src/lib/applications/validate.ts`, which is left as it is: Autumn's form
+ * counts with it).
+ *
+ * A KNOWN LIMIT, NOT A BUG. Text in a script that writes no space between
+ * words (Chinese, Japanese, Thai) counts each unbroken run as one word, so it
+ * counts as far fewer words than it holds. Telling those words apart needs a
+ * dictionary, which this deliberately does not carry.
  *
  * A BOUND IS A WHOLE NUMBER, NOT BELOW NOUGHT. Anything else (a fraction,
  * NaN, a negative, a string) is read as no bound at all, so a damaged stored
@@ -47,9 +60,24 @@ export function heldRange(range: WordRange): { minWords: number | null; maxWords
   return { minWords: bound(range.minWords), maxWords: bound(range.maxWords) };
 }
 
+/** What separates words: white space, separators, control and formatting characters, and blanks that draw as nothing. */
+const SPACE = /[\s\p{Z}\p{Cf}\p{Cc}⠀ㅤᅟᅠﾠ]+/u;
+
+/** What makes a run a word: a letter or a digit, in any alphabet. */
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/** How many words an answer holds. See "What a word is" above. */
+export function countAnswerWords(text: string): number {
+  let count = 0;
+  for (const run of text.split(SPACE)) {
+    if (LETTER_OR_DIGIT.test(run)) count += 1;
+  }
+  return count;
+}
+
 /** How many words a piece of text has, and whether that is under, within or over the range. */
 export function wordFit(text: string, range: WordRange): { count: number; fit: WordFit } {
-  const count = countWords(text);
+  const count = countAnswerWords(text);
   const { minWords, maxWords } = heldRange(range);
   const fit: WordFit =
     minWords !== null && count < minWords ? "under" : maxWords !== null && count > maxWords ? "over" : "within";

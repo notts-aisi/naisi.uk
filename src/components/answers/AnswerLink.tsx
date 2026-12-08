@@ -1,4 +1,4 @@
-import { answerLinkHref } from "@/lib/answers/answerLink";
+import { answerLinks, type AnswerLinkLine } from "@/lib/answers/answerLink";
 import styles from "./AnswerLink.module.css";
 
 type Props = {
@@ -8,30 +8,36 @@ type Props = {
 };
 
 /**
- * A link an applicant gave, as an answer to a question that asks for one.
+ * An answer to a question that asks for a link, or for a few.
  *
- * The text is always shown as text, exactly as it was typed: it is never made
- * into a link itself. Beside it sits a separate Open button, drawn only when
- * `answerLinkHref` (src/lib/answers/answerLink.ts) reads the text as an
- * `http:` or `https:` address, and it goes to the address that function
- * returns. Anything else is the text alone.
+ * `answerLinks` (src/lib/answers/answerLink.ts) says how it is drawn. An
+ * answer that is nothing but addresses, five at most, is one line per
+ * address; anything else is the text alone. Every address is always shown as
+ * text, exactly as it was typed, and is never made into a link itself. Beside
+ * an address sits a separate button, "Open docs.google.com", drawn only when
+ * the function found somewhere for it to go, and naming the site it goes to.
  *
  * The button opens a new tab, which is given no way back into the page that
- * opened it (`noopener`), and the address earns nothing from being linked
- * from here (`nofollow`).
+ * opened it (`noopener`), is sent no address of the page (`noreferrer`), and
+ * earns the address nothing from being linked from here (`nofollow`).
  */
 export default function AnswerLink({ text, className }: Props) {
-  const href = answerLinkHref(text);
+  const read = answerLinks(text);
+  const lines: AnswerLinkLine[] = read.kind === "text" ? [{ text: read.text, target: null }] : read.lines;
   return (
-    <div className={className ? `${styles.link} ${className}` : styles.link}>
-      <span className={styles.address}>{text}</span>
-      {href ? (
-        <a href={href} target="_blank" rel="noopener nofollow" className={styles.open}>
-          Open
-          <span className="visually-hidden"> this link (opens in a new tab)</span>
-          <span aria-hidden="true"> ↗</span>
-        </a>
-      ) : null}
+    <div className={className ? `${styles.links} ${className}` : styles.links}>
+      {lines.map((line, at) => (
+        <div key={at} className={styles.link}>
+          <span className={styles.address}>{line.text}</span>
+          {line.target ? (
+            <a href={line.target.href} target="_blank" rel="noopener noreferrer nofollow" className={styles.open}>
+              {`Open ${line.target.host}`}
+              <span className="visually-hidden"> (opens in a new tab)</span>
+              <span aria-hidden="true"> ↗</span>
+            </a>
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }
