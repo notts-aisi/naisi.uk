@@ -9320,8 +9320,12 @@ export const REAL_PAGES = {
     };
   })(),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": (() => {
-    const base = programmePage("one application of an intake.");
-    const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: the page is drawn 'not here'.`);
+    // This page stands alone, outside the `(tabs)` group, so no layout draws the tabs' 'there is no programme here':
+    // everybody the admissions tree admits is drawn the page's own calm 'not here', as the combined form's own
+    // application page draws it, whether they hold no role, the programme is on Autumn's combined form (which has no
+    // intake) or the application is not there. One state for all of them, so the page says nothing about which.
+    const base = programmePage("one application of an intake.", "notReviewed");
+    const combined = (who) => c("notReviewed", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: this page stands alone (outside the tabs' layout) and draws its own calm 'not here', the same state as anybody else the admissions tree admits.`);
     return {
       another: { ...base.another, admin: combined("An admin") },
       theirs: { ...base.theirs, lead: combined("The programme's own lead") },
