@@ -1139,7 +1139,7 @@ describe("the footer's link to lead a group", () => {
 
   test("the footer decides it from the pages' own read, shared inside a request", () => {
     const footer = source("src", "layout", "PublicFooter.tsx");
-    assert.match(footer, /\(await fetchPublicIntakes\(\)\)\.current !== null/);
+    assert.match(footer, /\(await keptPublicIntakes\(\)\)\.current !== null/);
     assert.match(footer, /footerColumnsFor\(perCourseTerm\)\.map\(/);
     const fetcher = source("src", "features", "courses", "perCourse", "fetchPublicIntakes.ts");
     assert.match(fetcher, /const worldOfThisRequest = cache\(\(\) => readWorld\(new Date\(\)\)\);/);

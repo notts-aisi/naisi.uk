@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import NetField from "@/components/ui/NetField";
-import { getPublishedCourse } from "@/features/courses/fetchCourses";
+import { keptPublishedCourse } from "@/features/courses/perCourse/keptReads";
 import TermApplyLink from "@/features/term/TermApplyLink";
 import TermDates from "@/features/term/TermDates";
 import { sharedStart } from "@/features/term/termWords";
@@ -23,7 +23,7 @@ import styles from "./landing.module.css";
  *  - A card's "Read more" is only drawn when the programme is tied to a
  *    course AND that course's page would open. The tie is stored on the form
  *    and nobody checks it there: a course can be unpublished or deleted
- *    afterwards. `getPublishedCourse` is the question the course's own page
+ *    afterwards. `getPublishedCourse` (here kept for a minute) is the question the course's own page
  *    asks before it renders, so the link is there exactly when the page is.
  *  - "Apply" is `TermApplyLink`, which draws itself only while the form is
  *    open. No other link to the form is made here.
@@ -55,7 +55,7 @@ async function openCoursePages(programmes: readonly PublicTermProgramme[]): Prom
   const found = await Promise.all(
     tied.map(async (courseId) => {
       try {
-        return (await getPublishedCourse(courseId)) ? courseId : null;
+        return (await keptPublishedCourse(courseId)) ? courseId : null;
       } catch (err) {
         // A read that fails hides the link. It never takes the page down.
         console.error("[home] could not check a programme's course page", err);

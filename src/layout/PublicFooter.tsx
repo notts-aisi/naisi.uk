@@ -1,7 +1,7 @@
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
 import { LINKS_PAGE_PATH } from "@/content/socials";
-import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
+import { keptPublicIntakes } from "@/features/courses/perCourse/keptReads";
 import { LEGAL_ENTRIES, footerColumnsFor, shown, type ShownEntry } from "./publicNav";
 import styles from "./PublicFooter.module.css";
 
@@ -30,9 +30,9 @@ function EntryLink({ entry }: { entry: ShownEntry }) {
 }
 
 export default async function PublicFooter() {
-  // The one read the pages use, shared with them inside a request: where the
+  // The pages' own read, kept for a minute and so shared with them: where the
   // public term is a per-course term, there is no "lead a group" part to link.
-  const perCourseTerm = (await fetchPublicIntakes()).current !== null;
+  const perCourseTerm = (await keptPublicIntakes()).current !== null;
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>

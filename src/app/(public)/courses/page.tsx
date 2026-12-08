@@ -3,13 +3,11 @@ import Link from "next/link";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import Chip from "@/components/ui/Chip";
 import {
-  listPublishedCourses,
   roundOwnsDates,
   type CourseCatalogueEntry,
 } from "@/features/courses/fetchCourses";
 import CourseFaq from "@/features/courses/CourseFaq";
 import CourseVisual from "@/features/courses/CourseVisual";
-import { fetchCourseCrests } from "@/features/courses/fetchCrests";
 import { applicationStateTone, applicationStateWords } from "@/features/courses/stateWords";
 import {
   formatRunStartShort,
@@ -30,8 +28,12 @@ import Steps, { type Step } from "@/features/programmes/Steps";
 import { SESSION_TIMES, weeklyHoursWords } from "@/features/programmes/words";
 import shared from "@/features/programmes/programme.module.css";
 import CoursesListPage from "@/features/courses/perCourse/CoursesListPage";
-import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
-import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
+import {
+  keptCourseCrests,
+  keptPublicIntakes,
+  keptPublicTerm,
+  keptPublishedCourses,
+} from "@/features/courses/perCourse/keptReads";
 import TermApplyLink from "@/features/term/TermApplyLink";
 import TermDates from "@/features/term/TermDates";
 import TermStatusLine from "@/features/term/TermStatusLine";
@@ -72,8 +74,9 @@ export const metadata: Metadata = {
     "6 weeks in a small group, led by a trained facilitator. You do the reading at home, then talk it through together once a week. It’s free.",
 };
 
-// Application windows and run statuses change without a deploy, so the
-// page is rendered per request rather than cached at build.
+// Rendered per request rather than at build, with the reads kept for a minute
+// (`keptReads.ts`): an application window or a run's status shows up within
+// about a minute, and a read that failed is never kept.
 export const dynamic = "force-dynamic";
 
 /** Where the mailing list form is. */
@@ -84,13 +87,13 @@ export default async function FellowshipsPage() {
   // one card for each course, each a link to the course's page. While
   // Autumn's combined form is the only term, this answers nothing and the
   // page below is drawn as it always was.
-  const intakes = await fetchPublicIntakes();
+  const intakes = await keptPublicIntakes();
   if (intakes.current) {
     // The courses on no part of the term are listed under its cards exactly as
     // they are on the page below: nothing public disappears because a new
     // term appeared.
     const onTheTerm = new Set(intakes.current.intakes.map((intake) => intake.courseId));
-    const others = (await listPublishedCourses()).filter((entry) => !onTheTerm.has(entry.course.id));
+    const others = (await keptPublishedCourses()).filter((entry) => !onTheTerm.has(entry.course.id));
     return (
       <>
         <CoursesListPage term={intakes.current} />
@@ -108,11 +111,11 @@ export default async function FellowshipsPage() {
     );
   }
 
-  const [term, entries] = await Promise.all([fetchPublicTerm(), listPublishedCourses()]);
+  const [term, entries] = await Promise.all([keptPublicTerm(), keptPublishedCourses()]);
   const { stage, opensAt, closesAt, decisionsByDate, applyPath } = term;
   // The course behind each of the term's programmes, whatever its status, so
   // a programme shows the same crest here as everywhere else it is named.
-  const programmeCourses = await fetchCourseCrests(term.programmes.map((programme) => programme.courseId));
+  const programmeCourses = await keptCourseCrests(term.programmes.map((programme) => programme.courseId));
 
   const byCourse = new Map(entries.map((entry) => [entry.course.id, entry]));
   const fellowships = term.programmes.filter((programme) => programme.kind === "fellowship");

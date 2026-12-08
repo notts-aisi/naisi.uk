@@ -10273,6 +10273,7 @@ describe("public numbers", () => {
       new Map([
         ["src/lib/publicNumbers/model.ts", "the record's own name and shape"],
         ["src/lib/publicNumbers/fetch.ts", "the public page's read, one equality on courseId, projected to the block's fields"],
+        ["src/features/courses/perCourse/keptReads.ts", "the same public read as fetch.ts, kept for a minute and throwing when it cannot be answered, so a failed read is not kept"],
         ["src/lib/surveys/publicNumbersLoad.ts", "the admins' page reads what is published for a programme"],
         ["src/app/api/surveys/public-numbers/route.ts", "Publish: an admin's, replacing the programme's record whole"],
         ["src/app/api/surveys/public-numbers/take-down/route.ts", "Take it down: an admin's, the one delete"],

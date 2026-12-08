@@ -1434,6 +1434,12 @@ const USERS = new Map([
       "handle, `next/link`, the crest and the stylesheets are stubbed",
   ],
   [
+    "kept-reads.test.mjs",
+    "it executes the wrapper that keeps a public page's read for a minute and the JSON that carries a Date, a Map and a Set " +
+      "across the cache, with a stand-in for Next's data cache that stores a result only after the read has returned. " +
+      "`server-only`, the Admin SDK handle and `next/cache` are stubbed",
+  ],
+  [
     "kairos-choice.test.mjs",
     "it runs the account cascade over a stored Kairos choice, so its graph is the cascade, the member-record sweep " +
       "and the choice's own module; the rest of the suite drives the survey routes and pages through the survey world",

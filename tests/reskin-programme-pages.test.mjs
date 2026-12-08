@@ -322,10 +322,11 @@ describe("no date is written into a programme page", () => {
     });
   }
 
+  // The fellowships page asks the term through `keptPublicTerm` (the same read, kept for a minute); the incubator's page asks it live.
   test("the fellowships page and the incubator read the term, and format no date themselves", () => {
     for (const parts of [PAGE_SOURCES[0], PAGE_SOURCES[2]]) {
       const code = codeOf(...parts);
-      assert.ok(code.includes("await fetchPublicTerm()") || code.includes("fetchPublicTerm(),"), parts.join("/"));
+      assert.ok(code.includes("await fetchPublicTerm()") || code.includes("fetchPublicTerm(),") || code.includes("keptPublicTerm(),"), parts.join("/"));
       assert.doesNotMatch(code, /toLocale(?:Date|Time)?String|Intl\.DateTimeFormat/, parts.join("/"));
     }
   });

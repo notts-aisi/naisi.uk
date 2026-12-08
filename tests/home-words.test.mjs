@@ -191,8 +191,9 @@ describe("the sentence under This term", () => {
 describe("the page", () => {
   test("it asks the term where the term is, and writes no date of its own", () => {
     const page = codeOf("page.tsx");
-    // Asked, and awaited: alongside the per-course read in one Promise.all, since neither can throw.
-    assert.match(page, /await Promise\.all\(\[fetchPublicTerm\(\), fetchPublicIntakes\(\)\]\)/);
+    // Asked, and awaited: alongside the per-course read in one Promise.all, since neither can throw. Both are
+    // the page's kept reads (kept for a minute, `keptReads.ts`), which fall back to the reads this pinned.
+    assert.match(page, /await Promise\.all\(\[keptPublicTerm\(\), keptPublicIntakes\(\)\]\)/);
     const DATE = /\b20\d\d\b|\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|new Date\(/;
     // The year of the award is the award's own, and is the one year the hero may name.
     const AWARD = /(Awards|UoNSU) 2026/g;

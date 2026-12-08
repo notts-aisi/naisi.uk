@@ -54,12 +54,16 @@ const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(nam
 const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
+    // Nothing is kept in this suite: every kept read says the database could not be asked and the page reads
+    // live, which is what this suite pins.
+    ["next/cache", "export function unstable_cache() { return async () => { const e = new Error('not asked'); e.name = 'DatabaseNotAsked'; throw e; }; }"],
     ["@/lib/firebase/admin", `export function getAdminDb() { return ${handle}.db; }`],
     ["@/features/term/fetchPublicTerm", `export async function fetchPublicTerm() { return ${handle}.term; }`],
     [
       "@/features/courses/fetchCourses",
       "export function roundOwnsDates() { return false; }\n" +
         "export function roundTargetRun() { return null; }\n" +
+        "export async function listPublishedCourses() { return []; }\n" +
         `export async function getPublishedCourse() { return ${handle}.course; }\n` +
         "export async function getCourseRunSet() { return { featuredRun: null, runIds: [], runsById: new Map() }; }",
     ],

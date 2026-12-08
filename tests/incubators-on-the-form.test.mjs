@@ -90,7 +90,15 @@ const { loadTs } = createLoader({
     ["@/features/courses/fetchCrests", "export async function fetchCourseCrests() { return new Map(); }"],
     ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; } export async function fetchRunIsNamedByAnIntake() { return false; }"],
     ["@/features/courses/perCourse/intakeWords", "export function coursePath(id) { return '/courses/' + id; }"],
-    ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; }"],
+    ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; } export async function readPublicIntakes() { return { terms: [], current: null }; }"],
+    // The pages' kept reads, as the reads they keep: what this suite pins is what the pages say.
+    [
+      "@/features/courses/perCourse/keptReads",
+      "export async function keptPublicTerm() { return globalThis.__incubators.term; }\n" +
+        "export async function keptPublicIntakes() { return { terms: [], current: null }; }\n" +
+        "export async function keptPublishedCourses() { return []; }\n" +
+        "export async function keptCourseCrests() { return new Map(); }",
+    ],
     ["@/features/courses/perCourse/CoursesListPage", "export default function CoursesListPage() { return null; }"],
     ["@/features/courses/perCourse/PerCoursePage", "export default function PerCoursePage() { return null; }"],
     ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); }"],

@@ -1,5 +1,4 @@
-import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
-import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
+import { keptPublicIntakes, keptPublicTerm } from "@/features/courses/perCourse/keptReads";
 import HomeHero from "./HomeHero";
 import { perCourseHeroActions } from "./homeWords";
 import StayInTouch from "./StayInTouch";
@@ -20,7 +19,7 @@ import WorkOnAiSafety from "./WorkOnAiSafety";
  *  5. The mailing list form, at `#stay-in-touch`.
  *
  * WHERE THE TERM IS decides the hero's buttons, its status line and the chip
- * on each programme. That comes from `fetchPublicTerm()`, which asks the
+ * on each programme. That comes from `keptPublicTerm()` (`fetchPublicTerm`, kept for a minute), which asks the
  * term's own form, and never from a date written here. The five answers:
  *
  *  - `none`: no form a visitor may be told about. The hero asks people onto
@@ -40,18 +39,18 @@ import WorkOnAiSafety from "./WorkOnAiSafety";
  * on the page changes. Otherwise the page is as it is above.
  */
 
-// Rendered per request, as the fellowships and incubator pages are, so a form
-// opening or closing, and an event being published, edited or deleted, reach
-// the page without a deploy. NOT prerendered and refreshed on a timer: the
-// build has no database, so the copy it makes has no term in it, and every
-// fresh server instance would hand that copy to its first visitor. That is a
-// homepage with no status line and no Apply while applications are open. The
-// form's own page still decides for itself whether it is open.
+// Rendered per request, and the reads are what is kept: the term, the courses
+// and the per-course terms for a minute each (`keptReads.ts`, which says why
+// this and not `revalidate = 60` on the page: a page kept for a minute would
+// keep the empty state `next build` makes with no database, and a read that
+// failed). Nothing here reads a cookie, a header or the address. The upcoming
+// events are read live. Whether somebody can apply is not decided here: the
+// apply routes decide that, live, when somebody applies.
 export const dynamic = "force-dynamic";
 
 export default async function Landing() {
   // Neither read can throw, so they run together.
-  const [term, intakes] = await Promise.all([fetchPublicTerm(), fetchPublicIntakes()]);
+  const [term, intakes] = await Promise.all([keptPublicTerm(), keptPublicIntakes()]);
   if (intakes.current) {
     return (
       <>

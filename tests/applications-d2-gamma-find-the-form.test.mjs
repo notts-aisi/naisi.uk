@@ -832,7 +832,8 @@ describe("the pages make the calls this suite makes", () => {
   test("the course page asks both lookups, lets the one rule choose, and flattens what it chose", () => {
     assert.ok(
       PAGE.includes(
-        "const [olderRound, formRound] = await Promise.all([ fetchLiveRoundForRuns(runSet.runIds), fetchFormRoundForCourse(course.id), ]);",
+        // The same two lookups, through the page's kept reads (kept for a minute, falling back to these).
+        "const [olderRound, formRound] = await Promise.all([ keptLiveRound(runSet.runIds), keptFormRound(course.id), ]);",
       ),
     );
     assert.ok(PAGE.includes("const round = speakingRoundFor(formRound, olderRound);"));

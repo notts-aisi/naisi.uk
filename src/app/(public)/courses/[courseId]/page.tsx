@@ -10,21 +10,16 @@ import {
   type CourseTrack,
 } from "@/lib/firestore/courses";
 import {
-  getCourseRunSet,
-  getPublishedCourse,
   roundOwnsDates,
   roundTargetRun,
   type RunWindow,
 } from "@/features/courses/fetchCourses";
 import {
-  fetchFormRoundForCourse,
   speakingRoundFor,
 } from "@/features/courses/fetchFormRound";
 import {
-  fetchLiveRoundForRuns,
   type CourseLiveRound,
 } from "@/features/courses/fetchLiveRound";
-import { fetchCoursePage } from "@/features/courses/fetchCoursePage";
 import type { PublicCoursePage } from "@/lib/firestore/coursePages";
 import { cohortLabel } from "@/lib/courses/cohortLabel";
 import { crestForCourse, crestForProgramme } from "@/lib/crests/resolve";
@@ -36,10 +31,18 @@ import {
   formatWindowDate,
   formatWindowDeadline,
 } from "@/lib/courses/window";
+import { fetchRunIsNamedByAnIntake } from "@/features/courses/perCourse/fetchPublicIntakes";
 import {
-  fetchPublicIntakes,
-  fetchRunIsNamedByAnIntake,
-} from "@/features/courses/perCourse/fetchPublicIntakes";
+  keptCoursePage,
+  keptCourseRunSet,
+  keptFormRound,
+  keptGroupPicker,
+  keptLastTerm,
+  keptLiveRound,
+  keptPublicIntakes,
+  keptPublicTerm,
+  keptPublishedCourse,
+} from "@/features/courses/perCourse/keptReads";
 import PerCoursePage from "@/features/courses/perCourse/PerCoursePage";
 import { currentIntakeFor } from "@/lib/applications/intakes/public";
 import CourseCTA, { type CourseCTARun } from "@/features/courses/CourseCTA";
@@ -57,7 +60,6 @@ import WeekCurriculum from "@/features/courses/WeekCurriculum";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { publicBlockWeek } from "@/lib/courses/weekBlocks/publicWeek";
 import {
-  fetchGroupPicker,
   type GroupPickerOption,
 } from "@/features/courses/fetchGroupPicker";
 import type { PublicTermProgramme } from "@/lib/applications/lifecycle/publicTerm";
@@ -69,9 +71,7 @@ import Section from "@/features/programmes/Section";
 import SectionHead from "@/features/programmes/SectionHead";
 import { SESSION_TIMES, weeklyHoursWords } from "@/features/programmes/words";
 import shared from "@/features/programmes/programme.module.css";
-import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
 import LastTermBlock from "@/features/publicNumbers/LastTermBlock";
-import { fetchLastTerm } from "@/lib/publicNumbers/fetch";
 import styles from "./course.module.css";
 
 /**
@@ -146,8 +146,12 @@ import styles from "./course.module.css";
  * else). Nothing published, no section: the page reads as it did.
  */
 
-// Run status, the round's window and the published-week set all change without
-// a deploy, so the page is rendered per request rather than cached at build.
+// Rendered per request rather than at build, with the reads kept for a minute
+// (`keptReads.ts`, which says why the reads are kept and not the page): run
+// status, the round's window and the published-week set show up within about a
+// minute, and a read that failed is never kept. A course that is not there or
+// not published is the same answer from the database and is kept the same way.
+// Whether somebody can apply is decided live by the apply routes, not here.
 export const dynamic = "force-dynamic";
 
 /*
@@ -176,9 +180,9 @@ export async function generateMetadata({
   params: Promise<{ courseId: string }>;
 }): Promise<Metadata> {
   const { courseId } = await params;
-  const found = await getPublishedCourse(courseId);
+  const found = await keptPublishedCourse(courseId);
   if (!found) return { title: "Course not found" };
-  const page = await fetchCoursePage(courseId);
+  const page = await keptCoursePage(courseId);
   const title = found.course.title || "Course";
   const description =
     page.headline.trim()
@@ -211,12 +215,12 @@ export default async function PublicCoursePage({
   // Independent reads go together. An unpublished course throws the other two
   // away, which is cheaper than serialising them on every hit.
   const [found, runSet, page, term, lastTerm, intakes] = await Promise.all([
-    getPublishedCourse(courseId),
-    getCourseRunSet(courseId),
-    fetchCoursePage(courseId),
-    fetchPublicTerm(),
-    fetchLastTerm(courseId),
-    fetchPublicIntakes(),
+    keptPublishedCourse(courseId),
+    keptCourseRunSet(courseId),
+    keptCoursePage(courseId),
+    keptPublicTerm(),
+    keptLastTerm(courseId),
+    keptPublicIntakes(),
   ]);
   // A draft or unknown course is a 404 either way, so a draft URL leaks
   // nothing about whether the course exists.
@@ -260,8 +264,8 @@ export default async function PublicCoursePage({
   // for a course tied to no programme and for a form that is still a draft,
   // and then `round` is the older lookup's answer and nothing else changes.
   const [olderRound, formRound] = await Promise.all([
-    fetchLiveRoundForRuns(runSet.runIds),
-    fetchFormRoundForCourse(course.id),
+    keptLiveRound(runSet.runIds),
+    keptFormRound(course.id),
   ]);
   const round = speakingRoundFor(formRound, olderRound);
 
@@ -300,7 +304,7 @@ export default async function PublicCoursePage({
   // (`courseGroups` carries meeting links and facilitator uids).
   const pickerGroups: GroupPickerOption[] =
     ctaRun && ctaRun.enrolMode === "open" && ctaRun.state !== "inactive"
-      ? await fetchGroupPicker(ctaRun.id)
+      ? await keptGroupPicker(ctaRun.id)
       : [];
 
   // Whichever run the page is speaking for: the round's target when a round
