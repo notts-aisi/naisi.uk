@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Select from "@/components/ui/Select";
 import QuestionText from "@/components/answers/QuestionText";
+import { safeReturnPath } from "@/lib/safeReturnPath";
 import { QUESTION_MATHS_HINT } from "@/lib/answers/hints";
 import { LINKS_HINT } from "@/lib/applications/linkedText";
 import {
@@ -88,11 +89,12 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!link || link.target === "_blank" || event.defaultPrevented) return;
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin) return;
+      // Only a path on this site is held back; anything else is the browser's own prompt.
+      const path = safeReturnPath(link.getAttribute("href"));
+      if (path === null) return;
       event.preventDefault();
       event.stopPropagation();
-      setAsking(() => () => router.push(url.pathname + url.search + url.hash));
+      setAsking(() => () => router.push(path));
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", onClick, true);
