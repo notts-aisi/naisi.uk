@@ -540,6 +540,16 @@ const REGISTRY = {
   "src/app/api/courses/runs/[runId]/allocation/publish/test/route.ts#sendCourseApplicationEmail": T(
     "\"Send a test to me\" on the allocation board: the first email of each kind a press would send (the first person's placement email, the first \"You’ve moved\", the first facilitator's \"You're facilitating\", and the first notes of who has joined and who is no longer in a group), marked as a test, to the address on the presser's own session and nobody else. One call, in a loop over them.",
   ),
+  "src/lib/email/intakeConfirmation.ts#sendEmail": T(
+    "The receipt for an application to one course of a per-course term, to the person who has just pressed send, and the same email marked as a test to the decider who asked for one, at the address on their own session. Each answers its own press and consults no notification preference.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts#sendIntakeConfirmation": T(
+    "The call site of that receipt: once, after the send's transaction has committed, to the address on the applicant's own session. A second press is refused before this point.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts#sendIntakeConfirmationTest": T(
+    "The call site of the test: an admin or the intake's lead presses \"Send me a test\", and it goes to the address on their own session and nobody else.",
+  ),
   "src/lib/email/courseEnrolmentEmails.ts#sendEmail": T(
     "The dropped-out note confirming a member is off a run. A change to their own enrolment.",
   ),

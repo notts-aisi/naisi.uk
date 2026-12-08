@@ -10,7 +10,9 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
  * Send the caller the confirmation email of one intake as a test, and record
  * that they did.
  *
- *   POST - no body.
+ *   POST - `{ kind: "confirmation" }`: which email to test. The body is checked before any
+ *          document is read, as the combined form's own test route does, so a request that says
+ *          nothing is a 400 for every session and sends nothing.
  *
  * It is the one thing that lets an intake open: the switch refuses until a
  * test of the email AS IT IS WORDED NOW is on record
@@ -38,6 +40,11 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
+
+  const body = (await req.json().catch(() => null)) as { kind?: unknown } | null;
+  if (!body || body.kind !== "confirmation") {
+    return NextResponse.json({ error: "Say which email to test." }, { status: 400 });
+  }
 
   const hit = rateLimit(`intake-confirmation-test:${user.uid}:${clientIp(req)}`, 10, 10 * 60 * 1000);
   if (!hit.ok) {

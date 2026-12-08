@@ -48,7 +48,7 @@ export function sendConfirmationTestRequest(termId: string, intakeId: string): P
   return send(
     `/api/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}/intake/confirmation-test`,
     "POST",
-    {},
+    { kind: "confirmation" },
     "The test did not send. Try again.",
   );
 }

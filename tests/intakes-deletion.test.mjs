@@ -325,6 +325,23 @@ describe("destroying a per-course term", () => {
     assert.ok(batch.includes(`intakeDecisions/${path}`), "the decision naming no term went with its application");
   });
 
+  test("the access-requirements answer of the term goes with the applications it sits beside, and no other term's", async () => {
+    const answer = { accessRequirements: "step-free rooms" };
+    const seeded = world({
+      over: {
+        [`admissionApplicationPrivate/${TERM}__amara`]: answer,
+        [`admissionApplicationPrivate/${TERM}__dev`]: answer,
+        [`admissionApplicationPrivate/${OTHER_TERM}__amara`]: answer,
+      },
+    });
+    const db = makeCascadeDb(seeded);
+    const result = await destroyToCompletion(db);
+    assert.equal(result.complete, true);
+    assert.equal(db.read(`admissionApplicationPrivate/${TERM}__amara`), undefined);
+    assert.equal(db.read(`admissionApplicationPrivate/${TERM}__dev`), undefined);
+    assert.deepEqual(db.read(`admissionApplicationPrivate/${OTHER_TERM}__amara`), answer, "another term's answer is exactly as it was");
+  });
+
   test("an intake taking applications holds the destroy, past its deadline too, before anything is written", async () => {
     for (const intake of [{ applications: "open" }, { applications: "open", applyBy: new Date("2026-01-01T00:00:00Z") }]) {
       const seeded = world({ intake });
@@ -444,6 +461,22 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.equal(summary.intakeBatchNamesCleared, 2, "the batch she reads in, and the one she is read in");
     assert.equal(summary.admissionRoundRolesCleared, 2, "the intake she leads, and the intake she reviews");
     assert.equal(summary.admissionApplicationsDeleted, 2, "her application to Autumn's form and to the older round");
+  });
+
+  test("her access-requirements answer for each term she applied to goes, and nobody else's", async () => {
+    const answer = { accessRequirements: "step-free rooms" };
+    const seeded = world({
+      over: {
+        [`admissionApplicationPrivate/${TERM}__amara`]: answer,
+        [`admissionApplicationPrivate/${OTHER_TERM}__amara`]: answer,
+        [`admissionApplicationPrivate/${TERM}__dev`]: answer,
+      },
+    });
+    const { db, summary } = await deleteAmara(seeded);
+    assert.equal(db.read(`admissionApplicationPrivate/${TERM}__amara`), undefined);
+    assert.equal(db.read(`admissionApplicationPrivate/${OTHER_TERM}__amara`), undefined);
+    assert.deepEqual(db.read(`admissionApplicationPrivate/${TERM}__dev`), answer, "another person's answer is exactly as it was");
+    assert.ok(summary.admissionApplicationPrivateDeleted >= 2);
   });
 
   test("each application goes in the same batch as the decision at its id", async () => {

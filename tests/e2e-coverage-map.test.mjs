@@ -2389,6 +2389,48 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application": {
+    reason:
+      "Starting and saving an application to one course of a per-course term. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send": {
+    reason:
+      "Sending an application to one course of a per-course term, with its one receipt. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
+    reason:
+      "Putting a person's applications to a term in their order. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
+    reason:
+      "A person's own access-requirements answer for a per-course term. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
+    reason:
+      "A decider's test of an intake's confirmation email, to their own address. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/(public)/applications/[roundId]/[intakeId]": {
+    reason:
+      "One application to a course of a per-course term, read back to its owner. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
+  "/(public)/apply/[roundId]/[intakeId]": {
+    reason:
+      "The apply page for one course of a per-course term. Its server loaders and the routes behind it are executed by tests/intake-apply-library.test.mjs and tests/intake-apply-routes.test.mjs; the page itself and the screen it draws have no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+  },
   "/api/availability/usual": {
     reason:
       "Writing the caller's own usual week. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",

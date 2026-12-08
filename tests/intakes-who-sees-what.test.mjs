@@ -476,6 +476,10 @@ const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
  */
 const USES_THE_ROLE = new Map([
   [
+    "src/lib/applications/intakes/confirmationRecord.ts",
+    "asks isDecider whether the caller may send an intake's confirmation email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up receipt addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
+  [
     "src/lib/applications/intakes/formAccess.ts",
     "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
   ],

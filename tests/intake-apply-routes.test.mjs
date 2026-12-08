@@ -285,7 +285,8 @@ describe("the second application and the order", () => {
 // ---------------------------------------------------------------------------
 
 describe("the test of the confirmation email", () => {
-  const press = (who, extra = {}, programmeId = INTAKE) => call(who, testRoute.POST, { roundId: TERM, programmeId }, extra);
+  const press = (who, extra = {}, programmeId = INTAKE) =>
+    call(who, testRoute.POST, { roundId: TERM, programmeId }, { body: { kind: "confirmation" }, ...extra });
   const recorded = (intakeId = INTAKE) => normalise.normaliseIntakeSettings("x", world.db.read(settingsPath(intakeId))).emailTests.confirmation ?? null;
 
   test("an admin and the intake's lead each send it to their own address and nowhere else", async () => {
@@ -336,7 +337,8 @@ describe("the test of the confirmation email", () => {
   test("an unknown intake or a combined form is not there", async () => {
     fresh();
     assert.equal((await press("zach", {}, "nope")).status, 404);
-    assert.equal((await call("zach", testRoute.POST, { roundId: "autumn-2026__sm4llt3rm", programmeId: INTAKE })).status, 404);
+    assert.equal((await call("zach", testRoute.POST, { roundId: "autumn-2026__sm4llt3rm", programmeId: INTAKE }, { body: { kind: "confirmation" } })).status, 404);
+    assert.equal((await call("zach", testRoute.POST, { roundId: TERM, programmeId: INTAKE }, { body: {} })).status, 400, "a request that names no email sends none");
     assert.equal(world.mail.length, 0);
   });
 
