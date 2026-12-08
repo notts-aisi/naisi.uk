@@ -757,6 +757,29 @@ const ROUND_SURFACES = {
       "It reaches the round only through loadWhenFree, which starts from the form's own loader and " +
       "answers null for a round that is not a form, and the page then sends the caller to their application page",
   },
+  "/(public)/applications/[roundId]/[intakeId]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "reads one person's application to one course of a per-course term back to them through " +
+      "loadOwnApplicationPage, which reads the round through loadApplyContext and answers a combined form " +
+      "and a round of the older kind as no application form",
+    why:
+      "the per-course term's own page for one application, beside the combined form's. It reaches the round " +
+      "only through loadApplyContext, which answers a combined form and a round of the older kind as no " +
+      "form, and reads nothing the committee wrote",
+  },
+  "/(public)/apply/[roundId]/[intakeId]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "draws the apply screen for one course of a per-course term through loadApplyPage and " +
+      "loadApplyContext, which answer a combined form and a round of the older kind as no application form",
+    why:
+      "the per-course term's own apply page, beside the combined form's. It reaches the round only through " +
+      "loadApplyContext and loadApplyPage, which answer a combined form and a round of the older kind as no " +
+      "form, so nothing is read or written for either",
+  },
   "/(public)/apply/[roundId]": {
     kind: "both",
     perCourse: "not-found",
@@ -1392,6 +1415,64 @@ const ROUND_SURFACES = {
       "configures an intake of a term whose courses each take their own applications. It reaches the round " +
       "only through updateIntake, which answers a combined form with its own refusal and a round of the " +
       "older kind as no term, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends one intake's confirmation email to the caller as a test and records that it went, through " +
+      "prepareConfirmationTest and recordConfirmationTest, each of which reads the round, asks what it is " +
+      "(readTerm) and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's test of its confirmation email, which the intake's switch needs before it opens. " +
+      "It reaches the round only through the two readers, which answer a combined form and a round of the " +
+      "older kind as no intake, so nothing is written to either, and it emails only the caller",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "starts and saves one person's application to one intake of a per-course term through saveIntakeApplication, " +
+      "whose transaction reads the round through loadApplyContext, which asks what it is (readTerm) and " +
+      "answers a combined form and a round of the older kind as no application form before anything is written",
+    why:
+      "the per-course term's own applicant route, with an intake in its address. It reaches the round only " +
+      "through loadApplyContext, which answers a combined form and a round of the older kind as no form, so " +
+      "nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends one person's application to one intake of a per-course term through sendIntakeApplication, whose " +
+      "transaction reads the round through loadApplyContext and answers a combined form and a round of the " +
+      "older kind as no application form before anything is written",
+    why:
+      "the per-course term's own send. It reaches the round only through loadApplyContext, which answers a " +
+      "combined form and a round of the older kind as no form, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "puts one person's applications to a per-course term in their order through saveRanking, whose " +
+      "transaction reads the round through loadApplyContext and answers a combined form and a round of the " +
+      "older kind as no application form before anything is written",
+    why:
+      "the per-course term's own order of preference. It reaches the round only through loadApplyContext, " +
+      "which answers a combined form and a round of the older kind as no form, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "reads and saves one person's access-requirements answer for a per-course term, through " +
+      "loadApplyContext, which answers a combined form and a round of the older kind as no application form " +
+      "before anything is read or written",
+    why:
+      "the per-course term's own door to the access-requirements answer, beside the combined form's. It " +
+      "reaches the round only through loadApplyContext, which answers a combined form and a round of the " +
+      "older kind as no form, so nothing is read or written for either",
   },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
@@ -2495,6 +2576,53 @@ const ROUND_READERS = new Map([
       why:
         "reads a round only to show a per-course term to an admin: it asks isPerCourseTerm before it reads " +
         "one as a term and answers nothing for a combined form or a round of the older kind",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/apply/context.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round, the intake's run and the term's sections for an applicant's page and routes, and asks " +
+        "readTerm what the round is before it answers",
+      asks: 0,
+      proof: ['if (!read || read.kind !== "per-course") return missing();'],
+      why:
+        "reads a round only to apply to one course of a per-course term: it asks readTerm what the round is " +
+        "and answers a combined form, a round of the older kind and an unknown intake as the same missing form",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/apply/store.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the applicant's writers for one course of a per-course term: each reads the round through " +
+        "loadApplyContext in its transaction, and the send stamps the term's shared lock on it",
+      asks: 0,
+      proof: ["termRefusesWrites(context.stored)", "sharedLockedAt"],
+      why:
+        "starts, saves, orders and sends an application to a per-course term. Every writer reads the round " +
+        "through loadApplyContext first, which answers a combined form and a round of the older kind as no " +
+        "form, and the send writes only the term's `sharedLockedAt` on the round, when it reads open",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/confirmationRecord.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to send a decider the confirmation email as a test and " +
+        "record it, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why:
+        "reads a round only to test one intake's confirmation email: it asks readTerm what the round is " +
+        "and answers a combined form and a round of the older kind as no intake, and it writes only the " +
+        "intake's side document",
     },
   ],
   [
@@ -4670,6 +4798,69 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
     { doors: [], why: "an intake's Application form tab, through loadHubProgrammeForStaff and loadFormScreen" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/context.ts",
+    { doors: ["loadApplyContext"], why: "the term, the intake and the sections an applicant's page and routes read, read live; hands the intake's own entry on" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/store.ts",
+    {
+      doors: ["openContext", "readOwnState", "saveIntakeApplication", "sendIntakeApplication", "saveRanking"],
+      why: "an applicant's own application to one intake: its reads and its four writers, each addressed by the session's uid",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/apply/accessRequirements.ts",
+    { doors: ["saveOwnTermAccessRequirements"], why: "the writer of a person's own access-requirements answer for a term, beside their application to an intake" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/view.ts",
+    { doors: ["loadApplyPage"], why: "what the apply page draws for a signed-in person: the intake's sections as fields, with their own answers" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/mine.ts",
+    { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
+  ],
+  [
+    "src/lib/applications/intakes/confirmationRecord.ts",
+    { doors: ["prepareConfirmationTest", "recordConfirmationTest"], why: "sending an intake's decider its confirmation email as a test, and recording it" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/route.ts",
+    { doors: [], why: "a person's request to start or save their own application to one intake, through saveIntakeApplication" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts",
+    { doors: [], why: "a person's request to send their own application to one intake, through sendIntakeApplication" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking/route.ts",
+    { doors: [], why: "a person's request to put their applications to a term in order, through saveRanking" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts",
+    { doors: [], why: "a person's own access-requirements answer for a term, through loadApplyContext and saveOwnTermAccessRequirements" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts",
+    { doors: [], why: "a decider's request to send themselves an intake's confirmation email as a test, through prepareConfirmationTest and recordConfirmationTest" },
+  ],
+  [
+    "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
+    { doors: [], why: "the apply page for one course of a per-course term, through loadApplyContext and loadApplyPage" },
+  ],
+  [
+    "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
+    { doors: [], why: "one application to a per-course term read back to its owner, through loadOwnApplicationPage" },
+  ],
+  [
+    "src/app/(public)/applications/page.tsx",
+    { doors: [], why: "the list of a person's applications: Autumn's as it was, and a line for each to a course of a per-course term, through listOwnIntakeApplications" },
+  ],
+  [
+    "src/app/(app)/dashboard/page.tsx",
+    { doors: [], why: "the dashboard's Your applications card, which names a person's per-course applications beside Autumn's, through listOwnIntakeApplications" },
   ],
   [
     "src/lib/applications/repo.ts",

@@ -815,6 +815,27 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
+    {
+      built: ["page.applyHref", "page.carryOnHref"],
+      from: "the link back to the apply page, built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
+    },
+  ],
+  [
+    "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
+    {
+      built: ["startedHref", "there"],
+      from: "the link to an application's own page, built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/applyIntake/ApplyCard.tsx",
+    {
+      built: ["action.href"],
+      from: "the card's actions: each a path on this site the page built from the term and course ids it was asked for (encoded) and fixed words, or the sign-in and register pages with the return address, never stored text",
+    },
+  ],
+  [
     "src/features/applications/kit/LinkedText.tsx",
     {
       authored: true,
@@ -1235,8 +1256,8 @@ const BUILT = new Map([
   [
     "src/features/applications/home/YourApplications.tsx",
     {
-      built: ["LIST_PATH", "`${LIST_PATH}/${encodeURIComponent(row.roundId)}`"],
-      from: "the list of somebody's applications, and one of them by its form's id",
+      built: ["LIST_PATH", "row.href ?? `${LIST_PATH}/${encodeURIComponent(row.roundId)}`"],
+      from: "the list of somebody's applications, and one of them by its form's id, or by the address the server built for an application to a course of a per-course term (term and course ids, encoded)",
     },
   ],
   [
@@ -1341,7 +1362,10 @@ const BUILT = new Map([
   ],
   [
     "src/app/(public)/applications/page.tsx",
-    { built: ["row.href"], from: "one of the older rounds' own pages, from the status hub's rows" },
+    {
+      built: ["line.href", "row.href"],
+      from: "one of the older rounds' own pages, from the status hub's rows; and an application to a course of a per-course term, whose address the server built from the term and course ids (encoded)",
+    },
   ],
   [
     "src/features/applications/intake/PlacementBox.tsx",
@@ -1659,7 +1683,10 @@ describe("no other file under the form's folders makes an address out of stored 
       "src/features/applications/apply/fields.tsx",
       // The form builder's preview of a section's intro, drawn as an applicant will see it.
       "src/features/applications/formBuilder/FormBuilder.tsx",
-    ]);
+      // The apply screen for one course of a term: a section's intro and a question's help.
+      "src/features/applications/applyIntake/IntakeApply.tsx",
+      "src/features/applications/applyIntake/QuestionField.tsx",
+    ].sort());
   });
 
   test("nothing under the form's folders sets markup from a string, or sends the browser to an address in code", () => {

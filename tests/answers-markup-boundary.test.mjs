@@ -105,6 +105,18 @@ const MATHS_READERS = new Map([
     "hands questionSegments each stored question's text, which a decider wrote, so the builder's first draw of a question is made on the server",
   ],
   [
+    "src/lib/applications/intakes/apply/view.ts",
+    "hands questionSegments each stored question's text, which a decider wrote, so the apply screen's questions are drawn from segments the server made and maths never renders in a browser",
+  ],
+  [
+    "src/lib/applications/intakes/apply/props.ts",
+    "imports only the type of a segment, to say that the apply screen is handed segments the server made; it hands questionSegments no text",
+  ],
+  [
+    "src/lib/applications/intakes/apply/mine.ts",
+    "hands questionSegments each stored question's text, which a decider wrote, for an application's own page, where a person's answers are drawn beside it by AnswerText and never as maths",
+  ],
+  [
     "src/components/answers/QuestionText.tsx",
     "imports only the type of a segment, to draw segments the server made; it hands questionSegments no text",
   ],

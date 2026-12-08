@@ -2542,6 +2542,70 @@ public term, is drawn as it was.
 field planted and searched for), what is shown, the six states, the timeline
 for two differently shaped courses, and the page record's new words.
 
+### Applying to an intake
+
+A person applies to one course of a per-course term at `/apply/<term>/<intake>` and reads the
+application back at `/applications/<term>/<intake>`. Autumn's `/apply/<round>` and
+`/applications/<round>` are untouched, and so is everything stored for the combined form.
+
+**The records** (`src/lib/applications/intakes/apply/`, every collection `allow read, write: if
+false`, nothing read or written from a browser):
+
+| Record | Id | Holds |
+| --- | --- | --- |
+| `intakeApplications` | `{term}__{intake}__{uid}` | `stage` (`started` or `sent`), `answers` by section id (the intake's OWN sections only), `sharedSnapshot` (null until sent), `sentAt`, `afterDeadline`. `result` and `reply` are declared null in the model and never written here. |
+| `savedAnswers` | `{uid}` | `answers{questionId: {value, updatedAt}}`: the one place an unsent application's answers to shared questions live. |
+| `termRankings` | `{term}__{uid}` | `order[intakeId]`: the place of each course the person applied to, 1 first. One per person per term. |
+| `admissionApplicationPrivate` | `{term}__{uid}` | The access-requirements answer, as narrow as the combined form's: one per person per term, through a door of its own, never in an application, a snapshot or a saved answer. |
+
+A normaliser reads each back and fails closed: a stage that cannot be read shows as not sent and
+is sent for refusing a change (`wasSent`, from `storedApplicationWasSent`).
+
+**Live at three moments.** Whether an intake is taking applications is read from the stored term,
+never from a public page that may be half an hour old and never from the browser, when the page
+is drawn, when an application is started (the first save creates it) and when it is sent
+(`intakeTaking`, `apply/window.ts`). A person who started while it was open and comes back after
+it closed can read what they wrote and is told it has closed; they cannot save or send.
+
+**The sections.** About you (read from the account, not questions), the term's shared sections,
+the course's own, "Time and availability" (the grid, then the section marked as the course's time
+question), "Your choices" (only when the person has a second application in the term) and "Check
+and send". `apply/progress.ts` is the one place that says which sections an intake has and how far
+through them a person is: the screen and the send both ask it. Saving the grid writes the
+person's usual week through `saveUsualWeek`, in the same transaction.
+
+**Saved answers.** A shared section whose required questions all have a valid saved answer is
+done the moment an application is started. Changing one while applying writes the saved answer
+and never an application already sent: the send copies the shared answers into the application's
+`sharedSnapshot`, so the sent application is what was sent.
+
+**Send** (`sendIntakeApplication`, one transaction, everything decided from what it read): the
+term takes writes, the intake is taking applications now, the application is the caller's and not
+sent, a held account (pending, address unchecked) is refused, every required answer is there and
+inside its word range, the order is given where one is owed, and both locks read. It writes the
+stage, the time, `afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt`
+and the term's `sharedLockedAt` when they read open. A lock whose document or field is missing
+or unreadable refuses the send; a send never creates either document. After the transaction, one
+confirmation email goes to the address on the session.
+
+**The lock.** Every writer reads the application inside its transaction and refuses once it
+reads as sent. `tests/intake-apply-routes.test.mjs` tries each route as the owner after a send
+and compares the whole database before and after.
+
+**The confirmation email and its test.** `ApplicationReceivedEmail` draws every sentence from
+`confirmationLines` (`intakes/confirmationWords.ts`) and writes none of its own. The test an
+intake needs before it opens (`POST .../programmes/<intake>/intake/confirmation-test`, an admin or
+the intake's lead, to their own address, subject marked `[Test]`) records `emailTests.confirmation`
+with a fingerprint of those lines drawn with fixed sample values plus the intake's own wording, so
+editing a sentence makes every recorded test stale. The route asks for `{ kind: "confirmation" }`
+before it reads anything, so an empty request sends nothing.
+
+**Routes** (all under `/api/admissions/forms/[roundId]/intakes/[intakeId]/application`, each gated
+by `requireIntakeApplicant`, each taking the account from the session): `PUT` (start, save a
+section, save the week), `/send`, `/ranking`, `/access-requirements`. The page for a person's own
+application reads nothing the committee wrote; `OutcomeSlot` is the one named place the outcome
+cards go.
+
 ## What deletes what
 
 | When | What goes | What stays |

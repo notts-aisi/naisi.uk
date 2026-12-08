@@ -210,6 +210,13 @@ const REACHES_THE_ANSWERS = new Map([
     },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts",
+    {
+      kind: "owner",
+      why: "reads and saves the caller's own answer for a per-course term, addressed by the term and their own uid, through the applicant gate that refuses a view-as session first",
+    },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/applications/[uid]/access-requirements/route.ts",
     {
       kind: "admin-reader",
@@ -329,7 +336,9 @@ describe("every route and page that can reach an answer", () => {
         const body = code.slice(code.indexOf("{", code.indexOf(")", match.index)));
         assert.match(
           body,
-          /^\{\s*const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/,
+          // The applicant gate for an intake (`requireIntakeApplicant`) refuses a view-as session first, so a
+          // per-course term's door may open with it instead of the guard on its own line.
+          /^\{\s*(?:const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;|const caller = await requireIntakeApplicant\(\);\s*if \(caller instanceof NextResponse\) return caller;)/,
           `${file} ${match[1]} serves somebody their own answer and does not refuse a view-as ` +
             "session as its first statement. During one the session is the member's, so this " +
             "would hand an admin their answer with nothing recording it.",
@@ -388,9 +397,11 @@ describe("on an application form the way to an answer is three links long", () =
   const DOC = "src/lib/applications/applicant/accessRequirementsDoc.ts";
   const OWN = "src/lib/applications/applicant/accessRequirements.ts";
   const OPEN = "src/lib/applications/review/accessRequirements.ts";
+/** A per-course term's own door to its author's answer: one per person per term, never read for anybody else. */
+const OWN_TERM = "src/lib/applications/intakes/apply/accessRequirements.ts";
 
-  test("one module addresses the collection, and two import it", () => {
-    assert.deepEqual(importersOf(DOC), [OWN, OPEN].sort());
+  test("one module addresses the collection, and three import it", () => {
+    assert.deepEqual(importersOf(DOC), [OWN, OWN_TERM, OPEN].sort());
   });
 
   test("the applicant's module is imported by the applicant's route and nothing else", () => {
@@ -411,7 +422,7 @@ describe("on an application form the way to an answer is three links long", () =
     // modules that write the record the committee keeps.
     const roots = ALL.filter((file) => {
       const path = rel(file);
-      if ([DOC, OWN, OPEN].includes(path) || REACHES_THE_ANSWERS.has(path)) return false;
+      if ([DOC, OWN, OWN_TERM, OPEN].includes(path) || REACHES_THE_ANSWERS.has(path)) return false;
       return (
         path.startsWith("src/app/api/admissions/forms/") ||
         path.startsWith("src/app/(app)/admin/admissions/") ||

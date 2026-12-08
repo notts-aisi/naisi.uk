@@ -72,6 +72,31 @@ const WRITES = /\b(?:tx|txn|transaction|batch|bulk|writer)\.(?:set|update|create
  *  - `asks: false`, with `why`: it cannot ask, and why that is safe.
  */
 const WRITERS = {
+  "src/lib/applications/intakes/apply/store.ts#saveIntakeApplication": {
+    asks: false,
+    why:
+      "starts and saves one person's application: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is one function the three applicant writers share",
+  },
+  "src/lib/applications/intakes/apply/store.ts#sendIntakeApplication": {
+    asks: false,
+    why:
+      "sends one person's application: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is one function the three applicant writers share",
+  },
+  "src/lib/applications/intakes/apply/store.ts#saveRanking": {
+    asks: false,
+    why:
+      "puts one person's applications in order: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is one function the three applicant writers share",
+  },
+  "src/lib/applications/intakes/apply/accessRequirements.ts#saveOwnTermAccessRequirements": {
+    asks: false,
+    why:
+      "saves one person's access-requirements answer: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is one function the three applicant writers share",
+  },
+  "src/lib/applications/intakes/confirmationRecord.ts#recordConfirmationTest": {
+    asks: false,
+    why:
+      "records a decider's test of an intake's confirmation email: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
   "src/lib/applications/intakes/write.ts#addCourseToTerm": {
     asks: "in-transaction",
     why: "adds an intake to a stored term, its run, its side document and copied question sets, all in one transaction",

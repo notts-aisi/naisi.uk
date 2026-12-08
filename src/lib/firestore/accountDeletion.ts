@@ -28,6 +28,7 @@ import { TEAMS_MARKERS, TEAMS_TEST_KIND } from "@/lib/courses/teams/told";
 import {
   AVAILABILITY_COLLECTION,
   INTAKE_APPLICATIONS_COLLECTION,
+  parseIntakeApplicationId,
   INTAKE_SETTINGS_COLLECTION,
   SAVED_ANSWERS_COLLECTION,
   TERM_RANKINGS_COLLECTION,
@@ -1873,28 +1874,43 @@ export async function clearAdmissionRoundRoles(
 async function deleteIntakeApplications(
   db: Firestore,
   uid: string,
-): Promise<{ applications: number; decisions: number }> {
+): Promise<{ applications: number; decisions: number; privateRows: number }> {
   let applications = 0;
   let decisions = 0;
+  let privateRows = 0;
   for (let page = 0; page < COURSE_MAX_PAGES; page += 1) {
     const snap = await db
       .collection(INTAKE_APPLICATIONS_COLLECTION)
       .where("uid", "==", uid)
       .limit(ADMISSION_PAGE_SIZE)
       .get();
-    if (snap.empty) return { applications, decisions };
+    if (snap.empty) return { applications, decisions, privateRows };
 
     const decisionRefs = snap.docs.map((d) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(d.id));
     const liveDecisions = (await db.getAll(...decisionRefs)).filter((d) => d.exists);
 
+    // The access-requirements answer of a per-course term is one row for this person and a term
+    // (`admissionApplicationPrivate/{termId}__{uid}`) and is found only through their applications,
+    // so it goes in the batch that deletes them. Read first, so the count is of rows that were there.
+    const privateIds = new Set<string>();
+    for (const d of snap.docs) {
+      const key = parseIntakeApplicationId(d.id);
+      if (key && key.uid === uid) privateIds.add(`${key.termId}__${key.uid}`);
+    }
+    const livePrivate = (
+      await db.getAll(...[...privateIds].map((id) => db.collection("admissionApplicationPrivate").doc(id)))
+    ).filter((d) => d.exists);
+
     const batch = db.batch();
     for (const d of liveDecisions) batch.delete(d.ref);
+    for (const d of livePrivate) batch.delete(d.ref);
     for (const d of snap.docs) batch.delete(d.ref);
     await batch.commit();
 
     applications += snap.size;
     decisions += liveDecisions.length;
-    if (snap.size < ADMISSION_PAGE_SIZE) return { applications, decisions };
+    privateRows += livePrivate.length;
+    if (snap.size < ADMISSION_PAGE_SIZE) return { applications, decisions, privateRows };
   }
   throw new Error(`intake applications did not drain after ${COURSE_MAX_PAGES} pages`);
 }
@@ -2949,9 +2965,10 @@ export async function deleteAccountCascade(
   //      The package that gives any of them a field naming a person adds its
   //      step here, beside these.
   try {
-    const { applications, decisions } = await deleteIntakeApplications(db, uid);
+    const { applications, decisions, privateRows } = await deleteIntakeApplications(db, uid);
     summary.intakeApplicationsDeleted = applications;
     summary.intakeDecisionsDeleted = decisions;
+    summary.admissionApplicationPrivateDeleted += privateRows;
   } catch (err) {
     console.error("[deleteAccount] intake applications delete failed:", uid, err);
     partialFailure = true;

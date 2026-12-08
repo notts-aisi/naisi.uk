@@ -798,6 +798,15 @@ const offAProfile = (read) => /profile/i.test(read.off);
  */
 const READS_A_PROPERTY_CALLED_COURSE = new Map([
   [DEGREE_MODULE, { of: "a profile", why: "`degreeOf`, the one reading of what somebody's degree is" }],
+  ["src/app/(app)/dashboard/page.tsx", { of: "a course", why: "a per-course application's line: the course it is for" }],
+  ["src/app/(public)/applications/[roundId]/[intakeId]/page.tsx", { of: "a course", why: "one application's page: the course it is for" }],
+  ["src/app/(public)/applications/page.tsx", { of: "a course", why: "a per-course application's line: the course it is for" }],
+  ["src/app/(public)/apply/[roundId]/[intakeId]/page.tsx", { of: "a course", why: "the apply page: the course being applied to" }],
+  ["src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts", { of: "a course", why: "what a send names for its receipt: the course it was sent to" }],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts", { of: "a course", why: "what a test of the receipt names: the course it is for" }],
+  ["src/features/applications/applyIntake/IntakeApply.tsx", { of: "a course", why: "the apply screen: the course being applied to" }],
+  ["src/lib/applications/intakes/confirmationWords.ts", { of: "a course", why: "the receipt's words: the course it names" }],
+  ["src/lib/email/intakeConfirmation.ts", { of: "a course", why: "the receipt's sender: the course it names" }],
   ["src/app/(public)/courses/page.tsx", { of: "a course", why: "the public list of courses: the course each entry is about" }],
   ["src/app/(public)/courses/[courseId]/page.tsx", { of: "a course", why: "one course's public page" }],
   ["src/app/(public)/courses/[courseId]/apply/page.tsx", { of: "a course", why: "the page that leads to one course's sign-up" }],

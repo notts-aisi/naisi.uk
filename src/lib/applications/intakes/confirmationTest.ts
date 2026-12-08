@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CONFIRMATION_SAMPLE, confirmationLines } from "./confirmationWords";
 import type { IntakeSettingsDoc } from "./model";
 
 /**
@@ -19,10 +20,20 @@ import type { IntakeSettingsDoc } from "./model";
  * Pure: no Firestore import and no clock.
  */
 
-/** The wording the intake's confirmation email carries now: its subject and body, or nothing of its own. */
-export function confirmationWordingFingerprint(settings: Pick<IntakeSettingsDoc, "outcomeWording">): string {
+/**
+ * What the intake's confirmation email says now: the email's own sentences,
+ * drawn with fixed sample values (`./confirmationWords.ts`, which the template
+ * draws from and writes nothing beside), and the intake's own subject and
+ * body, if it has any. Editing a sentence of the template changes this, and so
+ * makes every test already recorded stale. `lines` is for a test to hand in
+ * the words as they would be after an edit.
+ */
+export function confirmationWordingFingerprint(
+  settings: Pick<IntakeSettingsDoc, "outcomeWording">,
+  lines = confirmationLines(CONFIRMATION_SAMPLE, settings.outcomeWording.confirmation),
+): string {
   const worded = settings.outcomeWording.confirmation;
-  const line = JSON.stringify(["confirmation", worded?.subject ?? "", worded?.body ?? ""]);
+  const line = JSON.stringify(["confirmation", worded?.subject ?? "", worded?.body ?? "", lines]);
   return createHash("sha256").update(line, "utf8").digest("hex");
 }
 

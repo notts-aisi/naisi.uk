@@ -7,6 +7,7 @@ import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { beforeGroupsCardsFor, type BeforeGroupsCard } from "@/lib/courses/weekOne/cards";
 import { surveysWaitingFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { loadStatusRows } from "@/lib/admissions/statusHubData";
+import { listOwnIntakeApplicationsOrNone } from "@/lib/applications/intakes/apply/mine";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import YourApplications, {
   type YourApplicationRow,
@@ -82,13 +83,23 @@ import styles from "./home.module.css";
  * and the card offers the way to the list without naming anything on it. The
  * list itself says why it is not shown.
  */
+/** The Autumn rows: two fields of each leave, the two the card prints. */
+function autumnRows(rows: Awaited<ReturnType<typeof loadStatusRows>>): YourApplicationRow[] {
+  return rows.map((row) => ({ roundId: row.round.id, label: row.round.label }));
+}
+
 async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourApplicationRow[] | null> {
   if (viewingAs) return null;
   const db = getAdminDb();
   if (!db) return null;
   try {
     const rows = await loadStatusRows(db, uid, new Date());
-    return rows.map((row) => ({ roundId: row.round.id, label: row.round.label }));
+    // Its own failure handling: a failed read of these leaves Autumn's row where it was.
+    const courseLines = await listOwnIntakeApplicationsOrNone(db, uid, new Date());
+    return [
+      ...courseLines.map((line) => ({ roundId: `${line.termId}__${line.intakeId}`, label: `${line.course} · ${line.term}`, href: line.href })),
+      ...autumnRows(rows),
+    ];
   } catch (err) {
     console.warn("[dashboard] could not read this member's applications", err);
     return null;

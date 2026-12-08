@@ -57,6 +57,8 @@ export const SEND_DOOR_NAMES = [
   "sendVisitEmail",
   "sendTakenOffEmail",
   "sendTeamReplyEmail",
+  "sendIntakeConfirmation",
+  "sendIntakeConfirmationTest",
 ];
 
 /** Any of the doors, as a call. */

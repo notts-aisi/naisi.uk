@@ -1,0 +1,209 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMaths";
+import { own } from "../../keys";
+import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import type { FormSet } from "../formModel";
+import { loadApplyContext, readerOf, type ApplyContext } from "./context";
+import type { AnswerValue, IntakeApplicationDoc } from "./model";
+import { normaliseIntakeApplication } from "./normalise";
+import { applySections, askedQuestions } from "./progress";
+import { progressOf, readOwnState, type Applicant } from "./store";
+import { sentLabelOf } from "./view";
+import { intakeTaking } from "./window";
+import { HAVE_CLOSED } from "./model";
+
+/**
+ * WHAT A PERSON READS OF THEIR OWN APPLICATIONS: the one line each on
+ * `/applications` and the dashboard, and one application's own page.
+ *
+ * Everything is read by the session's uid. NOTHING HERE READS ANYTHING THE
+ * COMMITTEE WROTE: a sent application, one being read and one on hold all
+ * read the same, with the one sentence applicants are given while we read
+ * (the next package's outcome cards go in the named place on the page, and
+ * are not read here).
+ */
+
+export type MyApplicationLine = {
+  termId: string;
+  intakeId: string;
+  course: string;
+  term: string;
+  state: "started" | "sent";
+  /** "5 Feb 2027" when sent. */
+  sentLabel: string | null;
+  done: number;
+  total: number;
+  href: string;
+};
+
+/** Every per-course application the person has, newest first. A term that has gone is left out. */
+export async function listOwnIntakeApplications(db: Firestore, uid: string, now: Date): Promise<MyApplicationLine[]> {
+  if (!isIdPart(uid)) return [];
+  const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("uid", "==", uid).get();
+  const found: IntakeApplicationDoc[] = [];
+  for (const doc of snap.docs) {
+    const read = normaliseIntakeApplication(doc.id, doc.data());
+    // Another person's document under this uid's field would be a stored bug: never listed.
+    if (read && read.uid === uid) found.push(read);
+  }
+  found.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+  const reader = readerOf(db);
+  const lines: MyApplicationLine[] = [];
+  for (const application of found) {
+    const loaded = await loadApplyContext(db, reader, application.termId, application.intakeId, now);
+    if (!loaded.ok) continue;
+    const { context } = loaded;
+    const progress = progressOf(context, await readOwnState(db, reader, context, uid));
+    lines.push({
+      termId: application.termId,
+      intakeId: application.intakeId,
+      course: context.entry.name,
+      term: context.term.round.label,
+      state: application.stage === "sent" ? "sent" : "started",
+      sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
+      done: progress.doneCount,
+      total: progress.totalCount,
+      href: `/applications/${encodeURIComponent(application.termId)}/${encodeURIComponent(application.intakeId)}`,
+    });
+  }
+  return lines;
+}
+
+/**
+ * The same list, for a screen that also shows something else of the person's
+ * (the dashboard's card beside Autumn's): a failure to read it is logged and
+ * answers with none, so it can never take the rest of the screen with it.
+ */
+export async function listOwnIntakeApplicationsOrNone(db: Firestore, uid: string, now: Date): Promise<MyApplicationLine[]> {
+  try {
+    return await listOwnIntakeApplications(db, uid, now);
+  } catch (err) {
+    console.warn("[applications] could not read the per-course applications", err);
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// One application's own page
+// ---------------------------------------------------------------------------
+
+export type ReadOnlyQuestion = {
+  id: string;
+  segments: QuestionSegment[];
+  type: "short" | "long" | "choice" | "multi" | "link";
+  value: AnswerValue | null;
+};
+
+export type ReadOnlySection = { id: string; label: string; kind: "about" | "shared" | "own" | "time"; questions: ReadOnlyQuestion[] };
+
+export type AboutLine = { label: string; value: string };
+
+export type OwnApplicationPage =
+  | { state: "missing" }
+  | { state: "none"; course: string; term: string; applyHref: string }
+  | {
+      state: "started";
+      course: string;
+      term: string;
+      /** The sentence that says this one can no longer be carried on, or null while it can. */
+      closed: string | null;
+      carryOnHref: string;
+      done: number;
+      total: number;
+      sections: ReadOnlySection[];
+    }
+  | {
+      state: "sent";
+      course: string;
+      term: string;
+      sentLabel: string | null;
+      about: AboutLine[];
+      sections: ReadOnlySection[];
+      /** Whether a week was sent with it. */
+      hadWeek: boolean;
+    };
+
+function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined): ReadOnlySection {
+  return {
+    id: set.id,
+    label: set.label,
+    kind,
+    questions: askedQuestions(set).map((question) => ({
+      id: question.id,
+      segments: questionSegments(question.text),
+      type: question.type as ReadOnlyQuestion["type"],
+      value: valueOf(question.id) ?? null,
+    })),
+  };
+}
+
+function aboutLines(about: IntakeApplicationDoc["sharedSnapshot"]): AboutLine[] {
+  if (!about) return [];
+  const a = about.aboutYou;
+  const lines: AboutLine[] = [
+    { label: "Full name", value: a.fullName },
+    { label: "Preferred name", value: a.preferredName },
+    { label: "University email", value: a.universityEmail },
+    { label: "Course or area of work", value: a.subject },
+  ];
+  return lines.filter((line) => line.value.trim() !== "");
+}
+
+/** One application read back to its owner, for the page at `/applications/<term>/<intake>`. */
+export async function loadOwnApplicationPage(
+  db: Firestore,
+  user: Applicant,
+  termId: string,
+  intakeId: string,
+  now: Date,
+): Promise<OwnApplicationPage> {
+  const reader = readerOf(db);
+  const loaded = await loadApplyContext(db, reader, termId, intakeId, now);
+  if (!loaded.ok) return { state: "missing" };
+  const ctx: ApplyContext = loaded.context;
+  const state = await readOwnState(db, reader, ctx, user.uid);
+  const application = state.application;
+  const applyHref = `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
+  if (!application) return { state: "none", course: ctx.entry.name, term: ctx.term.round.label, applyHref };
+  const sections = applySections(ctx.sets, ctx.intakeId);
+
+  if (application.stage === "sent" && application.wasSent) {
+    const snapshot = application.sharedSnapshot;
+    const shared = snapshot?.answers ?? {};
+    const ownOf = (setId: string) => (id: string) => own(own(application.answers, setId), id);
+    const read: ReadOnlySection[] = [
+      ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(shared, id))),
+      ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id))),
+      ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id))] : []),
+    ];
+    return {
+      state: "sent",
+      course: ctx.entry.name,
+      term: ctx.term.round.label,
+      sentLabel: application.sentAt ? sentLabelOf(application.sentAt) : null,
+      about: aboutLines(snapshot),
+      sections: read.filter((section) => section.questions.length > 0),
+      hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
+    };
+  }
+
+  const progress = progressOf(ctx, state);
+  const taking = intakeTaking(ctx.view, now);
+  const ownOf = (setId: string) => (id: string) => own(own(application.answers, setId), id);
+  const read: ReadOnlySection[] = [
+    ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(state.saved.answers, id)?.value)),
+    ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id))),
+    ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id))] : []),
+  ];
+  return {
+    state: "started",
+    course: ctx.entry.name,
+    term: ctx.term.round.label,
+    closed: taking.ok ? null : taking.why === "closed" || taking.why === "not-yet" ? taking.sentence : HAVE_CLOSED,
+    carryOnHref: applyHref,
+    done: progress.doneCount,
+    total: progress.totalCount,
+    sections: read.filter((section) => section.questions.length > 0),
+  };
+}

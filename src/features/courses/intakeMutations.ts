@@ -40,6 +40,19 @@ export function saveIntakeRequest<T>(termId: string, intakeId: string, body: Int
   );
 }
 
+/**
+ * Send the caller the intake's confirmation email as a test. The server sends it to the address on the caller's
+ * own session and nowhere else, and answers with that address.
+ */
+export function sendConfirmationTestRequest(termId: string, intakeId: string): Promise<{ sentTo: string }> {
+  return send(
+    `/api/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}/intake/confirmation-test`,
+    "POST",
+    { kind: "confirmation" },
+    "The test did not send. Try again.",
+  );
+}
+
 export function saveKindAndColour(
   courseId: string,
   body: { kind: string | null; colour: string | null },

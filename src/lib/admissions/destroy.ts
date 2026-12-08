@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, type Firestore, type Query } from "firebase-admin/firestore";
 import {
   INTAKE_APPLICATIONS_COLLECTION,
+  parseIntakeApplicationId,
   INTAKE_SETTINGS_COLLECTION,
   TERM_RANKINGS_COLLECTION,
   intakeSettingsId,
@@ -612,10 +613,24 @@ async function drainIntakeApplications(
       await db.getAll(...snap.docs.map((doc) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(doc.id)))
     ).filter((doc) => doc.exists);
 
+    // The access-requirements answer of a per-course term is one row for a person and a term
+    // (`admissionApplicationPrivate/{termId}__{uid}`), found only through their applications, so it
+    // goes in the batch that deletes them. Read first, so the count is of rows that were there.
+    const privateIds = new Set<string>();
+    for (const doc of snap.docs) {
+      const key = parseIntakeApplicationId(doc.id);
+      if (key) privateIds.add(`${key.termId}__${key.uid}`);
+    }
+    const livePrivate = (
+      await db.getAll(...[...privateIds].map((id) => db.collection(APPLICATION_PRIVATE_COLLECTION).doc(id)))
+    ).filter((doc) => doc.exists);
+
     const batch = db.batch();
     for (const doc of liveDecisions) batch.delete(doc.ref);
+    for (const doc of livePrivate) batch.delete(doc.ref);
     for (const doc of snap.docs) batch.delete(doc.ref);
     await batch.commit();
+    extra.applicationPrivateRows = (extra.applicationPrivateRows ?? 0) + livePrivate.length;
 
     deleted += snap.size;
     budget.remaining -= snap.size;

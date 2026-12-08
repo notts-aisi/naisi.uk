@@ -963,6 +963,46 @@ export const ROUTES = {
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. It reads only the session's own record, so every admitted session gets its own, empty when it has none.",
     },
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application": {
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (which of three saves) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send": {
+    POST: {
+      expect: signedIn(404, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. A send takes no body and reads the term live: the battery's ids name no intake, so every session that gets past the gate is told there is no application form here, and nothing is written or sent.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. The body (the order) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
+    GET: {
+      expect: signedIn(404, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant), the view-as refusal first: a signed-out caller is 401 and a rejected account 403. The battery's ids name no intake, so every other session is told there is no application form here, and the answer's row is addressed only by the session's own uid.",
+    },
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake, the view-as refusal first: a signed-out caller is 401 and a rejected account 403. The answer is checked before any document is read, so an empty body is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Session required, then the body is validated before any document is read: a test has to say which email it is, so every signed-in persona meets the same 400 whether or not the intake exists, and nothing is sent. Who may ask (an admin or that intake's lead) is decided from the term once it is read, and the test goes to the caller's own address.",
+    },
+  },
   "/api/availability/usual": {
     PUT: {
       expect: signedIn(400, { rejected: 403 }),
@@ -7329,6 +7369,9 @@ export const REAL_ROUTES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/teams/hand-in": {
     PUT: bodyFirst("Then the programme's lead or an admin, from the form."),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
+    POST: bodyFirst("Then an admin or the intake's lead, from the term."),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/test-email": {
     POST: bodyFirst("Then its lead or an admin, from the form."),
