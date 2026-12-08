@@ -316,6 +316,11 @@
   cursor: pointer;
 }
 
+/* Time free only this week, on a week drawn against the usual week. */
+.block[data-changed="true"] {
+  background: var(--color-ok);
+}
+
 /* The run under a drag, before the pointer lifts. */
 .pending {
   position: absolute;

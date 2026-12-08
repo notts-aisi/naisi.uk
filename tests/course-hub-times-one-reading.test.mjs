@@ -222,6 +222,12 @@ const WEEK_READERS = {
   "src/lib/applications/review/load.ts": "the review page's loader (loadReview), which asks canReadApplication before it builds anything",
   // The one reading of a week as fits, and the screens of the programme's team.
   "src/lib/applications/handover/paintedWeek.ts": "the one reading the course side asks: a predicate and the first marks, never the week",
+  "src/lib/applications/handover/paintedWeekOfAvailability.ts":
+    "the second source of the one reading: a person's own availability record for a named week, handed to paintedWeekOf as a sent week would be, so the two cannot disagree; no loader calls it yet, and it hands back a predicate and the first marks, never the week",
+  "src/lib/applications/availability/model.ts":
+    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached only by the person's own routes and the page for their own record",
+  "src/features/applications/availability/WhenYoureFreePage.tsx":
+    "the person's own When you're free page: their own usual week and weeks, drawn back to them as they paint, for the signed-in person's own record only",
   "src/lib/applications/handover/board.ts": "the allocation board's fit marks, for the rows rowIsServedTo serves (an admin, and the lead whose programme's hand-over wrote them)",
   "src/lib/applications/handover/timesLoad.ts": "the times picture on a programme's Groups tab: counts of who can make each start time, never a person's week",
   "src/lib/applications/people/model.ts": "the People tab's fit marks, for rows of people whose application the reader may read (canReadApplication)",

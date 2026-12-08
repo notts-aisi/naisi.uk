@@ -955,6 +955,34 @@ export const ROUTES = {
         "a rejected account is refused first.",
     },
   },
+  "/api/availability": {
+    GET: {
+      expect: signedIn(200, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. It reads only the session's own record, so every admitted session gets its own, empty when it has none.",
+    },
+  },
+  "/api/availability/usual": {
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (the usual week's seven days) is then checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/availability/week": {
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (a Monday and the week's seven days) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/availability/week/right": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (a Monday) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
   "/api/admissions/forms/[roundId]/application/availability": {
     PUT: {
       expect: signedIn(400, { rejected: 403 }),

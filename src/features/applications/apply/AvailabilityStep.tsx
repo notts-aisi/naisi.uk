@@ -15,6 +15,7 @@ import {
   paintRun,
   paintedSlots,
   runLabel,
+  runsAgainst,
   runsOf,
   slotMinute,
   totalFree,
@@ -122,10 +123,18 @@ export default function AvailabilityStep({
   grid,
   columns,
   onChange,
+  usual,
 }: {
   grid: AvailabilityGrid;
   columns: DayColumns;
   onChange: (next: DayColumns) => void;
+  /**
+   * The usual week, when the week drawn is one week's changes from it. Time
+   * free only this week is then drawn as its own block (`data-changed`),
+   * apart from time that is free in the usual week too. Absent, every block
+   * is drawn as it always was.
+   */
+  usual?: DayColumns;
 }) {
   const slots = slotCountFor(grid);
   const marks = hourMarks(grid);
@@ -423,13 +432,17 @@ export default function AvailabilityStep({
               onPointerUp={(event) => endDrag(event, true)}
               onPointerCancel={(event) => endDrag(event, false)}
             >
-              {runsOf(columns[day]).map((run) => (
+              {(usual
+                ? runsAgainst(columns[day], usual[day])
+                : runsOf(columns[day]).map((run) => ({ run, changed: false }))
+              ).map(({ run, changed }) => (
                 <button
-                  key={`${run.from}-${run.to}`}
+                  key={`${run.from}-${run.to}-${changed ? "c" : "u"}`}
                   type="button"
                   className={styles.block}
+                  data-changed={changed ? "true" : undefined}
                   style={{ "--from": run.from, "--len": run.to - run.from } as CSSProperties}
-                  aria-label={`${DAY_LONG[day]}, free ${runLabel(run, grid)}`}
+                  aria-label={`${DAY_LONG[day]}, free ${runLabel(run, grid)}${changed ? ", changed for this week" : ""}`}
                   onClick={(event) => {
                     // Only a keyboard or a screen reader gets here with no
                     // pointer behind it: a pointer press is the column's.

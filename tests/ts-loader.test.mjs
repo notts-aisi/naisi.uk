@@ -857,6 +857,12 @@ const USERS = new Map([
       "running it shows the counts add up",
   ],
   [
+    "availability-usual-week.test.mjs",
+    "executes the real routes, library and staff reader for a person's usual week and week-by-week changes, " +
+      "against an in-memory Admin SDK, so the gate, the codec, the week arithmetic and the paintedWeekOf " +
+      "reading it hands the week to are the shipping ones",
+  ],
+  [
     "authority-at-use.test.mjs",
     "executes the real bar registry from src/lib/firebase/eligibility.ts against every persona, " +
       "plus `isEligibleAdmissionsReviewer` and `canCirculateWorksheet` from the users module and " +

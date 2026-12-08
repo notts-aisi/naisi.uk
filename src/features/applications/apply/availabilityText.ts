@@ -234,6 +234,24 @@ export function typedRun(fromText: string, toText: string, grid: AvailabilityGri
   return { ok: true, from, to };
 }
 
+/**
+ * A day's painted runs split by where they come from, for a week drawn
+ * against the usual week: slots free in the usual week too, and slots free
+ * only this week (`changed`). Each is a run of its own, in time order.
+ */
+export function runsAgainst(
+  column: readonly boolean[] | undefined,
+  usual: readonly boolean[] | undefined,
+): { run: Run; changed: boolean }[] {
+  const length = Math.max(column?.length ?? 0, usual?.length ?? 0);
+  const fromUsual = Array.from({ length }, (_, i) => column?.[i] === true && usual?.[i] === true);
+  const added = Array.from({ length }, (_, i) => column?.[i] === true && usual?.[i] !== true);
+  return [
+    ...runsOf(fromUsual).map((run) => ({ run, changed: false })),
+    ...runsOf(added).map((run) => ({ run, changed: true })),
+  ].sort((a, b) => a.run.from - b.run.from);
+}
+
 /** Paint a run of slots (`to` is the slot after the last) on one day. */
 export function paintRun(columns: DayColumns, day: number, run: Run): DayColumns {
   return setRange(columns, day, run.from, run.to - 1, true);

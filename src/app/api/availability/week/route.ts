@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rateLimit";
+import { APPLICANT_RATE_LIMITS, readJsonBody, tooManyAttempts } from "@/lib/applications/applicant/requests";
+import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
+import { viewOf } from "@/lib/applications/availability/model";
+import { AvailabilityError, changeWeek } from "@/lib/applications/availability/store";
+
+/**
+ * `PUT { week, days }`: write one week of the caller's own record as painted.
+ * `week` is a Monday, this week or one of the next twelve. Only the
+ * differences from the usual week are kept, and a change clears the week's
+ * "right" mark. Their own record only.
+ */
+export async function PUT(req: Request) {
+  const caller = await requireIntakeApplicant();
+  if (caller instanceof NextResponse) return caller;
+  const { user, db } = caller;
+  const hit = rateLimit(`availability:write:${user.uid}`, APPLICANT_RATE_LIMITS.saveUidMax, APPLICANT_RATE_LIMITS.windowMs);
+  if (!hit.ok) return tooManyAttempts(hit.retryAfterSeconds);
+
+  const body = await readJsonBody(req);
+  try {
+    const now = new Date();
+    const record = await changeWeek(db, user.uid, body?.week, body?.days, now);
+    return NextResponse.json({ ok: true, availability: viewOf(record, now) });
+  } catch (err) {
+    if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("[availability] week failed", err);
+    return NextResponse.json({ error: "Could not save that week." }, { status: 500 });
+  }
+}
