@@ -25,7 +25,7 @@ const SECONDS_PER_CARD = 7;
 /**
  * "From past fellows": cards drift slowly along one row and loop.
  *
- * A row whose cards fit in the viewport is drawn once, still, left-aligned: no
+ * A row whose cards fit in the viewport is drawn once, still, at the content column's left edge: no
  * copies and no animation. Only a row that overflows loops. Then the track
  * holds two equal halves and a CSS animation moves it by exactly half its
  * width; every card carries the gap after it, so half the track is exactly the
@@ -48,6 +48,7 @@ const SECONDS_PER_CARD = 7;
 export default function TestimonialDrift({ items }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLUListElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
   const resumeAt = useRef(0);
   const [stopped, setStopped] = useState(false);
   /** Copies of the set in each half of the loop; 0 = the real cards fit, so nothing loops. */
@@ -63,8 +64,9 @@ export default function TestimonialDrift({ items }: Props) {
     const last = real[real.length - 1];
     const gap = parseFloat(window.getComputedStyle(first).marginInlineEnd) || 0;
     const setWidth = last.offsetLeft - first.offsetLeft + last.offsetWidth + gap;
-    const style = window.getComputedStyle(vp);
-    const room = vp.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    // Fit is decided against the content column, whichever state the row is in, so it cannot flip back and forth.
+    const column = probe.current ? parseFloat(window.getComputedStyle(probe.current).paddingLeft) || 0 : 0;
+    const room = vp.clientWidth - 2 * column;
     if (setWidth - gap <= room) {
       setCopies(0);
       return;
@@ -123,6 +125,7 @@ export default function TestimonialDrift({ items }: Props) {
       onTouchStart={onTouchStart}
       onBlur={onBlur}
     >
+      <span ref={probe} className={styles.probe} aria-hidden="true" />
       <ul ref={track} role="list" className={styles.track} style={style}>
         {items.map((item, index) => (
           <li key={`real-${index}`} className={styles.card} tabIndex={0} data-real="">

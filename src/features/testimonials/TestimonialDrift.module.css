@@ -6,9 +6,27 @@
 .viewport {
   --drift-gap: var(--space-4);
   --drift-side: var(--space-6);
+  position: relative;
   overflow-y: hidden;
   scrollbar-width: none;
-  padding: var(--space-1) var(--drift-side);
+  -ms-overflow-style: none;
+  /* Room above and below for a card's focus ring (2px + 2px offset), so the hidden vertical axis clips nothing. */
+  padding: var(--space-2) var(--drift-side);
+}
+/* The still row starts where the page's content column starts: the same width and side padding as .container. */
+.still {
+  --column-inset: max(var(--page-gutter), env(safe-area-inset-left, 0px));
+  padding-inline: calc(max(0px, (100% - var(--content-max-width)) / 2) + var(--column-inset));
+}
+/* Measured by the row to decide whether its cards fit in the column; draws nothing. */
+.probe {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding-inline: calc(max(0px, (100% - var(--content-max-width)) / 2) + max(var(--page-gutter), env(safe-area-inset-left, 0px)));
 }
 /* While it drifts the viewport never scrolls sideways; by hand is for the stopped and reduced-motion states. */
 .drifting {
@@ -135,14 +153,6 @@
   }
   .drifting {
     overflow-x: auto;
-  }
-  .viewport {
-    scrollbar-width: thin;
-    padding-bottom: var(--space-2);
-  }
-  .viewport::-webkit-scrollbar {
-    display: block;
-    height: 8px;
   }
 }
 
