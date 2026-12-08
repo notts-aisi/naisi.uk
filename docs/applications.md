@@ -2834,6 +2834,69 @@ blind first pass alone. The record is kept staff-only on the application's decis
 account's deletion already find it. A part cannot be run again for two minutes, and a call in flight holds
 a claim that is let go on failure.
 
+### Email by stage
+
+A decider of an intake (an admin, or that intake's lead, never anybody else: `canEmailByStage`) writes one
+message to everybody in one of five groups and sends it, after testing it on themselves. It is the fourth
+view of the intake's Review tab, "Email by stage", drawn by `StageEmails.tsx`. The code is in
+`src/lib/applications/intakes/stageEmail/`, the email in `src/lib/email/intakeStageEmail.ts` and the routes
+under `/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails` (`GET` for the counts and the
+list of what was sent, `POST …/test`, `POST …/send`).
+
+**The five groups** are worked out, never stored, by one function (`groups.ts`, `inGroup`), from what is on
+each person's own application and the decision on it, and the counts and the list a send emails are the same
+function of the same facts: Started, not sent (only while the intake still takes applications, read live);
+Sent, still in review (sent, and nothing sent to the person, not on hold); On hold (sent, with a decision on
+hold); Accepted, no reply yet (an accept sent, and the person's `reply` says nothing); Everyone who sent one.
+It fails closed in the direction that matters: an application whose `result` cannot be read counts as told, a
+decision that cannot be read puts nobody in review or on hold, a `reply` that cannot be read counts as an
+answer given. Nobody is in a group through their own application when they are the one sending, whose account
+is gone or whose application carries no address. **The list a send emails is worked out again inside the
+send's transaction (`read.ts`, `readPeople`), never the list the page showed.**
+
+**The message** (`message.ts`) is a subject and a body in plain text. Two things are filled in for each
+person: `{first name}` (their preferred name from their account, else the first word of their name, never the
+request's) and `{link to their application}` (their own `/applications/<termId>/<intakeId>` on the site's
+configured address). Any other `{…}` is refused, in a sentence naming it, before a test or a send; a body with
+no link is allowed; an empty subject or body is refused; limits are held on the server (150 and 5,000
+characters) and nothing is cut to fit. The words are drawn by the house renderer for a person's own words
+(escaped paragraphs), so no HTML reaches an email.
+
+**An email to the on-hold group never says so.** The screen says beside that group that they don't know
+they're on hold, and the email carries nothing about a stage anywhere: no group, no stage, no decision in the
+subject, the body's frame, the notice marker, the receipt's `surface` (`intake-applicants`) or its reference.
+
+**Test, then send.** "Send me a test" sends the message as the first person of the group would get it (their
+name and link filled in) to the address on the decider's own session and nowhere else, its subject marked as
+a test (kind `application-test`), and only once it was delivered records it on the stage email's record
+(`intakeStageEmails/{autoId}`: `termId`, `intakeId`, `group`, `subject`, `body`, `test {byUid, at,
+fingerprint}`) in a transaction that asks again who may. The fingerprint is of the subject and body, so
+editing a word locks Send until a new test (the screen locks it too, and also when the group changes). A send
+(`press.ts`, `pressStageSend`) is one transaction that asks, from the term it read, who may, whether the term
+takes writes, whether the test is of exactly these words, who is in the group at that moment, whether it is
+over 300 people and the notice lane's caps; it stamps the record (`sentByUid`, `sentAt`, `recipientUids`).
+
+**How "once" is held.** The emails go after the commit, one at a time, each behind a claim on the record
+(`claims.<uid>`), the same claimed marker a decision's email uses (`decide/emailMarker.ts`): a claim
+succeeds for one caller only, a finished claim (`doneAt`) is never taken again, and one older than any press
+can live is taken over. So a second press, a retry and two presses at once email nobody twice for the same
+record. A send that threw releases its claim and is a person the record missed; "Send to the n it missed"
+(`only: "missed"`) sends only to those, and an address the suppression list holds back is marked held and not
+retried. The record's `sentCount` says how many went.
+
+**It is a notice**, not a grid send: an applicant has asked us something, and this is the people who run the
+intake writing about their own application. It carries the notice marker and the `kind: "notice"` receipt
+with `surface: "intake-applicants"`, no unsubscribe, and consults no notification preference
+(`tests/notification-classification.test.mjs`). The lane's caps hold here: **three emails an hour per sender
+and group, ten a day per group, and at most 300 people in one email**, claimed together before anybody is
+emailed and only when somebody will be. A press over any of them is refused whole, in a sentence that says
+which, with a `Retry-After`; nothing is sent and the record stays unsent. Reply-to is the site's default.
+
+**What a decider reads.** The `GET` payload is counts, and for each email sent its group, words, the NAME of
+whoever sent it (read from their account, "A former member" when it is gone), when, and how many it reached,
+was held back or missed. It carries no recipient and no address. Deleting an account takes its uid off every
+record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a term deletes its records.
+
 ## What deletes what
 
 | When | What goes | What stays |
@@ -2842,7 +2905,7 @@ a claim that is let go on failure.
 | An account is deleted | Each of its applications with the access-requirements row, the decision document and the assessment beside it, the reviews about it, the reviews it wrote, and its name wherever a round carries it: the reviewer list, the final decider, and the lead and reviewers of each programme | Its member record, the log lines |
 | A course run is destroyed | Nothing on a form. The run's own rows go with it, the ones a hand-over wrote included | The form, with any programme whose `runId` named that run |
 | A per-course term is destroyed | The term and its question sets, by the round destroy, and every document of the term's in its own collections: each intake's side document, every application with the decision at its id, the reviews, the stage emails and the rankings | The course runs, each person's saved answers and week, and the courses' testimonials |
-| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches | Nobody else's documents |
+| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches and on every email sent to a stage (as a person it was sent to, and as the person who sent or tested it) | Nobody else's documents |
 | A course is destroyed | Nothing on a form | The form, with any programme whose `courseId` named that course |
 
 - **A form is destroyed through the round destroy**
