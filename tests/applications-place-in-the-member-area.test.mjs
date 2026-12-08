@@ -149,7 +149,8 @@ const { loadTs } = createLoader({
     [
       "next/navigation",
       "export function redirect(to) { throw new Error('redirect to ' + to); }\n" +
-        "export function notFound() { throw new Error('not found'); }",
+        "export function notFound() { throw new Error('not found'); }\n" +
+        "export function useRouter() { return { refresh() {} }; }",
     ],
     ["next/link", `export default ({ href, className, children }) => ${h}("a", { href, className }, children);`],
     ["firebase-admin/firestore", FIELD_VALUE_STUB],
@@ -204,7 +205,8 @@ const { loadTs } = createLoader({
     ["./ProgrammesHome", `export default function ProgrammesHome({ title }) { return ${h}("div", null, "[ProgrammesHome " + title + "]"); }`],
     ["./page.module.css", CLASS_NAMES],
     ["./MyCoursesSummary.module.css", CLASS_NAMES],
-    ["./YourApplications.module.css", CLASS_NAMES],
+    ["./YourApplications.module.css", CLASS_NAMES],    ["./outcome.module.css", CLASS_NAMES],
+    ["./AnswerText.module.css", CLASS_NAMES],
     ["./PageHead.module.css", CLASS_NAMES],
     ["./Skeleton.module.css", CLASS_NAMES],
     ["./EmptyState.module.css", CLASS_NAMES],

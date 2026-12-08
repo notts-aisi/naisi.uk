@@ -31,6 +31,7 @@ const FILES = [
   "src/features/applications/applyIntake/OutcomeCard.tsx",
   "src/features/applications/applyIntake/OutcomeReply.tsx",
   "src/features/applications/applyIntake/outcomeWords.ts",
+  "src/features/applications/home/newsLine.ts",
   "src/lib/applications/intakes/apply/replyRules.ts",
   "src/lib/applications/intakes/apply/replyStore.ts",
   "src/lib/applications/intakes/apply/ownOutcome.ts",

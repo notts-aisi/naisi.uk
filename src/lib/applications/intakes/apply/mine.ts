@@ -38,7 +38,7 @@ export type MyApplicationLine = {
    */
   news: boolean;
   /** An invitation the person has not yet answered, for the dashboard's card; null for every other line. */
-  invitation: { course: string; term: string } | null;
+  toAnswer: { course: string; term: string } | null;
   /** "5 Feb 2027" when sent. */
   sentLabel: string | null;
   done: number;
@@ -74,7 +74,7 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
       state: invited ? "invited" : application.stage === "sent" ? "sent" : "started",
       // A result that cannot be read is no news: nothing of an outcome is shown for it.
       news: (sent || invited) && application.result !== null,
-      invitation: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
+      toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
       done: progress.doneCount,
       total: progress.totalCount,

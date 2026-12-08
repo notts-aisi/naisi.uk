@@ -304,7 +304,7 @@ describe("6. the list and the dashboard say there is news, never what", () => {
     assert.equal((await lines("ines"))[0].news, true);
     assert.equal((await lines("wen"))[0].news, false, "an unreadable result is no news");
     for (const line of [...(await lines("bea")), ...(await lines("ines")), ...(await lines("wen"))]) {
-      assert.deepEqual(Object.keys(line).sort(), ["course", "done", "href", "intakeId", "invitation", "news", "sentLabel", "state", "term", "termId", "total"]);
+      assert.deepEqual(Object.keys(line).sort(), ["course", "done", "href", "intakeId", "news", "sentLabel", "state", "term", "termId", "toAnswer", "total"]);
     }
     assert.equal(JSON.stringify(await lines("ines")).includes("A kind no."), false, "never the outcome");
   });
@@ -315,7 +315,7 @@ describe("6. the list and the dashboard say there is news, never what", () => {
         YourApplications({
           rows: [
             { roundId: "t__a", label: "AGI Strategy Fellowship · Spring 2027", href: "/applications/t/a", news: true },
-            { roundId: "t__b", label: "Alignment Research · Spring 2027", href: "/applications/t/b", news: true, invitation: { termId: "t", intakeId: "b", course: "Alignment Research" } },
+            { roundId: "t__b", label: "Alignment Research · Spring 2027", href: "/applications/t/b", news: true, toAnswer: { termId: "t", intakeId: "b", course: "Alignment Research" } },
             { roundId: "autumn", label: "Autumn 2026" },
           ],
         }),

@@ -829,6 +829,20 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/apply/ownOutcome.ts",
+    {
+      built: ["applyPage(termId, intakeId)", "mailingList(entry.courseId)", "mailingList(entry.courseId)", "null", "null", "ownPage(termId, intakeId)", "target.href"],
+      from: "the suggested course's button and the booking link: each a path on this site built on the server from term and course ids (encoded) and fixed words, or the mailing list's own form with the course id encoded, or the one address `answerLinkTarget` found a target for; never stored text as it was typed",
+    },
+  ],
+  [
+    "src/features/applications/applyIntake/OutcomeCard.tsx",
+    {
+      built: ["card.link.href", "other.href"],
+      from: "the booking link, an address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address) and nothing else, opened in a new tab with `noopener noreferrer nofollow`; and the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form",
+    },
+  ],
+  [
     "src/features/applications/applyIntake/ApplyCard.tsx",
     {
       built: ["action.href"],

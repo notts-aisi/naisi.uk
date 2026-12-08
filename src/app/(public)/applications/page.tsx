@@ -18,7 +18,7 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { ADMISSION_APPLICATION_STATUS_LABEL } from "@/lib/firestore/admissionApplications";
 import { listOwnIntakeApplications } from "@/lib/applications/intakes/apply/mine";
-import { NEWS_LINE } from "@/features/applications/applyIntake/outcomeWords";
+import { NEWS_LINE } from "@/features/applications/home/newsLine";
 import * as W from "@/features/applications/applyIntake/words";
 import styles from "./applications.module.css";
 

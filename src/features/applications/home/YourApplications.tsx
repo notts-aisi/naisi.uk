@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import OutcomeCard from "@/features/applications/applyIntake/OutcomeCard";
-import { NEWS_LINE } from "@/features/applications/applyIntake/outcomeWords";
+import { NEWS_LINE } from "./newsLine";
 import styles from "./YourApplications.module.css";
 
 /**
@@ -41,7 +41,7 @@ export type YourApplicationRow = {
   /** Something has been sent on it: the row says "News on your application", never what. */
   news?: boolean;
   /** An invitation not yet answered: the card is drawn here, with its two buttons, as on its own page. */
-  invitation?: { termId: string; intakeId: string; course: string };
+  toAnswer?: { termId: string; intakeId: string; course: string };
 };
 
 /** Past this the list is one click away, and a summary card should stay one. */
@@ -64,12 +64,12 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
       {rows === null
         ? null
         : rows.slice(0, MAX_ROWS).flatMap((row) =>
-            row.invitation ? (
+            row.toAnswer ? (
               <OutcomeCard
                 key={`invitation-${row.roundId}`}
-                card={{ kind: "invitation", course: row.invitation.course, reply: null }}
-                termId={row.invitation.termId}
-                intakeId={row.invitation.intakeId}
+                card={{ kind: "invitation", course: row.toAnswer.course, reply: null }}
+                termId={row.toAnswer.termId}
+                intakeId={row.toAnswer.intakeId}
               />
             ) : (
               []

@@ -5251,6 +5251,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "a decider's request for an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest" },
   ],
   [
+    "src/lib/applications/intakes/apply/ownOutcome.ts",
+    { doors: ["readOutcomeCard"], why: "what a person is told about their own application once something has been sent, and the state of the other intake a suggestion names, read live through loadApplyContext" },
+  ],
+  [
     "src/lib/applications/intakes/apply/replyStore.ts",
     { doors: ["recordIntakeReply"], why: "a person's answer to what they were sent, and the place it moves on the intake's run, addressed by the session's uid" },
   ],

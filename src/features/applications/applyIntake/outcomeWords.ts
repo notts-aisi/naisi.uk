@@ -5,9 +5,6 @@
  * reading about their own application.
  */
 
-/** The one line on `/applications` and the dashboard once something has been sent. */
-export const NEWS_LINE = "News on your application";
-
 export const CHIP = {
   accept: "Accepted",
   interview: "Let’s talk",
@@ -71,4 +68,3 @@ export const saidDeclined = (label: string | null) => `You said no thanks${on(la
 export const SENDING = "Sending…";
 export const COULD_NOT_REACH = "We couldn’t reach the site, so nothing was recorded. Check your connection and try again.";
 export const COULD_NOT_RECORD = "We couldn’t record that. Try again in a moment.";
-export const VIEWING_AS = "You’re viewing this as the member, so you can’t reply for them.";

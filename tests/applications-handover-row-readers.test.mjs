@@ -251,6 +251,14 @@ const READERS = {
       "the hand-over that follows an accepted invitation: the reply route hands it the caller's own " +
       "uid, and it asks only whether that one row exists before it makes it",
   },
+  "lib/applications/intakes/apply/replyStore.ts": {
+    kind: "own",
+    proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, user.uid))"],
+    why:
+      "a person's answer to what they were sent, for an intake of a per-course term: it addresses the one row that is " +
+      "theirs, by the session's own uid, to close it when they give the place back and to make it when they accept an " +
+      "invitation, and reads nothing of anybody else's",
+  },
   "lib/applications/handover/load.ts": {
     kind: "admin",
     proof: ['if (!canRunTerm(actor)) return { status: "not-admin" };'],
