@@ -958,6 +958,7 @@ export const ROUTES = {
   "/api/availability": {
     GET: {
       expect: signedIn(200, { rejected: 403 }),
+      fields: ["availability"],
       why:
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. It reads only the session's own record, so every admitted session gets its own, empty when it has none.",
     },
