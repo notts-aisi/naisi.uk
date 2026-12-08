@@ -29,7 +29,6 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed } from "./lib/intakeApplyWorld.mjs";
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
@@ -184,7 +183,7 @@ describe("what a decider reads", () => {
     const text = JSON.stringify(view.body);
     for (const name of Object.values(NAMES)) for (const word of name.split(" ")) assert.ok(!text.includes(word), word);
     assert.ok(!text.includes("@"), "no address");
-    assert.deepEqual(Object.keys(view.body).sort(), ["course", "groups", "sent", "term"]);
+    assert.deepEqual(Object.keys(view.body).sort(), ["courseName", "groups", "sent", "termLabel"]);
   });
 
   test("Started, not sent is empty while the intake takes no applications, and a send to it is refused", async () => {

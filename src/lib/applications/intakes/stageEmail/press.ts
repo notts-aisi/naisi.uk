@@ -107,8 +107,8 @@ export async function pressStageTest(
     to,
     termId,
     intakeId,
-    course: open.context.entry.name,
-    term: open.context.term.round.label,
+    courseName: open.context.entry.name,
+    termLabel: open.context.term.round.label,
     subject: input.words.subject,
     body: input.words.body,
     firstName: first.firstName,
@@ -160,8 +160,8 @@ export type SendInput = { recordId: string; group: StageGroup; words: StageWords
 
 type Plan = {
   recordId: string;
-  course: string;
-  term: string;
+  courseName: string;
+  termLabel: string;
   words: StageWords;
   recipients: StagePerson[];
 };
@@ -234,7 +234,7 @@ export async function pressStageSend(
       });
       if (recipients.length === 0) {
         if (!record.wasSent) return refuse(409, NOBODY_TO_SEND_TO);
-        return { ok: true, value: { recordId: record.id, course: open.context.entry.name, term: open.context.term.round.label, words: input.words, recipients: [] } };
+        return { ok: true, value: { recordId: record.id, courseName: open.context.entry.name, termLabel: open.context.term.round.label, words: input.words, recipients: [] } };
       }
       if (recipients.length > STAGE_EMAIL_LIMITS.maxRecipients) return refuse(400, overTheCeiling(recipients.length));
 
@@ -255,7 +255,7 @@ export async function pressStageSend(
         ...(record.wasSent ? {} : { sentByUid: actor.uid, sentAt: now }),
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return { ok: true, value: { recordId: record.id, course: open.context.entry.name, term: open.context.term.round.label, words: input.words, recipients } };
+      return { ok: true, value: { recordId: record.id, courseName: open.context.entry.name, termLabel: open.context.term.round.label, words: input.words, recipients } };
     });
   } catch (err) {
     console.error("[intake-stage-email] the send could not be planned", termId, intakeId, err);
@@ -279,8 +279,8 @@ export async function pressStageSend(
         to: person.to,
         termId,
         intakeId,
-        course: plan.course,
-        term: plan.term,
+        courseName: plan.courseName,
+        termLabel: plan.termLabel,
         subject: plan.words.subject,
         body: plan.words.body,
         firstName: person.firstName,

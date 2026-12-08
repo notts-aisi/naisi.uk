@@ -24,7 +24,7 @@ import { normaliseStageEmail, tallyOf } from "./record";
  * a decider alone. Counts, and the list of what has been sent from this tab.
  *
  * THE PAYLOAD, FIELD BY FIELD (`StageView`):
- *  - `course`, `term`: names of the intake and its term;
+ *  - `courseName`, `termLabel`: names of the intake and its term;
  *  - `groups[]`: `id`, `label`, `count` (who a send would reach right now),
  *    `note` (a sentence for the one group that needs it);
  *  - `sent[]`: one row per record that was sent, newest first: `id`, `group`,
@@ -36,8 +36,8 @@ import { normaliseStageEmail, tallyOf } from "./record";
  */
 
 export type StageView = {
-  course: string;
-  term: string;
+  courseName: string;
+  termLabel: string;
   groups: { id: StageGroup; label: string; count: number; note: string | null }[];
   sent: {
     id: string;
@@ -76,8 +76,8 @@ export async function readStageView(db: Firestore, actor: SessionUser, termId: s
   return {
     ok: true,
     value: {
-      course: open.context.entry.name,
-      term: open.context.term.round.label,
+      courseName: open.context.entry.name,
+      termLabel: open.context.term.round.label,
       groups: STAGE_GROUPS.map((id) => ({
         id,
         label: STAGE_GROUP_LABEL[id],

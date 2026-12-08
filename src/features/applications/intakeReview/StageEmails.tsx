@@ -1,0 +1,205 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { FILL_IN_NOTE, STAGE_EMAIL_LIMITS, type StageGroup } from "@/lib/applications/intakes/stageEmail/model";
+import type { StageView } from "@/lib/applications/intakes/stageEmail/view";
+import type { ReviewPaths } from "./IntakeReviewScreen";
+import { StageEmailError, loadStageView, sendStageEmail, testStageEmail } from "./stageEmailClient";
+import styles from "./intakeReview.module.css";
+import own from "./stageEmail.module.css";
+
+/**
+ * "Email by stage", the fourth view of an intake's Review tab, for its
+ * deciders: write one message to everybody in one of five groups, test it on
+ * yourself and send it.
+ *
+ * Send is locked until a test has gone to the decider's own address with the
+ * subject and message exactly as they are now: edit a word and it locks again,
+ * and so does changing the group, because a test shows the first person of the
+ * group it was sent for. The server checks all of it again (the test's
+ * fingerprint, who may, who is in the group at that moment, the caps), so
+ * nothing here is the gate.
+ *
+ * The list below is what has been sent from this tab, with the sender's name,
+ * the words, and how many it reached. An email that missed some people has a
+ * button that sends only to those.
+ */
+
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+export default function StageEmails({ paths, initial = null }: { paths: ReviewPaths; initial?: StageView | null }) {
+  const [view, setView] = useState<StageView | null>(initial);
+  const [group, setGroup] = useState<StageGroup>("started");
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [tested, setTested] = useState<{ group: StageGroup; subject: string; body: string; recordId: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setView(await loadStageView(paths.api));
+    } catch (err) {
+      setError(err instanceof StageEmailError ? err.message : "That did not load.");
+    }
+  }, [paths.api]);
+
+  useEffect(() => {
+    if (initial) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+  }, [refresh, initial]);
+
+  if (!view) {
+    return (
+      <section className={styles.card} aria-label="Email people at a stage">
+        <h2 className={styles.cardTitle}>Email people at a stage</h2>
+        {error ? <p className={styles.error} role="alert">{error}</p> : <p className={styles.note}>Loading…</p>}
+      </section>
+    );
+  }
+
+  const count = view.groups.find((each) => each.id === group)?.count ?? 0;
+  const unlocked =
+    tested !== null && tested.group === group && tested.subject === subject.trim() && tested.body === message.trim() && count > 0;
+  const hasWords = subject.trim() !== "" && message.trim() !== "";
+
+  async function act(run: () => Promise<string | void>) {
+    setBusy(true);
+    setError(null);
+    setSaid(null);
+    try {
+      const told = await run();
+      await refresh();
+      if (told) setSaid(told);
+    } catch (err) {
+      setError(err instanceof StageEmailError ? err.message : "That did not work. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const receiptWords = (done: { sent: number; held: number; failed: number; skipped: number; planned: number }) => {
+    if (done.planned === 0) return "Nobody was left to send it to.";
+    const parts = [`Sent to ${people(done.sent)}.`];
+    if (done.held > 0) parts.push(`${done.held} could not be emailed because their address is not accepting email.`);
+    if (done.failed > 0) parts.push(`${done.failed} did not go. “Send to the ${done.failed} it missed” below tries them again.`);
+    if (done.skipped > 0) parts.push(`${done.skipped} ${done.skipped === 1 ? "was" : "were"} already being sent by another press.`);
+    return parts.join(" ");
+  };
+
+  return (
+    <div className={styles.columns}>
+      <section className={`${styles.card} ${styles.colNarrow}`} aria-label="Email people at a stage">
+        <h2 className={styles.cardTitle}>Email people at a stage</h2>
+        <div role="radiogroup" aria-label="Who to email">
+          {view.groups.map((each) => (
+            <div key={each.id}>
+              <label className={`${styles.radio} ${own.groupRow}`}>
+                <input type="radio" name="stage-group" checked={group === each.id} onChange={() => setGroup(each.id)} />
+                <span className={own.groupLabel}>{each.label}</span>
+                <span className={own.count}>{each.count}</span>
+              </label>
+              {each.note ? <p className={own.holdNote}>{each.note}</p> : null}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className={`${styles.card} ${styles.colWide}`} aria-label="The email">
+        <label className={styles.field}>
+          Subject
+          <input className={styles.input} value={subject} maxLength={STAGE_EMAIL_LIMITS.subject} onChange={(event) => setSubject(event.target.value)} />
+        </label>
+        <label className={styles.field}>
+          Message
+          <textarea className={styles.textarea} rows={6} value={message} maxLength={STAGE_EMAIL_LIMITS.body} onChange={(event) => setMessage(event.target.value)} />
+        </label>
+        <span className={styles.note}>{FILL_IN_NOTE}</span>
+        <div className={own.send}>
+          <button
+            type="button"
+            className={styles.view}
+            disabled={busy || !hasWords || count === 0}
+            onClick={() =>
+              act(async () => {
+                const done = await testStageEmail(paths.api, { group, subject, body: message, draftId });
+                setDraftId(done.recordId);
+                setTested({ group, subject: subject.trim(), body: message.trim(), recordId: done.recordId });
+                return `The test went to ${done.sentTo}.`;
+              })
+            }
+          >
+            Send me a test
+          </button>
+          <button
+            type="button"
+            className={`${styles.view} ${unlocked ? styles.viewOn : ""}`}
+            disabled={busy || !unlocked}
+            onClick={() =>
+              act(async () => {
+                if (!tested) return;
+                const done = await sendStageEmail(paths.api, { recordId: tested.recordId, group, subject, body: message });
+                // Sent: the next email is written and tested afresh, so a press cannot send this one again by accident.
+                setTested(null);
+                setDraftId(null);
+                return receiptWords(done);
+              })
+            }
+          >
+            Send to {people(count)}
+          </button>
+          {!unlocked ? <span className={own.unlock}>Unlocks after the test.</span> : null}
+        </div>
+        <span className={styles.note}>
+          Sent as an important notice, so it reaches people whatever their settings say. You can send a group three emails an hour, and each group can have ten a day. One email goes to at most {STAGE_EMAIL_LIMITS.maxRecipients} people.
+        </span>
+        {said ? <p className={styles.said} role="status">{said}</p> : null}
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      </section>
+
+      <section className={`${styles.card} ${styles.colWide}`} aria-label="Sent from this tab" style={{ flexBasis: "100%" }}>
+        <h2 className={styles.cardTitle}>Sent from this tab · {view.sent.length}</h2>
+        {view.sent.length === 0 ? <p className={styles.note}>Nothing has been sent from here yet.</p> : null}
+        <div className={own.sentList}>
+          {view.sent.map((row) => (
+            <div key={row.id} className={own.sentRow}>
+              <div className={own.sentTop}>
+                <span className={own.sentSubject}>{row.subject}</span>
+                <span className={styles.pill}>{row.groupLabel}</span>
+              </div>
+              <span className={styles.note}>
+                Sent by {row.sentBy}, {row.sentOn}. Reached {people(row.reached)}
+                {row.held > 0 ? `, ${row.held} could not be emailed` : ""}
+                {row.missed > 0 ? `, ${row.missed} missed` : ""}.
+              </span>
+              <details>
+                <summary>The words</summary>
+                <pre className={own.words}>{row.body}</pre>
+              </details>
+              {row.missed > 0 && row.group ? (
+                <div className={styles.buttons}>
+                  <button
+                    type="button"
+                    className={styles.view}
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () => {
+                        const done = await sendStageEmail(paths.api, { recordId: row.id, group: row.group as StageGroup, subject: row.subject, body: row.body, only: "missed" });
+                        return receiptWords(done);
+                      })
+                    }
+                  >
+                    Send to the {row.missed} it missed
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

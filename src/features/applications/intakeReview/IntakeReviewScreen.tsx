@@ -9,12 +9,14 @@ import AllApplications from "./AllApplications";
 import MyQueue from "./MyQueue";
 import { NO_FILTER, type FilterState } from "./filterState";
 import ReviewersAndBatches from "./ReviewersAndBatches";
+import StageEmails from "./StageEmails";
 import styles from "./intakeReview.module.css";
 
 /**
- * An intake's Review tab: "All applications" and "Reviewers and batches" for
- * its deciders (admins and the course's lead), "My queue" for everybody who
- * reviews, a decider included. A reviewer is shown "My queue" alone.
+ * An intake's Review tab: "All applications", "Reviewers and batches" and
+ * "Email by stage" for its deciders (admins and the course's lead), "My queue"
+ * for everybody who reviews, a decider included. A reviewer is shown "My queue"
+ * alone.
  *
  * The first view is drawn from what the page read on the server; the rest
  * are fetched as they are opened. Every one is chosen for the caller's role
@@ -28,7 +30,7 @@ export type ReviewPaths = {
   page: string;
 };
 
-type View = "all" | "mine" | "batches";
+type View = "all" | "mine" | "batches" | "emails";
 
 export default function IntakeReviewScreen({
   paths,
@@ -51,6 +53,7 @@ export default function IntakeReviewScreen({
     ...(decider ? [{ id: "all" as const, label: "All applications" }] : []),
     { id: "mine", label: "My queue" },
     ...(decider ? [{ id: "batches" as const, label: "Reviewers and batches" }] : []),
+    ...(decider ? [{ id: "emails" as const, label: "Email by stage" }] : []),
   ];
   return (
     <ApplicationsRoot className={styles.page}>
@@ -72,6 +75,7 @@ export default function IntakeReviewScreen({
       {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} filters={filters} onFilters={setFilters} /> : null}
       {view === "mine" ? <MyQueue paths={paths} initial={initialQueue} /> : null}
       {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={initialSetup} filters={filters} /> : null}
+      {view === "emails" && decider ? <StageEmails paths={paths} /> : null}
     </ApplicationsRoot>
   );
 }

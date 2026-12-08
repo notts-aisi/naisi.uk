@@ -31,7 +31,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default ({ href, className, children }) => globalThis.__reviewH('a', { href, className }, children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css"].map((path) => [
+    ...["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css"].map((path) => [
       path,
       "export default new Proxy({}, { get: (_, name) => String(name) });",
     ]),

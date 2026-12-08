@@ -36,8 +36,8 @@ export type StageEmailArgs = {
   to: string;
   termId: string;
   intakeId: string;
-  course: string;
-  term: string;
+  courseName: string;
+  termLabel: string;
   subject: string;
   body: string;
   firstName: string;
@@ -49,13 +49,13 @@ export type StageEmailArgs = {
 export const NO_SITE_ADDRESS_FOR_STAGE = "The site's own address is not set, so the email cannot carry its link and was not sent.";
 
 /** The email as one person gets it: their words, with their name and their own link put in. Never the request's address. */
-export function drawStageEmail(args: Pick<StageEmailArgs, "termId" | "intakeId" | "course" | "term" | "subject" | "body" | "firstName">) {
+export function drawStageEmail(args: Pick<StageEmailArgs, "termId" | "intakeId" | "courseName" | "termLabel" | "subject" | "body" | "firstName">) {
   const link = intakeApplicationUrl(args.termId, args.intakeId);
   if (!link) throw new Error(NO_SITE_ADDRESS_FOR_STAGE);
   const person = { firstName: args.firstName, link };
   const subject = fillIn(args.subject, person);
   const text = fillIn(args.body, person);
-  const blocks = staffMessageBlocks(text, "NAISI", `${args.course}, ${args.term}`);
+  const blocks = staffMessageBlocks(text, "NAISI", `${args.courseName}, ${args.termLabel}`);
   return { subject, text, blocks, preheader: staffPreheader(text) };
 }
 
