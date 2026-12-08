@@ -1564,6 +1564,12 @@ const USERS = new Map([
       "cascades, the member-record sweep, the audit rows and every normaliser; the Admin SDK's sentinels come from " +
       "the cascade store",
   ],
+  [
+    "intakes-term-writes.test.mjs",
+    "it executes the question every writer of a per-course term asks and runs the writer that adds a course to a " +
+      "term being destroyed or archived, because a refusal inside a transaction is only real when the transaction " +
+      "runs; the Admin SDK's sentinels come from the cascade store",
+  ],
 ]);
 
 /**

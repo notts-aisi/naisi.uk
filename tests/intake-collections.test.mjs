@@ -15,11 +15,13 @@
  *     through, fails here by name. (The emulator suite,
  *     `scripts/rules-tests/tests/intake-collections.test.mjs`, runs every verb
  *     as every kind of account against the same blocks.)
- *  2. NOBODY SPELLS A NAME BY HAND. Every string in `src` that is one of the
- *     names, read as code, is in one of the two modules, so a later file
+ *  2. NOBODY SPELLS A NAME BY HAND. Every string or template in `src` that
+ *     holds one of the names, anywhere in it (a path, `intakeDecisions/${id}`,
+ *     `"intakeReviews/" + id`), is in one of the two modules, so a later file
  *     reaches a collection only through the constant. (`availability` is a
  *     word the application form uses for a step, so for it the walk looks
- *     for the name handed to `collection(` or `collectionGroup(`.)
+ *     for the name handed to `collection(` or `collectionGroup(`, or a path
+ *     that begins with it.)
  *  3. THE IDS. Each builder refuses a part that is not an id, and each id is
  *     read back apart only by a parser that checks every part, including the
  *     term's own double underscore.
@@ -133,48 +135,75 @@ function sourceFiles(dir = SRC, found = []) {
   return found;
 }
 
-/** The eight names nothing else in `src` is called, as a string anywhere in code. */
+/** The eight names nothing else in `src` is called, anywhere inside a string or a template. */
 const DISTINCT = ALL.filter((name) => name !== "availability");
-const DISTINCT_LITERAL = new RegExp(`["'\`](?:${DISTINCT.join("|")})["'\`]`, "g");
-/** `availability` handed to Firestore as a collection. */
-const AVAILABILITY_ADDRESSED = /collection(?:Group)?\(\s*["'`]availability["'`]/g;
+const DISTINCT_NAME = new RegExp(`(?:${DISTINCT.join("|")})`, "g");
+/**
+ * `availability` addressed as a collection: a string that IS the name handed
+ * to `collection(` or `collectionGroup(`, or a path that begins with it. The
+ * word alone, as the application form's step is called, is not an address.
+ */
+const AVAILABILITY_HANDED = /collection(?:Group)?\(\s*["'`]availability["'`]/g;
+const AVAILABILITY_PATH = /^\/?availability\//;
+
+/** How many times one source spells a name: inside any string or template, comments never. */
+function spellingsIn(source) {
+  const literals = [];
+  const code = stripSource(source, { keepStrings: true, literals });
+  let hits = (code.match(AVAILABILITY_HANDED) ?? []).length;
+  for (const literal of literals) {
+    // A template's `${...}` is code, not text: `${intakeSettingsId(a, b)}`
+    // calls a builder and spells nothing.
+    const body = literal.replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, " ");
+    hits += (body.match(DISTINCT_NAME) ?? []).length;
+    if (AVAILABILITY_PATH.test(body)) hits += 1;
+  }
+  return hits;
+}
 
 /** Every file in `src` whose code spells a name, with how many times. */
 function spellers() {
   const out = new Map();
   for (const file of sourceFiles()) {
-    const code = stripSource(readFileSync(file, "utf8"), { keepStrings: true });
-    const hits = (code.match(DISTINCT_LITERAL) ?? []).length + (code.match(AVAILABILITY_ADDRESSED) ?? []).length;
+    const hits = spellingsIn(readFileSync(file, "utf8"));
     if (hits > 0) out.set(rel(file), hits);
   }
   return out;
 }
 
 describe("nobody spells a name by hand", () => {
-  test("every string that is one of the names is in the module that declares it, once", () => {
+  test("every string that holds one of the names is in the module that declares it, once", () => {
     const found = Object.fromEntries([...spellers()].sort(([a], [b]) => a.localeCompare(b)));
     assert.deepEqual(
       found,
       { [NAMES_MODULE]: 5, [STAFF_NAMES_MODULE]: 3 },
-      "a file spells one of a per-course term's collection names by hand. Import the constant from " +
-        `${NAMES_MODULE} (or, for the reviews, decisions and stage emails, ${STAFF_NAMES_MODULE}) instead.`,
+      "a file spells one of a per-course term's collection names by hand, in a string, a path or a template. " +
+        `Import the constant from ${NAMES_MODULE} (or, for the reviews, decisions and stage emails, ` +
+        `${STAFF_NAMES_MODULE}) and build the id with the module's builders instead.`,
     );
     // The five above are the distinct names; `availability` is the sixth,
     // declared as a constant and handed to no `collection(` call by hand.
     assert.equal(names.AVAILABILITY_COLLECTION, "availability");
   });
 
-  test("the walk reads strings as code and comments as nothing", () => {
-    const sample = [
-      '// the "intakeReviews" collection, in prose',
-      "/* `savedAnswers` */",
-      'db.collection("termRankings").doc(id);',
-      "db.collection('availability');",
-      'const step = "availability";',
-    ].join("\n");
-    const code = stripSource(sample, { keepStrings: true });
-    assert.equal((code.match(DISTINCT_LITERAL) ?? []).length, 1);
-    assert.equal((code.match(AVAILABILITY_ADDRESSED) ?? []).length, 1);
+  test("the walk reads every string and template as code, and comments as nothing", () => {
+    const counted = [
+      ['db.collection("termRankings").doc(id);', 1],
+      ["db.doc(`intakeDecisions/${id}`);", 1],
+      ['db.doc("intakeReviews/" + id);', 1],
+      ["db.doc(`${base}/savedAnswers/${uid}`);", 1],
+      ["const path = 'courseTestimonials/' + id;", 1],
+      ["db.collection('availability');", 1],
+      ['db.doc("availability/" + uid);', 1],
+      ["db.doc(`availability/${uid}`);", 1],
+      ['// the "intakeReviews" collection, in prose', 0],
+      ["/* `savedAnswers/${uid}` */", 0],
+      ['const step = "availability";', 0],
+      ["const id = `${intakeSettingsId(term, intake)}__${uid}`;", 0],
+      ['const label = "When they are free (availability)";', 0],
+      ["const count = { intakeDecisions: 2 };", 0],
+    ];
+    for (const [code, hits] of counted) assert.equal(spellingsIn(code), hits, code);
   });
 });
 

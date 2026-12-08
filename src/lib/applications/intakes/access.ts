@@ -1,7 +1,9 @@
 import "server-only";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
+import { isId } from "../keys";
 import { canRunTerm } from "../access";
+import { isIdPart, storedApplicationWasSent } from "./collections";
 import type { IntakeSettingsDoc } from "./model";
 
 /**
@@ -28,10 +30,7 @@ import type { IntakeSettingsDoc } from "./model";
  *
  *  - A DECIDER is an admin, or the intake's lead (`leadUid`), for that intake
  *    only. The lead of another intake is nobody here.
- *  - A REVIEWER is somebody named in the intake's `reviewerUids`. With batches
- *    on (`reviewMode: "batches"` and at least one batch), a reviewer reads
- *    only the applications of the people in a batch they are in, and has to
- *    be named on the intake as well as on the batch.
+ *  - A REVIEWER is somebody named in the intake's `reviewerUids`.
  *  - Being named is half of it. A lead or a reviewer must still be an admin or
  *    SU-recognised committee, asked at every use through `isNamedWithStanding`
  *    (`src/lib/firebase/eligibility.ts`), because nothing takes a name off an
@@ -40,21 +39,36 @@ import type { IntakeSettingsDoc } from "./model";
  *    combined form's programme's do, and a batch's readers behind the
  *    reviewer's.
  *
+ * ## Which applications a reviewer reads: it fails closed
+ *
+ * A reviewer reads every application of the intake only when its settings are
+ * there and the mode STORED on them is exactly "everyone". In every other case
+ * (switched to batches, a mode that is not one of the two or none at all, a
+ * settings document that is missing) a reviewer reads an application only
+ * when a batch names both them and its applicant, so with batches on and none
+ * made, reviewers read nothing. A batch whose id cannot be read is dropped by
+ * the normaliser, and so reads nobody anything. Deciders read every one
+ * whatever the settings say.
+ *
  * ## Nobody on their own application
  *
  * Nobody reviews, reads on a staff screen, or decides their own application,
  * an admin included. Every predicate here that takes an application refuses
- * when the applicant is the caller, before it asks anything else. Their own
- * application is theirs through {@link canReadOwnApplication} alone.
+ * when the applicant is the caller, before it asks anything else. The
+ * intake-wide ones that take no application (the role, sending an email to a
+ * stage, managing reviewers and batches) cannot see a list, so a route that
+ * acts on a list of applications passes it through {@link withoutOwnApplication}
+ * first. Their own application is theirs through {@link canReadOwnApplication}
+ * alone.
  *
  * ## What these are handed
  *
  * Pure functions of the session, the intake (its ids, `leadUid` and
  * `reviewerUids`, as `IntakeView` and the term's entry both carry them), its
- * review settings, and where needed the application's ids. Nothing is read
- * here: a writer asks them of the documents its own transaction read, so a
- * lead replaced or a batch changed after the request began meets the
- * refusal.
+ * review settings, and where needed the application's ids or what is stored on
+ * it. Nothing is read here: a writer asks them of the documents its own
+ * transaction read, so a lead replaced or a batch changed after the request
+ * began meets the refusal.
  *
  * AN ADMIN IN A VIEW-AS SESSION IS THE MEMBER, NOT AN ADMIN. View-as swaps the
  * session, so these predicates, handed it, answer for the member. Every route
@@ -75,8 +89,12 @@ export type IntakeAccess = {
   reviewerUids: readonly string[];
 };
 
-/** How the intake's applications are read, from `intakeSettings`. */
-export type IntakeReviewAccess = Pick<IntakeSettingsDoc, "reviewMode" | "batches">;
+/**
+ * How the intake's applications are read, from `intakeSettings`, with what
+ * reading it found out (`reviewModeUnreadable`). Null when the settings
+ * document is not there: its reviewers then read nothing.
+ */
+export type IntakeReviewAccess = Pick<IntakeSettingsDoc, "reviewMode" | "reviewModeUnreadable" | "batches">;
 
 /** One application, by the ids it is built from: its term, its intake and its applicant. */
 export type ApplicationAccess = { termId: string; intakeId: string; uid: string };
@@ -90,6 +108,11 @@ type Caller = SessionUser | null | undefined;
 /**
  * The caller's role on this intake, or null. An admin first; then the lead,
  * held to the lead's bar; then a reviewer, held to the reviewer's.
+ *
+ * It takes no application, so it does not leave the caller's own out of
+ * anything: for a page's head and the intake-wide predicates below.
+ * `tests/intakes-who-sees-what.test.mjs` lists every file that imports it or
+ * {@link isDecider}, with why that file may.
  */
 export function roleOnIntake(user: Caller, intake: IntakeAccess): IntakeRole | null {
   if (!user || !user.uid) return null;
@@ -99,24 +122,44 @@ export function roleOnIntake(user: Caller, intake: IntakeAccess): IntakeRole | n
   return null;
 }
 
-/** An admin, or this intake's lead with standing. */
+/** An admin, or this intake's lead with standing. Takes no application: see {@link roleOnIntake}. */
 export function isDecider(user: Caller, intake: IntakeAccess): boolean {
   const role = roleOnIntake(user, intake);
   return role === "admin" || role === "lead";
 }
 
-/** Whether the intake is read in batches: switched to batches, and holding at least one. */
-export function readInBatches(review: IntakeReviewAccess): boolean {
-  return review.reviewMode === "batches" && review.batches.length > 0;
+/**
+ * Whether a reviewer of this intake reads every application: only when the
+ * settings are there and "everyone" is what they store.
+ */
+export function reviewersReadEverything(review: IntakeReviewAccess | null | undefined): boolean {
+  return review != null && review.reviewModeUnreadable === false && review.reviewMode === "everyone";
 }
 
 /**
  * The application is this intake's, and it is not the caller's own. Asked
- * first by every predicate that takes an application.
+ * first by every predicate that takes an application. A term, an intake or a
+ * person that is not an id, on either side, matches nothing.
  */
 function isOtherPersonsApplicationHere(user: SessionUser, intake: IntakeAccess, application: ApplicationAccess): boolean {
-  if (!application.uid || application.uid === user.uid) return false;
+  if (!isIdPart(user.uid) || !isIdPart(application.uid) || application.uid === user.uid) return false;
+  if (!isId(intake.termId) || !isId(application.termId) || !isIdPart(intake.intakeId) || !isIdPart(application.intakeId)) {
+    return false;
+  }
   return application.termId === intake.termId && application.intakeId === intake.intakeId;
+}
+
+/**
+ * A list of applications (or of their applicants' uids) WITHOUT THE CALLER'S
+ * OWN. Every route that acts on more than one application of an intake (an
+ * email to everybody at a stage, a batch being set, a send) passes its list
+ * through this before it acts, because the intake-wide predicates that let it
+ * act take no application and cannot leave the caller's own out. A signed-out
+ * caller acts on nothing.
+ */
+export function withoutOwnApplication<T extends string | { uid: string }>(user: Caller, items: readonly T[]): T[] {
+  if (!user || !user.uid) return [];
+  return items.filter((item) => (typeof item === "string" ? item : item.uid) !== user.uid);
 }
 
 // ---------------------------------------------------------------------------
@@ -125,15 +168,20 @@ function isOtherPersonsApplicationHere(user: SessionUser, intake: IntakeAccess, 
 
 /** Their own application, and its outcome once it is sent to them. The applicant alone. */
 export function canReadOwnApplication(user: Caller, application: ApplicationAccess): boolean {
-  return Boolean(user && user.uid && application.uid === user.uid);
+  return Boolean(user && isIdPart(user.uid) && application.uid === user.uid);
 }
 
-/** Their own application can still change: theirs, and not sent. Read-only once sent. */
+/**
+ * Their own application can still change: theirs, and not sent. Read-only
+ * once sent, and "sent" is decided from what is STORED on the application
+ * (`stage`, `sentAt`) by `storedApplicationWasSent`, which fails closed: it is
+ * sent if either says so.
+ */
 export function canChangeOwnApplication(
   user: Caller,
-  application: ApplicationAccess & { sent: boolean },
+  application: ApplicationAccess & { stage: unknown; sentAt: unknown },
 ): boolean {
-  return canReadOwnApplication(user, application) && !application.sent;
+  return canReadOwnApplication(user, application) && !storedApplicationWasSent(application);
 }
 
 // ---------------------------------------------------------------------------
@@ -142,21 +190,22 @@ export function canChangeOwnApplication(
 
 /**
  * Read this application on a staff screen: a decider reads every one of the
- * intake's; a reviewer reads every one, or with batches on, those of the
- * people in a batch the reviewer is in. Never the caller's own.
+ * intake's; a reviewer reads every one only when the intake's stored mode is
+ * exactly "everyone", and otherwise those of the people in a batch the
+ * reviewer is in. Never the caller's own.
  */
 export function canReadIntakeApplication(
   user: Caller,
   intake: IntakeAccess,
-  review: IntakeReviewAccess,
+  review: IntakeReviewAccess | null,
   application: ApplicationAccess,
 ): boolean {
   if (!user || !isOtherPersonsApplicationHere(user, intake, application)) return false;
   const role = roleOnIntake(user, intake);
   if (role === "admin" || role === "lead") return true;
   if (role !== "reviewer") return false;
-  if (!readInBatches(review)) return true;
-  return review.batches.some(
+  if (reviewersReadEverything(review)) return true;
+  return (review?.batches ?? []).some(
     (batch) =>
       batch.applicantUids.includes(application.uid) &&
       isNamedWithStanding(user, "admissionRounds.reviewerUids", batch.reviewerUids),
@@ -167,7 +216,7 @@ export function canReadIntakeApplication(
 export function canSeeApplicantName(
   user: Caller,
   intake: IntakeAccess,
-  review: IntakeReviewAccess,
+  review: IntakeReviewAccess | null,
   application: ApplicationAccess,
 ): boolean {
   return canReadIntakeApplication(user, intake, review, application);
@@ -183,20 +232,38 @@ export function canSeeApplicantEmail(user: Caller, intake: IntakeAccess, applica
 // Reviews
 // ---------------------------------------------------------------------------
 
-/** Write the caller's own review of this application: whoever may read it. */
-export function canWriteReview(
+/**
+ * Write a review of this application: only the review whose reviewer is the
+ * caller (`reviewerUid`, the review's own, as its id and its document carry
+ * it), and only where the caller may read the application. A review belongs
+ * to one reviewer; nobody, an admin included, writes another's.
+ */
+export function canWriteOwnReview(
   user: Caller,
   intake: IntakeAccess,
-  review: IntakeReviewAccess,
+  review: IntakeReviewAccess | null,
   application: ApplicationAccess,
+  reviewerUid: string,
 ): boolean {
+  if (!user || !isIdPart(reviewerUid) || reviewerUid !== user.uid) return false;
   return canReadIntakeApplication(user, intake, review, application);
+}
+
+/** Read a review of this application as its own reviewer: the same question as writing it. */
+export function canReadOwnReview(
+  user: Caller,
+  intake: IntakeAccess,
+  review: IntakeReviewAccess | null,
+  application: ApplicationAccess,
+  reviewerUid: string,
+): boolean {
+  return canWriteOwnReview(user, intake, review, application, reviewerUid);
 }
 
 /**
  * Read the other reviewers' scores, leans, flags and notes on this
  * application: a decider. A reviewer never does, in a batch or out of one;
- * they read their own review alone.
+ * they read their own review alone ({@link canReadOwnReview}).
  */
 export function canReadOtherReviews(user: Caller, intake: IntakeAccess, application: ApplicationAccess): boolean {
   if (!user || !isOtherPersonsApplicationHere(user, intake, application)) return false;
@@ -225,12 +292,21 @@ export function canReverseSentDecision(user: Caller, intake: IntakeAccess, appli
   return roleOnIntake(user, intake) === "admin";
 }
 
-/** Add and remove the intake's reviewers, and set its batches: a decider. */
+/**
+ * Add and remove the intake's reviewers, and set its batches: a decider. It
+ * takes no application, so a route that puts applicants into a batch passes
+ * the list through {@link withoutOwnApplication} first: nobody batches their
+ * own application for somebody to read.
+ */
 export function canManageReviewers(user: Caller, intake: IntakeAccess): boolean {
   return isDecider(user, intake);
 }
 
-/** Email everybody at a stage of the intake: a decider. */
+/**
+ * Email everybody at a stage of the intake: a decider. It takes no
+ * application, so the route passes the list of who is at the stage through
+ * {@link withoutOwnApplication} first: nobody emails their own application.
+ */
 export function canEmailByStage(user: Caller, intake: IntakeAccess): boolean {
   return isDecider(user, intake);
 }

@@ -2278,10 +2278,13 @@ by (`termId`, `intakeId`, `uid` and the like, listed in `collections.ts`).
 
 Every one of the nine is `allow read, write: if false`, the owner of a
 document included: a person reads their own application, answers, ranking
-and week through a route. `tests/intake-collections.test.mjs` holds each
-name to its block and the tree to the constants, and
+and week through a route. A document in a subcollection under any of them
+matches no block and falls to the default deny. `tests/intake-collections.test.mjs`
+holds each name to its block, and every string and template in `src` to the
+constants (a name inside a path such as `intakeDecisions/${id}` counts), and
 `scripts/rules-tests/tests/intake-collections.test.mjs` runs every verb as
-every kind of account, the owner included, against every collection.
+every kind of account, the owner included, against every collection and a
+document under each.
 
 **Who sees what on an intake.** `intakes/access.ts` holds the only
 predicates a staff route for an intake uses.
@@ -2305,17 +2308,44 @@ predicates a staff route for an intake uses.
 A decider is an admin, or that intake's lead, for that intake only. A
 reviewer is somebody in the intake's `reviewerUids`. Both are held to the
 bars a combined form's programme's lead and reviewers stand behind, asked at
-every use (`isNamedWithStanding`). With an intake read in batches
-(`reviewMode: "batches"` and at least one batch, each `{ id, label,
-reviewerUids, applicantUids }`), a reviewer reads only the applications of
-the people in a batch they are in, and a name on a batch grants nothing
-unless it is on the intake too. Nobody reviews, reads on a staff screen or
-decides their own application, an admin included: every predicate that
-takes an application refuses the caller's own. The predicates are handed the
-session, so a route calls the view-as guard first. A route answers every
-application its caller may not read the same way, whatever the reason.
+every use (`isNamedWithStanding`).
+
+Which applications a reviewer reads FAILS CLOSED. A reviewer reads every one
+of the intake's only when its settings are there and the mode stored on them
+is exactly "everyone". In every other case (switched to batches, a mode that
+is neither or none, a settings document that is missing) a reviewer reads an
+application only when a batch (`{ id, label, reviewerUids, applicantUids }`)
+names both them and its applicant, so with batches on and none made,
+reviewers read nothing. The settings' reader says when the mode could not be
+read (`reviewModeUnreadable`), so the "everyone" a screen shows by default is
+never what opens an intake to its reviewers. A name on a batch grants nothing
+unless it is on the intake too. Deciders read every application whatever the
+settings say.
+
+A review belongs to one reviewer: `canWriteOwnReview` and `canReadOwnReview`
+take the review's own reviewer and answer only for them, where they may read
+the application. Nobody reviews, reads on a staff screen or decides their
+own application, an admin included: every predicate that takes an
+application refuses the caller's own, and one whose term, intake or person
+is not an id matches nothing. The predicates that take no application (the
+role, emailing a stage, managing reviewers and batches) cannot leave the
+caller's own out, so a route that acts on a list passes it through
+`withoutOwnApplication` first, and every file that imports the role
+predicates is listed with why. Whether the applicant may still change their
+own application is decided from what is stored on it (`stage`, `sentAt`):
+sent if either says so. The predicates are handed the session, so a route
+calls the view-as guard first. A route answers every application its caller
+may not read the same way, whatever the reason.
 `tests/intakes-who-sees-what.test.mjs` runs every row as every kind of
 account, each of them as the applicant too.
+
+**A term being destroyed takes no writes.** Every writer of a term, an
+intake or one of its collections asks `termRefusesWrites`
+(`intakes/writable.ts`) inside the transaction that writes, of the term that
+transaction read: a term marked `destroying` by the round destroy, or
+archived, as a combined form's writers refuse an archived form, is refused in
+one sentence. `tests/intakes-term-writes.test.mjs` lists every function under
+`intakes/` that writes, with where it asks.
 
 **A course says what it is.** `courses/{courseId}` carries `kind` (a
 fellowship or an incubator) and `colour` (the key of a programme colour
@@ -2458,9 +2488,8 @@ for two differently shaped courses, and the page record's new words.
   because nothing writes a member record for an intake's applicant yet. A
   term holding only applications nobody sent can be destroyed, and its
   intakes' runs are left as a form's programmes leave theirs, so no run that
-  holds anybody goes with it. The destroy dialog's manifest does not ask
-  `destroyBlockersFor` yet, so for such a term the press, not the dialog, is
-  what says no.
+  holds anybody goes with it. The destroy dialog's manifest asks the same
+  `destroyBlockersFor`, so the dialog and the press say the same thing.
 - **Whatever deletes an application deletes the decision at its id in the same
   batch.** A decision is a judgement about a named applicant, and it never
   outlives the application it is about.

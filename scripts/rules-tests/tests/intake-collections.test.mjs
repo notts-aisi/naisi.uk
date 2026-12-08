@@ -39,6 +39,10 @@
  *  3. A block deleted → everything stays GREEN, because the collection then
  *     falls to deny-by-default. The blocks are written out for the day a
  *     wildcard is added above them, as every admissions block is.
+ *  4. `match /notes/{noteId} { allow read: if isAdmin(); }` nested in any
+ *     block → that collection's admin read of a document under it goes red.
+ *     Nothing reaches a subcollection today but the default deny, which is
+ *     what the case beside the blocks pins.
  */
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
@@ -274,6 +278,37 @@ describe("a per-course term's collections: shut to every browser", () => {
     await seedWorld();
     const db = await asUser(OWNER);
     for (const doc of DOCS.filter((each) => each.owner !== OWNER)) await everyVerbFails(db, doc, "the applicant");
+  });
+
+  it("a document under any of them is refused too, to the owner and to an admin: no block reaches down", async () => {
+    await seedWorld();
+    // One document in a subcollection under each, so a refusal is the rules'
+    // and not an empty read.
+    await seed(async (db) => {
+      for (const doc of DOCS) {
+        await db.collection(doc.name).doc(doc.id).collection("notes").doc("n1").set({ text: "A note under it." });
+      }
+    });
+    for (const uid of [OWNER, "admin1"]) {
+      const db = await asUser(uid);
+      for (const doc of DOCS) {
+        const under = db.collection(doc.name).doc(doc.id).collection("notes");
+        const who = `${uid} under ${label(doc)}`;
+        for (const [verb, attempt] of [
+          ["get", () => under.doc("n1").get()],
+          ["list", () => under.get()],
+          ["create", () => under.doc("n2").set({ text: "Another." })],
+          ["update", () => under.doc("n1").update({ text: "Changed." })],
+          ["delete", () => under.doc("n1").delete()],
+        ]) {
+          try {
+            await assertFails(attempt());
+          } catch (err) {
+            assert.fail(`${who} was let ${verb}: ${err.message}`);
+          }
+        }
+      }
+    }
   });
 
   it("every collection is here, once each", () => {

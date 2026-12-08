@@ -1802,7 +1802,7 @@ async function deleteIntakeApplications(
     decisions += liveDecisions.length;
     if (snap.size < ADMISSION_PAGE_SIZE) return { applications, decisions };
   }
-  throw new Error(`intakeApplications did not drain after ${COURSE_MAX_PAGES} pages`);
+  throw new Error(`intake applications did not drain after ${COURSE_MAX_PAGES} pages`);
 }
 
 /**
@@ -2845,24 +2845,33 @@ export async function deleteAccountCascade(
   //      it wrote are DELETED, on the retention decision argued above for
   //      `admissionReviews`, which is the same row written by the same people
   //      for the same purpose.
+  //
+  //      LEFT ALONE, ON PURPOSE, FOR NOW: the emails sent to a stage
+  //      (`intakeStageEmails`), a course's testimonials (`courseTestimonials`)
+  //      and the uid an intake's email test records (`emailTests.*.byUid` on
+  //      `intakeSettings`). None of them names a person this cascade could
+  //      delete yet: nothing writes a stage email's sender or recipients, a
+  //      testimonial carries no account, and a test's `byUid` is an admin's.
+  //      The package that gives any of them a field naming a person adds its
+  //      step here, beside these.
   try {
     const { applications, decisions } = await deleteIntakeApplications(db, uid);
     summary.intakeApplicationsDeleted = applications;
     summary.intakeDecisionsDeleted = decisions;
   } catch (err) {
-    console.error("[deleteAccount] intakeApplications delete failed:", uid, err);
+    console.error("[deleteAccount] intake applications delete failed:", uid, err);
     partialFailure = true;
   }
   try {
     summary.intakeReviewsDeleted = await deleteOwnedCourseRows(db, INTAKE_REVIEWS_COLLECTION, uid, "applicantUid");
   } catch (err) {
-    console.error("[deleteAccount] intakeReviews (applicant) failed:", uid, err);
+    console.error("[deleteAccount] intake reviews (applicant) failed:", uid, err);
     partialFailure = true;
   }
   try {
     summary.intakeReviewsAuthoredDeleted = await deleteOwnedCourseRows(db, INTAKE_REVIEWS_COLLECTION, uid, "reviewerUid");
   } catch (err) {
-    console.error("[deleteAccount] intakeReviews (reviewer) failed:", uid, err);
+    console.error("[deleteAccount] intake reviews (reviewer) failed:", uid, err);
     partialFailure = true;
   }
   // The person's own: their saved answers and their week at their id, and
@@ -2874,13 +2883,13 @@ export async function deleteAccountCascade(
       summary.availabilityDeleted = await deleteDocAtUid(db, AVAILABILITY_COLLECTION, availabilityId(uid));
     }
   } catch (err) {
-    console.error("[deleteAccount] savedAnswers / availability delete failed:", uid, err);
+    console.error("[deleteAccount] saved answers / week delete failed:", uid, err);
     partialFailure = true;
   }
   try {
     summary.termRankingsDeleted = await deleteOwnedCourseRows(db, TERM_RANKINGS_COLLECTION, uid);
   } catch (err) {
-    console.error("[deleteAccount] termRankings delete failed:", uid, err);
+    console.error("[deleteAccount] term rankings delete failed:", uid, err);
     partialFailure = true;
   }
   // Their name on an intake's review batches, as `clearAdmissionRoundRoles`
@@ -2888,7 +2897,7 @@ export async function deleteAccountCascade(
   try {
     summary.intakeBatchNamesCleared = await clearIntakeBatchNames(db, uid);
   } catch (err) {
-    console.error("[deleteAccount] intakeSettings batch names clear failed:", uid, err);
+    console.error("[deleteAccount] intake batch names clear failed:", uid, err);
     partialFailure = true;
   }
 

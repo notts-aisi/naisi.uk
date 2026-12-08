@@ -40,13 +40,18 @@
  * API (every page and layout anybody can open), and the module that names
  * the term's other collections and builds every id
  * (`src/lib/applications/intakes/collections.ts`), which an applicant's route
- * needs and so must never lead there.
+ * needs and so must never lead there. A name counts wherever it stands in a
+ * string or a template (a path like `intakeDecisions/${id}` included), and a
+ * dynamic import is followed whether its path is quoted or a backtick
+ * template; one whose path is not a plain literal fails the walk outright,
+ * because nobody can say where it goes.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripSource } from "./lib/stripSource.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -139,8 +144,38 @@ function valueSpecifiers(code) {
     out.push(match[2]);
   }
   for (const match of code.matchAll(/(?:^|\n)[ \t]*import\s*["']([^"']+)["']/g)) out.push(match[1]);
-  for (const match of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(match[1]);
+  // A dynamic import of a plain literal, in quotes or in a backtick template
+  // with nothing substituted into it.
+  for (const match of code.matchAll(/\bimport\s*\(\s*(?:["']([^"']+)["']|`([^`$]+)`)\s*\)/g)) out.push(match[1] ?? match[2]);
   return out;
+}
+
+/**
+ * Every dynamic import in `code` whose path is not a plain literal
+ * (`import(path)`, `` import(`./${name}`) ``): an edge the walk cannot follow.
+ * A file a root reaches may hold none, because a walk that cannot see where an
+ * import goes would report nothing there.
+ */
+function unreadableDynamicImports(code) {
+  const out = [];
+  for (const match of code.matchAll(/\bimport\s*\(\s*([^)]*?)\s*\)/g)) {
+    if (/^(?:"[^"]+"|'[^']+'|`[^`$]+`)$/.test(match[1])) continue;
+    out.push(`import(${match[1]})`);
+  }
+  return out;
+}
+
+/** The files a root reaches that hold a dynamic import the walk cannot follow, with the chain. */
+function unfollowable(roots) {
+  const found = [];
+  for (const root of roots) {
+    for (const [file, chain] of reachableFrom(root)) {
+      for (const call of unreadableDynamicImports(codeOf(file))) {
+        found.push(`${chain.map(rel).join(" -> ")}: ${call}`);
+      }
+    }
+  }
+  return [...new Set(found)];
 }
 
 function resolveLocal(specifier, fromFile) {
@@ -229,8 +264,30 @@ test("the walk follows value imports and leaves type imports alone", () => {
     'export type { D } from "./types-again";',
     'import "side-effect";',
     'const lazy = await import("@/lib/lazy");',
+    "const later = await import(`@/lib/applications/intakes/staffCollections`);",
   ].join("\n");
-  assert.deepEqual(valueSpecifiers(sample), ["@/lib/real", "./also-real", "side-effect", "@/lib/lazy"]);
+  assert.deepEqual(valueSpecifiers(sample), [
+    "@/lib/real",
+    "./also-real",
+    "side-effect",
+    "@/lib/lazy",
+    "@/lib/applications/intakes/staffCollections",
+  ]);
+  assert.deepEqual(unreadableDynamicImports(sample), []);
+});
+
+test("a dynamic import whose path is not a plain literal is one the walk cannot follow, and is reported", () => {
+  const sample = ["const a = await import(path);", "const b = await import(`./${name}`);", 'const c = await import("./fine");'].join("\n");
+  assert.deepEqual(unreadableDynamicImports(sample), ["import(path)", "import(`./${name}`)"]);
+});
+
+test("nothing an applicant root reaches holds a dynamic import the walk cannot follow", () => {
+  assert.deepEqual(
+    unfollowable(applicantRoots()),
+    [],
+    "a file an applicant's request loads imports a module by a path the walk cannot read, so what it loads " +
+      "cannot be held to the fence. Import it by a literal path.",
+  );
 });
 
 test("the staff module exists and is server-only", () => {
@@ -245,12 +302,27 @@ test("the staff module exists and is server-only", () => {
 const INTAKE_STAFF_MODULE = "src/lib/applications/intakes/staffCollections.ts";
 const INTAKE_NAMES_MODULE = "src/lib/applications/intakes/collections.ts";
 
+/** One of the three names, anywhere in a string: a path, a prefix, a template's text. */
+const INTAKE_STAFF_NAME = /intakeReviews|intakeDecisions|intakeStageEmails/;
+/** The constants that hold them, in code. */
+const INTAKE_STAFF_CONSTANT = /\bINTAKE_(?:REVIEWS|DECISIONS|STAGE_EMAILS)_COLLECTION\b/;
+
 /**
- * A file whose code names the reviews, the decisions or the stage emails of a
- * per-course term, by the string or by the constant that holds it.
+ * Whether a source names the reviews, the decisions or the stage emails of a
+ * per-course term: by the constant that holds one, or by its name ANYWHERE in
+ * a string or a template (`"intakeReviews/" + id`, `` `intakeDecisions/${id}` ``),
+ * read with the shared tokeniser so a comment is never a use and a template's
+ * `${...}` is code, not text. A count's key spelled as an identifier
+ * (`intakeDecisions: 2`) addresses nothing and is not a name here.
  */
-const NAMES_INTAKE_STAFF_DATA =
-  /["'`](?:intakeReviews|intakeDecisions|intakeStageEmails)["'`]|\bINTAKE_(?:REVIEWS|DECISIONS|STAGE_EMAILS)_COLLECTION\b/;
+function namesIntakeStaffData(source) {
+  const literals = [];
+  const code = stripSource(source, { keepStrings: true, literals });
+  if (INTAKE_STAFF_CONSTANT.test(code)) return true;
+  return literals.some((body) => INTAKE_STAFF_NAME.test(body.replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, " ")));
+}
+
+const sourceOf = (file) => readFileSync(file, "utf8");
 
 /** Every file in `src` whose code names them, and why. Checked both ways. */
 const NAMES_THE_INTAKE_STAFF_DATA = new Map([
@@ -276,7 +348,7 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
 test("a per-course term's reviews, decisions and stage emails are named only where this file says", () => {
   const found = [];
   for (const file of sourceFiles()) {
-    if (NAMES_INTAKE_STAFF_DATA.test(codeOf(file))) found.push(rel(file));
+    if (namesIntakeStaffData(sourceOf(file))) found.push(rel(file));
   }
   assert.deepEqual(
     found.sort(),
@@ -294,9 +366,9 @@ test("a per-course term's reviews, decisions and stage emails are named only whe
     /^import "server-only";/m,
     `${INTAKE_STAFF_MODULE} must stay server-only.`,
   );
-  assert.doesNotMatch(
-    codeOf(join(REPO_ROOT, INTAKE_NAMES_MODULE)),
-    NAMES_INTAKE_STAFF_DATA,
+  assert.equal(
+    namesIntakeStaffData(sourceOf(join(REPO_ROOT, INTAKE_NAMES_MODULE))),
+    false,
     `${INTAKE_NAMES_MODULE} names the term's other collections and must never name these three.`,
   );
 });
@@ -326,7 +398,7 @@ test("no applicant root, public page or the applicant-safe names module can reac
       const reason =
         path === INTAKE_STAFF_MODULE
           ? "the per-course term's staff module"
-          : NAMES_INTAKE_STAFF_DATA.test(codeOf(file))
+          : namesIntakeStaffData(sourceOf(file))
             ? "a file that names a per-course term's reviews, decisions or stage emails"
             : null;
       if (reason) breaches.push(`${chain.map(rel).join("\n      -> ")}\n      (${reason})`);
@@ -346,10 +418,33 @@ test("the walk sees the staff module as a breach when a root does reach it", () 
   // so the walk and the test above cannot both be reading nothing.
   const reached = reachableFrom(join(REPO_ROOT, INTAKE_STAFF_MODULE));
   assert.ok(reached.has(join(REPO_ROOT, INTAKE_STAFF_MODULE)));
-  assert.match(codeOf(join(REPO_ROOT, INTAKE_STAFF_MODULE)), NAMES_INTAKE_STAFF_DATA);
+  assert.equal(namesIntakeStaffData(sourceOf(join(REPO_ROOT, INTAKE_STAFF_MODULE))), true);
   const viaDestroy = reachableFrom(join(SRC, "lib", "admissions", "destroy.ts"));
   assert.ok(
     viaDestroy.has(join(REPO_ROOT, INTAKE_STAFF_MODULE)),
     "the destroy imports the staff module by value, so a root that imported the destroy would be a breach",
   );
+});
+
+test("a name is read wherever it stands in a string or a template, and never in a comment or a key", () => {
+  const named = [
+    'db.collection("intakeReviews");',
+    "db.doc(`intakeDecisions/${id}`);",
+    'db.doc("intakeReviews/" + id);',
+    "db.collection(`${prefix}intakeStageEmails`);",
+    "db.collection(INTAKE_DECISIONS_COLLECTION);",
+  ];
+  for (const code of named) assert.equal(namesIntakeStaffData(code), true, code);
+  const unnamed = [
+    '// db.doc("intakeReviews/" + id)',
+    "/* `intakeDecisions/${id}` */",
+    "const counts = { intakeDecisions: 2, intakeReviews: 1 };",
+    "const id = `${intakeDecisionId(applicationId)}`;",
+    'console.error("[deleteAccount] intake reviews failed");',
+  ];
+  for (const code of unnamed) assert.equal(namesIntakeStaffData(code), false, code);
+});
+
+test("nothing the public pages or the applicant-safe names module reach holds a dynamic import the walk cannot follow", () => {
+  assert.deepEqual(unfollowable([...publicRoots(), join(REPO_ROOT, INTAKE_NAMES_MODULE)]), []);
 });

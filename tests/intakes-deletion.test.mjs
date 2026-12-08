@@ -11,18 +11,23 @@
  *     term leaves no document of the term's behind: its intakes' side
  *     documents, applications, decisions, reviews, stage emails and the
  *     rankings of its courses, the decision at each application's id in the
- *     same batch as the application. It leaves what is not the term's: each
- *     person's saved answers and week, a course's testimonials, the intakes'
- *     runs, and every document of another term. A term is held by its
- *     intakes, since its own status stays "draft": an intake taking
- *     applications, or any application that has been sent, refuses the
- *     destroy before anything is written.
+ *     same batch as the application. EVERY OTHER DOCUMENT planted beside it
+ *     is exactly as it was afterwards: each person's saved answers and week,
+ *     a course's testimonials, the intakes' runs, another per-course term
+ *     whole, Autumn's combined form with its applications, access-requirements
+ *     rows, decisions, reviews and assessments, and an older round with its
+ *     applications. A term is held by its intakes, since its own status stays
+ *     "draft": an intake taking applications, or any application that has
+ *     been sent, refuses the destroy before anything is written.
  *  2. THE ACCOUNT CASCADE (`src/lib/firestore/accountDeletion.ts`). Deleting
- *     an account leaves none of that person's: their applications with the
- *     decision at each id in the same batch, the reviews about them and the
- *     reviews they wrote (deleted, as a combined form's are), their saved
- *     answers, their rankings and their week, and their name comes off every
- *     intake's review batches. Nobody else's is touched.
+ *     an account leaves none of that person's, on either kind of term: their
+ *     applications with the decision at each id in the same batch, the
+ *     reviews about them and the ones they wrote (deleted, as a combined
+ *     form's are), their saved answers, rankings and week. Their name comes
+ *     off the intake they lead, the intake they review and both review
+ *     batches that name them (as a reader in one, an applicant in the other).
+ *     EVERY OTHER DOCUMENT is compared with what was planted, so a cascade
+ *     that also took a round, a run, a user or a stage email fails.
  *
  * Real: both cascades, the member-record sync, the audit rows and every
  * normaliser. Faked: `server-only`, the Admin SDK's sentinels and handle
@@ -33,7 +38,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { CASCADE_FIRESTORE_STUB, makeCascadeDb } from "./lib/cascadeStore.mjs";
+import { CASCADE_FIRESTORE_STUB, CASCADE_STAMP, makeCascadeDb } from "./lib/cascadeStore.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { COURSE, INTAKE, INTAKE_SET, INTAKE_TWO, RUN, RUN_TWO, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 
@@ -64,23 +69,30 @@ const AT = new Date("2027-01-12T12:00:00Z");
 const OTHER_TERM = "summer-2027__s0mmer01";
 const OTHER_INTAKE = "agi-strategy-su27";
 const COURSE_TWO = "alignment-research__c0urse04";
+/** Autumn's combined form, and a round of the older kind. */
+const FORM = "autumn-2026__f0rm0001";
+const OLDER = "older-intake__r0und001";
 
 const application = (termId, intakeId, uid, more = {}) => ({ termId, intakeId, uid, stage: "started", sentAt: null, ...more });
 
 /**
  * Spring 2027 with its two intakes neither taking applications, two unsent
- * applications and everything about them; and beside it what is not the
- * term's, and Summer 2027 whole.
+ * applications and everything about them; beside it what is not the term's,
+ * Summer 2027 whole, Autumn's combined form with everything a form keeps, and
+ * an older round. Amara applied to Spring, Summer and Autumn; she leads
+ * Spring's second intake and reviews Summer's, reads in Summer's batch and is
+ * read in Spring's.
  */
 function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
   return {
     [`admissionRounds/${TERM}`]: termDoc({
+      reviewerUids: ["tess", "lloyd", "amara"],
       programmes: {
         [INTAKE]: intakeEntry({ applications: "closed", ...intake }),
         [INTAKE_TWO]: intakeEntry({
           name: "Alignment Research",
           shortName: "Alignment Research",
-          leadUid: "nadia",
+          leadUid: "amara",
           reviewerUids: [],
           runId: RUN_TWO,
           courseId: COURSE_TWO,
@@ -100,7 +112,7 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
       termId: TERM,
       intakeId: INTAKE,
       reviewMode: "batches",
-      batches: [{ id: "first", label: "First batch", reviewerUids: ["lloyd", "amara"], applicantUids: ["amara", "dev"] }],
+      batches: [{ id: "first", label: "First batch", reviewerUids: ["lloyd"], applicantUids: ["amara", "dev"] }],
     },
     // Says nothing about which term it is of: found at the address its intake gives it.
     [`intakeSettings/${TERM}__${INTAKE_TWO}`]: { reviewMode: "everyone", batches: [] },
@@ -137,18 +149,19 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
     // The intakes' runs.
     [`courseRuns/${RUN.agiSpring}`]: { courseId: COURSE.agi, label: "Spring 2027", status: "draft" },
     [`courseRuns/${RUN_TWO}`]: { courseId: COURSE_TWO, label: "Spring 2027", status: "draft" },
-    // Summer 2027, whole.
+    // Summer 2027, whole. Amara reviews its intake.
     [`admissionRounds/${OTHER_TERM}`]: termDoc({
       label: "Summer 2027",
+      reviewerUids: ["tess", "lloyd", "amara"],
       programmeIds: [OTHER_INTAKE],
-      programmes: { [OTHER_INTAKE]: intakeEntry({ applications: "open", runId: null }) },
+      programmes: { [OTHER_INTAKE]: intakeEntry({ applications: "open", runId: null, reviewerUids: ["lloyd", "amara"] }) },
       questionSetIds: [],
     }),
     [`intakeSettings/${OTHER_TERM}__${OTHER_INTAKE}`]: {
       termId: OTHER_TERM,
       intakeId: OTHER_INTAKE,
       reviewMode: "batches",
-      batches: [{ id: "only", label: "Only", reviewerUids: ["lloyd"], applicantUids: ["amara"] }],
+      batches: [{ id: "only", label: "Only", reviewerUids: ["lloyd", "amara"], applicantUids: ["dev"] }],
     },
     [`intakeApplications/${OTHER_TERM}__${OTHER_INTAKE}__amara`]: application(OTHER_TERM, OTHER_INTAKE, "amara", { stage: "sent", sentAt: AT }),
     [`intakeApplications/${OTHER_TERM}__${OTHER_INTAKE}__dev`]: application(OTHER_TERM, OTHER_INTAKE, "dev", { stage: "sent", sentAt: AT }),
@@ -161,8 +174,36 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
     },
     "intakeStageEmails/stage2": { termId: OTHER_TERM, intakeId: OTHER_INTAKE },
     [`termRankings/${OTHER_TERM}__amara`]: { termId: OTHER_TERM, uid: "amara", order: [OTHER_INTAKE] },
+    // Autumn's combined form, with everything a form keeps beside it.
+    [`admissionRounds/${FORM}`]: {
+      kind: "enrolment",
+      label: "Autumn 2026",
+      status: "settled",
+      formVersion: 2,
+      reviewerUids: ["tess", "lloyd"],
+      finalDeciderUid: null,
+      programmeIds: ["agi"],
+      programmes: { agi: { kind: "fellowship", name: "AGI Strategy", leadUid: "tess", reviewerUids: ["lloyd"] } },
+      questionSetIds: ["qs1"],
+    },
+    [`admissionRounds/${FORM}/questionSets/qs1`]: { roundId: FORM, label: "Why this", questions: [] },
+    [`admissionApplications/${FORM}__amara`]: { roundId: FORM, uid: "amara", formVersion: 2, status: "accepted" },
+    [`admissionApplications/${FORM}__dev`]: { roundId: FORM, uid: "dev", formVersion: 2, status: "submitted" },
+    [`admissionApplicationPrivate/${FORM}__amara`]: { accessRequirements: "A step-free room." },
+    [`admissionApplicationPrivate/${FORM}__dev`]: { accessRequirements: "Captions on videos." },
+    [`admissionDecisions/${FORM}__amara`]: { roundId: FORM, uid: "amara", programmes: { agi: { decision: "accept" } } },
+    [`admissionDecisions/${FORM}__dev`]: { roundId: FORM, uid: "dev", programmes: { agi: { decision: "pool" } } },
+    [`admissionReviews/${FORM}__amara__lloyd`]: { roundId: FORM, applicantUid: "amara", reviewerUid: "lloyd", notes: "Strong." },
+    [`admissionReviews/${FORM}__dev__lloyd`]: { roundId: FORM, applicantUid: "dev", reviewerUid: "lloyd", notes: "Promising." },
+    [`admissionAssessments/${FORM}__amara`]: { roundId: FORM, uid: "amara", claude: {}, pangram: null },
+    [`admissionAssessments/${FORM}__dev`]: { roundId: FORM, uid: "dev", claude: {}, pangram: null },
+    // A round of the older kind, with applications.
+    [`admissionRounds/${OLDER}`]: { kind: "enrolment", label: "Older intake", status: "closed", reviewerUids: ["lloyd"], finalDeciderUid: null },
+    [`admissionApplications/${OLDER}__amara`]: { roundId: OLDER, uid: "amara", status: "submitted" },
+    [`admissionApplications/${OLDER}__dev`]: { roundId: OLDER, uid: "dev", status: "submitted" },
     "users/amara": { uid: "amara", role: "member", displayName: "Amara Okafor" },
     "users/dev": { uid: "dev", role: "member", displayName: "Dev Patel" },
+    "users/lloyd": { uid: "lloyd", role: "committee", suRecognised: true, displayName: "Lloyd Brandon" },
     ...over,
   };
 }
@@ -184,8 +225,6 @@ const TERMS_OWN = [
   `termRankings/${TERM}__dev`,
 ];
 
-const isTermsOwn = (path) => TERMS_OWN.includes(path);
-
 async function destroyToCompletion(db) {
   const round = normalizeAdmissionRound(TERM, db.read(`admissionRounds/${TERM}`));
   let result = null;
@@ -193,6 +232,24 @@ async function destroyToCompletion(db) {
     result = await destroy.destroyRoundCascade(db, TERM, round, ACTOR);
   }
   return result;
+}
+
+/**
+ * The store after a cascade, against what was planted: every path in `gone`
+ * is gone, every path in `changed` holds exactly what it says, every other
+ * planted path is exactly as planted, and no planted path outside `gone` is
+ * missing. Paths the cascade writes of its own (`ownWrites`, an audit row)
+ * are the only ones allowed beyond the planted ones.
+ */
+function assertOnly(db, seeded, { gone, changed = {}, ownWrites = [] }) {
+  for (const path of gone) assert.equal(db.has(path), false, `${path} must be gone`);
+  for (const [path, data] of Object.entries(seeded)) {
+    if (gone.includes(path)) continue;
+    assert.ok(db.has(path), `${path} was taken, and is nobody's to take`);
+    assert.deepEqual(db.read(path), path in changed ? changed[path] : data, `${path} is not as it should be`);
+  }
+  const extra = db.paths().filter((path) => !(path in seeded) && !ownWrites.some((prefix) => path.startsWith(prefix)));
+  assert.deepEqual(extra, [], "the cascade wrote documents it has no business writing");
 }
 
 // ---------------------------------------------------------------------------
@@ -227,18 +284,14 @@ describe("destroying a per-course term", () => {
     assert.equal(counts.applications, 0, "nothing of the combined form's is on a per-course term");
   });
 
-  test("leaves no document of the term's behind, and nothing that is not the term's goes", async () => {
+  test("leaves no document of the term's behind, and every other document planted is exactly as it was", async () => {
     const seeded = world();
     const db = makeCascadeDb(seeded);
     const result = await destroyToCompletion(db);
     assert.equal(result.complete, true);
-
-    const left = TERMS_OWN.filter((path) => db.has(path));
-    assert.deepEqual(left, [], "the destroy left documents of the term's behind");
-    for (const [path, data] of Object.entries(seeded)) {
-      if (isTermsOwn(path)) continue;
-      assert.deepEqual(db.read(path), data, `${path} is not the term's and must be exactly as it was`);
-    }
+    // Autumn's form, the older round, Summer, the runs, the people's own and
+    // the course's testimonial are all among what is compared.
+    assertOnly(db, seeded, { gone: TERMS_OWN, ownWrites: ["destroyAudits/"] });
     assert.deepEqual(
       Object.fromEntries(
         ["intakeApplications", "intakeDecisions", "intakeReviews", "intakeStageEmails", "termRankings", "intakeSettings", "questionSets", "round"].map(
@@ -257,20 +310,19 @@ describe("destroying a per-course term", () => {
       },
       "the receipt counts what went",
     );
+    for (const key of ["applications", "applicationPrivateRows", "reviews", "decisions", "assessments"]) {
+      assert.ok(!result.deleted[key], `the receipt claims ${key}, and nothing of a form's went`);
+    }
   });
 
   test("each application goes in the same batch as the decision at its id", async () => {
     const db = makeCascadeDb(world());
     await destroyToCompletion(db);
-    for (const uidPath of [`${TERM}__${INTAKE}__amara`, `${TERM}__${INTAKE_TWO}__dev`]) {
-      const batch = db.batches.find((paths) => paths.includes(`intakeApplications/${uidPath}`));
-      assert.ok(batch, `intakeApplications/${uidPath} went in a batch`);
-      // The one that names the term went with the decisions stage first; the
-      // one that names none could only go here.
-      if (uidPath.endsWith("__dev")) {
-        assert.ok(batch.includes(`intakeDecisions/${uidPath}`), "the decision naming no term went with its application");
-      }
-    }
+    // The decision naming no term could only go with its application.
+    const path = `${TERM}__${INTAKE_TWO}__dev`;
+    const batch = db.batches.find((paths) => paths.includes(`intakeApplications/${path}`));
+    assert.ok(batch, `intakeApplications/${path} went in a batch`);
+    assert.ok(batch.includes(`intakeDecisions/${path}`), "the decision naming no term went with its application");
   });
 
   test("an intake taking applications holds the destroy, past its deadline too, before anything is written", async () => {
@@ -278,30 +330,26 @@ describe("destroying a per-course term", () => {
       const seeded = world({ intake });
       const db = makeCascadeDb(seeded);
       const round = normalizeAdmissionRound(TERM, db.read(`admissionRounds/${TERM}`));
-      await assert.rejects(
-        destroy.destroyRoundCascade(db, TERM, round, ACTOR),
-        (err) => {
-          assert.equal(err.name, "RoundDestroyBlockedError");
-          assert.equal(err.blockers.length, 1);
-          assert.match(err.blockers[0], /^Applications are open on AGI Strategy Fellowship\. Close it first/);
-          return true;
-        },
-      );
-      assert.deepEqual(db.paths("destroyAudits/"), [], "no audit row is opened for a destroy that never began");
-      for (const path of TERMS_OWN) assert.ok(db.has(path), `${path} is still there`);
+      await assert.rejects(destroy.destroyRoundCascade(db, TERM, round, ACTOR), (err) => {
+        assert.equal(err.name, "RoundDestroyBlockedError");
+        assert.equal(err.blockers.length, 1);
+        assert.match(err.blockers[0], /^Applications are open on AGI Strategy Fellowship\. Close it first/);
+        return true;
+      });
+      assertOnly(db, seeded, { gone: [] });
     }
   });
 
   test("a sent application holds the destroy, the way an open combined form does", async () => {
     const sent = { [`intakeApplications/${TERM}__${INTAKE}__amara`]: application(TERM, INTAKE, "amara", { stage: "sent", sentAt: AT }) };
-    const db = makeCascadeDb(world({ over: sent }));
+    const seeded = world({ over: sent });
+    const db = makeCascadeDb(seeded);
     const round = normalizeAdmissionRound(TERM, db.read(`admissionRounds/${TERM}`));
     assert.deepEqual(await destroy.destroyBlockersFor(db, round), [
       "An application to this term has been sent. A term holding what people sent is kept, so it cannot be destroyed here.",
     ]);
     await assert.rejects(destroy.destroyRoundCascade(db, TERM, round, ACTOR), /has been sent/);
-    assert.deepEqual(db.paths("destroyAudits/"), []);
-    for (const path of TERMS_OWN) assert.ok(db.has(path), `${path} is still there`);
+    assertOnly(db, seeded, { gone: [] });
   });
 
   test("the blockers, word by word, and nothing for a term with neither", async () => {
@@ -314,22 +362,9 @@ describe("destroying a per-course term", () => {
     assert.deepEqual(await destroy.destroyBlockersFor(db, normalizeAdmissionRound(TERM, db.read(`admissionRounds/${TERM}`))), []);
     // Its status says draft whatever the intakes do, and the status alone holds nothing.
     assert.deepEqual(destroy.roundDestroyBlockers({ status: "draft" }), []);
-  });
-
-  test("another term's documents are found by nobody's term but their own", async () => {
-    const db = makeCascadeDb(world());
-    await destroyToCompletion(db);
-    for (const path of [
-      `admissionRounds/${OTHER_TERM}`,
-      `intakeSettings/${OTHER_TERM}__${OTHER_INTAKE}`,
-      `intakeApplications/${OTHER_TERM}__${OTHER_INTAKE}__amara`,
-      `intakeDecisions/${OTHER_TERM}__${OTHER_INTAKE}__dev`,
-      `intakeReviews/${OTHER_TERM}__${OTHER_INTAKE}__dev__lloyd`,
-      "intakeStageEmails/stage2",
-      `termRankings/${OTHER_TERM}__amara`,
-    ]) {
-      assert.ok(db.has(path), `${path} is another term's`);
-    }
+    // A combined form and an older round are held by their status alone, as before.
+    assert.deepEqual(await destroy.destroyBlockersFor(db, normalizeAdmissionRound(FORM, db.read(`admissionRounds/${FORM}`))), []);
+    assert.deepEqual(await destroy.destroyBlockersFor(db, { id: OLDER, status: "open" }), destroy.roundDestroyBlockers({ status: "open" }));
   });
 });
 
@@ -337,7 +372,7 @@ describe("destroying a per-course term", () => {
 // 2. Deleting an account
 // ---------------------------------------------------------------------------
 
-/** Every path of Amara's own, which deleting her account leaves none of. */
+/** Every path of Amara's own, on either kind of term and the older round, and her account. */
 const AMARAS_OWN = [
   `intakeApplications/${TERM}__${INTAKE}__amara`,
   `intakeApplications/${OTHER_TERM}__${OTHER_INTAKE}__amara`,
@@ -348,7 +383,39 @@ const AMARAS_OWN = [
   "availability/amara",
   `termRankings/${TERM}__amara`,
   `termRankings/${OTHER_TERM}__amara`,
+  `admissionApplications/${FORM}__amara`,
+  `admissionApplicationPrivate/${FORM}__amara`,
+  `admissionDecisions/${FORM}__amara`,
+  `admissionReviews/${FORM}__amara__lloyd`,
+  `admissionAssessments/${FORM}__amara`,
+  `admissionApplications/${OLDER}__amara`,
+  "users/amara",
 ];
+
+/** What deleting Amara leaves on the documents that NAME her, as each should read afterwards. */
+function namesCleared(seeded) {
+  const copy = (path) => structuredClone(seeded[path]);
+  const spring = copy(`admissionRounds/${TERM}`);
+  spring.programmes[INTAKE_TWO].leadUid = null;
+  spring.reviewerUids = ["tess", "lloyd"];
+  spring.updatedAt = CASCADE_STAMP;
+  const summer = copy(`admissionRounds/${OTHER_TERM}`);
+  summer.programmes[OTHER_INTAKE].reviewerUids = ["lloyd"];
+  summer.reviewerUids = ["tess", "lloyd"];
+  summer.updatedAt = CASCADE_STAMP;
+  const springBatches = copy(`intakeSettings/${TERM}__${INTAKE}`);
+  springBatches.batches = [{ id: "first", label: "First batch", reviewerUids: ["lloyd"], applicantUids: ["dev"] }];
+  springBatches.updatedAt = CASCADE_STAMP;
+  const summerBatches = copy(`intakeSettings/${OTHER_TERM}__${OTHER_INTAKE}`);
+  summerBatches.batches = [{ id: "only", label: "Only", reviewerUids: ["lloyd"], applicantUids: ["dev"] }];
+  summerBatches.updatedAt = CASCADE_STAMP;
+  return {
+    [`admissionRounds/${TERM}`]: spring,
+    [`admissionRounds/${OTHER_TERM}`]: summer,
+    [`intakeSettings/${TERM}__${INTAKE}`]: springBatches,
+    [`intakeSettings/${OTHER_TERM}__${OTHER_INTAKE}`]: summerBatches,
+  };
+}
 
 async function deleteAmara(seeded) {
   const db = makeCascadeDb(seeded);
@@ -357,10 +424,16 @@ async function deleteAmara(seeded) {
   return { db, summary };
 }
 
-describe("deleting an account that applied to intakes", () => {
-  test("leaves none of the person's, and says how many of each went", async () => {
-    const { db, summary } = await deleteAmara(world());
-    assert.deepEqual(AMARAS_OWN.filter((path) => db.has(path)), [], "the cascade left the person's documents behind");
+describe("deleting an account that applied to intakes, leads one and reviews another", () => {
+  test("leaves none of the person's, takes their name off what names them, and every other document is as planted", async () => {
+    const seeded = world();
+    const { db, summary } = await deleteAmara(seeded);
+    assertOnly(db, seeded, { gone: AMARAS_OWN, changed: namesCleared(seeded) });
+    assert.equal(summary.warning, undefined, "a clean teardown carries no warning");
+  });
+
+  test("and says how many of each went", async () => {
+    const { summary } = await deleteAmara(world());
     assert.equal(summary.intakeApplicationsDeleted, 2, "a sent one and an unsent one");
     assert.equal(summary.intakeDecisionsDeleted, 1);
     assert.equal(summary.intakeReviewsDeleted, 1, "the review about her");
@@ -368,8 +441,9 @@ describe("deleting an account that applied to intakes", () => {
     assert.equal(summary.savedAnswersDeleted, true);
     assert.equal(summary.availabilityDeleted, true);
     assert.equal(summary.termRankingsDeleted, 2);
-    assert.equal(summary.intakeBatchNamesCleared, 2);
-    assert.equal(summary.warning, undefined, "a clean teardown carries no warning");
+    assert.equal(summary.intakeBatchNamesCleared, 2, "the batch she reads in, and the one she is read in");
+    assert.equal(summary.admissionRoundRolesCleared, 2, "the intake she leads, and the intake she reviews");
+    assert.equal(summary.admissionApplicationsDeleted, 2, "her application to Autumn's form and to the older round");
   });
 
   test("each application goes in the same batch as the decision at its id", async () => {
@@ -377,36 +451,6 @@ describe("deleting an account that applied to intakes", () => {
     const batch = db.batches.find((paths) => paths.includes(`intakeApplications/${TERM}__${INTAKE}__amara`));
     assert.ok(batch);
     assert.ok(batch.includes(`intakeDecisions/${TERM}__${INTAKE}__amara`), "the decision did not go with its application");
-  });
-
-  test("her name comes off every batch, as a reader and as an applicant, and the rest of each batch is as it was", async () => {
-    const { db } = await deleteAmara(world());
-    assert.deepEqual(db.read(`intakeSettings/${TERM}__${INTAKE}`).batches, [
-      { id: "first", label: "First batch", reviewerUids: ["lloyd"], applicantUids: ["dev"] },
-    ]);
-    assert.deepEqual(db.read(`intakeSettings/${OTHER_TERM}__${OTHER_INTAKE}`).batches, [
-      { id: "only", label: "Only", reviewerUids: ["lloyd"], applicantUids: [] },
-    ]);
-  });
-
-  test("nobody else's is touched", async () => {
-    const seeded = world();
-    const { db } = await deleteAmara(seeded);
-    for (const path of [
-      `intakeApplications/${TERM}__${INTAKE_TWO}__dev`,
-      `intakeApplications/${OTHER_TERM}__${OTHER_INTAKE}__dev`,
-      `intakeDecisions/${TERM}__${INTAKE_TWO}__dev`,
-      `intakeDecisions/${OTHER_TERM}__${OTHER_INTAKE}__dev`,
-      `intakeReviews/${OTHER_TERM}__${OTHER_INTAKE}__dev__lloyd`,
-      "savedAnswers/dev",
-      "availability/dev",
-      `termRankings/${TERM}__dev`,
-      "intakeStageEmails/stage1",
-      "courseTestimonials/t1",
-      `intakeSettings/${TERM}__${INTAKE_TWO}`,
-    ]) {
-      assert.deepEqual(db.read(path), seeded[path], `${path} is somebody else's`);
-    }
   });
 
   test("an account with none of it deletes none of it, measured against a world that has some", async () => {
@@ -421,7 +465,7 @@ describe("deleting an account that applied to intakes", () => {
     assert.equal(summary.availabilityDeleted, false);
     assert.equal(summary.termRankingsDeleted, 0);
     assert.equal(summary.intakeBatchNamesCleared, 0);
-    for (const path of AMARAS_OWN) assert.ok(db.has(path), `${path} is Amara's`);
+    assertOnly(db, seeded, { gone: ["users/yusuf"] });
   });
 
   test("taking a name off batches carries everything else through as stored", () => {

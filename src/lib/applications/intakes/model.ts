@@ -154,10 +154,11 @@ export type ReviewMode = "everyone" | "batches";
 export const REVIEW_MODES: readonly ReviewMode[] = ["everyone", "batches"];
 
 /**
- * One batch of an intake's applications and the reviewers who read it. With
- * an intake reviewed in batches (`reviewMode: "batches"` and at least one
- * batch), a reviewer reads only the applications of the people in a batch
- * they are in; a decider reads every one (`./access.ts`).
+ * One batch of an intake's applications and the reviewers who read it.
+ * Unless the stored mode is exactly "everyone", a reviewer reads only the
+ * applications of the people in a batch they are in, so with batches on and
+ * none made a reviewer reads nothing; a decider reads every one
+ * (`./access.ts`).
  *
  *  - `reviewerUids`: who reads the batch. Each of them has to be named on the
  *    intake as well, and to stand behind the reviewer's bar when it is used:
@@ -203,7 +204,19 @@ export type IntakeSettingsDoc = {
   termId: string;
   intakeId: string;
   timeline: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
+  /**
+   * The mode, for a screen to show. "everyone" when nothing readable is
+   * stored, so read {@link IntakeSettingsDoc.reviewModeUnreadable} before
+   * deciding anything from it.
+   */
   reviewMode: ReviewMode;
+  /**
+   * The stored mode is not exactly one of the two (absent included, so a
+   * document read from nothing says so). Never stored. A reviewer of such an
+   * intake reads only what a batch names them for (`./access.ts`): the
+   * default a screen shows is never what lets a reviewer read everything.
+   */
+  reviewModeUnreadable: boolean;
   /** How many reviews an application wants before it counts as read. */
   reviewsNeeded: number;
   batches: ReviewBatch[];

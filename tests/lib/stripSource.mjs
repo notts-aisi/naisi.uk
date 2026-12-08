@@ -52,11 +52,17 @@ const TEMPLATE = 4;
  * and drop the rest of the line, code included. That is this file's own
  * failure mode (a reader that silently stops looking), and many guards read
  * through that mode.
+ *
+ * `literals`, when given an array, is handed the body of every string and
+ * template the tokeniser closes, in order, comments never among them: what a
+ * guard looking for a name inside any string (`"intakeReviews/" + id`,
+ * `` `intakeDecisions/${id}` ``) reads. It changes nothing that is returned.
  */
-export function stripSource(source, { keepStrings = false } = {}) {
+export function stripSource(source, { keepStrings = false, literals = null } = {}) {
   let state = CODE;
   let quote = "";
   let out = "";
+  let body = "";
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     const next = source[i + 1];
@@ -72,9 +78,11 @@ export function stripSource(source, { keepStrings = false } = {}) {
       } else if (c === '"' || c === "'") {
         state = STRING;
         quote = c;
+        body = "";
         out += c;
       } else if (c === "`") {
         state = TEMPLATE;
+        body = "";
         out += c;
       } else {
         out += c;
@@ -103,32 +111,40 @@ export function stripSource(source, { keepStrings = false } = {}) {
       if (c === "\\") {
         // An escape is two characters, and the second can be the quote.
         if (keepStrings) out += c + (next ?? "");
+        body += c + (next ?? "");
         i += 1;
       } else if (c === quote) {
         state = CODE;
         out += c;
+        literals?.push(body);
       } else if (c === "\n") {
         // An unterminated string: the file does not compile, but a scanner
         // that swallowed the rest of it would report silence. Come back to
         // code at the line break.
         state = CODE;
         out += "\n";
-      } else if (keepStrings) {
-        out += c;
+        literals?.push(body);
+      } else {
+        if (keepStrings) out += c;
+        body += c;
       }
       continue;
     }
     // TEMPLATE
     if (c === "\\") {
       if (keepStrings) out += c + (next ?? "");
+      body += c + (next ?? "");
       i += 1;
     } else if (c === "`") {
       state = CODE;
       out += c;
+      literals?.push(body);
     } else if (c === "\n") {
       out += "\n";
-    } else if (keepStrings) {
-      out += c;
+      body += c;
+    } else {
+      if (keepStrings) out += c;
+      body += c;
     }
   }
   return out;

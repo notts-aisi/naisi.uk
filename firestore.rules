@@ -4102,6 +4102,12 @@ service cloud.firestore {
     //    an admin's route; the course's page is drawn on the server.
     //  - `availability/{uid}`: a person's usual week and their week-by-week
     //    changes.
+    //
+    // A document UNDER any of these nine, or under `intakeSettings`, in a
+    // subcollection, matches no block here (a match does not reach down a
+    // level) and so falls to the default deny, the owner and an admin
+    // included. A subcollection is added beside its block, with its own
+    // `allow read, write: if false`, never opened by a rule.
     match /intakeApplications/{applicationId} {
       allow read, write: if false;
     }

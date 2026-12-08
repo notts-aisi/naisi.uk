@@ -344,7 +344,9 @@ function byOutcome<T>(v: unknown, read: (value: unknown) => T | null): Partial<R
 
 /**
  * `intakeSettings/{termId}__{intakeId}`. A document with nothing in it reads
- * as an intake everybody reviews, once each, with no timeline yet.
+ * as an intake reviewed once each, with no timeline yet, and says its mode is
+ * unreadable (`reviewModeUnreadable`), so its reviewers read nothing until a
+ * mode is stored.
  */
 export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettingsDoc {
   const raw = asRecord(data);
@@ -357,6 +359,9 @@ export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettin
     intakeId: isId(raw.intakeId) ? raw.intakeId : "",
     timeline: { phases, weeks: asWeeks(timeline.weeks, phases) },
     reviewMode: REVIEW_MODES.includes(reviewMode) ? reviewMode : "everyone",
+    // What the default above hides, said beside it: a reviewer reads
+    // everything only when "everyone" is what is stored.
+    reviewModeUnreadable: !REVIEW_MODES.includes(reviewMode),
     reviewsNeeded: intIn(raw.reviewsNeeded, 1, INTAKE_LIMITS.maxReviewsNeeded) ?? 1,
     batches: asBatches(raw.batches),
     emailTests: byOutcome(raw.emailTests, asEmailTest),

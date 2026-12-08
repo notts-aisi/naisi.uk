@@ -125,3 +125,26 @@ describe("across the tree, keepStrings never sees less code than the ordinary mo
     assert.deepEqual(desynced, [], "keepStrings lost its place in these files");
   });
 });
+
+describe("literals: every string and template body, and nothing a comment says", () => {
+  test("a name inside a path string or a template is read, and one in a comment is not", () => {
+    const literals = [];
+    const source = [
+      '// db.doc("intakeReviews/x")',
+      "/* `intakeDecisions/${id}` */",
+      "const a = db.doc(`intakeDecisions/${id}`);",
+      'const b = db.doc("intakeReviews/" + id);',
+      "const c = 'it\\'s';",
+    ].join("\n");
+    const out = stripSource(source, { literals });
+    assert.deepEqual(literals, ["intakeDecisions/${id}", "intakeReviews/", "it\\'s"]);
+    assert.equal(out, stripSource(source), "collecting the literals changes nothing returned");
+    assert.equal(stripSource(source, { keepStrings: true, literals: [] }), stripSource(source, { keepStrings: true }));
+  });
+
+  test("an unterminated string is handed over at the line break, and the code after it is read", () => {
+    const literals = [];
+    stripSource('const a = "open\nconst b = "shut";', { literals });
+    assert.deepEqual(literals, ["open", "shut"]);
+  });
+});

@@ -256,13 +256,29 @@ export function makeCascadeDb(seed = {}) {
     }
   }
 
+  /**
+   * `update(ref, field, value, field, value, ...)`, the form that addresses a
+   * field by `FieldPath` (the account cascade takes a name off one programme
+   * that way), as the one patch the object form would be: each path's
+   * segments joined by dots, which ids never carry. The object form is
+   * handed back as it came.
+   */
+  const asPatch = (data, rest) => {
+    const isPath = (value) => value !== null && typeof value === "object" && Array.isArray(value.segments);
+    if (!isPath(data)) return data;
+    const pairs = [data, ...rest];
+    const patch = {};
+    for (let i = 0; i < pairs.length; i += 2) patch[pairs[i].segments.join(".")] = pairs[i + 1];
+    return patch;
+  };
+
   const collect = () => {
     const ops = [];
     return {
       ops,
       writer: {
         set: (ref, data, options) => void ops.push({ kind: "set", ref, data, options }),
-        update: (ref, data) => void ops.push({ kind: "update", ref, data }),
+        update: (ref, data, ...rest) => void ops.push({ kind: "update", ref, data: asPatch(data, rest) }),
         create: (ref, data) => void ops.push({ kind: "create", ref, data }),
         delete: (ref) => void ops.push({ kind: "delete", ref }),
       },

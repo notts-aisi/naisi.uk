@@ -21,18 +21,41 @@
  *
  * An admin-only test proves nothing, because an admin takes its own branch of
  * every check, so every row is held to having at least one account allowed
- * and one refused. Batches are run on, off, switched on with none made, and
- * left stored while switched off.
+ * and one refused.
  *
- * Real: `access.ts`, `isNamedWithStanding` and the bars behind it. Faked:
- * `server-only`. Nothing is read: the predicates are pure.
+ * BATCHES FAIL CLOSED. The review settings are built by the real normaliser
+ * from what could be stored, so what a reviewer reads is decided from what a
+ * route would hand the predicate: a reviewer reads everything only when
+ * "everyone" is stored, and otherwise only what a batch names them for. A
+ * missing settings document, a mode that is not one of the two or none, a
+ * `batches` that is not a list and a batch whose id cannot be read each give
+ * reviewers nothing, and switched to batches with none made gives them
+ * nothing too.
+ *
+ * Then the two predicates that take no application: every file that imports
+ * them is listed, both ways, because a route gated on them alone skips the
+ * own-application refusal; and the helper such a route passes its list
+ * through, for an admin and a lead who applied.
+ *
+ * Real: `access.ts`, the settings normaliser, `isNamedWithStanding` and the
+ * bars behind it. Faked: `server-only`. Nothing is read: the predicates are
+ * pure.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = join(REPO_ROOT, "src");
+const rel = (file) => relative(REPO_ROOT, file).split("\\").join("/");
 
 const { loadTs } = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
 const access = await loadTs("lib/applications/intakes/access.ts");
+const { normaliseIntakeSettings } = await loadTs("lib/applications/intakes/normalise.ts");
 
 const PERMISSIONS = {
   draftNewsletter: false,
@@ -85,17 +108,24 @@ const OTHER_INTAKE = { termId: TERM, intakeId: "alignment-sp27", leadUid: "olivi
 const A_IN = { termId: TERM, intakeId: INTAKE, uid: "amara" };
 const A_OUT = { termId: TERM, intakeId: INTAKE, uid: "dev" };
 
-/** Batches on: Rin reads Amara's, Rout reads Dev's. */
-const BATCHED = {
-  reviewMode: "batches",
-  batches: [
-    { id: "first", label: "First batch", reviewerUids: ["rin"], applicantUids: ["amara"] },
-    { id: "second", label: "Second batch", reviewerUids: ["rout"], applicantUids: ["dev"] },
-  ],
-};
-const EVERYONE = { reviewMode: "everyone", batches: [] };
-const SWITCHED_ON_NONE_MADE = { reviewMode: "batches", batches: [] };
-const STORED_BUT_OFF = { reviewMode: "everyone", batches: BATCHED.batches };
+/** Review settings as the real normaliser reads them from what is stored. */
+const settings = (stored) => normaliseIntakeSettings(`${TERM}__${INTAKE}`, stored);
+
+/** Two batches: Rin reads Amara's, Rout reads Dev's. */
+const TWO_BATCHES = [
+  { id: "first", label: "First batch", reviewerUids: ["rin"], applicantUids: ["amara"] },
+  { id: "second", label: "Second batch", reviewerUids: ["rout"], applicantUids: ["dev"] },
+];
+const BATCHED = settings({ reviewMode: "batches", batches: TWO_BATCHES });
+const EVERYONE = settings({ reviewMode: "everyone", batches: [] });
+const STORED_BUT_OFF = settings({ reviewMode: "everyone", batches: TWO_BATCHES });
+const SWITCHED_ON_NONE_MADE = settings({ reviewMode: "batches", batches: [] });
+const NO_MODE = settings({ batches: [] });
+const ODD_MODE = settings({ reviewMode: "all", batches: [] });
+const ODD_MODE_WITH_BATCHES = settings({ reviewMode: "all", batches: TWO_BATCHES });
+const NOT_A_LIST = settings({ reviewMode: "batches", batches: { first: TWO_BATCHES[0] } });
+const BAD_BATCH_ID = settings({ reviewMode: "batches", batches: [{ ...TWO_BATCHES[0], id: "a.b" }] });
+const MISSING = null;
 
 /** `Y` allowed, `-` refused, one character per account in `ORDER`. */
 function expect(row) {
@@ -103,6 +133,9 @@ function expect(row) {
   assert.equal(cells.length, ORDER.length, `a row of ${ORDER.length} cells: ${row}`);
   return Object.fromEntries(ORDER.map((who, i) => [who, cells[i] === "Y"]));
 }
+
+/** Deciders read it, and no reviewer does. */
+const DECIDERS_ONLY = "-    -      -      -   -    -         Y    -          -         Y";
 
 //                         anon member viewAs rin rout rinFallen lead leadFallen otherLead admin
 const ROWS = [
@@ -117,19 +150,49 @@ const ROWS = [
     cells: "              -    -      -      -   Y    -         Y    -          -         Y",
   },
   {
-    row: "Applications in their batch: all of them, with no batches",
+    row: "Applications in their batch: all of them when 'everyone' is stored",
     ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, EVERYONE, A_IN),
     cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
   },
   {
-    row: "Applications in their batch: all of them, switched to batches with none made",
-    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, SWITCHED_ON_NONE_MADE, A_OUT),
+    row: "Applications in their batch: all of them when 'everyone' is stored beside batches",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, STORED_BUT_OFF, A_OUT),
     cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
   },
   {
-    row: "Applications in their batch: all of them, batches stored and switched off",
-    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, STORED_BUT_OFF, A_OUT),
-    cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
+    row: "Applications in their batch: switched to batches with none made, no reviewer reads any",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, SWITCHED_ON_NONE_MADE, A_OUT),
+    cells: DECIDERS_ONLY,
+  },
+  {
+    row: "Applications in their batch: no mode stored, no reviewer reads any",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, NO_MODE, A_IN),
+    cells: DECIDERS_ONLY,
+  },
+  {
+    row: "Applications in their batch: a mode that is neither, no reviewer reads any",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, ODD_MODE, A_IN),
+    cells: DECIDERS_ONLY,
+  },
+  {
+    row: "Applications in their batch: a mode that is neither, and a batch naming Rin and Amara",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, ODD_MODE_WITH_BATCHES, A_IN),
+    cells: "              -    -      -      Y   -    -         Y    -          -         Y",
+  },
+  {
+    row: "Applications in their batch: batches stored as something that is not a list",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, NOT_A_LIST, A_IN),
+    cells: DECIDERS_ONLY,
+  },
+  {
+    row: "Applications in their batch: a batch whose id cannot be read",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, BAD_BATCH_ID, A_IN),
+    cells: DECIDERS_ONLY,
+  },
+  {
+    row: "Applications in their batch: no settings document",
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, MISSING, A_IN),
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Applicants' names",
@@ -139,17 +202,32 @@ const ROWS = [
   {
     row: "Applicants' email addresses",
     ask: (u) => access.canSeeApplicantEmail(u, THE_INTAKE, A_IN),
-    cells: "              -    -      -      -   -    -         Y    -          -         Y",
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Write their own review",
-    ask: (u) => access.canWriteReview(u, THE_INTAKE, BATCHED, A_IN),
+    ask: (u) => access.canWriteOwnReview(u, THE_INTAKE, BATCHED, A_IN, u?.uid ?? ""),
     cells: "              -    -      -      Y   -    -         Y    -          -         Y",
+  },
+  {
+    row: "Read their own review",
+    ask: (u) => access.canReadOwnReview(u, THE_INTAKE, BATCHED, A_IN, u?.uid ?? ""),
+    cells: "              -    -      -      Y   -    -         Y    -          -         Y",
+  },
+  {
+    row: "Write a review that is Rin's: Rin alone, never a decider",
+    ask: (u) => access.canWriteOwnReview(u, THE_INTAKE, BATCHED, A_IN, "rin"),
+    cells: "              -    -      -      Y   -    -         -    -          -         -",
+  },
+  {
+    row: "Read a review that is Rin's as its own reviewer: Rin alone",
+    ask: (u) => access.canReadOwnReview(u, THE_INTAKE, BATCHED, A_IN, "rin"),
+    cells: "              -    -      -      Y   -    -         -    -          -         -",
   },
   {
     row: "Other reviewers' scores, leans, flags and notes",
     ask: (u) => access.canReadOtherReviews(u, THE_INTAKE, A_IN),
-    cells: "              -    -      -      -   -    -         Y    -          -         Y",
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Pangram results and the Claude read",
@@ -159,7 +237,7 @@ const ROWS = [
   {
     row: "Decide, hold, send",
     ask: (u) => access.canDecide(u, THE_INTAKE, A_IN),
-    cells: "              -    -      -      -   -    -         Y    -          -         Y",
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Reverse a sent decision",
@@ -169,12 +247,12 @@ const ROWS = [
   {
     row: "Add reviewers and set batches",
     ask: (u) => access.canManageReviewers(u, THE_INTAKE),
-    cells: "              -    -      -      -   -    -         Y    -          -         Y",
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Email by stage",
     ask: (u) => access.canEmailByStage(u, THE_INTAKE),
-    cells: "              -    -      -      -   -    -         Y    -          -         Y",
+    cells: DECIDERS_ONLY,
   },
   {
     row: "Testimonials",
@@ -207,18 +285,44 @@ describe("every row of the table, as every account", () => {
     });
   }
 
-  test("their own application: theirs alone, and read-only once sent", () => {
+  test("the settings each read: the mode a screen shows, and whether it can be trusted", () => {
+    assert.deepEqual([BATCHED.reviewMode, BATCHED.reviewModeUnreadable], ["batches", false]);
+    assert.deepEqual([EVERYONE.reviewMode, EVERYONE.reviewModeUnreadable], ["everyone", false]);
+    for (const [name, read] of Object.entries({ NO_MODE, ODD_MODE, nothing: settings(undefined) })) {
+      // The default a screen shows is "everyone", and it is never what lets a reviewer read everything.
+      assert.deepEqual([read.reviewMode, read.reviewModeUnreadable], ["everyone", true], name);
+      assert.equal(access.reviewersReadEverything(read), false, name);
+    }
+    assert.deepEqual(NOT_A_LIST.batches, []);
+    assert.deepEqual(BAD_BATCH_ID.batches, []);
+    assert.equal(access.reviewersReadEverything(MISSING), false);
+    assert.equal(access.reviewersReadEverything(EVERYONE), true);
+    assert.equal(access.reviewersReadEverything(STORED_BUT_OFF), true);
+  });
+
+  test("their own application: theirs alone, and read-only once sent, by what is stored on it", () => {
     for (const who of ORDER) {
       const user = WHO[who];
       if (!user) {
         assert.equal(access.canReadOwnApplication(user, A_IN), false, "signed out");
+        assert.equal(access.canChangeOwnApplication(user, { ...A_IN, stage: "started", sentAt: null }), false);
         continue;
       }
       const own = { termId: TERM, intakeId: INTAKE, uid: user.uid };
       assert.equal(access.canReadOwnApplication(user, own), true, `${who} reads their own`);
-      assert.equal(access.canChangeOwnApplication(user, { ...own, sent: false }), true, `${who} changes their own while it is not sent`);
-      assert.equal(access.canChangeOwnApplication(user, { ...own, sent: true }), false, `${who} changes nothing once it is sent`);
-      assert.equal(access.canChangeOwnApplication(user, { ...A_IN, sent: false }), false, `${who} changes nobody else's`);
+      assert.equal(access.canChangeOwnApplication(user, { ...own, stage: "started", sentAt: null }), true, `${who} changes theirs while it is not sent`);
+      assert.equal(access.canChangeOwnApplication(user, { ...own, stage: undefined, sentAt: undefined }), true, `${who}: nothing stored says sent`);
+      // Sent if either says so, and a stage this build does not know reads as sent.
+      for (const sent of [
+        { stage: "sent", sentAt: null },
+        { stage: "started", sentAt: new Date("2027-01-10T12:00:00Z") },
+        { stage: "started", sentAt: "yesterday" },
+        { stage: "something-new", sentAt: null },
+        { stage: 3, sentAt: null },
+      ]) {
+        assert.equal(access.canChangeOwnApplication(user, { ...own, ...sent }), false, `${who} changes nothing once ${JSON.stringify(sent)}`);
+      }
+      assert.equal(access.canChangeOwnApplication(user, { ...A_IN, stage: "started", sentAt: null }), false, `${who} changes nobody else's`);
     }
   });
 });
@@ -229,7 +333,8 @@ describe("nobody on their own application, an admin included", () => {
     ["read", (u, a, r) => access.canReadIntakeApplication(u, THE_INTAKE, r, a)],
     ["name", (u, a, r) => access.canSeeApplicantName(u, THE_INTAKE, r, a)],
     ["email", (u, a) => access.canSeeApplicantEmail(u, THE_INTAKE, a)],
-    ["write a review", (u, a, r) => access.canWriteReview(u, THE_INTAKE, r, a)],
+    ["write their own review of it", (u, a, r) => access.canWriteOwnReview(u, THE_INTAKE, r, a, u.uid)],
+    ["read their own review of it", (u, a, r) => access.canReadOwnReview(u, THE_INTAKE, r, a, u.uid)],
     ["others' reviews", (u, a) => access.canReadOtherReviews(u, THE_INTAKE, a)],
     ["the assessment", (u, a) => access.canReadAssessment(u, THE_INTAKE, a)],
     ["decide", (u, a) => access.canDecide(u, THE_INTAKE, a)],
@@ -242,10 +347,10 @@ describe("nobody on their own application, an admin included", () => {
       if (!user) continue;
       const own = { termId: TERM, intakeId: INTAKE, uid: user.uid };
       // Their own application put in every batch, so a batch could not be why.
-      const everyBatch = {
+      const everyBatch = settings({
         reviewMode: "batches",
-        batches: BATCHED.batches.map((batch) => ({ ...batch, applicantUids: [...batch.applicantUids, user.uid] })),
-      };
+        batches: TWO_BATCHES.map((batch) => ({ ...batch, applicantUids: [...batch.applicantUids, user.uid] })),
+      });
       for (const review of [BATCHED, everyBatch, EVERYONE]) {
         for (const [what, ask] of STAFF) {
           assert.equal(ask(user, own, review), false, `${who} may not ${what} on their own application`);
@@ -260,6 +365,26 @@ describe("nobody on their own application, an admin included", () => {
     assert.equal(access.canReverseSentDecision(WHO.admin, THE_INTAKE, A_IN), true);
     assert.equal(access.canReadIntakeApplication(WHO.rin, THE_INTAKE, BATCHED, A_IN), true);
     assert.equal(access.canDecide(WHO.lead, THE_INTAKE, A_IN), true);
+  });
+
+  test("a list acted on as a whole leaves the caller's own out: an admin and a lead who applied", () => {
+    const atStage = [A_IN, A_OUT, { termId: TERM, intakeId: INTAKE, uid: "ada" }, { termId: TERM, intakeId: INTAKE, uid: "lead" }];
+    assert.deepEqual(
+      access.withoutOwnApplication(WHO.admin, atStage).map((each) => each.uid),
+      ["amara", "dev", "lead"],
+      "the admin's own application is not among what they email or batch",
+    );
+    assert.deepEqual(
+      access.withoutOwnApplication(WHO.lead, atStage).map((each) => each.uid),
+      ["amara", "dev", "ada"],
+      "nor the lead's",
+    );
+    assert.deepEqual(access.withoutOwnApplication(WHO.lead, ["amara", "lead", "dev"]), ["amara", "dev"], "a list of uids too");
+    assert.deepEqual(access.withoutOwnApplication(WHO.rin, atStage).length, 4, "somebody who has not applied leaves nothing out");
+    assert.deepEqual(access.withoutOwnApplication(null, atStage), [], "a signed-out caller acts on nothing");
+    // The two predicates that let a route act on such a list are a decider's, and take no list.
+    assert.equal(access.canEmailByStage(WHO.admin, THE_INTAKE), true);
+    assert.equal(access.canManageReviewers(WHO.lead, THE_INTAKE), true);
   });
 });
 
@@ -280,6 +405,28 @@ describe("one intake and no other", () => {
     assert.equal(access.canDecide(WHO.lead, OTHER_INTAKE, elsewhere), false, "this intake's lead is nobody on another");
   });
 
+  test("an empty or malformed term, intake or person on either side matches nothing, an admin included", () => {
+    const blankIntake = (over) => ({ ...THE_INTAKE, ...over });
+    const cases = [
+      [blankIntake({ termId: "", intakeId: "" }), { termId: "", intakeId: "", uid: "amara" }, "both sides empty"],
+      [blankIntake({ termId: "" }), { ...A_IN, termId: "" }, "an empty term on both sides"],
+      [blankIntake({ intakeId: "" }), { ...A_IN, intakeId: "" }, "an empty intake on both sides"],
+      [blankIntake({ termId: "a.b" }), { ...A_IN, termId: "a.b" }, "a term that is not an id"],
+      [blankIntake({ intakeId: "x__y" }), { ...A_IN, intakeId: "x__y" }, "an intake that is not an id part"],
+      [blankIntake({ intakeId: "constructor" }), { ...A_IN, intakeId: "constructor" }, "a name every object carries"],
+      [THE_INTAKE, { ...A_IN, uid: "" }, "no applicant"],
+      [THE_INTAKE, { ...A_IN, uid: "a/b" }, "an applicant that is not an id"],
+    ];
+    for (const [intake, application, why] of cases) {
+      for (const who of ["admin", "lead", "rin"]) {
+        assert.equal(access.canReadIntakeApplication(WHO[who], intake, EVERYONE, application), false, `${who}: ${why}`);
+        assert.equal(access.canDecide(WHO[who], intake, application), false, `${who}: ${why}`);
+        assert.equal(access.canReverseSentDecision(WHO[who], intake, application), false, `${who}: ${why}`);
+      }
+    }
+    assert.equal(access.canReadOwnApplication(person("", "member", false), { ...A_IN, uid: "" }), false, "an empty uid owns nothing");
+  });
+
   test("each account's role on the intake", () => {
     const roles = Object.fromEntries(ORDER.map((who) => [who, access.roleOnIntake(WHO[who], THE_INTAKE)]));
     assert.deepEqual(roles, {
@@ -298,24 +445,102 @@ describe("one intake and no other", () => {
 
   test("a batch names a reader, it never makes one: somebody in a batch and not on the intake reads nothing", () => {
     const stranger = person("sam", "committee", true);
-    const batched = {
+    const batched = settings({
       reviewMode: "batches",
       batches: [{ id: "first", label: "First", reviewerUids: ["sam"], applicantUids: ["amara"] }],
-    };
+    });
     assert.equal(access.canReadIntakeApplication(stranger, THE_INTAKE, batched, A_IN), false);
-    assert.equal(access.canWriteReview(stranger, THE_INTAKE, batched, A_IN), false);
+    assert.equal(access.canWriteOwnReview(stranger, THE_INTAKE, batched, A_IN, "sam"), false);
   });
 
   test("a reviewer whose standing has gone reads nothing in their batch, though both lists still name them", () => {
     assert.equal(access.canReadIntakeApplication(WHO.rinFallen, THE_INTAKE, BATCHED, A_IN), false);
     assert.equal(access.canReadIntakeApplication(WHO.rinFallen, THE_INTAKE, EVERYONE, A_IN), false);
   });
+});
 
-  test("an application with no applicant is nobody's", () => {
-    const nobody = { termId: TERM, intakeId: INTAKE, uid: "" };
-    for (const who of ORDER) {
-      assert.equal(access.canReadIntakeApplication(WHO[who], THE_INTAKE, EVERYONE, nobody), false, who);
-      assert.equal(access.canReadOwnApplication(WHO[who], nobody), false, who);
-    }
+// ---------------------------------------------------------------------------
+// The two predicates that take no application
+// ---------------------------------------------------------------------------
+
+const ACCESS_MODULE = join(SRC, "lib", "applications", "intakes", "access.ts");
+const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
+
+/**
+ * Every file in `src`, other than `access.ts`, that imports `roleOnIntake` or
+ * `isDecider`, with why it may. Both take no application, so a route gated on
+ * either alone skips the refusal of the caller's own application: an entry
+ * here says what the file does with the role instead (draws a page's head, or
+ * asks a predicate that takes an application before it shows one). Checked
+ * both ways.
+ */
+const USES_THE_ROLE = new Map([]);
+
+function sourceFiles(dir = SRC, found = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) sourceFiles(path, found);
+    else if (/\.tsx?$/.test(entry.name)) found.push(path);
+  }
+  return found;
+}
+
+function resolveLocal(specifier, fromFile) {
+  let base;
+  if (specifier.startsWith("@/")) base = join(SRC, specifier.slice(2));
+  else if (specifier.startsWith(".")) base = join(dirname(fromFile), specifier);
+  else return null;
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+/** Whether `code` (in `file`) takes either predicate from `access.ts`, by name, as a namespace, or dynamically. */
+function takesTheRole(code, file) {
+  const statements = /\b(?:import|export)\b([^;]*?)\bfrom\s*["']([^"']+)["']/g;
+  for (const match of code.matchAll(statements)) {
+    if (resolveLocal(match[2], file) !== ACCESS_MODULE) continue;
+    if (/\*/.test(match[1]) || ROLE_PREDICATES.some((name) => new RegExp(`\\b${name}\\b`).test(match[1]))) return true;
+  }
+  for (const match of code.matchAll(/\bimport\s*\(\s*["'`]([^"'`]+)["'`]\s*\)/g)) {
+    if (resolveLocal(match[1], file) === ACCESS_MODULE) return true;
+  }
+  return false;
+}
+
+describe("the role predicates are held", () => {
+  test("every file that takes roleOnIntake or isDecider is listed with why, both ways", () => {
+    const found = sourceFiles()
+      .filter((file) => file !== ACCESS_MODULE)
+      .filter((file) => takesTheRole(stripSource(readFileSync(file, "utf8"), { keepStrings: true }), file))
+      .map(rel)
+      .sort();
+    assert.deepEqual(
+      found,
+      [...USES_THE_ROLE.keys()].sort(),
+      "a file takes roleOnIntake or isDecider, which take no application and so do not leave the caller's own " +
+        "out. Gate on a predicate that takes the application, or list the file in USES_THE_ROLE with what it " +
+        "does with the role instead.",
+    );
+    for (const [file, why] of USES_THE_ROLE) assert.ok(why.length > 40, `${file} needs its reason`);
+  });
+
+  test("the walk sees an import by name, a namespace, a re-export and a dynamic one, and nothing else", () => {
+    const here = join(SRC, "lib", "applications", "intakes", "someRoute.ts");
+    const yes = [
+      'import { roleOnIntake } from "./access";',
+      'import { canDecide, isDecider as decides } from "@/lib/applications/intakes/access";',
+      'import * as access from "./access";',
+      'export { isDecider } from "./access";',
+      "const access = await import(`./access`);",
+    ];
+    for (const code of yes) assert.equal(takesTheRole(code, here), true, code);
+    const no = [
+      'import { canDecide, canReadIntakeApplication } from "./access";',
+      'import { roleOnProgramme } from "../access";',
+      'import { roleOnIntake } from "./somewhereElse";',
+    ];
+    for (const code of no) assert.equal(takesTheRole(code, here), false, code);
   });
 });

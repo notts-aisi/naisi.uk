@@ -2154,3 +2154,79 @@ test("no pass ends with a decision whose application has gone", async () => {
   }
   assert.ok(passes > 1, "the seed is meant to spend more than one pass's budget");
 });
+
+// ===========================================================================
+// 11. A TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS
+// ===========================================================================
+
+/**
+ * Such a term's own status stays "draft" whatever its intakes do, so the
+ * status alone would offer its destroy while an intake takes applications.
+ * The manifest asks the engine's blockers (`destroyBlockersFor`), and the
+ * dialog and the press say the same thing.
+ */
+function perCourseWorld({ applications = "closed", over = {} } = {}) {
+  const db = seedWorld({
+    "admissionRounds/r1": {
+      kind: "enrolment",
+      label: ROUND_LABEL,
+      status: "draft",
+      formVersion: 3,
+      startsOn: "2027-01-25",
+      endsOn: "2027-03-26",
+      reviewerUids: [],
+      finalDeciderUid: null,
+      programmeIds: ["agi-sp27"],
+      programmes: { "agi-sp27": { kind: "fellowship", name: "AGI Strategy", leadUid: null, reviewerUids: [], applications } },
+      questionSetIds: [],
+      authorUid: "admin1",
+    },
+    ...over,
+  });
+  // What the older round of this world kept under r1 is no per-course term's.
+  for (const path of [
+    "admissionRounds/r1/stages/s1",
+    "admissionApplications/r1__u1",
+    "admissionApplications/r1__u2",
+    "admissionApplicationPrivate/r1__u1",
+    "admissionReviews/r1__u1__rev1",
+    "admissionReviews/r1__u1__rev2",
+  ]) {
+    db.docs.delete(path);
+  }
+  return db;
+}
+
+test("the manifest of a per-course term shows the intake taking applications, and the press refuses it alike", async () => {
+  const db = perCourseWorld({ applications: "open" });
+  install(db, ADMIN);
+  const manifest = await destroyManifest(manifestRequest(), ctx("r1"));
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.body.blockers.length, 1);
+  assert.match(manifest.body.blockers[0], /^Applications are open on AGI Strategy\. Close it first/);
+  const destroyed = await destroyRound(request({ confirmName: ROUND_LABEL }), ctx("r1"));
+  assert.equal(destroyed.status, 409);
+  assert.deepEqual(destroyed.body.blockers, manifest.body.blockers, "the dialog and the press say the same");
+  assert.ok(db.docs.has("admissionRounds/r1"));
+});
+
+test("the manifest of a per-course term shows a sent application as holding it", async () => {
+  const db = perCourseWorld({
+    over: { "intakeApplications/r1__agi-sp27__u1": { termId: "r1", intakeId: "agi-sp27", uid: "u1", stage: "sent", sentAt: STAMP } },
+  });
+  install(db, ADMIN);
+  const manifest = await destroyManifest(manifestRequest(), ctx("r1"));
+  assert.deepEqual(manifest.body.blockers, [
+    "An application to this term has been sent. A term holding what people sent is kept, so it cannot be destroyed here.",
+  ]);
+});
+
+test("the manifest of a per-course term with neither offers the destroy, and counts its collections", async () => {
+  const db = perCourseWorld();
+  install(db, ADMIN);
+  const manifest = await destroyManifest(manifestRequest(), ctx("r1"));
+  assert.equal(manifest.status, 200);
+  assert.deepEqual(manifest.body.blockers, []);
+  assert.equal(manifest.body.counts.intakeApplications, 0, "a per-course term's own counts are there");
+  assert.equal(manifest.body.counts.applications, 0);
+});

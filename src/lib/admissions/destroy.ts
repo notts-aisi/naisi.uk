@@ -948,7 +948,8 @@ export async function countRoundDestroyTargets(
  * Pure and synchronous: for every round but a per-course term the status is
  * the whole question. For a per-course term it is not, and
  * `destroyBlockersFor` asks this and the term's intakes together; that is
- * what the cascade asks on a fresh destroy.
+ * what the cascade asks on a fresh destroy and what the destroy dialog's
+ * manifest shows, so the two cannot disagree.
  *
  * A destroy pass already running is NOT a blocker here. It is a 409 from the
  * cascade with its own sentence, the same shape the run routes use: a
@@ -1010,7 +1011,7 @@ export function perCourseTermBlockers(facts: {
  * Every blocker on this round: its status, and when it is a per-course term,
  * its intakes. Reads the stored round and, for a per-course term, the sent
  * applications. What the cascade asks on a fresh destroy, and what the
- * destroy dialog should be shown.
+ * destroy dialog's manifest shows.
  */
 export async function destroyBlockersFor(
   db: Firestore,

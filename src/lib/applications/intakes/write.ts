@@ -43,6 +43,7 @@ import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
 import type { AddCourse, IntakeChange, NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
+import { termRefusesWrites } from "./writable";
 
 /**
  * MAKING A PER-COURSE TERM, AND ADDING A COURSE TO ONE. The two writers.
@@ -121,6 +122,10 @@ function academicYearOf(day: string): string {
  * stages, no reminders of the older kind, the default availability grid. Its
  * own fields beside them are its first and last day, and an empty list of
  * intakes and of question sets.
+ *
+ * It asks no stored term whether it takes writes (`./writable.ts`): there is
+ * none to ask. It writes with `create`, which refuses an id already stored,
+ * so it can never write over a term that is being destroyed.
  */
 export async function createPerCourseTerm(
   db: Firestore,
@@ -311,8 +316,9 @@ async function setsOfIntake(
  * transaction, which reads everything it decides from before it writes:
  *
  *  1. the term: there has to be one (404), it may not be a combined form
- *     (409: a combined form's programmes are added on its own form), and a
- *     round of the older kind is no term (404);
+ *     (409: a combined form's programmes are added on its own form), a
+ *     round of the older kind is no term (404), and it may not be being
+ *     destroyed or archived (409, `termRefusesWrites` in `./writable.ts`);
  *  2. the term may not hold its limit of courses already (409), nor this
  *     course (409);
  *  3. the course has to be on the site (404), not archived (409), and say
@@ -371,6 +377,11 @@ export async function addCourseToTerm(
     const stored = termSnap.data();
     if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
     if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    // A term being destroyed, or archived, takes nothing more: asked of the
+    // term this transaction read, so a destroy that marks it while this runs
+    // makes it run again and meet the refusal.
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const term: PerCourseTerm = normalisePerCourseTerm(termSnap.id, stored);
     // The two orders as they are STORED, which a reader may have cut or
     // cleaned: a cap is held against what is there, and nothing below is

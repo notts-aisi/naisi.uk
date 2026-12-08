@@ -3,8 +3,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import {
   countRoundDestroyTargets,
+  destroyBlockersFor,
   readInterruptedRoundDestroy,
-  roundDestroyBlockers,
   type RoundDestroyCounts,
 } from "@/lib/admissions/destroy";
 import {
@@ -27,7 +27,10 @@ import {
  * learns nothing about which round ids exist.
  *
  * `blockers` non-empty means the destroy WILL be refused (409), so the dialog
- * renders the sentences instead of offering the confirmation. A round with an
+ * renders the sentences instead of offering the confirmation. They are the
+ * engine's own (`destroyBlockersFor`): the round's status, and for a term
+ * whose courses each take their own applications, its intakes, since such a
+ * term's status stays "draft" whatever they do. A round with an
  * INTERRUPTED destroy reports none: the engine evaluates blockers on a fresh
  * destroy only, because re-blocking a resume would wedge a half-destroyed
  * round for good, and a manifest that kept reporting them would withhold a
@@ -160,7 +163,7 @@ export async function GET(
     // A resume is never re-blocked, and this route has to give the same
     // answer the engine will, or the dialog refuses a destroy the server
     // would run.
-    blockers: interrupted ? [] : roundDestroyBlockers(round),
+    blockers: interrupted ? [] : await destroyBlockersFor(db, round),
     interrupted,
   };
   return NextResponse.json(payload);
