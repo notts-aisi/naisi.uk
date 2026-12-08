@@ -673,6 +673,14 @@ const ROUND_SURFACES = {
       "Autumn's combined form is drawn 'there is no programme here': its questions are edited on its own " +
       "form page",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Ready to send tab, through readReadyToSend, which reads a per-course term and answers nothing for a combined form",
+    why:
+      "an intake's Ready to send, On hold and Interviews, for its deciders. A programme of Autumn's combined form is drawn 'there is no programme here': it has no intake whose decisions wait to be sent",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
     kind: "form",
     perCourse: "serves",
@@ -5026,6 +5034,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/route.ts",
     { doors: [], why: "one application of an intake for the role that asks, through readIntakeApplication" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready/page.tsx",
+    { doors: [], why: "an intake's Ready to send tab for its deciders, through readReadyToSend" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",

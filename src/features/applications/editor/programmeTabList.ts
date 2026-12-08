@@ -15,6 +15,7 @@ export type Tab = {
     | "overview"
     | "applications"
     | "review"
+    | "ready"
     | "form"
     | "people"
     | "groups"
@@ -45,11 +46,13 @@ export function programmeTabs(input: TabInput): Tab[] {
   const { applications, people = null, groups, canEdit, groupsOpen, teams = null, weeks = null, intakeForm = false, intakeReview = false } = input;
   const applicationsTab: Tab = { segment: "applications", label: "Applications", count: applications };
   const reviewTab: Tab = { segment: "review", label: "Review" };
+  const readyTab: Tab = { segment: "ready", label: "Ready to send" };
   const tabs: Tab[] = groupsOpen
     ? [
         { segment: "overview", label: "Overview" },
         // The combined form's Applications tab has nothing to show for an intake: Review takes its place.
         intakeReview ? reviewTab : applicationsTab,
+        ...(intakeReview ? [readyTab] : []),
         { segment: "people", label: "People", count: people },
         { segment: "groups", label: "Groups", count: groups },
         ...(teams ? [{ segment: "teams" as const, label: "Teams", count: teams.count }] : []),

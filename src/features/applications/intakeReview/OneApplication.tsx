@@ -275,7 +275,7 @@ export default function OneApplication({ application, api, back }: Props) {
                   </details>
                 ))}
               </section>
-              <DecidePanelSlot application={application} />
+              <DecidePanelSlot application={application} api={api} />
             </>
           ) : null}
         </aside>

@@ -2084,6 +2084,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": {
+    reason:
+      "An intake's Ready to send tab: a thin page over the reader its GET route uses, whose answer to the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member and the applicant is executed by tests/intake-decide-routes.test.mjs, and whose markup is held by tests/intake-decide-screens.test.mjs.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and decided applications, ahead of the first term whose decisions are sent from this screen.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
     reason:
       "An intake's Review tab: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",

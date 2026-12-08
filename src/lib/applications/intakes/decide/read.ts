@@ -36,6 +36,7 @@ const notFound = (): { ok: false; status: 404; error: string } => ({ ok: false, 
 export type ReadyRow = {
   uid: string;
   name: string;
+  firstName: string;
   outcome: DecideOutcome;
   outcomeLabel: string;
   /** The email this sends, or null for a decline. */
@@ -61,6 +62,8 @@ export type TestRow = { kind: OutcomeEmailKind; label: string; state: "none" | "
 
 export type ReadyView = {
   role: "admin" | "lead";
+  course: string;
+  term: string;
   ready: ReadyRow[];
   onHold: HoldRow[];
   interviews: InterviewRow[];
@@ -119,6 +122,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     ready.push({
       uid: app.uid,
       name: app.displayName,
+      firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
       outcome,
       outcomeLabel: OUTCOME_LABEL[outcome],
       kind,
@@ -139,7 +143,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   }));
   return {
     ok: true,
-    value: { role, ready, onHold, interviews, tests, sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace).length },
+    value: { role, course: world.context.entry.name, term: world.context.term.round.label, ready, onHold, interviews, tests, sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace).length },
   };
 }
 
@@ -174,5 +178,73 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   return {
     ok: true,
     value: { subject: drawn.lines.subject, first: drawn.lines.received, paragraphs: drawn.lines.paragraphs, button: drawn.lines.button, link: drawn.lines.linkLabel },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// One application's decide panel
+// ---------------------------------------------------------------------------
+
+export type PanelView = {
+  /** Decide, hold, clear and send: an admin or this intake's lead. Reversal and a second place's send: admins alone. */
+  role: "admin" | "lead";
+  state: "open" | "interview-sent" | "sent";
+  /** What is chosen and waiting, or what was last sent when nothing waits. */
+  outcome: DecideOutcome | null;
+  waiting: boolean;
+  hold: { reason: string; lookAgainOn: string | null } | null;
+  message: string;
+  bookingLink: string;
+  suggestedIntakeId: string | null;
+  interview: { invitedOn: string | null; metOn: string | null; notes: string };
+  /** Accepting this person would be a second place this term. */
+  secondPlace: boolean;
+  /** The other intakes of the term, for "Suggest another course". */
+  intakes: { id: string; name: string; invitationOnly: boolean }[];
+  /** What was last sent, as the reversal asks about it. */
+  sentLine: string | null;
+  reversals: number;
+  firstName: string;
+  course: string;
+  term: string;
+};
+
+/** The decide panel of one application, for a decider. Everybody else, and the applicant themselves, is told "Not found". */
+export async function readDecisionPanel(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PanelView>> {
+  if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return notFound();
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return notFound();
+  const role = roleOnIntake(user, world.access);
+  if ((role !== "admin" && role !== "lead") || !canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
+  const app = world.applications.find((each) => each.uid === uid);
+  if (!app || app.stage !== "sent") return notFound();
+  const decision = world.decisions.get(uid) ?? null;
+  const held = await placeHolders(db, termId, intakeId);
+  const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
+  const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
+  const state: PanelView["state"] = !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : "interview-sent";
+  const outcome = (waiting ?? (decision?.wasSent ? lastSentOutcome(decision) : decision?.outcome ?? null)) as DecideOutcome | null;
+  return {
+    ok: true,
+    value: {
+      role,
+      state,
+      outcome: outcome && (outcome as string) in OUTCOME_LABEL ? outcome : null,
+      waiting: waiting !== null,
+      hold: decision && !decision.wasSent ? decision.hold : null,
+      message: decision?.message ?? "",
+      bookingLink: decision?.bookingLink ?? "",
+      suggestedIntakeId: decision?.suggestedIntake?.intakeId ?? null,
+      interview: { invitedOn: day(decision?.interview.invitedAt ?? null), metOn: day(decision?.interview.metAt ?? null), notes: decision?.interview.notes ?? "" },
+      secondPlace: held.has(uid),
+      intakes: world.context.term.programmeIds
+        .filter((id) => id !== intakeId)
+        .map((id) => ({ id, name: world.context.term.programmes[id].name, invitationOnly: world.context.term.programmes[id].joinMode === "invitation" })),
+      sentLine: last && last.outcome ? `${OUTCOME_LABEL[last.outcome as DecideOutcome] ?? "Sent"}${last.at ? `, ${day(last.at)}` : ""}` : null,
+      reversals: decision?.reversals.length ?? 0,
+      firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
+      course: world.context.entry.name,
+      term: world.context.term.round.label,
+    },
   };
 }

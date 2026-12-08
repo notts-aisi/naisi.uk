@@ -1067,6 +1067,20 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/decide/words.ts",
+    {
+      built: ["target.href"],
+      from: "a decider's booking link, which the site's link rule (answerLinkTarget) opened: the address it wrote out, never the typed text, and no button when it opens nowhere",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/ReadyToSendScreen.tsx",
+    {
+      built: ["decideHref(row.uid)", "decideHref(row.uid)", "decideHref(row.uid)"],
+      from: "one application's own review page: the page's path the server handed over with its last segment swapped for review, and the applicant's account id, encoded. Nothing anybody typed",
+    },
+  ],
+  [
     "src/features/applications/intakeReview/MyQueue.tsx",
     {
       built: ["`${base}/${encodeURIComponent(row.uid)}`", "`${base}/${encodeURIComponent(view.next)}`"],

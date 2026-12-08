@@ -4,11 +4,33 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { COULD_NOT_DECIDE } from "@/lib/applications/intakes/decide/model";
 import { parseDecideChange } from "@/lib/applications/intakes/decide/parse";
+import { readDecisionPanel } from "@/lib/applications/intakes/decide/read";
 import { changeDecision } from "@/lib/applications/intakes/decide/store";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 
 /**
- * Decide one application of an intake: choose an outcome, put it on hold,
+ * GET: one application's decide panel, for a decider alone (an admin, or this
+ * intake's lead): what is chosen, what was sent, the term's other intakes, and
+ * whether accepting them would be a second place. Anybody else, and the
+ * applicant themselves, is told "Not found". A view-as session is refused
+ * first.
+ */
+export async function GET(_req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string; uid: string }> }) {
+  const blocked = await assertNotImpersonating();
+  if (blocked) return blocked;
+  const user = await getCurrentUser();
+  if (!user) return notSignedIn();
+  const { roundId, programmeId, uid } = await ctx.params;
+  if (!idsOk(roundId, programmeId)) return notFound();
+  const db = getAdminDb();
+  if (!db) return notConfigured();
+  const view = await readDecisionPanel(db, user, roundId, programmeId, uid);
+  if (!view.ok) return NextResponse.json({ error: view.error }, { status: view.status, headers: NOT_KEPT });
+  return NextResponse.json({ panel: view.value }, { headers: NOT_KEPT });
+}
+
+/**
+ * PUT: decide one application of an intake: choose an outcome, put it on hold,
  * clear it, or (after an interview was sent) tick Met. Nothing is emailed and
  * nothing of the applicant's own is written: a decision waits in Ready to
  * send until it is sent.

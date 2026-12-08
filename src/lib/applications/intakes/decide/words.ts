@@ -1,3 +1,4 @@
+import { answerLinkTarget } from "@/lib/answers/answerLink";
 import type { EmailWording } from "../../model";
 import { paragraphsOf } from "../confirmationWords";
 
@@ -105,6 +106,8 @@ export function outcomeLines(
   const own = wording ? paragraphsOf(wording.body) : [];
   const said = paragraphsOf(v.message);
   const link = v.applicationUrl ? OUTCOME_LINK_LABEL : "";
+  // The button goes where the site's link rule says the address goes, never to the typed text.
+  const target = v.bookingLink ? answerLinkTarget(v.bookingLink) : null;
   const base = { button: null, linkLabel: link };
   switch (kind) {
     case "accept": {
@@ -118,7 +121,7 @@ export function outcomeLines(
         subject: ownSubject || `We would like to talk about ${v.course}, ${v.term}`,
         received,
         paragraphs: [...own, ...said],
-        button: v.bookingLink ? { label: BOOK_A_TIME, href: v.bookingLink } : null,
+        button: target ? { label: BOOK_A_TIME, href: target.href } : null,
       };
     }
     case "another-course": {
