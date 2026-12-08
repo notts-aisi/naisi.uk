@@ -3,11 +3,11 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
+import { formRef } from "../../repo";
 import { canDecide, roleOnIntake } from "../access";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
-import type { IntakeApplicationDoc } from "../apply/model";
 import { termRefusesWrites } from "../writable";
 import { claimEmail, finishEmail } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
@@ -26,6 +26,7 @@ import {
   type DecideOutcome,
 } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
+import { holdsAPlace } from "./state";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { Done, Refusal } from "./store";
 
@@ -77,12 +78,6 @@ export type SentDecision = {
   handedOver: boolean;
 };
 
-/** Whether this application's `result` says the person holds a place. */
-export function holdsAPlace(app: IntakeApplicationDoc): boolean {
-  if (!app.result) return false;
-  return app.result.outcome === "accept" || (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
-}
-
 export async function sendDecision(
   db: Firestore,
   actor: SessionUser,
@@ -96,11 +91,13 @@ export async function sendDecision(
   const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
 
   return db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
-    const facts = await readDecisionFacts(db, tx, termId, intakeId, uid);
+    const termSnap = await tx.get(formRef(db, termId));
+    const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(facts.stored);
+    const { stored } = facts;
+    const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || app.stage !== "sent") return refuse(409, NOT_SENT_APPLICATION);

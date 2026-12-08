@@ -354,6 +354,14 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
       "server-only, imported by staff routes and pages alone, and it hands out only what `project.ts` chooses for a role",
   ],
   [
+    "src/lib/applications/intakes/decide/facts.ts",
+    "reads one application's decision inside a writer's transaction; server-only, imported by the decide writers alone, and it hands out only the normalised record",
+  ],
+  [
+    "src/lib/applications/intakes/decide/sendOne.ts",
+    "sends one decision: writes the decision's stamp and the person's own result together, and claims the email marker on the decision; imported by staff routes alone",
+  ],
+  [
     "src/lib/applications/intakes/review/store.ts",
     "writes one reviewer's own review inside a transaction that also reads the decision on the application, so a " +
       "review cannot change once a decision is sent; imported by one staff route alone",

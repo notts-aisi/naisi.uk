@@ -29,7 +29,7 @@ const made = makeWorld("__intakeDecide");
 const { world, reset, lib } = made;
 
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
-const sendLib = await lib("applications", "intakes", "decide", "send.ts");
+const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 
 for (const [uid, role, name] of [

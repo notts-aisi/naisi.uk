@@ -68,6 +68,8 @@ export type Facts = {
     hold: { reason: string; lookAgainOn: string | null } | null;
     wasSent: boolean;
     unreadable: boolean;
+    /** A chosen outcome that is not what was last sent (a final outcome after an interview). */
+    pendingSend?: boolean;
     suggestedIntake: { termId: string; intakeId: string } | null;
     interview: { metAt: Date | null };
   } | null;

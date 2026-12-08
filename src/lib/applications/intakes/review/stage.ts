@@ -14,7 +14,7 @@ export type StageInput = {
   /** How many reviews of it have been submitted. */
   reviewsSubmitted: number;
   /** The decision, or null when there is none. */
-  decision: { outcome: string | null; hold: unknown; wasSent: boolean; unreadable: boolean } | null;
+  decision: { outcome: string | null; hold: unknown; wasSent: boolean; unreadable: boolean; pendingSend?: boolean } | null;
 };
 
 export function stageOf(input: StageInput): StageName {
@@ -24,7 +24,8 @@ export function stageOf(input: StageInput): StageName {
   // what the reviews say. (It still refuses a change to a review: see
   // `wasSent`, read elsewhere.)
   if (decision && !decision.unreadable) {
-    if (decision.wasSent) return "decision-sent";
+    // After an interview has gone, a final outcome chosen and not yet sent is Ready to send again.
+    if (decision.wasSent) return decision.pendingSend ? "ready-to-send" : "decision-sent";
     if (decision.hold) return "on-hold";
     if (decision.outcome) return "ready-to-send";
   }

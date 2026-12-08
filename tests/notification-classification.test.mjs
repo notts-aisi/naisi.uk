@@ -550,6 +550,16 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts#sendIntakeConfirmationTest": T(
     "The call site of the test: an admin or the intake's lead presses \"Send me a test\", and it goes to the address on their own session and nobody else.",
   ),
+  "src/lib/email/intakeOutcome.ts#sendEmail": T(
+    "The seven emails a decision sends (a place, an invitation to talk, another course, an invitation, a kind no, a reversal, a second place) to the person it is about, and the same email marked as a test to the decider who asked, at the address on their own session. Each answers a decision somebody pressed send on and consults no notification preference. A hold and a decline have no email kind and send nothing.",
+    2,
+  ),
+  "src/lib/applications/intakes/decide/sendOne.ts#sendIntakeOutcome": T(
+    "The call site of those emails: once per send, after the send's transaction has committed, behind a claimed marker on the decision so a retry or a second press cannot send it twice.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts#sendIntakeOutcomeTest": T(
+    "The call site of the test: an admin or the intake's lead presses \"Send me the test\" for one kind, and it goes to the address on their own session and nobody else.",
+  ),
   "src/lib/email/courseEnrolmentEmails.ts#sendEmail": T(
     "The dropped-out note confirming a member is off a run. A change to their own enrolment.",
   ),

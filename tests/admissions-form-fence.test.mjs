@@ -1530,6 +1530,54 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an intake's reviewers. It reaches the round only through setIntakeReviewers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one application's decision, through changeDecision, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to one application's decision, through changeDecision. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the email one waiting decision would send, through readPreview, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the email one waiting decision would send, through readPreview. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ready to send, On hold and Interviews, through readReadyToSend, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to Ready to send, On hold and Interviews, through readReadyToSend. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one decision's send, through sendDecision, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to one decision's send, through sendDecision. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "every tested waiting decision's send, through sendAllReady, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to every tested waiting decision's send, through sendAllReady. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",
@@ -2679,6 +2727,59 @@ const ROUND_READERS = new Map([
         "reads a round only to test one intake's confirmation email: it asks readTerm what the round is " +
         "and answers a combined form and a round of the older kind as no intake, and it writes only the " +
         "intake's side document",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/facts.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads the term, the intake and one application's decision inside a writer's transaction, asking what the round is before it reads or writes anything of an intake",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;"],
+      why:
+        "reads a round only for one intake of a per-course term: it answers a combined form and a round of the older kind as the one \"Not found\" before anything is read or written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/store.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "chooses, holds or clears one application's decision on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/sendOne.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "sends one decision on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/outcomeRecord.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to send a decider an outcome email as a test and record it, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why:
+        "reads a round only to test one intake's outcome emails: it asks readTerm what the round is and answers a combined form and a round of the older kind as no intake, and it writes only the intake's side document",
     },
   ],
   [
@@ -4956,6 +5057,54 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/apply/mine.ts",
     { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/facts.ts",
+    { doors: ["readDecisionFacts"], why: "the term, the intake and one application's decision, read in a writer's transaction" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/outcomeRecord.ts",
+    { doors: ["prepareOutcomeTest", "recordOutcomeTest"], why: "sending an intake's decider one of its outcome emails as a test, and recording it" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/read.ts",
+    { doors: ["readReadyToSend", "readPreview"], why: "an intake's waiting decisions, holds and interviews for its deciders, read through loadWorld" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/store.ts",
+    { doors: ["changeDecision"], why: "one decision on one application of an intake: choosing, holding, clearing" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/sendOne.ts",
+    { doors: ["sendDecision", "deliverSentDecision"], why: "one decision's send in one transaction, and the email it goes with after the commit" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/sendAll.ts",
+    { doors: ["sendAllReady"], why: "every tested waiting decision's send, one at a time" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/route.ts",
+    { doors: [], why: "a decider's request for one application's decision, through changeDecision" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview/route.ts",
+    { doors: [], why: "a decider's request for the email one waiting decision would send, through readPreview" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/route.ts",
+    { doors: [], why: "a decider's request for Ready to send, On hold and Interviews, through readReadyToSend" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send/route.ts",
+    { doors: [], why: "a decider's request for one decision's send, through sendDecision" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts",
+    { doors: [], why: "a decider's request for every tested waiting decision's send, through sendAllReady" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts",
+    { doors: [], why: "a decider's request for an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest" },
   ],
   [
     "src/lib/applications/intakes/confirmationRecord.ts",

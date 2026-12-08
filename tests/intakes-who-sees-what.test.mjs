@@ -484,6 +484,18 @@ const USES_THE_ROLE = new Map([
     "asks roleOnIntake what the caller is on the intake (nobody, an admin, the lead or a reviewer) to choose which view to build; every application it then shows is asked of canReadIntakeApplication, canSeeApplicantEmail and canReadOtherReviews (all of which refuse the caller's own), and the lists it hands a batch writer pass through withoutOwnApplication",
   ],
   [
+    "src/lib/applications/intakes/decide/outcomeRecord.ts",
+    "asks isDecider whether the caller may send an intake's outcome email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up message addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
+  [
+    "src/lib/applications/intakes/decide/read.ts",
+    "asks roleOnIntake what the caller is on the intake (an admin or the lead may read Ready to send; anybody else is told Not found); every application it then lists is asked of canDecide, which refuses the caller's own",
+  ],
+  [
+    "src/lib/applications/intakes/decide/sendOne.ts",
+    "asks roleOnIntake whether the caller is an admin, to hold a second place to an admin's own send; the decision to send at all is asked of canDecide, which refuses the caller's own application",
+  ],
+  [
     "src/lib/applications/intakes/formAccess.ts",
     "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
   ],

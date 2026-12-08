@@ -117,6 +117,30 @@ const WRITERS = {
     asks: "in-transaction",
     why: "deletes one section of a stored term's questions and takes it out of the term's order",
   },
+  "src/lib/applications/intakes/decide/store.ts#changeDecision": {
+    asks: "in-transaction",
+    why: "chooses, holds or clears one application's decision, or ticks that an interview was held, refused once a final outcome has been sent",
+  },
+  "src/lib/applications/intakes/decide/sendOne.ts#sendDecision": {
+    asks: "in-transaction",
+    why: "sends one decision: stamps it, writes the person's own result and hands an accepted person onto the intake's run, together",
+  },
+  "src/lib/applications/intakes/decide/handOver.ts#applyHandOver": {
+    asks: false,
+    why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned",
+  },
+  "src/lib/applications/intakes/decide/outcomeRecord.ts#recordOutcomeTest": {
+    asks: false,
+    why: "records a decider's test of one of an intake's outcome emails: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
+  "src/lib/applications/intakes/decide/emailMarker.ts#claimEmail": {
+    asks: false,
+    why: "claims the marker that makes an email go once, on a decision whose send has already committed; it changes no application, term or setting, only the marker",
+  },
+  "src/lib/applications/intakes/decide/emailMarker.ts#finishEmail": {
+    asks: false,
+    why: "finishes that marker once the email has gone; it changes nothing else, and a term closing after a send does not unsend the email",
+  },
   "src/lib/applications/intakes/review/store.ts#saveMyReview": {
     asks: "in-transaction",
     why: "saves or submits one reviewer's own review of one sent application of an intake, refused once a decision on it has been sent",

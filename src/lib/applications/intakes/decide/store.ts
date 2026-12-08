@@ -3,6 +3,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { answerLinkTarget } from "@/lib/answers/answerLink";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
+import { formRef } from "../../repo";
 import { canDecide } from "../access";
 import { isIdPart } from "../collections";
 import { termRefusesWrites } from "../writable";
@@ -35,7 +36,7 @@ import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
  *
  * NOTHING IS EMAILED AND NOTHING OF THE APPLICANT'S OWN IS WRITTEN. Putting an
  * application on hold, deciding it and declining it send nobody anything,
- * ever. What a person sees is changed by a send (`./send.ts`) and nowhere
+ * ever. What a person sees is changed by a send (`./sendOne.ts`) and nowhere
  * else.
  *
  * A decision can be changed or cleared until it is sent. After an interview
@@ -62,11 +63,13 @@ export async function changeDecision(
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
 
   return db.runTransaction(async (tx): Promise<Done<{ outcome: string | null; onHold: boolean }> | Refusal> => {
-    const facts = await readDecisionFacts(db, tx, termId, intakeId, uid);
+    const termSnap = await tx.get(formRef(db, termId));
+    const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read. Asked before whether the term takes writes.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(facts.stored);
+    const { stored } = facts;
+    const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     if (!facts.app || facts.app.stage !== "sent") return refuse(409, NOT_SENT_APPLICATION);
     const { decision } = facts;

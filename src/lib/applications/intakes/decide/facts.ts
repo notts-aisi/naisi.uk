@@ -1,5 +1,5 @@
 import "server-only";
-import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
+import type { DocumentReference, DocumentSnapshot, Firestore, Transaction } from "firebase-admin/firestore";
 import { isId, own } from "../../keys";
 import { isApplicationForm, isPerCourseTerm } from "../../normalise";
 import { formRef } from "../../repo";
@@ -42,14 +42,25 @@ export type DecisionFacts = {
   settingsRef: DocumentReference;
 };
 
-export async function readDecisionFacts(db: Firestore, tx: Transaction, termId: string, intakeId: string, uid: string): Promise<DecisionFacts | null> {
+/**
+ * `termSnap` is the term, read by the CALLER through its own transaction as
+ * the first read, so that the caller's own code shows the term was read
+ * before it asks whether the term takes writes.
+ */
+export async function readDecisionFacts(
+  db: Firestore,
+  tx: Transaction,
+  termSnap: DocumentSnapshot,
+  termId: string,
+  intakeId: string,
+  uid: string,
+): Promise<DecisionFacts | null> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return null;
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
   const applicationId = intakeApplicationId(termId, intakeId, uid);
   const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(applicationId);
   const decisionRef = db.collection(INTAKE_DECISIONS_COLLECTION).doc(applicationId);
-  const termSnap = await tx.get(termRef);
   if (!termSnap.exists) return null;
   const stored = termSnap.data();
   if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
@@ -72,31 +83,4 @@ export async function readDecisionFacts(db: Firestore, tx: Transaction, termId: 
   };
 }
 
-/** The outcome of the last thing sent, or null when nothing has been. */
-export function lastSentOutcome(decision: IntakeDecisionDoc | null): string | null {
-  const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
-  return last ? (last.outcome ?? "unreadable") : null;
-}
-
-/**
- * What the decision says is waiting to be sent: the chosen outcome, when it is
- * not what was last sent. Null when nothing is chosen, when it is on hold, or
- * when it cannot be read.
- */
-export function pendingOutcome(decision: IntakeDecisionDoc | null): string | null {
-  if (!decision || decision.unreadable || decision.outcome === null || decision.hold) return null;
-  if (decision.wasSent && decision.sent.length === 0) return null;
-  return lastSentOutcome(decision) === decision.outcome ? null : decision.outcome;
-}
-
-/** A final outcome has gone: something other than an interview was the last thing sent, or the record cannot say. */
-export function finalWasSent(decision: IntakeDecisionDoc | null): boolean {
-  if (!decision || !decision.wasSent) return false;
-  const last = lastSentOutcome(decision);
-  return last === null || last !== "interview";
-}
-
-/** An interview was sent and nothing has followed it. */
-export function interviewIsOpen(decision: IntakeDecisionDoc | null): boolean {
-  return Boolean(decision && decision.wasSent && !decision.unreadable && lastSentOutcome(decision) === "interview");
-}
+export { finalWasSent, interviewIsOpen, lastSentOutcome, pendingOutcome } from "./state";

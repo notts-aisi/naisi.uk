@@ -1286,6 +1286,48 @@ export const ROUTES = {
         "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -6972,6 +7014,12 @@ export const REAL_ROUTES = {
     PUT: bodyFirst("Then the intake's deciders alone, from the term."),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": { PUT: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]": { PUT: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all": { POST: noIntakeHere("Ready to send and what goes with it") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": { GET: noIntakeHere("Ready to send and what goes with it") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": { GET: noIntakeHere("Ready to send and what goes with it") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {
