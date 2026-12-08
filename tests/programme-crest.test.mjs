@@ -52,7 +52,21 @@ const { CREST_KEYS, CREST_COLOURS, ProgrammeCrest, crestName, isCrestKey } = cre
  * SHA-256 of the drawing below, computed once from the handoff of 26 Oct
  * 2026 (its own `ProgrammeCrest.tsx`, rendered through `tests/lib/tsLoader.mjs`).
  */
-const HANDOFF_DRAWING_SHA256 = "e827829a10b86b5bb5876332a4d8bfcc7090806c02c462f1ddd3000cdc933a59";
+const HANDOFF_DRAWING_SHA256 = "44ad0886410bbd0388c160973d6f852c2f180f0a1079907b042d251eb7eb2d02";
+
+/**
+ * The Technical AI Safety crest was redrawn as a small neural network in
+ * Spring 2027 and no longer belongs to the handoff above. The other three crests
+ * are held to it (the digest above covers them alone) and, as rendered
+ * markup, to the SHA-256 of every theme and size, taken before the redraw.
+ */
+const REDRAWN = "technical-ai-safety";
+const UNCHANGED_MARKUP_SHA256 = {
+  "agi-strategy": "c86a5b088247adc9d61e625e3348547abef48d2ae266b6ec984c9b75b5e05347",
+  "governance-macrostrategy": "d51f664c5bbbaf5aa192a51aa9273dba03c2b5995ae3c18991954e7638cda0e5",
+  alignment: "74caa6b2ad33990c442eb56b4601f62ba1b420784226a4e01713a791eaee8066",
+};
+const TECHNICAL_MARKUP_SHA256 = "bdf7159fea7b76d4b175d8eb7b2a8a29a378cb1687220cf4a36237a81cc73184";
 
 const THEMES = ["night", "solid", "paper", "white", "navy"];
 /** Large, the cut itself, the first size of the small cut, and a small size. */
@@ -92,17 +106,34 @@ function drawing() {
   return out;
 }
 
+/** Every theme and size of one crest, as rendered markup, reduced to one SHA-256. */
+function markupDigest(crest) {
+  const out = [];
+  for (const theme of THEMES) for (const size of SIZES) out.push(render({ crest, theme, size }));
+  return createHash("sha256").update(JSON.stringify(out)).digest("hex");
+}
+
 describe("the component draws the handoff", () => {
   test("the drawing, the colours, the names and the keys are the handoff's, to the character", () => {
     const names = Object.fromEntries(CREST_KEYS.map((key) => [key, crestName(key)]));
     const digest = createHash("sha256")
-      .update(JSON.stringify({ drawing: drawing(), colours: CREST_COLOURS, names, keys: CREST_KEYS }))
+      .update(JSON.stringify({ drawing: drawing().filter((d) => d.crest !== REDRAWN), colours: CREST_COLOURS, names, keys: CREST_KEYS }))
       .digest("hex");
     assert.equal(
       digest,
       HANDOFF_DRAWING_SHA256,
       "ProgrammeCrest.tsx no longer draws what the handoff of 26 Oct 2026 drew. The crests are never redrawn: put the outline, the offset or the colour back.",
     );
+  });
+
+  test("the other three crests draw exactly what they drew before the Technical crest was redrawn", () => {
+    for (const [crest, expected] of Object.entries(UNCHANGED_MARKUP_SHA256)) {
+      assert.equal(markupDigest(crest), expected, `${crest} has changed`);
+    }
+  });
+
+  test("the Technical crest draws the network, in every theme and size", () => {
+    assert.equal(markupDigest(REDRAWN), TECHNICAL_MARKUP_SHA256, "the network crest has changed");
   });
 
   test("the four programmes, their names and their colours", () => {
@@ -137,13 +168,41 @@ describe("the rules the handoff states", () => {
   });
 
   test("under 72px is the small cut: offset 9, drawn in place with the glyph knocked through", () => {
-    for (const crest of CREST_KEYS) {
+    for (const crest of CREST_KEYS.filter((key) => key !== REDRAWN)) {
       const html = render({ crest, size: 71 });
       const [offset, body] = pathsOf(html);
       assert.equal(offset.transform, null, crest);
       assert.notEqual(offset.d, body.d, crest);
       assert.match(attr(svgTag(html), "viewBox"), /^-9 0 /, crest);
       assert.match(offset.d, /^M-9 /, `${crest}: the small cut's offset starts 9 to the left`);
+    }
+  });
+
+  test("the network crest draws offset shield, body shield, network: a filled shape, never a hole", () => {
+    const shield = "M0 15L60 0L120 15V59A100 100 0 0 1 60 150.65A100 100 0 0 1 0 59Z";
+    const token = `fill:var(--programme-${REDRAWN}, ${CREST_COLOURS[REDRAWN]})`;
+    const inks = { night: [token, "fill:#ffffff", token], solid: ["fill:#ffffff", token, "fill:#ffffff"], paper: [token, "fill:#1b5577", "fill:#ffffff"] };
+    const nets = {};
+    for (const [size, shift] of [[240, 6], [71, 9]]) {
+      for (const theme of ["night", "solid", "paper"]) {
+        const html = render({ crest: REDRAWN, theme, size });
+        const paths = pathsOf(html);
+        assert.equal(paths.length, 3, `${theme} ${size}`);
+        assert.deepEqual([paths[0].d, paths[1].d], [shield, shield], `${theme} ${size}: both shields are whole`);
+        assert.equal(paths[0].transform, `translate(-${shift} ${shift})`, `${theme} ${size}`);
+        assert.equal(paths[1].transform, null);
+        assert.deepEqual(paths.map((p) => p.style), inks[theme], `${theme} ${size}`);
+        assert.equal(paths[2].fillRule, "evenodd");
+        assert.match(attr(svgTag(html), "viewBox"), new RegExp(`^-${shift} 0 `));
+        nets[size] ??= paths[2].d;
+        assert.equal(paths[2].d, nets[size], `${theme} ${size}: one network for every theme`);
+      }
+    }
+    assert.notEqual(nets[240], nets[71], "the small cut has its own network");
+    // knocked out of the body in one ink: the shield, then the network, as one path
+    for (const theme of ["white", "navy"]) {
+      const [only] = pathsOf(render({ crest: REDRAWN, theme, size: 240 }));
+      assert.equal(only.d, shield + nets[240]);
     }
   });
 
@@ -291,14 +350,14 @@ describe("the 32 files in public/brand/crests", () => {
     "naisi-crest-governance-macrostrategy-solid-small.svg": "8f032479db8c9802274065d4ec8760ccbf9eabf2a16c506f7f218eadd52516fa",
     "naisi-crest-governance-macrostrategy-solid.svg": "90cab55913352e9a090674009619b4ee461545b1a90a70170e74abd818134705",
     "naisi-crest-governance-macrostrategy-white.svg": "430b22bff3e0c730cfe629b43e3a684e71745f68b8d1eef115af3b5555ebb3d5",
-    "naisi-crest-technical-ai-safety-navy.svg": "0b626e362c5b17fbe053f4ae24281efeb4aeafec407876711e3d9f6ca8b3602b",
-    "naisi-crest-technical-ai-safety-night-small.svg": "48de9b328f028882c9d261241a4b482f6e9cc4c4a4190802a37ee7c1b5a5feac",
-    "naisi-crest-technical-ai-safety-night.svg": "68fa9e5b1fd3eabdc03a2b4d5c20b88147a02f79859487b497f763d90e6c2dae",
-    "naisi-crest-technical-ai-safety-paper-small.svg": "fb1bd02f3dbad62f8b0d72e7c7b7881b1772f0c773445a062c07e42e589d2239",
-    "naisi-crest-technical-ai-safety-paper.svg": "790bf8583d417beb4d8877689485bf99af51d611e98883dbd8cff516bbdf87b5",
-    "naisi-crest-technical-ai-safety-solid-small.svg": "4e7db099e0dd42e8e0adcde28e4ac9dc47c1e67176b6849c07ca3078cd59fa5b",
-    "naisi-crest-technical-ai-safety-solid.svg": "5dde39d668cd7d8f40e8a13b0d63ff1a71460a4602a044c0c00d26e40c0bdfe0",
-    "naisi-crest-technical-ai-safety-white.svg": "9c390037d6e41cec0b16f31f23ec7989d53a7cf49461bc8d2b64873ac083f8fd",
+    "naisi-crest-technical-ai-safety-navy.svg": "f8ca5f010f9c9072b4af6fae4c0f19ad08914c8e040ae4851cdb862732819885",
+    "naisi-crest-technical-ai-safety-night-small.svg": "9b7b62808b77444dc09729082fd1e38e3f25d605e6592db77050fca130d2cf3a",
+    "naisi-crest-technical-ai-safety-night.svg": "1e559141c5be02788c373a14622a7fda1e7fa2825f2c48282d75153693c088b4",
+    "naisi-crest-technical-ai-safety-paper-small.svg": "6d51c3f2c67fa28812aa4a604f8e67b36d4211f1377649796dfb4e380a1a0f2a",
+    "naisi-crest-technical-ai-safety-paper.svg": "505d0525dc8d13f28152ab1eeeafa7581d8899bfef71b79e40ca6d176377a208",
+    "naisi-crest-technical-ai-safety-solid-small.svg": "006c72e9d976e927419af16551ca148f240ebb69016f1ac3cfefb0b27a0fc879",
+    "naisi-crest-technical-ai-safety-solid.svg": "508c92768fc9ff57233dfa33b52beb149a5dd336d261790d4256587120531c63",
+    "naisi-crest-technical-ai-safety-white.svg": "cc62951241ed560cee9ba37a1d674e0566a191726813fd98170fdfb018cc3ca4",
   };
 
   /** What each name says it is: `naisi-crest-<key>-<theme>[-small].svg`. */
