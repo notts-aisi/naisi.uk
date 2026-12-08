@@ -9,6 +9,7 @@ import { confirmationWordingFingerprint } from "./confirmationTest";
 import { normaliseIntakeSettings } from "./normalise";
 import type { IntakeSettingsDoc } from "./model";
 import { readTerm } from "./view";
+import { termRefusesWrites } from "./writable";
 
 /**
  * SENDING AN INTAKE'S CONFIRMATION EMAIL TO ITS DECIDER AS A TEST, and
@@ -50,7 +51,8 @@ async function read(db: Firestore, tx: Transaction | null, termId: string, intak
   if (!term || term.kind !== "per-course") return null;
   const entry = own(term.term.programmes, intakeId);
   if (!entry) return null;
-  return { term: term.term, entry, settingsRef, settingsSnap };
+  // Whether the term takes writes, of the term this read saw: asked here so the transaction that records asks it too.
+  return { term: term.term, entry, settingsRef, settingsSnap, closed: termRefusesWrites(termSnap.data()) };
 }
 
 export async function prepareConfirmationTest(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Prepared> {
@@ -77,6 +79,7 @@ export async function recordConfirmationTest(
     if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
     const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
     if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
+    if (found.closed) return { ok: false, status: 409, error: found.closed };
     if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
     const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());
     if (confirmationWordingFingerprint(settings) !== sentWith) return { ok: false, status: 409, error: WORDS_MOVED };

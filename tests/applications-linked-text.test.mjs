@@ -815,6 +815,20 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
+    {
+      built: ["page.applyHref", "page.carryOnHref"],
+      from: "the link back to the apply page, built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
+    },
+  ],
+  [
+    "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
+    {
+      built: ["startedHref", "there"],
+      from: "the link to an application's own page, built on the server from the term and course ids in the address (encoded) and a fixed path, never from stored text",
+    },
+  ],
+  [
     "src/features/applications/applyIntake/ApplyCard.tsx",
     {
       built: ["action.href"],
@@ -1242,8 +1256,8 @@ const BUILT = new Map([
   [
     "src/features/applications/home/YourApplications.tsx",
     {
-      built: ["LIST_PATH", "`${LIST_PATH}/${encodeURIComponent(row.roundId)}`"],
-      from: "the list of somebody's applications, and one of them by its form's id",
+      built: ["LIST_PATH", "row.href ?? `${LIST_PATH}/${encodeURIComponent(row.roundId)}`"],
+      from: "the list of somebody's applications, and one of them by its form's id, or by the address the server built for an application to a course of a per-course term (term and course ids, encoded)",
     },
   ],
   [
@@ -1348,7 +1362,10 @@ const BUILT = new Map([
   ],
   [
     "src/app/(public)/applications/page.tsx",
-    { built: ["row.href"], from: "one of the older rounds' own pages, from the status hub's rows" },
+    {
+      built: ["line.href", "row.href"],
+      from: "one of the older rounds' own pages, from the status hub's rows; and an application to a course of a per-course term, whose address the server built from the term and course ids (encoded)",
+    },
   ],
   [
     "src/features/applications/intake/PlacementBox.tsx",

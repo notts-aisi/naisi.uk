@@ -73,6 +73,9 @@ export function cleanAnswer(question: FormQuestion, raw: unknown): Cleaned {
 
 export const REQUIRED = "This question needs an answer.";
 
+/** A count with its thousands marked, the same on the server and in the browser. */
+const GROUPED = new Intl.NumberFormat("en-GB");
+
 /** Whether a stored value is an answer at all. */
 export function isAnswered(value: AnswerValue | undefined | null): boolean {
   if (value === undefined || value === null) return false;
@@ -94,10 +97,10 @@ export function questionProblem(question: FormQuestion, value: AnswerValue | und
       if (typeof value !== "string") return NOT_THAT_KIND;
       const count = countAnswerWords(value);
       if (question.minWords !== null && count < question.minWords) {
-        return `This needs at least ${question.minWords.toLocaleString("en-GB")} words. It has ${count.toLocaleString("en-GB")}.`;
+        return `This needs at least ${GROUPED.format(question.minWords)} words. It has ${GROUPED.format(count)}.`;
       }
       if (question.maxWords !== null && count > question.maxWords) {
-        return `This can be at most ${question.maxWords.toLocaleString("en-GB")} words. It has ${count.toLocaleString("en-GB")}.`;
+        return `This can be at most ${GROUPED.format(question.maxWords)} words. It has ${GROUPED.format(count)}.`;
       }
       return null;
     }

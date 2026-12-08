@@ -665,6 +665,56 @@ const PUBLIC_HANDLERS = new Map([
 
   // --- gated inside a helper the scan cannot follow -------------------------
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/route.ts#PUT",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Starts and saves the signed-in person's own application to one intake. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Sends the signed-in person's own application to one intake. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking/route.ts#PUT",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Orders the signed-in person's own applications to a term. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts#GET",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Reads the signed-in person's own access-requirements answer for a term. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts#PUT",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Saves the signed-in person's own access-requirements answer for a term. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
     "src/app/api/availability/route.ts#GET",
     {
       anonymous: false,

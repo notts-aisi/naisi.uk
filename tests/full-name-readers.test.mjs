@@ -259,6 +259,18 @@ const READERS = new Map([
     proof: ['await updateDoc(doc(db, "users", user.uid), patch);'],
     why: "the person's own profile: shows them the full name they gave and saves the one they change",
   }],
+  ["src/features/applications/applyIntake/IntakeApply.tsx", {
+    who: "own",
+    why: "the apply screen's About you, which draws the signed-in person's own full name back to them from their own account, for their own application only",
+  }],
+  ["src/lib/applications/intakes/apply/mine.ts", {
+    who: "own",
+    why: "a person's own sent application read back to them: the About you they sent, full name included, reached only through the owner's page, which refuses a view-as session",
+  }],
+  ["src/lib/applications/intakes/apply/normalise.ts", {
+    who: "shape",
+    why: "reads a stored snapshot's About you field by field, cut to the account's limits; it gates nothing and is reached by the owner's own routes and pages",
+  }],
   ["src/lib/applications/applicant/account.ts", {
     who: "own",
     why: "the About you a person's own account holds, to open their own application with",
