@@ -2292,6 +2292,37 @@ combined form's own loaders, and says there is no programme here for an
 intake. Nothing public reads one: the home page and the course pages are told
 of no term, and `/apply/<termId>` is not found.
 
+**The admin screens for a term, a course and its intakes.** All of them are
+an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
+and lists the per-course terms; a per-course term has its own page at
+`/admin/admissions/forms/<termId>`, with its intakes and where each stands (for
+anybody who is not an admin that address still says there is no form here). A
+course's page at `/admin/courses/<courseId>` gains, for an admin only, a tab for
+each of the course's intakes (newest term first, "Spring 2027 intake", and for
+a combined form's programme just the term), then Course page and Settings, and
+an Add to a term button; a course drafter who is not an admin sees the page as
+it was. Settings holds the course's kind and colour
+(`PUT /api/courses/[courseId]/kind-and-colour`). An Autumn programme's tab only
+links to its hub and its Applications tab.
+
+**Configuring an intake** is `PUT /api/admissions/forms/[roundId]/programmes/[programmeId]/intake`
+(`updateIntake` in `intakes/write.ts`), one transaction that asks who may again
+inside it: the dates (instants are entered and shown in London time; results by
+and week 1 are civil dates), places, how people join, the lead, the page's
+timeline and the applications switch. The lead is checked against their live
+account as `setProgrammeRoles` checks one, and the round's reviewer union and
+the reviewer flag are kept through the same parts (`everyoneNamedOn`,
+`cannotBeNamed`, `syncReviewerFlags`). Week 1 is also the intake's run's first
+day, held by the run's own refusals (`startDateRefusal`): not once its groups
+have gone out, nor while a publish is under way. The switch goes draft, open,
+closed, and closed to open again, never back to a draft. Opening is refused
+unless the intake's confirmation email has a current test
+(`confirmationTestIsCurrent`, `intakes/confirmationTest.ts`: the test's
+fingerprint of the wording must be the wording now), for an intake people join
+by invitation, and without an apply-by date. A new intake's timeline starts as a
+copy of the course page's weekly themes in one phase named for the course. A
+combined form is refused with a 409 and never written to.
+
 `tests/intakes-per-course-terms.test.mjs` runs all of this as an admin, the
 intake's lead and reviewer, the lead of another programme, committee and a
 member, and runs every route of the combined form's application side against

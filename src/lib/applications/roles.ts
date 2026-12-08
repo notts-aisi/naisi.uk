@@ -74,7 +74,7 @@ export function everyoneNamedOn(form: Pick<ApplicationForm, "programmeIds" | "pr
   return named;
 }
 
-type Refused = Extract<ProgrammeRolesResult, { ok: false }>;
+export type Refused = Extract<ProgrammeRolesResult, { ok: false }>;
 
 /**
  * Why this caller may not make this change to this programme, or null when
@@ -106,7 +106,7 @@ function notTheirs(
  * has to have an account, and to be an admin or SU-recognised committee, on
  * the user documents it is handed.
  */
-function cannotBeNamed(docs: readonly DocumentSnapshot[]): Refused | null {
+export function cannotBeNamed(docs: readonly DocumentSnapshot[]): Refused | null {
   const missing: string[] = [];
   const ineligible: string[] = [];
   for (const doc of docs) {
@@ -147,6 +147,56 @@ function cleanUids(raw: readonly string[]): string[] {
     if (uid && !out.includes(uid)) out.push(uid);
   }
   return out;
+}
+
+/**
+ * THE SIDEBAR FLAG, kept in step with who a round names. On for everybody
+ * newly named, off for everybody taken off the round who is not still named
+ * on another round. Both lookups are single-field, so neither needs a
+ * composite index. The flag is a hint and never the boundary, so it is set
+ * after the transaction that named the people, not inside it.
+ *
+ * Called by every writer that changes who a round's programmes or intakes
+ * name, so the flag has one meaning wherever it is set.
+ */
+export async function syncReviewerFlags(
+  db: Firestore,
+  roundId: string,
+  added: readonly string[],
+  removed: readonly string[],
+): Promise<void> {
+  const stillElsewhere = new Set<string>();
+  for (const uid of removed) {
+    const asReviewer = await db
+      .collection(ROUNDS_COLLECTION)
+      .where("reviewerUids", "array-contains", uid)
+      .get();
+    if (asReviewer.docs.some((doc) => doc.id !== roundId)) {
+      stillElsewhere.add(uid);
+      continue;
+    }
+    const asDecider = await db
+      .collection(ROUNDS_COLLECTION)
+      .where("finalDeciderUid", "==", uid)
+      .get();
+    if (asDecider.docs.some((doc) => doc.id !== roundId)) stillElsewhere.add(uid);
+  }
+  const toClear = removed.filter((uid) => !stillElsewhere.has(uid));
+  const flagWrites = [...added.map((uid) => [uid, true] as const), ...toClear.map((uid) => [uid, false] as const)];
+  if (flagWrites.length > 0) {
+    // An account deleted since it was named has no document to update, and one
+    // missing document would reject the whole batch.
+    const docs = await db.getAll(...flagWrites.map(([uid]) => db.collection("users").doc(uid)));
+    const present = new Set(docs.filter((doc) => doc.exists).map((doc) => doc.id));
+    const batch = db.batch();
+    let writes = 0;
+    for (const [uid, value] of flagWrites) {
+      if (!present.has(uid)) continue;
+      batch.update(db.collection("users").doc(uid), { admissionsReviewer: value });
+      writes += 1;
+    }
+    if (writes > 0) await batch.commit();
+  }
 }
 
 export async function setProgrammeRoles(
@@ -260,41 +310,7 @@ export async function setProgrammeRoles(
   if (!outcome) return refuse(404, "That programme is not on this form.");
   if (!outcome.ok) return outcome;
 
-  // The sidebar flag: on for everybody newly named, off for everybody this
-  // took off the form who is not still named on another round. Both lookups
-  // are single-field, so neither needs a composite index.
-  const stillElsewhere = new Set<string>();
-  for (const uid of outcome.removed) {
-    const asReviewer = await db
-      .collection(ROUNDS_COLLECTION)
-      .where("reviewerUids", "array-contains", uid)
-      .get();
-    if (asReviewer.docs.some((doc) => doc.id !== roundId)) {
-      stillElsewhere.add(uid);
-      continue;
-    }
-    const asDecider = await db
-      .collection(ROUNDS_COLLECTION)
-      .where("finalDeciderUid", "==", uid)
-      .get();
-    if (asDecider.docs.some((doc) => doc.id !== roundId)) stillElsewhere.add(uid);
-  }
-  const toClear = outcome.removed.filter((uid) => !stillElsewhere.has(uid));
-  const flagWrites = [...outcome.added.map((uid) => [uid, true] as const), ...toClear.map((uid) => [uid, false] as const)];
-  if (flagWrites.length > 0) {
-    // An account deleted since it was named has no document to update, and one
-    // missing document would reject the whole batch.
-    const docs = await db.getAll(...flagWrites.map(([uid]) => db.collection("users").doc(uid)));
-    const present = new Set(docs.filter((doc) => doc.exists).map((doc) => doc.id));
-    const batch = db.batch();
-    let writes = 0;
-    for (const [uid, value] of flagWrites) {
-      if (!present.has(uid)) continue;
-      batch.update(db.collection("users").doc(uid), { admissionsReviewer: value });
-      writes += 1;
-    }
-    if (writes > 0) await batch.commit();
-  }
+  await syncReviewerFlags(db, roundId, outcome.added, outcome.removed);
 
   const saved = await roundRef.get();
   return {

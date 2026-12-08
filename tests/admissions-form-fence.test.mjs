@@ -307,10 +307,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "draws a per-course term's own page for an admin, through loadTermPage, which reads the round " +
+      "and answers nothing for any other kind; anybody else, and every round that is not a per-course " +
+      "term, go on to the combined form's page",
     why:
-      "one term's programmes, for anybody with a role on the form. It reaches the round only " +
-      "through loadFormForStaff, which starts from the form's own loader and answers null for " +
+      "one term's programmes, for anybody with a role on the form. A combined form reaches the round " +
+      "only through loadFormForStaff, which starts from the form's own loader and answers null for " +
       "a round that is not a form, and the page then says there is no application form here",
   },
   "/(app)/admin/admissions/forms/[roundId]/form": {
@@ -1363,6 +1367,18 @@ const ROUND_SURFACES = {
       "through addCourseToTerm, which answers a combined form with its own refusal and a round of the older " +
       "kind as no term, so nothing is written to either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "configures one intake of a per-course term through updateIntake, whose transaction reads the round " +
+      "and asks what it is before it writes the intake, its run's first day and its side document, and " +
+      "answers with the intake through loadIntakePanel",
+    why:
+      "configures an intake of a term whose courses each take their own applications. It reaches the round " +
+      "only through updateIntake, which answers a combined form with its own refusal and a round of the " +
+      "older kind as no term, so nothing is written to either",
+  },
   "/api/admissions/forms/[roundId]/review-settings": {
     kind: "form",
     perCourse: "not-found",
@@ -2414,6 +2430,22 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/adminLoad.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a per-course term (normalisePerCourseTerm) and every term of either kind (readEveryTerm) for " +
+        "the admin screens: a course's intakes, one intake, one term's page and the list of per-course terms",
+      asks: 0,
+      asksPerCourse: 3,
+      proof: ["if (!snap.exists || !isPerCourseTerm(snap.data())) return null;"],
+      why:
+        "reads a round only to show a per-course term to an admin: it asks isPerCourseTerm before it reads " +
+        "one as a term and answers nothing for a combined form or a round of the older kind",
+    },
+  ],
+  [
     "src/lib/applications/intakes/write.ts",
     {
       kind: "form",
@@ -2421,13 +2453,13 @@ const ROUND_READERS = new Map([
       perCourseWhy:
         "the two writers of a per-course term: making one, and adding a course to one inside a " +
         "transaction that reads the term and asks what it is before it writes",
-      asks: 1,
-      asksPerCourse: 1,
+      asks: 2,
+      asksPerCourse: 2,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
       why:
-        "makes a term of the second kind and adds a course to one. Adding reads the round in its " +
-        "transaction and asks first: a combined form is refused with its own sentence, and a round of " +
-        "the older kind is no term",
+        "makes a term of the second kind, adds a course to one and configures one of its intakes. Adding " +
+        "and configuring each read the round in their transaction and ask first: a combined form is " +
+        "refused with its own sentence, and a round of the older kind is no term",
     },
   ],
   [
@@ -4437,12 +4469,35 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/adminLoad.ts",
+    {
+      doors: ["loadCoursePanels", "loadIntakePanel", "loadTermPage", "listPerCourseTerms"],
+      why: "a course's intakes, one intake, one term's page and the per-course terms, for an admin's screens",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts",
+    { doors: [], why: "an admin's request to configure an intake of a per-course term, through updateIntake" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/page.tsx",
+    { doors: [], why: "a per-course term's own page, for an admin, through loadTermPage" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/programmes/page.tsx",
+    { doors: [], why: "the list of per-course terms beside the programmes, for an admin, through listPerCourseTerms" },
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/page.tsx",
+    { doors: [], why: "a course's intakes as tabs, for an admin, through loadCoursePanels" },
+  ],
+  [
     "src/lib/applications/intakes/write.ts",
     {
-      doors: ["createPerCourseTerm", "addCourseToTerm"],
+      doors: ["createPerCourseTerm", "addCourseToTerm", "updateIntake"],
       why:
-        "the two writers: makes a per-course term, and adds a course to one after reading it and every " +
-        "term for the course's last intake; each hands back ids",
+        "the three writers: makes a per-course term, adds a course to one after reading it and every " +
+        "term for the course's last intake, and configures one of its intakes; each hands back ids",
     },
   ],
   [

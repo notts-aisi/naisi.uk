@@ -5,7 +5,10 @@ import home from "@/features/applications/editor/FormHome.module.css";
 import styles from "@/features/applications/editor/ProgrammesList.module.css";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import kit from "@/features/applications/kit/kit.module.css";
+import MakeTermButton from "@/features/courses/MakeTermButton";
+import termStyles from "@/features/courses/courseAdmin.module.css";
 import { canRunTerm } from "@/lib/applications/access";
+import { listPerCourseTerms, type TermListing } from "@/lib/applications/intakes/adminLoad";
 import {
   loadProgrammesList,
   type ProgrammeCard,
@@ -38,6 +41,10 @@ export default async function ProgrammesPage() {
     ? await loadProgrammesList(db, user)
     : { terms: [], earlier: [], reader: "none", anyForm: false };
   const admin = canRunTerm(user);
+  // The terms whose courses each take their own applications, for an admin
+  // alone: they have no programmes of their own on this page, and a lead or a
+  // reviewer reads nothing of them here.
+  const courseTerms: TermListing[] = db && admin ? await listPerCourseTerms(db) : [];
   // The area's empty state is for somebody who may see no form at all.
   const nothing = !list.anyForm;
 
@@ -50,7 +57,31 @@ export default async function ProgrammesPage() {
           </div>
           {list.reader !== "none" && <p className={shared.lede}>{LEDE[list.reader]}</p>}
         </div>
+        {admin && (
+          <div className={shared.headActions}>
+            <MakeTermButton />
+          </div>
+        )}
       </header>
+
+      {courseTerms.length > 0 && (
+        <section className={shared.card} aria-label="Terms by course">
+          <h2 className={shared.cardTitle}>Terms by course</h2>
+          <p className={shared.cardNote}>Each course in these terms takes its own applications.</p>
+          <ul className={termStyles.termList}>
+            {courseTerms.map((term) => (
+              <li key={term.id} className={termStyles.termRow}>
+                <Link href={`/admin/admissions/forms/${encodeURIComponent(term.id)}`} className={styles.termLink}>
+                  {term.label}
+                </Link>
+                <span className={termStyles.quietNote}>
+                  {term.intakeCount === 1 ? "1 course" : `${term.intakeCount} courses`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {nothing ? (
         <section className={`${shared.card} ${shared.empty}`}>

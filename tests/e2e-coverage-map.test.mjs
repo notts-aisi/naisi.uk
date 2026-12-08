@@ -754,6 +754,12 @@ const NOT_COVERED = {
     coverWhen:
       "When an admin screen adds a course to a term, because from then on an intake made here is one applicants can be sent to.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {
+    reason:
+      "Configuring an intake of a per-course term (its dates, lead, places, timeline and whether it takes applications): admin only, executed by tests/intake-course-admin.test.mjs as an admin, a lead, a reviewer, a course author, a member, somebody signed out and a view-as session, with every refusal of opening applications.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term and a confirmation email test, and the first term is run on these screens.",
+  },
   "/api/admissions/forms/[roundId]/review-settings": {
     reason:
       "Application review: the admin's switch is one boolean on the form, executed by tests/applications-review-routes.test.mjs with what it changes for every reviewer.",

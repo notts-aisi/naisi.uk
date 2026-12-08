@@ -110,6 +110,24 @@ const DOORS = [
   },
   {
     file: "src/features/courses/CourseEditor.tsx",
+    line: "href={`/admin/courses/${encodeURIComponent(courseId)}?tab=",
+    why: "an admin's tabs on a course's own page (one for each intake, then Course page and Settings): the redrawn course page at the address it always had, not the older editor",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/features/courses/AddToTermDialog.tsx",
+    line: "const target = `/admin/courses/${encodeURIComponent(courseId)}?tab=",
+    why: "after a course is added to a term, the way to the new intake's tab on the course's own page, the redrawn page at the address it always had",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/features/courses/PerCourseTermPage.tsx",
+    line: "href={`/admin/courses/${encodeURIComponent(intake.courseId)}?tab=",
+    why: "a term's page leads each intake to its tab on its course's own page, the redrawn page at the address it always had",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/features/courses/CourseEditor.tsx",
     line: "facilitatorGuideAdminPath(courseId)",
     why: "the Facilitator guide card's Load the facilitator guide, for an admin, to the loader page beneath the course",
     step: "step 8, when the guide's loader has a newer home",

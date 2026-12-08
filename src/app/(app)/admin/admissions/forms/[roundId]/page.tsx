@@ -10,7 +10,9 @@ import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import kit from "@/features/applications/kit/kit.module.css";
 import { AlsoThisTerm, NeedsYou } from "@/features/applications/lifecycle/TermHome";
 import { TermState } from "@/features/applications/lifecycle/TermState";
-import { opensProgrammeGroups } from "@/lib/applications/access";
+import PerCourseTermPage from "@/features/courses/PerCourseTermPage";
+import { canRunTerm, opensProgrammeGroups } from "@/lib/applications/access";
+import { loadTermPage } from "@/lib/applications/intakes/adminLoad";
 import { loadFormForStaff } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { projectFormForStaff, type FormStaffView } from "@/lib/applications/editor/views";
@@ -70,6 +72,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 export default async function TermPage({ params }: { params: Promise<{ roundId: string }> }) {
   const [{ roundId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
+  // A term whose courses each take their own applications has a page of its
+  // own, for an admin. Anybody else, and any round that is not one, goes on
+  // to the combined form's page below, which answers with no form here.
+  const perCourse = db && canRunTerm(user) ? await loadTermPage(db, roundId) : null;
+  if (perCourse) return <PerCourseTermPage term={perCourse} />;
   const loaded = db ? await loadFormForStaff(db, user, roundId) : null;
   if (!db || !loaded) return <NoFormHere />;
 

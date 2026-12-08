@@ -1,6 +1,17 @@
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { ADMISSION_ROUND_FIELD_LIMITS } from "@/lib/firestore/admissionRounds";
 import { isId } from "../normalise";
+import {
+  INTAKE_APPLICATION_STATES,
+  INTAKE_LIMITS,
+  JOIN_MODES,
+  PHASE_COLOURS,
+  type IntakeApplications,
+  type JoinMode,
+  type PhaseColour,
+  type TimelinePhase,
+  type TimelineWeek,
+} from "./model";
 
 /**
  * Reading the two requests that make a per-course term and add a course to
@@ -54,4 +65,147 @@ export function parseAddCourse(raw: unknown): Parsed<AddCourse> {
     return fail("Say yes or no to starting from the last intake's questions.");
   }
   return { ok: true, value: { courseId: body.courseId, startFromLastIntake: body.startFromLastIntake === true } };
+}
+
+// ---------------------------------------------------------------------------
+// An intake's configuration
+// ---------------------------------------------------------------------------
+
+/** The most places an intake may offer, as the combined form's programme reads them. */
+export const MAX_PLACES = 10_000;
+
+/**
+ * What a request changes about one intake. Every key is optional and one has
+ * to be there: a key that is absent is left as it is, and a key that is
+ * `null` clears a date, the places or the lead.
+ *
+ * `opensAt` and `applyBy` are instants (what the browser worked out from
+ * London time); `resultsBy` and `week1` are civil dates.
+ */
+export type IntakeChange = {
+  opensAt?: Date | null;
+  applyBy?: Date | null;
+  resultsBy?: string | null;
+  week1?: string | null;
+  places?: number | null;
+  joinMode?: JoinMode;
+  leadUid?: string | null;
+  applications?: IntakeApplications;
+  timeline?: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
+};
+
+export const SAY_WHAT_CHANGES = "Say what to change about this intake.";
+export const NOT_AN_INSTANT = "Give the date and time as a real date and time.";
+export const NOT_A_DAY = "Give the day as a real calendar date.";
+export const NOT_PLACES = `Places is a whole number from 0 to ${MAX_PLACES}, or empty for no limit.`;
+export const NOT_A_JOIN_MODE = "People join by the application form or by invitation.";
+export const NOT_A_LEAD = "Choose the lead from the list.";
+export const NOT_A_SWITCH = "Applications are a draft, open or closed.";
+export const NOT_A_TIMELINE = "Send the timeline as its phases and its weeks.";
+
+/** The page's timeline, read the way its normaliser limits it, except that a limit refuses here and never cuts. */
+export function parseTimeline(raw: unknown): Parsed<{ phases: TimelinePhase[]; weeks: TimelineWeek[] }> {
+  const body = asBody(raw);
+  if (!body || !Array.isArray(body.phases) || !Array.isArray(body.weeks)) return fail(NOT_A_TIMELINE);
+  if (body.phases.length > INTAKE_LIMITS.maxPhases) {
+    return fail(`A timeline has at most ${INTAKE_LIMITS.maxPhases} phases.`);
+  }
+  if (body.weeks.length > INTAKE_LIMITS.maxTimelineWeeks) {
+    return fail(`A timeline has at most ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`);
+  }
+  const phases: TimelinePhase[] = [];
+  for (const each of body.phases) {
+    const phase = asBody(each);
+    if (!phase || !isId(phase.id) || phases.some((seen) => seen.id === phase.id)) return fail(NOT_A_TIMELINE);
+    const name = typeof phase.name === "string" ? phase.name.trim() : "";
+    if (!name) return fail("Give every phase a name.");
+    if (name.length > INTAKE_LIMITS.phaseName) {
+      return fail(`A phase's name is at most ${INTAKE_LIMITS.phaseName} characters.`);
+    }
+    if (!PHASE_COLOURS.includes(phase.colour as PhaseColour)) return fail("A phase is in the course's colour or the second colour.");
+    phases.push({ id: phase.id, name, colour: phase.colour as PhaseColour });
+  }
+  const weeks: TimelineWeek[] = [];
+  for (const each of body.weeks) {
+    const week = asBody(each);
+    if (!week) return fail(NOT_A_TIMELINE);
+    const number = week.number;
+    if (typeof number !== "number" || !Number.isInteger(number) || number < 1 || number > INTAKE_LIMITS.maxTimelineWeeks) {
+      return fail(`A week's number is from 1 to ${INTAKE_LIMITS.maxTimelineWeeks}.`);
+    }
+    if (weeks.some((seen) => seen.number === number)) return fail(`Week ${number} is on the timeline twice.`);
+    const title = typeof week.title === "string" ? week.title.trim() : "";
+    const summary = typeof week.summary === "string" ? week.summary.trim() : "";
+    if (title.length > INTAKE_LIMITS.weekTitle) {
+      return fail(`Week ${number}'s title is at most ${INTAKE_LIMITS.weekTitle} characters.`);
+    }
+    if (summary.length > INTAKE_LIMITS.weekSummary) {
+      return fail(`Week ${number}'s summary is at most ${INTAKE_LIMITS.weekSummary} characters.`);
+    }
+    const phaseId = week.phaseId === null || week.phaseId === undefined ? null : week.phaseId;
+    if (phaseId !== null && (typeof phaseId !== "string" || !phases.some((phase) => phase.id === phaseId))) {
+      return fail(`Week ${number} is in a phase that is not on the timeline.`);
+    }
+    weeks.push({ number, title, phaseId, summary });
+  }
+  weeks.sort((a, b) => a.number - b.number);
+  return { ok: true, value: { phases, weeks } };
+}
+
+export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
+  const body = asBody(raw);
+  if (!body) return fail(SAY_WHAT_CHANGES);
+  const change: IntakeChange = {};
+  for (const key of ["opensAt", "applyBy"] as const) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (value === null) {
+      change[key] = null;
+      continue;
+    }
+    const at = typeof value === "string" ? new Date(value) : null;
+    if (!at || Number.isNaN(at.getTime())) return fail(NOT_AN_INSTANT);
+    change[key] = at;
+  }
+  for (const key of ["resultsBy", "week1"] as const) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (value === null) {
+      change[key] = null;
+      continue;
+    }
+    if (typeof value !== "string" || !isValidDateKey(value)) return fail(NOT_A_DAY);
+    change[key] = value;
+  }
+  if ("places" in body) {
+    const value = body.places;
+    if (value === null) change.places = null;
+    else if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_PLACES) change.places = value;
+    else return fail(NOT_PLACES);
+  }
+  if ("joinMode" in body) {
+    if (!JOIN_MODES.includes(body.joinMode as JoinMode)) return fail(NOT_A_JOIN_MODE);
+    change.joinMode = body.joinMode as JoinMode;
+  }
+  if ("leadUid" in body) {
+    const value = body.leadUid;
+    if (value === null) change.leadUid = null;
+    else if (typeof value === "string" && value.trim() && value.trim().length <= 128 && !value.includes("/")) {
+      change.leadUid = value.trim();
+    } else return fail(NOT_A_LEAD);
+  }
+  if ("applications" in body) {
+    if (!INTAKE_APPLICATION_STATES.includes(body.applications as IntakeApplications)) return fail(NOT_A_SWITCH);
+    change.applications = body.applications as IntakeApplications;
+  }
+  if ("timeline" in body) {
+    const timeline = parseTimeline(body.timeline);
+    if (!timeline.ok) return timeline;
+    change.timeline = timeline.value;
+  }
+  if (Object.keys(change).length === 0) return fail(SAY_WHAT_CHANGES);
+  if (change.opensAt && change.applyBy && change.applyBy.getTime() <= change.opensAt.getTime()) {
+    return fail("Applications have to close after they open.");
+  }
+  return { ok: true, value: change };
 }

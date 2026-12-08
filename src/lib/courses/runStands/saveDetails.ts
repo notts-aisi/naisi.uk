@@ -43,6 +43,24 @@ export const BEING_PUBLISHED = "Groups are being published. Try again in a minut
 
 export const ONLY_AN_ADMIN_CHANGES_DETAILS = "Only an admin can change a course run’s details here.";
 
+/**
+ * WHY A RUN'S START DATE CANNOT CHANGE NOW, or null when it can: its groups
+ * have gone out (the sentence the form shows under the date), or a publish
+ * is under way. Asked of the run's and the press lock's stored documents,
+ * read through the caller's transaction, and shared by every writer that
+ * moves a run's first day, so the answer is one answer.
+ */
+export function startDateRefusal(
+  run: { allocationPublishedAt?: unknown },
+  lock: { claimedAtMs?: unknown } | undefined,
+  nowMs: number = Date.now(),
+): string | null {
+  if (run.allocationPublishedAt != null) return START_DATE_READ_ONLY;
+  const claimedAtMs = lock?.claimedAtMs;
+  if (typeof claimedAtMs === "number" && nowMs - claimedAtMs < PRESS_STALE_MS) return BEING_PUBLISHED;
+  return null;
+}
+
 export type DetailsRefusal = { ok: false; status: 403 | 404 | 409; error: string };
 
 export async function saveRunDetails(
@@ -73,11 +91,8 @@ export async function saveRunDetails(
     }
     const goneOut = data.allocationPublishedAt != null;
     const newStart = patch.startDate !== undefined && patch.startDate !== data.startDate;
-    if (newStart && goneOut) return { ok: false, status: 409, error: START_DATE_READ_ONLY } as const;
-    const claimedAtMs = lock.exists ? (lock.data() ?? {}).claimedAtMs : null;
-    if (newStart && typeof claimedAtMs === "number" && Date.now() - claimedAtMs < PRESS_STALE_MS) {
-      return { ok: false, status: 409, error: BEING_PUBLISHED } as const;
-    }
+    const held = newStart ? startDateRefusal(data, lock.exists ? (lock.data() ?? {}) : undefined) : null;
+    if (held) return { ok: false, status: 409, error: held } as const;
     tx.update(ref, {
       label: patch.label,
       academicYear: patch.academicYear,

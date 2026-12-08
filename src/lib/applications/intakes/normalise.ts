@@ -18,13 +18,13 @@ import {
 import {
   INTAKE_APPLICATION_STATES,
   INTAKE_LIMITS,
-  INTAKE_OUTCOMES,
+  INTAKE_EMAIL_KINDS,
   JOIN_MODES,
   PHASE_COLOURS,
   REVIEW_MODES,
   type IntakeApplications,
   type IntakeEntry,
-  type IntakeOutcome,
+  type IntakeEmailKind,
   type IntakeSettingsDoc,
   type JoinMode,
   type PerCourseTerm,
@@ -320,13 +320,13 @@ function asEmailTest(v: unknown): DecisionEmailTest | null {
   return { byUid: str(raw.byUid, 128), at: tsToDate(raw.at), wording: str(raw.wording, 128) };
 }
 
-/** An outcome's map, read by the outcome's OWN key: anything else stored is dropped. */
-function byOutcome<T>(v: unknown, read: (value: unknown) => T | null): Partial<Record<IntakeOutcome, T>> {
+/** An email kind's map, read by the kind's OWN key: anything else stored is dropped. */
+function byOutcome<T>(v: unknown, read: (value: unknown) => T | null): Partial<Record<IntakeEmailKind, T>> {
   const raw = asRecord(v);
-  const out: Partial<Record<IntakeOutcome, T>> = {};
-  for (const outcome of INTAKE_OUTCOMES) {
-    const value = read(own(raw, outcome));
-    if (value !== null) out[outcome] = value;
+  const out: Partial<Record<IntakeEmailKind, T>> = {};
+  for (const kind of INTAKE_EMAIL_KINDS) {
+    const value = read(own(raw, kind));
+    if (value !== null) out[kind] = value;
   }
   return out;
 }

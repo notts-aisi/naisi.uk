@@ -179,6 +179,14 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
   "decline",
 ];
 
+/**
+ * Every email an intake words and tests: each outcome's, and the confirmation
+ * an applicant is sent when they send an application.
+ */
+export type IntakeEmailKind = IntakeOutcome | "confirmation";
+
+export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "confirmation"];
+
 /** `intakeSettings/{termId}__{intakeId}`, as this system reads it. */
 export type IntakeSettingsDoc = {
   id: string;
@@ -189,10 +197,10 @@ export type IntakeSettingsDoc = {
   /** How many reviews an application wants before it counts as read. */
   reviewsNeeded: number;
   batches: ReviewBatch[];
-  /** The last test of each outcome's email, by outcome. */
-  emailTests: Partial<Record<IntakeOutcome, DecisionEmailTest>>;
-  /** The intake's own wording for each outcome's email. */
-  outcomeWording: Partial<Record<IntakeOutcome, EmailWording>>;
+  /** The last test of each email, by kind: each outcome's, and the confirmation. */
+  emailTests: Partial<Record<IntakeEmailKind, DecisionEmailTest>>;
+  /** The intake's own wording for each email, by kind. */
+  outcomeWording: Partial<Record<IntakeEmailKind, EmailWording>>;
   /** When the intake's own questions stopped taking changes. Null until then. */
   questionsLockedAt: Date | null;
   createdAt: Date | null;
