@@ -1546,6 +1546,24 @@ const USERS = new Map([
       "which notes a lead may read is decided across the programme's door, the form's place test, the one rule in " +
       "the notes model and two stored instants together. Claude's door is stubbed and never asked",
   ],
+  [
+    "intake-collections.test.mjs",
+    "it executes the module that names a per-course term's collections and builds every id, and the server-only " +
+      "one that names the committee's three, because what a builder refuses and what a parser reads back are only " +
+      "real when they run. Only `server-only` is stubbed",
+  ],
+  [
+    "intakes-who-sees-what.test.mjs",
+    "it executes every predicate a staff route for an intake asks, with the real standing check behind each, as " +
+      "every kind of account, because who sees what is only real when the predicates and the bars answer together. " +
+      "Only `server-only` is stubbed",
+  ],
+  [
+    "intakes-deletion.test.mjs",
+    "it runs the round destroy and the account cascade over a per-course term's collections, so its graph is both " +
+      "cascades, the member-record sweep, the audit rows and every normaliser; the Admin SDK's sentinels come from " +
+      "the cascade store",
+  ],
 ]);
 
 /**

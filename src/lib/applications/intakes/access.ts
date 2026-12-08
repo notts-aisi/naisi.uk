@@ -145,7 +145,7 @@ export function canChangeOwnApplication(
  * intake's; a reviewer reads every one, or with batches on, those of the
  * people in a batch the reviewer is in. Never the caller's own.
  */
-export function canReadApplication(
+export function canReadIntakeApplication(
   user: Caller,
   intake: IntakeAccess,
   review: IntakeReviewAccess,
@@ -170,7 +170,7 @@ export function canSeeApplicantName(
   review: IntakeReviewAccess,
   application: ApplicationAccess,
 ): boolean {
-  return canReadApplication(user, intake, review, application);
+  return canReadIntakeApplication(user, intake, review, application);
 }
 
 /** The applicant's email address: a decider, never a reviewer. */
@@ -190,7 +190,7 @@ export function canWriteReview(
   review: IntakeReviewAccess,
   application: ApplicationAccess,
 ): boolean {
-  return canReadApplication(user, intake, review, application);
+  return canReadIntakeApplication(user, intake, review, application);
 }
 
 /**

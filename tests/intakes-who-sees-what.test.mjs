@@ -108,27 +108,27 @@ function expect(row) {
 const ROWS = [
   {
     row: "Applications in their batch: the application in Rin's batch",
-    ask: (u) => access.canReadApplication(u, THE_INTAKE, BATCHED, A_IN),
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, BATCHED, A_IN),
     cells: "              -    -      -      Y   -    -         Y    -          -         Y",
   },
   {
     row: "Applications in their batch: the application in Rout's batch",
-    ask: (u) => access.canReadApplication(u, THE_INTAKE, BATCHED, A_OUT),
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, BATCHED, A_OUT),
     cells: "              -    -      -      -   Y    -         Y    -          -         Y",
   },
   {
     row: "Applications in their batch: all of them, with no batches",
-    ask: (u) => access.canReadApplication(u, THE_INTAKE, EVERYONE, A_IN),
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, EVERYONE, A_IN),
     cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
   },
   {
     row: "Applications in their batch: all of them, switched to batches with none made",
-    ask: (u) => access.canReadApplication(u, THE_INTAKE, SWITCHED_ON_NONE_MADE, A_OUT),
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, SWITCHED_ON_NONE_MADE, A_OUT),
     cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
   },
   {
     row: "Applications in their batch: all of them, batches stored and switched off",
-    ask: (u) => access.canReadApplication(u, THE_INTAKE, STORED_BUT_OFF, A_OUT),
+    ask: (u) => access.canReadIntakeApplication(u, THE_INTAKE, STORED_BUT_OFF, A_OUT),
     cells: "              -    -      -      Y   Y    -         Y    -          -         Y",
   },
   {
@@ -226,7 +226,7 @@ describe("every row of the table, as every account", () => {
 describe("nobody on their own application, an admin included", () => {
   /** Every predicate that takes an application, under every review setting. */
   const STAFF = [
-    ["read", (u, a, r) => access.canReadApplication(u, THE_INTAKE, r, a)],
+    ["read", (u, a, r) => access.canReadIntakeApplication(u, THE_INTAKE, r, a)],
     ["name", (u, a, r) => access.canSeeApplicantName(u, THE_INTAKE, r, a)],
     ["email", (u, a) => access.canSeeApplicantEmail(u, THE_INTAKE, a)],
     ["write a review", (u, a, r) => access.canWriteReview(u, THE_INTAKE, r, a)],
@@ -258,7 +258,7 @@ describe("nobody on their own application, an admin included", () => {
   test("the control: the same accounts may on somebody else's, where the table says", () => {
     assert.equal(access.canDecide(WHO.admin, THE_INTAKE, A_IN), true);
     assert.equal(access.canReverseSentDecision(WHO.admin, THE_INTAKE, A_IN), true);
-    assert.equal(access.canReadApplication(WHO.rin, THE_INTAKE, BATCHED, A_IN), true);
+    assert.equal(access.canReadIntakeApplication(WHO.rin, THE_INTAKE, BATCHED, A_IN), true);
     assert.equal(access.canDecide(WHO.lead, THE_INTAKE, A_IN), true);
   });
 });
@@ -269,7 +269,7 @@ describe("one intake and no other", () => {
     const anotherTerm = { termId: "autumn-2026__f0rm0001", intakeId: INTAKE, uid: "amara" };
     for (const who of ORDER) {
       for (const application of [elsewhere, anotherTerm]) {
-        assert.equal(access.canReadApplication(WHO[who], THE_INTAKE, EVERYONE, application), false, who);
+        assert.equal(access.canReadIntakeApplication(WHO[who], THE_INTAKE, EVERYONE, application), false, who);
         assert.equal(access.canDecide(WHO[who], THE_INTAKE, application), false, who);
         assert.equal(access.canSeeApplicantEmail(WHO[who], THE_INTAKE, application), false, who);
       }
@@ -302,19 +302,19 @@ describe("one intake and no other", () => {
       reviewMode: "batches",
       batches: [{ id: "first", label: "First", reviewerUids: ["sam"], applicantUids: ["amara"] }],
     };
-    assert.equal(access.canReadApplication(stranger, THE_INTAKE, batched, A_IN), false);
+    assert.equal(access.canReadIntakeApplication(stranger, THE_INTAKE, batched, A_IN), false);
     assert.equal(access.canWriteReview(stranger, THE_INTAKE, batched, A_IN), false);
   });
 
   test("a reviewer whose standing has gone reads nothing in their batch, though both lists still name them", () => {
-    assert.equal(access.canReadApplication(WHO.rinFallen, THE_INTAKE, BATCHED, A_IN), false);
-    assert.equal(access.canReadApplication(WHO.rinFallen, THE_INTAKE, EVERYONE, A_IN), false);
+    assert.equal(access.canReadIntakeApplication(WHO.rinFallen, THE_INTAKE, BATCHED, A_IN), false);
+    assert.equal(access.canReadIntakeApplication(WHO.rinFallen, THE_INTAKE, EVERYONE, A_IN), false);
   });
 
   test("an application with no applicant is nobody's", () => {
     const nobody = { termId: TERM, intakeId: INTAKE, uid: "" };
     for (const who of ORDER) {
-      assert.equal(access.canReadApplication(WHO[who], THE_INTAKE, EVERYONE, nobody), false, who);
+      assert.equal(access.canReadIntakeApplication(WHO[who], THE_INTAKE, EVERYONE, nobody), false, who);
       assert.equal(access.canReadOwnApplication(WHO[who], nobody), false, who);
     }
   });
