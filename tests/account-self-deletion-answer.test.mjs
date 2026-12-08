@@ -20,6 +20,17 @@
  *     fields, for a person who had applied to an intake and been reviewed.
  *  3. AN ACCOUNT ID THAT CANNOT BE A DOCUMENT'S ID is not skipped in silence:
  *     the cascade calls it residue, and keeps the registration row.
+ *  4. EVERY ROUTE THAT ANSWERS WITH THE SUMMARY, and what the response
+ *     registry (`tests/persona-route-gates.registry.mjs`) lists for it. The
+ *     routes are found from the tree (every handler under `src/app/api` that
+ *     calls `deleteAccountCascade`), and each one's answer is read from its
+ *     code: the whole summary (an admin deleting somebody else's account) or
+ *     the named answer (a person deleting their own). The registry's fields
+ *     for each are held to exactly what it can send, both ways, read from the
+ *     summary type and `SELF_DELETION_ANSWER_FIELDS`, so the next field added
+ *     to the summary fails here until somebody decides, route by route,
+ *     whether it is sent. Only the persona battery on a real build compared a
+ *     response with the registry before, and no local run includes it.
  *
  * Real: both routes, the cascade and everything it loads. Faked: `server-only`,
  * `next/server`, the Admin SDK's sentinels and handles
@@ -27,12 +38,13 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CASCADE_FIRESTORE_STUB, makeCascadeDb } from "./lib/cascadeStore.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { PERSONA_NAMES, REAL_ROUTES, ROUTES as RESPONSE_REGISTRY, expectedFor } from "./persona-route-gates.registry.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
@@ -223,5 +235,118 @@ describe("3. an account id that is not an id part is residue, never a silent ski
     assert.equal(summary.warning, undefined);
     assert.equal(summary.savedAnswersDeleted, true);
     assert.equal(db.has(`registrations/${UID}`), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Every route that answers with the summary, and the registry
+// ---------------------------------------------------------------------------
+
+const API = join(SRC, "app", "api");
+
+function routeFiles(dir = API, found = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) routeFiles(path, found);
+    else if (/^route\.tsx?$/.test(entry.name)) found.push(path);
+  }
+  return found;
+}
+
+/** A route file's exported handlers, each with its own code (comments and string bodies out). */
+function handlersOf(code) {
+  const starts = [...code.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(/g)];
+  return starts.map((match, i) => ({
+    method: match[1],
+    body: code.slice(match.index, i + 1 < starts.length ? starts[i + 1].index : code.length),
+  }));
+}
+
+/** How a handler answers with the summary it was handed: the whole of it, the named answer, or something unread. */
+function answerOf(body) {
+  if (/\.\.\.selfDeletionAnswer\(\s*summary\s*\)/.test(body) && !/\.\.\.summary\b/.test(body)) return "named";
+  if (/\.\.\.summary\b/.test(body) && !/selfDeletionAnswer/.test(body)) return "whole";
+  return "unread";
+}
+
+/** Every handler under `src/app/api` that calls the cascade, keyed as the registry keys a route. */
+function summaryAnswerers() {
+  const out = [];
+  for (const file of routeFiles()) {
+    const code = stripSource(readFileSync(file, "utf8"));
+    const key = `/${relative(SRC, dirname(file)).split(sep).join("/")}`.replace(/^\/app/, "");
+    for (const { method, body } of handlersOf(code)) {
+      if (!/\bdeleteAccountCascade\s*\(/.test(body)) continue;
+      out.push({ key, method, answer: answerOf(body) });
+    }
+  }
+  return out.sort((a, b) => `${a.key}#${a.method}`.localeCompare(`${b.key}#${b.method}`));
+}
+
+describe("4. every route that answers with the summary is listed in the response registry as what it can send", () => {
+  const found = summaryAnswerers();
+  const whole = ["ok", ...summaryKeys()].sort();
+  const named = ["ok", ...deletion.SELF_DELETION_ANSWER_FIELDS].sort();
+
+  test("the routes, found from the tree: two send the named answer, the admin ones the whole summary", () => {
+    assert.deepEqual(
+      found.map(({ key, method, answer }) => `${key}#${method} ${answer}`),
+      [
+        "/api/account/delete#POST named",
+        "/api/account/reconsent#POST named",
+        "/api/admin/registrations/[uid]#DELETE whole",
+        "/api/admin/users/[uid]#DELETE whole",
+        "/api/collaborators/[id]#DELETE whole",
+      ],
+      "a handler that calls deleteAccountCascade answers with it in a way this list does not know. Send the whole " +
+        "summary (an admin's route) or selfDeletionAnswer (a person deleting their own account), list it here and " +
+        "in the response registry.",
+    );
+  });
+
+  test("where the registry lists fields, they are exactly what the route can send, both ways", () => {
+    for (const { key, method, answer } of found) {
+      const entry = RESPONSE_REGISTRY[key]?.[method];
+      assert.ok(entry, `${key}#${method} is not in the response registry`);
+      if (!entry.fields) continue;
+      assert.deepEqual(
+        [...entry.fields].sort(),
+        answer === "whole" ? whole : named,
+        `${key}#${method}: the registry's fields are not exactly what the route can send. A field of the deletion ` +
+          "summary is decided route by route: listed for a route that sends the whole summary, and for one that sends " +
+          "the named answer only once it is in SELF_DELETION_ANSWER_FIELDS.",
+      );
+    }
+  });
+
+  test("where it lists none, no persona reaches a 2xx in the battery, so there is nothing it may list yet", () => {
+    for (const { key, method } of found) {
+      const entry = RESPONSE_REGISTRY[key][method];
+      if (entry.fields) continue;
+      assert.equal(REAL_ROUTES[key]?.[method], undefined, `${key}#${method} is asked about records too: read its 2xx there`);
+      const twoxx = PERSONA_NAMES.filter((persona) => {
+        const status = expectedFor(entry.expect, persona);
+        return typeof status === "number" && status >= 200 && status < 300;
+      });
+      assert.deepEqual(twoxx, [], `${key}#${method} answers a 2xx and lists no fields`);
+    }
+    // Which those are, written out, so a change to either is seen.
+    assert.deepEqual(
+      found.filter(({ key, method }) => !RESPONSE_REGISTRY[key][method].fields).map(({ key, method }) => `${key}#${method}`),
+      ["/api/account/delete#POST", "/api/account/reconsent#POST", "/api/collaborators/[id]#DELETE"],
+    );
+  });
+
+  test("the admin routes that list fields list the whole summary, the eight counts of a per-course term among them", () => {
+    for (const key of ["/api/admin/registrations/[uid]", "/api/admin/users/[uid]"]) {
+      for (const field of Object.keys(HELD_BACK)) assert.ok(RESPONSE_REGISTRY[key].DELETE.fields.includes(field), `${key} lists ${field}`);
+    }
+  });
+
+  test("the reading of an answer, both ways", () => {
+    assert.equal(answerOf("return NextResponse.json({ ok: true, ...summary });"), "whole");
+    assert.equal(answerOf("return NextResponse.json({ ok: true, ...selfDeletionAnswer(summary) });"), "named");
+    assert.equal(answerOf("return NextResponse.json({ ok: true, deleted: summary.authDeleted });"), "unread");
+    assert.equal(answerOf("const a = selfDeletionAnswer(summary); return NextResponse.json({ ...summary });"), "unread");
   });
 });
