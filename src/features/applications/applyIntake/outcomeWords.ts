@@ -25,7 +25,7 @@ export const ACCEPT_HINT = "Saying you’re coming is optional. If you can’t m
 export const GIVE_BACK_TITLE = "Give your place back?";
 export const GIVE_BACK_BODY = "Your place goes back, and we may offer it to somebody else. You can’t change this afterwards.";
 export const WHY_LABEL = "Why can’t you make it? (optional)";
-export const WHY_HELP = (max: number) => `A few words is plenty. Up to ${max.toLocaleString("en-GB")} characters.`;
+export const WHY_HELP = "A few words is plenty. Up to 1,000 characters.";
 export const CONFIRM_CANNOT = "Yes, I can’t make it";
 export const GO_BACK = "Go back";
 

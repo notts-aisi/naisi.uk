@@ -125,6 +125,9 @@ describe("1. what fits what, and the body", () => {
     assert.equal(d("invitation", "declined", "accepted").kind, "refuse");
     assert.equal(d("invitation", "unreadable", "accepted").kind, "refuse");
   });
+  test("the sentence about the length of a reason says the limit it holds", () => {
+    assert.match(rules.REASON_TOO_LONG, new RegExp(String(outcome.OUTCOME_LIMITS.replyReason).replace(/(\d)(?=(\d{3})+$)/g, "$1,")));
+  });
   test("a body is an answer from the list; only cannot keeps a reason, cut at its limit", () => {
     for (const bad of [null, [], "coming", {}, { answer: "waitlist" }, { answer: 3 }, { answer: "coming", reason: 7 }]) {
       assert.equal(rules.parseReplyBody(bad).ok, false, JSON.stringify(bad));

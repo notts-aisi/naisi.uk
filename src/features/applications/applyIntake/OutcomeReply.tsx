@@ -117,7 +117,7 @@ export default function OutcomeReply({ termId, intakeId, mode, said }: Props) {
             aria-describedby={`why-help-${intakeId}`}
           />
           <span id={`why-help-${intakeId}`} className={styles.hint}>
-            {W.WHY_HELP(OUTCOME_LIMITS.replyReason)}
+            {W.WHY_HELP}
           </span>
         </div>
         {problem}
