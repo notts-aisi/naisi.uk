@@ -230,7 +230,17 @@ describe("the public reader projects field by field", () => {
     const text = source("src", "lib", "applications", "intakes", "public.ts");
     const imports = [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
     assert.ok(imports.length > 5, "the scan found its imports");
-    for (const specifier of imports) {
+    // The one module with "collections" in its name it may import: the term's
+    // names module, which reads nothing and builds ids, and from it only the
+    // side document's name, its id builder and the id rule it is built by.
+    // The staff names (`./staffCollections`) stay refused with everything else.
+    const fromNames = [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']\.\/collections["']/g)];
+    assert.ok(fromNames.length <= 1, "one import of the names module");
+    for (const match of fromNames) {
+      const names = match[1].split(",").map((name) => name.trim()).filter(Boolean).sort();
+      assert.deepEqual(names, ["INTAKE_SETTINGS_COLLECTION", "intakeSettingsId", "isIdPart"], "what it takes of the names module");
+    }
+    for (const specifier of imports.filter((each) => each !== "./collections")) {
       assert.doesNotMatch(
         specifier,
         /review|decision|admissions\/(?!formFence)|handover|access|collections|status|programmeLead|session|users/i,
@@ -460,6 +470,25 @@ describe("what one page view reads", () => {
     assert.deepEqual(asked, [], "nothing is shown, so nothing is read");
     planted({ term: { archived: true } });
     assert.deepEqual(await reads(), []);
+  });
+
+  test("an intake whose id cannot build its settings' id hides that intake alone, never throws, and reads nothing for it", async () => {
+    // `isId` lets each of these through; `isIdPart`, which a settings id is
+    // built from, does not. The good intake beside it is shown as before.
+    for (const bad of ["split__id", "_leading"]) {
+      planted({ second: { applications: "draft" } });
+      const stored = world.db.read(`admissionRounds/${TERM}`);
+      world.db.seed(`admissionRounds/${TERM}`, {
+        ...stored,
+        programmeIds: [INTAKE, INTAKE_TWO, bad],
+        programmes: { ...stored.programmes, [bad]: intakeEntry({ applications: "open", courseId: COURSE_TWO, runId: RUN_TWO }) },
+      });
+      const asked = await reads();
+      assert.ok(!asked.some((path) => path.includes(bad)), `${bad}: ${asked.join()}`);
+      assert.ok(!asked.includes(`courses/${COURSE_TWO}`), `${bad}: its course is not even read`);
+      const found = await read();
+      assert.deepEqual(found.current.intakes.map((i) => i.intakeId), [INTAKE], bad);
+    }
   });
 
   test("an intake whose course is not published is read for its course and no further", async () => {
