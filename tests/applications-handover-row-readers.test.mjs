@@ -230,6 +230,20 @@ const READERS = {
     proof: ["if (!canRunTerm(actor)) return { ok: false, status: 403, error: ONLY_AN_ADMIN_HANDS_OVER };"],
     why: "the hand-over itself: it creates the rows, and reads only whether each is already there",
   },
+  "lib/applications/intakes/decide/handOver.ts": {
+    kind: "no-content",
+    proof: ["const row = await tx.get(rowRef);"],
+    why:
+      "the per-course hand-over of one accepted person, inside a decider's send: it reads only whether that one " +
+      "person's row is already there before it makes it, and reads none of its content",
+  },
+  "lib/applications/intakes/decide/reverse.ts": {
+    kind: "admin",
+    proof: ["if (!canReverseSentDecision(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);"],
+    why:
+      "an admin's reversal of a sent decision reads the one person's row to see that it is the one their send made " +
+      "(where it came from, nothing else) before it gives that place back",
+  },
   "lib/applications/handover/onAcceptance.ts": {
     kind: "own",
     proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, uid))"],
