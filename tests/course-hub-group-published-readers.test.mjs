@@ -415,6 +415,14 @@ const READERS = {
       "the caller's own seat inside its transaction, so an untold seat is reported as no seat and cannot be left, and " +
       "it names and shows nobody",
   },
+  "lib/applications/intakes/apply/replyStore.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "a person's answer to what they were sent, for an intake of a per-course term: it reads the caller's own seat only " +
+      "to refuse somebody already in a group, and asks whether Publish has told them, so a seat nobody has told them " +
+      "about is answered in words that say nothing of a group, and no placement is shown to anybody",
+  },
   "lib/courses/placeOnRun.ts": {
     kind: "told",
     asks: 1,
