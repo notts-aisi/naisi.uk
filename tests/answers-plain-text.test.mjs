@@ -81,7 +81,7 @@ const ROWS = [
   ["a hyphen and a tab is text", "-\tword", [P(t("-\tword"))]],
   ["an indented hyphen is text: one level only", "  - indented", [P(t("  - indented"))]],
   ["a second hyphen inside an item is the item's text", "- - nested", [B([t("- nested")])]],
-  ["a dash that is not a hyphen is text", "– en dash\n— em dash", [P(t("– en dash\n— em dash"))]],
+  ["a dash that is not a hyphen is text", "\u2013 en dash\n\u2014 em dash", [P(t("\u2013 en dash\n\u2014 em dash"))]],
   ["a star is not a bullet", "* star\n+ plus", [P(t("* star\n+ plus"))]],
   ["a number is not a list", "1. one\n2. two", [P(t("1. one\n2. two"))]],
 
@@ -124,7 +124,7 @@ const ROWS = [
   ["markup in bold", "**<img src=x onerror=alert(1)>**", [P(b("<img src=x onerror=alert(1)>"))]],
   // The mark after `<script>` is followed by a letter, so it closes nothing.
   ["a script spread over bold", "**<script>**alert(1)**</script>**", [P(b("<script>**alert(1)"), t("</script>**"))]],
-  ["characters that run text the other way", "‮evil‬ and ​hidden", [P(t("‮evil‬ and ​hidden"))]],
+  ["characters that run text the other way", "\u202eevil\u202c and \u200bhidden", [P(t("\u202eevil\u202c and \u200bhidden"))]],
   ["nothing but marks", "- ** - **\n**-**\n-**", [B([t("** - **")]), P(b("-"), t("\n-**"))]],
   ["a closing brace and a dollar", "}{$}{", [P(t("}{$}{"))]],
 ];
@@ -359,23 +359,23 @@ const TEXT_ALONE = {
   "a character a parser would drop, or that hides what the address says": [
     "https://exa\tmple.org",
     "https://exa\nmple.org",
-    "https://example.org/‮gro",
-    "​https://example.org",
-    "https://example.org/​",
-    "https://exa­mple.org",
+    "https://example.org/\u202egro",
+    "\u200bhttps://example.org",
+    "https://example.org/\u200b",
+    "https://exa\u00admple.org",
     "https://example.org/\u0000",
   ],
   "a character that only looks like a slash or a letter in the site": [
-    "https://docs.google.com∕document∕d∕abc.attacker.com",
-    "https://docs.google.com⁄document⁄d⁄abc.attacker.com",
-    "https://docs.google.com⠀document.attacker.com",
-    "https://аpple.com",
-    "https://exámple.org",
-    "https://example．org",
-    "https://example。org",
+    "https://docs.google.com\u2215document\u2215d\u2215abc.attacker.com",
+    "https://docs.google.com\u2044document\u2044d\u2044abc.attacker.com",
+    "https://docs.google.com\u2800document.attacker.com",
+    "https://\u0430pple.com",
+    "https://exa\u0301mple.org",
+    "https://example\uff0eorg",
+    "https://example\u3002org",
   ],
   "an international name, as typed or in its xn-- form": [
-    "https://bücher.example.org",
+    "https://b\u00fccher.example.org",
     "https://xn--pple-43d.com",
     "https://docs.xn--80ak6aa92e.com/",
   ],
@@ -492,10 +492,52 @@ describe("an answer of addresses", () => {
     assert.deepEqual(answerLinks(`${A}\n\n${B}\n`), { kind: "links", lines: [line(A), line(B)] });
   });
 
-  test("a comma after an address is part of that address, as typed: the button still names its site", () => {
-    const lines = answerLinks(`${A}, ${B}`).lines;
-    assert.deepEqual(lines.map((one) => one.text), [`${A},`, B]);
-    assert.deepEqual(lines[0].target, { href: `${A},`, host: "www.linkedin.com" });
+  test("a comma or a semicolon between addresses is punctuation: shown as typed, left out of the button", () => {
+    const a = "https://a.example.org";
+    const b = "https://b.example.org";
+    const opens = (address) => ({ href: `${address}/`, host: new URL(address).hostname });
+    for (const mark of [",", ";", ",,", ";,"]) {
+      assert.deepEqual(answerLinks(`${a}${mark} ${b}`), {
+        kind: "links",
+        lines: [
+          { text: `${a}${mark}`, target: opens(a) },
+          { text: b, target: opens(b) },
+        ],
+      });
+    }
+    // A mark standing on its own is not an address, so the answer is the text alone.
+    assert.deepEqual(answerLinks(`${a} , ${b}`), { kind: "text", text: `${a} , ${b}` });
+    assert.deepEqual(answerLinks(`${a} ;`), { kind: "text", text: `${a} ;` });
+  });
+
+  test("one address with a comma after it opens the address without the comma", () => {
+    assert.deepEqual(answerLinks(`${A},`), {
+      kind: "links",
+      lines: [{ text: `${A},`, target: { href: A, host: "www.linkedin.com" } }],
+    });
+    assert.deepEqual(answerLinks(`${B};;`).lines[0], { text: `${B};;`, target: { href: B, host: "github.com" } });
+  });
+
+  test("a comma inside an address stays in it", () => {
+    const inside = "https://example.org/compare/a,b/notes";
+    assert.deepEqual(answerLinks(inside).lines, [{ text: inside, target: { href: inside, host: "example.org" } }]);
+    const both = `${inside},`;
+    assert.deepEqual(answerLinks(both).lines, [{ text: both, target: { href: inside, host: "example.org" } }]);
+  });
+
+  test("the component shows the mark and leaves it out of the button", () => {
+    assert.deepEqual(rowsIn(drawLink("https://a.example.org, https://b.example.org;")), [
+      { text: "https://a.example.org,", href: "https://a.example.org/", label: "a.example.org" },
+      { text: "https://b.example.org;", href: "https://b.example.org/", label: "b.example.org" },
+    ]);
+  });
+
+  test("a long run of marks costs its length once", () => {
+    const text = `https://example.org/${",".repeat(100_000)}x${";".repeat(100_000)}`;
+    const before = performance.now();
+    const read = answerLinks(text);
+    assert.ok(performance.now() - before < 3000);
+    assert.equal(read.lines[0].target, null, "longer than an address may be");
   });
 
   test("each line is held to the rules on its own", () => {
@@ -517,6 +559,8 @@ describe("an answer of addresses", () => {
       `LinkedIn: ${A}`,
       `${A} and ${B}`,
       `${A} , ${B}`,
+      `${A} ;`,
+      ",",
       `(${A})`,
       "see my GitHub",
       "",

@@ -11,10 +11,15 @@
  *
  * ## One address or several
  *
- * `answerLinks` splits the answer on white space. When every piece is an
- * address written out with its scheme (`http://` or `https://`), and there
- * are at most `MAX_ANSWER_LINKS` of them, each is a line of its own with its
- * own button under the rules below. Anything else (words and addresses mixed,
+ * `answerLinks` splits the answer on white space. A run of `,` and `;` at the
+ * end of a piece is punctuation between addresses ("https://a.example.org,
+ * https://b.example.org"), so it is taken off before the piece is judged and
+ * before its button's address and site are worked out; the line still shows
+ * the piece exactly as typed. A comma inside an address stays in it. When
+ * every piece, so trimmed, is an address written out with its scheme
+ * (`http://` or `https://`), and there are at most `MAX_ANSWER_LINKS` of
+ * them, each is a line of its own with its own button under the rules below.
+ * Anything else (words and addresses mixed, a piece that is only punctuation,
  * or more addresses than that) is the text alone, with no button at all.
  *
  * ## When an address gets a button
@@ -31,8 +36,8 @@
  *  - THE SITE AS TYPED is plain ASCII letters, digits, hyphens and dots,
  *    straight after the scheme, with at most a port after it, and it is the
  *    site the parser found, letter for letter in lower case. So a character
- *    that only looks like a slash (`docs.google.com∕document`, with U+2215)
- *    or like a letter (a Cyrillic `а`) is text alone, and so is anything
+ *    that only looks like a slash (`docs.google.com\u2215document`, with U+2215)
+ *    or like a letter (a Cyrillic `\u0430`) is text alone, and so is anything
  *    before the site (`https://a.example@b.example` goes to `b.example`);
  *  - the site is a name (`example.org`): never a number, never one word,
  *    never an international name in its `xn--` form;
@@ -124,11 +129,28 @@ export type AnswerLinks =
   /** One line per address, each with its own button or none. */
   | { kind: "links"; lines: AnswerLinkLine[] };
 
+/** A piece with the run of `,` and `;` at its end taken off. Walked by hand, so a long run costs its length once. */
+function withoutTrailingSeparators(piece: string): string {
+  let end = piece.length;
+  while (end > 0 && (piece[end - 1] === "," || piece[end - 1] === ";")) end -= 1;
+  return piece.slice(0, end);
+}
+
 /** An answer to a question that asks for a link, as it is drawn. */
 export function answerLinks(text: string): AnswerLinks {
-  const pieces = text.split(/\s+/).filter((piece) => piece !== "");
-  if (pieces.length === 0 || pieces.length > MAX_ANSWER_LINKS || !pieces.every((piece) => SCHEME.test(piece))) {
+  const pieces = text
+    .split(/\s+/)
+    .filter((piece) => piece !== "")
+    .map((piece) => ({ typed: piece, address: withoutTrailingSeparators(piece) }));
+  if (
+    pieces.length === 0 ||
+    pieces.length > MAX_ANSWER_LINKS ||
+    !pieces.every(({ address }) => address !== "" && SCHEME.test(address))
+  ) {
     return { kind: "text", text };
   }
-  return { kind: "links", lines: pieces.map((piece) => ({ text: piece, target: answerLinkTarget(piece) })) };
+  return {
+    kind: "links",
+    lines: pieces.map(({ typed, address }) => ({ text: typed, target: answerLinkTarget(address) })),
+  };
 }

@@ -89,6 +89,11 @@ const ANSWER_RENDERER = ["src/lib/answers/answerText.ts", "src/components/answer
  * `questionSegments`. Under `src` a reader is any file with a module reference
  * that resolves to the module; under `scripts` and `tests`, any file that
  * names it.
+ *
+ * The pages and routes that show a question's maths join this list as they
+ * are built, each with the text it hands over: the form builder's preview of
+ * a question, which renders as an admin types, is a route added by the
+ * package that builds the form builder.
  */
 const MATHS_READERS = new Map([
   [

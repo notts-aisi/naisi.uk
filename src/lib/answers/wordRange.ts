@@ -14,12 +14,16 @@ import { own } from "@/lib/applications/keys";
  * the screen is the number the server holds the answer to.
  *
  * WHAT A WORD IS. A run of characters with no space in it that holds at
- * least one letter or digit, in any alphabet. A space is anything JavaScript
- * calls white space, any separator, any control or invisible formatting
- * character, and the characters that draw as nothing (the braille blank and
- * the Hangul fillers). So nothing invisible is a word, nothing invisible joins
- * two words into one, and the "-" that begins a bullet is not a word. Ordinary
- * prose counts exactly as the Autumn form's `countWords` counts it
+ * least one letter or digit, in any alphabet. First the formatting characters
+ * that take up no room (a zero-width space, a joiner or non-joiner, a
+ * direction mark, a soft hyphen) are taken out, so they neither split a word
+ * nor make one: a Persian word with a non-joiner inside it is one word, and
+ * words glued by a zero-width space are the one unbroken run a reader sees.
+ * Then a space is anything JavaScript calls white space, any separator, any
+ * control character, and the characters that draw as blank (the braille
+ * blank and the Hangul fillers), so no blank joins two words into one. So
+ * nothing invisible is a word, and the "-" that begins a bullet is not a word.
+ * Ordinary prose counts exactly as the Autumn form's `countWords` counts it
  * (`src/lib/applications/validate.ts`, which is left as it is: Autumn's form
  * counts with it).
  *
@@ -60,8 +64,11 @@ export function heldRange(range: WordRange): { minWords: number | null; maxWords
   return { minWords: bound(range.minWords), maxWords: bound(range.maxWords) };
 }
 
-/** What separates words: white space, separators, control and formatting characters, and blanks that draw as nothing. */
-const SPACE = /[\s\p{Z}\p{Cf}\p{Cc}⠀ㅤᅟᅠﾠ]+/u;
+/** Formatting characters that take up no room. Taken out before counting: they neither split a word nor make one. */
+const FORMAT = /\p{Cf}/gu;
+
+/** What separates words: white space, separators, control characters, and blanks that draw as nothing. */
+const SPACE = /[\s\p{Z}\p{Cc}\u2800\u3164\u115f\u1160\uffa0]+/u;
 
 /** What makes a run a word: a letter or a digit, in any alphabet. */
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
@@ -69,7 +76,7 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 /** How many words an answer holds. See "What a word is" above. */
 export function countAnswerWords(text: string): number {
   let count = 0;
-  for (const run of text.split(SPACE)) {
+  for (const run of text.replace(FORMAT, "").split(SPACE)) {
     if (LETTER_OR_DIGIT.test(run)) count += 1;
   }
   return count;

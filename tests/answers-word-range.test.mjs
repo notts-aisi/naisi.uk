@@ -6,9 +6,11 @@
  *  1. THE COUNT (`countAnswerWords` and `wordFit` in
  *     `src/lib/answers/wordRange.ts`): ordinary prose counts exactly as the
  *     Autumn form's `countWords` counts it, a bullet's dash is not a word, and
- *     nothing invisible is a word or joins two words into one (the two
- *     attacks: words joined by a blank that draws as nothing, and spaces
- *     between characters that take up no room). The fit against a range is
+ *     nothing invisible is a word (the two attacks: words joined by a blank
+ *     that draws as one, and spaces between characters that take up no
+ *     room). A character that takes up no room is taken out rather than read
+ *     as a space, so a Persian word with a non-joiner inside it is one word.
+ *     The fit against a range is
  *     held at every edge, and a bound that is not a whole number not below
  *     nought is no bound.
  *  2. THE SERVER CHECK (`answersOutsideRange`) returns the ids of the answers
@@ -73,15 +75,35 @@ describe("what counts as a word", () => {
     assert.equal(countAnswerWords("yes \u2014 really"), 2);
   });
 
-  test("words joined by a blank that draws as nothing are still that many words", () => {
-    for (const blank of ["\u2800", "\u3164", "\u115f", "\u1160", "\uffa0", "\u200b", "\u2060", "\ufeff", "\u00ad"]) {
-      const joined = Array.from({ length: 1500 }, (_, at) => `w${at}`).join(blank);
-      if (["\u2800", "\u3164", "\u200b"].includes(blank)) {
-        assert.equal(countWords(joined), 1, "the attack is real against a white-space split");
-      }
-      assert.equal(countAnswerWords(joined), 1500, `joined by U+${blank.codePointAt(0).toString(16)}`);
+  test("words joined by a blank that draws as one are still that many words", () => {
+    for (const code of [0x2800, 0x3164, 0x115f, 0x1160, 0xffa0]) {
+      const joined = Array.from({ length: 1500 }, (_, at) => `w${at}`).join(String.fromCodePoint(code));
+      assert.equal(countWords(joined), 1, "the attack is real against a white-space split");
+      assert.equal(countAnswerWords(joined), 1500, `joined by U+${code.toString(16)}`);
       assert.equal(wordFit(joined, LONG_ANSWER_WORDS).fit, "over");
     }
+  });
+
+  test("words glued by a character that takes up no room are the one run a reader sees", () => {
+    for (const code of [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad, 0x202e]) {
+      const glued = ["one", "two", "three"].join(String.fromCodePoint(code));
+      assert.equal(countAnswerWords(glued), 1, `glued by U+${code.toString(16)}`);
+      assert.equal(countAnswerWords(`${glued} four`), 2);
+    }
+  });
+
+  test("a Persian word with a zero-width non-joiner inside it is one word", () => {
+    // "I read the books": four words, two of them written with a non-joiner inside.
+    const word = (...codes) => String.fromCodePoint(...codes);
+    const nonJoiner = word(0x200c);
+    const sentence = [
+      word(0x0645, 0x0646),
+      word(0x06a9, 0x062a, 0x0627, 0x0628) + nonJoiner + word(0x0647, 0x0627),
+      word(0x0631, 0x0627),
+      word(0x0645, 0x06cc) + nonJoiner + word(0x062e, 0x0648, 0x0627, 0x0646, 0x0645),
+    ].join(" ");
+    assert.equal(countAnswerWords(sentence), 4);
+    assert.equal(countWords(sentence), 4, "the Autumn counter agrees");
   });
 
   test("characters that take up no room, with spaces between them, are no words at all", () => {
