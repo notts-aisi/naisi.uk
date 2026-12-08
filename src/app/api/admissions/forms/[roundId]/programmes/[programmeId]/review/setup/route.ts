@@ -4,7 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
 import { parseSettingsChange } from "@/lib/applications/intakes/review/parse";
-import { readApplicantUids, readSetup } from "@/lib/applications/intakes/review/read";
+import { readApplicantUids, readReviewSetup } from "@/lib/applications/intakes/review/read";
 import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { changeReviewSettings } from "@/lib/applications/intakes/review/settingsWrite";
 
@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (!idsOk(roundId, programmeId)) return notFound();
   const db = getAdminDb();
   if (!db) return notConfigured();
-  return answerRead(await readSetup(db, user, roundId, programmeId), (value) => ({ setup: value }));
+  return answerRead(await readReviewSetup(db, user, roundId, programmeId), (value) => ({ setup: value }));
 }
 
 /**

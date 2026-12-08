@@ -2,7 +2,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { parseFilters } from "@/lib/applications/intakes/review/parse";
-import { readList } from "@/lib/applications/intakes/review/read";
+import { readIntakeList } from "@/lib/applications/intakes/review/read";
 import { answerRead, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 
 /**
@@ -32,6 +32,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ roundId: string
   if (!db) return notConfigured();
   const params = new URL(req.url).searchParams;
   const which = params.get("view") === "all" ? "all" : "queue";
-  const result = await readList(db, user, roundId, programmeId, which, parseFilters(params));
+  const result = await readIntakeList(db, user, roundId, programmeId, which, parseFilters(params));
   return answerRead(result, (value) => ({ role: value.role, view: value.view }));
 }

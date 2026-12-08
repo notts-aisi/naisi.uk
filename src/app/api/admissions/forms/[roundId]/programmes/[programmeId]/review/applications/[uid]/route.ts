@@ -1,7 +1,7 @@
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { readOne } from "@/lib/applications/intakes/review/read";
+import { readIntakeApplication } from "@/lib/applications/intakes/review/read";
 import { answerRead, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 
 /**
@@ -19,5 +19,5 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
   if (!idsOk(roundId, programmeId)) return notFound();
   const db = getAdminDb();
   if (!db) return notConfigured();
-  return answerRead(await readOne(db, user, roundId, programmeId, uid), (value) => ({ role: value.role, application: value.application }));
+  return answerRead(await readIntakeApplication(db, user, roundId, programmeId, uid), (value) => ({ role: value.role, application: value.application }));
 }

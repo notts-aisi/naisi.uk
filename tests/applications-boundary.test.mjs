@@ -349,6 +349,16 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
       "root or public page",
   ],
   [
+    "src/lib/applications/intakes/review/world.ts",
+    "reads an intake's reviews and decisions for a staff screen, after the caller's role on the intake is known; " +
+      "server-only, imported by staff routes and pages alone, and it hands out only what `project.ts` chooses for a role",
+  ],
+  [
+    "src/lib/applications/intakes/review/store.ts",
+    "writes one reviewer's own review inside a transaction that also reads the decision on the application, so a " +
+      "review cannot change once a decision is sent; imported by one staff route alone",
+  ],
+  [
     "src/lib/admissions/destroy.ts",
     "the round destroy, which counts and drains a per-course term's reviews, decisions and stage emails " +
       "by the term each names, and the decision at each application's id in that application's batch. " +

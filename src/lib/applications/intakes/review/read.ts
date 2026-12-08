@@ -44,7 +44,7 @@ async function namesForDecider(db: Firestore, world: World): Promise<Map<string,
 export type ListView = { role: IntakeRole; view: QueueView | AllView };
 
 /** "queue" for any reviewer (a decider too), "all" for a decider alone. */
-export async function readList(
+export async function readIntakeList(
   db: Firestore,
   user: SessionUser,
   termId: string,
@@ -67,7 +67,7 @@ export async function readList(
 
 export type OneView = { role: IntakeRole; application: ReviewerApplicationView | DeciderApplicationView };
 
-export async function readOne(db: Firestore, user: SessionUser, termId: string, intakeId: string, applicantUid: string): Promise<Answer<OneView>> {
+export async function readIntakeApplication(db: Firestore, user: SessionUser, termId: string, intakeId: string, applicantUid: string): Promise<Answer<OneView>> {
   if (!isIdPart(applicantUid)) return notFound();
   const opened = await open(db, user, termId, intakeId);
   if (!opened) return notFound();
@@ -95,7 +95,7 @@ export type SetupView = {
   candidates: CandidateView[];
 };
 
-export async function readSetup(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<SetupView>> {
+export async function readReviewSetup(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<SetupView>> {
   const opened = await open(db, user, termId, intakeId);
   if (!opened) return notFound();
   const { world, role } = opened;
@@ -142,7 +142,7 @@ export async function readSetup(db: Firestore, user: SessionUser, termId: string
 }
 
 /** What a page needs to know before it draws a tab: the caller's role on the intake, or null. */
-export async function roleFor(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<IntakeRole | null> {
+export async function intakeRoleFor(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<IntakeRole | null> {
   return (await open(db, user, termId, intakeId))?.role ?? null;
 }
 

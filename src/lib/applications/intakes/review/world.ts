@@ -62,12 +62,11 @@ export async function loadWorld(db: Firestore, termId: string, intakeId: string,
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now);
   if (!loaded.ok) return null;
   const { context } = loaded;
-  const mine = (name: string) => db.collection(name).where("termId", "==", termId).where("intakeId", "==", intakeId);
   const [settingsSnap, apps, reviews, decisions, rankings] = await Promise.all([
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get(),
-    mine(INTAKE_APPLICATIONS_COLLECTION).get(),
-    mine(INTAKE_REVIEWS_COLLECTION).get(),
-    mine(INTAKE_DECISIONS_COLLECTION).get(),
+    db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get(),
+    db.collection(INTAKE_REVIEWS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get(),
+    db.collection(INTAKE_DECISIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get(),
     db.collection(TERM_RANKINGS_COLLECTION).where("termId", "==", termId).get(),
   ]);
   const applications: IntakeApplicationDoc[] = [];

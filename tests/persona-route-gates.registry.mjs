@@ -1246,6 +1246,46 @@ export const ROUTES = {
         "every signed-in persona meets the same 400 on an empty body.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": {
+    PUT: {
+      expect: signedIn(404),
+      why:
+        "A reviewer's own review: view-as refused first, then the session (401). An empty review is a valid one to parse, so the first refusal is the term's: no per-course term at the battery's address, so \"Not found\" for every signed-in persona. The real answers are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -6540,6 +6580,15 @@ function bodyFirst(gate, extra = {}) {
   };
 }
 
+/** An intake's review route asked about the world's programmes, which are sections of a combined form: no per-course term is there, so nobody is told anything. */
+function noIntakeHere(what) {
+  const why = `${what}: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one "Not found" and the real answers are executed by tests/intake-review.test.mjs.`;
+  return {
+    another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+    theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+  };
+}
+
 /** An admin's alone, decided on the session before anything is read; `admin` is what an admin meets next. */
 function adminAlone(what, admin) {
   return {
@@ -6901,6 +6950,14 @@ export const REAL_ROUTES = {
     },
     POST: bodyFirst("A bulk decision is decided from the form once a valid one arrives."),
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": { GET: noIntakeHere("An intake's list of applications") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": { GET: noIntakeHere("One application of an intake") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": { PUT: noIntakeHere("A reviewer's own review") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    GET: noIntakeHere("Who reviews what"),
+    PUT: bodyFirst("Then the intake's deciders alone, from the term."),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": { PUT: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {

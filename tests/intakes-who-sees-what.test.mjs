@@ -480,6 +480,10 @@ const USES_THE_ROLE = new Map([
     "asks isDecider whether the caller may send an intake's confirmation email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up receipt addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],
   [
+    "src/lib/applications/intakes/review/read.ts",
+    "asks roleOnIntake what the caller is on the intake (nobody, an admin, the lead or a reviewer) to choose which view to build; every application it then shows is asked of canReadIntakeApplication, canSeeApplicantEmail and canReadOtherReviews (all of which refuse the caller's own), and the lists it hands a batch writer pass through withoutOwnApplication",
+  ],
+  [
     "src/lib/applications/intakes/formAccess.ts",
     "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
   ],
