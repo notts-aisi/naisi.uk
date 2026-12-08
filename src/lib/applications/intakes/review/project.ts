@@ -396,7 +396,7 @@ export type ReviewerApplicationView = {
   sentLine: string;
   afterDeadline: boolean;
   place: number | null;
-  course: string;
+  courseName: string;
   term: string;
   about: AboutView | null;
   sections: SectionView[];
@@ -488,7 +488,7 @@ export function oneFor(
     sentLine: sentLine(app) + (app.afterDeadline && app.stage === "sent" ? " · after the deadline" : ""),
     afterDeadline: app.afterDeadline,
     place: fact.place,
-    course: context.courseName,
+    courseName: context.courseName,
     term: context.termLabel,
     about: aboutOf(app),
     sections: sectionViews,

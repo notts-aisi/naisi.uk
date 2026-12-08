@@ -164,7 +164,7 @@ export default function ReviewersAndBatches({ paths }: { paths: ReviewPaths }) {
               <option value="">Choose a person</option>
               {addable.map((person) => (
                 <option key={person.uid} value={person.uid}>
-                  {person.fullName}
+                  {person.name}
                 </option>
               ))}
             </Select>

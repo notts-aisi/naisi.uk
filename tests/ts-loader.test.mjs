@@ -1565,6 +1565,12 @@ const USERS = new Map([
       "real when they run. Only `server-only` is stubbed",
   ],
   [
+    "intake-review-screens.test.mjs",
+    "it executes the tab list, the lease exemption and the review components against the real routes' payloads, " +
+      "because what a reviewer's page holds is only real when the real projection built it. Only `server-only`, " +
+      "next/link and the stylesheets are stubbed",
+  ],
+  [
     "intakes-who-sees-what.test.mjs",
     "it executes every predicate a staff route for an intake asks, with the real standing check behind each, as " +
       "every kind of account, because who sees what is only real when the predicates and the bars answer together. " +

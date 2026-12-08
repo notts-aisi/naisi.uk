@@ -100,7 +100,7 @@ export default function OneApplication({ application, api, back }: Props) {
       <div className={styles.head}>
         <h1 className={styles.headName}>{application.name || "No name"}</h1>
         <span className={styles.muted}>
-          {application.sentLine} · {application.course}
+          {application.sentLine} · {application.courseName}
           {application.place !== null ? ` ranked ${ordinal(application.place)}` : ""}
           {decider ? ` · ${application.email}` : ""}
         </span>

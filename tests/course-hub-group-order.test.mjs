@@ -357,6 +357,12 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with the review screens of an intake.
+  [
+    "src/features/applications/intakeReview/reviewClient.ts",
+    "The review screens' one door to their routes, for one intake's applications, its own review and who reviews " +
+      "what, addressed by the term's id, the intake's id and an applicant's id. None lists a run's groups.",
+  ],
   // ADDED (December 2026), with the form builder on an intake's Application form tab.
   [
     "src/features/applications/formBuilder/formBuilderClient.ts",

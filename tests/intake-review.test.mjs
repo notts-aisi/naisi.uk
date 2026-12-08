@@ -62,7 +62,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const t = (days) => new Date(Date.UTC(2027, 0, 12) + days * DAY);
 
 const about = (uid) => ({
-  fullName: `${uid} full`, preferredName: uid, universityEmail: `${uid}-uni@nottingham.ac.uk`, universityEmailVerified: true,
+  fullName: `${uid} full`, preferredName: uid, universityEmail: `${uid}-uni@students.example.com`, universityEmailVerified: true,
   status: "undergraduate", statusOther: "", subject: "Physics", expectedGraduation: "2028-06", motivation: `why ${uid}`, interests: "",
 });
 
@@ -166,7 +166,7 @@ describe("2. two reviewers review one application and neither payload holds anyt
     for (const needle of ["RHEA-", "rhea"]) assert.ok(!text(payloads.lloydOne).includes(needle) && !text(payloads.lloydQueue).includes(needle), `lloyd sees ${needle}`);
     for (const needle of ["LLOYD-", "lloyd"]) assert.ok(!text(payloads.rheaOne).includes(needle) && !text(payloads.rheaQueue).includes(needle), `rhea sees ${needle}`);
     for (const response of Object.values(payloads)) {
-      assert.ok(!/@example\.com|@nottingham\.ac\.uk|bea-uni/.test(text(response)), "an address is in a reviewer's payload");
+      assert.ok(!/@example\.com|@students\.example\.com|bea-uni/.test(text(response)), "an address is in a reviewer's payload");
       assert.ok(!/"email"|"others"|"decision"/.test(text(response)), "a field a reviewer has no use for is in the payload");
     }
     assert.equal(payloads.lloydOne.body.application.mine.lean, "interview");

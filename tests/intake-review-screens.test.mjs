@@ -108,7 +108,7 @@ describe("3. what an application's page draws", () => {
         [appPath("bea")]: {
           termId: TERM, intakeId: INTAKE, uid: "bea", email: "bea@example.com", displayName: "Bea Lindqvist", via: "form", stage: "sent",
           answers: { [OWN_A]: { explain: "zz-screen-answer", link: "https://example.org/work" } },
-          sharedSnapshot: { aboutYou: { fullName: "Bea L", preferredName: "Bea", universityEmail: "bea-uni@nottingham.ac.uk", universityEmailVerified: true, status: "undergraduate", statusOther: "", subject: "Physics", expectedGraduation: "2028-06", motivation: "zz-motivation", interests: "" }, answers: { hope: "zz-hope" }, availability: null, takenAt: new Date("2027-01-12T10:00:00Z") },
+          sharedSnapshot: { aboutYou: { fullName: "Bea L", preferredName: "Bea", universityEmail: "bea-uni@students.example.com", universityEmailVerified: true, status: "undergraduate", statusOther: "", subject: "Physics", expectedGraduation: "2028-06", motivation: "zz-motivation", interests: "" }, answers: { hope: "zz-hope" }, availability: null, takenAt: new Date("2027-01-12T10:00:00Z") },
           sentAt: new Date("2027-01-13T10:00:00Z"), afterDeadline: false, createdAt: new Date("2027-01-12T10:00:00Z"), updatedAt: new Date("2027-01-13T10:00:00Z"),
         },
       },
