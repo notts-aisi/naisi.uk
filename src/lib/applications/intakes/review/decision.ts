@@ -1,0 +1,171 @@
+import "server-only";
+import { isId } from "../../keys";
+import { parseIntakeApplicationId } from "../collections";
+
+/**
+ * A DECISION ON ONE APPLICATION, as this package READS it. It is written by
+ * the package that decides, so here there is a type and a fail-closed reader
+ * and nothing that writes.
+ *
+ * STAFF ONLY. A decision is what the committee has thought about somebody
+ * before they are told, so this module is server-only and nothing an
+ * applicant's request loads may reach it
+ * (`tests/applications-boundary.test.mjs`).
+ *
+ * ## Fail closed, in both directions
+ *
+ *  - {@link IntakeDecisionDoc.wasSent} says the document reads as SENT in any
+ *    way it can say so: a `sentAt`, a `sentByUid`, anything in `sent`, a
+ *    document that is there and is not an object. It is what refuses a
+ *    change to a review. A document that cannot be read counts as sent.
+ *  - What a screen SHOWS of a decision is only what was read cleanly: an
+ *    `outcome` this build does not know is nothing, so no outcome is shown
+ *    for a document nobody can read.
+ */
+
+export type DecisionOutcome = "accept" | "interview" | "suggest" | "not-this-time" | "decline";
+
+export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "not-this-time", "decline"];
+
+export const DECISION_LIMITS = {
+  holdReason: 200,
+  message: 4_000,
+  bookingLink: 500,
+  interviewNotes: 4_000,
+  maxSent: 12,
+  maxReversals: 12,
+  reversalReason: 500,
+} as const;
+
+export type DecisionHold = { reason: string; lookAgainOn: string | null };
+
+export type SuggestedIntake = { termId: string; intakeId: string };
+
+export type DecisionInterview = { invitedAt: Date | null; metAt: Date | null; notes: string };
+
+/** One send of the decision to the applicant: when, by whom, and what it was. */
+export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null };
+
+/** One reversal of a sent decision: when, by whom, and why. */
+export type DecisionReversal = { at: Date | null; byUid: string; reason: string };
+
+export type IntakeDecisionDoc = {
+  id: string;
+  termId: string;
+  intakeId: string;
+  uid: string;
+  outcome: DecisionOutcome | null;
+  hold: DecisionHold | null;
+  message: string;
+  bookingLink: string;
+  suggestedIntake: SuggestedIntake | null;
+  decidedByUid: string | null;
+  decidedAt: Date | null;
+  sentByUid: string | null;
+  sentAt: Date | null;
+  interview: DecisionInterview;
+  sent: DecisionSend[];
+  reversals: DecisionReversal[];
+  /**
+   * The document reads as sent in ANY way it can say so, or cannot be read at
+   * all. Never stored. What refuses a change to a review.
+   */
+  wasSent: boolean;
+  /** The document is there and could not be read as a decision. Never stored. */
+  unreadable: boolean;
+};
+
+type Raw = Record<string, unknown>;
+
+const isRecord = (v: unknown): v is Raw => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const asRecord = (v: unknown): Raw => (isRecord(v) ? v : {});
+const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+const uidOrNull = (v: unknown): string | null => (isId(v) ? v : null);
+
+function tsToDate(v: unknown): Date | null {
+  if (!v) return null;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+  const obj = v as { toDate?: () => Date };
+  if (typeof obj?.toDate === "function") {
+    const at = obj.toDate();
+    return at instanceof Date && !Number.isNaN(at.getTime()) ? at : null;
+  }
+  return null;
+}
+
+const readOutcome = (v: unknown): DecisionOutcome | null =>
+  typeof v === "string" && (DECISION_OUTCOMES as readonly string[]).includes(v) ? (v as DecisionOutcome) : null;
+
+function readHold(v: unknown): DecisionHold | null {
+  if (!isRecord(v)) return null;
+  const lookAgain = typeof v.lookAgainOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.lookAgainOn) ? v.lookAgainOn : null;
+  return { reason: str(v.reason, DECISION_LIMITS.holdReason), lookAgainOn: lookAgain };
+}
+
+function readSuggested(v: unknown): SuggestedIntake | null {
+  if (!isRecord(v) || !isId(v.termId) || !isId(v.intakeId)) return null;
+  return { termId: v.termId, intakeId: v.intakeId };
+}
+
+function readSends(v: unknown): DecisionSend[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, DECISION_LIMITS.maxSent).map((entry) => {
+    const raw = asRecord(entry);
+    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome) };
+  });
+}
+
+function readReversals(v: unknown): DecisionReversal[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, DECISION_LIMITS.maxReversals).map((entry) => {
+    const raw = asRecord(entry);
+    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", reason: str(raw.reason, DECISION_LIMITS.reversalReason) };
+  });
+}
+
+/**
+ * `intakeDecisions/{id}` as stored, or null when the id is not an
+ * application's. Called only for a document that exists: no document is no
+ * decision at all, and a caller holds null for it.
+ */
+export function normaliseIntakeDecision(id: string, data: unknown): IntakeDecisionDoc | null {
+  const key = parseIntakeApplicationId(id);
+  if (!key) return null;
+  const readable = isRecord(data);
+  const raw = asRecord(data);
+  const sentList = Array.isArray(raw.sent) ? raw.sent : [];
+  // A sentAt of any kind (even one that cannot be read as a time), a sender,
+  // anything in `sent`, or a `sent` that is not a list, reads as sent.
+  const saysSent =
+    (raw.sentAt !== undefined && raw.sentAt !== null) ||
+    (raw.sentByUid !== undefined && raw.sentByUid !== null && raw.sentByUid !== "") ||
+    sentList.length > 0 ||
+    (raw.sent !== undefined && raw.sent !== null && !Array.isArray(raw.sent));
+  const outcomeStored = raw.outcome !== undefined && raw.outcome !== null;
+  const outcome = readOutcome(raw.outcome);
+  const interview = asRecord(raw.interview);
+  return {
+    id,
+    termId: key.termId,
+    intakeId: key.intakeId,
+    uid: key.uid,
+    outcome,
+    hold: readHold(raw.hold),
+    message: str(raw.message, DECISION_LIMITS.message),
+    bookingLink: str(raw.bookingLink, DECISION_LIMITS.bookingLink),
+    suggestedIntake: readSuggested(raw.suggestedIntake),
+    decidedByUid: uidOrNull(raw.decidedByUid),
+    decidedAt: tsToDate(raw.decidedAt),
+    sentByUid: uidOrNull(raw.sentByUid),
+    sentAt: raw.sentAt === undefined || raw.sentAt === null ? null : tsToDate(raw.sentAt),
+    interview: {
+      invitedAt: tsToDate(interview.invitedAt),
+      metAt: tsToDate(interview.metAt),
+      notes: str(interview.notes, DECISION_LIMITS.interviewNotes),
+    },
+    sent: readSends(raw.sent),
+    reversals: readReversals(raw.reversals),
+    wasSent: !readable || saysSent,
+    unreadable: !readable || (outcomeStored && outcome === null),
+  };
+}

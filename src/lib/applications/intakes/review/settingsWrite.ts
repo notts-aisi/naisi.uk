@@ -1,0 +1,209 @@
+import "server-only";
+import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
+import type { SessionUser } from "@/lib/firebase/session";
+import { isId, own } from "../../keys";
+import { isApplicationForm, isPerCourseTerm } from "../../normalise";
+import { formRef } from "../../repo";
+import { cannotBeNamed, everyoneNamedOn, syncReviewerFlags } from "../../roles";
+import { canManageReviewers, withoutOwnApplication } from "../access";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { INTAKE_LIMITS } from "../model";
+import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
+import { termRefusesWrites } from "../writable";
+import { addBatch, reassign, splitEvenly, withoutReviewers } from "./batches";
+import {
+  BATCH_LABEL_NEEDED,
+  BATCH_NEEDS_PEOPLE,
+  BATCH_NEEDS_REVIEWERS,
+  NOT_A_REVIEWER,
+  NOTHING_TO_SPLIT,
+  NOT_FOUND_ERROR,
+  NO_REVIEWERS_TO_SPLIT,
+  NO_SUCH_BATCH,
+  REVIEWERS_FULL,
+} from "./model";
+import type { SettingsChange } from "./parse";
+import type { Done, Refusal } from "./store";
+import { accessOfIntake } from "./world";
+
+/**
+ * WHO REVIEWS WHAT: the intake's reviewers, and how its applications are
+ * shared between them. Two writers, each ONE transaction that reads the term
+ * and the intake's settings first and asks inside it who may
+ * (`canManageReviewers`: an admin, or this intake's lead), whether the term
+ * takes writes, and whether each person it names may be named at all (an
+ * admin or SU-recognised committee, against their live user document:
+ * `cannotBeNamed`, the check `setProgrammeRoles` makes for a combined form).
+ *
+ * A caller who may not is told "Not found", whatever the reason. Nobody is
+ * emailed. Nothing of an applicant's own is written.
+ *
+ * THE BATCHES FAIL CLOSED WITH THE REVIEWERS: taking somebody off the intake
+ * takes them out of every batch in the same write.
+ */
+
+const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
+
+const DEFAULT_SETTINGS = {
+  reviewMode: "everyone",
+  reviewsNeeded: 1,
+  batches: [],
+  emailTests: {},
+  outcomeWording: {},
+  questionsLockedAt: null,
+};
+
+/** Reviewers, whole list: who the intake names, in the term's own entry and in its union. */
+export async function setIntakeReviewers(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  wanted: readonly string[],
+): Promise<Done<{ added: string[]; removed: string[] }> | Refusal> {
+  if (!isId(termId) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
+  const reviewers = [...new Set(wanted)];
+  if (reviewers.length > INTAKE_LIMITS.maxBatchReviewers) return refuse(400, REVIEWERS_FULL);
+  if (!reviewers.every(isIdPart)) return refuse(400, NOT_A_REVIEWER);
+  const termRef = formRef(db, termId);
+  const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
+
+  const outcome = await db.runTransaction(async (tx): Promise<Done<{ added: string[]; removed: string[] }> | Refusal> => {
+    const termSnap = await tx.get(termRef);
+    if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
+    const stored = termSnap.data();
+    if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const term = normalisePerCourseTerm(termSnap.id, stored);
+    const entry = own(term.programmes, intakeId);
+    if (!entry) return refuse(404, NOT_FOUND_ERROR);
+    const settingsSnap = await tx.get(settingsRef);
+    // WHO MAY, from the term this transaction read.
+    if (!canManageReviewers(actor, accessOfIntake(termId, intakeId, entry))) return refuse(404, NOT_FOUND_ERROR);
+    // WHO MAY BE NAMED, against their live documents: newly named people only,
+    // so somebody who has since lost standing can still be taken off.
+    const fresh = reviewers.filter((uid) => !entry.reviewerUids.includes(uid));
+    if (fresh.length > 0) {
+      const unnameable = cannotBeNamed(await tx.getAll(...fresh.map((uid) => db.collection("users").doc(uid))));
+      if (unnameable) return refuse(400, unnameable.error);
+    }
+    const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
+    const namedBefore = new Set([...term.round.reviewerUids, ...everyoneNamedOn(term), ...finalDecider]);
+    const union = everyoneNamedOn({
+      programmeIds: term.programmeIds,
+      programmes: { ...term.programmes, [intakeId]: { ...entry, reviewerUids: reviewers } },
+    });
+    const namedAfter = new Set([...union, ...finalDecider]);
+    tx.update(termRef, {
+      [`programmes.${intakeId}.reviewerUids`]: reviewers,
+      reviewerUids: union,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    const gone = new Set(entry.reviewerUids.filter((uid) => !reviewers.includes(uid)));
+    if (settingsSnap.exists && gone.size > 0) {
+      const settings = normaliseIntakeSettings(settingsSnap.id, settingsSnap.data());
+      tx.update(settingsRef, { batches: withoutReviewers(settings.batches, gone), updatedAt: FieldValue.serverTimestamp() });
+    }
+    return {
+      ok: true,
+      value: {
+        added: [...namedAfter].filter((uid) => !namedBefore.has(uid)),
+        removed: [...namedBefore].filter((uid) => !namedAfter.has(uid)),
+      },
+    };
+  });
+  if (!outcome.ok) return outcome;
+  await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
+  return outcome;
+}
+
+/**
+ * The mode, the number of reviews wanted, and the batches. `applicantUids` is
+ * what the caller read before the transaction (sent applications, oldest
+ * first); the transaction asks again that each is sent and is not the
+ * caller's own.
+ */
+export async function changeReviewSettings(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  change: SettingsChange,
+  applicantUids: readonly string[],
+): Promise<Done<{ sentence: string | null }> | Refusal> {
+  if (!isId(termId) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
+  const termRef = formRef(db, termId);
+  const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
+  const wanted = withoutOwnApplication(actor, applicantUids.filter(isIdPart)).slice(0, 5_000);
+
+  return db.runTransaction(async (tx): Promise<Done<{ sentence: string | null }> | Refusal> => {
+    const termSnap = await tx.get(termRef);
+    if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
+    const stored = termSnap.data();
+    if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const term = normalisePerCourseTerm(termSnap.id, stored);
+    const entry = own(term.programmes, intakeId);
+    if (!entry) return refuse(404, NOT_FOUND_ERROR);
+    const settingsSnap = await tx.get(settingsRef);
+    if (!canManageReviewers(actor, accessOfIntake(termId, intakeId, entry))) return refuse(404, NOT_FOUND_ERROR);
+    const settings = normaliseIntakeSettings(settingsRef.id, settingsSnap.exists ? settingsSnap.data() : {});
+
+    const patch: DocumentData = {};
+    let sentence: string | null = null;
+
+    if (change.kind === "mode") patch.reviewMode = change.reviewMode;
+    else if (change.kind === "needed") patch.reviewsNeeded = change.reviewsNeeded;
+    else {
+      // The three that move people: the reviewers named must still clear the bar, now.
+      const reviewers = change.kind === "reassign" ? [change.reviewerUid] : change.kind === "from-filter" ? change.reviewerUids : [...entry.reviewerUids];
+      if (reviewers.some((uid) => !entry.reviewerUids.includes(uid))) return refuse(400, NOT_A_REVIEWER);
+      if (reviewers.length > 0) {
+        const unnameable = cannotBeNamed(await tx.getAll(...reviewers.map((uid) => db.collection("users").doc(uid))));
+        if (unnameable) return refuse(400, unnameable.error);
+      }
+      if (change.kind === "reassign") {
+        const moved = reassign(settings.batches, change.reviewerUid, change.batchId);
+        if (!moved) return refuse(404, NO_SUCH_BATCH);
+        patch.batches = moved;
+      } else {
+        // Each applicant is read again here: it has to be a sent application.
+        const apps = wanted.length === 0 ? [] : await tx.getAll(...wanted.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid))));
+        const sent = wanted.filter((_, at) => apps[at]?.exists && apps[at].data()?.stage === "sent" && apps[at].data()?.sentAt != null);
+        if (change.kind === "split") {
+          if (entry.reviewerUids.length === 0) return refuse(409, NO_REVIEWERS_TO_SPLIT);
+          if (sent.length === 0) return refuse(409, NOTHING_TO_SPLIT);
+          const split = splitEvenly({ reviewerUids: entry.reviewerUids, applicantUids: sent, reviewsNeeded: settings.reviewsNeeded });
+          if (!split.ok) return refuse(409, split.error);
+          patch.batches = split.batches;
+          patch.reviewMode = "batches";
+          sentence = split.sentence;
+        } else {
+          if (!change.label) return refuse(400, BATCH_LABEL_NEEDED);
+          if (change.reviewerUids.length === 0) return refuse(400, BATCH_NEEDS_REVIEWERS);
+          if (sent.length === 0) return refuse(409, BATCH_NEEDS_PEOPLE);
+          const added = addBatch(settings.batches, { label: change.label, reviewerUids: change.reviewerUids, applicantUids: sent });
+          if (!added.ok) return refuse(409, added.error);
+          patch.batches = added.batches;
+          sentence = `${sent.length} ${sent.length === 1 ? "application is" : "applications are"} now in ${change.label}.`;
+        }
+      }
+    }
+
+    if (settingsSnap.exists) tx.update(settingsRef, { ...patch, updatedAt: FieldValue.serverTimestamp() });
+    else {
+      tx.create(settingsRef, {
+        termId,
+        intakeId,
+        timeline: { phases: [], weeks: [] },
+        ...DEFAULT_SETTINGS,
+        ...patch,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    return { ok: true, value: { sentence } };
+  });
+}

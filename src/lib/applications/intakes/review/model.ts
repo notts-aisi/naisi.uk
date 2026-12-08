@@ -1,0 +1,150 @@
+/**
+ * REVIEWING AN INTAKE'S APPLICATIONS: the shapes, in one place. Types, limits
+ * and the sentences a refusal is made of. No behaviour and no server import,
+ * so a screen, a route and a test read the same ones.
+ *
+ * ## The records
+ *
+ *  - A REVIEW, `intakeReviews/{applicationId}__{reviewerUid}`: one reviewer's
+ *    scores, notes, lean and flag about one application. Written by its
+ *    reviewer alone, read by its reviewer and the intake's deciders alone.
+ *  - A DECISION, `intakeDecisions/{applicationId}`: read here, written by the
+ *    package that decides (`./decision.ts` reads it).
+ *  - WHO REVIEWS WHAT, on `intakeSettings`: `reviewMode`, `reviewsNeeded` and
+ *    `batches`, and on the term's entry for the intake `reviewerUids`.
+ *
+ * ## A stage is worked out, never stored
+ *
+ * See `./stage.ts`: one function, used by the counts, the filter and the list.
+ */
+
+/** A reviewer's suggestion. It decides nothing. */
+export type Lean = "accept" | "interview" | "another-course" | "not-this-time" | "unsure";
+
+export const LEANS: readonly Lean[] = ["accept", "interview", "another-course", "not-this-time", "unsure"];
+
+export const LEAN_LABEL: Record<Lean, string> = {
+  accept: "Accept",
+  interview: "Interview",
+  "another-course": "Another course",
+  "not-this-time": "Not this time",
+  unsure: "Unsure",
+};
+
+/** "+ Standout" or "− Worrying", with a one-line reason. */
+export type FlagKind = "standout" | "worrying";
+
+export const FLAG_KINDS: readonly FlagKind[] = ["standout", "worrying"];
+
+export const FLAG_LABEL: Record<FlagKind, string> = { standout: "+ Standout", worrying: "− Worrying" };
+
+export type ReviewFlag = { kind: FlagKind; reason: string };
+
+export const REVIEW_LIMITS = {
+  minScore: 1,
+  maxScore: 5,
+  /** A note on one answer. */
+  note: 2_000,
+  /** A note on one section. */
+  sectionNote: 2_000,
+  /** "Your overall impression". */
+  candidateNote: 4_000,
+  /** A flag's reason is one line. */
+  flagReason: 140,
+  /** The most questions an intake's sections can hold: 8 shared sets and 6 of its own, 12 questions each. */
+  maxKeys: 168,
+  maxSections: 14,
+} as const;
+
+/** `intakeReviews/{id}`, as this system reads it. */
+export type IntakeReviewDoc = {
+  id: string;
+  applicationId: string;
+  termId: string;
+  intakeId: string;
+  applicantUid: string;
+  reviewerUid: string;
+  /** Keyed `"setId.questionId"`, scored questions only, each a whole number 1 to 5. */
+  scores: Record<string, number>;
+  notes: Record<string, string>;
+  /** Keyed by section id. A section's own score is worked out, never kept. */
+  sectionNotes: Record<string, string>;
+  candidateNote: string;
+  lean: Lean | null;
+  flag: ReviewFlag | null;
+  submittedAt: Date | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
+
+/** What a reviewer sends to save or submit their review. Parsed in `./parse.ts`. */
+export type ReviewInput = {
+  scores: Record<string, number>;
+  notes: Record<string, string>;
+  sectionNotes: Record<string, string>;
+  candidateNote: string;
+  lean: Lean | null;
+  flag: ReviewFlag | null;
+  submit: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// Stages
+// ---------------------------------------------------------------------------
+
+/**
+ * Where one application stands, as ONE value. WORKED OUT, never stored:
+ *
+ *  - `started`: made and not sent;
+ *  - `sent`: sent, with no review submitted yet and no decision;
+ *  - `in-review`: at least one review submitted, no decision;
+ *  - `on-hold`: a decider has parked it;
+ *  - `ready-to-send`: decided and not yet sent to the applicant;
+ *  - `decision-sent`: the applicant has been told.
+ */
+export type StageName = "started" | "sent" | "in-review" | "on-hold" | "ready-to-send" | "decision-sent";
+
+export const STAGE_NAMES: readonly StageName[] = ["started", "sent", "in-review", "on-hold", "ready-to-send", "decision-sent"];
+
+export const STAGE_LABEL: Record<StageName, string> = {
+  started: "Started, not sent",
+  sent: "Sent",
+  "in-review": "In review",
+  "on-hold": "On hold",
+  "ready-to-send": "Ready to send",
+  "decision-sent": "Decision sent",
+};
+
+/** The word in a row's Stage column. */
+export const STAGE_ROW_LABEL: Record<StageName, string> = {
+  started: "Started",
+  sent: "Sent",
+  "in-review": "In review",
+  "on-hold": "On hold",
+  "ready-to-send": "Ready to send",
+  "decision-sent": "Decision sent",
+};
+
+// ---------------------------------------------------------------------------
+// Sentences
+// ---------------------------------------------------------------------------
+
+export const NOT_FOUND_ERROR = "Not found";
+export const DECISION_SENT_REVIEW =
+  "A decision on this application has been sent, so reviews of it can no longer change.";
+export const NEEDS_A_LEAN = "Pick your lean before you submit your review.";
+export const FLAG_NEEDS_REASON = "A flag needs a one-line reason.";
+export const BODY_NOT_READ = "That could not be read. Reload the page and try again.";
+export const COULD_NOT_SAVE_REVIEW = "We could not save your review. Try again in a moment.";
+export const NO_INTAKE_HERE = "There is no course here.";
+export const ONLY_DECIDERS = "Only admins and this course’s lead can do that.";
+export const SETTINGS_NOT_READ = "This course’s review settings could not be read, so nothing can change here.";
+export const REVIEWERS_FULL = "A course takes at most 12 reviewers.";
+export const NO_REVIEWERS_TO_SPLIT = "Add at least one reviewer to this course before splitting applications between them.";
+export const NOTHING_TO_SPLIT = "There are no sent applications to split yet.";
+export const BATCH_NEEDS_PEOPLE = "No sent application matches that filter, so there is nothing to put in a batch.";
+export const BATCH_NEEDS_REVIEWERS = "Choose at least one reviewer for the batch.";
+export const BATCH_LABEL_NEEDED = "Give the batch a name.";
+export const TOO_MANY_BATCHES = "A course takes at most 12 batches.";
+export const NOT_A_REVIEWER = "That person is not a reviewer of this course. Add them first.";
+export const NO_SUCH_BATCH = "There is no such batch.";

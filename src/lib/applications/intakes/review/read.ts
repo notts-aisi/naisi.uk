@@ -1,0 +1,173 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import type { SessionUser } from "@/lib/firebase/session";
+import { isId } from "../../keys";
+import { eligibleReviewers, namesFor } from "../../editor/people";
+import type { CandidateView } from "../../editor/views";
+import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
+import { isIdPart } from "../collections";
+import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
+import { allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
+import { contextOfWorld, factsOf, gateFor, loadWorld, type World } from "./world";
+
+/**
+ * THE READS BEHIND THE REVIEW SCREENS, each answering for the caller's role.
+ *
+ * The order is the same in every one: the intake and the caller's role on it
+ * (nobody, an admin, the lead, a reviewer), then what that role may read. A
+ * caller with no role, an application the caller may not read, one that does
+ * not exist and the caller's own are ONE answer: 404 "Not found", with
+ * nothing beside it.
+ *
+ * Staff only: nothing an applicant's request loads reaches this file.
+ */
+
+export type Answer<T> = { ok: true; value: T } | { ok: false; status: 403 | 404; error: string };
+
+const notFound = (): { ok: false; status: 404; error: string } => ({ ok: false, status: 404, error: NOT_FOUND_ERROR });
+
+async function open(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<{ world: World; role: IntakeRole } | null> {
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return null;
+  const role = roleOnIntake(user, world.access);
+  return role ? { world, role } : null;
+}
+
+const isDeciderRole = (role: IntakeRole) => role === "admin" || role === "lead";
+
+/** The names a decider's screens use: every reviewer named or reviewing. */
+async function namesForDecider(db: Firestore, world: World): Promise<Map<string, string>> {
+  return namesFor(db, [...world.access.reviewerUids, ...world.reviews.map((review) => review.reviewerUid), ...(world.access.leadUid ? [world.access.leadUid] : [])]);
+}
+
+export type ListView = { role: IntakeRole; view: QueueView | AllView };
+
+/** "queue" for any reviewer (a decider too), "all" for a decider alone. */
+export async function readList(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+  which: "queue" | "all",
+  filters: Filters,
+): Promise<Answer<ListView>> {
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened) return notFound();
+  const { world, role } = opened;
+  const gate = gateFor(user, world);
+  if (which === "all") {
+    if (!isDeciderRole(role)) return { ok: false, status: 403, error: ONLY_DECIDERS };
+    const context = contextOfWorld(world, await namesForDecider(db, world));
+    return { ok: true, value: { role, view: allFor(factsOf(world), context, gate, filters) } };
+  }
+  const context = contextOfWorld(world, new Map());
+  return { ok: true, value: { role, view: queueFor(user.uid, factsOf(world), context, gate, filters.search) } };
+}
+
+export type OneView = { role: IntakeRole; application: ReviewerApplicationView | DeciderApplicationView };
+
+export async function readOne(db: Firestore, user: SessionUser, termId: string, intakeId: string, applicantUid: string): Promise<Answer<OneView>> {
+  if (!isIdPart(applicantUid)) return notFound();
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened) return notFound();
+  const { world, role } = opened;
+  const fact = factsOf(world).find((each) => each.application.uid === applicantUid);
+  if (!fact) return notFound();
+  const names = isDeciderRole(role) ? await namesForDecider(db, world) : new Map<string, string>();
+  const application = oneFor(user.uid, fact, contextOfWorld(world, names), gateFor(user, world));
+  return application ? { ok: true, value: { role, application } } : notFound();
+}
+
+// ---------------------------------------------------------------------------
+// Reviewers and batches
+// ---------------------------------------------------------------------------
+
+export type SetupView = {
+  reviewMode: "everyone" | "batches";
+  /** The stored mode could not be read: reviewers read nothing until one is saved. */
+  modeUnreadable: boolean;
+  settingsMissing: boolean;
+  reviewsNeeded: number;
+  coverage: { have: number; total: number; needed: number };
+  batches: { id: string; label: string; applications: number; reviewers: string[] }[];
+  reviewers: { uid: string; name: string; batchId: string | null; batchLabel: string | null; batchSize: number; done: number }[];
+  candidates: CandidateView[];
+};
+
+export async function readSetup(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<SetupView>> {
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened) return notFound();
+  const { world, role } = opened;
+  if (!isDeciderRole(role)) return { ok: false, status: 403, error: ONLY_DECIDERS };
+  const [names, candidates] = await Promise.all([namesForDecider(db, world), eligibleReviewers(db)]);
+  const settings = world.settings;
+  const needed = settings?.reviewsNeeded ?? 1;
+  // Nobody counts their own application towards what the intake has covered.
+  const sentUids = withoutOwnApplication(
+    user,
+    world.applications.filter((application) => application.stage === "sent").map((application) => application.uid),
+  );
+  const submittedBy = (uid: string) => world.reviews.filter((review) => review.applicantUid === uid && review.submittedAt !== null).length;
+  const batches = settings?.batches ?? [];
+  const reviewerUids = world.access.reviewerUids;
+  return {
+    ok: true,
+    value: {
+      reviewMode: settings?.reviewMode ?? "everyone",
+      modeUnreadable: settings === null || settings.reviewModeUnreadable,
+      settingsMissing: settings === null,
+      reviewsNeeded: needed,
+      coverage: { have: sentUids.filter((uid) => submittedBy(uid) >= needed).length, total: sentUids.length, needed },
+      batches: batches.map((batch) => ({
+        id: batch.id,
+        label: batch.label,
+        applications: batch.applicantUids.length,
+        reviewers: batch.reviewerUids.map((uid) => names.get(uid) ?? "Somebody with no name set"),
+      })),
+      reviewers: reviewerUids.map((uid) => {
+        const batch = batches.find((each) => each.reviewerUids.includes(uid)) ?? null;
+        return {
+          uid,
+          name: names.get(uid) ?? "Somebody with no name set",
+          batchId: batch?.id ?? null,
+          batchLabel: batch?.label ?? null,
+          batchSize: batch?.applicantUids.length ?? 0,
+          done: world.reviews.filter((review) => review.reviewerUid === uid && review.submittedAt !== null).length,
+        };
+      }),
+      candidates,
+    },
+  };
+}
+
+/** What a page needs to know before it draws a tab: the caller's role on the intake, or null. */
+export async function roleFor(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<IntakeRole | null> {
+  return (await open(db, user, termId, intakeId))?.role ?? null;
+}
+
+/**
+ * The sent applications a batch change is about, oldest first: all of them,
+ * or the ones a filter picks out. Read BEFORE the writer's transaction, which
+ * asks again that each is sent and that the caller may batch it. Never the
+ * caller's own.
+ */
+export async function readApplicantUids(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+  filters: Filters | null,
+): Promise<string[]> {
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened || !isDeciderRole(opened.role)) return [];
+  const { world } = opened;
+  const gate = gateFor(user, world);
+  const facts = factsOf(world);
+  const picked =
+    filters === null
+      ? facts.filter((fact) => fact.application.stage === "sent" && gate.read(fact.application.uid)).map((fact) => fact.application.uid)
+      : uidsMatching(facts, contextOfWorld(world, new Map()), gate, filters);
+  const sentAt = new Map(world.applications.map((application) => [application.uid, application.sentAt?.getTime() ?? 0]));
+  return withoutOwnApplication(user, picked).sort((a, b) => (sentAt.get(a) ?? 0) - (sentAt.get(b) ?? 0) || a.localeCompare(b));
+}
