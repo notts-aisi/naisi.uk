@@ -194,9 +194,9 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * Every email an intake words and tests: each outcome's, and the confirmation
  * an applicant is sent when they send an application.
  */
-export type IntakeEmailKind = IntakeOutcome | "confirmation";
+export type IntakeEmailKind = IntakeOutcome | "invitation" | "reversal" | "second-place" | "confirmation";
 
-export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "confirmation"];
+export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "invitation", "reversal", "second-place", "confirmation"];
 
 /** `intakeSettings/{termId}__{intakeId}`, as this system reads it. */
 export type IntakeSettingsDoc = {

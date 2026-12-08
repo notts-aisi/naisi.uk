@@ -1,0 +1,168 @@
+import type { EmailWording } from "../../model";
+import { paragraphsOf } from "../confirmationWords";
+
+/**
+ * EVERY WORD OF THE EMAILS A DECISION SENDS, in one place.
+ *
+ * Seven kinds, each a template in `src/emails/` that draws its sentences from
+ * {@link outcomeLines} and writes none of its own
+ * (`tests/intake-decide-emails.test.mjs` holds the template to that). That is
+ * what lets the test an intake needs before a kind may go
+ * (`./outcomeTest.ts`) go stale when the words change: the fingerprint is taken
+ * over what this says for fixed sample values and over the intake's own
+ * wording, so editing a sentence here makes every recorded test stale.
+ *
+ * | Kind | To | Says |
+ * | --- | --- | --- |
+ * | `accept` | the applicant | a place on the course, this term |
+ * | `lets-talk` | the applicant | the decider's own message, and a booking link if there is one |
+ * | `another-course` | the applicant | that another course suits them better |
+ * | `invitation` | the person invited | that they are invited, and where to answer |
+ * | `not-this-time` | the applicant | the intake's own kind no |
+ * | `reversal` | the applicant | the admin's own message |
+ * | `second-place` | the person | the admin's own message |
+ *
+ * NOTHING AN APPLICANT TYPED GOES INTO ONE. The words applicants never see
+ * (waitlist, rejected, pool, on hold, score, lean) appear in none.
+ *
+ * Pure: no server import, so a template, the fingerprint, a preview and a test
+ * read the same words.
+ */
+
+export type OutcomeEmailKind = "accept" | "lets-talk" | "another-course" | "invitation" | "not-this-time" | "reversal" | "second-place";
+
+export const OUTCOME_EMAIL_KINDS: readonly OutcomeEmailKind[] = [
+  "accept",
+  "lets-talk",
+  "another-course",
+  "invitation",
+  "not-this-time",
+  "reversal",
+  "second-place",
+];
+
+/** What a person (a decider) reads for each kind: "the Accepted email". */
+export const OUTCOME_KIND_LABEL: Record<OutcomeEmailKind, string> = {
+  accept: "Accepted",
+  "lets-talk": "Let’s talk",
+  "another-course": "Another course",
+  invitation: "Invitation",
+  "not-this-time": "Not this time",
+  reversal: "Reversal",
+  "second-place": "Second place",
+};
+
+export type OutcomeValues = {
+  /** "Technical AI Safety". */
+  course: string;
+  /** "Spring 2027". */
+  term: string;
+  /** Where the person reads their application, or "" when the site has no address of its own. */
+  applicationUrl: string;
+  /** The decider's own words (Let’s talk, Another course, an accept's note) or the admin's message (reversal, second place). Plain text. */
+  message: string;
+  /** A booking link the site would open, or "". */
+  bookingLink: string;
+  /** The other course a suggestion names, or "". */
+  otherCourse: string;
+};
+
+export type OutcomeLines = {
+  subject: string;
+  /** The first line, which is also the preview. */
+  received: string;
+  /** Every further paragraph, in order. Plain text. */
+  paragraphs: string[];
+  /** "Book a time" with its address, or null. */
+  button: { label: string; href: string } | null;
+  /** What the link to the application is called, or "" when there is none. */
+  linkLabel: string;
+};
+
+/** The values the fingerprint draws every kind with. Fixed: never a person's. */
+export const OUTCOME_SAMPLE: OutcomeValues = {
+  course: "Sample course",
+  term: "Sample term",
+  applicationUrl: "https://example.org/applications/sample-term/sample-course",
+  message: "Sample message from the person who decided.",
+  bookingLink: "https://example.org/book",
+  otherCourse: "Sample other course",
+};
+
+export const OUTCOME_LINK_LABEL = "Open your application on the site";
+export const BOOK_A_TIME = "Book a time";
+
+const EVENTS_SENTENCE = "We would love to see you at our events, which anybody can come to.";
+const NO_THIS_TIME = "We are not able to offer you a place this time.";
+
+/** The email's sentences for these values. Wording the intake wrote of its own is added under the first line. */
+export function outcomeLines(
+  kind: OutcomeEmailKind,
+  v: OutcomeValues,
+  wording?: Pick<EmailWording, "subject" | "body"> | null,
+): OutcomeLines {
+  const ownSubject = wording?.subject.trim() ?? "";
+  const own = wording ? paragraphsOf(wording.body) : [];
+  const said = paragraphsOf(v.message);
+  const link = v.applicationUrl ? OUTCOME_LINK_LABEL : "";
+  const base = { button: null, linkLabel: link };
+  switch (kind) {
+    case "accept": {
+      const received = `You have a place on ${v.course}, ${v.term}.`;
+      return { ...base, subject: ownSubject || received, received, paragraphs: [...own, ...said] };
+    }
+    case "lets-talk": {
+      const received = `Thank you for applying to ${v.course}, ${v.term}. We would like to talk with you.`;
+      return {
+        ...base,
+        subject: ownSubject || `We would like to talk about ${v.course}, ${v.term}`,
+        received,
+        paragraphs: [...own, ...said],
+        button: v.bookingLink ? { label: BOOK_A_TIME, href: v.bookingLink } : null,
+      };
+    }
+    case "another-course": {
+      const received = `Thank you for applying to ${v.course}, ${v.term}. We think ${v.otherCourse} would suit you better.`;
+      return { ...base, subject: ownSubject || `A suggestion about your application to ${v.course}`, received, paragraphs: [...own, ...said] };
+    }
+    case "invitation": {
+      const received = `You are invited to join ${v.course}, ${v.term}.`;
+      return {
+        ...base,
+        subject: ownSubject || received,
+        received,
+        paragraphs: [...own, "Open your application on the site to accept the invitation or to decline it."],
+      };
+    }
+    case "not-this-time": {
+      const received = `Thank you for applying to ${v.course}, ${v.term}. ${NO_THIS_TIME}`;
+      return { ...base, subject: ownSubject || `Your application to ${v.course}, ${v.term}`, received, paragraphs: [...own, EVENTS_SENTENCE] };
+    }
+    case "reversal": {
+      const [first = "", ...rest] = said;
+      return { ...base, subject: ownSubject || `About your application to ${v.course}, ${v.term}`, received: first, paragraphs: rest };
+    }
+    case "second-place": {
+      const [first = "", ...rest] = said;
+      return { ...base, subject: ownSubject || `A second place on ${v.course}, ${v.term}`, received: first, paragraphs: rest };
+    }
+  }
+}
+
+/** The message box of a reversal, filled in for the admin to edit. They press send themselves. */
+export function reversalTemplate(input: { firstName: string; course: string; term: string }): string {
+  return [
+    `Hello ${input.firstName},`,
+    `We have changed what we told you about your application to ${input.course}, ${input.term}. Please read your application on the site for where it stands now.`,
+    "We are sorry for the confusion.",
+  ].join("\n\n");
+}
+
+/** The message box of a second place, filled in for the admin to edit. They press send themselves. */
+export function secondPlaceTemplate(input: { firstName: string; course: string; term: string }): string {
+  return [
+    `Hello ${input.firstName},`,
+    `We would like to offer you a place on ${input.course}, ${input.term}. This is a second place this term, beside the one you already hold.`,
+    "Your application on the site has the details.",
+  ].join("\n\n");
+}
