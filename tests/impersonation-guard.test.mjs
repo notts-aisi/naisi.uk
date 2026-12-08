@@ -52,6 +52,9 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GUARDED_TREES = [
   "src/app/api/courses",
   "src/app/api/admissions",
+  // A person's own usual week and week-by-week changes: written in the
+  // member's own name, on a record the member alone owns.
+  "src/app/api/availability",
   // The member-record tree. It holds one route today, the conduct flag, and a
   // single MUST_GUARD entry would cover that one route; the tree is registered
   // so the NEXT route added beside it (a note, a ban, a merge) is caught by
@@ -599,6 +602,9 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/application/route.ts", "saves the draft of an application in the applicant's own name, and creates the application on the first save"],
   ["src/app/api/admissions/forms/[roundId]/application/send/route.ts", "sends an application, which puts somebody's answers in front of each programme's lead and reviewers"],
   ["src/app/api/admissions/forms/[roundId]/application/access-requirements/route.ts", "reads and saves an applicant's own access-requirements answer; during a view-as session the session is the member's, so even the read would hand an admin that answer with nothing recording it"],
+  ["src/app/api/availability/usual/route.ts", "writes a person's own usual week, through the intake applicant's gate, which refuses a view-as session first"],
+  ["src/app/api/availability/week/route.ts", "writes one week of a person's own record, through the intake applicant's gate, which refuses a view-as session first"],
+  ["src/app/api/availability/week/right/route.ts", "marks one week of a person's own record right, through the intake applicant's gate, which refuses a view-as session first"],
   ["src/app/api/admissions/forms/[roundId]/application/availability/route.ts", "changes the week a place painted, in its owner's own application, until groups go out"],
   ["src/app/api/admissions/forms/[roundId]/application/reply/route.ts", "records an applicant's reply to their offer or invitation in their own name, which can give their place back, and accepting an invitation approves their own account if it was still waiting"],
   // The application form's review screens. Every write here is recorded under
@@ -927,7 +933,14 @@ const DECLARED_HANDLER = new RegExp(
 );
 const CONST_HANDLER = new RegExp(`export\\s+const\\s+(${METHODS})\\s*[:=]`, "g");
 const ALIASED_EXPORT = /export\s*\{([^}]*)\}/g;
-const GUARD_CALL = /assertNotImpersonating\(\)/g;
+/**
+ * What counts as the guard at the top of a handler: `assertNotImpersonating()`
+ * itself, or `requireIntakeApplicant()`, the applicant lane's gate for an
+ * intake, whose first act is `assertNotImpersonating()` (it refuses a view-as
+ * session first, then applies the applicant bar;
+ * `tests/intakes-who-sees-what.test.mjs` runs it).
+ */
+const GUARD_CALL = /(?:assertNotImpersonating|requireIntakeApplicant)\(\)/g;
 
 /** Lines after a handler's opening within which the guard must appear. Wide
  *  enough for a multi-line signature and a RouteContext type, far too narrow
@@ -1018,8 +1031,8 @@ test("every listed high-trust course route calls assertNotImpersonating()", () =
     }
     assert.match(
       source,
-      /from "@\/lib\/firebase\/impersonation"/,
-      `${path} must import assertNotImpersonating from @/lib/firebase/impersonation.`,
+      /from "@\/lib\/firebase\/impersonation"|from "@\/lib\/applications\/intakes\/applicantGate"/,
+      `${path} must import assertNotImpersonating from @/lib/firebase/impersonation, or requireIntakeApplicant from the applicant gate.`,
     );
   }
 });

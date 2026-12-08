@@ -1,3 +1,4 @@
+import Link from "next/link";
 import PageHead from "@/components/ui/PageHead";
 import { MaintenanceNotice } from "@/features/admin/AdminLockUI";
 import KairosSetting from "@/features/kairos/KairosSetting";
@@ -51,6 +52,14 @@ export default async function ProfilePage() {
           <KairosSetting shared={shared} />
         </ProfileSection>
       )}
+      {/* Where the week somebody painted on an application is kept, and changed. */}
+      <ProfileSection
+        headingId="free-heading"
+        title="When you’re free"
+        description="When you’re usually free, and any week that differs from it."
+      >
+        <Link href="/profile/availability">Change when you’re free</Link>
+      </ProfileSection>
       {/* Shows a notice while an admin is editing this member's details. */}
       <MaintenanceNotice />
     </div>

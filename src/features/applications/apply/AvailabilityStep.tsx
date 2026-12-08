@@ -8,6 +8,7 @@ import {
   DAY_LONG,
   DAY_SHORT,
   DISPLAY_DAYS,
+  FREE_STATE_WORDS,
   clearRun,
   clockLabel,
   copyToWeekdays,
@@ -15,6 +16,7 @@ import {
   paintRun,
   paintedSlots,
   runLabel,
+  runsAgainst,
   runsOf,
   slotMinute,
   totalFree,
@@ -122,10 +124,18 @@ export default function AvailabilityStep({
   grid,
   columns,
   onChange,
+  usual,
 }: {
   grid: AvailabilityGrid;
   columns: DayColumns;
   onChange: (next: DayColumns) => void;
+  /**
+   * The usual week, when the week drawn is one week's changes from it. Time
+   * free only this week is then drawn as its own block (`data-changed`),
+   * apart from time that is free in the usual week too. Absent, every block
+   * is drawn as it always was.
+   */
+  usual?: DayColumns;
 }) {
   const slots = slotCountFor(grid);
   const marks = hourMarks(grid);
@@ -312,7 +322,13 @@ export default function AvailabilityStep({
     apply(next, `Added ${DAY_LONG[typedDay]}, ${runLabel(run, grid)}.`, true);
   }
 
-  const listed = DISPLAY_DAYS.flatMap((day) => runsOf(columns[day]).map((run) => ({ day, run })));
+  // On a week drawn against the usual week, each time says in words which kind of free it is.
+  const listed = DISPLAY_DAYS.flatMap((day) =>
+    (usual
+      ? runsAgainst(columns[day], usual[day])
+      : runsOf(columns[day]).map((run) => ({ run, changed: false }))
+    ).map(({ run, changed }) => ({ day, run, changed })),
+  );
 
   // What was just done, and the way back. One line, drawn in one of two boxes
   // that are both always on the page: the panel's while the panel is open and
@@ -423,13 +439,17 @@ export default function AvailabilityStep({
               onPointerUp={(event) => endDrag(event, true)}
               onPointerCancel={(event) => endDrag(event, false)}
             >
-              {runsOf(columns[day]).map((run) => (
+              {(usual
+                ? runsAgainst(columns[day], usual[day])
+                : runsOf(columns[day]).map((run) => ({ run, changed: false }))
+              ).map(({ run, changed }) => (
                 <button
-                  key={`${run.from}-${run.to}`}
+                  key={`${run.from}-${run.to}-${changed ? "c" : "u"}`}
                   type="button"
                   className={styles.block}
+                  data-changed={changed ? "true" : undefined}
                   style={{ "--from": run.from, "--len": run.to - run.from } as CSSProperties}
-                  aria-label={`${DAY_LONG[day]}, free ${runLabel(run, grid)}`}
+                  aria-label={`${DAY_LONG[day]}, free ${runLabel(run, grid)}${usual ? `, ${changed ? FREE_STATE_WORDS.changed : FREE_STATE_WORDS.usual}` : ""}`}
                   onClick={(event) => {
                     // Only a keyboard or a screen reader gets here with no
                     // pointer behind it: a pointer press is the column's.
@@ -563,10 +583,11 @@ export default function AvailabilityStep({
             <div className={styles.said}>{undoInPanel ? saidLine : null}</div>
             {listed.length > 0 ? (
               <ul className={styles.typedList} aria-label="Your times">
-                {listed.map(({ day, run }) => (
-                  <li key={runKey(day, run)} className={styles.typedItem}>
+                {listed.map(({ day, run, changed }) => (
+                  <li key={`${runKey(day, run)}-${changed ? "c" : "u"}`} className={styles.typedItem}>
                     <span>
                       {DAY_SHORT[day]} {runLabel(run, grid)}
+                      {usual ? `, ${changed ? FREE_STATE_WORDS.changed : FREE_STATE_WORDS.usual}` : ""}
                     </span>
                     <button
                       type="button"

@@ -1,0 +1,330 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Modal from "@/components/ui/Modal";
+import { own } from "@/lib/applications/keys";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { AVAILABILITY_GRID, type AvailabilityView } from "@/lib/applications/availability/model";
+import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admissions/availabilityModel";
+import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
+import { FREE_WORDS } from "./words";
+import styles from "./availability.module.css";
+
+const USUAL = "usual";
+/** How many weeks the tabs show at once, before the arrow. */
+const TABS_SHOWN = 4;
+
+/** The tab's label for a Monday: "W/C 1 FEB". */
+function tabLabel(week: string): string {
+  const day = formatSiteDate(new Date(`${week}T12:00:00Z`), { day: "numeric", month: "short" });
+  return `W/C ${day.toUpperCase()}`;
+}
+
+/** The London date a week was marked right, in the site's format: "5 Feb 2027". */
+function markedOn(instant: string): string {
+  return formatSiteDate(new Date(instant), { day: "numeric", month: "short", year: "numeric" });
+}
+
+function columnsOf(days: string[]): DayColumns {
+  return maskToColumns({ ...AVAILABILITY_GRID, days }, AVAILABILITY_GRID);
+}
+
+function daysOf(columns: DayColumns): string[] {
+  return columnsToMask(columns, AVAILABILITY_GRID).days;
+}
+
+/**
+ * "When you're free": the signed-in person's own usual week and the weeks
+ * after this one. It takes fields (the view of their own record, and where
+ * the way back goes), never a document. Every save goes through a route and
+ * the line under the grid says honestly whether it was saved.
+ *
+ * Painting is never lost silently: a tab with painting that is not saved says
+ * so on its tab, leaving the page asks first, and painting done while a save
+ * is in flight is kept when the save comes back.
+ */
+export default function WhenYoureFreePage({
+  initial,
+  back,
+}: {
+  initial: AvailabilityView;
+  back: { href: string; label: string };
+}) {
+  const router = useRouter();
+  const [view, setView] = useState<AvailabilityView>(initial);
+  const [tab, setTab] = useState<string>(USUAL);
+  const [first, setFirst] = useState(0);
+  const [drafts, setDrafts] = useState<Record<string, DayColumns>>({});
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const allowLeave = useRef(false);
+
+  const usual = useMemo(() => columnsOf(view.usual), [view.usual]);
+  const weekView = view.weeks.find((w) => w.week === tab) ?? null;
+
+  /** What is stored for a tab. */
+  function storedFor(key: string): DayColumns {
+    const w = view.weeks.find((each) => each.week === key);
+    return key === USUAL || !w ? usual : columnsOf(w.days);
+  }
+
+  /** Whether a tab holds painting that differs from what is stored. */
+  function unsaved(key: string): boolean {
+    const draft = own(drafts, key);
+    return draft !== undefined && daysOf(draft).join("") !== daysOf(storedFor(key)).join("");
+  }
+
+  const draft = own(drafts, tab);
+  const columns = draft ?? storedFor(tab);
+  const dirty = unsaved(tab);
+  const anyUnsaved = Object.keys(drafts).some(unsaved);
+
+  useEffect(() => {
+    if (!anyUnsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (allowLeave.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [anyUnsaved]);
+
+  function choose(next: string) {
+    setTab(next);
+    setSaid(null);
+  }
+
+  function edit(next: DayColumns) {
+    setDrafts((d) => ({ ...d, [tab]: next }));
+    setSaid(null);
+  }
+
+  type Answer = { availability?: AvailabilityView; error?: string };
+
+  async function send(path: string, method: "PUT" | "POST", body: unknown): Promise<{ ok: boolean; data: Answer | null }> {
+    const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = (await res.json().catch(() => null)) as Answer | null;
+    return { ok: res.ok && !!data?.availability, data };
+  }
+
+  /** What was sent has been stored: take the stored view, and drop the painting only if it is still what was sent. */
+  function settle(key: string, next: AvailabilityView, sent: string[]) {
+    setView(next);
+    setDrafts((d) => {
+      const now = own(d, key);
+      if (now === undefined || daysOf(now).join("") !== sent.join("")) return d;
+      const rest = { ...d };
+      delete rest[key];
+      return rest;
+    });
+  }
+
+  /** Show what is stored, after something failed, keeping the painting. */
+  async function showStored() {
+    try {
+      const res = await fetch("/api/availability");
+      const data = (await res.json().catch(() => null)) as Answer | null;
+      if (res.ok && data?.availability) setView(data.availability);
+    } catch {
+      // The line says it did not save; the page stays as it was.
+    }
+  }
+
+  async function save() {
+    if (busy) return;
+    const key = tab;
+    const days = daysOf(columns);
+    setBusy(true);
+    setSaid(null);
+    try {
+      const { ok, data } =
+        key === USUAL
+          ? await send("/api/availability/usual", "PUT", { days })
+          : await send("/api/availability/week", "PUT", { week: key, days });
+      if (!ok || !data?.availability) throw new Error(data?.error ?? FREE_WORDS.notSaved);
+      settle(key, data.availability, days);
+      setSaid({ ok: true, text: FREE_WORDS.saved });
+    } catch (err) {
+      setSaid({ ok: false, text: err instanceof Error ? err.message : FREE_WORDS.notSaved });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** "This week is right": the week as shown, and the usual week it was drawn from, in one request. */
+  async function markRight() {
+    if (busy || tab === USUAL) return;
+    const key = tab;
+    const days = daysOf(columns);
+    setBusy(true);
+    setSaid(null);
+    try {
+      const { ok, data } = await send("/api/availability/week/right", "POST", { week: key, days, usual: view.usual });
+      if (!ok || !data?.availability) {
+        if (data?.availability) {
+          // Refused with the fresh week: show it, and the painting that was made on the old one goes.
+          setView(data.availability);
+          setDrafts((d) => {
+            const rest = { ...d };
+            delete rest[key];
+            return rest;
+          });
+        } else {
+          await showStored();
+        }
+        throw new Error(data?.error ?? FREE_WORDS.notSaved);
+      }
+      settle(key, data.availability, days);
+      setSaid({ ok: true, text: FREE_WORDS.saved });
+    } catch (err) {
+      setSaid({ ok: false, text: err instanceof Error ? err.message : FREE_WORDS.notSaved });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shown = view.weeks.slice(first, first + TABS_SHOWN);
+  const named = (key: string, label: string) => (unsaved(key) ? FREE_WORDS.tabNotSaved(label) : label);
+
+  let weekLine: React.ReactNode = null;
+  if (tab !== USUAL) {
+    if (weekView?.confirmedAt && !dirty) {
+      weekLine = <p className={styles.right}>{FREE_WORDS.markedRight(markedOn(weekView.confirmedAt))}</p>;
+    } else {
+      weekLine = (
+        <div className={styles.notice}>
+          <p>{weekView?.changed || dirty ? FREE_WORDS.weekChangedNotRight : FREE_WORDS.weekNotRight}</p>
+          <button type="button" className={styles.primary} onClick={() => void markRight()} disabled={busy}>
+            {FREE_WORDS.weekRightButton}
+          </button>
+        </div>
+      );
+    }
+  }
+
+  return (
+    <>
+      <Link
+        href={back.href}
+        className={styles.back}
+        onClick={(event) => {
+          if (!anyUnsaved) return;
+          event.preventDefault();
+          setLeaving(true);
+        }}
+      >
+        {back.label}
+      </Link>
+
+      {view.lostMarks > 0 ? (
+        <p className={styles.lost} role="status">
+          {FREE_WORDS.lostMarks(view.lostMarks)}
+        </p>
+      ) : null}
+
+      <div className={styles.tabs} role="group" aria-label="Week">
+        <button type="button" className={styles.tab} aria-pressed={tab === USUAL} onClick={() => choose(USUAL)}>
+          {named(USUAL, FREE_WORDS.usualTab)}
+        </button>
+        {first > 0 ? (
+          <button
+            type="button"
+            className={styles.tab}
+            aria-label={FREE_WORDS.earlierWeeks}
+            onClick={() => setFirst(Math.max(0, first - TABS_SHOWN))}
+          >
+            ←
+          </button>
+        ) : null}
+        {shown.map((w) => (
+          <button
+            key={w.week}
+            type="button"
+            className={`${styles.tab} ${styles.weekMono}`}
+            aria-pressed={tab === w.week}
+            onClick={() => choose(w.week)}
+          >
+            {named(w.week, tabLabel(w.week))}
+          </button>
+        ))}
+        {first + TABS_SHOWN < view.weeks.length ? (
+          <button
+            type="button"
+            className={styles.tab}
+            aria-label={FREE_WORDS.nextWeeks}
+            onClick={() => setFirst(first + TABS_SHOWN)}
+          >
+            →
+          </button>
+        ) : null}
+      </div>
+
+      {tab === USUAL ? <p className={styles.hint}>{FREE_WORDS.usualNote}</p> : weekLine}
+
+      <div className={styles.gridBox}>
+        <AvailabilityStep
+          key={tab}
+          grid={AVAILABILITY_GRID}
+          columns={columns}
+          onChange={edit}
+          usual={tab === USUAL ? undefined : usual}
+        />
+      </div>
+
+      {tab === USUAL ? null : (
+        <ul className={styles.legend}>
+          <li>
+            <span className={styles.swatch} data-kind="usual" aria-hidden="true" />
+            {FREE_WORDS.legendUsual}
+          </li>
+          <li>
+            <span className={styles.swatch} data-kind="changed" aria-hidden="true" />
+            {FREE_WORDS.legendChanged}
+          </li>
+          <li>
+            <span className={styles.swatch} data-kind="none" aria-hidden="true" />
+            {FREE_WORDS.legendNone}
+          </li>
+        </ul>
+      )}
+      <p className={styles.hint}>{FREE_WORDS.hint}</p>
+
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} onClick={() => void save()} disabled={busy || !dirty}>
+          {busy ? FREE_WORDS.saving : tab === USUAL ? FREE_WORDS.saveUsual : FREE_WORDS.saveWeek}
+        </button>
+        <p className={styles.status} role="status" data-ok={said ? String(said.ok) : "true"}>
+          {said ? said.text : dirty ? FREE_WORDS.unsaved : ""}
+        </p>
+      </div>
+
+      <Modal open={leaving} onClose={() => setLeaving(false)} ariaLabel={FREE_WORDS.leaveTitle} width="sm">
+        {(dismiss) => (
+          <div className={styles.leave}>
+            <h2 className={styles.leaveTitle}>{FREE_WORDS.leaveTitle}</h2>
+            <p>{FREE_WORDS.leaveBody}</p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.primary} onClick={dismiss}>
+                {FREE_WORDS.leaveStay}
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => {
+                  allowLeave.current = true;
+                  router.push(back.href);
+                }}
+              >
+                {FREE_WORDS.leaveGo}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}

@@ -100,6 +100,12 @@ const GATES = {
     session: true,
     proves: "a signed-in account that is not rejected, the applicant lane's bar",
   },
+  requireIntakeApplicant: {
+    from: "@/lib/applications/intakes/applicantGate",
+    session: true,
+    proves:
+      "a signed-in account that is not rejected, after a view-as session has been refused first: the applicant lane's bar for an intake's applicant",
+  },
   gateRunStaff: {
     from: "@/lib/email/courseFacilitatorEmails",
     session: true,

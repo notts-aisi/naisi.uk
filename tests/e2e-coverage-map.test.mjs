@@ -2383,6 +2383,36 @@ const NOT_COVERED = {
     coverWhen:
       "When the page gains anything read from the database or anything a visitor can submit, because from then on a break is no longer visible at a glance.",
   },
+  "/api/availability": {
+    reason:
+      "The caller's own usual week and weeks, read. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
+  "/api/availability/usual": {
+    reason:
+      "Writing the caller's own usual week. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
+  "/api/availability/week": {
+    reason:
+      "Writing one week of the caller's own record as differences from the usual week. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
+  "/api/availability/week/right": {
+    reason:
+      "Marking a week right on the caller's own record. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
+  "/(public)/profile/availability": {
+    reason:
+      "When you're free: the signed-in person's own usual week and week-by-week changes, in the public group so that an account still waiting for approval can reach it. The routes behind it are executed by tests/availability-usual-week.test.mjs, but no browser spec drives the page yet.",
+    coverWhen:
+      "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
   "/(public)/applications/[roundId]/free": {
     reason:
       "Changing when you're free: the form's own week editor on a page of its own, for somebody holding a place on a fellowship until Publish has told them their group. Rendered by tests/course-hub-when-free.test.mjs for a holder before and after placement, for somebody told, for somebody with no place, signed out and in a view-as session, with no browser spec yet.",
