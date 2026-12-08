@@ -1,0 +1,797 @@
+/**
+ * WHAT A VISITOR MAY BE TOLD ABOUT THE TERMS WHOSE COURSES EACH TAKE THEIR OWN
+ * APPLICATIONS, AND HOW THE PAGES DRAW IT.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * ## What is held
+ *
+ * 1. THE PUBLIC READER PROJECTS FIELD BY FIELD. Every private field of a term
+ *    and its intakes (who leads, who reviews, places, group size, email
+ *    wording, how it is reviewed) is planted with a value nobody could
+ *    guess, and the reader's whole output is searched for each of them. Its
+ *    imports are walked: nothing that reads a review, a decision or an
+ *    application.
+ * 2. WHAT IS SHOWN. A draft intake, an intake of an unpublished course, an
+ *    intake taken off its term, an archived term and a term with nothing
+ *    shown are invisible; an invitation-only intake is shown only beside an
+ *    intake that takes applications; the public term is the one whose first
+ *    day is latest; a course's current intake is the one on it, else its most
+ *    recent.
+ * 3. WHERE AN INTAKE IS follows its switch and its dates, and fails closed.
+ * 4. THE APPLY BUTTON draws all six states and the invitation state from
+ *    props, and sends nobody to a page that does not exist.
+ * 5. THE TIMELINE draws from data for two differently shaped courses, with no
+ *    code that knows either, and flipping `timelineStyle` flips the drawing.
+ * 6. THE PAGES: a course whose current intake is of such a term is drawn by
+ *    the new page and every other course by the old one; `/courses`, the home
+ *    page and `/incubator` ask the reader and fall back to what they drew
+ *    before; a public client component takes fields, never a document.
+ * 7. THE COURSE PAGE RECORD'S NEW WORDS go through its existing route and
+ *    normaliser, each optional, capped and refused when over.
+ * 8. THE SHORT LINK BACK: the mailing list records which course it was for in
+ *    the subscription's existing `source`, in a closed shape.
+ *
+ * Real: the reader, the view, the words and the arithmetic. Faked: `server-only`,
+ * the Admin SDK handle, and (for the markup) the stylesheets, `next/link` and
+ * the crest.
+ */
+import { before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { makeWorld } from "./lib/handoverWorld.mjs";
+import {
+  COURSE,
+  COURSE_TWO,
+  INTAKE,
+  INTAKE_TWO,
+  RUN,
+  RUN_TWO,
+  TERM,
+  WHILE_SPRING_OPEN,
+  intakeEntry,
+  termDoc,
+  termSeed,
+} from "./lib/perCourseTermWorld.mjs";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const source = (...parts) => readFileSync(join(REPO_ROOT, ...parts), "utf8");
+
+const made = makeWorld("__publicIntakes");
+const { world, reset, lib, loadTs } = made;
+const pub = await lib("applications", "intakes", "public.ts");
+const apply = await loadTs("features/courses/perCourse/applyState.ts");
+const tl = await loadTs("features/courses/perCourse/timelineWords.ts");
+const words = await loadTs("features/courses/perCourse/intakeWords.ts");
+const attribution = await loadTs("lib/campaign/attribution.ts");
+const coursePages = await loadTs("lib/firestore/coursePages.ts");
+const route = await loadTs("app/api/courses/[courseId]/page/route.ts");
+
+// ---------------------------------------------------------------------------
+// A world with the second intake switched on, and the values nobody may be told
+// ---------------------------------------------------------------------------
+
+const PLANTED = {
+  lead: "PLANTED-LEAD-UID-7f3a",
+  reviewer: "PLANTED-REVIEWER-UID-91c2",
+  places: 424242,
+  groupSize: "PLANTED-GROUP-SIZE-5d1e",
+  groupCount: 919191,
+  wording: "PLANTED-EMAIL-WORDING-a8b4",
+  outcome: "PLANTED-OUTCOME-WORDING-33e0",
+  reviewNeeded: 7373,
+  batch: "PLANTED-BATCH-LABEL-2c9d",
+};
+
+const EIGHT = {
+  phases: [
+    { id: "readings", name: "Readings and discussion", colour: "programme" },
+    { id: "project", name: "Your project", colour: "second" },
+  ],
+  weeks: [1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({
+    number,
+    title: `Week ${number} title`,
+    phaseId: number <= 6 ? "readings" : "project",
+    summary: number === 3 ? "Why the third week matters." : "",
+  })),
+};
+
+const SIX = {
+  phases: [{ id: "sprint", name: "The sprint", colour: "programme" }],
+  weeks: [1, 2, 3, 4, 5, 6].map((number) => ({ number, title: "", phaseId: "sprint", summary: "" })),
+};
+
+function settingsDoc(termId, intakeId, timeline) {
+  return {
+    termId,
+    intakeId,
+    timeline,
+    reviewMode: "batches",
+    reviewsNeeded: PLANTED.reviewNeeded,
+    batches: [{ id: "first", label: PLANTED.batch, sentBy: null }],
+    emailTests: {},
+    outcomeWording: { accept: { subject: PLANTED.outcome, body: PLANTED.outcome } },
+    questionsLockedAt: null,
+  };
+}
+
+/** Spring 2027 with both intakes switched on, every private field planted, and two timelines. */
+function planted({ term = {}, first = {}, second = {} } = {}) {
+  const store = reset(
+    termSeed({
+      term: {
+        programmes: {
+          [INTAKE]: intakeEntry({
+            leadUid: PLANTED.lead,
+            reviewerUids: [PLANTED.reviewer],
+            places: PLANTED.places,
+            groupSize: PLANTED.groupSize,
+            groupCount: PLANTED.groupCount,
+            emailWording: { accepted: { subject: PLANTED.wording, body: PLANTED.wording } },
+            pitch: "A line of pitch.",
+            ...first,
+          }),
+          [INTAKE_TWO]: intakeEntry({
+            name: "Alignment Research",
+            shortName: "Alignment Research",
+            leadUid: PLANTED.lead,
+            reviewerUids: [],
+            runId: RUN_TWO,
+            courseId: COURSE_TWO,
+            applications: "open",
+            ...second,
+          }),
+        },
+        ...term,
+      },
+    }),
+  );
+  store.seed(`intakeSettings/${TERM}__${INTAKE}`, settingsDoc(TERM, INTAKE, EIGHT));
+  store.seed(`intakeSettings/${TERM}__${INTAKE_TWO}`, settingsDoc(TERM, INTAKE_TWO, SIX));
+  return store;
+}
+
+const read = (now = WHILE_SPRING_OPEN) => pub.readPublicIntakes(world.db, now);
+const intakeOf = (found, id) => found.current?.intakes.find((intake) => intake.intakeId === id) ?? null;
+
+// ---------------------------------------------------------------------------
+// 1. The projection
+// ---------------------------------------------------------------------------
+
+describe("the public reader projects field by field", () => {
+  test("nothing planted in any private field of the term or its intakes is in what it returns", async () => {
+    planted();
+    const found = await read();
+    assert.equal(found.current?.intakes.length, 2, "both intakes are shown, so the search has something to search");
+    const everything = JSON.stringify(found);
+    for (const [what, value] of Object.entries(PLANTED)) {
+      assert.ok(!everything.includes(String(value)), `${what} reached a public page's fields`);
+    }
+    for (const word of ["leadUid", "reviewerUids", "places", "groupSize", "groupCount", "emailWording", "reviewMode", "reviewsNeeded", "batches", "outcomeWording", "authorUid", "applicationCounts"]) {
+      assert.ok(!everything.includes(`"${word}"`), `${word} is a key of what it returns`);
+    }
+  });
+
+  test("each intake has exactly the named fields", async () => {
+    planted();
+    const found = await read();
+    assert.deepEqual(Object.keys(intakeOf(found, INTAKE)).sort(), [
+      "applyBy",
+      "colour",
+      "courseId",
+      "crest",
+      "facts",
+      "intakeId",
+      "joinMode",
+      "kind",
+      "name",
+      "opensAt",
+      "pitch",
+      "stage",
+      "termId",
+      "termLabel",
+      "termStartsOn",
+      "timeline",
+      "week1",
+      "weeklyHours",
+    ]);
+    assert.deepEqual(Object.keys(found.current).sort(), ["intakes", "label", "startsOn", "termId"]);
+  });
+
+  test("its timeline is the intake's own, and only the timeline of its settings is read", async () => {
+    planted();
+    const found = await read();
+    const eight = intakeOf(found, INTAKE).timeline;
+    assert.equal(eight.weeks.length, 8);
+    assert.deepEqual(eight.phases.map((phase) => phase.colour), ["programme", "second"]);
+    assert.equal(intakeOf(found, INTAKE_TWO).timeline.weeks.length, 6);
+  });
+
+  test("it imports nothing that reads a review, a decision, an application or who has a role", () => {
+    const text = source("src", "lib", "applications", "intakes", "public.ts");
+    const imports = [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
+    assert.ok(imports.length > 5, "the scan found its imports");
+    for (const specifier of imports) {
+      assert.doesNotMatch(
+        specifier,
+        /review|decision|admissions\/(?!formFence)|handover|access|collections|status|programmeLead|session|users/i,
+        `imports ${specifier}`,
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. What is shown
+// ---------------------------------------------------------------------------
+
+describe("what is shown", () => {
+  test("a draft intake is never shown", async () => {
+    planted({ second: { applications: "draft" } });
+    const found = await read();
+    assert.deepEqual(found.current.intakes.map((intake) => intake.intakeId), [INTAKE]);
+  });
+
+  test("an intake of a course that is not published is never shown", async () => {
+    planted();
+    world.db.poke(`courses/${COURSE_TWO}`, { status: "draft" });
+    const found = await read();
+    assert.deepEqual(found.current.intakes.map((intake) => intake.intakeId), [INTAKE]);
+    world.db.poke(`courses/${COURSE.agi}`, { status: "archived" });
+    const none = await read();
+    assert.equal(none.current, null);
+    assert.deepEqual(none.terms, []);
+  });
+
+  test("an intake taken off its term, and an archived term, show nothing", async () => {
+    planted({ first: { closed: true } });
+    assert.deepEqual((await read()).current.intakes.map((intake) => intake.intakeId), [INTAKE_TWO]);
+    planted({ term: { archived: true } });
+    assert.equal((await read()).current, null);
+  });
+
+  test("a term with nothing switched on is invisible", async () => {
+    planted({ first: { applications: "draft" }, second: { applications: "draft" } });
+    const found = await read();
+    assert.equal(found.current, null);
+    assert.deepEqual(found.terms, []);
+  });
+
+  test("an intake switched on and then closed is still shown, whatever its dates", async () => {
+    planted({ first: { applications: "closed", opensAt: null, applyBy: null } });
+    const found = await read();
+    assert.equal(intakeOf(found, INTAKE).stage, "closed");
+  });
+
+  test("an intake by invitation is shown only beside one that takes applications", async () => {
+    planted({ second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+    const beside = await read();
+    assert.deepEqual(beside.current.intakes.map((intake) => intake.intakeId), [INTAKE, INTAKE_TWO]);
+    assert.equal(intakeOf(beside, INTAKE_TWO).stage, "invitation");
+    assert.equal(intakeOf(beside, INTAKE_TWO).joinMode, "invitation");
+    // The one it is beside is a draft: nothing takes applications, so it is alone.
+    planted({ first: { applications: "draft" }, second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+    assert.equal((await read()).current, null);
+    // An invitation does not hold up another invitation.
+    planted({
+      first: { joinMode: "invitation", applications: "draft" },
+      second: { joinMode: "invitation", applications: "draft" },
+    });
+    assert.equal((await read()).current, null);
+  });
+
+  test("the public term is the one whose first day is latest, and each course's current intake is on it", async () => {
+    planted();
+    const store = world.db;
+    // Last term's per-course term, with the first course only.
+    store.seed("admissionRounds/autumn-2026__t3rm0000", {
+      ...termDoc({
+        label: "Autumn 2026",
+        slug: "autumn-2026",
+        startsOn: "2026-09-28",
+        endsOn: "2026-12-04",
+        programmeIds: ["agi-autumn"],
+        programmes: { "agi-autumn": intakeEntry({ applications: "closed", name: "AGI Strategy Autumn" }) },
+        questionSetIds: [],
+      }),
+    });
+    const found = await read();
+    assert.deepEqual(found.terms.map((term) => term.label), ["Spring 2027", "Autumn 2026"]);
+    assert.equal(found.current.label, "Spring 2027");
+    assert.equal(pub.currentIntakeFor(found, COURSE.agi).termId, TERM);
+    assert.equal(pub.currentIntakeFor(found, COURSE_TWO).intakeId, INTAKE_TWO);
+    assert.equal(pub.currentIntakeFor(found, "no-such-course"), null);
+
+    // A course with no shown intake on the public term is shown its most recent one.
+    planted({ second: { applications: "draft" } });
+    world.db.seed("admissionRounds/autumn-2026__t3rm0000", {
+      ...termDoc({
+        label: "Autumn 2026",
+        startsOn: "2026-09-28",
+        programmeIds: ["alignment-autumn"],
+        programmes: {
+          "alignment-autumn": intakeEntry({ applications: "closed", courseId: COURSE_TWO, runId: RUN_TWO, name: "Alignment Research" }),
+        },
+        questionSetIds: [],
+      }),
+    });
+    const second = await read();
+    assert.equal(second.current.label, "Spring 2027");
+    assert.equal(pub.currentIntakeFor(second, COURSE_TWO).termLabel, "Autumn 2026");
+  });
+
+  test("with no per-course term at all the answer is empty, and so is the world with only Autumn's form", async () => {
+    reset(termSeed());
+    world.db.poke(`admissionRounds/${TERM}`, { formVersion: 2 });
+    const found = await read();
+    assert.deepEqual(found, pub.emptyPublicIntakeWorld());
+    assert.deepEqual(found, { terms: [], current: null });
+  });
+
+  test("/incubator forwards only for exactly one shown invitation-only incubator on the public term", async () => {
+    planted({ second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+    assert.equal(pub.incubatorForward(await read()).courseId, COURSE_TWO);
+    // A fellowship by invitation is not an incubator.
+    planted({ second: { joinMode: "invitation", kind: "fellowship", applications: "draft" } });
+    assert.equal(pub.incubatorForward(await read()), null);
+    // An incubator that takes applications is not forwarded either.
+    planted({ second: { kind: "incubator" } });
+    assert.equal(pub.incubatorForward(await read()), null);
+    // Two of them: the page itself.
+    planted({ second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+    world.db.poke(`admissionRounds/${TERM}`, {
+      programmeIds: [INTAKE, INTAKE_TWO, "third"],
+      programmes: {
+        ...world.db.read(`admissionRounds/${TERM}`).programmes,
+        third: intakeEntry({ joinMode: "invitation", kind: "incubator", applications: "draft", courseId: COURSE.tais, runId: RUN.tais }),
+      },
+    });
+    assert.equal(pub.incubatorForward(await read()), null);
+    assert.equal(pub.incubatorForward(pub.emptyPublicIntakeWorld()), null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Where an intake is
+// ---------------------------------------------------------------------------
+
+describe("where an intake is, from its switch and its dates", () => {
+  const at = (iso) => new Date(iso);
+  const stage = async (now, first = {}) => {
+    planted({ first });
+    return intakeOf(await read(now), INTAKE).stage;
+  };
+
+  test("switched on with the opening ahead is not open yet; open before the apply-by date; still open after it; closed once closed", async () => {
+    assert.equal(await stage(at("2027-01-02T12:00:00Z")), "not-open");
+    assert.equal(await stage(at("2027-01-10T12:00:00Z")), "open");
+    assert.equal(await stage(at("2027-02-02T12:00:00Z")), "past-apply-by");
+    assert.equal(await stage(at("2027-01-10T12:00:00Z"), { applications: "closed" }), "closed");
+  });
+
+  test("a date nobody can read, and a run that is running, read as closed", async () => {
+    assert.equal(await stage(at("2027-01-10T12:00:00Z"), { applyBy: "not a date" }), "closed");
+    planted();
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { status: "running" });
+    assert.equal(intakeOf(await read(at("2027-01-10T12:00:00Z")), INTAKE).stage, "closed");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The Apply button
+// ---------------------------------------------------------------------------
+
+describe("the Apply button's six states and the invitation", () => {
+  const opens = new Date("2027-01-04T09:00:00Z");
+  const by = new Date("2027-01-31T23:59:00Z");
+  const base = { termId: "spring-2027__t3rm0001", intakeId: "tais-sp27", courseId: "course01", opensAt: opens, applyBy: by, mine: null };
+  const view = (over) => apply.applyView({ ...base, ...over });
+
+  test("1 · not open yet", () => {
+    const v = view({ stage: "not-open" });
+    assert.equal(v.state, 1);
+    assert.equal(v.label, "Tell me when it opens");
+    assert.equal(v.line, "Opens Mon 4 Jan");
+    assert.equal(v.href, "/?course=course01#stay-in-touch");
+  });
+
+  test("2 · open, nothing started", () => {
+    const v = view({ stage: "open" });
+    assert.equal(v.state, 2);
+    assert.equal(v.label, "Apply now");
+    assert.equal(v.line, "Apply by Sun 31 Jan");
+    assert.equal(v.note, "You’ll make an account so your answers save as you go.");
+    assert.equal(v.href, "/apply/spring-2027__t3rm0001/tais-sp27");
+    assert.equal(v.look, "primary");
+  });
+
+  test("3 · started, not sent", () => {
+    const v = view({ stage: "open", mine: { stage: "started", sectionsDone: 3, sectionsTotal: 6, sentAt: null } });
+    assert.equal(v.state, 3);
+    assert.equal(v.label, "Continue your application");
+    assert.equal(v.line, "3 of 6 sections done · Apply by Sun 31 Jan");
+    assert.equal(v.href, "/apply/spring-2027__t3rm0001/tais-sp27");
+  });
+
+  test("4 · sent", () => {
+    const v = view({ stage: "open", mine: { stage: "sent", sectionsDone: 6, sectionsTotal: 6, sentAt: "2027-01-12T10:00:00Z" } });
+    assert.equal(v.state, 4);
+    assert.equal(v.label, "View your application");
+    assert.equal(v.line, "Sent Tue 12 Jan");
+    assert.equal(v.href, "/applications/spring-2027__t3rm0001/tais-sp27");
+    // Sent wins over the intake's own stage, closed or late included.
+    assert.equal(view({ stage: "closed", mine: { stage: "sent", sectionsDone: 6, sectionsTotal: 6, sentAt: null } }).state, 4);
+    assert.equal(view({ stage: "past-apply-by", mine: { stage: "sent", sectionsDone: 6, sectionsTotal: 6, sentAt: null } }).line, "Sent");
+  });
+
+  test("5 · past the apply-by date, still open", () => {
+    const v = view({ stage: "past-apply-by" });
+    assert.equal(v.state, 5);
+    assert.equal(v.label, "Apply now");
+    assert.equal(v.line, "Still open · Review not guaranteed");
+    assert.equal(v.note, "We read late applications when we can. Applying by Sun 31 Jan was the safe bet.");
+    assert.equal(view({ stage: "past-apply-by", mine: { stage: "started", sectionsDone: 1, sectionsTotal: 6, sentAt: null } }).line, "1 of 6 sections done · Still open");
+  });
+
+  test("6 · closed", () => {
+    const v = view({ stage: "closed" });
+    assert.equal(v.state, 6);
+    assert.equal(v.label, "Tell me about the next intake");
+    assert.equal(v.line, "Applications closed");
+    assert.equal(v.href, "/?course=course01#stay-in-touch");
+    // Nothing started can be continued once it is closed.
+    assert.equal(view({ stage: "closed", mine: { stage: "started", sectionsDone: 2, sectionsTotal: 6, sentAt: null } }).state, 6);
+  });
+
+  test("an intake by invitation has no button at all", () => {
+    const v = view({ stage: "invitation" });
+    assert.deepEqual(v, { kind: "invitation", label: "By invitation only" });
+    assert.equal(apply.closingWords(v).title, "By invitation only.");
+  });
+
+  test("an application's own words never use the words an applicant is not shown", () => {
+    const seen = [];
+    for (const stage of ["not-open", "open", "past-apply-by", "closed", "invitation"]) {
+      for (const mine of [null, { stage: "started", sectionsDone: 1, sectionsTotal: 2, sentAt: null }, { stage: "sent", sectionsDone: 2, sectionsTotal: 2, sentAt: null }]) {
+        const v = view({ stage, mine });
+        seen.push(JSON.stringify(v), JSON.stringify(apply.closingWords(v)));
+      }
+    }
+    for (const text of seen) assert.doesNotMatch(text, /waitlist|rejected|\bpool\b|on hold|\bscore|\blean\b/i);
+  });
+
+  test("the closing words follow the state", () => {
+    assert.equal(apply.closingWords(view({ stage: "open" })).title, "Ready to apply?");
+    assert.equal(apply.closingWords(view({ stage: "closed" })).title, "Applications are closed.");
+    assert.equal(apply.closingWords(view({ stage: "not-open" })).title, "Not open yet.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The timeline
+// ---------------------------------------------------------------------------
+
+globalThis.__h = createElement;
+const rendering = createLoader({
+  stubs: new Map([
+    ["server-only", "export {};"],
+    ...["./timeline.module.css", "./apply.module.css", "./intakeCard.module.css", "./Chip.module.css", "./programme.module.css", "@/features/programmes/programme.module.css"].map((name) => [
+      name,
+      "export default new Proxy({}, { get: (_, key) => String(key) });",
+    ]),
+    // A stub is compiled into a temporary folder that cannot resolve `react`, so they take it from here.
+    ["next/link", 'export default function Link({ href, children, ...rest }) { return globalThis.__h("a", { href, ...rest }, children); }'],
+    ["@/components/ProgrammeMark", 'export default function ProgrammeMark({ shown }) { return globalThis.__h("i", { "data-crest": shown ?? "emblem" }); }'],
+  ]),
+});
+const parts = {
+  Timeline: (await rendering.loadTs("features/courses/perCourse/Timeline.tsx")).default,
+  TimelineList: (await rendering.loadTs("features/courses/perCourse/TimelineList.tsx")).default,
+  ApplyBlock: (await rendering.loadTs("features/courses/perCourse/ApplyBlock.tsx")).default,
+  IntakeCards: (await rendering.loadTs("features/courses/perCourse/IntakeCards.tsx")).default,
+};
+const html = (type, props) => renderToStaticMarkup(createElement(parts[type], props));
+
+/** What PerCoursePage hands the circles, built the way it builds them, from a stored timeline. */
+function circlesOf(timeline) {
+  const weeks = tl.orderedWeeks(timeline.weeks);
+  return {
+    weeks: weeks.map((week) => ({
+      number: week.number,
+      title: week.title,
+      summary: week.summary,
+      phaseName: timeline.phases.find((phase) => phase.id === week.phaseId)?.name ?? null,
+      colour: tl.colourOfWeek(week, timeline.phases),
+    })),
+    legend: tl.legendOf(timeline.phases, weeks),
+  };
+}
+
+describe("the timeline draws from data, and knows neither course", () => {
+  test("eight weeks in two phases: a legend naming each phase and its weeks, in the words of the site", () => {
+    const legend = tl.legendOf(EIGHT.phases, EIGHT.weeks).map((row) => row.label);
+    assert.deepEqual(legend, ["Weeks 1 to 6: Readings and discussion", "Weeks 7 to 8: Your project"]);
+    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: null });
+    assert.equal((markup.match(/role="tab"/g) ?? []).length, 8);
+    assert.match(markup, /Weeks 1 to 6: Readings and discussion/);
+    assert.match(markup, /data-colour="second"/);
+    assert.doesNotMatch(markup, /–|—/, "no en or em dash");
+  });
+
+  test("six weeks in one phase with no summaries: six circles, one legend row, 'Curriculum in progress' for the picked week", () => {
+    const legend = tl.legendOf(SIX.phases, SIX.weeks).map((row) => row.label);
+    assert.deepEqual(legend, ["Weeks 1 to 6: The sprint"]);
+    const markup = html("Timeline", { ...circlesOf(SIX), currentWeek: null });
+    assert.equal((markup.match(/role="tab"/g) ?? []).length, 6);
+    assert.match(markup, /Curriculum in progress/);
+    assert.doesNotMatch(markup, /data-colour="second"/);
+    // No title: the panel names the week.
+    assert.match(markup, /<h3 class="panelTitle">Week 1<\/h3>/);
+  });
+
+  test("a picked week shows its title, phase and summary; the week that is happening is marked 'This week' and picked first", () => {
+    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: 3 });
+    assert.match(markup, /aria-selected="true"[^>]*tabindex="0"|tabindex="0"[^>]*aria-selected="true"/);
+    assert.match(markup, /Why the third week matters\./);
+    assert.match(markup, /This week/);
+    assert.match(markup, /Week 3 title/);
+  });
+
+  test("the tabs are a roving set: one in the tab order", () => {
+    const markup = html("Timeline", { ...circlesOf(EIGHT), currentWeek: null });
+    assert.equal((markup.match(/tabindex="0"/g) ?? []).length, 2, "the picked tab and the panel");
+    assert.equal((markup.match(/tabindex="-1"/g) ?? []).length, 7);
+  });
+
+  test("a legend sorts a split phase's weeks into runs", () => {
+    const split = [1, 2, 3, 5].map((number) => ({ number, title: "", phaseId: "p", summary: "" }));
+    assert.equal(tl.weeksInWords(tl.runsOf(split, "p")), "Weeks 1 to 3 and 5");
+    assert.equal(tl.weeksInWords([[7]]), "Week 7");
+    assert.equal(tl.weeksInWords([]), "");
+  });
+
+  test("the plain list: the same weeks grouped by phase, every one on the page", () => {
+    const markup = html("TimelineList", { phases: EIGHT.phases, weeks: EIGHT.weeks, currentWeek: 7 });
+    assert.equal((markup.match(/<li /g) ?? []).length, 8);
+    assert.ok(markup.indexOf("Weeks 1 to 6: Readings and discussion") < markup.indexOf("Weeks 7 to 8: Your project"));
+    assert.match(markup, /This week/);
+    assert.doesNotMatch(markup, /role="tab"/);
+    const six = html("TimelineList", { phases: SIX.phases, weeks: SIX.weeks, currentWeek: null });
+    assert.equal((six.match(/<li /g) ?? []).length, 6);
+    assert.equal((six.match(/Curriculum in progress/g) ?? []).length, 6);
+  });
+
+  test("the week that is happening comes from week 1's date and nothing is marked outside the run", () => {
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-07"), null);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-08"), 1);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-14"), 1);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-15"), 2);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-04-04"), 8);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-04-05"), null);
+    assert.equal(tl.currentWeekOf(null, 8, "2027-02-10"), null);
+  });
+
+  test("flipping `timelineStyle` flips the drawing, and an unknown value is circles", () => {
+    assert.equal(coursePages.asTimelineStyle("list"), "list");
+    assert.equal(coursePages.asTimelineStyle("circles"), "circles");
+    assert.equal(coursePages.asTimelineStyle("spiral"), "circles");
+    assert.equal(coursePages.asTimelineStyle(undefined), "circles");
+    const page = source("src", "features", "courses", "perCourse", "PerCoursePage.tsx");
+    assert.match(page, /page\.timelineStyle === "list"\s*\?\s*\(\s*<TimelineList/);
+    assert.match(page, /:\s*\(\s*<Timeline /);
+  });
+
+  test("no course's own name, week count, phase name or address is in the code that draws it", () => {
+    for (const file of ["PerCoursePage.tsx", "Timeline.tsx", "TimelineList.tsx", "timelineWords.ts", "applyState.ts", "intakeWords.ts", "IntakeCard.tsx", "ApplyBlock.tsx"]) {
+      const text = source("src", "features", "courses", "perCourse", file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      assert.doesNotMatch(text, /Technical AI|Alignment|AGI Strategy|Governance|Autumn|Spring|Fellowship Week|ai-safety@/i, file);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The pages
+// ---------------------------------------------------------------------------
+
+describe("the cards on /courses and the home page", () => {
+  test("one link to the course's page for each card, with the cue and the state line, invitation-only last", async () => {
+    planted({ first: { joinMode: "invitation", kind: "incubator", applications: "draft" }, second: { applications: "open" } });
+    // The first is by invitation and the second takes applications, so both are shown.
+    const found = await read();
+    const markup = html("IntakeCards", { intakes: found.current.intakes });
+    assert.equal((markup.match(/<a /g) ?? []).length, 2, "one link a card");
+    assert.ok(markup.indexOf("Alignment Research") < markup.indexOf("AGI Strategy Fellowship"), "the invitation-only card is last");
+    assert.match(markup, /Read more and apply/);
+    assert.match(markup, /By invitation only/);
+    assert.match(markup, new RegExp(`href="/courses/${COURSE_TWO}"`));
+    assert.match(markup, /Open · apply by Sun 31 Jan/);
+    assert.match(markup, /aria-labelledby="intake-[^"]+-name intake-[^"]+-cue"/);
+  });
+
+  test("the words say Opens, Applications closed, Still open", async () => {
+    const s = words.stateLineOf;
+    assert.equal(s({ stage: "not-open", opensAt: new Date("2027-01-04T09:00:00Z"), applyBy: null }).label, "Opens Mon 4 Jan");
+    assert.equal(s({ stage: "closed", opensAt: null, applyBy: null }).label, "Applications closed");
+    assert.equal(s({ stage: "past-apply-by", opensAt: null, applyBy: null }).label, "Still open");
+    assert.equal(words.cueOf("closed"), "Read more");
+    assert.equal(words.cueOf("not-open"), "Read more");
+    assert.equal(words.cueOf("open"), "Read more and apply");
+  });
+
+  test("the chips are the weeks on the timeline, the weekly hours and the page's format line", () => {
+    const intake = { timeline: { weeks: EIGHT.weeks }, weeklyHours: 5, facts: "" };
+    assert.deepEqual(words.factsOf(intake, " Small groups on campus "), ["8 weeks", "~5 hrs a week", "Small groups on campus"]);
+    assert.deepEqual(words.factsOf({ timeline: { weeks: [] }, weeklyHours: null, facts: "6 WEEKS" }), ["6 WEEKS"]);
+    assert.deepEqual(words.factsOf({ timeline: { weeks: [] }, weeklyHours: null, facts: "" }), []);
+  });
+});
+
+describe("the Apply block draws each state from props", () => {
+  const draw = (view, placement = "hero") => html("ApplyBlock", { view, placement, courseName: "A course" });
+  const view = (over) => apply.applyView({ stage: "open", termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: new Date("2027-01-31T23:59:00Z"), mine: null, ...over });
+
+  test("a link, its line and its note", () => {
+    const markup = draw(view({}));
+    assert.match(markup, /href="\/apply\/t\/i"/);
+    assert.match(markup, />Apply now</);
+    assert.match(markup, /Apply by Sun 31 Jan/);
+    assert.match(markup, /make an account/);
+  });
+
+  test("an intake by invitation draws 'By invitation only' and no link, in the bar nothing", () => {
+    const invited = view({ stage: "invitation" });
+    assert.doesNotMatch(draw(invited), /<a /);
+    assert.match(draw(invited), /By invitation only/);
+    assert.equal(draw(invited, "bar"), "");
+  });
+
+  test("the phone's bar carries the name, the line and a short button", () => {
+    const markup = draw(view({}), "bar");
+    assert.match(markup, />A course</);
+    assert.match(markup, />Apply</);
+  });
+});
+
+describe("the pages ask the reader and fall back to what they drew before", () => {
+  test("the course page hands the new page its own intake and keeps every other course's page", () => {
+    const text = source("src", "app", "(public)", "courses", "[courseId]", "page.tsx");
+    assert.match(text, /const intake = currentIntakeFor\(intakes, found\.course\.id\);\s*if \(intake\) \{\s*return \(\s*<PerCoursePage/);
+    assert.match(text, /if \(!found\) notFound\(\);/, "a course that is not there answers as it always did");
+    assert.ok(text.indexOf("if (!found) notFound();") < text.indexOf("currentIntakeFor("));
+    assert.match(text, /mine=\{null\}/, "nothing of the person's own application is read by a public page yet");
+  });
+
+  test("/courses, the home page and /incubator each fall back when there is no per-course term", () => {
+    const courses = source("src", "app", "(public)", "courses", "page.tsx");
+    assert.match(courses, /if \(intakes\.current\) return <CoursesListPage term=\{intakes\.current\} \/>;/);
+    const home = source("src", "app", "(public)", "page.tsx");
+    assert.match(home, /if \(intakes\.current\) \{/);
+    assert.match(home, /actions=\{perCourseHeroActions\(\)\}/);
+    const incubator = source("src", "app", "(public)", "incubator", "page.tsx");
+    assert.match(incubator, /const forward = incubatorForward\(await fetchPublicIntakes\(\)\);\s*if \(forward\) redirect\(coursePath\(forward\.courseId\)\);/);
+  });
+
+  test("the home page's two buttons, and the stage's own buttons for a combined form, are unchanged", async () => {
+    const homeWords = await loadTs("app/(public)/homeWords.ts");
+    assert.deepEqual(homeWords.perCourseHeroActions(), {
+      primary: { kind: "link", label: "Explore our courses", href: "/courses" },
+      secondary: { kind: "link", label: "Get the emails", href: "#stay-in-touch" },
+    });
+    assert.equal(homeWords.heroActions({ stage: "open", closesAt: null, nextLabel: null }).primary.kind, "apply");
+    const hero = source("src", "app", "(public)", "HomeHero.tsx");
+    assert.match(hero, /actions \?\? heroActions\(\{ stage, closesAt, nextLabel \}\)/);
+  });
+
+  test("the place for the testimonials row is on the page and draws nothing", async () => {
+    const fellows = await rendering.loadTs("features/courses/perCourse/PastFellows.tsx");
+    assert.equal(await fellows.default({ courseId: "c" }), null);
+    assert.match(source("src", "features", "courses", "perCourse", "PerCoursePage.tsx"), /<PastFellows courseId=\{intake\.courseId\} \/>/);
+  });
+
+  test("the circles are the only client component, and take fields, never a document", () => {
+    const page = source("src", "features", "courses", "perCourse", "PerCoursePage.tsx");
+    assert.match(page, /<Timeline weeks=\{circles\} legend=\{legend\} currentWeek=\{currentWeek\} \/>/);
+    assert.doesNotMatch(page, /<Timeline [^>]*(?:intake|page)=/);
+    assert.match(source("src", "features", "courses", "perCourse", "Timeline.tsx"), /^"use client";/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The course page record's new words
+// ---------------------------------------------------------------------------
+
+describe("the course page record carries how the weeks are drawn and three short paragraphs", () => {
+  const save = (who, body, courseId = COURSE.agi) => made.call(who, route.PUT, { courseId }, { body, course: true });
+
+  test("an empty page has circles, and nothing in the new words", () => {
+    const page = coursePages.emptyCoursePage("c");
+    assert.equal(page.timelineStyle, "circles");
+    assert.deepEqual([page.howItWorks, page.whatYouLeaveWith, page.timelineIntro], ["", "", ""]);
+  });
+
+  test("an admin saves them and reads them back, normalised", async () => {
+    reset(termSeed());
+    const saved = await save("zach", { timelineStyle: "list", howItWorks: "Readings, then a talk.", whatYouLeaveWith: "A piece of your own.", timelineIntro: "Two phases." });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.page.timelineStyle, "list");
+    const stored = world.db.read(`coursePages/${COURSE.agi}`);
+    assert.equal(stored.timelineStyle, "list");
+    assert.equal(stored.howItWorks, "Readings, then a talk.");
+    assert.equal(stored.whatYouLeaveWith, "A piece of your own.");
+    assert.equal(stored.timelineIntro, "Two phases.");
+    // A save that does not send them clears them, as a full replace does for every other field.
+    const cleared = await save("zach", {});
+    assert.equal(cleared.status, 200);
+    const after = coursePages.normalizeCoursePage(COURSE.agi, world.db.read(`coursePages/${COURSE.agi}`));
+    assert.equal(after.timelineStyle, "circles");
+    assert.equal(after.howItWorks, "");
+  });
+
+  test("a style that is neither drawing, or a paragraph over its cap, is refused and writes nothing", async () => {
+    reset(termSeed());
+    const before = made.everything();
+    assert.equal((await save("zach", { timelineStyle: "spiral" })).status, 400);
+    assert.equal((await save("zach", { howItWorks: "x".repeat(coursePages.COURSE_PAGE_LIMITS.howItWorks + 1) })).status, 400);
+    assert.equal((await save("zach", { whatYouLeaveWith: "x".repeat(coursePages.COURSE_PAGE_LIMITS.whatYouLeaveWith + 1) })).status, 400);
+    assert.equal((await save("zach", { timelineIntro: "x".repeat(coursePages.COURSE_PAGE_LIMITS.timelineIntro + 1) })).status, 400);
+    assert.equal(made.everything(), before);
+  });
+
+  test("a member who is not on the course cannot write them, and nobody signed in either", async () => {
+    reset(termSeed());
+    const before = made.everything();
+    assert.equal((await save("nobody", { timelineStyle: "list" })).status, 403);
+    assert.equal((await save(null, { timelineStyle: "list" })).status, 401);
+    assert.equal(made.everything(), before);
+  });
+
+  test("a view-as session cannot write them", async () => {
+    reset(termSeed());
+    const before = made.everything();
+    const refused = await made.call("zach", route.PUT, { courseId: COURSE.agi }, { body: { timelineStyle: "list" }, course: true, viewAs: true });
+    assert.equal(refused.status, 403);
+    assert.equal(made.everything(), before);
+  });
+
+  test("the editor sends all of them, always", () => {
+    const editor = source("src", "features", "courses", "CoursePageEditor.tsx");
+    for (const field of ["timelineStyle", "howItWorks", "whatYouLeaveWith", "timelineIntro"]) {
+      assert.match(editor, new RegExp(`${field}: page\\.${field},`), `${field} is in the payload`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The mailing list records the course
+// ---------------------------------------------------------------------------
+
+describe("the mailing list records which course it was for", () => {
+  test("a course in the address bar rides along in the source, in a closed shape", () => {
+    const f = attribution.attributedSource;
+    assert.equal(f({ source: "homepage", search: "?course=abc123" }), "homepage:course:abc123");
+    assert.equal(f({ source: "homepage", search: "?q=flyer&course=abc123" }), "qr:flyer:course:abc123");
+    assert.equal(f({ source: "links", search: "?course=abc123", interest: "fellowship" }), "links:course:abc123:fellowship");
+    for (const search of ["?course=", "?course=a b", "?course=a:b", "?course=<script>", `?course=${"x".repeat(41)}`, "?course=a/b"]) {
+      assert.equal(f({ source: "homepage", search }), "homepage", search);
+    }
+    assert.equal(f({ source: "homepage", search: "" }), "homepage");
+  });
+
+  test("the longest it can be fits the 80 characters the route allows", () => {
+    const longest = attribution.attributedSource({ source: "homepage", search: `?q=${"a".repeat(16)}&course=${"x".repeat(40)}`, interest: "incubator" });
+    assert.ok(longest.length <= 80, `${longest.length} characters`);
+  });
+
+  test("the course's id is read as it is typed: ids are case-sensitive", () => {
+    assert.equal(attribution.courseFromSearch("?course=AbC_1-2"), "AbC_1-2");
+  });
+});
+
+before(() => {
+  void world;
+});

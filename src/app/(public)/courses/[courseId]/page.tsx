@@ -36,6 +36,9 @@ import {
   formatWindowDate,
   formatWindowDeadline,
 } from "@/lib/courses/window";
+import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
+import PerCoursePage from "@/features/courses/perCourse/PerCoursePage";
+import { currentIntakeFor } from "@/lib/applications/intakes/public";
 import CourseCTA, { type CourseCTARun } from "@/features/courses/CourseCTA";
 import { toCTARound } from "@/features/courses/ctaRound";
 import CourseFactsRail, {
@@ -128,6 +131,11 @@ import styles from "./course.module.css";
  * programmes is tied to this course, else this course's, else the NAISI
  * emblem. 128px, decorative: the course's name is the heading beside it.
  *
+ * A TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS. When this course's
+ * current intake is of one (`currentIntakeFor`), the page is drawn from that
+ * intake by `PerCoursePage` and everything below this paragraph is not
+ * reached. The rest of this file is the page every other course has.
+ *
  * LAST TERM. While an admin has published numbers and quotes for a programme
  * tied to this course, the latest term's are a section of their
  * own after the sample week, drawn from the published record alone
@@ -199,16 +207,36 @@ export default async function PublicCoursePage({
   const { courseId } = await params;
   // Independent reads go together. An unpublished course throws the other two
   // away, which is cheaper than serialising them on every hit.
-  const [found, runSet, page, term, lastTerm] = await Promise.all([
+  const [found, runSet, page, term, lastTerm, intakes] = await Promise.all([
     getPublishedCourse(courseId),
     getCourseRunSet(courseId),
     fetchCoursePage(courseId),
     fetchPublicTerm(),
     fetchLastTerm(courseId),
+    fetchPublicIntakes(),
   ]);
   // A draft or unknown course is a 404 either way, so a draft URL leaks
   // nothing about whether the course exists.
   if (!found) notFound();
+
+  // A course whose current intake is of a term whose courses each take their
+  // own applications has its own page, drawn from that intake. Every other
+  // course (Autumn's, and any course with no such intake) is drawn below, as
+  // it always was. Nothing is passed for `mine` until the person's own
+  // application can be read by a public page.
+  const intake = currentIntakeFor(intakes, found.course.id);
+  if (intake) {
+    return (
+      <PerCoursePage
+        intake={intake}
+        title={found.course.title || intake.name}
+        lede={page.headline.trim() || found.course.tagline}
+        page={page}
+        mine={null}
+        now={new Date()}
+      />
+    );
+  }
 
   // `showcaseRun` is deliberately not destructured: the page names its cohort
   // from the APPLICATION run (the one people are joining), and the showcase

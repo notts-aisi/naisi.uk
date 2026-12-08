@@ -1,0 +1,232 @@
+/* ============================================================
+   A course's page when its current intake is of a term whose
+   courses each take their own applications (PerCoursePage.tsx).
+
+   The sections, the hero's network ground, the buttons and the
+   closing band are the programme pages' own (src/features/
+   programmes). This file holds what only this page draws: the
+   head's two columns, the crest, the mono facts, the three cards
+   and the centred closing words.
+
+   --course-colour is set on the page's <article> from the
+   course's programme colour; the timeline reads it too.
+   ============================================================ */
+
+/* === The head === */
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.heroMain {
+  display: flex;
+  flex: 999 1 34rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.heroMain > * {
+  margin-block: 0;
+}
+
+/* The crest beside the title, large; a small one over it on a phone. */
+.crestBig {
+  display: flex;
+  flex: 1 1 12rem;
+  justify-content: center;
+}
+
+.crestSmall {
+  display: none;
+  align-self: flex-start;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.eyebrowDot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--course-colour, var(--color-accent));
+}
+
+/* "8 weeks · ~5 hrs a week · Small groups on campus", in mono. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-meta);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.fact + .fact::before {
+  content: "·";
+  margin-inline: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.readFirst {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-accent-text);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+.readFirst:hover {
+  color: var(--color-accent-text-hover);
+}
+
+/* A course nobody applies to: the box that says so. */
+.invitation {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 40rem;
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.invitationBody {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--color-text-body);
+  text-wrap: pretty;
+}
+
+.invitationLink {
+  align-self: flex-start;
+}
+
+/* === The three cards === */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+
+.cardBody {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--color-text-body);
+  text-wrap: pretty;
+}
+
+/* === The closing band === */
+
+.closing {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 44rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.closing > * {
+  margin-block: 0;
+}
+
+.contact {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.contactLink {
+  color: var(--color-accent-text);
+  text-underline-offset: 3px;
+}
+
+.contactLink:hover {
+  color: var(--color-accent-text-hover);
+}
+
+/* === The phone's bar ===
+   Only on a phone (sm, below). A tablet gets the page as it is on a laptop. Sticky at the foot of this column, so at the end of the
+   page it rests above the site's footer and never covers a line of it. */
+
+.barSlot {
+  display: none;
+}
+
+@media (max-width: 36rem) { /* sm */
+  .hero {
+    gap: var(--space-4);
+  }
+  .heroMain {
+    flex-basis: 100%;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+  .crestBig {
+    display: none;
+  }
+  .crestSmall {
+    display: inline-flex;
+  }
+  .facts {
+    font-size: var(--text-caption);
+  }
+  .card {
+    padding: var(--space-4);
+  }
+  .invitation {
+    padding: var(--space-4);
+  }
+  .barSlot {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+  }
+  .barSlot:empty {
+    display: none;
+  }
+}

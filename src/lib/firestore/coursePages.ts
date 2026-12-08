@@ -58,6 +58,9 @@ export const COURSE_PAGE_LIMITS = {
   formatText: 400,
   sessionsText: 400,
   weeklyHoursText: 200,
+  howItWorks: 1200,
+  whatYouLeaveWith: 1200,
+  timelineIntro: 400,
   themeTitle: 160,
   themeBlurb: 600,
   faqQuestion: 200,
@@ -107,6 +110,11 @@ export type CoursePageJourneyStep = {
   dateKey?: string;
 };
 
+/** How a course's weeks are drawn on its page: a line of numbered circles, or a plain list. */
+export type TimelineStyle = "circles" | "list";
+
+export const TIMELINE_STYLES: readonly TimelineStyle[] = ["circles", "list"];
+
 export type CoursePageDoc = {
   /** Firestore doc id, and the course id. The two are the same string. */
   id: string;
@@ -121,6 +129,20 @@ export type CoursePageDoc = {
   formatText: string;
   sessionsText: string;
   weeklyHoursText: string;
+  /**
+   * The words of a course's page that draws its own timeline (a course in a
+   * term whose courses each take their own applications). All optional: the
+   * page leaves out what is empty. The third fact under the title is
+   * `formatText`; there is no second field for it.
+   */
+  /** How the weeks are drawn: a line of numbered circles, or a plain list. */
+  timelineStyle: TimelineStyle;
+  /** "How it works": a short paragraph. */
+  howItWorks: string;
+  /** "What you leave with": a short paragraph. */
+  whatYouLeaveWith: string;
+  /** A short paragraph under the timeline's heading. */
+  timelineIntro: string;
   /** The weekly themes list. Generated from a template or a run, then edited. */
   weeklyThemes: CoursePageTheme[];
   /** Which week the "view a sample of the course" section renders. */
@@ -676,6 +698,11 @@ function asSampleWeekNumber(v: unknown): number | null {
   return n;
 }
 
+/** A stored style, or circles: the drawing a page has when nobody has chosen. */
+export function asTimelineStyle(v: unknown): TimelineStyle {
+  return TIMELINE_STYLES.includes(v as TimelineStyle) ? (v as TimelineStyle) : "circles";
+}
+
 /**
  * Read one stored page. `pitchBlocks` goes through
  * `sanitizeCoursePageBlocks` HERE as well as in the route. See the module
@@ -695,6 +722,10 @@ export function normalizeCoursePage(id: string, data: Raw): CoursePageDoc {
     formatText: str(data.formatText, COURSE_PAGE_LIMITS.formatText),
     sessionsText: str(data.sessionsText, COURSE_PAGE_LIMITS.sessionsText),
     weeklyHoursText: str(data.weeklyHoursText, COURSE_PAGE_LIMITS.weeklyHoursText),
+    timelineStyle: asTimelineStyle(data.timelineStyle),
+    howItWorks: str(data.howItWorks, COURSE_PAGE_LIMITS.howItWorks),
+    whatYouLeaveWith: str(data.whatYouLeaveWith, COURSE_PAGE_LIMITS.whatYouLeaveWith),
+    timelineIntro: str(data.timelineIntro, COURSE_PAGE_LIMITS.timelineIntro),
     weeklyThemes: sanitizeWeeklyThemes(data.weeklyThemes),
     sampleWeekNumber: asSampleWeekNumber(data.sampleWeekNumber),
     faq: sanitizeFaq(data.faq),

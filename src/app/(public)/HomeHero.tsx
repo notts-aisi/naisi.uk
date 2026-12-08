@@ -44,6 +44,12 @@ type Props = {
   /** The form that opens after this one, when there is one. */
   nextLabel: string | null;
   nextOpensAt: Date | null;
+  /**
+   * The two buttons, when the page decides them itself (the public term is
+   * one whose courses each take their own applications). Left out, they are
+   * the stage's, from `heroActions`.
+   */
+  actions?: { primary: HeroAction; secondary: HeroAction };
 };
 
 const CERTIFICATE = "/brand/naisi-newcomer-certificate.pdf";
@@ -64,8 +70,9 @@ export default function HomeHero({
   applyPath,
   nextLabel,
   nextOpensAt,
+  actions,
 }: Props) {
-  const { primary, secondary } = heroActions({ stage, closesAt, nextLabel });
+  const { primary, secondary } = actions ?? heroActions({ stage, closesAt, nextLabel });
 
   return (
     <HeroFrame className={styles.hero}>

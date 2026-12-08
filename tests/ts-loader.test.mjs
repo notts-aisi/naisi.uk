@@ -1428,6 +1428,12 @@ const USERS = new Map([
       "words tested are the ones that ship",
   ],
   [
+    "intakes-public-reader.test.mjs",
+    "it executes the public reader of per-course terms, the Apply button's states, the timeline's words and " +
+      "the cards' markup, because what a visitor reads is only real when the markup is drawn. The Admin SDK " +
+      "handle, `next/link`, the crest and the stylesheets are stubbed",
+  ],
+  [
     "kairos-choice.test.mjs",
     "it runs the account cascade over a stored Kairos choice, so its graph is the cascade, the member-record sweep " +
       "and the choice's own module; the rest of the suite drives the survey routes and pages through the survey world",

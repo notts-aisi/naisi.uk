@@ -1,0 +1,240 @@
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import ProgrammeMark from "@/components/ProgrammeMark";
+import { CONTACT_EMAIL } from "@/content/socials";
+import Arrow from "@/features/programmes/Arrow";
+import ClosingBand from "@/features/programmes/ClosingBand";
+import ProgrammeHero from "@/features/programmes/ProgrammeHero";
+import Section from "@/features/programmes/Section";
+import SectionHead from "@/features/programmes/SectionHead";
+import shared from "@/features/programmes/programme.module.css";
+import type { PublicIntake } from "@/lib/applications/intakes/public";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import type { PublicCoursePage } from "@/lib/firestore/coursePages";
+import CourseFaq from "../CourseFaq";
+import ApplyBlock from "./ApplyBlock";
+import { applyView, closingWords, type MyApplication } from "./applyState";
+import { factsOf, kindWord } from "./intakeWords";
+import PastFellows from "./PastFellows";
+import Timeline, { type TimelineCircle } from "./Timeline";
+import TimelineList from "./TimelineList";
+import { colourOfWeek, currentWeekOf, legendOf, orderedWeeks } from "./timelineWords";
+import styles from "./perCourse.module.css";
+
+/**
+ * A COURSE'S PAGE, WHEN ITS CURRENT INTAKE IS OF A TERM WHOSE COURSES EACH TAKE
+ * THEIR OWN APPLICATIONS. A Server Component, drawn from three kinds of
+ * record and with no word about any one course in it:
+ *
+ *  - the intake as the public reader projects it (dates, timeline, join mode);
+ *  - the course's page (`coursePages/{courseId}`): its headline, its three
+ *    paragraphs, its questions and how its weeks are drawn;
+ *  - the person's own application, when there is one (`mine`), for the
+ *    Apply button's third and fourth states. Nothing hands it one yet.
+ *
+ * What a record leaves empty the page leaves out, so a course with nothing
+ * written still draws a clean page: a head, the Apply button and a closing
+ * band.
+ *
+ * The page for an intake by invitation is the same page without any Apply
+ * button: "By invitation only" stands in its place, and a way back to the
+ * list of courses. `PastFellows` is the one place left for the drifting row
+ * of what past fellows said.
+ *
+ * The page hands its client component (the circles) plain fields, never a
+ * document: every prop of a client component is written into the HTML.
+ */
+
+type Props = {
+  intake: PublicIntake;
+  /** The course's title; the name the intake was added under when the course has none. */
+  title: string;
+  /** The line under the title: the page's headline, else the course's tagline. */
+  lede: string;
+  page: PublicCoursePage;
+  /** The person's own application, or null for a visitor with none. */
+  mine: MyApplication | null;
+  now: Date;
+};
+
+export default function PerCoursePage({ intake, title, lede, page, mine, now }: Props) {
+  const view = applyView({
+    stage: intake.stage,
+    termId: intake.termId,
+    intakeId: intake.intakeId,
+    courseId: intake.courseId,
+    opensAt: intake.opensAt,
+    applyBy: intake.applyBy,
+    mine,
+  });
+  // The resolver's answer, already chosen by the public reader.
+  const shownCrest = intake.crest;
+  const invited = view.kind === "invitation";
+  const weeks = orderedWeeks(intake.timeline.weeks);
+  const facts = factsOf(intake, page.formatText);
+  const colourStyle = {
+    "--course-colour": intake.colour ? `var(--programme-${intake.colour})` : "var(--color-accent)",
+  } as CSSProperties;
+
+  const lastWeek = weeks.length > 0 ? weeks[weeks.length - 1].number : 0;
+  const current = currentWeekOf(intake.week1, lastWeek, londonDateKey(now));
+  const currentWeek = weeks.some((week) => week.number === current) ? current : null;
+  const circles: TimelineCircle[] = weeks.map((week) => ({
+    number: week.number,
+    title: week.title,
+    summary: week.summary,
+    phaseName: intake.timeline.phases.find((phase) => phase.id === week.phaseId)?.name ?? null,
+    colour: colourOfWeek(week, intake.timeline.phases),
+  }));
+  const legend = legendOf(intake.timeline.phases, weeks).map((row) => ({
+    id: row.id,
+    label: row.label,
+    colour: row.colour,
+  }));
+
+  const intro = page.timelineIntro.trim();
+  const cards = invited
+    ? [
+        { key: "who", title: "Who it’s for", body: page.whoItIsFor },
+        { key: "how", title: "How it works", body: page.howItWorks },
+        { key: "leave", title: "What you leave with", body: page.whatYouLeaveWith },
+        {
+          key: "invited",
+          title: "Already invited?",
+          body: "Your invitation is on your Home page once you sign in.",
+        },
+      ]
+    : [
+        { key: "who", title: "Who it’s for", body: page.whoItIsFor },
+        { key: "how", title: "How it works", body: page.howItWorks },
+        { key: "leave", title: "What you leave with", body: page.whatYouLeaveWith },
+      ];
+  const drawnCards = cards.filter((card) => card.body.trim().length > 0);
+  const whoGetsInvited = page.howSelectionWorks.trim();
+  const aboutId = weeks.length > 0 || drawnCards.length > 0 ? "about" : null;
+  const closing = closingWords(view);
+
+  return (
+    <article style={colourStyle}>
+      <ProgrammeHero crumb>
+        <Link href="/courses" className={shared.crumb}>
+          <Arrow back />
+          All courses
+        </Link>
+
+        <div className={styles.hero}>
+          <header className={styles.heroMain}>
+            <ProgrammeMark shown={shownCrest} size={64} className={styles.crestSmall} />
+            <p className={`meta ${styles.eyebrow}`}>
+              <span className={styles.eyebrowDot} aria-hidden="true" />
+              {[kindWord(intake.kind), intake.termLabel].filter(Boolean).join(" · ")}
+            </p>
+            <h1 className={shared.pageTitle}>{title}</h1>
+            {lede ? <p className={shared.pageLede}>{lede}</p> : null}
+            {facts.length > 0 ? (
+              <ul className={styles.facts}>
+                {facts.map((fact) => (
+                  <li key={fact} className={styles.fact}>
+                    {fact}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {invited ? (
+              <div className={styles.invitation}>
+                <ApplyBlock view={view} placement="hero" />
+                {whoGetsInvited ? <p className={styles.invitationBody}>{whoGetsInvited}</p> : null}
+                <Link href="/courses" className={`${shared.btn} ${shared.btnLg} ${shared.btnPrimary} ${styles.invitationLink}`}>
+                  See all courses
+                </Link>
+              </div>
+            ) : (
+              <>
+                <ApplyBlock view={view} placement="hero" />
+                {aboutId ? (
+                  <a href={`#${aboutId}`} className={styles.readFirst}>
+                    Read about the course first ↓
+                  </a>
+                ) : null}
+              </>
+            )}
+          </header>
+          <div className={styles.crestBig}>
+            <ProgrammeMark shown={shownCrest} size={200} />
+          </div>
+        </div>
+      </ProgrammeHero>
+
+      {weeks.length > 0 ? (
+        <Section tone="raised" rule={false} id={aboutId ?? undefined} labelledBy="timeline-heading">
+          <SectionHead
+            id="timeline-heading"
+            eyebrow="The weeks"
+            title={weeks.length === 1 ? "How the week runs" : `How the ${weeks.length} weeks run`}
+            lede={intro || undefined}
+            space="tight"
+          />
+          {page.timelineStyle === "list" ? (
+            <TimelineList phases={intake.timeline.phases} weeks={weeks} currentWeek={currentWeek} />
+          ) : (
+            <Timeline weeks={circles} legend={legend} currentWeek={currentWeek} />
+          )}
+        </Section>
+      ) : null}
+
+      {drawnCards.length > 0 ? (
+        <Section tone="raised" id={weeks.length === 0 ? (aboutId ?? undefined) : undefined} labelledBy="cards-heading">
+          <h2 id="cards-heading" className="visually-hidden">
+            About the course
+          </h2>
+          <div className={styles.cards}>
+            {drawnCards.map((card) => (
+              <div key={card.key} className={styles.card}>
+                <h3 className={styles.cardTitle}>{card.title}</h3>
+                <p className={styles.cardBody}>{card.body}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
+      {/* The drifting row of what past fellows said. Draws nothing until the
+          package that builds it fills `PastFellows` in. */}
+      <PastFellows courseId={intake.courseId} />
+
+      {page.faq.length > 0 ? (
+        <Section tone="raised" labelledBy="course-faq-heading">
+          <CourseFaq items={page.faq} eyebrow="Questions" title="Before you apply." />
+        </Section>
+      ) : null}
+
+      <ClosingBand labelledBy="per-course-closing-heading">
+        <div className={styles.closing}>
+          <h2 id="per-course-closing-heading" className={shared.bandTitle}>
+            {closing.title}
+          </h2>
+          <p className={shared.bandSub}>{closing.sub}</p>
+          {invited ? (
+            <Link href="/courses" className={`${shared.btn} ${shared.btnLg} ${shared.btnOutline}`}>
+              See all courses
+            </Link>
+          ) : (
+            <ApplyBlock view={view} placement="foot" />
+          )}
+          <p className={styles.contact}>
+            Questions? Email{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className={styles.contactLink}>
+              {CONTACT_EMAIL}
+            </a>
+            .
+          </p>
+        </div>
+      </ClosingBand>
+
+      <div className={styles.barSlot}>
+        <ApplyBlock view={view} placement="bar" courseName={title} />
+      </div>
+    </article>
+  );
+}

@@ -87,7 +87,12 @@ const { loadTs } = createLoader({
     ["@/features/courses/CourseCTA", "export default function CourseCTA() { return null; }"],
     ["@/features/events/BlockView", "export default function BlockView() { return null; }"],
     ["next/link", `export default ({ href, className, children }) => ${handle}.h("a", { href, className }, children);`],
-    ["next/navigation", "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
+    ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); } export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
+    ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; }"],
+    ["@/features/courses/perCourse/intakeWords", "export function coursePath(id) { return '/courses/' + id; }"],
+    ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; }"],
+    ["@/features/courses/perCourse/CoursesListPage", "export default function CoursesListPage() { return null; }"],
+    ["@/features/courses/perCourse/PerCoursePage", "export default function PerCoursePage() { return null; }"],
     ["@/components/ui/NetField", `export default ({ className, children }) => ${handle}.h("div", { className }, children);`],
     // A server render is a page before it hydrates.
     ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],

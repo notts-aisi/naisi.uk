@@ -1,7 +1,10 @@
+import { fetchPublicIntakes } from "@/features/courses/perCourse/fetchPublicIntakes";
 import { fetchPublicTerm } from "@/features/term/fetchPublicTerm";
 import HomeHero from "./HomeHero";
+import { perCourseHeroActions } from "./homeWords";
 import StayInTouch from "./StayInTouch";
 import ThisTerm from "./ThisTerm";
+import ThisTermCourses from "./ThisTermCourses";
 import UpcomingEvents from "./UpcomingEvents";
 import WorkOnAiSafety from "./WorkOnAiSafety";
 
@@ -29,6 +32,12 @@ import WorkOnAiSafety from "./WorkOnAiSafety";
  *  - `running`: decisions have gone out.
  *
  * Each section is handed the FIELDS it prints, never the term itself.
+ *
+ * WHEN THE PUBLIC TERM IS ONE WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS
+ * (`fetchPublicIntakes`, which is empty while Autumn's combined form is the
+ * only term), the hero's two buttons are "Explore our courses" and "Get the
+ * emails", and "This term" shows the same cards `/courses` does. Nothing else
+ * on the page changes. Otherwise the page is as it is above.
  */
 
 // Rendered per request, as the fellowships and incubator pages are, so a form
@@ -42,6 +51,27 @@ export const dynamic = "force-dynamic";
 
 export default async function Landing() {
   const term = await fetchPublicTerm();
+  const intakes = await fetchPublicIntakes();
+  if (intakes.current) {
+    return (
+      <>
+        <HomeHero
+          stage="none"
+          opensAt={null}
+          closesAt={null}
+          decisionsByDate={null}
+          applyPath={null}
+          nextLabel={null}
+          nextOpensAt={null}
+          actions={perCourseHeroActions()}
+        />
+        <ThisTermCourses term={intakes.current} />
+        <WorkOnAiSafety />
+        <UpcomingEvents />
+        <StayInTouch />
+      </>
+    );
+  }
   const { stage, label, opensAt, closesAt, decisionsByDate, applyPath, programmes } = term;
   const nextLabel = term.next?.label ?? null;
   const nextOpensAt = term.next?.opensAt ?? null;

@@ -7,6 +7,8 @@ import { normalizeCourse } from "@/lib/firestore/courses";
 import {
   COURSE_PAGES_COLLECTION,
   COURSE_PAGE_LIMITS,
+  TIMELINE_STYLES,
+  asTimelineStyle,
   canAuthorCoursePage,
   isSafeCoverImageUrl,
   normalizeCoursePage,
@@ -116,6 +118,9 @@ export async function PUT(
     ["formatText", "Format"],
     ["sessionsText", "Sessions"],
     ["weeklyHoursText", "Weekly hours"],
+    ["howItWorks", "How it works"],
+    ["whatYouLeaveWith", "What you leave with"],
+    ["timelineIntro", "The line under the timeline's heading"],
     ["coverAlt", "Cover image description"],
     ["visualSeed", "Visual seed"],
   ];
@@ -127,6 +132,20 @@ export async function PUT(
     }
     text[key] = result.value;
   }
+
+  // --- How the weeks are drawn: one of two, or circles when nothing is sent ---
+  const styleRaw = body.timelineStyle;
+  if (
+    styleRaw !== undefined
+    && styleRaw !== null
+    && !TIMELINE_STYLES.includes(styleRaw as (typeof TIMELINE_STYLES)[number])
+  ) {
+    return NextResponse.json(
+      { error: "The timeline can be drawn as circles or as a list." },
+      { status: 400 },
+    );
+  }
+  const timelineStyle = asTimelineStyle(styleRaw);
 
   // --- Cover image ---
   const coverRaw = body.coverImageUrl;
@@ -254,6 +273,10 @@ export async function PUT(
     formatText: text.formatText,
     sessionsText: text.sessionsText,
     weeklyHoursText: text.weeklyHoursText,
+    timelineStyle,
+    howItWorks: text.howItWorks,
+    whatYouLeaveWith: text.whatYouLeaveWith,
+    timelineIntro: text.timelineIntro,
     weeklyThemes,
     sampleWeekNumber,
     faq,

@@ -68,6 +68,30 @@ const CREST_READERS = new Map([
   ["src/app/api/courses/[courseId]/crest/route.ts", "reads the crest an admin sends for a course"],
   ["src/features/courses/CourseEditor.tsx", "shows a course's stored crest in its picker"],
   ["src/features/applications/editor/ProgrammeSetup.tsx", "shows a programme's stored crest in its picker"],
+  [
+    "src/lib/applications/intakes/public.ts",
+    "projects an intake's resolved crest (its own, else its course's, through the resolver) to a visitor's page",
+  ],
+  [
+    "src/features/courses/perCourse/PerCoursePage.tsx",
+    "hands ProgrammeMark the resolved crest the public reader projected, never a stored one",
+  ],
+  [
+    "src/features/courses/perCourse/IntakeCard.tsx",
+    "hands ProgrammeMark the resolved crest the public reader projected, never a stored one",
+  ],
+]);
+
+/**
+ * The files that name a programme's colour token without drawing a crest, each
+ * with why. A course's timeline is drawn in its course's colour, which is one
+ * of the same tokens by the same key (`courses.colour`).
+ */
+const COLOUR_READERS = new Map([
+  [
+    "src/features/courses/perCourse/PerCoursePage.tsx",
+    "sets `--course-colour` from the course's stored colour key, which the timeline's circles and the eyebrow's dot are drawn in",
+  ],
 ]);
 
 function walk(dir) {
@@ -154,8 +178,14 @@ test("every file that writes a crest key's word for something else still does, a
 test("the programme colours are declared once and read only by the component", () => {
   const css = FILES.filter((f) => f.css && f.file !== TOKENS && /--programme-/.test(f.code)).map((f) => f.file);
   assert.deepEqual(css, [], "a stylesheet names a programme's colour: draw the crest with ProgrammeMark instead");
-  const code = CODE_FILES.filter((f) => f.file !== COMPONENT && /--programme-/.test(f.text)).map((f) => f.file);
+  const code = CODE_FILES.filter((f) => f.file !== COMPONENT && !COLOUR_READERS.has(f.file) && /--programme-/.test(f.text)).map(
+    (f) => f.file,
+  );
   assert.deepEqual(code, [], "code names a programme's colour token: only ProgrammeCrest reads them");
+  for (const [file, why] of COLOUR_READERS) {
+    assert.ok(why.length > 20, `${file}: say what it reads the colour for`);
+    assert.ok(CODE_FILES.find((f) => f.file === file && /--programme-/.test(f.text)), `${file} no longer names a colour token: take its entry out`);
+  }
 });
 
 test("a stored or sent crest is read by the listed files and no other, and every listed file reads one", () => {

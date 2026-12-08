@@ -1,0 +1,207 @@
+import { termDay } from "@/features/term/termWords";
+import type { PublicIntakeStage } from "@/lib/applications/intakes/public";
+
+/**
+ * THE APPLY BUTTON'S SIX STATES, AND THE ONE FOR AN INTAKE BY INVITATION.
+ *
+ * Pure: it is handed the fields it words and decides nothing about a window.
+ * Which of `stage`'s five answers an intake is at comes from the public
+ * reader (`@/lib/applications/intakes/public`), worked out from the intake's
+ * own switch and dates; nothing here is typed by hand per course, and an
+ * outcome is never shown (that is the person's own application page).
+ *
+ * | State | Button | Line under it | Goes to |
+ * | --- | --- | --- | --- |
+ * | 1 not open yet | Tell me when it opens | Opens [date] | the mailing list, recording the course |
+ * | 2 open, nothing started | Apply now | Apply by [date] | the application |
+ * | 3 started, not sent | Continue your application | [n] of [n] sections done, apply by [date] | the application |
+ * | 4 sent | View your application | Sent [date] | the person's application page |
+ * | 5 past the apply-by date, still open | Apply now | Still open, review not guaranteed | the application |
+ * | 6 closed | Tell me about the next intake | Applications closed | the mailing list, recording the course |
+ *
+ * A sent application is read first, whatever the intake's stage: the person
+ * applied, and their page is where they go. A closed intake is read second:
+ * there is nothing left to continue.
+ *
+ * The mailing list is the homepage's own form, reached with `?course=<id>`,
+ * which the form records in the subscription's `source`
+ * (`src/lib/campaign/attribution.ts`). Nobody is added to a new list and no
+ * new email is sent.
+ *
+ * The words are in sentence case. Where the design sets them in capitals, the
+ * stylesheet does that.
+ */
+
+/** What the course page is told of the person's own application. States 3 and 4 need it. */
+export type MyApplication = {
+  stage: "started" | "sent";
+  sectionsDone: number;
+  sectionsTotal: number;
+  /** When it was sent, an ISO string, or null. */
+  sentAt: string | null;
+};
+
+export type ApplyFacts = {
+  stage: PublicIntakeStage;
+  termId: string;
+  intakeId: string;
+  courseId: string;
+  opensAt: Date | null;
+  applyBy: Date | null;
+  mine: MyApplication | null;
+};
+
+export type ApplyState = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type ApplyView =
+  | { kind: "invitation"; label: string }
+  | {
+      kind: "action";
+      state: ApplyState;
+      /** The button's words. */
+      label: string;
+      /** The same, shortened for the phone's sticky bar. */
+      shortLabel: string;
+      /** The mono line under it. */
+      line: string;
+      /** A sentence under the line, or null. */
+      note: string | null;
+      href: string;
+      /** `primary` is the filled button; `quiet` the outlined one. */
+      look: "primary" | "quiet";
+    };
+
+/** Where the application is. Built from ids that are already shaped like ids. */
+export function applyPath(termId: string, intakeId: string): string {
+  return `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
+}
+
+/** Where the person's own application is read. */
+export function myApplicationPath(termId: string, intakeId: string): string {
+  return `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
+}
+
+/** The mailing list, recording which course it was for. */
+export function mailingListPath(courseId: string): string {
+  return `/?course=${encodeURIComponent(courseId)}#stay-in-touch`;
+}
+
+const day = (at: Date | null): string | null => (at ? termDay(at) : null);
+
+/** "Apply by Sun 18 Oct", or the plain words when no day is set. */
+function applyByLine(applyBy: Date | null): string {
+  const when = day(applyBy);
+  return when ? `Apply by ${when}` : "Applications open";
+}
+
+export function applyView(facts: ApplyFacts): ApplyView {
+  const { stage, mine } = facts;
+  if (stage === "invitation") return { kind: "invitation", label: "By invitation only" };
+
+  const apply = applyPath(facts.termId, facts.intakeId);
+  const interest = mailingListPath(facts.courseId);
+
+  if (mine?.stage === "sent") {
+    const sent = mine.sentAt ? termDay(new Date(mine.sentAt)) : null;
+    return {
+      kind: "action",
+      state: 4,
+      label: "View your application",
+      shortLabel: "View",
+      line: sent ? `Sent ${sent}` : "Sent",
+      note: null,
+      href: myApplicationPath(facts.termId, facts.intakeId),
+      look: "quiet",
+    };
+  }
+
+  if (stage === "closed") {
+    return {
+      kind: "action",
+      state: 6,
+      label: "Tell me about the next intake",
+      shortLabel: "Tell me",
+      line: "Applications closed",
+      note: null,
+      href: interest,
+      look: "quiet",
+    };
+  }
+
+  if (stage === "not-open") {
+    const opens = day(facts.opensAt);
+    return {
+      kind: "action",
+      state: 1,
+      label: "Tell me when it opens",
+      shortLabel: "Tell me",
+      line: opens ? `Opens ${opens}` : "Opens soon",
+      note: null,
+      href: interest,
+      look: "quiet",
+    };
+  }
+
+  // The intake is open, before its apply-by date or after it.
+  const late = stage === "past-apply-by";
+  if (mine?.stage === "started") {
+    const done = `${mine.sectionsDone} of ${mine.sectionsTotal} sections done`;
+    return {
+      kind: "action",
+      state: 3,
+      label: "Continue your application",
+      shortLabel: "Continue",
+      line: late ? `${done} · Still open` : `${done} · ${applyByLine(facts.applyBy)}`,
+      note: null,
+      href: apply,
+      look: "primary",
+    };
+  }
+
+  if (late) {
+    const by = day(facts.applyBy);
+    return {
+      kind: "action",
+      state: 5,
+      label: "Apply now",
+      shortLabel: "Apply",
+      line: "Still open · Review not guaranteed",
+      note: by
+        ? `We read late applications when we can. Applying by ${by} was the safe bet.`
+        : "We read late applications when we can.",
+      href: apply,
+      look: "primary",
+    };
+  }
+
+  return {
+    kind: "action",
+    state: 2,
+    label: "Apply now",
+    shortLabel: "Apply",
+    line: applyByLine(facts.applyBy),
+    note: "You’ll make an account so your answers save as you go.",
+    href: apply,
+    look: "primary",
+  };
+}
+
+/** The words over a closing band for a state: its heading and the line under it. */
+export function closingWords(view: ApplyView): { title: string; sub: string } {
+  if (view.kind === "invitation") {
+    return { title: "By invitation only.", sub: "There is no application for this course." };
+  }
+  switch (view.state) {
+    case 1:
+      return { title: "Not open yet.", sub: "Get the emails and we’ll say when applications open." };
+    case 4:
+      return { title: "You’ve applied.", sub: "You can read your application any time." };
+    case 6:
+      return { title: "Applications are closed.", sub: "Get the emails to hear about the next intake." };
+    default:
+      return {
+        title: "Ready to apply?",
+        sub: "Your answers save as you go, and the general ones carry over if you apply for another course.",
+      };
+  }
+}

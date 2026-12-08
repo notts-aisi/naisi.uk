@@ -2463,6 +2463,24 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/public.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the public reader of a per-course term: every such term is read by readTerm and handed to a " +
+        "visitor's page as a field-by-field projection of the intakes shown, which carries no lead, " +
+        "no reviewer, no places and nothing of an intake's settings but its timeline",
+      asks: 0,
+      proof: ["const read = readTerm(doc.id, doc.data());", "if (term.round.archived) continue;"],
+      why:
+        "reads the second kind of term for public pages (the course page, the courses list, the " +
+        "home page and the incubator's forward) and never a combined form: it queries the one " +
+        "version, asks each stored round what it is through readTerm, which answers null for a round " +
+        "of the older kind, and keeps only a per-course term. Archived terms show nothing",
+    },
+  ],
+  [
     "src/lib/scheduler/jobs/admissionsReminders.ts",
     {
       kind: "skips",
@@ -4498,6 +4516,24 @@ const PER_COURSE_READERS = new Map([
       why:
         "the three writers: makes a per-course term, adds a course to one after reading it and every " +
         "term for the course's last intake, and configures one of its intakes; each hands back ids",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/public.ts",
+    {
+      doors: ["readPublicIntakes"],
+      why:
+        "the public reader: reads every per-course term and hands a visitor's page a projection of " +
+        "its shown intakes (readPublicIntakes), with no lead, reviewer, place count or setting but the timeline",
+    },
+  ],
+  [
+    "src/features/courses/perCourse/fetchPublicIntakes.ts",
+    {
+      doors: [],
+      why:
+        "the pages' one way to the public reader: asks readPublicIntakes and answers the empty world " +
+        "when there is no database or the read fails, so a page then draws as it did before such terms",
     },
   ],
   [
