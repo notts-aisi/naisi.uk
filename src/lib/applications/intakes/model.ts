@@ -1,9 +1,10 @@
 import type { AdmissionRoundDoc } from "@/lib/firestore/admissionRounds";
-import type {
-  DecisionEmailTest,
-  EmailWording,
-  PER_COURSE_FORM_VERSION,
-  ProgrammeSettings,
+import {
+  APPLICATION_LIMITS,
+  type DecisionEmailTest,
+  type EmailWording,
+  type PER_COURSE_FORM_VERSION,
+  type ProgrammeSettings,
 } from "../model";
 
 /**
@@ -199,7 +200,22 @@ export type IntakeSettingsDoc = {
 };
 
 /** Budgets for what an intake's side document holds. */
+/**
+ * A per-course term's question sets. The term asks its shared sections of
+ * everybody who applies to any of its courses, and each intake asks its own,
+ * so the term's order holds both: at most `maxSharedSets` shared sets, and at
+ * most `maxSetsPerIntake` for each of its at most
+ * `APPLICATION_LIMITS.maxProgrammes` intakes. The combined form's own cap
+ * (`APPLICATION_LIMITS.maxQuestionSets`) is a form's, and is never a term's.
+ */
+const MAX_SHARED_SETS = 8;
+const MAX_SETS_PER_INTAKE = 6;
+
 export const INTAKE_LIMITS = {
+  maxSharedSets: MAX_SHARED_SETS,
+  maxSetsPerIntake: MAX_SETS_PER_INTAKE,
+  /** The length a term's stored order of question sets may reach: 8 + 8 x 6 = 56. */
+  maxQuestionSets: MAX_SHARED_SETS + APPLICATION_LIMITS.maxProgrammes * MAX_SETS_PER_INTAKE,
   maxPhases: 6,
   phaseName: 40,
   maxTimelineWeeks: 20,

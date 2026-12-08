@@ -2264,7 +2264,11 @@ is not there (404), archived or saying no kind (409), and a course with a run
 already named for the term (409). Asked to start from the last intake's
 questions, it copies every question set scoped to the course's intake on the
 term that began last, of either kind, with new set ids and the same question
-ids. It emails nobody.
+ids, and refuses (409) a copy that would give the intake more than 6 sets or
+the term's order more than 56: a term holds at most 8 shared sets and 6 for
+each of its at most 8 intakes, its own limits and never the combined form's
+12. Both of the term's orders are added to as they are stored and never
+rewritten from a reading of them. It emails nobody.
 
 **One intake shape for both kinds.** `intakeViewOf` (`intakes/view.ts`) reads
 a programme on Autumn's combined form and an intake of a per-course term into

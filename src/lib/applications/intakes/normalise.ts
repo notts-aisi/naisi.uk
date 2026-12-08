@@ -153,7 +153,9 @@ export function normalisePerCourseTermFields(data: unknown): PerCourseTermFields
     sharedLockedAt: tsToDate(raw.sharedLockedAt),
     programmeIds,
     programmes,
-    questionSetIds: idList(raw.questionSetIds, APPLICATION_LIMITS.maxQuestionSets),
+    // A term's own cap, never the combined form's: a term holds its shared
+    // sections and each intake's own.
+    questionSetIds: idList(raw.questionSetIds, INTAKE_LIMITS.maxQuestionSets),
   };
 }
 

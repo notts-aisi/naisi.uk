@@ -27,6 +27,7 @@ import {
 import { isApplicationForm, isId, isPerCourseTerm, normaliseQuestionSet } from "../normalise";
 import { formRef, questionSetRef } from "../repo";
 import {
+  INTAKE_LIMITS,
   INTAKE_SETTINGS_COLLECTION,
   intakeSettingsId,
   type IntakeEntryFields,
@@ -70,6 +71,22 @@ export const TRY_AGAIN = "That did not save. Try again.";
 /** A term holds no more courses than a combined form holds programmes. */
 export function termFull(): string {
   return `A term takes at most ${APPLICATION_LIMITS.maxProgrammes} courses.`;
+}
+
+/** The last intake asks more sets of questions than one intake on a term may hold. */
+export function tooManySetsToCopy(count: number): string {
+  return (
+    `The last intake of this course asks ${count} sets of questions, and an intake on this term holds at most ` +
+    `${INTAKE_LIMITS.maxSetsPerIntake}. Add the course without starting from its questions.`
+  );
+}
+
+/** The term's order of question sets has no room for the last intake's. */
+export function termOrderFull(): string {
+  return (
+    `This term already holds as many sets of questions as it can (${INTAKE_LIMITS.maxQuestionSets}), so the last ` +
+    "intake's questions cannot be added to it. Add the course without starting from them."
+  );
 }
 
 /** A run of the course already carries the term's name. */
@@ -261,14 +278,18 @@ async function setsOfIntake(
  *  3. the course has to be on the site (404), not archived (409), and say
  *     which kind it is (409): nothing guesses a kind;
  *  4. no run of the course may carry the term's name already (409), compared
- *     the way the run picker compares labels (`sameRunLabel`).
+ *     the way the run picker compares labels (`sameRunLabel`);
+ *  5. when asked to start from the last intake's questions, the copy has to
+ *     fit: at most `INTAKE_LIMITS.maxSetsPerIntake` sets for the intake, and
+ *     the term's stored order no longer than `INTAKE_LIMITS.maxQuestionSets`
+ *     after it (409 either way). Nothing is cut to fit.
  *
  * Then it writes, and all of it in the same commit:
  *
  *  - the intake: `programmes.<intakeId>` on the term, named for the course,
  *    of the course's kind, with nobody leading or reviewing it yet,
- *    applications a draft and joining by its form, and the intake's id at
- *    the end of `programmeIds`;
+ *    applications a draft and joining by its form, and the intake's id added
+ *    to the end of `programmeIds` as it is stored;
  *  - its run, a draft named for the term, made exactly as a programme's new
  *    run is made (`newDraftRun`), and named on the intake;
  *  - `intakeSettings/{termId}__{intakeId}`, empty: reviewed by everybody, once
@@ -276,7 +297,12 @@ async function setsOfIntake(
  *  - when `startFromLastIntake`, a copy of every question set scoped to the
  *    course's last intake (`lastIntakeOf`), each with a new set id and the
  *    SAME question ids, scoped to the new intake and added to the end of the
- *    term's order. A course that has run on no other term copies nothing.
+ *    term's order as it is stored. A course that has run on no other term
+ *    copies nothing.
+ *
+ * BOTH ORDERS ARE ADDED TO, NEVER REWRITTEN (`arrayUnion`): a reader cuts an
+ * order to its cap and drops what is not an id, and an order written back
+ * from that reading would lose for good whatever it dropped.
  *
  * TWO PRESSES AT ONCE both read and write the term's document, so the second
  * runs again once the first commits, finds the course on the term, and is
@@ -306,7 +332,15 @@ export async function addCourseToTerm(
     if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
     if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
     const term: PerCourseTerm = normalisePerCourseTerm(termSnap.id, stored);
-    if (term.programmeIds.length >= APPLICATION_LIMITS.maxProgrammes) return refuse(409, termFull());
+    // The two orders as they are STORED, which a reader may have cut or
+    // cleaned: a cap is held against what is there, and nothing below is
+    // written back from a list a reader made.
+    const raw = (stored ?? {}) as Record<string, unknown>;
+    const storedIntakeOrder = Array.isArray(raw.programmeIds) ? raw.programmeIds : [];
+    const storedSetOrder = Array.isArray(raw.questionSetIds) ? raw.questionSetIds : [];
+    if (Math.max(term.programmeIds.length, storedIntakeOrder.length) >= APPLICATION_LIMITS.maxProgrammes) {
+      return refuse(409, termFull());
+    }
     if (term.programmeIds.some((id) => own(term.programmes, id)?.courseId === input.courseId)) {
       return refuse(409, COURSE_ON_TERM);
     }
@@ -327,12 +361,22 @@ export async function addCourseToTerm(
 
     // The last intake's questions, when asked for: every read before any write.
     let copied: { from: CopiedFrom; sets: QuestionSetDoc[] } | null = null;
-    let takenSetIds: string[] = [...term.questionSetIds];
+    let takenSetIds: string[] = [
+      ...new Set([...term.questionSetIds, ...storedSetOrder.filter((id): id is string => typeof id === "string")]),
+    ];
     if (input.startFromLastIntake) {
       const reads = await everyTermIn(tx, db);
       const from = lastIntakeOf(reads, course.id, termId);
       const source = from ? reads.find((read) => (read.kind === "legacy" ? read.form.round.id : read.term.round.id) === from.termId) : null;
       if (from && source) copied = { from, sets: await setsOfIntake(tx, db, source, from.intakeId) };
+      // An intake on this term holds at most so many sets, and the term's
+      // order at most so many: refused before anything is written, never cut.
+      if (copied && copied.sets.length > INTAKE_LIMITS.maxSetsPerIntake) {
+        return refuse(409, tooManySetsToCopy(copied.sets.length));
+      }
+      if (copied && storedSetOrder.length + copied.sets.length > INTAKE_LIMITS.maxQuestionSets) {
+        return refuse(409, termOrderFull());
+      }
       // The term's own sets, so a new set id cannot land on one the order has lost.
       const termSets = await tx.get(termRef.collection(QUESTION_SETS_SUBCOLLECTION));
       takenSetIds = [...new Set([...takenSetIds, ...termSets.docs.map((doc) => doc.id)])];
@@ -397,10 +441,12 @@ export async function addCourseToTerm(
     }
 
     tx.create(runRef, runData);
+    // Each order is added to where it is stored, never rewritten from what a
+    // reader handed back, so an id the reader would leave out is kept.
     tx.update(termRef, {
-      programmeIds: [...term.programmeIds, intakeId],
+      programmeIds: FieldValue.arrayUnion(intakeId),
       [`programmes.${intakeId}`]: entry,
-      questionSetIds: [...term.questionSetIds, ...newSets.map((set) => set.id)],
+      ...(newSets.length > 0 ? { questionSetIds: FieldValue.arrayUnion(...newSets.map((set) => set.id)) } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
     tx.create(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)), {

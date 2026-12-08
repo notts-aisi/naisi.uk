@@ -53,6 +53,7 @@ import {
   TERM,
   WHILE_SPRING_OPEN,
   intakeEntry,
+  question,
   termDoc,
   termSeed,
 } from "./lib/perCourseTermWorld.mjs";
@@ -62,6 +63,7 @@ const { world, reset, call, everything, formRoute, lib, sessionOf, loadTs } = ma
 
 const normalise = await lib("applications", "normalise.ts");
 const intakeNormalise = await lib("applications", "intakes", "normalise.ts");
+const intakeModel = await lib("applications", "intakes", "model.ts");
 const intakeView = await lib("applications", "intakes", "view.ts");
 const intakeLoad = await lib("applications", "intakes", "load.ts");
 const intakeWrite = await lib("applications", "intakes", "write.ts");
@@ -890,6 +892,119 @@ describe("adding a course to a term", () => {
     assert.equal(added.status, 201, JSON.stringify(added.body));
     assert.deepEqual([added.body.copiedSets, added.body.copiedFrom], [0, null]);
     assert.equal(world.db.read(`admissionRounds/${termId}`).programmes[added.body.intakeId].kind, "incubator");
+  });
+
+  describe("a term's question sets have limits of their own, and no id is ever dropped from the stored order", () => {
+    const FULL_TERM = "summer-2027__t3rm0002";
+    const L = intakeModel.INTAKE_LIMITS;
+
+    test("the limits: 8 shared sets, 6 for each intake, and an order of 8 + 8 x 6", () => {
+      assert.equal(L.maxSharedSets, 8);
+      assert.equal(L.maxSetsPerIntake, 6);
+      assert.equal(L.maxQuestionSets, 8 + 8 * 6);
+    });
+
+    /**
+     * A term at its limits but one: 8 shared sets and 7 intakes of 6 sets each,
+     * so 50 ids in its order, one of them an id a reader would drop, kept in its
+     * stored place. Spring's AGI intake asks `sourceSets` sets, for a copy to
+     * start from.
+     */
+    function fullSeed(sourceSets) {
+      const shared = Array.from({ length: 8 }, (_, i) => `shared-${i}`);
+      const intakes = Array.from({ length: 7 }, (_, i) => `intake-${i}`);
+      const own = intakes.flatMap((intake) => Array.from({ length: 6 }, (_, j) => `${intake}-set-${j}`));
+      const order = [...shared, "not.an.id", ...own].slice(0, 50);
+      const sourceIds = Array.from({ length: sourceSets }, (_, i) => `agi-set-${i}`);
+      const over = {
+        [`admissionRounds/${FULL_TERM}`]: termDoc({
+          label: "Summer 2027",
+          slug: "summer-2027",
+          startsOn: "2027-04-26",
+          endsOn: "2027-06-25",
+          programmeIds: intakes,
+          programmes: Object.fromEntries(
+            intakes.map((intake, i) => [intake, intakeEntry({ courseId: `course-${i}`, runId: null, name: `Course ${i}` })]),
+          ),
+          questionSetIds: order,
+        }),
+        [`admissionRounds/${TERM}`]: termDoc({ questionSetIds: sourceIds }),
+      };
+      for (const id of sourceIds) {
+        over[`admissionRounds/${TERM}/questionSets/${id}`] = {
+          roundId: TERM,
+          role: "stream",
+          scope: { type: "programme", programmeId: INTAKE },
+          label: `Set ${id}`,
+          intro: "",
+          applicantLine: "",
+          questions: [question(`q-${id}`, "A question.")],
+        };
+      }
+      return { over, order };
+    }
+
+    /** The world with `over` laid on it, and Spring's own one set gone, so the source asks exactly what `fullSeed` gave it. */
+    function seedFull(over) {
+      const seed = termSeed({ over });
+      delete seed[`admissionRounds/${TERM}/questionSets/${INTAKE_SET}`];
+      return reset(seed);
+    }
+
+    test("filled to the order's cap, every stored id is kept, in place, and the reader reads all of them", async () => {
+      const { over, order } = fullSeed(6);
+      seedFull(over);
+      const added = await call("zach", coursesRoute.POST, { roundId: FULL_TERM }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+      assert.equal(added.status, 201, JSON.stringify(added.body));
+      assert.equal(added.body.copiedSets, 6);
+      const stored = world.db.read(`admissionRounds/${FULL_TERM}`);
+      assert.equal(stored.questionSetIds.length, 56);
+      assert.deepEqual(stored.questionSetIds.slice(0, 50), order, "an id was dropped or moved from the stored order");
+      assert.ok(stored.questionSetIds.includes("not.an.id"), "the order was rebuilt from a reader's list");
+      assert.deepEqual(stored.programmeIds, [...over[`admissionRounds/${FULL_TERM}`].programmeIds, added.body.intakeId]);
+      // The reader reads the whole order, the term's cap and not the combined form's 12.
+      const term = intakeNormalise.normalisePerCourseTerm(FULL_TERM, stored);
+      assert.equal(term.questionSetIds.length, 55, "every id but the one that is no id");
+      assert.equal(term.programmeIds.length, 8);
+    });
+
+    test("a copy that would give the intake more than 6 sets is refused, and nothing is written", async () => {
+      const { over } = fullSeed(7);
+      seedFull(over);
+      const before = everything();
+      const refused = await call("zach", coursesRoute.POST, { roundId: FULL_TERM }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+      assert.deepEqual([refused.status, refused.body], [409, { error: intakeWrite.tooManySetsToCopy(7) }]);
+      assert.equal(everything(), before);
+    });
+
+    test("a copy that would take the order past its cap is refused, and nothing is written", async () => {
+      const { over, order } = fullSeed(6);
+      over[`admissionRounds/${FULL_TERM}`].questionSetIds = [...order, "extra-0", "extra-1"];
+      seedFull(over);
+      const before = everything();
+      const refused = await call("zach", coursesRoute.POST, { roundId: FULL_TERM }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+      assert.deepEqual([refused.status, refused.body], [409, { error: intakeWrite.termOrderFull() }]);
+      assert.equal(everything(), before);
+    });
+
+    test("the order of intakes is added to as it is stored: an id a reader drops is kept", async () => {
+      fresh({ term: { programmeIds: [INTAKE, "dangling-intake"] } });
+      const added = await call("zach", coursesRoute.POST, { roundId: TERM }, { body: { courseId: COURSE.tais } });
+      assert.equal(added.status, 201, JSON.stringify(added.body));
+      assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmeIds, [INTAKE, "dangling-intake", added.body.intakeId]);
+      // With nothing copied the order of question sets is not touched at all.
+      assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).questionSetIds, [INTAKE_SET]);
+    });
+
+    test("a term whose stored order of intakes is at its limit is full, whatever a reader makes of it", async () => {
+      const { over } = fullSeed(0);
+      over[`admissionRounds/${FULL_TERM}`].programmeIds = [...over[`admissionRounds/${FULL_TERM}`].programmeIds, "another-dangling"];
+      seedFull(over);
+      const before = everything();
+      const refused = await call("zach", coursesRoute.POST, { roundId: FULL_TERM }, { body: { courseId: COURSE.agi } });
+      assert.deepEqual([refused.status, refused.body], [409, { error: intakeWrite.termFull() }]);
+      assert.equal(everything(), before);
+    });
   });
 
   test("two presses at once make one intake", async () => {
