@@ -28,6 +28,19 @@
  * covered the day it calls the applicant's gate, without anybody remembering
  * this file exists. Type-only imports are not followed, because a type carries
  * no data.
+ *
+ * ## A per-course term's staff collections
+ *
+ * A term whose courses each take their own applications keeps the same three
+ * kinds of thing apart: reviews (`intakeReviews`), decisions
+ * (`intakeDecisions`) and the emails sent to a stage (`intakeStageEmails`),
+ * named in `src/lib/applications/intakes/staffCollections.ts` and nowhere
+ * else. They are held the same two ways, and from more roots: every applicant
+ * root above, every file under `src/app` outside the signed-in area and the
+ * API (every page and layout anybody can open), and the module that names
+ * the term's other collections and builds every id
+ * (`src/lib/applications/intakes/collections.ts`), which an applicant's route
+ * needs and so must never lead there.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -86,7 +99,9 @@ const NAMES_THE_DECISIONS = new Map([
   ],
 ]);
 
-const DECISIONS_NAME = /admissionDecisions|DECISIONS_COLLECTION/;
+// `\b` on the constant: `INTAKE_DECISIONS_COLLECTION` is another collection's
+// name, held by section 3 below.
+const DECISIONS_NAME = /admissionDecisions|\bDECISIONS_COLLECTION\b/;
 
 test("the decisions collection is named only where this file says it is", () => {
   const found = [];
@@ -113,7 +128,7 @@ test("the decisions collection is named only where this file says it is", () => 
 const STAFF_MODULE = "src/lib/applications/staffRepo.ts";
 
 /** A file whose code names either collection is one an applicant's request must not load. */
-const NAMES_COMMITTEE_DATA = /["'`]admissionReviews["'`]|admissionDecisions|DECISIONS_COLLECTION/;
+const NAMES_COMMITTEE_DATA = /["'`]admissionReviews["'`]|admissionDecisions|\bDECISIONS_COLLECTION\b/;
 
 /** `import type …` and `export type …` statements carry no data. */
 function valueSpecifiers(code) {
@@ -221,4 +236,120 @@ test("the walk follows value imports and leaves type imports alone", () => {
 test("the staff module exists and is server-only", () => {
   const source = readFileSync(join(REPO_ROOT, STAFF_MODULE), "utf8");
   assert.match(source, /^import "server-only";/m, `${STAFF_MODULE} must stay server-only.`);
+});
+
+// ---------------------------------------------------------------------------
+// 3. A per-course term's staff collections
+// ---------------------------------------------------------------------------
+
+const INTAKE_STAFF_MODULE = "src/lib/applications/intakes/staffCollections.ts";
+const INTAKE_NAMES_MODULE = "src/lib/applications/intakes/collections.ts";
+
+/**
+ * A file whose code names the reviews, the decisions or the stage emails of a
+ * per-course term, by the string or by the constant that holds it.
+ */
+const NAMES_INTAKE_STAFF_DATA =
+  /["'`](?:intakeReviews|intakeDecisions|intakeStageEmails)["'`]|\bINTAKE_(?:REVIEWS|DECISIONS|STAGE_EMAILS)_COLLECTION\b/;
+
+/** Every file in `src` whose code names them, and why. Checked both ways. */
+const NAMES_THE_INTAKE_STAFF_DATA = new Map([
+  [
+    INTAKE_STAFF_MODULE,
+    "declares the three names, once each, beside nothing else; server-only, and reached by no applicant " +
+      "root or public page",
+  ],
+  [
+    "src/lib/admissions/destroy.ts",
+    "the round destroy, which counts and drains a per-course term's reviews, decisions and stage emails " +
+      "by the term each names, and the decision at each application's id in that application's batch. " +
+      "It reads none of them and returns only counts",
+  ],
+  [
+    "src/lib/firestore/accountDeletion.ts",
+    "the account cascade, which deletes the decision at each of the account's intake application ids in " +
+      "the application's batch, and the intake reviews written about the account and by it. It returns " +
+      "only counts",
+  ],
+]);
+
+test("a per-course term's reviews, decisions and stage emails are named only where this file says", () => {
+  const found = [];
+  for (const file of sourceFiles()) {
+    if (NAMES_INTAKE_STAFF_DATA.test(codeOf(file))) found.push(rel(file));
+  }
+  assert.deepEqual(
+    found.sort(),
+    [...NAMES_THE_INTAKE_STAFF_DATA.keys()].sort(),
+    "the files that name intakeReviews, intakeDecisions or intakeStageEmails are not the ones listed in " +
+      "NAMES_THE_INTAKE_STAFF_DATA. A new reader or writer imports the names from " +
+      `${INTAKE_STAFF_MODULE} and is added there with its reason; an entry for a file that no longer ` +
+      "names them is removed.",
+  );
+  for (const [file, why] of NAMES_THE_INTAKE_STAFF_DATA) {
+    assert.ok(why.length > 30, `${file} needs a written reason for naming them.`);
+  }
+  assert.match(
+    readFileSync(join(REPO_ROOT, INTAKE_STAFF_MODULE), "utf8"),
+    /^import "server-only";/m,
+    `${INTAKE_STAFF_MODULE} must stay server-only.`,
+  );
+  assert.doesNotMatch(
+    codeOf(join(REPO_ROOT, INTAKE_NAMES_MODULE)),
+    NAMES_INTAKE_STAFF_DATA,
+    `${INTAKE_NAMES_MODULE} names the term's other collections and must never name these three.`,
+  );
+});
+
+/**
+ * Every file under `src/app` that anybody can open: outside the signed-in
+ * area and outside the API. Derived from the tree.
+ */
+function publicRoots() {
+  return sourceFiles(join(SRC, "app")).filter((file) => {
+    const path = rel(file);
+    return !path.startsWith("src/app/(app)/") && !path.startsWith("src/app/api/");
+  });
+}
+
+test("no applicant root, public page or the applicant-safe names module can reach them", () => {
+  const roots = [...new Set([...applicantRoots(), ...publicRoots(), join(REPO_ROOT, INTAKE_NAMES_MODULE)])];
+  assert.ok(
+    publicRoots().some((file) => rel(file).startsWith("src/app/(public)/")) &&
+      publicRoots().some((file) => !rel(file).startsWith("src/app/(public)/")),
+    "the walk finds no public page in or out of the public tree, so it is asserting about nothing",
+  );
+  const breaches = [];
+  for (const root of roots) {
+    for (const [file, chain] of reachableFrom(root)) {
+      const path = rel(file);
+      const reason =
+        path === INTAKE_STAFF_MODULE
+          ? "the per-course term's staff module"
+          : NAMES_INTAKE_STAFF_DATA.test(codeOf(file))
+            ? "a file that names a per-course term's reviews, decisions or stage emails"
+            : null;
+      if (reason) breaches.push(`${chain.map(rel).join("\n      -> ")}\n      (${reason})`);
+    }
+  }
+  assert.deepEqual(
+    breaches,
+    [],
+    "a file that serves an applicant or a public page can reach what the committee thinks and does about " +
+      "applicants to an intake. Read it in a staff route, or import the applicant-safe names " +
+      `(${INTAKE_NAMES_MODULE}) instead.`,
+  );
+});
+
+test("the walk sees the staff module as a breach when a root does reach it", () => {
+  // The negative control: the staff module reached from itself is reported,
+  // so the walk and the test above cannot both be reading nothing.
+  const reached = reachableFrom(join(REPO_ROOT, INTAKE_STAFF_MODULE));
+  assert.ok(reached.has(join(REPO_ROOT, INTAKE_STAFF_MODULE)));
+  assert.match(codeOf(join(REPO_ROOT, INTAKE_STAFF_MODULE)), NAMES_INTAKE_STAFF_DATA);
+  const viaDestroy = reachableFrom(join(SRC, "lib", "admissions", "destroy.ts"));
+  assert.ok(
+    viaDestroy.has(join(REPO_ROOT, INTAKE_STAFF_MODULE)),
+    "the destroy imports the staff module by value, so a root that imported the destroy would be a breach",
+  );
 });

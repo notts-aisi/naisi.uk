@@ -25,6 +25,20 @@ import { PITCHES_COLLECTION } from "@/lib/courses/pitching/model";
 import { TEAM_ENTRIES_COLLECTION } from "@/lib/courses/teamPage/model";
 import { TEAMS_COLLECTION } from "@/lib/courses/teams/model";
 import { TEAMS_MARKERS, TEAMS_TEST_KIND } from "@/lib/courses/teams/told";
+import {
+  AVAILABILITY_COLLECTION,
+  INTAKE_APPLICATIONS_COLLECTION,
+  INTAKE_SETTINGS_COLLECTION,
+  SAVED_ANSWERS_COLLECTION,
+  TERM_RANKINGS_COLLECTION,
+  availabilityId,
+  isIdPart,
+  savedAnswersId,
+} from "@/lib/applications/intakes/collections";
+import {
+  INTAKE_DECISIONS_COLLECTION,
+  INTAKE_REVIEWS_COLLECTION,
+} from "@/lib/applications/intakes/staffCollections";
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
 import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
@@ -311,6 +325,31 @@ export type AccountDeletionSummary = {
    * as the lead or a reviewer of one of an application form's programmes.
    */
   admissionRoundRolesCleared: number;
+  /**
+   * Applications this account made to the intakes of a per-course term
+   * (`intakeApplications`), sent or not.
+   */
+  intakeApplicationsDeleted: number;
+  /**
+   * The decision at each of those applications' ids (`intakeDecisions`),
+   * deleted in the SAME batch as the application it is about.
+   */
+  intakeDecisionsDeleted: number;
+  /** Intake review rows written ABOUT this account. */
+  intakeReviewsDeleted: number;
+  /** Intake review rows written BY this account about other people. */
+  intakeReviewsAuthoredDeleted: number;
+  /** This account's answers to shared questions (`savedAnswers/{uid}`). */
+  savedAnswersDeleted: boolean;
+  /** This account's order of preference for each term's courses (`termRankings`). */
+  termRankingsDeleted: number;
+  /** This account's usual week and its changes (`availability/{uid}`). */
+  availabilityDeleted: boolean;
+  /**
+   * Intakes whose review batches named this account, as a reader or as an
+   * applicant, and were taken off them (`intakeSettings`).
+   */
+  intakeBatchNamesCleared: number;
   /**
    * Membership rows keyed on this uid, one per period. The PERIODS themselves
    * are not per-user and are never touched here: `membershipPeriods/2026-27`
@@ -1721,6 +1760,114 @@ export async function clearAdmissionRoundRoles(
 }
 
 /**
+ * Delete this account's applications to the intakes of per-course terms
+ * (`intakeApplications`) AND the decision at each one's id
+ * (`intakeDecisions`), a page at a time, both in ONE batch.
+ *
+ * The rule `deleteAdmissionApplications` keeps for a combined form, for its
+ * reason: a decision is the committee's judgement about a named applicant,
+ * and it never outlives the application it judges. It is deleted by address,
+ * at the id it shares with its application, so the pairing is atomic and does
+ * not rest on what the decision says about itself; read first, so the count is
+ * of documents that were there. `tests/application-decision-lifetime.test.mjs`
+ * holds every deleter of an application to it.
+ *
+ * Found by the `uid` every application carries (`intakes/collections.ts`).
+ * Two deletes a row, so a page of `ADMISSION_PAGE_SIZE` is well inside one
+ * batch.
+ */
+async function deleteIntakeApplications(
+  db: Firestore,
+  uid: string,
+): Promise<{ applications: number; decisions: number }> {
+  let applications = 0;
+  let decisions = 0;
+  for (let page = 0; page < COURSE_MAX_PAGES; page += 1) {
+    const snap = await db
+      .collection(INTAKE_APPLICATIONS_COLLECTION)
+      .where("uid", "==", uid)
+      .limit(ADMISSION_PAGE_SIZE)
+      .get();
+    if (snap.empty) return { applications, decisions };
+
+    const decisionRefs = snap.docs.map((d) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(d.id));
+    const liveDecisions = (await db.getAll(...decisionRefs)).filter((d) => d.exists);
+
+    const batch = db.batch();
+    for (const d of liveDecisions) batch.delete(d.ref);
+    for (const d of snap.docs) batch.delete(d.ref);
+    await batch.commit();
+
+    applications += snap.size;
+    decisions += liveDecisions.length;
+    if (snap.size < ADMISSION_PAGE_SIZE) return { applications, decisions };
+  }
+  throw new Error(`intakeApplications did not drain after ${COURSE_MAX_PAGES} pages`);
+}
+
+/**
+ * Delete the one document at this account's id in a collection keyed by the
+ * person (`savedAnswers`, `availability`). True when there was one.
+ */
+async function deleteDocAtUid(db: Firestore, collection: string, id: string): Promise<boolean> {
+  const ref = db.collection(collection).doc(id);
+  if (!(await ref.get()).exists) return false;
+  await ref.delete();
+  return true;
+}
+
+/**
+ * An intake's stored `batches` with this account taken out of every batch's
+ * readers and applicants, or null when no batch names it. Everything else is
+ * carried through exactly as it is stored: the list is never rewritten from
+ * a reading of it, so nothing a reader would drop is lost.
+ */
+export function batchesWithout(stored: unknown, uid: string): unknown[] | null {
+  if (!Array.isArray(stored)) return null;
+  let changed = false;
+  const next = stored.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+    const batch = { ...(entry as Record<string, unknown>) };
+    for (const field of ["reviewerUids", "applicantUids"] as const) {
+      const list = batch[field];
+      if (Array.isArray(list) && list.includes(uid)) {
+        batch[field] = list.filter((each) => each !== uid);
+        changed = true;
+      }
+    }
+    return batch;
+  });
+  return changed ? next : null;
+}
+
+/**
+ * Take a deleted account out of every intake's review batches, as a reader
+ * and as an applicant, as `clearAdmissionRoundRoles` takes it off every
+ * programme: a name nothing can resolve is one the batch editor would have to
+ * explain. Every side document is read once, projected to `batches` (a site
+ * has a handful of terms of a few intakes each), and each one that names the
+ * account is rewritten in a transaction of its own, from the batches that
+ * transaction read, so an edit to the batches at the same moment is not lost.
+ */
+export async function clearIntakeBatchNames(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("batches").get();
+  let cleared = 0;
+  for (const doc of snap.docs) {
+    if (!batchesWithout((doc.data() ?? {}).batches, uid)) continue;
+    const changed = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists) return false;
+      const next = batchesWithout((fresh.data() ?? {}).batches, uid);
+      if (!next) return false;
+      tx.update(doc.ref, { batches: next, updatedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (changed) cleared += 1;
+  }
+  return cleared;
+}
+
+/**
  * Count what this cascade KEEPS: the member's worksheet work, and their member
  * record. Nothing here deletes anything, and nothing here may be made to.
  *
@@ -1860,7 +2007,10 @@ export async function countRetainedMemberWork(
  * `deleteAdmissionApplications` for why that makes it the one row that must
  * die in the same batch as its application rather than in a sweep of its own.
  * The reviewer-authored retention decision is argued at its call site rather
- * than left silent.
+ * than left silent. A per-course term's collections go by the same rules:
+ * the account's applications to its intakes with the decision at each one's
+ * id, the reviews about it and by it, its saved answers, its rankings and its
+ * week, and its name comes off every intake's review batches.
  *
  * MIRRORED MY WORK TASKS ARE RETAINED. The week-mirror writes `tasks/{id}` docs
  * (courseTasks.ts) which look like course data but are ordinary task rows — the
@@ -1952,6 +2102,14 @@ export async function deleteAccountCascade(
     admissionReviewsDeleted: 0,
     admissionReviewsAuthoredDeleted: 0,
     admissionRoundRolesCleared: 0,
+    intakeApplicationsDeleted: 0,
+    intakeDecisionsDeleted: 0,
+    intakeReviewsDeleted: 0,
+    intakeReviewsAuthoredDeleted: 0,
+    savedAnswersDeleted: false,
+    termRankingsDeleted: 0,
+    availabilityDeleted: false,
+    intakeBatchNamesCleared: 0,
     membershipsDeleted: 0,
     membershipImportRowsDeleted: 0,
     worksheetResponsesRetained: 0,
@@ -2676,6 +2834,61 @@ export async function deleteAccountCascade(
     summary.admissionRoundRolesCleared = await clearAdmissionRoundRoles(db, uid);
   } catch (err) {
     console.error("[deleteAccount] admissionRounds role clear failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // 5d'. A PER-COURSE TERM'S COLLECTIONS (src/lib/applications/intakes/), by
+  //      the same rules as the combined form's above, each its own try.
+  //
+  //      The applications and the decision at each one's id leave in one
+  //      batch, as on a form; the reviews about this account and the reviews
+  //      it wrote are DELETED, on the retention decision argued above for
+  //      `admissionReviews`, which is the same row written by the same people
+  //      for the same purpose.
+  try {
+    const { applications, decisions } = await deleteIntakeApplications(db, uid);
+    summary.intakeApplicationsDeleted = applications;
+    summary.intakeDecisionsDeleted = decisions;
+  } catch (err) {
+    console.error("[deleteAccount] intakeApplications delete failed:", uid, err);
+    partialFailure = true;
+  }
+  try {
+    summary.intakeReviewsDeleted = await deleteOwnedCourseRows(db, INTAKE_REVIEWS_COLLECTION, uid, "applicantUid");
+  } catch (err) {
+    console.error("[deleteAccount] intakeReviews (applicant) failed:", uid, err);
+    partialFailure = true;
+  }
+  try {
+    summary.intakeReviewsAuthoredDeleted = await deleteOwnedCourseRows(db, INTAKE_REVIEWS_COLLECTION, uid, "reviewerUid");
+  } catch (err) {
+    console.error("[deleteAccount] intakeReviews (reviewer) failed:", uid, err);
+    partialFailure = true;
+  }
+  // The person's own: their saved answers and their week at their id, and
+  // their ranking of each term's courses by the `uid` each carries. A uid that
+  // is not an id part could never have been written to by a builder.
+  try {
+    if (isIdPart(uid)) {
+      summary.savedAnswersDeleted = await deleteDocAtUid(db, SAVED_ANSWERS_COLLECTION, savedAnswersId(uid));
+      summary.availabilityDeleted = await deleteDocAtUid(db, AVAILABILITY_COLLECTION, availabilityId(uid));
+    }
+  } catch (err) {
+    console.error("[deleteAccount] savedAnswers / availability delete failed:", uid, err);
+    partialFailure = true;
+  }
+  try {
+    summary.termRankingsDeleted = await deleteOwnedCourseRows(db, TERM_RANKINGS_COLLECTION, uid);
+  } catch (err) {
+    console.error("[deleteAccount] termRankings delete failed:", uid, err);
+    partialFailure = true;
+  }
+  // Their name on an intake's review batches, as `clearAdmissionRoundRoles`
+  // takes it off a programme.
+  try {
+    summary.intakeBatchNamesCleared = await clearIntakeBatchNames(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intakeSettings batch names clear failed:", uid, err);
     partialFailure = true;
   }
 

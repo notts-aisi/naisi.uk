@@ -213,6 +213,88 @@ test("each file that deletes applications deletes their decisions in the SAME ba
   }
 });
 
+// ---------------------------------------------------------------------------
+// 1b. The same rule for a per-course term's applications
+// ---------------------------------------------------------------------------
+
+/**
+ * A term whose courses each take their own applications keeps them in
+ * `intakeApplications`, and the decision on each in `intakeDecisions` at the
+ * application's own id (`src/lib/applications/intakes/collections.ts`). The
+ * rule is the same sentence, held the same way: every file that can address
+ * one of those applications and deletes a document is listed, and each that
+ * deletes them deletes the decision at each one's id in the same batch. The
+ * two cascades are executed in `tests/intakes-deletion.test.mjs`.
+ */
+const NAMES_INTAKE_APPLICATIONS = /["'`]intakeApplications["'`]|\bINTAKE_APPLICATIONS_COLLECTION\b|\bintakeApplicationId\(/;
+const NAMES_INTAKE_DECISIONS = /["'`]intakeDecisions["'`]|\bINTAKE_DECISIONS_COLLECTION\b/;
+
+const CAN_DELETE_NEAR_INTAKE_APPLICATIONS = new Map([
+  [
+    "src/lib/admissions/destroy.ts",
+    {
+      kind: "pairs",
+      why:
+        "the round destroy drains every application to a per-course term's intakes, and each page deletes the " +
+        "decision at each application's id in the same batch as the application",
+    },
+  ],
+  [
+    "src/lib/firestore/accountDeletion.ts",
+    {
+      kind: "pairs",
+      why:
+        "the account cascade deletes every application its account made to an intake, and each page deletes " +
+        "the decision at each application's id in the same batch as the application",
+    },
+  ],
+]);
+
+const INTAKE_APPLICATION_BATCHES = new Map([
+  ["src/lib/admissions/destroy.ts", "async function drainIntakeApplications("],
+  ["src/lib/firestore/accountDeletion.ts", "async function deleteIntakeApplications("],
+]);
+
+test("every file that could delete an application to an intake is listed, with what it does", () => {
+  const found = [];
+  for (const file of sourceFiles()) {
+    const code = codeOf(file);
+    if (NAMES_INTAKE_APPLICATIONS.test(code) && DELETES_A_DOCUMENT.test(code)) found.push(rel(file));
+  }
+  assert.deepEqual(
+    found.sort(),
+    [...CAN_DELETE_NEAR_INTAKE_APPLICATIONS.keys()].sort(),
+    "the files that name intakeApplications and delete a document are not the ones listed in " +
+      "CAN_DELETE_NEAR_INTAKE_APPLICATIONS. A file that deletes them is added as `pairs` and has to delete the " +
+      "decision at each one's id in the same batch; one whose deletes are of something else is added as " +
+      "`never` with what it does to them instead.",
+  );
+  for (const [file, entry] of CAN_DELETE_NEAR_INTAKE_APPLICATIONS) {
+    assert.ok(["pairs", "never"].includes(entry.kind), `${file} has no kind`);
+    assert.ok(entry.why.length > 30, `${file} needs a written reason`);
+  }
+});
+
+test("each file that deletes applications to an intake deletes their decisions in the SAME batch", () => {
+  const pairing = [...CAN_DELETE_NEAR_INTAKE_APPLICATIONS]
+    .filter(([, entry]) => entry.kind === "pairs")
+    .map(([file]) => file);
+  assert.deepEqual(pairing.sort(), [...INTAKE_APPLICATION_BATCHES.keys()].sort());
+  for (const [file, anchor] of INTAKE_APPLICATION_BATCHES) {
+    const code = codeOf(join(REPO_ROOT, file));
+    assert.match(code, NAMES_INTAKE_DECISIONS, `${file} deletes intake applications and never names their decisions`);
+    const batch = applicationBatch(file, anchor);
+    assert.match(batch, /for \(const (\w+) of liveDecisions\) batch\.delete\(\1\.ref\);/, `${file}: no decisions in the batch`);
+    assert.match(batch, /for \(const (\w+) of snap\.docs\) batch\.delete\(\1\.ref\);/, `${file}: no applications in it`);
+    const start = code.indexOf(anchor);
+    assert.match(
+      code.slice(start, code.indexOf("const batch = db.batch();", start)),
+      /INTAKE_DECISIONS_COLLECTION\)\.doc\(\s*\w+\.id\s*\)/,
+      `${file} does not read the decision at each application's own id`,
+    );
+  }
+});
+
 test("the account cascade has no second, separate sweep of the decisions", () => {
   // One batch is the design. A sweep of its own would be a second step that
   // can fail on its own, after which the application has gone and the

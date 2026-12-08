@@ -31,10 +31,9 @@ import {
 } from "../model";
 import { isApplicationForm, isId, isPerCourseTerm, normaliseQuestionSet } from "../normalise";
 import { formRef, questionSetRef } from "../repo";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collections";
 import {
   INTAKE_LIMITS,
-  INTAKE_SETTINGS_COLLECTION,
-  intakeSettingsId,
   type IntakeEntryFields,
   type PerCourseTerm,
   type TimelinePhase,
@@ -580,7 +579,10 @@ export async function updateIntake(
 ): Promise<Done<Configured> | Refusal> {
   if (!canRunTerm(actor)) return refuse(403, ONLY_ADMINS_CONFIGURE);
   if (!isId(termId)) return refuse(404, NO_TERM);
-  if (!isId(intakeId)) return refuse(404, NO_INTAKE);
+  // An intake's id is one part of its side document's id, so it is held to
+  // the rule every such part is (`isIdPart`): one that breaks it names no
+  // intake a writer could have made, and is refused here, never thrown on.
+  if (!isIdPart(intakeId)) return refuse(404, NO_INTAKE);
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
   const newLead = typeof change.leadUid === "string" ? change.leadUid : null;

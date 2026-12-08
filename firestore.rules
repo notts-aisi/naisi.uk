@@ -4075,6 +4075,65 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // The rest of a per-course term's collections, named once in
+    // src/lib/applications/intakes/collections.ts and staffCollections.ts.
+    // Every one is read and written by routes on the Admin SDK only, so every
+    // browser is refused, an admin's and the owner's of a document included.
+    // A person reads their own application, answers, ranking and week through
+    // a route that sends them what is theirs to see; an own-row rule would
+    // hand them whatever else a later field put on the document.
+    //
+    //  - `intakeApplications/{termId}__{intakeId}__{uid}`: one person's
+    //    application to one intake, sent or not.
+    //  - `intakeReviews/{applicationId}__{reviewerUid}`: one reviewer's
+    //    scores, notes, lean and flag about one application. Its writer and
+    //    the intake's deciders read it, through a route; no browser may list
+    //    who reviewed whom.
+    //  - `intakeDecisions/{applicationId}`: the decision on one application.
+    //    Its id IS the application's, which is why an own-row read is refused:
+    //    it would tell the applicant their outcome before it is sent.
+    //  - `intakeStageEmails/{autoId}`: one email a decider sent to everybody
+    //    at a stage.
+    //  - `savedAnswers/{uid}`: a person's answers to a term's shared
+    //    questions, filled into their next application.
+    //  - `termRankings/{termId}__{uid}`: a person's order of preference for
+    //    a term's courses.
+    //  - `courseTestimonials/{autoId}`: one testimonial of a course, edited by
+    //    an admin's route; the course's page is drawn on the server.
+    //  - `availability/{uid}`: a person's usual week and their week-by-week
+    //    changes.
+    match /intakeApplications/{applicationId} {
+      allow read, write: if false;
+    }
+
+    match /intakeReviews/{reviewId} {
+      allow read, write: if false;
+    }
+
+    match /intakeDecisions/{applicationId} {
+      allow read, write: if false;
+    }
+
+    match /intakeStageEmails/{emailId} {
+      allow read, write: if false;
+    }
+
+    match /savedAnswers/{uid} {
+      allow read, write: if false;
+    }
+
+    match /termRankings/{rankingId} {
+      allow read, write: if false;
+    }
+
+    match /courseTestimonials/{testimonialId} {
+      allow read, write: if false;
+    }
+
+    match /availability/{uid} {
+      allow read, write: if false;
+    }
+
     // === end V3 W1 PR4: admissions =======================================
 
     // =====================================================================

@@ -1,6 +1,21 @@
 import "server-only";
 import { FieldValue, type Firestore, type Query } from "firebase-admin/firestore";
+import {
+  INTAKE_APPLICATIONS_COLLECTION,
+  INTAKE_SETTINGS_COLLECTION,
+  TERM_RANKINGS_COLLECTION,
+  intakeSettingsId,
+  isIdPart,
+  storedApplicationWasSent,
+} from "@/lib/applications/intakes/collections";
+import {
+  INTAKE_DECISIONS_COLLECTION,
+  INTAKE_REVIEWS_COLLECTION,
+  INTAKE_STAGE_EMAILS_COLLECTION,
+} from "@/lib/applications/intakes/staffCollections";
+import { isId } from "@/lib/applications/keys";
 import { QUESTION_SETS_SUBCOLLECTION } from "@/lib/applications/model";
+import { isPerCourseTerm } from "@/lib/applications/normalise";
 import { DECISIONS_COLLECTION } from "@/lib/applications/staffRepo";
 import { APPLICATIONS_COLLECTION } from "@/lib/firestore/admissionApplications";
 import { ASSESSMENTS_COLLECTION } from "@/lib/firestore/admissionAssessments";
@@ -43,6 +58,19 @@ import { writeRecordsForRound } from "./memberRecordSync";
  * never left behind. What decision day PUBLISHED lives on the application
  * itself, and that is what the member record below copies before anything is
  * removed.
+ *
+ * A round that is a TERM WHOSE COURSES EACH TAKE THEIR OWN APPLICATIONS
+ * (`formVersion: 3`, `src/lib/applications/intakes/`) keeps its intakes'
+ * documents in collections of their own, found by the `termId` each carries
+ * (`intakes/collections.ts`), and they go by the same rules: every review and
+ * decision about an application, every application with the decision at its
+ * id in the same batch, the emails sent to a stage, every person's ranking of
+ * the term's courses, and each intake's side document in `intakeSettings`.
+ * What is a PERSON'S rather than the term's stays: their saved answers and
+ * their week (`savedAnswers`, `availability`, one each, not per term), and a
+ * course's testimonials, which are the course's. Such a term is held by its
+ * intakes rather than its status, which stays "draft" on one: see
+ * {@link perCourseTermBlockers}.
  *
  * This module is the engine. The routes own WHO and WHETHER (admin only, a
  * byte-equal typed confirmation, the refusal sentences); everything below
@@ -98,7 +126,11 @@ import { writeRecordsForRound } from "./memberRecordSync";
  *   outlive it, and a member sitting on a cohort keeps their place when the
  *   intake that put them there is destroyed. The run destroy is the other
  *   direction of that relationship and it releases seats rather than deleting
- *   applications, for the mirror-image reason.
+ *   applications, for the mirror-image reason. An intake's run is the same:
+ *   it was made for the intake as a programme's new run is made, and it is
+ *   left exactly as a combined form's programmes leave theirs, draft or not,
+ *   so no run that holds anybody is ever removed here. A draft run nobody is
+ *   on is the run destroy's to remove.
  * - `emailSends`. The append-only delivery log is evidence about messages
  *   that reached people's inboxes and outlives the round they mention. It is
  *   COUNTED on the manifest and never deleted.
@@ -240,6 +272,26 @@ export type RoundDestroyCounts = {
   emailSendRows: number;
   /** Retained: the append-only record of what was downloaded. */
   dataExportRows: number;
+} & Partial<PerCourseTermCounts>;
+
+/**
+ * What a per-course term's own collections hold for it, counted the way the
+ * cascade removes them. Present on a per-course term's counts only, so the
+ * counts of every other round are exactly what they were.
+ */
+export type PerCourseTermCounts = {
+  /** Applications to the term's intakes, sent or not. */
+  intakeApplications: number;
+  /** Decisions on them: by the term each names, and at each application's id, once each. */
+  intakeDecisions: number;
+  /** Reviews written about them. */
+  intakeReviews: number;
+  /** Emails sent to everybody at a stage of an intake. */
+  intakeStageEmails: number;
+  /** People's orders of preference for the term's courses. */
+  termRankings: number;
+  /** The intakes' side documents. */
+  intakeSettings: number;
 };
 
 export type DestroyActor = {
@@ -474,6 +526,189 @@ async function drainApplications(
 }
 
 // ---------------------------------------------------------------------------
+// A per-course term's own collections
+// ---------------------------------------------------------------------------
+
+/**
+ * What the cascade needs to know of a round that is a per-course term, read
+ * off the STORED document as it is: every intake id it mentions (its order,
+ * and its `programmes` map's own keys, so an entry the term's reader would
+ * leave out is still found), and the name of each intake whose applications
+ * are switched open. Null for any other round, and for one that is not
+ * there.
+ */
+type PerCourseFacts = { intakeIds: string[]; openIntakes: string[] };
+
+async function readPerCourseFacts(db: Firestore, roundId: string): Promise<PerCourseFacts | null> {
+  const snap = await db.collection(ROUNDS_COLLECTION).doc(roundId).get();
+  const data = snap.exists ? snap.data() : undefined;
+  if (!isPerCourseTerm(data)) return null;
+  const raw = (data ?? {}) as Record<string, unknown>;
+  const programmes =
+    raw.programmes && typeof raw.programmes === "object" && !Array.isArray(raw.programmes)
+      ? (raw.programmes as Record<string, unknown>)
+      : {};
+  const order = Array.isArray(raw.programmeIds) ? raw.programmeIds : [];
+  // A side document's id is built from the term's id, so an id that is not
+  // one addresses none.
+  const intakeIds = isId(roundId) ? [...new Set([...order, ...Object.keys(programmes)])].filter(isIdPart) : [];
+  const openIntakes: string[] = [];
+  for (const [id, entry] of Object.entries(programmes)) {
+    if (!entry || typeof entry !== "object") continue;
+    const intake = entry as Record<string, unknown>;
+    if (intake.applications !== "open") continue;
+    openIntakes.push(typeof intake.name === "string" && intake.name.trim() ? intake.name.trim() : id);
+  }
+  return { intakeIds, openIntakes };
+}
+
+/** How many applications to the term have been sent, read by the `termId` each carries. */
+async function countSentIntakeApplications(db: Firestore, termId: string): Promise<number> {
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .select("sentAt", "stage")
+    .get();
+  return snap.docs.filter((doc) => storedApplicationWasSent(doc.data())).length;
+}
+
+/**
+ * The applications to a per-course term's intakes AND the decision at each
+ * one's id, a page at a time, both in ONE batch: the rule
+ * `drainApplications` keeps for a combined form, for the same reason. A
+ * decision is a judgement about a named applicant and never outlives the
+ * application it is about (`tests/application-decision-lifetime.test.mjs`).
+ * The decisions that name the term have gone in the stage before this one;
+ * this is the half that does not depend on a field. Read first, so the count
+ * is of documents that were there, into `extra` under the decisions' key.
+ */
+async function drainIntakeApplications(
+  db: Firestore,
+  termId: string,
+  budget: Budget,
+  extra: Record<string, number>,
+): Promise<DrainResult> {
+  let deleted = 0;
+  let prevFirstId: string | null = null;
+  while (budget.remaining > 0) {
+    const limit = Math.min(APPLICATION_PAGE_SIZE, budget.remaining);
+    const snap = await db
+      .collection(INTAKE_APPLICATIONS_COLLECTION)
+      .where("termId", "==", termId)
+      .limit(limit)
+      .get();
+    if (snap.empty) return { deleted, drained: true };
+
+    const firstId = snap.docs[0].id;
+    if (firstId === prevFirstId) {
+      throw new Error(
+        "admissionsDestroy: intake applications page did not shrink after a committed delete, " +
+          "aborting rather than looping (a silent stop would report progress over rows that are still there)",
+      );
+    }
+    prevFirstId = firstId;
+
+    const liveDecisions = (
+      await db.getAll(...snap.docs.map((doc) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(doc.id)))
+    ).filter((doc) => doc.exists);
+
+    const batch = db.batch();
+    for (const doc of liveDecisions) batch.delete(doc.ref);
+    for (const doc of snap.docs) batch.delete(doc.ref);
+    await batch.commit();
+
+    deleted += snap.size;
+    budget.remaining -= snap.size;
+    // Beside what the decisions stage drained, under the same key.
+    extra[INTAKE_DECISIONS_COLLECTION] = (extra[INTAKE_DECISIONS_COLLECTION] ?? 0) + liveDecisions.length;
+
+    if (snap.size < limit) return { deleted, drained: true };
+  }
+  return { deleted, drained: false };
+}
+
+/**
+ * Each intake's side document: every one that names the term, and then each
+ * one at the id an intake the term mentions would have, whatever it says
+ * about itself.
+ */
+async function drainIntakeSettings(
+  db: Firestore,
+  termId: string,
+  intakeIds: readonly string[],
+  budget: Budget,
+): Promise<DrainResult> {
+  const named = await drainQuery(
+    db,
+    INTAKE_SETTINGS_COLLECTION,
+    () => db.collection(INTAKE_SETTINGS_COLLECTION).where("termId", "==", termId),
+    budget,
+  );
+  if (!named.drained || intakeIds.length === 0) return named;
+  const live = (
+    await db.getAll(
+      ...intakeIds.map((intakeId) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+    )
+  ).filter((doc) => doc.exists);
+  if (live.length === 0) return named;
+  const batch = db.batch();
+  for (const doc of live) batch.delete(doc.ref);
+  await batch.commit();
+  budget.remaining -= live.length;
+  return { deleted: named.deleted + live.length, drained: true };
+}
+
+/**
+ * Live counts of a per-course term's own collections, the way the cascade
+ * removes them. Every query is one equality on `termId`.
+ */
+async function countPerCourseTerm(
+  db: Firestore,
+  termId: string,
+  facts: PerCourseFacts,
+): Promise<PerCourseTermCounts> {
+  const applicationIds = (
+    await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).select().get()
+  ).docs.map((doc) => doc.id);
+  // Found the two ways the cascade removes them, and counted once each.
+  const decisionIds = new Set(
+    (await db.collection(INTAKE_DECISIONS_COLLECTION).where("termId", "==", termId).select().get()).docs.map(
+      (doc) => doc.id,
+    ),
+  );
+  for (const ids of chunk(applicationIds, APPLICATION_PAGE_SIZE)) {
+    const docs = await db.getAll(...ids.map((id) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(id)));
+    for (const doc of docs) if (doc.exists) decisionIds.add(doc.id);
+  }
+  const settingsIds = new Set(
+    (await db.collection(INTAKE_SETTINGS_COLLECTION).where("termId", "==", termId).select().get()).docs.map(
+      (doc) => doc.id,
+    ),
+  );
+  if (facts.intakeIds.length > 0) {
+    const docs = await db.getAll(
+      ...facts.intakeIds.map((intakeId) =>
+        db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)),
+      ),
+    );
+    for (const doc of docs) if (doc.exists) settingsIds.add(doc.id);
+  }
+  const [intakeReviews, intakeStageEmails, termRankings] = await Promise.all([
+    countAgg(db.collection(INTAKE_REVIEWS_COLLECTION).where("termId", "==", termId)),
+    countAgg(db.collection(INTAKE_STAGE_EMAILS_COLLECTION).where("termId", "==", termId)),
+    countAgg(db.collection(TERM_RANKINGS_COLLECTION).where("termId", "==", termId)),
+  ]);
+  return {
+    intakeApplications: applicationIds.length,
+    intakeDecisions: decisionIds.size,
+    intakeReviews,
+    intakeStageEmails,
+    termRankings,
+    intakeSettings: settingsIds.size,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The reviewer nav flag
 // ---------------------------------------------------------------------------
 
@@ -679,7 +914,13 @@ export async function countRoundDestroyTargets(
       ),
     ]);
 
+  // A per-course term's own collections, on a per-course term alone, so every
+  // other round's counts carry exactly the keys they always have.
+  const facts = await readPerCourseFacts(db, round.id);
+  const perCourse = facts ? await countPerCourseTerm(db, round.id, facts) : {};
+
   return {
+    ...perCourse,
     applications: applicationIds.length,
     applicationPrivateRows: privateCounts.reduce((a, b) => a + b, 0),
     reviews,
@@ -704,8 +945,10 @@ export async function countRoundDestroyTargets(
  * tool: a round that is finished with should be cancelled or settled, and a
  * round that is merely in the way should be archived.
  *
- * Pure and synchronous (the status is the whole question), so the manifest
- * route and the cascade ask the same function and cannot disagree.
+ * Pure and synchronous: for every round but a per-course term the status is
+ * the whole question. For a per-course term it is not, and
+ * `destroyBlockersFor` asks this and the term's intakes together; that is
+ * what the cascade asks on a fresh destroy.
  *
  * A destroy pass already running is NOT a blocker here. It is a 409 from the
  * cascade with its own sentence, the same shape the run routes use: a
@@ -727,6 +970,57 @@ export function roundDestroyBlockers(
     );
   }
   return blockers;
+}
+
+/**
+ * What holds the destroy of a TERM WHOSE COURSES EACH TAKE THEIR OWN
+ * APPLICATIONS. Its own `status` stays "draft" whatever its intakes do, so
+ * `roundDestroyBlockers` alone would never hold one. It is held by its
+ * intakes instead, the way an open combined form is held:
+ *
+ *  - an intake whose applications are switched open (whatever its dates say,
+ *    so one past its deadline, which still takes late applications, holds it
+ *    too), because destroying it would take an application away from
+ *    somebody mid-sentence;
+ *  - any application that has been sent, because nothing yet writes a member
+ *    record for an intake's applicant, so destroying the term would forget
+ *    what somebody sent. A term holding only applications never sent can go.
+ *
+ * Pure: the cascade and the manifest read the facts and ask this.
+ */
+export function perCourseTermBlockers(facts: {
+  openIntakes: readonly string[];
+  sentApplications: number;
+}): string[] {
+  const blockers: string[] = [];
+  if (facts.openIntakes.length > 0) {
+    blockers.push(
+      `Applications are open on ${facts.openIntakes.join(", ")}. Close ${facts.openIntakes.length === 1 ? "it" : "them"} first: destroying a term somebody can still apply to would take an application away from them mid-sentence.`,
+    );
+  }
+  if (facts.sentApplications > 0) {
+    blockers.push(
+      `${facts.sentApplications === 1 ? "An application to this term has" : `${facts.sentApplications} applications to this term have`} been sent. A term holding what people sent is kept, so it cannot be destroyed here.`,
+    );
+  }
+  return blockers;
+}
+
+/**
+ * Every blocker on this round: its status, and when it is a per-course term,
+ * its intakes. Reads the stored round and, for a per-course term, the sent
+ * applications. What the cascade asks on a fresh destroy, and what the
+ * destroy dialog should be shown.
+ */
+export async function destroyBlockersFor(
+  db: Firestore,
+  round: Pick<AdmissionRoundDoc, "id" | "status">,
+): Promise<string[]> {
+  const blockers = roundDestroyBlockers(round);
+  const facts = await readPerCourseFacts(db, round.id);
+  if (!facts) return blockers;
+  const sentApplications = await countSentIntakeApplications(db, round.id);
+  return [...blockers, ...perCourseTermBlockers({ openIntakes: facts.openIntakes, sentApplications })];
 }
 
 // ---------------------------------------------------------------------------
@@ -904,6 +1198,12 @@ function writeTotals(sweep: RecordSweepState): Record<string, number> {
  *  4. Applications, each with its access-requirements row and any decision
  *     document still at its id in the SAME batch. See `drainApplications` for
  *     why the pairing is not negotiable.
+ *
+ *     On a per-course term, its own collections go first, in the same order
+ *     and by the same rules: the intakes' reviews and decisions, then their
+ *     applications with the decision at each one's id in the same batch
+ *     (`drainIntakeApplications`), then the stage emails, the rankings and
+ *     the intakes' side documents.
  *  5. Stages and question sets, the round's questions. After the
  *     applications, because an answer is keyed by the stage or the set it was
  *     given in, and that text is what makes a surviving answer legible.
@@ -918,8 +1218,9 @@ function writeTotals(sweep: RecordSweepState): Record<string, number> {
  * The drain loop runs FULL PASSES until a pass deletes nothing. Pass one does
  * the work and the mandatory zero-delete pass is the verification: nothing
  * client-side can write any of these collections (`admissionApplications`,
- * `admissionReviews`, `admissionDecisions`, the stages, the question sets and
- * `courseAudit` are all write-shut to every client), so a pass that finds them
+ * `admissionReviews`, `admissionDecisions`, the stages, the question sets,
+ * `courseAudit` and a per-course term's own collections are all write-shut to
+ * every client), so a pass that finds them
  * empty found them empty of anything a browser could put back. A route can
  * still write one while a pass is running (a lead deciding as an admin
  * destroys), and the same loop is what catches it: that write makes the pass
@@ -945,9 +1246,10 @@ export async function destroyRoundCascade(
   const interrupted = await readInterruptedDestroyAudit(db, AUDIT_KIND, roundId);
 
   // Blockers on a FRESH destroy only. A resume must never be re-blocked, or an
-  // interrupted cascade wedges on a state its own first pass created.
+  // interrupted cascade wedges on a state its own first pass created. A
+  // per-course term is held by its intakes as well as its status.
   if (!interrupted) {
-    const blockers = roundDestroyBlockers(round);
+    const blockers = await destroyBlockersFor(db, round);
     if (blockers.length > 0) throw new RoundDestroyBlockedError(blockers);
   }
 
@@ -1018,7 +1320,64 @@ export async function destroyRoundCascade(
       .update({ destroying: true, destroyAuditId: auditId });
 
     // ---- 3-6. The drain ---------------------------------------------------
+    // A per-course term's own collections, read off the round as it is
+    // stored, which is still there: it goes last, in step 8.
+    const perCourse = await readPerCourseFacts(db, roundId);
+    const perCourseStages: { key: string; drain: () => Promise<DrainResult> }[] = perCourse
+      ? [
+          // Written ABOUT the applications, so before them, as on a form.
+          {
+            key: INTAKE_REVIEWS_COLLECTION,
+            drain: () =>
+              drainQuery(
+                db,
+                INTAKE_REVIEWS_COLLECTION,
+                () => db.collection(INTAKE_REVIEWS_COLLECTION).where("termId", "==", roundId),
+                budget,
+              ),
+          },
+          {
+            key: INTAKE_DECISIONS_COLLECTION,
+            drain: () =>
+              drainQuery(
+                db,
+                INTAKE_DECISIONS_COLLECTION,
+                () => db.collection(INTAKE_DECISIONS_COLLECTION).where("termId", "==", roundId),
+                budget,
+              ),
+          },
+          {
+            key: INTAKE_APPLICATIONS_COLLECTION,
+            drain: () => drainIntakeApplications(db, roundId, budget, totals),
+          },
+          {
+            key: INTAKE_STAGE_EMAILS_COLLECTION,
+            drain: () =>
+              drainQuery(
+                db,
+                INTAKE_STAGE_EMAILS_COLLECTION,
+                () => db.collection(INTAKE_STAGE_EMAILS_COLLECTION).where("termId", "==", roundId),
+                budget,
+              ),
+          },
+          {
+            key: TERM_RANKINGS_COLLECTION,
+            drain: () =>
+              drainQuery(
+                db,
+                TERM_RANKINGS_COLLECTION,
+                () => db.collection(TERM_RANKINGS_COLLECTION).where("termId", "==", roundId),
+                budget,
+              ),
+          },
+          {
+            key: INTAKE_SETTINGS_COLLECTION,
+            drain: () => drainIntakeSettings(db, roundId, perCourse.intakeIds, budget),
+          },
+        ]
+      : [];
     const stages: { key: string; drain: () => Promise<DrainResult> }[] = [
+      ...perCourseStages,
       {
         key: "reviews",
         drain: () =>

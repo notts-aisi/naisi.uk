@@ -6,7 +6,8 @@ import { own } from "../keys";
 import { isId, isPerCourseTerm } from "../normalise";
 import { formRef } from "../repo";
 import { readCourses, readEveryTerm, readRuns } from "./load";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, type IntakeSettingsDoc } from "./model";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collections";
+import type { IntakeSettingsDoc } from "./model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { intakePanelOf, type IntakePanel } from "./panel";
 import { intakeViewOf, runIdsOf, termStartKey, type TermRead } from "./view";
@@ -37,15 +38,23 @@ async function namesOf(db: Firestore, uids: Iterable<string>): Promise<Map<strin
   return out;
 }
 
+/**
+ * An intake's side document's id, or null for a pair no side document can be
+ * built for (`intakeSettingsId` refuses a part that is not one): such an
+ * intake is read as having no settings.
+ */
+function settingsKey(termId: string, intakeId: string): string | null {
+  return isId(termId) && isIdPart(intakeId) ? intakeSettingsId(termId, intakeId) : null;
+}
+
 async function settingsOf(
   db: Firestore,
   pairs: readonly { termId: string; intakeId: string }[],
 ): Promise<Map<string, IntakeSettingsDoc>> {
   const out = new Map<string, IntakeSettingsDoc>();
-  if (pairs.length === 0) return out;
-  const snaps = await db.getAll(
-    ...pairs.map((pair) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(pair.termId, pair.intakeId))),
-  );
+  const ids = pairs.map((pair) => settingsKey(pair.termId, pair.intakeId)).filter((id): id is string => id !== null);
+  if (ids.length === 0) return out;
+  const snaps = await db.getAll(...ids.map((id) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(id)));
   for (const snap of snaps) if (snap.exists) out.set(snap.id, normaliseIntakeSettings(snap.id, snap.data()));
   return out;
 }
@@ -97,7 +106,7 @@ async function panelsFor(
   return views.map(({ read, view }) =>
     intakePanelOf(view, {
       applications: switchOf(read, view.intakeId),
-      settings: settings.get(intakeSettingsId(view.termId, view.intakeId)) ?? null,
+      settings: settings.get(settingsKey(view.termId, view.intakeId) ?? "") ?? null,
       leadName: view.leadUid ? (names.get(view.leadUid) ?? null) : null,
       termStart: termStartKey(read),
     }),

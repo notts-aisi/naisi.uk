@@ -293,13 +293,24 @@ function asWeeks(v: unknown, phases: readonly TimelinePhase[]): TimelineWeek[] {
   return out.sort((a, b) => a.number - b.number);
 }
 
+/**
+ * An intake's batches. A batch needs an id of its own; its two lists keep
+ * distinct ids, in the order stored, cut at their caps. A list cut short
+ * reads fewer people, never more: a reviewer left off a batch reads nothing
+ * in it, and an applicant left off one is read by its deciders alone.
+ */
 function asBatches(v: unknown): ReviewBatch[] {
   if (!Array.isArray(v)) return [];
   const out: ReviewBatch[] = [];
   for (const entry of v) {
     const raw = asRecord(entry);
     if (!isId(raw.id) || out.some((batch) => batch.id === raw.id)) continue;
-    out.push({ id: raw.id, label: str(raw.label, INTAKE_LIMITS.batchLabel), sentBy: tsToDate(raw.sentBy) });
+    out.push({
+      id: raw.id,
+      label: str(raw.label, INTAKE_LIMITS.batchLabel),
+      reviewerUids: idList(raw.reviewerUids, INTAKE_LIMITS.maxBatchReviewers),
+      applicantUids: idList(raw.applicantUids, INTAKE_LIMITS.maxBatchApplicants),
+    });
     if (out.length >= INTAKE_LIMITS.maxBatches) break;
   }
   return out;
