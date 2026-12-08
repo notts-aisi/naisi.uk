@@ -1,29 +1,28 @@
 import "server-only";
 import type { SessionUser } from "@/lib/firebase/session";
-import { isEligibleAdmissionsReviewer } from "@/lib/firestore/users";
-import { canRunTerm, roleOnProgramme } from "../access";
-import { isId } from "../normalise";
 import { own } from "../keys";
+import { canEditTerm, isDecider, type IntakeAccess } from "./access";
+import { isIdPart } from "./collections";
 import type { PerCourseTermFields } from "./model";
 
 /**
- * WHO MAY EDIT A PER-COURSE TERM'S QUESTIONS: the stand-in.
+ * WHO MAY EDIT A PER-COURSE TERM'S QUESTIONS, asked of the shared predicates
+ * (`./access.ts`) and never beside them:
  *
- * This file is to be replaced by `isDecider` and `canEditTerm` from
- * `intakes/access.ts` when that module lands. Every caller goes through the
- * functions here and nowhere else, so the swap is this one file.
+ *  - the SHARED sections are `canEditTerm`'s: an admin alone;
+ *  - an intake's OWN sections are `isDecider`'s: an admin, or that intake's
+ *    lead with standing, for that intake only.
+ *
+ * What this file adds is what the shared ones do not have: the shapes a
+ * writer or a page hands them (a term, an intake id) read without trust, and
+ * two questions asked before a term is read or when only a term is known.
  *
  * EVERY FUNCTION DENIES BY DEFAULT. Each answers yes only when it has
  * positively established the caller is an admin, or is the named lead of the
  * intake with standing, and every other case is a no: no session, a session
- * with no uid or no role, a role not recognised, a term or intake that was
- * not handed over or cannot be read, a lead that is null or empty, a missing
- * or malformed argument, and anything that throws. Each allowed case is one
- * `return true`; nothing falls through to it.
- *
- * Whether the caller is the lead is `roleOnProgramme`'s answer, which asks
- * `isNamedWithStanding` (the combined form's own check): this file does not
- * check standing a second time.
+ * with no uid or no role, a term or intake that was not handed over or cannot
+ * be read, a lead that is null or empty, a malformed argument, and anything
+ * that throws. Each allowed case is one `return true`.
  */
 
 type TermHeld = Pick<PerCourseTermFields, "programmeIds" | "programmes">;
@@ -35,12 +34,11 @@ function isSession(user: unknown): user is SessionUser {
   return typeof uid === "string" && uid !== "" && typeof role === "string" && role !== "";
 }
 
-/** May this caller edit the term's SHARED sections? An admin alone. */
+/** May this caller edit the term's SHARED sections? An admin alone (`canEditTerm`). */
 export function canEditSharedSections(user: unknown): boolean {
   try {
     if (!isSession(user)) return false;
-    if (user.role !== "admin") return false;
-    if (!canRunTerm(user)) return false;
+    if (!canEditTerm(user)) return false;
     return true;
   } catch {
     return false;
@@ -48,37 +46,30 @@ export function canEditSharedSections(user: unknown): boolean {
 }
 
 /**
- * Could this caller be somebody who edits questions at all: an admin, or a
- * person who meets the bar a lead is appointed behind? The cheap question a
- * route asks before it reads anything, so a member is refused before the body
- * is read. Whether they lead THIS intake is `canEditIntakeSections`'s answer.
+ * May this caller edit this intake's own sections? An admin, or its lead with
+ * standing (`isDecider`), when the term holds the intake.
  */
-export function mayEditSomeQuestions(user: unknown): boolean {
+export function canEditIntakeSections(user: unknown, termId: unknown, term: unknown, intakeId: unknown): boolean {
   try {
     if (!isSession(user)) return false;
-    if (canEditSharedSections(user)) return true;
-    if (isEligibleAdmissionsReviewer(user)) return true;
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-/** May this caller edit this intake's own sections? An admin, or its lead with standing. */
-export function canEditIntakeSections(user: unknown, term: unknown, intakeId: unknown): boolean {
-  try {
-    if (!isSession(user)) return false;
+    if (typeof termId !== "string" || termId === "") return false;
     if (!term || typeof term !== "object") return false;
     const held = term as Partial<TermHeld>;
     if (!Array.isArray(held.programmeIds)) return false;
     if (!held.programmes || typeof held.programmes !== "object") return false;
-    if (typeof intakeId !== "string" || !isId(intakeId)) return false;
+    if (!isIdPart(intakeId)) return false;
     if (!held.programmeIds.includes(intakeId)) return false;
     const entry = own(held.programmes, intakeId);
     if (!entry || typeof entry !== "object") return false;
-    if (user.role === "admin") return true;
-    if (typeof entry.leadUid !== "string" || entry.leadUid === "") return false;
-    if (roleOnProgramme(user, held as TermHeld, intakeId) === "lead") return true;
+    const access: IntakeAccess = {
+      termId,
+      intakeId,
+      leadUid: typeof entry.leadUid === "string" && entry.leadUid !== "" ? entry.leadUid : null,
+      reviewerUids: [],
+    };
+    // An admin is a decider of every intake the term holds. Anybody else is
+    // one only as the intake's named lead, so a lead that is null is nobody.
+    if (isDecider(user, access)) return true;
     return false;
   } catch {
     return false;
@@ -86,11 +77,31 @@ export function canEditIntakeSections(user: unknown, term: unknown, intakeId: un
 }
 
 /**
- * May this caller open the term's form editor at all: an admin, or the lead
- * of any intake on it. It decides who is asked for a preview of a question,
- * and nothing is written on it.
+ * Could this caller edit questions at all: an admin, or somebody who meets
+ * the bar a lead stands behind? The cheap question a route asks before it
+ * reads anything, so a member is refused before the body is read. Asked of
+ * the shared predicate with the caller named as the lead of a stand-in intake;
+ * whether they lead THIS one is `canEditIntakeSections`'s answer.
  */
-export function canUseFormPreview(user: unknown, term: unknown): boolean {
+export function mayEditSomeQuestions(user: unknown): boolean {
+  try {
+    if (!isSession(user)) return false;
+    if (canEditSharedSections(user)) return true;
+    if (isDecider(user, { termId: "any-term", intakeId: "any-intake", leadUid: user.uid, reviewerUids: [] })) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Does this caller hold a role on this term's questions: an admin, or the
+ * lead of any intake the term holds? It decides who is asked for a preview,
+ * and who a writer answers with more than the one refusal. A term that cannot
+ * be read gives no role to anybody, an admin included: a writer asks
+ * `canEditSharedSections` of an admin on its own, before it reads further.
+ */
+export function mayEditOnTerm(user: unknown, termId: unknown, term: unknown): boolean {
   try {
     if (!isSession(user)) return false;
     if (!term || typeof term !== "object") return false;
@@ -98,30 +109,10 @@ export function canUseFormPreview(user: unknown, term: unknown): boolean {
     if (!Array.isArray(ids)) return false;
     if (canEditSharedSections(user)) return true;
     for (const id of ids) {
-      if (canEditIntakeSections(user, term, id)) return true;
+      if (canEditIntakeSections(user, termId, term, id)) return true;
     }
     return false;
   } catch {
     return false;
-  }
-}
-
-/**
- * Whether a term's stored document takes writes, as a sentence when it does
- * not and null when it does. A term it cannot read refuses. To be swapped for
- * the shared `termRefusesWrites` when that lands.
- */
-export const TERM_BEING_CLOSED_DOWN =
-  "This term is being deleted or has been archived, so its questions cannot change.";
-
-export function termRefusesWritesHere(stored: unknown): string | null {
-  try {
-    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return TERM_BEING_CLOSED_DOWN;
-    const { destroying, archived } = stored as { destroying?: unknown; archived?: unknown };
-    if (destroying !== undefined && destroying !== false) return TERM_BEING_CLOSED_DOWN;
-    if (archived !== undefined && archived !== false) return TERM_BEING_CLOSED_DOWN;
-    return null;
-  } catch {
-    return TERM_BEING_CLOSED_DOWN;
   }
 }

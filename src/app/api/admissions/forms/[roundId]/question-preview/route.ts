@@ -3,7 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { questionSegments } from "@/lib/answers/questionMaths";
-import { canUseFormPreview, mayEditSomeQuestions } from "@/lib/applications/intakes/formAccess";
+import { mayEditOnTerm, mayEditSomeQuestions } from "@/lib/applications/intakes/formAccess";
 import { NOT_YOUR_COURSE } from "@/lib/applications/intakes/formModel";
 import { parsePreview } from "@/lib/applications/intakes/formParse";
 import { isId, isPerCourseTerm } from "@/lib/applications/normalise";
@@ -38,7 +38,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
 
   const snap = isId(roundId) ? await formRef(db, roundId).get() : null;
   const term = snap?.exists && isPerCourseTerm(snap.data()) ? normalisePerCourseTerm(snap.id, snap.data()) : null;
-  if (!canUseFormPreview(user, term)) return NextResponse.json({ error: NOT_YOUR_COURSE }, { status: 403 });
+  if (!mayEditOnTerm(user, roundId, term)) return NextResponse.json({ error: NOT_YOUR_COURSE }, { status: 403 });
 
   return NextResponse.json({ segments: questionSegments(parsed.value.text) });
 }

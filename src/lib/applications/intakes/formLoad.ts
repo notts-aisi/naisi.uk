@@ -7,9 +7,9 @@ import { QUESTION_SETS_SUBCOLLECTION } from "../model";
 import { isId, isPerCourseTerm } from "../normalise";
 import { formRef } from "../repo";
 import { canEditIntakeSections, canEditSharedSections } from "./formAccess";
-import type { FormQuestion, FormSet } from "./formModel";
-import { formSetsInOrder, intakeSets, normaliseFormSet, sharedSets } from "./formNormalise";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "./model";
+import { INTAKE_LOCKED, INTAKE_SETTINGS_UNREADABLE, SHARED_LOCKED, TERM_SETTINGS_UNREADABLE, type FormQuestion, type FormSet } from "./formModel";
+import { formSetsInOrder, intakeSets, lockStateOf, normaliseFormSet, sharedSets } from "./formNormalise";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collections";
 import { normalisePerCourseTerm } from "./normalise";
 
 /**
@@ -44,7 +44,11 @@ function viewOf(set: FormSet): SectionView {
 }
 
 /** The sections of one scope, as the builder draws them. */
-export async function loadSections(db: Firestore, termId: string, intakeId: string | null): Promise<SectionView[] | null> {
+export async function loadSections(
+  db: Firestore,
+  termId: string,
+  intakeId: string | null,
+): Promise<{ sections: SectionView[]; hasGrid: boolean } | null> {
   if (!isId(termId)) return null;
   const termSnap = await formRef(db, termId).get();
   if (!termSnap.exists || !isPerCourseTerm(termSnap.data())) return null;
@@ -57,7 +61,11 @@ export async function loadSections(db: Firestore, termId: string, intakeId: stri
   }
   const ordered = formSetsInOrder(term.questionSetIds, sets);
   const wanted = intakeId === null ? sharedSets(ordered) : intakeSets(ordered, intakeId);
-  return wanted.map(viewOf);
+  return {
+    sections: wanted.map(viewOf),
+    // Whether the term has its grid, anywhere: the builder keeps this current after a save.
+    hasGrid: sets.some((set) => set.questions.some((question) => question.type === "grid")),
+  };
 }
 
 export type FormScreen = {
@@ -68,8 +76,10 @@ export type FormScreen = {
   intakeName: string | null;
   shared: SectionView[];
   own: SectionView[];
-  sharedLocked: boolean;
-  intakeLocked: boolean;
+  /** The sentence that says why the shared sections cannot change, or null when they can. */
+  sharedLockWhy: string | null;
+  /** The same for the course's own sections. */
+  intakeLockWhy: string | null;
   canEditShared: boolean;
   canEditOwn: boolean;
   /** Whether a grid is already placed anywhere on the term. */
@@ -94,7 +104,7 @@ export async function loadFormScreen(
   const raw = termSnap.data() as Record<string, unknown>;
   const term = normalisePerCourseTerm(termSnap.id, termSnap.data());
   const canShared = canEditSharedSections(user);
-  const canOwn = intakeId !== null && canEditIntakeSections(user, term, intakeId);
+  const canOwn = intakeId !== null && canEditIntakeSections(user, termId, term, intakeId);
   if (intakeId === null ? !canShared : !canOwn) return null;
   const entry = intakeId === null ? undefined : own(term.programmes, intakeId);
   const snap = await formRef(db, termId).collection(QUESTION_SETS_SUBCOLLECTION).get();
@@ -104,12 +114,13 @@ export async function loadFormScreen(
     if (set) sets.push(set);
   }
   const ordered = formSetsInOrder(term.questionSetIds, sets);
-  let intakeLocked = false;
-  if (intakeId !== null) {
+  let intakeLockWhy: string | null = null;
+  if (intakeId !== null && isIdPart(intakeId)) {
     const settings = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get();
-    const data = settings.exists ? (settings.data() as Record<string, unknown>) : {};
-    intakeLocked = data.questionsLockedAt !== undefined && data.questionsLockedAt !== null;
+    const state = settings.exists ? lockStateOf(settings.data(), "questionsLockedAt") : "unreadable";
+    intakeLockWhy = state === "open" ? null : state === "locked" ? INTAKE_LOCKED : INTAKE_SETTINGS_UNREADABLE;
   }
+  const sharedState = lockStateOf(raw, "sharedLockedAt");
   return {
     termId,
     termLabel: term.round.label,
@@ -117,8 +128,8 @@ export async function loadFormScreen(
     intakeName: entry?.name ?? null,
     shared: sharedSets(ordered).map(viewOf),
     own: intakeId === null ? [] : intakeSets(ordered, intakeId).map(viewOf),
-    sharedLocked: raw.sharedLockedAt !== undefined && raw.sharedLockedAt !== null,
-    intakeLocked,
+    sharedLockWhy: sharedState === "open" ? null : sharedState === "locked" ? SHARED_LOCKED : TERM_SETTINGS_UNREADABLE,
+    intakeLockWhy,
     canEditShared: canShared,
     canEditOwn: canOwn,
     hasGrid: sets.some((set) => set.questions.some((question) => question.type === "grid")),

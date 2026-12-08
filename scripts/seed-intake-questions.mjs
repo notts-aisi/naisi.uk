@@ -9,15 +9,17 @@
  * `tests/intake-starter-questions.test.mjs`.
  *
  * SAFE TO RUN TWICE: sections are matched by name inside their scope, so a
- * second run leaves one copy. It replaces nothing that has locked, and
- * leaves a term being deleted or archived alone.
+ * second run leaves one copy. It REPLACES an unlocked section of the same
+ * name, one a lead has edited by hand included. It replaces nothing that has
+ * locked, and leaves a term being deleted or archived alone. What it is about
+ * to send goes through the routes' own parsers first, and a refusal stops it.
  *
  * Usage, with application default credentials:
  *
  *   node scripts/seed-intake-questions.mjs --project <id> --term <termId> --intake <intakeId>          # the plan, nothing changed
  *   node scripts/seed-intake-questions.mjs --project <id> --term <termId> --intake <intakeId> --write  # the plan, then written
  *
- * The production project is refused by name. It never sends email.
+ * It writes to naisi-uk-dev only, and refuses the production project by name. It never sends email.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,6 +60,7 @@ async function main() {
   const lib = {
     write: await loadTs("lib/applications/intakes/formWrite.ts"),
     normalise: await loadTs("lib/applications/intakes/formNormalise.ts"),
+    parse: await loadTs("lib/applications/intakes/formParse.ts"),
   };
   const data = JSON.parse(readFileSync(join(HERE, "data", "intake-starter-questions.json"), "utf8"));
   console.log(`${args.write ? "Writing" : "Plan only (add --write to enter these)"}: ${args.project}, term ${args.term}, intake ${args.intake}`);

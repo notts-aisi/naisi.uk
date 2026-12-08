@@ -2521,8 +2521,8 @@ const ROUND_READERS = new Map([
       perCourseWhy:
         "the three writers of a per-course term's sections, each reading the term in its transaction and " +
         "asking what it is before it writes",
-      asks: 1,
-      asksPerCourse: 1,
+      asks: 4,
+      asksPerCourse: 4,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);"],
       why:
         "makes, changes and deletes a section of a per-course term. The shared read in each transaction " +

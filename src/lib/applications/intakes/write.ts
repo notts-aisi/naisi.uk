@@ -479,8 +479,9 @@ export async function addCourseToTerm(
     const newSets: { id: string; data: DocumentData }[] = [];
     for (const set of copied?.sets ?? []) {
       const id = mintId(set.label || "Questions", [...takenSetIds, ...newSets.map((each) => each.id)]);
-      // A copy from a per-course term keeps every field of every question
-      // (its word range, its link and grid types, the time-question mark).
+      // A copy from a per-course term keeps what the per-course reader reads
+      // of each question (its word range, its link type, the time-question
+      // mark) and no grid: a course's own section never holds the term's one.
       const kept = copied?.perCourse ? copyOfFormSetData(termId, set.raw, intakeId) : null;
       if (copied?.perCourse && !kept) continue;
       newSets.push({

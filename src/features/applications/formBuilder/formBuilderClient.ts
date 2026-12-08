@@ -38,13 +38,13 @@ export type SectionChange = {
 };
 
 export const makeSection = (termId: string, label: string, intakeId: string | null) =>
-  call<{ id: string; sections: SectionView[] }>(`${base(termId)}/course-sets`, "POST", { label, intakeId });
+  call<{ id: string; sections: SectionView[]; hasGrid: boolean }>(`${base(termId)}/course-sets`, "POST", { label, intakeId });
 
 export const saveSection = (termId: string, setId: string, change: SectionChange) =>
-  call<{ sections: SectionView[] }>(`${base(termId)}/course-sets/${encodeURIComponent(setId)}`, "PATCH", change);
+  call<{ sections: SectionView[]; hasGrid: boolean }>(`${base(termId)}/course-sets/${encodeURIComponent(setId)}`, "PATCH", change);
 
 export const removeSection = (termId: string, setId: string) =>
-  call<{ sections: SectionView[] }>(`${base(termId)}/course-sets/${encodeURIComponent(setId)}`, "DELETE");
+  call<{ sections: SectionView[]; hasGrid: boolean }>(`${base(termId)}/course-sets/${encodeURIComponent(setId)}`, "DELETE");
 
 export const previewText = (termId: string, text: string) =>
   call<{ segments: QuestionView["segments"] }>(`${base(termId)}/question-preview`, "POST", { text });

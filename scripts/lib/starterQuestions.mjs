@@ -8,7 +8,9 @@
  * The plan is worked out first and is what a dry run prints. Nothing is
  * written unless `write` is true. SAFE TO RUN TWICE: a section is matched by
  * its name inside its scope, so a second run finds the first run's sections
- * and replaces their contents with the same contents, leaving one copy. A
+ * and replaces their contents with the same contents, leaving one copy. That
+ * includes a section of the same name a lead has edited by hand: it is
+ * replaced, as long as it has not locked. A
  * question keeps its id when a question with the same text is already in the
  * section. A scope whose questions have locked is reported and left alone, and
  * so is a term that takes no writes: this replaces nothing that has locked.
@@ -28,21 +30,23 @@ export const SCRIPT_ACTOR = Object.freeze({
   permissions: {},
 });
 
-/** The projects this refuses to touch, by name. */
+/** The production projects, which this refuses by name with a sentence of its own. */
 export const REFUSED_PROJECTS = Object.freeze(["naisi-uk", "naisi-website"]);
+
+/** The only projects this may write to. */
+export const ALLOWED_PROJECTS = Object.freeze(["naisi-uk-dev"]);
 
 export function checkProject(project) {
   if (typeof project !== "string" || project.trim() === "") return "Say which project with --project.";
-  if (REFUSED_PROJECTS.includes(project.trim().toLowerCase())) {
-    return `${project} is the production project. This never writes there.`;
+  const name = project.trim().toLowerCase();
+  if (REFUSED_PROJECTS.includes(name)) return `${project} is the production project. This never writes there.`;
+  if (!ALLOWED_PROJECTS.includes(name)) {
+    return `${project} is not a project this may write to. It writes to ${ALLOWED_PROJECTS.join(", ")} only.`;
   }
   return null;
 }
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-/** Whether a stored lock field holds anything at all, which is what the writers count as locked. */
-const holds = (value) => value !== undefined && value !== null;
 
 /** The data file's questions as the writers take them, keeping the ids of questions already in the section. */
 function questionsFor(section, existing) {
@@ -79,9 +83,10 @@ export async function planStarter({ db, normalise, termId, intakeId, data }) {
     if (set) sets.push(set);
   }
   const settings = await db.collection("intakeSettings").doc(`${termId}__${intakeId}`).get();
+  // Read as the writers read them: open only when the field is there and null.
   const locked = {
-    shared: holds(stored.sharedLockedAt),
-    course: settings.exists && holds(settings.data().questionsLockedAt),
+    shared: normalise.lockStateOf(stored, "sharedLockedAt"),
+    course: settings.exists ? normalise.lockStateOf(settings.data(), "questionsLockedAt") : "unreadable",
   };
   const closed = stored.archived === true || stored.destroying === true;
   const steps = [];
@@ -94,7 +99,8 @@ export async function planStarter({ db, normalise, termId, intakeId, data }) {
       );
       const step = { scope, section, existing: existing ?? null, action: existing ? "replace" : "create", why: "" };
       if (closed) Object.assign(step, { action: "skip", why: "the term is being deleted or archived" });
-      else if (locked[scope]) Object.assign(step, { action: "skip", why: "its questions have locked" });
+      else if (locked[scope] === "locked") Object.assign(step, { action: "skip", why: "its questions have locked" });
+      else if (locked[scope] !== "open") Object.assign(step, { action: "skip", why: "its settings could not be read" });
       steps.push(step);
     }
   }
@@ -120,9 +126,25 @@ export async function applyStarter({ db, lib, termId, intakeId, data, write = fa
     log(line);
     if (!write || step.action === "skip") continue;
     const owner = step.scope === "shared" ? null : intakeId;
+    // What is about to be sent goes through the routes' own parsers first,
+    // and a refusal stops the run.
+    const change = {
+      label: step.section.label,
+      intro: step.section.intro ?? "",
+      ...(owner !== null ? { timeQuestion: step.section.timeQuestion === true } : {}),
+      questions: questionsFor(step.section, step.existing),
+    };
+    const newOk = lib.parse.parseNewFormSet({ label: step.section.label, intakeId: owner });
+    const changeOk = lib.parse.parseFormSetChange(change);
+    if (!newOk.ok || !changeOk.ok) {
+      const stopped = `  stopped: the routes would refuse this: ${(newOk.ok ? changeOk : newOk).error}`;
+      lines.push(stopped);
+      log(stopped);
+      return { ok: false, lines };
+    }
     let id = step.existing?.id ?? null;
     if (id === null) {
-      const made = await lib.write.createFormSet(db, SCRIPT_ACTOR, termId, { label: step.section.label, intakeId: owner });
+      const made = await lib.write.createFormSet(db, SCRIPT_ACTOR, termId, newOk.value);
       if (!made.ok) {
         const refused = `  refused: ${made.error}`;
         lines.push(refused);
@@ -131,12 +153,7 @@ export async function applyStarter({ db, lib, termId, intakeId, data, write = fa
       }
       id = made.value.id;
     }
-    const saved = await lib.write.changeFormSet(db, SCRIPT_ACTOR, termId, id, {
-      label: step.section.label,
-      intro: step.section.intro ?? "",
-      ...(owner !== null ? { timeQuestion: step.section.timeQuestion === true } : {}),
-      questions: questionsFor(step.section, step.existing),
-    });
+    const saved = await lib.write.changeFormSet(db, SCRIPT_ACTOR, termId, id, changeOk.value);
     const done = saved.ok ? "  written" : `  refused: ${saved.error}`;
     lines.push(done);
     log(done);

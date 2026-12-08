@@ -1,4 +1,5 @@
 import { isId } from "../normalise";
+import { isIdPart } from "./collections";
 import {
   CHOICE_TYPES,
   FORM_LIMITS,
@@ -99,7 +100,7 @@ export function parseNewFormSet(raw: unknown): Parsed<NewFormSet> {
   const label = readText(body.label, "The section’s name", FORM_LIMITS.setLabel, true);
   if (!label.ok) return label;
   if (!("intakeId" in body)) return fail("Say whether the section is shared or a course’s own.");
-  if (body.intakeId !== null && !isId(body.intakeId)) return fail("That is not a course on this term.");
+  if (body.intakeId !== null && !isIdPart(body.intakeId)) return fail("That is not a course on this term.");
   return { ok: true, value: { label: label.value, intakeId: (body.intakeId as string | null) } };
 }
 

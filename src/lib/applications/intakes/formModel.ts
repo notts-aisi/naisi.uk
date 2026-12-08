@@ -123,6 +123,9 @@ export const ONE_GRID = "A term has one availability grid, and it is already in 
 export const ONE_TIME_QUESTION = "A course has one time question, and another section is marked as it already.";
 export const TIME_QUESTION_IS_COURSES = "Only a course’s own section can be its time question.";
 export const NEVER_SCORED = "A choice, a link and the availability grid are not scored.";
+export const GRID_BELONGS_IN_SHARED = "The availability grid belongs in a shared section.";
+export const TERM_SETTINGS_UNREADABLE = "This term's settings could not be read, so its questions cannot change.";
+export const INTAKE_SETTINGS_UNREADABLE = "This course's settings could not be read, so its questions cannot change.";
 export const TRY_AGAIN = "That did not save. Try again.";
 
 export function sharedFull(): string {

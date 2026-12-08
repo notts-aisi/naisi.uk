@@ -39,6 +39,7 @@ const made = makeWorld("__formBuilder");
 const { world, reset, call, everything, formRoute, lib, loadTs } = made;
 
 const load = await lib("applications", "intakes", "formLoad.ts");
+const writable = await lib("applications", "intakes", "writable.ts");
 const access = await lib("applications", "intakes", "formAccess.ts");
 const parse = await lib("applications", "intakes", "formParse.ts");
 const model = await lib("applications", "intakes", "formModel.ts");
@@ -54,8 +55,22 @@ const oldSetsRoute = await formRoute("sets");
 const termsRoute = await loadTs(join("app", "api", "admissions", "forms", "terms", "route.ts"));
 const coursesRoute = await formRoute("courses");
 
+const settingsPath = (intakeId) => `intakeSettings/${TERM}__${intakeId}`;
+/** An intake's side document with its questions open: the field there and null. */
+const openSettings = (intakeId) => ({ termId: TERM, intakeId, questionsLockedAt: null });
+
 const fresh = (options = {}) =>
-  reset(termSeed({ ...options, over: { "users/chas": userDoc(CAST.chas), ...(options.over ?? {}) } }));
+  reset(
+    termSeed({
+      ...options,
+      over: {
+        "users/chas": userDoc(CAST.chas),
+        [settingsPath(INTAKE)]: openSettings(INTAKE),
+        [settingsPath(INTAKE_TWO)]: openSettings(INTAKE_TWO),
+        ...(options.over ?? {}),
+      },
+    }),
+  );
 
 const termPath = `admissionRounds/${TERM}`;
 const setPath = (id) => `${termPath}/questionSets/${id}`;
@@ -100,8 +115,8 @@ describe("who may edit questions denies by default", () => {
 
   test("the two allowed cases", () => {
     assert.equal(access.canEditSharedSections(admin), true);
-    assert.equal(access.canEditIntakeSections(admin, term, INTAKE), true);
-    assert.equal(access.canEditIntakeSections(lead, term, INTAKE), true);
+    assert.equal(access.canEditIntakeSections(admin, TERM, term, INTAKE), true);
+    assert.equal(access.canEditIntakeSections(lead, TERM, term, INTAKE), true);
   });
 
   const badSessions = [
@@ -125,7 +140,7 @@ describe("who may edit questions denies by default", () => {
       assert.equal(access.canEditSharedSections(user), user === admin);
     });
     test(`refuses an intake's sections: ${why}`, () => {
-      assert.equal(access.canEditIntakeSections(user, term, INTAKE), false);
+      assert.equal(access.canEditIntakeSections(user, TERM, term, INTAKE), false);
     });
   }
 
@@ -141,8 +156,8 @@ describe("who may edit questions denies by default", () => {
   ];
   for (const [why, held] of badTerms) {
     test(`refuses an admin and a lead: ${why}`, () => {
-      assert.equal(access.canEditIntakeSections(admin, held, INTAKE), false);
-      assert.equal(access.canEditIntakeSections(lead, held, INTAKE), false);
+      assert.equal(access.canEditIntakeSections(admin, TERM, held, INTAKE), false);
+      assert.equal(access.canEditIntakeSections(lead, TERM, held, INTAKE), false);
     });
   }
 
@@ -156,51 +171,49 @@ describe("who may edit questions denies by default", () => {
     ["another intake, for its lead's rival", INTAKE_TWO],
   ]) {
     test(`refuses the lead of the intake: ${why}`, () => {
-      if (intake === INTAKE_TWO) return assert.equal(access.canEditIntakeSections(lead, term, intake), false);
-      assert.equal(access.canEditIntakeSections(lead, term, intake), false);
-      assert.equal(access.canEditIntakeSections(admin, term, intake), false);
+      if (intake === INTAKE_TWO) return assert.equal(access.canEditIntakeSections(lead, TERM, term, intake), false);
+      assert.equal(access.canEditIntakeSections(lead, TERM, term, intake), false);
+      assert.equal(access.canEditIntakeSections(admin, TERM, term, intake), false);
     });
   }
 
   test("a lead that is null, empty or not a string is no lead", () => {
     for (const leadUid of [null, "", undefined, 7, ["tess"]]) {
       const held = { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], leadUid } } };
-      assert.equal(access.canEditIntakeSections(lead, held, INTAKE), false, JSON.stringify(leadUid));
+      assert.equal(access.canEditIntakeSections(lead, TERM, held, INTAKE), false, JSON.stringify(leadUid));
     }
   });
 
   test("a lead who has lost their standing is refused", () => {
-    assert.equal(access.canEditIntakeSections({ ...lead, role: "member", suRecognised: false }, term, INTAKE), false);
-    assert.equal(access.canEditIntakeSections({ ...lead, suRecognised: false, role: "committee" }, term, INTAKE), false);
+    assert.equal(access.canEditIntakeSections({ ...lead, role: "member", suRecognised: false }, TERM, term, INTAKE), false);
+    assert.equal(access.canEditIntakeSections({ ...lead, suRecognised: false, role: "committee" }, TERM, term, INTAKE), false);
   });
 
   test("anything that throws is a refusal", () => {
     const hostile = new Proxy({}, { get() { throw new Error("boom"); } });
     assert.equal(access.canEditSharedSections(hostile), false);
-    assert.equal(access.canEditIntakeSections(admin, hostile, INTAKE), false);
-    assert.equal(access.canEditIntakeSections(hostile, term, INTAKE), false);
-    assert.equal(access.canUseFormPreview(admin, hostile), false);
+    assert.equal(access.canEditIntakeSections(admin, TERM, hostile, INTAKE), false);
+    assert.equal(access.canEditIntakeSections(hostile, TERM, term, INTAKE), false);
+    assert.equal(access.mayEditOnTerm(admin, TERM, hostile), false);
     assert.equal(access.mayEditSomeQuestions(hostile), false);
-    assert.notEqual(access.termRefusesWritesHere(hostile), null);
   });
 
-  test("a term nobody can read refuses writes; one that is closing down does too", () => {
-    for (const stored of [undefined, null, "x", [], 3]) assert.notEqual(access.termRefusesWritesHere(stored), null);
-    assert.notEqual(access.termRefusesWritesHere({ archived: true }), null);
-    assert.notEqual(access.termRefusesWritesHere({ destroying: true }), null);
-    assert.notEqual(access.termRefusesWritesHere({ destroying: "yes" }), null);
-    assert.notEqual(access.termRefusesWritesHere({ archived: 1 }), null);
-    assert.equal(access.termRefusesWritesHere({ archived: false }), null);
-    assert.equal(access.termRefusesWritesHere({}), null);
+  test("a term that is being destroyed or archived refuses writes, failing closed, with the shared sentences", () => {
+    const { termRefusesWrites, TERM_BEING_DESTROYED, TERM_ARCHIVED } = writable;
+    assert.equal(termRefusesWrites({ destroying: true }), TERM_BEING_DESTROYED);
+    assert.equal(termRefusesWrites({ archived: true }), TERM_ARCHIVED);
+    assert.equal(termRefusesWrites({ destroying: "yes" }), TERM_BEING_DESTROYED);
+    assert.equal(termRefusesWrites({ archived: 1 }), TERM_ARCHIVED);
+    assert.equal(termRefusesWrites({ archived: false }), null);
   });
 
   test("the preview and the cheap question are no wider", () => {
-    assert.equal(access.canUseFormPreview(null, term), false);
-    assert.equal(access.canUseFormPreview(admin, null), false);
-    assert.equal(access.canUseFormPreview(CAST.nobody, term), false);
-    assert.equal(access.canUseFormPreview(CAST.lloyd, term), false);
-    assert.equal(access.canUseFormPreview(lead, term), true);
-    assert.equal(access.canUseFormPreview(admin, term), true);
+    assert.equal(access.mayEditOnTerm(null, TERM, term), false);
+    assert.equal(access.mayEditOnTerm(admin, TERM, null), false);
+    assert.equal(access.mayEditOnTerm(CAST.nobody, TERM, term), false);
+    assert.equal(access.mayEditOnTerm(CAST.lloyd, TERM, term), false);
+    assert.equal(access.mayEditOnTerm(lead, TERM, term), true);
+    assert.equal(access.mayEditOnTerm(admin, TERM, term), true);
     assert.equal(access.mayEditSomeQuestions(CAST.nobody), false);
     assert.equal(access.mayEditSomeQuestions(CAST.chas), false);
     assert.equal(access.mayEditSomeQuestions(null), false);
@@ -327,7 +340,7 @@ describe("a lead builds their own intake's sections", () => {
     const id = made1.body.id;
     assert.deepEqual(world.db.read(setPath(id)).scope, { type: "programme", programmeId: INTAKE });
     const saved = await patch("tess", id, {
-      intro: "Read https://www.lesswrong.com/posts/6cb7qd3RSkgnviCpf/swarm-scaling first.",
+      intro: "Read https://example.org/reading first.",
       questions: [...ONE_OF_EACH, q("What does $10^7$ tokens do to $\\lambda$?", { scored: true, minWords: 250, maxWords: 1000 })],
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -451,7 +464,7 @@ describe("everybody else is refused, and nothing is written", () => {
     assert.equal(everything(), before);
   });
 
-  test("a lead who has lost their standing is refused inside the transaction", async () => {
+  test("a lead who has lost their standing is refused at the door, before anything is read", async () => {
     fresh();
     world.db.seed("users/tess", { ...world.db.read("users/tess"), role: "member", suRecognised: false });
     const before = everything();
@@ -557,7 +570,10 @@ describe("a locked scope refuses every write, and the other scope goes on", () =
 // ---------------------------------------------------------------------------
 
 describe("a term being deleted or archived, and a combined form, take no writes", () => {
-  for (const [why, over] of [["being deleted", { destroying: true }], ["archived", { archived: true }]]) {
+  for (const [why, over, sentence] of [
+    ["being deleted", { destroying: true }, writable.TERM_BEING_DESTROYED],
+    ["archived", { archived: true }, writable.TERM_ARCHIVED],
+  ]) {
     test(`a term ${why}`, async () => {
       fresh();
       world.db.seed(termPath, { ...world.db.read(termPath), ...over });
@@ -568,7 +584,7 @@ describe("a term being deleted or archived, and a combined form, take no writes"
           await patch(uid, INTAKE_SET, { label: "Changed" }),
           await remove(uid, INTAKE_SET),
         ];
-        for (const result of results) assert.deepEqual([result.status, result.body.error], [409, access.TERM_BEING_CLOSED_DOWN]);
+        for (const result of results) assert.deepEqual([result.status, result.body.error], [409, sentence]);
       }
       assert.equal(everything(), before);
     });
@@ -792,6 +808,193 @@ describe("what the screens are drawn from", () => {
     await patch("zach", a, { questions: [q("When?", { type: "grid", minWords: null, maxWords: null })] });
     world.db.seed(termPath, { ...world.db.read(termPath), sharedLockedAt: new Date("2027-01-12T10:00:00Z") });
     const screen = await load.loadFormScreen(world.db, CAST.tess, TERM, INTAKE);
-    assert.deepEqual([screen.sharedLocked, screen.intakeLocked, screen.hasGrid], [true, false, true]);
+    assert.deepEqual([screen.sharedLockWhy, screen.intakeLockWhy, screen.hasGrid], [model.SHARED_LOCKED, null, true]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. Round one's findings
+// ---------------------------------------------------------------------------
+
+describe("the grid belongs in a shared section", () => {
+  const grid = q("When are you free?", { type: "grid", minWords: null, maxWords: null });
+
+  test("a course's section never holds it, for an admin or a lead, and nothing is written", async () => {
+    fresh();
+    const before = everything();
+    for (const uid of ["zach", "tess"]) {
+      const refused = await patch(uid, INTAKE_SET, { questions: [grid] });
+      assert.deepEqual([refused.status, refused.body.error], [400, model.GRID_BELONGS_IN_SHARED], uid);
+    }
+    assert.equal(everything(), before);
+    // A shared section still takes it.
+    const shared = (await make("zach", { label: "Time", intakeId: null })).body.id;
+    assert.equal((await patch("zach", shared, { questions: [grid] })).status, 200);
+  });
+
+  test("a copy never brings a second grid: a stored older course section that holds one is copied without it", async () => {
+    fresh();
+    const shared = (await make("zach", { label: "Time", intakeId: null })).body.id;
+    await patch("zach", shared, { questions: [grid] });
+    world.db.seed(setPath(INTAKE_SET), {
+      ...world.db.read(setPath(INTAKE_SET)),
+      questions: [{ ...grid, id: "old-grid", options: [], scored: false, required: true, help: "" }, ...world.db.read(setPath(INTAKE_SET)).questions],
+    });
+    const summer = await call("zach", termsRoute.POST, {}, { body: { label: "Summer 2027", startsOn: "2027-04-26", endsOn: "2027-06-25" } });
+    const added = await call("zach", coursesRoute.POST, { roundId: summer.body.id }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    const termDoc = world.db.read(`admissionRounds/${summer.body.id}`);
+    const copy = world.db.read(`admissionRounds/${summer.body.id}/questionSets/${termDoc.questionSetIds[0]}`);
+    assert.deepEqual(copy.questions.map((x) => x.id), ["scenario", "policy"]);
+  });
+});
+
+describe("a copy keeps only what is read", () => {
+  test("a stray key and text over a limit do not travel", () => {
+    const copy = normalise.copyOfFormSetData("t", {
+      scope: { type: "programme", programmeId: "a-course" },
+      label: "L",
+      applicantLine: "i",
+      secret: "x",
+      questions: [{ id: "q1", text: "t".repeat(700), type: "long", stray: "x", __proto__: { z: 1 }, minWords: 5, maxWords: 9, options: ["no"], required: true }],
+    }, "new-intake");
+    assert.equal(copy.secret, undefined);
+    assert.deepEqual(Object.keys(copy.questions[0]).sort(), ["help", "id", "maxWords", "minWords", "options", "required", "scored", "text", "type"]);
+    assert.equal(copy.questions[0].text.length, 600);
+    assert.deepEqual(copy.questions[0].options, []);
+  });
+});
+
+describe("somebody with no role is told one thing", () => {
+  const SAME = [403, model.NOT_YOUR_COURSE];
+
+  test("whatever the term or the section is, SU-recognised committee named on nothing get the one sentence", async () => {
+    fresh();
+    world.db.seed("admissionRounds/archived-term__t3rm0009", { ...world.db.read(termPath), archived: true });
+    const before = everything();
+    const cases = [
+      ["a term that is not there", "no-such-term", INTAKE_SET],
+      ["Autumn's combined form", ROUND, "whatever"],
+      ["a term that is archived", "archived-term__t3rm0009", INTAKE_SET],
+      ["a section that is not there", TERM, "no-such-section"],
+      ["a real section", TERM, INTAKE_SET],
+    ];
+    for (const [why, roundId, setId] of cases) {
+      for (const [verb, result] of [
+        ["make", await call("yusuf", setsRoute.POST, { roundId }, { body: { label: "X", intakeId: INTAKE } })],
+        ["change", await call("yusuf", setRoute.PATCH, { roundId, setId }, { body: { label: "X" } })],
+        ["delete", await call("yusuf", setRoute.DELETE, { roundId, setId })],
+      ]) {
+        assert.deepEqual([result.status, result.body.error], SAME, `${verb}: ${why}`);
+      }
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("an admin is told what each of those is", async () => {
+    fresh();
+    world.db.seed("admissionRounds/archived-term__t3rm0009", { ...world.db.read(termPath), archived: true });
+    assert.equal((await call("zach", setRoute.PATCH, { roundId: "no-such-term", setId: INTAKE_SET }, { body: { label: "X" } })).status, 404);
+    assert.equal((await call("zach", setRoute.PATCH, { roundId: ROUND, setId: INTAKE_SET }, { body: { label: "X" } })).status, 409);
+    assert.equal((await call("zach", setRoute.PATCH, { roundId: "archived-term__t3rm0009", setId: INTAKE_SET }, { body: { label: "X" } })).status, 409);
+    assert.equal((await patch("zach", "no-such-section", { label: "X" })).status, 404);
+  });
+
+  test("a lead of one intake is told the same about a term they lead nothing on", async () => {
+    fresh();
+    const other = "other-term__t3rm0002";
+    world.db.seed(`admissionRounds/${other}`, { ...world.db.read(termPath), programmes: { ...world.db.read(termPath).programmes, [INTAKE]: { ...world.db.read(termPath).programmes[INTAKE], leadUid: "nadia" } }, questionSetIds: [] });
+    const before = everything();
+    const refused = await call("tess", setsRoute.POST, { roundId: other }, { body: { label: "X", intakeId: INTAKE } });
+    assert.deepEqual([refused.status, refused.body.error], SAME);
+    assert.equal(everything(), before);
+  });
+
+  test("the preview is refused for the lead of an intake on ANOTHER term", async () => {
+    fresh();
+    const other = "other-term__t3rm0002";
+    world.db.seed(`admissionRounds/${other}`, { ...world.db.read(termPath), programmes: { ...world.db.read(termPath).programmes, [INTAKE]: { ...world.db.read(termPath).programmes[INTAKE], leadUid: "nadia" } } });
+    assert.equal((await call("tess", previewRoute.POST, { roundId: other }, { body: { text: "$x$" } })).status, 403);
+    assert.equal((await call("nadia", previewRoute.POST, { roundId: other }, { body: { text: "$x$" } })).status, 200);
+  });
+
+  test("a lead replaced after the request began is refused inside the transaction", async () => {
+    fresh();
+    // tess still passes the door (SU-recognised committee), but the intake names somebody else now.
+    const stored = world.db.read(termPath);
+    world.db.seed(termPath, { ...stored, programmes: { ...stored.programmes, [INTAKE]: { ...stored.programmes[INTAKE], leadUid: "nadia" } } });
+    const before = everything();
+    const refused = await patch("tess", INTAKE_SET, { label: "Still mine?" });
+    assert.deepEqual([refused.status, refused.body.error], SAME);
+    assert.equal(everything(), before);
+  });
+});
+
+describe("a lock that cannot be read is a lock", () => {
+  const UNREADABLE = [409, model.INTAKE_SETTINGS_UNREADABLE];
+
+  test("an intake's side document that is missing, lacks the field, or holds something that is not a time", async () => {
+    for (const [why, seed] of [
+      ["no document", null],
+      ["no field", { termId: TERM, intakeId: INTAKE }],
+      ["a string", { termId: TERM, intakeId: INTAKE, questionsLockedAt: "never" }],
+      ["a number", { termId: TERM, intakeId: INTAKE, questionsLockedAt: 0 }],
+      ["false", { termId: TERM, intakeId: INTAKE, questionsLockedAt: false }],
+      ["an object that is not a time", { termId: TERM, intakeId: INTAKE, questionsLockedAt: { seconds: 1 } }],
+    ]) {
+      fresh({ over: { [settingsPath(INTAKE)]: seed ?? undefined } });
+      if (seed === null) {
+        await world.db.collection("intakeSettings").doc(`${TERM}__${INTAKE}`).delete();
+        assert.equal(world.db.read(settingsPath(INTAKE)), undefined, "the side document is gone");
+      }
+      const before = everything();
+      for (const uid of ["tess", "zach"]) {
+        const results = [
+          await make(uid, { label: "More", intakeId: INTAKE }),
+          await patch(uid, INTAKE_SET, { label: "Changed" }),
+          await remove(uid, INTAKE_SET),
+        ];
+        for (const result of results) assert.deepEqual([result.status, result.body.error], UNREADABLE, `${why}: ${uid}`);
+      }
+      assert.equal(everything(), before, why);
+    }
+  });
+
+  test("the term's shared lock that lacks the field or holds something that is not a time refuses the shared sections only", async () => {
+    for (const [why, value] of [["missing", undefined], ["a string", "never"], ["a number", 0]]) {
+      fresh();
+      const stored = { ...world.db.read(termPath) };
+      if (value === undefined) delete stored.sharedLockedAt;
+      else stored.sharedLockedAt = value;
+      world.db.seed(termPath, stored);
+      const refused = await make("zach", { label: "More", intakeId: null });
+      assert.deepEqual([refused.status, refused.body.error], [409, model.TERM_SETTINGS_UNREADABLE], why);
+      assert.equal((await make("tess", { label: "Own", intakeId: INTAKE })).status, 201, why);
+    }
+  });
+
+  test("present and null is open, and a time is locked", async () => {
+    fresh();
+    assert.equal((await make("tess", { label: "Own", intakeId: INTAKE })).status, 201);
+    world.db.seed(settingsPath(INTAKE), { ...openSettings(INTAKE), questionsLockedAt: new Date("2027-01-12T10:00:00Z") });
+    assert.deepEqual((await make("tess", { label: "More", intakeId: INTAKE })).body.error, model.INTAKE_LOCKED);
+    assert.equal(normalise.lockStateOf({ f: null }, "f"), "open");
+    assert.equal(normalise.lockStateOf({ f: new Date() }, "f"), "locked");
+    assert.equal(normalise.lockStateOf({ f: { toDate: () => new Date() } }, "f"), "locked");
+    for (const bad of [undefined, null, "x", [], 3]) assert.equal(normalise.lockStateOf(bad, "f"), "unreadable");
+  });
+
+  test("the intake lock refuses a move and a whole list of questions too", async () => {
+    fresh();
+    const a = (await make("tess", { label: "A", intakeId: INTAKE })).body.id;
+    world.db.seed(settingsPath(INTAKE), { ...openSettings(INTAKE), questionsLockedAt: new Date("2027-01-12T10:00:00Z") });
+    const before = everything();
+    for (const uid of ["tess", "zach"]) {
+      for (const change of [{ move: "up" }, { move: "down" }, { questions: [q("New")] }]) {
+        const refused = await patch(uid, a, change);
+        assert.deepEqual([refused.status, refused.body.error], [409, model.INTAKE_LOCKED], `${uid} ${JSON.stringify(change)}`);
+      }
+    }
+    assert.equal(everything(), before);
   });
 });

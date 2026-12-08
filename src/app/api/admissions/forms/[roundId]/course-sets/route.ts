@@ -45,6 +45,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
     return NextResponse.json({ error: "That did not save. Try again." }, { status: 500 });
   }
   if (!created.ok) return NextResponse.json({ error: created.error }, { status: created.status });
-  const sections = await loadSections(db, roundId, created.value.intakeId);
-  return NextResponse.json({ id: created.value.id, sections: sections ?? [] }, { status: 201 });
+  const loaded = await loadSections(db, roundId, created.value.intakeId);
+  return NextResponse.json({ id: created.value.id, sections: loaded?.sections ?? [], hasGrid: loaded?.hasGrid ?? false }, { status: 201 });
 }

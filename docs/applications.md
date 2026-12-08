@@ -2474,7 +2474,23 @@ lists the shared sections first, read-only, then the course's own.
 - **The lock** is the combined form's rule: once an application has been
   sent, a section cannot be made, changed, moved or deleted. Shared sections
   lock on the term's `sharedLockedAt`, a course's own on its `intakeSettings`
-  document's `questionsLockedAt`; the builder only reads and refuses.
+  document's `questionsLockedAt`; the builder only reads and refuses. A lock
+  reads open only when its document is there and the field is present and
+  exactly `null`: one that cannot be read refuses in one sentence, as a lock
+  does.
+- **Who is told what.** Once the term is read, somebody who is not an admin
+  and leads no intake of that per-course term is given one 403 sentence
+  whatever the term or section is; only then come "combined form", "no such
+  round", "being deleted or archived" (`termRefusesWrites`) and "no such
+  section". Who may is `canEditTerm` (shared) and `isDecider` (an intake's
+  own), through `intakes/formAccess.ts`.
+- **The availability grid** belongs in a shared section: a question of the
+  grid type in a course's section is refused, and a copy of an earlier
+  intake's sections leaves any out. A copy keeps what the per-course reader
+  reads of each question and nothing else.
+- **Maths in question text** is held to a size: a command that defines a
+  macro makes its maths text, and a segment whose markup is over 32,000
+  characters is drawn as its source text.
 - **The preview** of a question is drawn from segments the server made
   (`POST .../question-preview`, `intakes/formLoad.ts`): maths is never drawn
   in a browser.

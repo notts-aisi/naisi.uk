@@ -115,35 +115,44 @@ export function questionToStore(q: FormQuestion): Record<string, unknown> {
 }
 
 /**
- * A stored section's data as a copy for another intake: every question KEPT
- * AS STORED, field for field, under the same question ids, so what a question
- * carries (a word range, a link or grid type, a section's time-question mark)
- * goes with it and an older stored shape is not rewritten on the way. For
- * `addCourseToTerm`, when the intake copied from belongs to a per-course term.
- * Null for a document that is not a section of an intake.
+ * Whether a stored lock field says its questions have locked. A field reads
+ * "open" only when it is PRESENT and exactly `null`; a time (a Date, or a
+ * Firestore timestamp) reads "locked"; anything else (absent, a string, a
+ * number, an object that is not a time) reads "unreadable", and a writer
+ * refuses on it as it refuses on a lock.
+ */
+export type LockState = "open" | "locked" | "unreadable";
+
+export function lockStateOf(holder: unknown, field: string): LockState {
+  if (!holder || typeof holder !== "object" || Array.isArray(holder)) return "unreadable";
+  if (!Object.hasOwn(holder, field)) return "unreadable";
+  const value = (holder as Raw)[field];
+  if (value === null) return "open";
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "unreadable" : "locked";
+  if (value && typeof value === "object" && typeof (value as { toDate?: unknown }).toDate === "function") return "locked";
+  return "unreadable";
+}
+
+/**
+ * A stored section's data as a copy for another intake, kept to what is
+ * READ: each question goes through the reader and back to its stored form, so
+ * a stray key and anything over a limit do not travel, under the same
+ * question ids. A grid is left out: a course's section holds none. For
+ * `addCourseToTerm`, when the intake copied from belongs to a per-course
+ * term. Null for a document that is not a section of an intake.
  */
 export function copyOfFormSetData(termId: string, data: unknown, intakeId: string): Record<string, unknown> | null {
   const set = normaliseFormSet("copy", termId, data);
   if (!set || set.scope.kind !== "intake") return null;
-  const raw = asRecord(data);
-  const questions: Record<string, unknown>[] = [];
-  const seen = new Set<string>();
-  for (const entry of Array.isArray(raw.questions) ? raw.questions : []) {
-    const question = asRecord(entry);
-    if (!isId(question.id) || seen.has(question.id)) continue;
-    seen.add(question.id);
-    questions.push({ ...question, ...(Array.isArray(question.options) ? { options: [...question.options] } : {}) });
-    if (questions.length >= FORM_LIMITS.maxQuestionsPerSet) break;
-  }
   return {
     roundId: termId,
     role: "stream",
     scope: { type: "programme", programmeId: intakeId },
     label: set.label,
-    intro: str(raw.intro, 300),
+    intro: "",
     applicantLine: set.intro,
     timeQuestion: set.timeQuestion,
-    questions,
+    questions: set.questions.filter((question) => question.type !== "grid").map(questionToStore),
   };
 }
 

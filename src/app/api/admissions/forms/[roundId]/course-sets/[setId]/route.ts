@@ -46,8 +46,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "That did not save. Try again." }, { status: 500 });
   }
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status });
-  const sections = await loadSections(db, roundId, saved.value.intakeId);
-  return NextResponse.json({ sections: sections ?? [] });
+  const loaded = await loadSections(db, roundId, saved.value.intakeId);
+  return NextResponse.json({ sections: loaded?.sections ?? [], hasGrid: loaded?.hasGrid ?? false });
 }
 
 export async function DELETE(_req: Request, ctx: Ctx) {
@@ -70,6 +70,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "That did not save. Try again." }, { status: 500 });
   }
   if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status });
-  const sections = await loadSections(db, roundId, removed.value.intakeId);
-  return NextResponse.json({ sections: sections ?? [] });
+  const loaded = await loadSections(db, roundId, removed.value.intakeId);
+  return NextResponse.json({ sections: loaded?.sections ?? [], hasGrid: loaded?.hasGrid ?? false });
 }

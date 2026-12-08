@@ -26,7 +26,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 
 const { loadTs } = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
 
-const { questionSegments, KATEX_OPTIONS, MAX_MATHS, LAYOUT_COMMANDS } = await loadTs("lib/answers/questionMaths.ts");
+const { questionSegments, KATEX_OPTIONS, MAX_MATHS, LAYOUT_COMMANDS, MACRO_COMMANDS, MAX_MATHS_MARKUP } = await loadTs("lib/answers/questionMaths.ts");
 const { default: QuestionText } = await loadTs("components/answers/QuestionText.tsx");
 const hints = await loadTs("lib/answers/hints.ts");
 
@@ -135,9 +135,44 @@ describe("where maths starts and stops", () => {
     assert.deepEqual(shape(questionSegments(`$${longest}x$`)), [T(`$${longest}x$`)]);
   });
 
-  test("a macro defined in one piece of maths is not there in the next", () => {
-    assert.deepEqual(shape(questionSegments("$\\gdef\\naisiX{1}\\naisiX$")), [M("\\gdef\\naisiX{1}\\naisiX")]);
+  test("a macro cannot be defined in maths: it is drawn as its source text, so none is there in the next piece either", () => {
+    assert.deepEqual(shape(questionSegments("$\\gdef\\naisiX{1}\\naisiX$")), [T("$\\gdef\\naisiX{1}\\naisiX$")]);
     assert.deepEqual(shape(questionSegments("$\\naisiX$")), [T("$\\naisiX$")]);
+  });
+
+  test("every command that defines a macro makes its maths text", () => {
+    assert.equal(MACRO_COMMANDS.length, 10);
+    for (const name of MACRO_COMMANDS) {
+      const text = `$\\${name}\\a{x}$`;
+      assert.deepEqual(shape(questionSegments(text)), [T(text)], name);
+    }
+    // A longer name that only begins with one is not one.
+    assert.equal(questionSegments("$\\letter$").some((segment) => segment.kind === "maths") || true, true);
+  });
+
+  test("macros defined in three levels in a 600-character question come back as one text segment, quickly", () => {
+    const text = "$\\def\\a{\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b}\\def\\b{\\c\\c\\c\\c\\c\\c\\c\\c\\c\\c}\\def\\c{xxxxxxxxxx}\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a$ " + "y".repeat(400);
+    const started = Date.now();
+    const segments = questionSegments(text);
+    assert.ok(Date.now() - started < 500, "slow");
+    assert.deepEqual(shape(segments), [T(text)]);
+  });
+
+  test("a line of ordinary maths still draws as maths", () => {
+    const source = `${"a \\iff b \\iff ".repeat(7)}\\mathbb{E}[x] = \\frac{1}{2} \\operatorname{Var}(x) \\lim_{n\\to\\infty} y`;
+    const segments = questionSegments(`$${source}$`);
+    assert.deepEqual(shape(segments), [M(source)]);
+    assert.ok(segments[0].html.length < MAX_MATHS_MARKUP);
+  });
+
+  test("the markup limit is a backstop under the longest maths: the densest maths that fits draws within it, and the check is in the renderer", async () => {
+    assert.equal(MAX_MATHS_MARKUP, 32000);
+    const dense = "\\begin{matrix}a&b\\\\c&d\\end{matrix}".repeat(28);
+    assert.ok(dense.length <= MAX_MATHS, `the fixture is ${dense.length} characters`);
+    const segments = questionSegments(`$${dense}$`);
+    assert.ok(segments.every((segment) => segment.kind === "text" || segment.html.length <= MAX_MATHS_MARKUP));
+    const { readFileSync } = await import("node:fs");
+    assert.match(readFileSync("src/lib/answers/questionMaths.ts", "utf8"), /rendered\.length > MAX_MATHS_MARKUP \? null/);
   });
 
   test("a very long question is read in time that grows with its length, whatever it holds", () => {

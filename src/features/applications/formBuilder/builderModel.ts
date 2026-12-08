@@ -68,12 +68,16 @@ export function withType(question: LocalQuestion, type: FormQuestionType): Local
   const written = WRITTEN_TYPES.includes(type);
   const choices = CHOICE_TYPES.includes(type);
   const startsLong = type === "long" && question.minWords === null && question.maxWords === null;
+  // Leaving a long answer for a short one takes the long answer's starting range with it.
+  const startingRange =
+    question.type === "long" && question.minWords === LONG_ANSWER_WORDS.minWords && question.maxWords === LONG_ANSWER_WORDS.maxWords;
+  const clears = startingRange && type === "short";
   return {
     ...question,
     type,
     options: choices ? (question.options.length >= FORM_LIMITS.minOptions ? question.options : ["", ""]) : [],
-    minWords: written ? (startsLong ? LONG_ANSWER_WORDS.minWords : question.minWords) : null,
-    maxWords: written ? (startsLong ? LONG_ANSWER_WORDS.maxWords : question.maxWords) : null,
+    minWords: written && !clears ? (startsLong ? LONG_ANSWER_WORDS.minWords : question.minWords) : null,
+    maxWords: written && !clears ? (startsLong ? LONG_ANSWER_WORDS.maxWords : question.maxWords) : null,
     scored: written ? question.scored : false,
   };
 }
@@ -105,7 +109,7 @@ export function summaryOf(question: QuestionView | LocalQuestion, position: numb
   const parts = [`Question ${position}`];
   const range =
     question.minWords !== null && question.maxWords !== null
-      ? `${GROUPED.format(question.minWords)}–${GROUPED.format(question.maxWords)}`
+      ? `${GROUPED.format(question.minWords)} to ${GROUPED.format(question.maxWords)}`
       : question.maxWords !== null
         ? `up to ${GROUPED.format(question.maxWords)}`
         : question.minWords !== null
@@ -124,4 +128,15 @@ export function sameSection(a: SectionView, label: string, intro: string, questi
     a.timeQuestion === timeQuestion &&
     JSON.stringify(a.questions.map((q) => inputOf(localOf(q)))) === JSON.stringify(questions.map(inputOf))
   );
+}
+
+/** "Question 3 moved up, now 2 of 4." */
+export function movedWords(what: string, by: "up" | "down", now: number, of: number): string {
+  return `${what} moved ${by}, now ${now} of ${of}.`;
+}
+
+/** The question list after a section was saved, rebuilt from what came back, with the open one kept open by its place. */
+export function rebuilt(saved: SectionView, openAt: number | null): { questions: LocalQuestion[]; openKey: string | null } {
+  const questions = saved.questions.map(localOf);
+  return { questions, openKey: openAt !== null && questions[openAt] ? questions[openAt].key : null };
 }

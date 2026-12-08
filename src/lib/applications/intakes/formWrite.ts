@@ -5,14 +5,12 @@ import { mintId } from "../editor/ids";
 import { QUESTION_SETS_SUBCOLLECTION } from "../model";
 import { isApplicationForm, isId, isPerCourseTerm } from "../normalise";
 import { formRef, questionSetRef } from "../repo";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collections";
+import { canEditIntakeSections, canEditSharedSections, mayEditOnTerm, mayEditSomeQuestions } from "./formAccess";
 import {
-  canEditIntakeSections,
-  canEditSharedSections,
-  mayEditSomeQuestions,
-  termRefusesWritesHere,
-} from "./formAccess";
-import {
+  GRID_BELONGS_IN_SHARED,
   INTAKE_LOCKED,
+  INTAKE_SETTINGS_UNREADABLE,
   NEVER_SCORED,
   NOT_YOUR_COURSE,
   NO_INTAKE_HERE,
@@ -21,6 +19,7 @@ import {
   ONE_TIME_QUESTION,
   ONLY_ADMINS_EDIT_SHARED,
   SHARED_LOCKED,
+  TERM_SETTINGS_UNREADABLE,
   TIME_QUESTION_IS_COURSES,
   WRITTEN_TYPES,
   intakeFull,
@@ -30,31 +29,39 @@ import {
   type FormQuestionInput,
   type FormSet,
 } from "./formModel";
-import { normaliseFormSet, questionToStore } from "./formNormalise";
+import { lockStateOf, normaliseFormSet, questionToStore } from "./formNormalise";
 import type { FormSetChange, NewFormSet } from "./formParse";
-import { INTAKE_LIMITS, INTAKE_SETTINGS_COLLECTION, intakeSettingsId, type PerCourseTerm } from "./model";
+import { INTAKE_LIMITS, type PerCourseTerm } from "./model";
 import { normalisePerCourseTerm } from "./normalise";
 import { COMBINED_FORM, NO_TERM, type Done, type Refusal } from "./write";
+import { termRefusesWrites } from "./writable";
 
 /**
  * THE WRITERS OF A PER-COURSE TERM'S QUESTIONS: make a section, change one,
  * delete one. Every one runs in a single transaction that reads before it
- * writes and asks again, inside it, who may, whether the term takes writes,
- * and whether the questions are locked. Nobody is emailed.
+ * writes and asks again, inside it, who may, whether the term takes writes
+ * (`termRefusesWrites`), and whether the questions are locked. Nobody is
+ * emailed.
  *
- *  - WHO. A shared section is an admin's alone. A course's own section is an
- *    admin's or that intake's lead's (`./formAccess.ts`): a lead is refused on
- *    shared sections and on another intake's.
+ * THE ORDER OF ANSWERS. Once the term is read, somebody who is not an admin
+ * and leads no intake of that per-course term gets one 403 sentence whatever
+ * the term or the section is: a combined form, no such round, a term closing
+ * down and no such section all read the same to them. Only after that come
+ * the other answers.
+ *
+ *  - WHO. A shared section is an admin's alone (`canEditTerm`). A course's
+ *    own is an admin's or that intake's lead's (`isDecider`): a lead is
+ *    refused on shared sections and on another intake's.
  *  - THE TERM must be a per-course term (a combined form is refused with the
- *    409 the other term writers give) and must not be being deleted or
- *    archived. Both are read from the stored term, in the transaction.
+ *    409 the other term writers give) and must not be being destroyed or
+ *    archived.
  *  - THE LOCK is the combined form's own rule (`editor/lock.ts`): once a
  *    question has been answered in a sent application the section cannot be
- *    made, edited, reordered or deleted, and the screen says so in one
- *    sentence. Shared sections lock on the term's `sharedLockedAt`, a
- *    course's on its `intakeSettings` document's `questionsLockedAt`. Either
- *    field holding anything at all counts as locked. Another package stamps
- *    them; these read and refuse.
+ *    made, edited, reordered or deleted. Shared sections lock on the term's
+ *    `sharedLockedAt`, a course's on its `intakeSettings` document's
+ *    `questionsLockedAt`. A lock reads open only when its document is there
+ *    and the field is present and exactly null: one that cannot be read
+ *    refuses, as a lock does. Another package stamps both.
  *  - THE ORDER of a term's sections is added to (`arrayUnion`), removed from
  *    (`arrayRemove`) or, for a move, written back as it is STORED with two
  *    entries swapped: never rebuilt from a list a reader cut or cleaned.
@@ -70,71 +77,81 @@ type Held = {
   /** The term's stored order of sections, as stored. */
   order: unknown[];
   sets: FormSet[];
-  /** Whether the shared sections have locked. */
-  sharedLocked: boolean;
-  /** The intake's side document, when one was asked for. */
-  intakeLocked: boolean;
+  sharedLock: ReturnType<typeof lockStateOf>;
+  /** The lock of the intake being written to, when one was asked for. */
+  intakeLock: ReturnType<typeof lockStateOf>;
 };
 
-async function hold(
+/**
+ * The first answer once the term is read, before anything about it is said:
+ * null when this caller holds a role on the term's questions, and the one
+ * refusal when not. An admin always holds one.
+ */
+function noRole(actor: SessionUser, termId: string, stored: unknown): Refusal | null {
+  if (canEditSharedSections(actor)) return null;
+  const term = isPerCourseTerm(stored) && !isApplicationForm(stored) ? normalisePerCourseTerm(termId, stored) : null;
+  if (mayEditOnTerm(actor, termId, term)) return null;
+  return refuse(403, NOT_YOUR_COURSE);
+}
+
+/**
+ * What the rest of the transaction reads, after the term has been asked what
+ * it is: its sections, and the locks of the scope being written. `target` is
+ * the intake a new section is for, or null for a shared one, or the id of an
+ * existing section whose scope decides.
+ */
+async function holdRest(
   tx: Transaction,
   db: Firestore,
   termId: string,
-  intakeId: string | null,
-): Promise<Held | Refusal> {
+  stored: unknown,
+  snapId: string,
+  target: { intakeId: string | null } | { setId: string },
+): Promise<Held> {
   const termRef = formRef(db, termId);
-  const snap = await tx.get(termRef);
-  if (!snap.exists) return refuse(404, NO_TERM);
-  const stored = snap.data();
-  if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
-  if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
-  const closing = termRefusesWritesHere(stored);
-  if (closing) return refuse(409, closing);
-  const raw = stored as Raw;
   const setsSnap = await tx.get(termRef.collection(QUESTION_SETS_SUBCOLLECTION));
   const sets: FormSet[] = [];
   for (const doc of setsSnap.docs) {
     const set = normaliseFormSet(doc.id, termId, doc.data());
     if (set) sets.push(set);
   }
-  let intakeLocked = false;
-  if (intakeId !== null) {
+  let intakeId: string | null;
+  if ("setId" in target) {
+    const found = sets.find((each) => each.id === target.setId);
+    intakeId = found?.scope.kind === "intake" ? found.scope.intakeId : null;
+  } else intakeId = target.intakeId;
+  let intakeLock: Held["intakeLock"] = "open";
+  if (intakeId !== null && isIdPart(intakeId)) {
     const settings = await tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)));
-    const data = settings.exists ? (settings.data() as Raw) : {};
-    intakeLocked = data.questionsLockedAt !== undefined && data.questionsLockedAt !== null;
+    intakeLock = settings.exists ? lockStateOf(settings.data(), "questionsLockedAt") : "unreadable";
   }
+  const raw = stored as Raw;
   return {
-    term: normalisePerCourseTerm(snap.id, stored),
+    term: normalisePerCourseTerm(snapId, stored),
     order: Array.isArray(raw.questionSetIds) ? raw.questionSetIds : [],
     sets,
-    sharedLocked: raw.sharedLockedAt !== undefined && raw.sharedLockedAt !== null,
-    intakeLocked,
+    sharedLock: lockStateOf(raw, "sharedLockedAt"),
+    intakeLock,
   };
 }
 
-const isRefusal = (v: Held | Refusal): v is Refusal => "ok" in v;
-
 /** Who may touch a section of this scope, and whether its questions have locked. Null when both are fine. */
-function mayAndOpen(actor: SessionUser, held: Held, scope: FormSet["scope"]): Refusal | null {
+function mayAndOpen(actor: SessionUser, termId: string, held: Held, scope: FormSet["scope"]): Refusal | null {
   if (scope.kind === "shared") {
     if (!canEditSharedSections(actor)) return refuse(403, ONLY_ADMINS_EDIT_SHARED);
-    if (held.sharedLocked) return refuse(409, SHARED_LOCKED);
+    if (held.sharedLock === "locked") return refuse(409, SHARED_LOCKED);
+    if (held.sharedLock === "unreadable") return refuse(409, TERM_SETTINGS_UNREADABLE);
     return null;
   }
-  if (!canEditIntakeSections(actor, held.term, scope.intakeId)) {
+  if (!canEditIntakeSections(actor, termId, held.term, scope.intakeId)) {
     // An admin asking after a course that is not on the term is told so;
     // everybody else is told it is not theirs, whether or not it exists.
     if (canEditSharedSections(actor)) return refuse(404, NO_INTAKE_HERE);
     return refuse(403, NOT_YOUR_COURSE);
   }
-  if (held.intakeLocked) return refuse(409, INTAKE_LOCKED);
+  if (held.intakeLock === "locked") return refuse(409, INTAKE_LOCKED);
+  if (held.intakeLock === "unreadable") return refuse(409, INTAKE_SETTINGS_UNREADABLE);
   return null;
-}
-
-/** The scope's cheap refusal before a transaction is opened: not somebody who edits questions at all. */
-function firstRefusal(actor: SessionUser, shared: boolean): Refusal | null {
-  if (mayEditSomeQuestions(actor)) return null;
-  return refuse(403, shared ? ONLY_ADMINS_EDIT_SHARED : NOT_YOUR_COURSE);
 }
 
 /** Make an empty section. */
@@ -144,14 +161,23 @@ export async function createFormSet(
   termId: string,
   input: NewFormSet,
 ): Promise<Done<{ id: string; intakeId: string | null }> | Refusal> {
-  const early = firstRefusal(actor, input.intakeId === null);
-  if (early) return early;
-  if (!isId(termId)) return refuse(404, NO_TERM);
+  if (!mayEditSomeQuestions(actor)) return refuse(403, NOT_YOUR_COURSE);
+  if (!isId(termId)) return refuse(403, NOT_YOUR_COURSE);
+  if (input.intakeId !== null && !isIdPart(input.intakeId)) return refuse(403, NOT_YOUR_COURSE);
   const scope: FormSet["scope"] = input.intakeId === null ? { kind: "shared" } : { kind: "intake", intakeId: input.intakeId };
+  const termRef = formRef(db, termId);
   return db.runTransaction(async (tx): Promise<Done<{ id: string; intakeId: string | null }> | Refusal> => {
-    const held = await hold(tx, db, termId, scope.kind === "intake" ? scope.intakeId : null);
-    if (isRefusal(held)) return held;
-    const no = mayAndOpen(actor, held, scope);
+    const termSnap = await tx.get(termRef);
+    const stored = termSnap.exists ? termSnap.data() : undefined;
+    const nobody = noRole(actor, termId, stored);
+    if (nobody) return nobody;
+    if (!termSnap.exists) return refuse(404, NO_TERM);
+    if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
+    if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const held = await holdRest(tx, db, termId, stored, termSnap.id, { intakeId: input.intakeId });
+    const no = mayAndOpen(actor, termId, held, scope);
     if (no) return no;
     const mine = held.sets.filter((set) =>
       scope.kind === "shared" ? set.scope.kind === "shared" : set.scope.kind === "intake" && set.scope.intakeId === scope.intakeId,
@@ -173,7 +199,7 @@ export async function createFormSet(
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    tx.update(formRef(db, termId), {
+    tx.update(termRef, {
       questionSetIds: FieldValue.arrayUnion(id),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -209,20 +235,23 @@ export async function changeFormSet(
   setId: string,
   change: FormSetChange,
 ): Promise<Done<{ intakeId: string | null }> | Refusal> {
-  const early = firstRefusal(actor, false);
-  if (early) return early;
-  if (!isId(termId)) return refuse(404, NO_TERM);
-  if (!isId(setId)) return refuse(404, NO_SECTION);
+  if (!mayEditSomeQuestions(actor)) return refuse(403, NOT_YOUR_COURSE);
+  if (!isId(termId) || !isId(setId)) return refuse(403, NOT_YOUR_COURSE);
+  const termRef = formRef(db, termId);
   return db.runTransaction(async (tx): Promise<Done<{ intakeId: string | null }> | Refusal> => {
-    // The section's own scope decides what is read beside it, so the term is
-    // read once to learn it, and the side document is read when it is a course's.
-    const probe = await tx.get(questionSetRef(db, termId, setId));
-    const probed = probe.exists ? normaliseFormSet(setId, termId, probe.data()) : null;
-    const held = await hold(tx, db, termId, probed?.scope.kind === "intake" ? probed.scope.intakeId : null);
-    if (isRefusal(held)) return held;
+    const termSnap = await tx.get(termRef);
+    const stored = termSnap.exists ? termSnap.data() : undefined;
+    const nobody = noRole(actor, termId, stored);
+    if (nobody) return nobody;
+    if (!termSnap.exists) return refuse(404, NO_TERM);
+    if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
+    if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const held = await holdRest(tx, db, termId, stored, termSnap.id, { setId });
     const set = held.sets.find((each) => each.id === setId);
     if (!set || !held.order.includes(setId)) return refuse(404, NO_SECTION);
-    const no = mayAndOpen(actor, held, set.scope);
+    const no = mayAndOpen(actor, termId, held, set.scope);
     if (no) return no;
 
     const update: Raw = {};
@@ -244,6 +273,9 @@ export async function changeFormSet(
     if (change.questions !== undefined) {
       if (change.questions.some((q) => q.scored && !WRITTEN_TYPES.includes(q.type))) return refuse(400, NEVER_SCORED);
       const grids = change.questions.filter((q) => q.type === "grid").length;
+      // The grid is the term's, and it is placed in a shared section: a
+      // course's own section never holds it.
+      if (grids > 0 && set.scope.kind === "intake") return refuse(400, GRID_BELONGS_IN_SHARED);
       const elsewhere = held.sets
         .filter((other) => other.id !== setId)
         .reduce((n, other) => n + other.questions.filter((q) => q.type === "grid").length, 0);
@@ -267,7 +299,7 @@ export async function changeFormSet(
       if (to >= 0 && to < held.order.length) {
         const next = [...held.order];
         [next[at], next[to]] = [next[to], next[at]];
-        tx.update(formRef(db, termId), { questionSetIds: next, updatedAt: FieldValue.serverTimestamp() });
+        tx.update(termRef, { questionSetIds: next, updatedAt: FieldValue.serverTimestamp() });
       }
     }
 
@@ -286,21 +318,26 @@ export async function deleteFormSet(
   termId: string,
   setId: string,
 ): Promise<Done<{ intakeId: string | null }> | Refusal> {
-  const early = firstRefusal(actor, false);
-  if (early) return early;
-  if (!isId(termId)) return refuse(404, NO_TERM);
-  if (!isId(setId)) return refuse(404, NO_SECTION);
+  if (!mayEditSomeQuestions(actor)) return refuse(403, NOT_YOUR_COURSE);
+  if (!isId(termId) || !isId(setId)) return refuse(403, NOT_YOUR_COURSE);
+  const termRef = formRef(db, termId);
   return db.runTransaction(async (tx): Promise<Done<{ intakeId: string | null }> | Refusal> => {
-    const probe = await tx.get(questionSetRef(db, termId, setId));
-    const probed = probe.exists ? normaliseFormSet(setId, termId, probe.data()) : null;
-    const held = await hold(tx, db, termId, probed?.scope.kind === "intake" ? probed.scope.intakeId : null);
-    if (isRefusal(held)) return held;
+    const termSnap = await tx.get(termRef);
+    const stored = termSnap.exists ? termSnap.data() : undefined;
+    const nobody = noRole(actor, termId, stored);
+    if (nobody) return nobody;
+    if (!termSnap.exists) return refuse(404, NO_TERM);
+    if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);
+    if (!isPerCourseTerm(stored)) return refuse(404, NO_TERM);
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const held = await holdRest(tx, db, termId, stored, termSnap.id, { setId });
     const set = held.sets.find((each) => each.id === setId);
     if (!set || !held.order.includes(setId)) return refuse(404, NO_SECTION);
-    const no = mayAndOpen(actor, held, set.scope);
+    const no = mayAndOpen(actor, termId, held, set.scope);
     if (no) return no;
     tx.delete(questionSetRef(db, termId, setId));
-    tx.update(formRef(db, termId), {
+    tx.update(termRef, {
       questionSetIds: FieldValue.arrayRemove(setId),
       updatedAt: FieldValue.serverTimestamp(),
     });
