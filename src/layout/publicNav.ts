@@ -144,9 +144,9 @@ export const FOOTER_COLUMNS: readonly NavColumn[] = [
     entries: [
       { key: "fellowships", label: "Fellowships", href: "/courses", live: true },
       { key: "incubator", label: "Research incubator", href: "/incubator", live: true },
-      // Leads to the part of the fellowships page that says how to lead a
-      // group. tests/public-nav-pages.test.mjs holds the id to that page.
-      { key: "facilitate", label: "Facilitate a group", href: "/courses#lead-a-group", live: true },
+      // "Facilitate a group" (`/courses#lead-a-group`) is left out until a facilitator
+      // route exists again: a per-course term's courses page has no such part, and the
+      // footer reads nothing to tell the two apart.
       // The form's own address carries the term's id, so there is no fixed
       // address to give yet. Switch on only once something answers at this
       // one, or render the term's own Apply link in its place.

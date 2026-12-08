@@ -51,15 +51,18 @@ function stylesheets() {
 }
 const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
 
-const { loadTs } = createLoader({
-  stubs: new Map([
+/** The stubs, with the page's data cache as `cache` says: `unstable_cache` in its own words. */
+const stubsWith = (cache) =>
+  new Map([
     ["server-only", "export {};"],
+    ["next/cache", cache],
     ["@/lib/firebase/admin", `export function getAdminDb() { return ${handle}.db; }`],
     ["@/features/term/fetchPublicTerm", `export async function fetchPublicTerm() { return ${handle}.term; }`],
     [
       "@/features/courses/fetchCourses",
       "export function roundOwnsDates() { return false; }\n" +
         "export function roundTargetRun() { return null; }\n" +
+        "export async function listPublishedCourses() { return []; }\n" +
         `export async function getPublishedCourse() { return ${handle}.course; }\n` +
         "export async function getCourseRunSet() { return { featuredRun: null, runIds: [], runsById: new Map() }; }",
     ],
@@ -74,14 +77,23 @@ const { loadTs } = createLoader({
     ["@/features/courses/CourseCTA", "export default function CourseCTA() { return null; }"],
     ["@/features/events/BlockView", "export default function BlockView() { return null; }"],
     ["next/link", `export default ({ href, className, children }) => ${handle}.h("a", { href, className }, children);`],
-    ["next/navigation", "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
+    ["next/navigation", "export function unstable_rethrow() {} export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
     ["@/components/ui/NetField", `export default ({ className, children }) => ${handle}.h("div", { className }, children);`],
     ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],
     ...stylesheets().map((specifier) => [specifier, CLASS_NAMES]),
-  ]),
-});
+  ]);
+
+// Nothing is kept in most of this suite: every kept read says the database could not be asked and the page reads
+// live, which is what it pins.
+const NOTHING_KEPT = "export function unstable_cache() { return async () => { const e = new Error('not asked'); e.name = 'DatabaseNotAsked'; throw e; }; }";
+// And once with the cache as a pass-through, so the real wrapper, its stamp and its encode and decode run.
+const PASS_THROUGH = "export function unstable_cache(cb) { return cb; }";
+
+const { loadTs } = createLoader({ stubs: stubsWith(NOTHING_KEPT) });
+const { loadTs: loadKept } = createLoader({ stubs: stubsWith(PASS_THROUGH) });
 
 const { default: PublicCoursePage } = await loadTs(join("app", "(public)", "courses", "[courseId]", "page.tsx"));
+const { default: KeptCoursePage } = await loadKept(join("app", "(public)", "courses", "[courseId]", "page.tsx"));
 const { fetchLastTerm } = await loadTs(join("lib", "publicNumbers", "fetch.ts"));
 const { normalizeCourse } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCoursePage } = await loadTs(join("lib", "firestore", "coursePages.ts"));
@@ -123,6 +135,28 @@ beforeEach(() => {
     course: { course: normalizeCourse(COURSE, { title: "AGI Strategy Fellowship", status: "published" }), weeks: [] },
     page: normalizeCoursePage(COURSE, {}),
     term: { stage: "closed", label: "Autumn 2026", opensAt: null, closesAt: null, decisionsByDate: null, applyPath: null, next: null, programmes: [] },
+  });
+});
+
+describe("the page through the data cache draws what it draws without it", () => {
+  const drawKept = async () => renderToStaticMarkup(await KeptCoursePage({ params: Promise.resolve({ courseId: COURSE }) }));
+
+  test("with nothing published, and with a record published, the markup is identical", async () => {
+    assert.equal(await drawKept(), await draw());
+    globalThis.__lastTerm.db = makeDb({ [`publicNumbers/${ROUND}__agi-strategy`]: record() });
+    const kept = await drawKept();
+    assert.ok(kept.includes("How autumn 2026 went."), "the block came through the cache");
+    assert.equal(kept, await draw());
+  });
+
+  test("a course that is not there, and an address that is no course id, are answered as before", async () => {
+    globalThis.__lastTerm.course = null;
+    await assert.rejects(drawKept(), /NEXT_NOT_FOUND/);
+    await assert.rejects(draw(), /NEXT_NOT_FOUND/);
+    await assert.rejects(
+      KeptCoursePage({ params: Promise.resolve({ courseId: "a b/../c" }) }),
+      /NEXT_NOT_FOUND/,
+    );
   });
 });
 

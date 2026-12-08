@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {
   emptyPublicIntakeWorld,
   readPublicIntakes,
@@ -17,7 +18,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
  * fails, the answer is the empty world, and every page then draws exactly as
  * it did before such terms existed.
  */
-export async function fetchPublicIntakes(now: Date = new Date()): Promise<PublicIntakeWorld> {
+async function readWorld(now: Date): Promise<PublicIntakeWorld> {
   const db = getAdminDb();
   if (!db) return emptyPublicIntakeWorld();
   try {
@@ -26,6 +27,18 @@ export async function fetchPublicIntakes(now: Date = new Date()): Promise<Public
     console.error("[term] fetchPublicIntakes failed, drawing the page as if no term of its own existed", err);
     return emptyPublicIntakeWorld();
   }
+}
+
+/**
+ * The public reader's answer for this request. `cache` shares it between
+ * everything that asks inside one request (a page, and the footer under it),
+ * so a page view reads the per-course terms once however many parts ask. A
+ * caller that passes a clock reads afresh.
+ */
+const worldOfThisRequest = cache(() => readWorld(new Date()));
+
+export function fetchPublicIntakes(now?: Date): Promise<PublicIntakeWorld> {
+  return now ? readWorld(now) : worldOfThisRequest();
 }
 
 /**

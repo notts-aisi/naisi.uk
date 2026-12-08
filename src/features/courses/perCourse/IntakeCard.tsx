@@ -3,6 +3,7 @@ import ProgrammeMark from "@/components/ProgrammeMark";
 import Chip from "@/components/ui/Chip";
 import Arrow from "@/features/programmes/Arrow";
 import type { PublicIntake } from "@/lib/applications/intakes/public";
+import FactsLine from "./FactsLine";
 import { coursePath, cueOf, factsOf, kindWord, stateLineOf } from "./intakeWords";
 import styles from "./intakeCard.module.css";
 
@@ -38,7 +39,7 @@ export default function IntakeCard({ intake }: { intake: PublicIntake }) {
           </h3>
         </div>
       </div>
-      {facts.length > 0 ? <p className={`meta ${styles.facts}`}>{facts.join(" · ")}</p> : null}
+      <FactsLine facts={facts} className={styles.facts} />
       {intake.pitch ? <p className={styles.pitch}>{intake.pitch}</p> : null}
       <div className={styles.foot}>
         <Chip tone={state.tone} dot={state.dot} id={`${id}-state`}>

@@ -61,6 +61,7 @@ export const COURSE_PAGE_LIMITS = {
   howItWorks: 1200,
   whatYouLeaveWith: 1200,
   timelineIntro: 400,
+  invitesFromCourseId: 120,
   themeTitle: 160,
   themeBlurb: 600,
   faqQuestion: 200,
@@ -143,6 +144,13 @@ export type CoursePageDoc = {
   whatYouLeaveWith: string;
   /** A short paragraph under the timeline's heading. */
   timelineIntro: string;
+  /**
+   * For a course people join by invitation: the course it invites from, by
+   * id, or null. Its page then says so and links to that course. The route
+   * checks it names a published course other than this one; the public reader
+   * checks it again before it uses it.
+   */
+  invitesFromCourseId: string | null;
   /** The weekly themes list. Generated from a template or a run, then edited. */
   weeklyThemes: CoursePageTheme[];
   /** Which week the "view a sample of the course" section renders. */
@@ -698,6 +706,13 @@ function asSampleWeekNumber(v: unknown): number | null {
   return n;
 }
 
+const COURSE_ID_SHAPE = /^[A-Za-z0-9_-]{1,120}$/;
+
+/** A course id as this site makes them, or null. Says nothing about whether the course exists. */
+export function asCourseId(v: unknown): string | null {
+  return typeof v === "string" && COURSE_ID_SHAPE.test(v) ? v : null;
+}
+
 /** A stored style, or circles: the drawing a page has when nobody has chosen. */
 export function asTimelineStyle(v: unknown): TimelineStyle {
   return TIMELINE_STYLES.includes(v as TimelineStyle) ? (v as TimelineStyle) : "circles";
@@ -726,6 +741,7 @@ export function normalizeCoursePage(id: string, data: Raw): CoursePageDoc {
     howItWorks: str(data.howItWorks, COURSE_PAGE_LIMITS.howItWorks),
     whatYouLeaveWith: str(data.whatYouLeaveWith, COURSE_PAGE_LIMITS.whatYouLeaveWith),
     timelineIntro: str(data.timelineIntro, COURSE_PAGE_LIMITS.timelineIntro),
+    invitesFromCourseId: asCourseId(data.invitesFromCourseId),
     weeklyThemes: sanitizeWeeklyThemes(data.weeklyThemes),
     sampleWeekNumber: asSampleWeekNumber(data.sampleWeekNumber),
     faq: sanitizeFaq(data.faq),

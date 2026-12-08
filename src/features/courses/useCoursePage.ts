@@ -94,6 +94,7 @@ export type CoursePagePayload = {
   howItWorks: string;
   whatYouLeaveWith: string;
   timelineIntro: string;
+  invitesFromCourseId: string | null;
   weeklyThemes: CoursePageTheme[];
   sampleWeekNumber: number | null;
   faq: CoursePageFaq[];

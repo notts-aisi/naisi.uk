@@ -71,12 +71,7 @@
 
 /* "8 weeks · ~5 hrs a week · Small groups on campus", in mono. */
 .facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) 0;
   margin: 0;
-  padding: 0;
-  list-style: none;
   font-family: var(--font-meta);
   font-size: var(--text-sm);
   letter-spacing: 0.04em;
@@ -84,15 +79,11 @@
   color: var(--color-text);
 }
 
-.fact + .fact::before {
-  content: "·";
-  margin-inline: var(--space-2);
-  color: var(--color-text-muted);
-}
-
 .readFirst {
   display: inline-flex;
   align-items: center;
+  /* A flex row drops the space between its text and the arrow. */
+  gap: 0.25em;
   min-height: 2.75rem;
   color: var(--color-accent-text);
   font-size: var(--text-ui);
@@ -172,6 +163,17 @@
   text-wrap: pretty;
 }
 
+/* === From past fellows ===
+   The row runs edge to edge, so the section hides what drifts past its sides. */
+
+.fellows {
+  overflow: hidden;
+}
+
+.fellowsHead {
+  margin-bottom: var(--space-8);
+}
+
 /* === The closing band === */
 
 .closing {
@@ -238,7 +240,7 @@
     display: none;
   }
   .crestSmall {
-    display: inline-flex;
+    display: block;
   }
   .facts {
     font-size: var(--text-caption);

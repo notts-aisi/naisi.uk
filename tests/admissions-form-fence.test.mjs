@@ -4612,6 +4612,15 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/features/courses/perCourse/keptReads.ts",
+    {
+      doors: [],
+      why:
+        "the pages' kept reads: asks readPublicIntakes inside a cache that stores only an answer, and falls back " +
+        "to fetchPublicIntakes, so the public pages' view of a per-course term is the reader's projection kept for a minute",
+    },
+  ],
+  [
     "src/features/courses/perCourse/fetchPublicIntakes.ts",
     {
       doors: [],

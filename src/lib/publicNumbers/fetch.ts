@@ -1,4 +1,5 @@
 import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { PUBLIC_NUMBERS_COLLECTION, blockOf, latestOf, normalizePublicNumbers, type LastTermBlockData } from "./model";
 
@@ -23,13 +24,23 @@ export async function fetchLastTerm(courseId: string): Promise<LastTermBlockData
   const db = getAdminDb();
   if (!db) return null;
   try {
-    const snap = await db.collection(PUBLIC_NUMBERS_COLLECTION).where("courseId", "==", courseId).get();
-    const docs = snap.docs
-      .map((doc) => normalizePublicNumbers(doc.id, (doc.data() ?? {}) as Record<string, unknown>))
-      .filter((doc) => doc.courseId === courseId);
-    const latest = latestOf(docs);
-    return latest ? blockOf(latest) : null;
+    return await readLastTerm(db, courseId);
   } catch {
     return null;
   }
+}
+
+/**
+ * The same read, THROWING when it does not come back: for the page's kept read
+ * (`src/features/courses/perCourse/keptReads.ts`), which must not keep a failure
+ * as "nothing published". `fetchLastTerm` answers as it always did.
+ */
+export async function readLastTerm(db: Firestore, courseId: string): Promise<LastTermBlockData | null> {
+  if (!courseId || courseId.includes("/")) return null;
+  const snap = await db.collection(PUBLIC_NUMBERS_COLLECTION).where("courseId", "==", courseId).get();
+  const docs = snap.docs
+    .map((doc) => normalizePublicNumbers(doc.id, (doc.data() ?? {}) as Record<string, unknown>))
+    .filter((doc) => doc.courseId === courseId);
+  const latest = latestOf(docs);
+  return latest ? blockOf(latest) : null;
 }

@@ -91,8 +91,8 @@
   width: 10px;
   height: 10px;
   border-radius: var(--radius-pill);
-  background: var(--color-live);
-  box-shadow: 0 0 12px var(--color-live);
+  background: var(--course-colour, var(--color-accent));
+  box-shadow: 0 0 12px var(--course-colour, var(--color-accent));
   opacity: 0;
   animation: travel 5s var(--ease-naisi) infinite;
 }

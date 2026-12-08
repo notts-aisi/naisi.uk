@@ -1,0 +1,42 @@
+/* ============================================================
+   A line of facts whose separators never start a line (FactsLine.tsx).
+
+   Every fact carries a "·" in the room to its left. The list is pulled left
+   by that room, and the box around it clips what sticks out, so the first
+   fact on every line (the first of all, and any that wrapped) has its
+   separator outside the box and unseen, while a fact that shares a line with
+   the one before it shows its own.
+   ============================================================ */
+
+.clip {
+  --sep: 1.25rem;
+  overflow: hidden;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 0 calc(-1 * var(--sep));
+  padding: 0;
+  list-style: none;
+}
+
+.fact {
+  position: relative;
+  padding-left: var(--sep);
+}
+
+.fact::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: var(--sep);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 36rem) { /* sm */
+  .clip {
+    --sep: 1rem;
+  }
+}

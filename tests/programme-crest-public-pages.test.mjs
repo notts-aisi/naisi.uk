@@ -87,10 +87,15 @@ const { loadTs } = createLoader({
     ["@/features/courses/CourseCTA", "export default function CourseCTA() { return null; }"],
     ["@/features/events/BlockView", "export default function BlockView() { return null; }"],
     ["next/link", `export default ({ href, className, children }) => ${handle}.h("a", { href, className }, children);`],
-    ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); } export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
+    ["next/navigation", "export function redirect() { throw new Error('NEXT_REDIRECT'); } export function unstable_rethrow() {} export function notFound() { throw new Error('NEXT_NOT_FOUND'); }"],
     ["@/features/courses/perCourse/fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; } export async function fetchRunIsNamedByAnIntake() { return false; }"],
     ["@/features/courses/perCourse/intakeWords", "export function coursePath(id) { return '/courses/' + id; }"],
-    ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; }"],
+    ["@/lib/applications/intakes/public", "export function incubatorForward() { return null; } export function currentIntakeFor() { return null; } export async function readPublicIntakes() { return { terms: [], current: null }; }"],
+    // Nothing is kept in this suite: every kept read says the database could not be asked and the page reads live,
+    // which is what this suite pins.
+    ["next/cache", "export function unstable_cache() { return async () => { const e = new Error('not asked'); e.name = 'DatabaseNotAsked'; throw e; }; }"],
+    // keptReads.ts reaches the same module by its relative name.
+    ["./fetchPublicIntakes", "export async function fetchPublicIntakes() { return { terms: [], current: null }; }"],
     ["@/features/courses/perCourse/CoursesListPage", "export default function CoursesListPage() { return null; }"],
     ["@/features/courses/perCourse/PerCoursePage", "export default function PerCoursePage() { return null; }"],
     ["@/components/ui/NetField", `export default ({ className, children }) => ${handle}.h("div", { className }, children);`],
