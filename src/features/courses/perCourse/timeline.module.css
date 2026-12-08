@@ -5,7 +5,7 @@
    Both read one colour per element from `data-colour` (each rule below
    names a local class, because a CSS module refuses a bare attribute):
      programme  the course's own, set on the page as --course-colour
-     second     the timeline's second colour (--color-timeline-second)
+     second     the existing cyan (--color-live)
      none       a week in no phase
    Nothing here knows how many weeks there are or what a phase is called:
    the count reaches the stylesheet as --n.
@@ -22,7 +22,7 @@
 .segment[data-colour="second"],
 .swatch[data-colour="second"],
 .rowWeek[data-colour="second"] {
-  --c: var(--color-timeline-second);
+  --c: var(--color-live);
 }
 
 .week[data-colour="none"],
@@ -91,8 +91,8 @@
   width: 10px;
   height: 10px;
   border-radius: var(--radius-pill);
-  background: var(--color-timeline-second);
-  box-shadow: 0 0 12px var(--color-timeline-second);
+  background: var(--color-live);
+  box-shadow: 0 0 12px var(--color-live);
   opacity: 0;
   animation: travel 5s var(--ease-naisi) infinite;
 }
