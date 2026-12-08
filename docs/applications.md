@@ -2606,6 +2606,63 @@ section, save the week), `/send`, `/ranking`, `/access-requirements`. The page f
 application reads nothing the committee wrote; `OutcomeSlot` is the one named place the outcome
 cards go.
 
+### Reviewing an intake's applications
+
+An intake has a Review tab in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
+(one application at `…/review/applications/<uid>`). It is drawn for an admin, the intake's lead and
+its reviewers; the combined form's tab list is unchanged (`programmeTabList.ts`). The code is in
+`src/lib/applications/intakes/review/` and the screens in `src/features/applications/intakeReview/`.
+Nothing here sends an email, and nothing is written to an applicant's own records.
+
+**Who sees what** is `intakes/access.ts` and nothing else. A reviewer reads the sent applications in their
+batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads
+and writes their own review alone. A decider (an admin, or the intake's lead) reads every application,
+started ones too, with addresses and every submitted review. The Pangram check and the Claude read are
+admins' alone and are not carried to an intake's application yet: they are built on the combined form's
+stored assessments, so carrying them over takes a new store, a new job and a paid call, not a reader and
+a panel. Nobody reads, reviews or sees in a list their own application, whatever their role. Every answer
+to "may not read it", "not there" and "your own" is the same `404 Not found`.
+
+**What leaves the server** is chosen field by field for the role in `review/project.ts` (`queueFor`,
+`allFor`, `oneFor`), never spread from a stored document. A reviewer's payload has no email address
+(the university address in the snapshot's About you included), no other reviewer's score, lean, flag or
+note, nothing of a decision beyond "a decision has been sent", and the keys for those are absent, not
+null. `tests/intake-review.test.mjs` plants unique values and searches every payload.
+
+| Record | Id | Holds |
+| --- | --- | --- |
+| `intakeReviews` | `{applicationId}__{reviewerUid}` | `scores` (`"setId.questionId"`, scored questions only, 1 to 5), `notes`, `sectionNotes`, `candidateNote`, `lean`, `flag {kind, reason}`, `submittedAt`. A section's score is the mean of its question scores, a review's the mean of its sections', an application's the mean of its submitted reviews': worked out, never stored. |
+| `intakeDecisions` | `{applicationId}` | Read here (`review/decision.ts`), written by the next package. A document nobody can read counts as SENT for refusing a change to a review, and as nothing for showing an outcome. |
+| `intakeSettings` | `{term}__{intake}` | `reviewMode` (`everyone` or `batches`), `reviewsNeeded` and `batches[{id, label, reviewerUids, applicantUids}]`. Batches fail closed: batches with none made, an unreadable mode and a missing document all give a reviewer nothing. |
+
+**A stage is worked out, never stored** (`review/stage.ts`): started, sent, in review (at least one review
+submitted), on hold, ready to send, decision sent. The tiles, the stage filter and the list all call that
+one function; the "Sent" tile counts every sent application, whatever has happened to it since.
+
+**Writers** (each one transaction that reads the term first and asks inside it who may, whether the term
+takes writes, and whether every person named still clears the bar):
+
+- `saveMyReview` (`review/store.ts`): the caller's own review of a sent application they may read, refused
+  with a 409 once a decision on it is sent.
+- `setIntakeReviewers` and `changeReviewSettings` (`review/settingsWrite.ts`): the intake's reviewers (the
+  same bar as `setProgrammeRoles`, through `cannotBeNamed`), the mode, reviews needed, "Split evenly" (the
+  reviewers are dealt into groups of at least `reviewsNeeded`, the applications dealt to the groups, and an
+  applicant who is also a reviewer is put with a group they are not in; the sentence it answers with says
+  how many applications will fall short), a batch made from a filter, and one reviewer moved to a batch.
+  Taking a reviewer off the intake takes them out of every batch in the same write.
+
+**The routes** are under `/api/admissions/forms/[roundId]/programmes/[programmeId]/review`: the list
+(`?view=queue` or `?view=all` with the filters and `q`), `applications/[uid]` and `applications/[uid]/mine`,
+`setup` and `setup/reviewers`. Each refuses a view-as session first, then the session, then asks who the
+caller is on the intake.
+
+**The review pages are outside the one-admin-at-a-time lease**, and only they are
+(`src/features/admin/leaseExempt.ts`, held by `tests/intake-review-screens.test.mjs`, which walks every
+admin page): several people review at once, and every write is a transaction.
+
+**The decide panel** goes in `DecidePanelSlot.tsx`, drawn below "All reviews · deciders only". It draws
+nothing yet.
+
 ## What deletes what
 
 | When | What goes | What stays |
