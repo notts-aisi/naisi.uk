@@ -2249,7 +2249,73 @@ applications. The shapes are in `src/lib/applications/intakes/model.ts`.
 | What the hub never reads | `intakeSettings/{termId}__{intakeId}`: the page's timeline, how applications are reviewed, email tests and wording, `questionsLockedAt` | The same press writes it empty |
 | The term's questions | `admissionRounds/{termId}/questionSets`, the form's own subcollection: shared sections scoped to everybody, an intake's own scoped to its id | The same press, when asked to start from the last intake's questions |
 
-`intakeSettings` is `allow read, write: if false`, as the rest are.
+**The term's collections, named once.** Nine collections hold what a term
+like this keeps beside its round, and no file spells one of their names or
+builds one of their ids by hand:
+
+| Collection | Id | Holds |
+| --- | --- | --- |
+| `intakeSettings` | `{termId}__{intakeId}` | what the hub never reads about an intake |
+| `intakeApplications` | `{termId}__{intakeId}__{uid}` | one person's application to one intake |
+| `intakeReviews` | `{applicationId}__{reviewerUid}` | one reviewer's review of one application |
+| `intakeDecisions` | `{applicationId}` | the decision on one application |
+| `intakeStageEmails` | generated | one email sent to everybody at a stage |
+| `savedAnswers` | `{uid}` | a person's answers to shared questions |
+| `termRankings` | `{termId}__{uid}` | a person's order of preference for a term |
+| `courseTestimonials` | generated | one testimonial of a course |
+| `availability` | `{uid}` | a person's usual week and week-by-week changes |
+
+Six are named in `intakes/collections.ts`, which also builds and reads back
+every id. The three that hold what the committee thinks and does about
+applicants (`intakeReviews`, `intakeDecisions`, `intakeStageEmails`) are
+named in `intakes/staffCollections.ts`, which is server-only, and nothing an
+applicant's route or a public page loads may reach it
+(`tests/applications-boundary.test.mjs`). An id's parts are ids; every part
+after the term's carries no double underscore and does not begin with an
+underscore, so an id reads back one way only, and a builder throws on a part
+that is not one. Every document carries the fields the two cascades find it
+by (`termId`, `intakeId`, `uid` and the like, listed in `collections.ts`).
+
+Every one of the nine is `allow read, write: if false`, the owner of a
+document included: a person reads their own application, answers, ranking
+and week through a route. `tests/intake-collections.test.mjs` holds each
+name to its block and the tree to the constants, and
+`scripts/rules-tests/tests/intake-collections.test.mjs` runs every verb as
+every kind of account, the owner included, against every collection.
+
+**Who sees what on an intake.** `intakes/access.ts` holds the only
+predicates a staff route for an intake uses.
+
+| | Applicant | Reviewer | Decider |
+| --- | --- | --- | --- |
+| Their own application and its outcome | yes (read-only once sent) | | |
+| Applications in their batch (all, if no batches) | | yes | yes, all |
+| Applicants' names | | yes | yes |
+| Applicants' email addresses | | no | yes |
+| Write their own review | | yes | yes |
+| Other reviewers' scores, leans, flags and notes | | never | yes |
+| Pangram results and the Claude read | | no | admins only |
+| Decide, hold, send | | | yes |
+| Reverse a sent decision | | | admins only |
+| Add reviewers and set batches | | | yes |
+| Email by stage | | | yes |
+| Testimonials | | | admins only |
+| Make a term, add a course to a term, edit shared sections | | | admins only |
+
+A decider is an admin, or that intake's lead, for that intake only. A
+reviewer is somebody in the intake's `reviewerUids`. Both are held to the
+bars a combined form's programme's lead and reviewers stand behind, asked at
+every use (`isNamedWithStanding`). With an intake read in batches
+(`reviewMode: "batches"` and at least one batch, each `{ id, label,
+reviewerUids, applicantUids }`), a reviewer reads only the applications of
+the people in a batch they are in, and a name on a batch grants nothing
+unless it is on the intake too. Nobody reviews, reads on a staff screen or
+decides their own application, an admin included: every predicate that
+takes an application refuses the caller's own. The predicates are handed the
+session, so a route calls the view-as guard first. A route answers every
+application its caller may not read the same way, whatever the reason.
+`tests/intakes-who-sees-what.test.mjs` runs every row as every kind of
+account, each of them as the applicant too.
 
 **A course says what it is.** `courses/{courseId}` carries `kind` (a
 fellowship or an incubator) and `colour` (the key of a programme colour
@@ -2377,13 +2443,24 @@ for two differently shaped courses, and the page record's new words.
 | A form is destroyed | The form, its question sets, every application with the access-requirements row, the decision document and the assessment beside it, every review, every decision document, and the log lines about the form's decisions | Each applicant's member record, the delivery log, the download log, the course runs, and on those runs the rows a hand-over wrote |
 | An account is deleted | Each of its applications with the access-requirements row, the decision document and the assessment beside it, the reviews about it, the reviews it wrote, and its name wherever a round carries it: the reviewer list, the final decider, and the lead and reviewers of each programme | Its member record, the log lines |
 | A course run is destroyed | Nothing on a form. The run's own rows go with it, the ones a hand-over wrote included | The form, with any programme whose `runId` named that run |
-| A per-course term is destroyed | The term and its question sets, by the round destroy | Each intake's side document in `intakeSettings`, and the course runs |
+| A per-course term is destroyed | The term and its question sets, by the round destroy, and every document of the term's in its own collections: each intake's side document, every application with the decision at its id, the reviews, the stage emails and the rankings | The course runs, each person's saved answers and week, and the courses' testimonials |
+| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches | Nobody else's documents |
 | A course is destroyed | Nothing on a form | The form, with any programme whose `courseId` named that course |
 
 - **A form is destroyed through the round destroy**
   (`src/lib/admissions/destroy.ts`), the one older action a form shares. It
   writes the member record for every applicant before it deletes anything, and
   refuses outright if one cannot be written.
+- **A per-course term is held by its intakes.** Its round's `status` stays
+  "draft", so the destroy asks its intakes instead (`destroyBlockersFor` in
+  `destroy.ts`): an intake whose applications are switched open holds it,
+  past its deadline too, and so does any application that has been sent,
+  because nothing writes a member record for an intake's applicant yet. A
+  term holding only applications nobody sent can be destroyed, and its
+  intakes' runs are left as a form's programmes leave theirs, so no run that
+  holds anybody goes with it. The destroy dialog's manifest does not ask
+  `destroyBlockersFor` yet, so for such a term the press, not the dialog, is
+  what says no.
 - **Whatever deletes an application deletes the decision at its id in the same
   batch.** A decision is a judgement about a named applicant, and it never
   outlives the application it is about.
