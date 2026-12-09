@@ -204,3 +204,34 @@ describe("3. the mark is read fail-closed", () => {
     assert.match(rulesLib.alreadyHoldsAPlace("AGI Strategy"), /^You already have a place on AGI Strategy this term/);
   });
 });
+
+describe("4. somebody who said they cannot make it holds no place", () => {
+  const gaveBack = () =>
+    world.db.poke(appPath("bea", INTAKE), { reply: { answer: "cannot", at: t(3), reason: "a clash" } });
+
+  test("they can accept an invitation elsewhere, and a lead's invitation is a first place", async () => {
+    reset(seed());
+    gaveBack();
+    const done = await invite("nadia", "bea");
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(done.value.kind, "invitation");
+    assert.equal((await accept("bea")).changed, true);
+  });
+
+  test("a lead can send them a first place on another intake, with no second-place message", async () => {
+    reset(seed({ holds: false, over: { [appPath("bea", INTAKE)]: sentApp("bea", INTAKE, { result: result("accept"), reply: { answer: "cannot", at: t(3), reason: "" } }), [appPath("bea", INTAKE_TWO)]: sentApp("bea", INTAKE_TWO) } }));
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "form" });
+    const storeLib = await lib("applications", "intakes", "decide", "store.ts");
+    await storeLib.changeDecision(world.db, as("nadia"), TERM, INTAKE_TWO, "bea", { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null }, t(5));
+    const sent = await sendLib.sendDecision(world.db, as("nadia"), TERM, INTAKE_TWO, "bea", { message: "" }, t(6));
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sent.value.secondPlace, false);
+  });
+
+  test("a sent accept they have not answered, or answered 'coming' to, still holds a place", () => {
+    for (const reply of [null, { answer: "coming" }]) assert.equal(rulesLib.holdsAPlace({ result: result("accept"), reply }), true);
+    assert.equal(rulesLib.holdsAPlace({ result: result("accept"), reply: { answer: "cannot" } }), false);
+    assert.equal(rulesLib.holdsAPlace({ result: result("invitation"), reply: { answer: "accepted" } }), true);
+    assert.equal(rulesLib.holdsAPlace({ result: result("invitation"), reply: null }), false);
+  });
+});

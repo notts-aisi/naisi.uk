@@ -716,3 +716,82 @@ describe("reversing a suggestion that made an invitation, and reversing too ofte
     assert.equal(JSON.stringify([world.db.read(decisionPath("bea")), world.db.read(appPath("bea"))]), before);
   });
 });
+
+describe("send the email again with no marker, and an invitation made again after it was withdrawn", () => {
+  const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+  const reverse = () => reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, "bea", GOOD, t(8));
+  const twoByInvitation = (over = {}) => {
+    const base = seed();
+    base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].joinMode = "invitation";
+    base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO, ["invitation", "second-place"]);
+    reset({ ...base, ...over });
+  };
+  const suggestAndSend = async () => {
+    await decide("zach", "bea", suggest);
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    return sent;
+  };
+
+  test("a send whose email never claimed a marker can be sent again, and does not throw", async () => {
+    reset(seed({ over: { [appPath("bea")]: sentApp("bea", INTAKE, { email: "" }) } }));
+    await decide("tess", "bea", accept);
+    const sent = await send("tess", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal((await deliver("tess", "bea", sent)), false, "no address, no claim");
+    assert.equal(world.db.read(decisionPath("bea")).emails, undefined, "no marker was ever written");
+    const still = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.equal(still.ok, true, JSON.stringify(still));
+    assert.equal(still.value.emailed, false);
+    world.db.poke(appPath("bea"), { email: "bea@example.com" });
+    const again = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.deepEqual([again.ok, again.value.emailed], [true, true]);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("a suggestion reversed and made again is sent as a fresh invitation, and the mail goes", async () => {
+    twoByInvitation();
+    await suggestAndSend();
+    assert.equal((await reverse()).ok, true);
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).result, null);
+    const sent = await suggestAndSend();
+    const invited = world.db.read(appPath("bea", INTAKE_TWO));
+    assert.deepEqual([invited.result.outcome, invited.invitedByUid, invited.reply], ["invitation", "zach", null]);
+    assert.equal((await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", sent.value)).emailed, true);
+  });
+
+  test("the direct invite does the same, and an old second-place mark does not carry into a plain invitation", async () => {
+    twoByInvitation({ [appPath("bea", INTAKE_TWO)]: { ...sentApp("bea", INTAKE_TWO), via: "invitation", stage: "started", sentAt: null, result: null, reply: null, secondPlaceByUid: "zach", invitedByUid: "zach" } });
+    const done = await inviteLib.inviteToIntake(world.db, as("zach"), TERM, INTAKE_TWO, "bea", t(9));
+    assert.equal(done.ok, true, JSON.stringify(done));
+    const record = world.db.read(appPath("bea", INTAKE_TWO));
+    assert.equal("secondPlaceByUid" in record, false, "nothing of the old record survives");
+    assert.deepEqual([record.result.outcome, record.invitedByUid], ["invitation", "zach"]);
+  });
+
+  test("a record that was answered, or whose reply cannot be read, is not overwritten, and a reversal leaves it alone", async () => {
+    twoByInvitation();
+    await suggestAndSend();
+    world.db.poke(appPath("bea", INTAKE_TWO), { reply: "not a reply at all" });
+    const done = await reverse();
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(done.value.invitation, undefined, "an answer nobody can read is still an answer");
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).result.outcome, "invitation");
+    const before = JSON.stringify(world.db.read(appPath("bea", INTAKE_TWO)));
+    world.db.poke(appPath("bea", INTAKE_TWO), { result: null });
+    const refused = await inviteLib.inviteToIntake(world.db, as("zach"), TERM, INTAKE_TWO, "bea", t(9));
+    assert.deepEqual([refused.ok, refused.status], [false, 409]);
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).reply, "not a reply at all");
+    assert.ok(before.length > 0);
+  });
+
+  test("Ready to send shows a suggestion of an invitation-only course to somebody who holds a place elsewhere as a second place, admin-only", async () => {
+    const holder = { ...sentApp("bea", "holder"), via: "form", result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } };
+    twoByInvitation({ [appPath("bea", "holder")]: holder });
+    await decide("tess", "bea", { ...suggest, suggestedIntakeId: INTAKE_TWO });
+    const asLead = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready[0];
+    assert.deepEqual([asLead.secondPlace, asLead.mayPress, asLead.kind], [true, false, "second-place"]);
+    const asAdmin = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.ready[0];
+    assert.deepEqual([asAdmin.secondPlace, asAdmin.mayPress, asAdmin.kind], [true, true, "second-place"]);
+  });
+});

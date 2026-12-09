@@ -7,6 +7,7 @@ import { canReverseSentDecision } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { own } from "../../keys";
 import { normaliseIntakeApplication } from "../apply/normalise";
+import { storedReplySaysAnswered } from "../apply/outcome";
 import { RUN_APPLICATIONS_COLLECTION, runRef } from "../../handover/run";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
@@ -128,10 +129,11 @@ export async function reverseDecision(
         lastSend.at !== null &&
         record.result.sentAt.getTime() === lastSend.at.getTime();
       if (record && madeByThisSend) {
-        if (record.reply === null) {
+        // Answered is asked of the RAW stored field, readable or not: an answer nobody can read is still an answer.
+        if (!storedReplySaysAnswered(rawInvitation.reply)) {
           invitation = { state: "withdrawn", course: invited.name, person: app.displayName };
           withdraw = invitationRef;
-        } else if (record.reply.answer === "accepted") {
+        } else if (record.reply?.answer === "accepted") {
           invitation = { state: "accepted", course: invited.name, person: app.displayName };
         }
       }

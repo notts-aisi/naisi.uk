@@ -59,7 +59,8 @@ export async function resendDecisionEmail(
     const marker = `emails.s${decision.reversals.length}_${at}`;
     const emails = own(facts.decisionRaw, "emails");
     const mark = emails && typeof emails === "object" ? own(emails as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
-    const markerDone = Boolean(mark && typeof mark === "object" && (mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went");
+    const markRecord = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+    const markerDone = Boolean(markRecord && (markRecord.doneAt || markRecord.outcome === "went"));
     if (markerDone || !last.outcome) return refuse(409, NOTHING_TO_SEND_AGAIN);
     const rawSent = Array.isArray(facts.decisionRaw.sent) ? (facts.decisionRaw.sent[at] as Record<string, unknown> | undefined) : undefined;
     const outcome = last.outcome as DecideOutcome;

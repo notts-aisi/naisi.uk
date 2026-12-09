@@ -2813,13 +2813,27 @@ own message, pre-filled from a template and edited, which is emailed at that mom
 kind. A blank message is refused. On Autumn's combined form the same message is now required when a second
 place is given, and is emailed then (`intake/secondPlace.ts`); that is the one change to Autumn's side.
 
+A second place can also be an INVITATION, and is an admin's alone wherever the place is taken. A person holds a
+place when they have a sent accept they have not given back ("I can't make it" gives it back), or an accepted
+invitation (`holdsAPlace`, the one function that says so). An invitation made to somebody who holds a place
+elsewhere in the term, directly or by suggesting an invitation-only course, is refused for a lead; an admin must give
+their own message, and the invitation record then carries the admin's account id as `secondPlaceByUid`, the one
+mark that lets it be accepted beside another place. Only that route writes the mark, and it is read fail-closed
+(anything that is not an account id is no mark). Accepting an UNMARKED invitation while another intake of the term
+holds a place is refused in a sentence, whichever came first, and writes nothing; the person is told to email the
+society. Ready to send shows such a suggestion as a second place, with the same words and the same admin-only press as
+an accept that is one.
+
+A booking link on a "Let's talk" must be `https://`: it is refused when a decider saves it, and an older stored one
+that is not is never drawn or sent. Its button, on the person's page and in the email, reads "Book a time on [site]".
+
 **A reversal** (`decide/reverse.ts`) is an admin's alone (`canReverseSentDecision`), with a reason, kept in
 `reversals[]` by account id, and a message to the person that the admin writes or edits and presses send on:
 blank is refused and nothing sends by itself. One transaction returns the decision to unsent, clears the
 person's `result` (their page reads the pending sentence again), and for an accept removes the hand-over row
 and moves the run's count back. `leaveRun` is not used: it is the leaver's own door and emails them that they
 left. A person already in a group of the run is refused, with a sentence to take them off the run first.
-Their `reply` is cleared in the same write as their `result`, so an old answer never sits beside the next outcome. A place is given back once: only a row that is still an accepted place from this intake comes down, with its count; a row already gone or moved to another status changes nothing and the answer says so. Reversing a decline takes a reason only and emails nobody, because the person was never told anything.
+Their `reply` is cleared in the same write as their `result`, so an old answer never sits beside the next outcome. A place is given back once: only a row that is still an accepted place from this intake comes down, with its count; a row already gone or moved to another status changes nothing and the answer says so. Reversing a decline takes a reason only and emails nobody, because the person was never told anything. Reversing a suggestion that made an invitation withdraws that invitation in the same transaction when nobody has answered it (its `result` is cleared, so the person's page no longer shows it, and the admin is told), and leaves it, and any place it gave, alone when it was answered, readable or not. A withdrawn invitation can be made again: the new one replaces the old record whole, so nothing of it, its second-place mark above all, carries over.
 
 Ready to send reads every application of the term once to know who already holds a place on another intake
 (`placeHolders`): fine at a term's size, and the place to look if a term ever gets large.

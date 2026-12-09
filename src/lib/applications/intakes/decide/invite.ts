@@ -6,6 +6,7 @@ import { canDecide, roleOnIntake } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeSettings } from "../normalise";
 import { normaliseIntakeApplication } from "../apply/normalise";
+import { storedReplySaysAnswered, storedResultSaysSent } from "../apply/outcome";
 import type { IntakeEntry, IntakeSettingsDoc } from "../model";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
@@ -53,6 +54,8 @@ export type InvitationPlan = {
   secondPlace: boolean;
   /** The admin's own message, when it is a second place; "" otherwise. */
   message: string;
+  /** A withdrawn invitation is there: the new one replaces it whole, so nothing of the old record (its mark above all) survives. */
+  overwrite: boolean;
 };
 
 /**
@@ -84,7 +87,15 @@ export async function planInvitation(
     tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
     tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
   ]);
-  if (appSnap.exists) return refuse(409, ALREADY_THERE);
+  // A WITHDRAWN invitation (a reversal cleared its result, and nobody answered it) is nobody's record: it is made again
+  // from scratch. Anything else that is there, readable or not, is a record the person has.
+  let withdrawn = false;
+  if (appSnap.exists) {
+    const raw = (appSnap.data() ?? {}) as Record<string, unknown>;
+    const old = normaliseIntakeApplication(appSnap.id, raw);
+    withdrawn = old !== null && old.via === "invitation" && !old.wasSent && !storedResultSaysSent(raw.result) && !storedReplySaysAnswered(raw.reply);
+    if (!withdrawn) return refuse(409, ALREADY_THERE);
+  }
   const account = accountSnap.exists ? normalizeUser(accountSnap.id, accountSnap.data() ?? {}) : null;
   if (!account || !["member", "committee", "admin"].includes(account.role) || !account.email) return refuse(409, CANNOT_BE_INVITED);
   const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
@@ -102,13 +113,13 @@ export async function planInvitation(
   if (!settings || !outcomeTestIsCurrent(kind, settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
   return {
     ok: true,
-    plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId, secondPlace, message: secondPlace ? message : "" },
+    plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId, secondPlace, message: secondPlace ? message : "", overwrite: withdrawn },
   };
 }
 
 /** Write the invitation a plan said could be made: the person's own record at the intake, with the invitation on it. */
 export function applyInvitation(tx: Transaction, plan: InvitationPlan, input: { termId: string; intakeId: string; uid: string; actorUid: string; now: Date }) {
-  tx.create(plan.appRef, {
+  const record = {
     termId: input.termId,
     intakeId: input.intakeId,
     courseId: plan.courseId,
@@ -127,7 +138,10 @@ export function applyInvitation(tx: Transaction, plan: InvitationPlan, input: { 
     ...(plan.secondPlace ? { secondPlaceByUid: input.actorUid } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
-  });
+  };
+  // A full overwrite (never a merge) over a withdrawn invitation, so nothing of the old record carries into the new one.
+  if (plan.overwrite) tx.set(plan.appRef, record);
+  else tx.create(plan.appRef, record);
 }
 
 export async function inviteToIntake(

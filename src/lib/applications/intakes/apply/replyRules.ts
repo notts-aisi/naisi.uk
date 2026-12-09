@@ -67,10 +67,15 @@ export const PLACEMENT_IN_HAND = `We can’t take that back from this page just 
 export const alreadyHoldsAPlace = (course: string) =>
   `You already have a place on ${course.trim() || "another course"} this term, so this invitation can’t be accepted from this page. ${email.charAt(0).toUpperCase()}${email.slice(1)} and we’ll sort it out.`;
 
-/** Whether this application's `result` says the person holds a place: a sent accept, or an accepted invitation. */
+/**
+ * Whether this application's `result` says the person holds a place: a sent accept, or an accepted invitation. The ONE
+ * function that says so (the decide side re-exports it). A person who pressed "I can’t make it" on a sent accept gave
+ * the place back, so it is not one; a reply that cannot be read is no reply, and the place still counts (fail safe).
+ */
 export function holdsAPlace(app: Pick<IntakeApplicationDoc, "result" | "reply">): boolean {
   if (!app.result) return false;
-  return app.result.outcome === "accept" || (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
+  if (app.result.outcome === "accept") return app.reply?.answer !== "cannot";
+  return (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
 }
 
 export const COULD_NOT_RECORD_REPLY = "We could not record that. Try again in a moment.";
