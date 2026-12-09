@@ -230,3 +230,14 @@ describe("the record, read back", () => {
     assert.deepEqual(record.tallyOf(read), { sent: 1, held: 1, missed: 2 });
   });
 });
+
+describe("a name filled into a subject is cleaned as the subject is", () => {
+  test("line breaks and control characters never reach the subject through a name", () => {
+    assert.equal(message.subjectSafeName("Bea\r\nBcc: x@example.com"), "Bea Bcc: x@example.com");
+    assert.equal(message.subjectSafeName("Be\u0000a\u0007"), "Bea");
+    assert.equal(message.subjectSafeName("   "), "there");
+    assert.equal(message.subjectSafeName("x".repeat(200)).length, 60);
+    const filled = message.fillIn("Three days left, {first name}", { firstName: message.subjectSafeName("Bea\nLindqvist"), link: "https://naisi.invalid/a" });
+    assert.doesNotMatch(filled, /[\r\n]/);
+  });
+});

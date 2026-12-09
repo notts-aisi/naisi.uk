@@ -66,6 +66,15 @@ export function parseWords(body: unknown): Parsed<StageWords> {
   return { ok: true, value: { subject, body: message } };
 }
 
+/**
+ * A person's name as it goes into a SUBJECT: the same cleaning the subject itself gets (every run of white space,
+ * line breaks included, is one space, control characters are dropped), so a name never carries a line break into a
+ * header, whatever the mail library does after it.
+ */
+export function subjectSafeName(name: string): string {
+  return plainOutcomeText(name.replace(/\s+/g, " "), 60).trim() || "there";
+}
+
 /** What one person's words say: their first name and their own link put where they were asked for. */
 export function fillIn(text: string, person: { firstName: string; link: string }): string {
   return text.replace(/\{[^{}]*\}/g, (found) => {

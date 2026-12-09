@@ -18,6 +18,8 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { INTAKE, OWN_A, TERM, appPath, applySeed, words as lorem } from "./lib/intakeApplyWorld.mjs";
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -181,5 +183,15 @@ describe("a press", () => {
     fakes();
     assert.equal((await run("zach", "claude")).status, 409);
     noServiceCalls();
+  });
+});
+
+describe("the route asks the platform for the time the outside services need", () => {
+  test("it sets maxDuration, as the combined form's equivalent routes do", () => {
+    const routes = ["decide/applications/[uid]/assess", ""];
+    const own = readFileSync(join(process.cwd(), "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]", routes[0], "route.ts"), "utf8");
+    const theirs = readFileSync(join(process.cwd(), "src/app/api/admissions/forms/[roundId]/applications/[uid]/assessment/route.ts"), "utf8");
+    assert.match(own, /export const maxDuration = 290;/);
+    assert.equal(/export const maxDuration = (\d+);/.exec(own)[1], /export const maxDuration = (\d+);/.exec(theirs)[1]);
   });
 });

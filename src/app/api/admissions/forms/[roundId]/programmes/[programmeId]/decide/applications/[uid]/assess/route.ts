@@ -8,6 +8,9 @@ import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/app
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
+/** The outside services can take minutes; the platform allows 300 seconds, as the combined form's equivalent routes ask for 290. */
+export const maxDuration = 290;
+
 /**
  * Run Pangram's check or Claude's read on ONE application: `{ part }`, an
  * admin's press and nothing else. Neither ever runs by itself, and neither

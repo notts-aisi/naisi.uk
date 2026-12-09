@@ -1,6 +1,6 @@
 import "server-only";
 import MessageEmail from "@/emails/MessageEmail";
-import { fillIn } from "@/lib/applications/intakes/stageEmail/message";
+import { fillIn, subjectSafeName } from "@/lib/applications/intakes/stageEmail/message";
 import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords";
 import { intakeApplicationUrl } from "@/lib/email/intakeConfirmation";
 import { staffMessageBlocks, staffPreheader } from "@/lib/email/courseFacilitatorEmails";
@@ -53,7 +53,7 @@ export function drawStageEmail(args: Pick<StageEmailArgs, "termId" | "intakeId" 
   const link = intakeApplicationUrl(args.termId, args.intakeId);
   if (!link) throw new Error(NO_SITE_ADDRESS_FOR_STAGE);
   const person = { firstName: args.firstName, link };
-  const subject = fillIn(args.subject, person);
+  const subject = fillIn(args.subject, { ...person, firstName: subjectSafeName(args.firstName) });
   const text = fillIn(args.body, person);
   const blocks = staffMessageBlocks(text, "NAISI", `${args.courseName}, ${args.termLabel}`);
   return { subject, text, blocks, preheader: staffPreheader(text) };
