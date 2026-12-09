@@ -2509,6 +2509,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply": {
+    reason:
+      "A person's answer to what they were sent about one course of a per-course term (I'm coming, I can't make it, accept the invitation, no thanks). Executed by tests/intake-outcome-reply.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, another member trying the first one's application), against the real handler; no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as a member with a sent application and a place, presses I'm coming and then I can't make it with a reason, and finds the card say so.",
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
     reason:
       "Putting a person's applications to a term in their order. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",

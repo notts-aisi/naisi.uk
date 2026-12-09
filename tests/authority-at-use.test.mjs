@@ -118,6 +118,11 @@ const UNSCANNABLE_FIELDS = {
         "account on purpose: the pre-course opens during Welcome Week when every fresher who has " +
         "just registered is still pending. Its module comment says so, and says that access to " +
         "/learn afterwards is a separate decision, which is the decision the floor makes.",
+      "src/lib/applications/intakes/apply/replyStore.ts":
+        "A person's answer to what they were sent reads the caller's OWN seat on the intake's run only to " +
+        "REFUSE: somebody already in a group is told to leave from the course's own page, and nothing is " +
+        "written for them. The seat grants nothing here, and the only thing this file writes is the caller's " +
+        "own application and their own row on the run's list.",
       "src/lib/courses/leaveRun.ts":
         "The one leave, moved out of the enrol route's DELETE so that a reply of I can't make it " +
         "from somebody in a group takes the same code. It WRITES the caller's own row rather than " +

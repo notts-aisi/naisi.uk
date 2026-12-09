@@ -1486,6 +1486,18 @@ const ROUND_SURFACES = {
       "the per-course term's own order of preference. It reaches the round only through loadApplyContext, " +
       "which answers a combined form and a round of the older kind as no form, so nothing is written to either",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records one person's answer to what they were sent for one intake of a per-course term through recordIntakeReply, " +
+      "whose transaction reads the round through openContext (loadApplyContext), which answers a combined form and a " +
+      "round of the older kind as no application form before anything is written",
+    why:
+      "the per-course term's own reply, with an intake in its address. It reaches the round only through " +
+      "loadApplyContext, which answers a combined form and a round of the older kind as no form, so nothing is " +
+      "written to either",
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
     kind: "form",
     perCourse: "serves",
@@ -5237,6 +5249,18 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts",
     { doors: [], why: "a decider's request for an outcome email as a test to its decider, through prepareOutcomeTest and recordOutcomeTest" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/ownOutcome.ts",
+    { doors: ["readOutcomeCard"], why: "what a person is told about their own application once something has been sent, and the state of the other intake a suggestion names, read live through loadApplyContext" },
+  ],
+  [
+    "src/lib/applications/intakes/apply/replyStore.ts",
+    { doors: ["recordIntakeReply"], why: "a person's answer to what they were sent, and the place it moves on the intake's run, addressed by the session's uid" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply/route.ts",
+    { doors: [], why: "a person's request to answer what they were sent about their own application to one intake, through recordIntakeReply" },
   ],
   [
     "src/lib/applications/intakes/confirmationRecord.ts",

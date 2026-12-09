@@ -8,6 +8,7 @@ import { loadApplyContext, readerOf, type ApplyContext } from "./context";
 import type { AnswerValue, IntakeApplicationDoc } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
 import { applySections, askedQuestions } from "./progress";
+import { readOutcomeCard, type OutcomeCard } from "./ownOutcome";
 import { progressOf, readOwnState, type Applicant } from "./store";
 import { sentLabelOf } from "./view";
 import { intakeTaking } from "./window";
@@ -29,7 +30,15 @@ export type MyApplicationLine = {
   intakeId: string;
   course: string;
   term: string;
-  state: "started" | "sent";
+  state: "started" | "sent" | "invited";
+  /**
+   * True once a send has written something this person can read (an outcome,
+   * or an invitation). The list says "News on your application" and never the
+   * outcome itself: that is only on the application's own page.
+   */
+  news: boolean;
+  /** An invitation the person has not yet answered, for the dashboard's card; null for every other line. */
+  toAnswer: { course: string; term: string } | null;
   /** "5 Feb 2027" when sent. */
   sentLabel: string | null;
   done: number;
@@ -55,12 +64,17 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
     if (!loaded.ok) continue;
     const { context } = loaded;
     const progress = progressOf(context, await readOwnState(db, reader, context, uid));
+    const invited = application.via === "invitation" && application.result?.outcome === "invitation";
+    const sent = application.stage === "sent" && application.wasSent;
     lines.push({
       termId: application.termId,
       intakeId: application.intakeId,
       course: context.entry.name,
       term: context.term.round.label,
-      state: application.stage === "sent" ? "sent" : "started",
+      state: invited ? "invited" : application.stage === "sent" ? "sent" : "started",
+      // A result that cannot be read is no news: nothing of an outcome is shown for it.
+      news: (sent || invited) && application.result !== null,
+      toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
       done: progress.doneCount,
       total: progress.totalCount,
@@ -122,6 +136,15 @@ export type OwnApplicationPage =
       sections: ReadOnlySection[];
       /** Whether a week was sent with it. */
       hadWeek: boolean;
+      /** What a send said to this person, or null while we are reading (and for a result nobody can read). */
+      outcome: OutcomeCard | null;
+    }
+  | {
+      /** An invitation to an intake joined by invitation: no application, only the card. */
+      state: "invited";
+      course: string;
+      term: string;
+      outcome: OutcomeCard;
     };
 
 function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined): ReadOnlySection {
@@ -170,6 +193,14 @@ export async function loadOwnApplicationPage(
   if (!application) return { state: "none", course: ctx.entry.name, term: ctx.term.round.label, applyHref };
   const sections = applySections(ctx.sets, ctx.intakeId);
 
+  // An invitation to an intake joined by invitation: the person has no application, so there is
+  // nothing to read back, only what they were sent. A result nobody can read is no invitation.
+  if (application.via === "invitation") {
+    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now);
+    if (!outcome || outcome.kind !== "invitation") return { state: "missing" };
+    return { state: "invited", course: ctx.entry.name, term: ctx.term.round.label, outcome };
+  }
+
   if (application.stage === "sent" && application.wasSent) {
     const snapshot = application.sharedSnapshot;
     const shared = snapshot?.answers ?? {};
@@ -187,6 +218,7 @@ export async function loadOwnApplicationPage(
       about: aboutLines(snapshot),
       sections: read.filter((section) => section.questions.length > 0),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
+      outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now),
     };
   }
 

@@ -1,0 +1,118 @@
+import { plainOutcomeText, OUTCOME_LIMITS, REPLY_ANSWERS, type ReplyAnswer, type ResultOutcome } from "./outcome";
+
+/**
+ * WHAT A PERSON MAY ANSWER TO WHAT THEY WERE SENT, and when the answer
+ * stands. Pure: the route parses a request with it, and the writer asks it of
+ * what its transaction read.
+ *
+ * ## What fits what
+ *
+ *  - A PLACE (`accept`): "coming" or "cannot".
+ *  - AN INVITATION (`invitation`): "accepted" or "declined".
+ *  - Everything else (a meeting, another course, not this time, closed) has
+ *    nothing to answer.
+ *
+ * ## What is final
+ *
+ * "coming" can be changed, once, to "cannot". "cannot", "accepted" and
+ * "declined" are final. Saying "coming" again is a quiet no-op, so a
+ * double-tapped button is not an error. A stored reply that cannot be read
+ * counts as an answer given, so it is never written over.
+ */
+
+export const REPLIES_THAT_FIT: Readonly<Record<ResultOutcome, readonly ReplyAnswer[]>> = {
+  accept: ["coming", "cannot"],
+  interview: [],
+  suggest: [],
+  invitation: ["accepted", "declined"],
+  "not-this-time": [],
+  decline: [],
+};
+
+/** The answers that give something back or take something: they write the place. */
+export const FINAL_REPLIES: readonly ReplyAnswer[] = ["cannot", "accepted", "declined"];
+
+export const NOTHING_SENT_YET = "There is nothing to answer yet.";
+export const DOES_NOT_FIT = "That isn’t something you can answer for this application.";
+export const ALREADY_ANSWERED = "You have already answered this, and it can’t be changed.";
+export const NOT_AN_ANSWER = "Choose one of the answers on the page.";
+export const REASON_TOO_LONG = "Keep the reason to 1,000 characters or fewer.";
+export const SOCIETY_ADDRESS = "ai-safety@uonsu.com";
+const email = `email ${SOCIETY_ADDRESS}`;
+
+/** Why an invitation cannot be taken up on the run an intake names. */
+export type NoPlaceWhy = "not-ready" | "ended" | "open-enrolment";
+
+/**
+ * The one sentence for each, true of it: "try again" is said only of what can
+ * change (a run not set up or still a draft), never of a run that is over.
+ */
+export function noPlaceSentence(why: NoPlaceWhy, course: string): string {
+  const name = course.trim() || "This course";
+  switch (why) {
+    case "not-ready":
+      return `${name} isn’t ready for people to join yet. Try again in a few days, or ${email}.`;
+    case "ended":
+      return `${name} isn’t running any more, so this invitation can’t be taken up.`;
+    case "open-enrolment":
+      return `${name} takes sign-ups from its own page, so there is nothing to accept here. If that looks wrong, ${email}.`;
+  }
+}
+export const PLACE_NOT_OPEN = `That place is no longer open. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
+export const inAGroup = (course: string) =>
+  `You’re already in a group on ${course.trim() || "this course"}. To give your place back, ${email} and we’ll take you out of the group.`;
+export const PLACEMENT_IN_HAND = `We can’t take that back from this page just now. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
+export const COULD_NOT_RECORD_REPLY = "We could not record that. Try again in a moment.";
+
+export type ParsedReply = { ok: true; answer: ReplyAnswer; reason: string } | { ok: false; error: string };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A request body as `{ answer, reason? }`. Checked before any document is
+ * read. Only "cannot" keeps a reason: the others record the answer and
+ * nothing else, whatever is sent beside it.
+ */
+export function parseReplyBody(raw: unknown): ParsedReply {
+  if (!isRecord(raw)) return { ok: false, error: NOT_AN_ANSWER };
+  const answer = raw.answer;
+  if (typeof answer !== "string" || !(REPLY_ANSWERS as readonly string[]).includes(answer)) {
+    return { ok: false, error: NOT_AN_ANSWER };
+  }
+  const given = raw.reason;
+  if (given !== undefined && given !== null && typeof given !== "string") return { ok: false, error: NOT_AN_ANSWER };
+  if (typeof given === "string" && given.length > OUTCOME_LIMITS.replyReason * 2) return { ok: false, error: REASON_TOO_LONG };
+  const reason = answer === "cannot" ? plainOutcomeText(given ?? "", OUTCOME_LIMITS.replyReason).trim() : "";
+  return { ok: true, answer: answer as ReplyAnswer, reason };
+}
+
+/** Whether an answer fits what was sent. */
+export function replyFits(outcome: ResultOutcome, answer: ReplyAnswer): boolean {
+  return REPLIES_THAT_FIT[outcome].includes(answer);
+}
+
+export type ReplyDecision =
+  | { kind: "refuse"; status: 409; error: string }
+  | { kind: "same" }
+  | { kind: "write" };
+
+/**
+ * What an answer does, given what was sent and what is already stored.
+ *
+ * `sent` is the readable outcome, or null when a result is absent or cannot
+ * be read (nothing to answer in either case). `existing` is the stored
+ * reply: `null` when there is none, `"unreadable"` when something is stored
+ * that this build cannot read, else the answer it holds.
+ */
+export function decideReply(
+  sent: ResultOutcome | null,
+  existing: ReplyAnswer | "unreadable" | null,
+  answer: ReplyAnswer,
+): ReplyDecision {
+  if (sent === null) return { kind: "refuse", status: 409, error: NOTHING_SENT_YET };
+  if (!replyFits(sent, answer)) return { kind: "refuse", status: 409, error: DOES_NOT_FIT };
+  if (existing === null) return { kind: "write" };
+  if (existing === "coming" && answer === "coming") return { kind: "same" };
+  if (existing === "coming" && answer === "cannot") return { kind: "write" };
+  return { kind: "refuse", status: 409, error: ALREADY_ANSWERED };
+}

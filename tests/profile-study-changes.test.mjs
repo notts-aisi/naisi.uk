@@ -808,6 +808,8 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/app/(app)/dashboard/page.tsx", { of: "a course", why: "a per-course application's line: the course it is for" }],
   ["src/app/(public)/applications/[roundId]/[intakeId]/page.tsx", { of: "a course", why: "one application's page: the course it is for" }],
   ["src/app/(public)/applications/page.tsx", { of: "a course", why: "a per-course application's line: the course it is for" }],
+  ["src/features/applications/applyIntake/OutcomeCard.tsx", { of: "a course", why: "the card for a place or an invitation: the course it is for" }],
+  ["src/features/applications/home/YourApplications.tsx", { of: "a course", why: "an invitation not yet answered, drawn as its card: the course it is for" }],
   ["src/app/(public)/apply/[roundId]/[intakeId]/page.tsx", { of: "a course", why: "the apply page: the course being applied to" }],
   ["src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts", { of: "a course", why: "what a send names for its receipt: the course it was sent to" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts", { of: "a course", why: "what a test of the receipt names: the course it is for" }],

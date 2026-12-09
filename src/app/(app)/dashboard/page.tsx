@@ -97,7 +97,13 @@ async function applicationsOf(uid: string, viewingAs: boolean): Promise<YourAppl
     // Its own failure handling: a failed read of these leaves Autumn's row where it was.
     const courseLines = await listOwnIntakeApplicationsOrNone(db, uid, new Date());
     return [
-      ...courseLines.map((line) => ({ roundId: `${line.termId}__${line.intakeId}`, label: `${line.course} · ${line.term}`, href: line.href })),
+      ...courseLines.map((line) => ({
+        roundId: `${line.termId}__${line.intakeId}`,
+        label: `${line.course} · ${line.term}`,
+        href: line.href,
+        news: line.news,
+        toAnswer: line.toAnswer ? { termId: line.termId, intakeId: line.intakeId, course: line.toAnswer.course } : undefined,
+      })),
       ...autumnRows(rows),
     ];
   } catch (err) {

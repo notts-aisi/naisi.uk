@@ -734,6 +734,11 @@ const WITHDRAWN_WRITERS = {
     proof: 'status: "withdrawn" satisfies CourseEnrolmentStatus,',
     why: "the one leave: what leaving writes to the seat, for both doors",
   },
+  "lib/applications/intakes/apply/replyStore.ts": {
+    writes: 1,
+    proof: 'tx.update(rowRef, { status: "withdrawn", updatedAt: FieldValue.serverTimestamp() });',
+    why: "giving a place back, for an intake of a per-course term, closes the person's own row on the run's list (never a seat: the seat is only read, to refuse somebody who is already in a group, who leaves through the one leave)",
+  },
   "lib/courses/moveRequest/decide.ts": {
     // The write, and the withdraw's answer and its type, which name the same status.
     writes: 3,

@@ -87,6 +87,11 @@ const WRITERS = {
     why:
       "puts one person's applications in order: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is one function the three applicant writers share",
   },
+  "src/lib/applications/intakes/apply/replyStore.ts#recordIntakeReply": {
+    asks: false,
+    why:
+      "records one person's answer to what they were sent, and moves their place on the intake's run: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
+  },
   "src/lib/applications/intakes/apply/accessRequirements.ts#saveOwnTermAccessRequirements": {
     asks: false,
     why:

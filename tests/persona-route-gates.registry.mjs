@@ -977,6 +977,13 @@ export const ROUTES = {
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. A send takes no body and reads the term live: the battery's ids name no intake, so every session that gets past the gate is told there is no application form here, and nothing is written or sent.",
     },
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is admitted. The body (which answer) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate, and nothing is read or written.",
+    },
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
     PUT: {
       expect: signedIn(400, { rejected: 403 }),

@@ -19,6 +19,8 @@ export function answerRefusal(err: unknown): NextResponse | null {
   if (Array.isArray(err.extra.issues)) body.issues = err.extra.issues;
   if (typeof err.extra.questionId === "string") body.questionId = err.extra.questionId;
   if (err.extra.retry === true) body.retry = true;
+  // Where else to go, only ever a path on this site.
+  if (typeof err.extra.leaveHref === "string" && err.extra.leaveHref.startsWith("/learn/")) body.leaveHref = err.extra.leaveHref;
   return NextResponse.json(body, { status: err.status, headers: NOT_KEPT });
 }
 

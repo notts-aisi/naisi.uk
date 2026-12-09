@@ -73,6 +73,12 @@ const { loadTs } = createLoader({
     ["./CourseCTA.module.css", CLASS_NAMES],
     ["./Card.module.css", CLASS_NAMES],
     ["./YourApplications.module.css", CLASS_NAMES],
+    // The dashboard's block can draw an invitation card, which reaches these.
+    ["./outcome.module.css", CLASS_NAMES],
+    ["./AnswerText.module.css", CLASS_NAMES],
+    ["./Modal.module.css", CLASS_NAMES],
+    ["./Input.module.css", CLASS_NAMES],
+    ["next/navigation", "export function useRouter() { return { refresh() {} }; }"],
   ]),
 });
 

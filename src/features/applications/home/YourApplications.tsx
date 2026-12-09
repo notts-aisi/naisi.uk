@@ -1,5 +1,7 @@
 import Link from "next/link";
 import Card from "@/components/ui/Card";
+import OutcomeCard from "@/features/applications/applyIntake/OutcomeCard";
+import { NEWS_LINE } from "./newsLine";
 import styles from "./YourApplications.module.css";
 
 /**
@@ -18,10 +20,12 @@ import styles from "./YourApplications.module.css";
  * the way back from somebody who applied last week is the worse mistake.
  *
  * IT SAYS WHERE, NEVER HOW IT WENT. A row is the name the list already gives
- * the application and a link to it. What became of an application is said in
- * one place, on its own page and the list, in words held to each other by a
- * test; a third wording here could come to disagree with them, and nobody
- * should learn a decision from a summary card.
+ * the application and a link to it, and once something has been sent on it
+ * the one line "News on your application". What became of an application is
+ * said in one place, on its own page, in words held to each other by a test;
+ * nobody should learn a decision from a summary card. The ONE exception is an
+ * invitation not yet answered: it has no application to read, so its card,
+ * with its two buttons, is drawn here as well as on its own page.
  *
  * A Server Component with no state of its own: the page reads, this draws.
  */
@@ -34,6 +38,10 @@ export type YourApplicationRow = {
   label: string;
   /** Where it opens, when that is not `/applications/<roundId>`: a course of a per-course term. */
   href?: string;
+  /** Something has been sent on it: the row says "News on your application", never what. */
+  news?: boolean;
+  /** An invitation not yet answered: the card is drawn here, with its two buttons, as on its own page. */
+  toAnswer?: { termId: string; intakeId: string; course: string };
 };
 
 /** Past this the list is one click away, and a summary card should stay one. */
@@ -53,6 +61,21 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
         </Link>
       </div>
 
+      {rows === null
+        ? null
+        : rows.slice(0, MAX_ROWS).flatMap((row) =>
+            row.toAnswer ? (
+              <OutcomeCard
+                key={`invitation-${row.roundId}`}
+                card={{ kind: "invitation", course: row.toAnswer.course, reply: null }}
+                termId={row.toAnswer.termId}
+                intakeId={row.toAnswer.intakeId}
+              />
+            ) : (
+              []
+            ),
+          )}
+
       {rows === null ? (
         <p className={styles.note}>Everything you have applied to, and where each one has got to.</p>
       ) : (
@@ -61,7 +84,7 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
             <li key={row.roundId}>
               <Link href={row.href ?? `${LIST_PATH}/${encodeURIComponent(row.roundId)}`} className={styles.row}>
                 <span className={styles.name}>{row.label}</span>
-                <span className={styles.open}>Open</span>
+                <span className={row.news ? styles.news : styles.open}>{row.news ? NEWS_LINE : "Open"}</span>
               </Link>
             </li>
           ))}

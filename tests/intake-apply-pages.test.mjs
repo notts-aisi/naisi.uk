@@ -22,6 +22,8 @@ globalThis.__pagesReact = { h: createElement };
 const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
 const STYLESHEETS = [
   "./Modal.module.css",
+  "./Input.module.css",
+  "./outcome.module.css",
   "./apply.module.css",
   "../../applications.module.css",
   "./form.module.css",
