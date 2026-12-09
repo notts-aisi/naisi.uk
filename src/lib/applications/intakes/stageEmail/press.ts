@@ -8,7 +8,7 @@ import { isId, own } from "../../keys";
 import { canEmailByStage } from "../access";
 import { readerOf } from "../apply/context";
 import { isIdPart } from "../collections";
-import { claimEmail, finishEmail } from "../decide/emailMarker";
+import { claimEmail, finishAfterSend } from "../decide/emailMarker";
 import { INTAKE_STAGE_EMAILS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
 import type { StageWords } from "./message";
@@ -32,7 +32,7 @@ import {
   type StageGroup,
 } from "./model";
 import { openStage, peopleIn, readPeople, type StagePerson } from "./read";
-import { normaliseStageEmail, testIsCurrent, tallyOf, wordsFingerprint } from "./record";
+import { claimIsDone, normaliseStageEmail, testIsCurrent, tallyOf, wordsFingerprint } from "./record";
 
 /**
  * TESTING AN EMAIL BY STAGE ON YOURSELF, AND SENDING IT.
@@ -267,17 +267,19 @@ export async function pressStageSend(
       }
       if (recipients.length > STAGE_EMAIL_LIMITS.maxRecipients) return refuse(400, overTheCeiling(recipients.length));
 
-      // THE CAPS: both windows or neither, claimed only because somebody will be emailed.
-      let slots;
-      try {
-        slots = await noticeSlotsIn(tx, db, { windows: stageWindows(termId, intakeId, input.group, actor.uid), noun: "emails" });
-      } catch (err) {
-        console.error("[intake-stage-email] the throttle could not be read", termId, intakeId, err);
-        return refuse(500, THROTTLE_UNREADABLE);
+      // THE CAPS: both windows or neither, claimed only because somebody will be emailed, and only by the first press:
+      // "Send to the n it missed" was counted when the message first went, and emails nobody twice.
+      if (!record.wasSent) {
+        let slots;
+        try {
+          slots = await noticeSlotsIn(tx, db, { windows: stageWindows(termId, intakeId, input.group, actor.uid), noun: "emails" });
+        } catch (err) {
+          console.error("[intake-stage-email] the throttle could not be read", termId, intakeId, err);
+          return refuse(500, THROTTLE_UNREADABLE);
+        }
+        if (slots.refusal) return { ok: false, status: 429, error: slots.refusal.refusal ?? THROTTLE_UNREADABLE, retryAfterSeconds: slots.refusal.retryAfterSeconds };
+        slots.write();
       }
-      if (slots.refusal) return { ok: false, status: 429, error: slots.refusal.refusal ?? THROTTLE_UNREADABLE, retryAfterSeconds: slots.refusal.retryAfterSeconds };
-
-      slots.write();
       tx.update(recordRef, {
         group: input.group,
         recipientUids: FieldValue.arrayUnion(...recipients.map((person) => person.uid)),
@@ -326,12 +328,11 @@ export async function pressStageSend(
       });
       if (result.delivered.length > 0) {
         // It went. Whatever happens to the finish write, this person is never counted as failed or released.
-        await finishAfterSend(recordRef, path, plan.recordId, person.uid);
+        await finishSent(recordRef, path, "went", plan.recordId, person.uid);
         tally.sent += 1;
       } else {
         // Kept back by the suppression list (or a copy of the site that may not write to the address): nothing to retry.
-        await recordRef.update({ [`${path}.outcome`]: "held" });
-        await finishAfterSend(recordRef, path, plan.recordId, person.uid);
+        await finishSent(recordRef, path, "held", plan.recordId, person.uid);
         tally.held += 1;
       }
     } catch (err) {
@@ -363,22 +364,16 @@ export async function pressStageSend(
 }
 
 /**
- * Finish a claim after its email went: the write on its own, tried twice. If it
- * still fails the claim STAYS (it goes stale on its own, and is never released
- * after a good send, which would email the person again) and it is logged by
- * account id.
+ * Mark a claim as gone (or held) BEFORE its finish write, then finish it, each write tried twice on its own. A claim
+ * so marked is never taken over and never counted as missed, so if a write still fails the person is not emailed
+ * again: it is logged by account id and the claim stays.
  */
-async function finishAfterSend(ref: DocumentReference, path: string, recordId: string, uid: string): Promise<void> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      await finishEmail(ref, path);
-      return;
-    } catch (err) {
-      console.error("[intake-stage-email] the finish of a sent email could not be written", recordId, uid, attempt, err);
-    }
-  }
+function finishSent(ref: DocumentReference, path: string, outcome: "went" | "held", recordId: string, uid: string): Promise<void> {
+  return finishAfterSend(ref, path, outcome, (err, attempt) =>
+    console.error("[intake-stage-email] the finish of a sent email could not be written", recordId, uid, attempt, err),
+  );
 }
 
-function isDone(record: { claims: Record<string, { doneAt: Date | null }> }, uid: string): boolean {
-  return Boolean(own(record.claims, uid)?.doneAt);
+function isDone(record: { claims: Record<string, { doneAt: Date | null; outcome: "held" | "went" | null }> }, uid: string): boolean {
+  return claimIsDone(own(record.claims, uid));
 }

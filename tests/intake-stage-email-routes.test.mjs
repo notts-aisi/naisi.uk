@@ -781,3 +781,36 @@ describe("a finish write that fails after a good send", () => {
     }
   });
 });
+
+describe("an email that went is never sent again, and a missed press claims none of the caps", () => {
+  test("a person marked as gone, whose finish write failed, is not missed and not taken over once the claim is old", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    const first = await sendIt("tess", tested.body.recordId, "started");
+    assert.equal(first.status, 200);
+    // The email to bea went, and its finish write did not land: the claim keeps its start and its mark, and no finish.
+    const path = `intakeStageEmails/${tested.body.recordId}`;
+    world.db.poke(path, { "claims.bea.doneAt": { __sentinel: "delete" }, "claims.bea.claimedAt": new Date(Date.now() - 3_600_000), "claims.bea.outcome": "went" });
+    world.mail.length = 0;
+    const view = await call("tess", listRoute.GET, P());
+    assert.deepEqual(view.body.sent.map((row) => [row.reached, row.missed]), [[2, 0]], "counted as reached, not missed");
+    const again = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.deepEqual([again.body.planned, world.mail.length], [0, 0], "nobody is emailed twice");
+  });
+
+  test("the first press writes the caps; Send to the n it missed writes none and cannot be refused by them", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    world.mailFate = (mail) => (mail.to.startsWith("ines") ? "fail" : "sent");
+    assert.equal((await sendIt("tess", tested.body.recordId, "started")).status, 200);
+    const afterFirst = JSON.stringify(throttlePaths().map((p) => [p, world.db.read(p)]));
+    assert.ok(throttlePaths().length > 0, "the first press claims the caps");
+    world.mailFate = null;
+    const retried = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.equal(retried.status, 200);
+    assert.equal(retried.body.sent, 1);
+    assert.equal(JSON.stringify(throttlePaths().map((p) => [p, world.db.read(p)])), afterFirst, "no cap moved");
+  });
+});

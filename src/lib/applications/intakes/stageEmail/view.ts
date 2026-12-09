@@ -17,7 +17,7 @@ import {
   type StageGroup,
 } from "./model";
 import { openStage, peopleIn, readPeople } from "./read";
-import { normaliseStageEmail, tallyOf } from "./record";
+import { claimIsDone, normaliseStageEmail, tallyOf } from "./record";
 
 /**
  * WHAT THE "EMAIL BY STAGE" VIEW OF AN INTAKE'S REVIEW TAB IS DRAWN FROM, for
@@ -92,7 +92,7 @@ export async function readStageView(db: Firestore, actor: SessionUser, termId: s
         const standing = tallyOf(record);
         const stillThere = record.group ? new Set(peopleIn(people, record.group).map((person) => person.uid)) : new Set<string>();
         // "Missed" is who could be sent it right now: named on the record, not done, and still in the group.
-        const missed = record.recipientUids.filter((uid) => stillThere.has(uid) && !own(record.claims, uid)?.doneAt).length;
+        const missed = record.recipientUids.filter((uid) => stillThere.has(uid) && !claimIsDone(own(record.claims, uid))).length;
         return {
           id: record.id,
           group: record.group,
