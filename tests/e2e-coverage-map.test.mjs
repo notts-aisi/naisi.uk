@@ -2186,6 +2186,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and a sent application, and a stub for both services, ahead of the first term whose applications are read on these screens.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": {
+    reason:
+      "Sending a sent decision's email again: executed as the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs and tests/intake-decide.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     reason:
       "A per-course term's sections: made by an admin (shared) or an intake's lead (their own), executed by tests/intake-form-builder.test.mjs as every kind of caller, the locks included.",

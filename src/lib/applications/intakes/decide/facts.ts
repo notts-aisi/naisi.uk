@@ -36,6 +36,8 @@ export type DecisionFacts = {
   settings: IntakeSettingsDoc | null;
   app: IntakeApplicationDoc | null;
   decision: IntakeDecisionDoc | null;
+  /** The decision document as stored, for the few things its reader does not carry (an email's marker, a second place's flag). */
+  decisionRaw: Record<string, unknown>;
   termRef: DocumentReference;
   appRef: DocumentReference;
   decisionRef: DocumentReference;
@@ -76,6 +78,7 @@ export async function readDecisionFacts(
     settings: settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null,
     app: appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null,
     decision: decisionSnap.exists ? normaliseIntakeDecision(decisionSnap.id, decisionSnap.data()) : null,
+    decisionRaw: decisionSnap.exists && decisionSnap.data() && typeof decisionSnap.data() === "object" ? (decisionSnap.data() as Record<string, unknown>) : {},
     termRef,
     appRef,
     decisionRef,

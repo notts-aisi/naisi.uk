@@ -96,18 +96,20 @@ export type ReviewInput = {
  * Where one application stands, as ONE value. WORKED OUT, never stored:
  *
  *  - `started`: made and not sent;
+ *  - `invited`: a decider invited them to an invitation-only course; they have applied for nothing;
  *  - `sent`: sent, with no review submitted yet and no decision;
  *  - `in-review`: at least one review submitted, no decision;
  *  - `on-hold`: a decider has parked it;
  *  - `ready-to-send`: decided and not yet sent to the applicant;
  *  - `decision-sent`: the applicant has been told.
  */
-export type StageName = "started" | "sent" | "in-review" | "on-hold" | "ready-to-send" | "decision-sent";
+export type StageName = "started" | "invited" | "sent" | "in-review" | "on-hold" | "ready-to-send" | "decision-sent";
 
-export const STAGE_NAMES: readonly StageName[] = ["started", "sent", "in-review", "on-hold", "ready-to-send", "decision-sent"];
+export const STAGE_NAMES: readonly StageName[] = ["started", "invited", "sent", "in-review", "on-hold", "ready-to-send", "decision-sent"];
 
 export const STAGE_LABEL: Record<StageName, string> = {
   started: "Started, not sent",
+  invited: "Invited",
   sent: "Sent",
   "in-review": "In review",
   "on-hold": "On hold",
@@ -118,6 +120,7 @@ export const STAGE_LABEL: Record<StageName, string> = {
 /** The word in a row's Stage column. */
 export const STAGE_ROW_LABEL: Record<StageName, string> = {
   started: "Started",
+  invited: "Invited",
   sent: "Sent",
   "in-review": "In review",
   "on-hold": "On hold",

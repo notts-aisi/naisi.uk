@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Select from "@/components/ui/Select";
 import type { PanelView } from "@/lib/applications/intakes/decide/read";
-import { DECIDE_LIMITS, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
+import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
 import AssessmentBlock from "./AssessmentBlock";
 import { DecideError, loadPanel, reverseDecision, saveDecision } from "./decideClient";
@@ -46,6 +46,18 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   const show = useCallback((loaded: PanelView) => {
     setPanel(loaded);
     setNotes(loaded.interview.notes);
+    // An edit starts from what was chosen: a waiting decision's words go back in their boxes.
+    if (loaded.waiting) {
+      setPicked(loaded.outcome);
+      if (loaded.outcome === "interview") {
+        setMessage(loaded.message);
+        setLink(loaded.bookingLink);
+      }
+      if (loaded.outcome === "suggest") {
+        setLine(loaded.message);
+        setSuggest(loaded.suggestedIntakeId ?? "");
+      }
+    }
     setReverseMessage(reversalTemplate({ firstName: loaded.firstName, course: loaded.course, term: loaded.term }));
     setError(null);
   }, []);
@@ -72,13 +84,13 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
     };
   }, [api, uid, show]);
 
-  async function act(run: () => Promise<void>, done: string) {
+  async function act(run: () => Promise<string | void>, done: string) {
     setBusy(true);
     setError(null);
     setSaid(null);
     try {
-      await run();
-      setSaid(done);
+      const told = await run();
+      setSaid(told || done);
       await refresh();
     } catch (err) {
       setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
@@ -89,6 +101,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
 
   if (!panel) return <section className={styles.panel}><p className={review.note}>{error ?? "Loading."}</p></section>;
 
+  const wasDecline = panel.outcome === "decline";
   const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : FIRST_FOUR;
   const met = panel.interview.metOn !== null;
   const canChoose = panel.state === "open" || (panel.state === "interview-sent" && met);
@@ -133,18 +146,31 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                 Why
                 <input className={review.input} value={reverseReason} maxLength={DECIDE_LIMITS.reversalReason} onChange={(event) => setReverseReason(event.target.value)} />
               </label>
-              <label className={review.field}>
-                Your message to them
-                <textarea className={review.textarea} rows={6} value={reverseMessage} maxLength={DECIDE_LIMITS.message} onChange={(event) => setReverseMessage(event.target.value)} />
-              </label>
-              <span className={review.note}>Nothing is emailed until you press the button. The person’s page goes back to saying their application is being read, and a place they held is given back.</span>
+              {wasDecline ? (
+                <span className={review.note}>They were never told anything, so reversing a decline takes a reason only and sends no message.</span>
+              ) : (
+                <>
+                  <label className={review.field}>
+                    Your message to them
+                    <textarea className={review.textarea} rows={6} value={reverseMessage} maxLength={DECIDE_LIMITS.message} onChange={(event) => setReverseMessage(event.target.value)} />
+                  </label>
+                  <span className={review.note}>They will read this. Nothing is emailed until you press the button. The person’s page goes back to saying their application is being read, and a place they held is given back.</span>
+                </>
+              )}
               <button
                 type="button"
                 className={styles.confirm}
-                disabled={busy || !reverseReason.trim() || !reverseMessage.trim()}
-                onClick={() => void act(() => reverseDecision(api, uid, reverseReason, reverseMessage).then(() => undefined), "Reversed, and your message was sent.")}
+                disabled={busy || !reverseReason.trim() || (!wasDecline && !reverseMessage.trim())}
+                onClick={() =>
+                  void act(async () => {
+                    const done = await reverseDecision(api, uid, reverseReason, wasDecline ? "" : reverseMessage);
+                    const gave = done.placeGivenBack === false ? " No place on the run was given back: there was none left to give." : "";
+                    if (wasDecline) return `Reversed. Nobody was emailed.${gave}`;
+                    return done.emailed ? `Reversed, and your message was emailed.${gave}` : `Reversed. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.${gave}`;
+                  }, "Reversed.")
+                }
               >
-                Reverse and send my message
+                {wasDecline ? "Reverse this decision" : "Reverse and send my message"}
               </button>
             </div>
           ) : (
@@ -215,6 +241,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               <label className={review.field}>
                 Your message to them
                 <textarea className={review.textarea} rows={4} value={message} maxLength={DECIDE_LIMITS.message} onChange={(event) => setMessage(event.target.value)} />
+                <span className={styles.note}>They will read this.</span>
               </label>
               <label className={review.field}>
                 Booking link (optional)
@@ -239,6 +266,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               <label className={review.field}>
                 A line from you (optional)
                 <input className={review.input} value={line} maxLength={DECIDE_LIMITS.message} onChange={(event) => setLine(event.target.value)} />
+                <span className={styles.note}>They will read this.</span>
               </label>
             </>
           ) : null}
@@ -250,7 +278,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               </label>
               <label className={review.field}>
                 Look again on
-                <input className={`${review.input} ${styles.mono}`} placeholder="2027-02-01" value={lookAgain} onChange={(event) => setLookAgain(event.target.value)} style={{ width: "10rem" }} />
+                <input className={`${review.input} ${styles.mono} ${styles.narrow}`} placeholder="2027-02-01" value={lookAgain} onChange={(event) => setLookAgain(event.target.value)} />
               </label>
               <span className={review.note}>Nothing is emailed. It sits under On hold until you decide.</span>
             </>

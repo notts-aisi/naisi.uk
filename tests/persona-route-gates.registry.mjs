@@ -1354,6 +1354,13 @@ export const ROUTES = {
         "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone, asked again inside the transaction that claims the part; the real answers are executed by tests/intake-decide-assess.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -7055,6 +7062,7 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": { POST: bodyFirst("Then an admin alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {

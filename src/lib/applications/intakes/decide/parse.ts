@@ -111,3 +111,15 @@ export function parseAssessPart(body: unknown): Parsed<{ part: "claude" | "pangr
   if (!isRecord(body) || (body.part !== "claude" && body.part !== "pangram")) return bad();
   return { ok: true, value: { part: body.part } };
 }
+
+/** "Send n now": every waiting decision, or only the ticked ones. No body means every one. */
+export function parseSendAll(body: unknown): Parsed<{ uids: string[] | null }> {
+  if (body === null || body === undefined) return { ok: true, value: { uids: null } };
+  if (!isRecord(body)) return bad();
+  if (body.uids === undefined || body.uids === null) return { ok: true, value: { uids: null } };
+  if (!Array.isArray(body.uids) || body.uids.length > DECIDE_LIMITS.maxSendAll || !body.uids.every(isIdPart)) return bad();
+  return { ok: true, value: { uids: [...new Set(body.uids as string[])] } };
+}
+
+/** Send a sent decision's email again: who. */
+export const parseResend = parseInvite;

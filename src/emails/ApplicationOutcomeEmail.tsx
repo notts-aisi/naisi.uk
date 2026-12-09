@@ -28,7 +28,7 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
   return (
     <EmailChrome
       subject={lines.subject}
-      preheader={lines.received}
+      preheader={lines.preheader}
       footerSlot={
         <Text style={emailFooterTextStyle}>
           <Link href={applicationUrl} style={emailLinkStyle}>

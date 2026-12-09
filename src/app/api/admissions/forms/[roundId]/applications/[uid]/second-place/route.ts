@@ -68,7 +68,7 @@ async function write(req: Request, ctx: Ctx, user: SessionUser, takingBack: bool
     ? await takeSecondPlaceBack(db, user, roundId, uid, input)
     : await giveSecondPlace(db, user, roundId, uid, { ...input, message: parsed.message });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ secondPlace: result.secondPlace }, { headers: noStore });
+  return NextResponse.json({ secondPlace: result.secondPlace, ...(result.mail ? { emailed: result.mail.sent, why: result.mail.why } : {}) }, { headers: noStore });
 }
 
 export async function PUT(req: Request, ctx: Ctx) {

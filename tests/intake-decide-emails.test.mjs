@@ -41,23 +41,31 @@ describe("the template writes no sentence of its own", () => {
 describe("what each kind says", () => {
   test("accepted names the course and term; Let's talk carries the message and a Book a time button", () => {
     assert.match(draw("accept"), /You have a place on Technical AI Safety, Spring 2027\./);
+    const accepted = words.outcomeLines("accept", V, null);
+    assert.equal(accepted.subject, "You have a place on Technical AI Safety, Spring 2027", "no full stop in the subject");
+    assert.equal(accepted.paragraphs[0], "Open your application to tell us you’re coming, or let us know if you can’t make it.");
+    assert.equal(words.outcomeLines("accept", V, { subject: "", body: "Our own paragraph." }).paragraphs[1], "Our own paragraph.", "the intake's own paragraph follows");
     const talk = draw("lets-talk");
-    assert.match(talk, /We would like to talk with you/);
+    assert.match(talk, /We’d like to talk with you/);
     assert.match(talk, /Sample message from the person who decided\./);
     assert.match(talk, /Book a time/);
     assert.ok(talk.includes('href="https://example.org/book"'));
     assert.doesNotMatch(draw("lets-talk", { ...V, bookingLink: "" }), /Book a time/);
   });
   test("another course names the other course; invitation says where to answer; not this time mentions events", () => {
-    assert.match(draw("another-course"), /Sample other course would suit you better/);
-    assert.match(draw("invitation"), /You are invited to join Technical AI Safety, Spring 2027\./);
-    assert.match(draw("not-this-time"), /our events/);
+    assert.match(draw("another-course"), /We can’t offer you a place on it this time, but we think Sample other course would suit you better/);
+    assert.equal(words.outcomeLines("another-course", V, null).subject, "A suggestion about your application to Technical AI Safety");
+    assert.match(draw("invitation"), /You’re invited to join Technical AI Safety, Spring 2027\./);
+    assert.match(draw("not-this-time"), /We can’t offer you a place this time\./);
+    assert.match(draw("not-this-time"), /We’d love to see you at our events\./);
+    assert.equal(words.outcomeLines("lets-talk", V, null).subject, "We’d like to talk about Technical AI Safety, Spring 2027");
   });
   test("a reversal and a second place are the admin's own message", () => {
     for (const kind of ["reversal", "second-place"]) {
       const lines = words.outcomeLines(kind, { ...V, message: "First line.\n\nSecond line." });
       assert.equal(lines.received, "First line.");
       assert.deepEqual(lines.paragraphs, ["Second line."]);
+      assert.equal(lines.preheader, "Second line.", "the preview is the second paragraph, not the greeting");
     }
   });
   test("every kind carries the link, and none holds a word applicants never see", () => {
@@ -70,6 +78,12 @@ describe("what each kind says", () => {
     for (const template of [words.reversalTemplate({ firstName: "A", course: "C", term: "T" }), words.secondPlaceTemplate({ firstName: "A", course: "C", term: "T" })]) {
       for (const banned of ["waitlist", "rejected", "pool", "on hold", "score", "lean"]) assert.ok(!template.toLowerCase().includes(banned));
     }
+  });
+  test("the two templates are the owner's, with contractions, and the second place's is one text for both forms", () => {
+    const reversal = words.reversalTemplate({ firstName: "Bea", course: "C", term: "T" }).split("\n\n");
+    assert.deepEqual(reversal, ["Hello Bea,", "We’ve changed what we told you about your application to C, T. Please read your application on the site for where it stands now.", "We’re sorry for the confusion."]);
+    const second = words.secondPlaceTemplate({ firstName: "Bea", course: "C", term: "T" }).split("\n\n");
+    assert.deepEqual(second, ["Hello Bea,", "We’d like to offer you a place on C, T. This is a second place this term, beside the one you already hold.", "Your application on the site has the details."]);
   });
   test("with no address the template refuses", () => {
     assert.throws(() => draw("accept", { ...V, applicationUrl: "" }), /no-application-address/);

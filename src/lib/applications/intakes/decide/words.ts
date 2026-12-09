@@ -1,5 +1,6 @@
 import { answerLinkTarget } from "@/lib/answers/answerLink";
 import type { EmailWording } from "../../model";
+import { secondPlaceMessageTemplate } from "../../intake/secondPlaceWords";
 import { paragraphsOf } from "../confirmationWords";
 
 /**
@@ -54,9 +55,9 @@ export const OUTCOME_KIND_LABEL: Record<OutcomeEmailKind, string> = {
 };
 
 export type OutcomeValues = {
-  /** "Technical AI Safety". */
+  /** A course's name, as the intake gives it. */
   course: string;
-  /** "Spring 2027". */
+  /** A term's label. */
   term: string;
   /** Where the person reads their application, or "" when the site has no address of its own. */
   applicationUrl: string;
@@ -70,8 +71,10 @@ export type OutcomeValues = {
 
 export type OutcomeLines = {
   subject: string;
-  /** The first line, which is also the preview. */
+  /** The first line. */
   received: string;
+  /** What a mail app shows beside the subject: the first line, except for an admin's own message, whose greeting is not worth a preview. */
+  preheader: string;
   /** Every further paragraph, in order. Plain text. */
   paragraphs: string[];
   /** "Book a time" with its address, or null. */
@@ -93,8 +96,9 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
 export const OUTCOME_LINK_LABEL = "Open your application on the site";
 export const BOOK_A_TIME = "Book a time";
 
-const EVENTS_SENTENCE = "We would love to see you at our events, which anybody can come to.";
-const NO_THIS_TIME = "We are not able to offer you a place this time.";
+const EVENTS_SENTENCE = "We’d love to see you at our events.";
+const COMING_SENTENCE = "Open your application to tell us you’re coming, or let us know if you can’t make it.";
+const NO_THIS_TIME = "We can’t offer you a place this time.";
 
 /** The email's sentences for these values. Wording the intake wrote of its own is added under the first line. */
 export function outcomeLines(
@@ -102,6 +106,15 @@ export function outcomeLines(
   v: OutcomeValues,
   wording?: Pick<EmailWording, "subject" | "body"> | null,
 ): OutcomeLines {
+  const lines = outcomeLinesRaw(kind, v, wording);
+  return { ...lines, preheader: lines.preheader || lines.received };
+}
+
+function outcomeLinesRaw(
+  kind: OutcomeEmailKind,
+  v: OutcomeValues,
+  wording?: Pick<EmailWording, "subject" | "body"> | null,
+): Omit<OutcomeLines, "preheader"> & { preheader?: string } {
   const ownSubject = wording?.subject.trim() ?? "";
   const own = wording ? paragraphsOf(wording.body) : [];
   const said = paragraphsOf(v.message);
@@ -112,24 +125,24 @@ export function outcomeLines(
   switch (kind) {
     case "accept": {
       const received = `You have a place on ${v.course}, ${v.term}.`;
-      return { ...base, subject: ownSubject || received, received, paragraphs: [...own, ...said] };
+      return { ...base, subject: ownSubject || `You have a place on ${v.course}, ${v.term}`, received, paragraphs: [COMING_SENTENCE, ...own, ...said] };
     }
     case "lets-talk": {
-      const received = `Thank you for applying to ${v.course}, ${v.term}. We would like to talk with you.`;
+      const received = `Thank you for applying to ${v.course}, ${v.term}. We’d like to talk with you.`;
       return {
         ...base,
-        subject: ownSubject || `We would like to talk about ${v.course}, ${v.term}`,
+        subject: ownSubject || `We’d like to talk about ${v.course}, ${v.term}`,
         received,
         paragraphs: [...own, ...said],
         button: target ? { label: BOOK_A_TIME, href: target.href } : null,
       };
     }
     case "another-course": {
-      const received = `Thank you for applying to ${v.course}, ${v.term}. We think ${v.otherCourse} would suit you better.`;
+      const received = `Thank you for applying to ${v.course}, ${v.term}. We can’t offer you a place on it this time, but we think ${v.otherCourse} would suit you better.`;
       return { ...base, subject: ownSubject || `A suggestion about your application to ${v.course}`, received, paragraphs: [...own, ...said] };
     }
     case "invitation": {
-      const received = `You are invited to join ${v.course}, ${v.term}.`;
+      const received = `You’re invited to join ${v.course}, ${v.term}.`;
       return {
         ...base,
         subject: ownSubject || received,
@@ -143,29 +156,28 @@ export function outcomeLines(
     }
     case "reversal": {
       const [first = "", ...rest] = said;
-      return { ...base, subject: ownSubject || `About your application to ${v.course}, ${v.term}`, received: first, paragraphs: rest };
+      return { ...base, subject: ownSubject || `About your application to ${v.course}, ${v.term}`, received: first, preheader: rest[0] ?? first, paragraphs: rest };
     }
     case "second-place": {
       const [first = "", ...rest] = said;
-      return { ...base, subject: ownSubject || `A second place on ${v.course}, ${v.term}`, received: first, paragraphs: rest };
+      return { ...base, subject: ownSubject || `A second place on ${v.course}, ${v.term}`, received: first, preheader: rest[0] ?? first, paragraphs: rest };
     }
   }
 }
 
 /** The message box of a reversal, filled in for the admin to edit. They press send themselves. */
+/** The preview of a second place before the admin has written their message. */
+export const YOUR_OWN_MESSAGE_GOES_HERE = "Your own message goes here.";
+
 export function reversalTemplate(input: { firstName: string; course: string; term: string }): string {
   return [
     `Hello ${input.firstName},`,
-    `We have changed what we told you about your application to ${input.course}, ${input.term}. Please read your application on the site for where it stands now.`,
-    "We are sorry for the confusion.",
+    `We’ve changed what we told you about your application to ${input.course}, ${input.term}. Please read your application on the site for where it stands now.`,
+    "We’re sorry for the confusion.",
   ].join("\n\n");
 }
 
-/** The message box of a second place, filled in for the admin to edit. They press send themselves. */
+/** The message box of a second place, filled in for the admin to edit. They press send themselves. One template for both forms. */
 export function secondPlaceTemplate(input: { firstName: string; course: string; term: string }): string {
-  return [
-    `Hello ${input.firstName},`,
-    `We would like to offer you a place on ${input.course}, ${input.term}. This is a second place this term, beside the one you already hold.`,
-    "Your application on the site has the details.",
-  ].join("\n\n");
+  return secondPlaceMessageTemplate({ firstName: input.firstName, programme: input.course, term: input.term });
 }

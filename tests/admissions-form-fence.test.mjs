@@ -1610,6 +1610,14 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an assessment of one application. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sending a sent decision's email again, through resendDecisionEmail, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to sending a sent decision's email again. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
     perCourse: "serves",
@@ -2838,6 +2846,19 @@ const ROUND_READERS = new Map([
       proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
       why:
         "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is claimed or written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/resend.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "sends a sent decision's email again on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is sent",
     },
   ],
   [
@@ -5160,6 +5181,14 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess/route.ts",
     { doors: [], why: "an admin's request to run Pangram's check or Claude's read on one application, through runIntakeAssessment" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/resend.ts",
+    { doors: ["resendDecisionEmail"], why: "sending a sent decision's email again when the first did not go, through the same claim" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend/route.ts",
+    { doors: [], why: "a decider's request to send a sent decision's email again, through resendDecisionEmail" },
   ],
   [
     "src/lib/applications/intakes/decide/facts.ts",

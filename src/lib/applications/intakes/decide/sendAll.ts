@@ -15,19 +15,30 @@ import type { Refusal } from "./store";
  * is named in the answer.
  */
 
-export type SendAllReceipt = { sent: number; emailed: number; skipped: number; untested: number };
+export type SendAllReceipt = {
+  sent: number;
+  emailed: number;
+  /** Sent, and the email did not go (held, suppressed or refused): each can be sent again from its row. */
+  notEmailed: number;
+  skipped: number;
+  untested: number;
+  /** The first sentence a skipped one was refused with, so the screen can say why. Null when nothing was refused. */
+  firstRefusal: string | null;
+};
 
 export async function sendAllReady(
   db: Firestore,
   actor: SessionUser,
   termId: string,
   intakeId: string,
+  /** Only these, when given (the rows ticked on the screen); each is still asked of the server again. */
+  only: readonly string[] | null = null,
   now: Date = new Date(),
 ): Promise<{ ok: true; value: SendAllReceipt } | Refusal> {
   const view = await readReadyToSend(db, actor, termId, intakeId);
   if (!view.ok) return { ok: false, status: 404, error: view.error };
-  const receipt: SendAllReceipt = { sent: 0, emailed: 0, skipped: 0, untested: 0 };
-  for (const row of view.value.ready.slice(0, DECIDE_LIMITS.maxSendAll)) {
+  const receipt: SendAllReceipt = { sent: 0, emailed: 0, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null };
+  for (const row of view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll)) {
     if (!row.tested) {
       receipt.untested += 1;
       continue;
@@ -39,10 +50,13 @@ export async function sendAllReady(
     const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "" }, now);
     if (!sent.ok) {
       receipt.skipped += 1;
+      receipt.firstRefusal ??= sent.error;
       continue;
     }
     receipt.sent += 1;
-    if (await deliverSentDecision(db, actor, termId, intakeId, row.uid, sent.value)) receipt.emailed += 1;
+    const delivery = await deliverSentDecision(db, actor, termId, intakeId, row.uid, sent.value);
+    if (delivery.emailed) receipt.emailed += 1;
+    else if (sent.value.kind) receipt.notEmailed += 1;
   }
   return { ok: true, value: receipt };
 }

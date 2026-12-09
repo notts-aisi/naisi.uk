@@ -37,8 +37,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   try {
     const done = await inviteToIntake(db, user, roundId, programmeId, parsed.value.uid);
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
-    const emailed = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
-    return NextResponse.json({ ok: true, emailed }, { headers: NOT_KEPT });
+    const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
+    return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why }, { headers: NOT_KEPT });
   } catch (err) {
     console.error("[intake-decide] an invitation failed", roundId, programmeId, err);
     return NextResponse.json({ error: COULD_NOT_SEND_DECISION }, { status: 500, headers: NOT_KEPT });

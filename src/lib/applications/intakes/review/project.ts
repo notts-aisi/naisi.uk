@@ -104,8 +104,12 @@ const civilLabel = (day: string): string => {
   return Number.isNaN(at.getTime()) ? day : dateLabel(at);
 };
 
+/** Somebody a decider invited to an invitation-only course, who has applied for nothing. */
+const isInvited = (application: IntakeApplicationDoc): boolean => application.via === "invitation" && application.result?.outcome === "invitation";
+
 /** "Sent 5 Feb 2027", "Started 3 Feb 2027", or the bare word when no time is stored. */
 export function sentLine(application: IntakeApplicationDoc): string {
+  if (isInvited(application)) return application.result?.sentAt ? `Invited ${dateLabel(application.result.sentAt)}` : "Invited";
   if (application.stage === "sent") return application.sentAt ? `Sent ${dateLabel(application.sentAt)}` : "Sent";
   const at = application.updatedAt ?? application.createdAt;
   return at ? `Started ${dateLabel(at)}` : "Started";
@@ -263,7 +267,7 @@ function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["deci
 function internalRow(fact: Facts, context: Context, sections: readonly ReviewSection[]): Internal {
   const app = fact.application;
   const subs = submitted(fact.reviews);
-  const stage = stageOf({ applicationStage: app.stage, reviewsSubmitted: subs.length, decision: fact.decision });
+  const stage = stageOf({ applicationStage: app.stage, invited: isInvited(app), reviewsSubmitted: subs.length, decision: fact.decision });
   const score = applicationScoreOf(subs, sections);
   const leanCount = new Map<Lean, number>();
   for (const review of subs) if (review.lean) leanCount.set(review.lean, (leanCount.get(review.lean) ?? 0) + 1);
@@ -532,7 +536,7 @@ export function oneFor(
   };
   if (!gate.others(app.uid)) return base;
   const subs = submitted(fact.reviews);
-  const stage = stageOf({ applicationStage: app.stage, reviewsSubmitted: subs.length, decision: fact.decision });
+  const stage = stageOf({ applicationStage: app.stage, invited: isInvited(app), reviewsSubmitted: subs.length, decision: fact.decision });
   return {
     ...base,
     email: app.email,

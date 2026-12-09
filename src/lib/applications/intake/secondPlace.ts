@@ -121,7 +121,11 @@ export type SecondPlaceView = {
   choices: { programmeId: string; shortName: string }[];
 };
 
-export type SecondPlaceResult = { ok: true; secondPlace: SecondPlaceView } | Refusal;
+/**
+ * `mail` is set only by a give: whether the admin's message went, and when it did not, why in a few words, so the
+ * admin is told and not only the log.
+ */
+export type SecondPlaceResult = { ok: true; secondPlace: SecondPlaceView; mail?: { sent: boolean; why: string | null } } | Refusal;
 
 /** What one application and its decisions say about places, read the same way by the view and the writers. */
 function placeFacts(form: ApplicationForm, application: ApplicationDoc, decision: DecisionDoc | null) {
@@ -351,14 +355,21 @@ export async function giveSecondPlace(
   if (!written.ok) return written;
   // The admin's own message, at the moment the place is given, so they are told before their Home shows it.
   const told = mail as { to: string; programme: string; term: string } | null;
+  let delivery: { sent: boolean; why: string | null } = { sent: false, why: "they have no address on their application" };
   if (told) {
     try {
-      await sendSecondPlaceMessage({ to: told.to, roundId, course: told.programme, term: told.term, message, actorUid: user.uid });
+      const sent = await sendSecondPlaceMessage({ to: told.to, roundId, course: told.programme, term: told.term, message, actorUid: user.uid });
+      delivery =
+        sent.delivered.length > 0
+          ? { sent: true, why: null }
+          : { sent: false, why: sent.suppressed.length > 0 ? "that address is suppressed" : sent.held.length > 0 ? "mail is held on this copy of the site" : "no mail went" };
     } catch (err) {
       console.error("[second-place] the message did not go", roundId, err);
+      delivery = { sent: false, why: "the mail service refused it" };
     }
   }
-  return loadSecondPlace(db, user, roundId, uid);
+  const loaded = await loadSecondPlace(db, user, roundId, uid);
+  return loaded.ok ? { ...loaded, mail: delivery } : loaded;
 }
 
 /** Take a second place back, while its person has no row on the programme's run. Emails nobody. */

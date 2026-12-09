@@ -11,6 +11,7 @@ import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
 import {
   DECIDE_LIMITS,
+  IN_A_GROUP_STILL,
   NOTHING_TO_REVERSE,
   NOT_FOUND_ERROR,
   REVERSAL_NEEDS_MESSAGE,
@@ -41,7 +42,11 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * off the run first. The email goes after the commit, once, behind a claimed
  * marker.
  *
- * The person's `reply` is the applicant's and is not written here.
+ * Their `reply` is cleared in the same write as their `result`, so an old
+ * answer never sits beside the next outcome (the only time a reply is written
+ * here). Reversing a DECLINE takes a reason only and sends nothing: the person
+ * was never told anything. A place is given back once: only a row that is
+ * still an accepted place from this intake comes down, with its count.
  */
 export async function reverseDecision(
   db: Firestore,
@@ -67,10 +72,14 @@ export async function reverseDecision(
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     if (!reason) return refuse(400, REVERSAL_NEEDS_REASON);
-    if (!message) return refuse(400, REVERSAL_NEEDS_MESSAGE);
     const { app, decision, entry, settings } = facts;
     if (!app || !decision || !decision.wasSent) return refuse(409, NOTHING_TO_REVERSE);
-    if (!settings || !outcomeTestIsCurrent("reversal", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.reversal));
+    // A declined person was never told anything, so reversing a decline takes a reason and sends no message.
+    const wasDecline = lastSentOutcome(decision) === "decline";
+    if (!wasDecline) {
+      if (!message) return refuse(400, REVERSAL_NEEDS_MESSAGE);
+      if (!settings || !outcomeTestIsCurrent("reversal", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.reversal));
+    }
 
     // The place on the run, if they were handed one.
     const wasAccepted = app.result?.outcome === "accept";
@@ -83,9 +92,12 @@ export async function reverseDecision(
       const seatStatus = seat.exists ? (seat.data() ?? {}).status : null;
       seated = seat.exists && seatStatus !== "withdrawn";
       const from = row.exists ? ((row.data() ?? {}).fromForm as { roundId?: unknown; programmeId?: unknown } | undefined) : undefined;
-      giveBack = row.exists && from?.roundId === termId && from?.programmeId === intakeId;
+      // A place is given back once: only a row that is still an accepted place from THIS intake is taken down, and
+      // the count moves with it. A row that has gone, or moved to another status (the person was taken off the run),
+      // changes nothing, and the answer says so.
+      giveBack = row.exists && from?.roundId === termId && from?.programmeId === intakeId && (row.data() ?? {}).status === "accepted";
     }
-    if (seated) return refuse(409, "They are in a group on this course’s run. Take them off the run first, then reverse the decision.");
+    if (seated) return refuse(409, IN_A_GROUP_STILL);
 
     const was = lastSentOutcome(decision);
     tx.update(facts.decisionRef, {
@@ -103,7 +115,8 @@ export async function reverseDecision(
       reversals: [...decision.reversals.map((each) => ({ byUid: each.byUid, at: each.at, reason: each.reason })), { byUid: actor.uid, at: now, reason, was }],
       updatedAt: FieldValue.serverTimestamp(),
     });
-    tx.update(facts.appRef, { result: null, updatedAt: FieldValue.serverTimestamp() });
+    // Their reply goes with their result, in the same write, so an old "I'm coming" never sits beside the next outcome.
+    tx.update(facts.appRef, { result: null, reply: null, updatedAt: FieldValue.serverTimestamp() });
     if (giveBack && rowRef && entry.runId) {
       tx.delete(rowRef);
       tx.update(runRef(db, entry.runId), { "applicationCounts.accepted": FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
@@ -112,17 +125,18 @@ export async function reverseDecision(
       ok: true,
       value: {
         outcome: null,
-        kind: "reversal",
+        kind: wasDecline ? null : "reversal",
         secondPlace: false,
         to: app.email,
         course: entry.name,
         term: facts.term.round.label,
-        message,
+        message: wasDecline ? "" : message,
         bookingLink: "",
         otherCourse: "",
-        wording: settings.outcomeWording.reversal ?? null,
+        wording: settings ? (settings.outcomeWording.reversal ?? null) : null,
         marker: `emails.r${decision.reversals.length + 1}`,
         handedOver: false,
+        placeGivenBack: wasAccepted ? giveBack : undefined,
       },
     };
   });

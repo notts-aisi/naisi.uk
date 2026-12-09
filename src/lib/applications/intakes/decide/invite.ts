@@ -1,9 +1,11 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeUser } from "@/lib/firestore/users";
 import { canDecide } from "../access";
-import { isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { normaliseIntakeSettings } from "../normalise";
+import type { IntakeEntry, IntakeSettingsDoc } from "../model";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
@@ -35,6 +37,69 @@ export const NOT_BY_INVITATION = "This course takes applications by its form, so
 export const ALREADY_THERE = "That person already has a record at this course.";
 export const CANNOT_BE_INVITED = "That person cannot be invited.";
 
+/** What an invitation is made of, read: the person's account, the record it will create and the intake's settings. */
+export type InvitationPlan = {
+  appRef: DocumentReference;
+  email: string;
+  displayName: string;
+  settings: IntakeSettingsDoc;
+  courseId: string | null;
+};
+
+/**
+ * Read what an invitation to `entry` of this term needs, in the caller's
+ * transaction, and refuse what cannot be: the intake takes no invitation (it
+ * takes applications by its form), the person has a record there already, the
+ * person's account may not be invited, or the Invitation email has not been
+ * tested for THAT intake as it is worded now. The caller has asked who may.
+ * Call BEFORE any write of the transaction.
+ */
+export async function planInvitation(
+  db: Firestore,
+  tx: Transaction,
+  termId: string,
+  intakeId: string,
+  entry: IntakeEntry,
+  uid: string,
+): Promise<{ ok: true; plan: InvitationPlan } | Refusal> {
+  if (entry.joinMode !== "invitation") return refuse(409, NOT_BY_INVITATION);
+  const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid));
+  const [appSnap, accountSnap, settingsSnap] = await Promise.all([
+    tx.get(appRef),
+    tx.get(db.collection("users").doc(uid)),
+    tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+  ]);
+  if (appSnap.exists) return refuse(409, ALREADY_THERE);
+  const account = accountSnap.exists ? normalizeUser(accountSnap.id, accountSnap.data() ?? {}) : null;
+  if (!account || !["member", "committee", "admin"].includes(account.role) || !account.email) return refuse(409, CANNOT_BE_INVITED);
+  const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
+  if (!settings || !outcomeTestIsCurrent("invitation", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.invitation));
+  return { ok: true, plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId } };
+}
+
+/** Write the invitation a plan said could be made: the person's own record at the intake, with the invitation on it. */
+export function applyInvitation(tx: Transaction, plan: InvitationPlan, input: { termId: string; intakeId: string; uid: string; actorUid: string; now: Date }) {
+  tx.create(plan.appRef, {
+    termId: input.termId,
+    intakeId: input.intakeId,
+    courseId: plan.courseId,
+    uid: input.uid,
+    email: plan.email,
+    displayName: plan.displayName,
+    via: "invitation",
+    stage: "started",
+    answers: {},
+    sharedSnapshot: null,
+    sentAt: null,
+    afterDeadline: false,
+    invitedByUid: input.actorUid,
+    result: { outcome: "invitation", sentAt: input.now, message: "", bookingLink: null, suggestedIntake: null },
+    reply: null,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
 export async function inviteToIntake(
   db: Firestore,
   actor: SessionUser,
@@ -52,45 +117,22 @@ export async function inviteToIntake(
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    if (facts.entry.joinMode !== "invitation") return refuse(409, NOT_BY_INVITATION);
-    if (facts.app) return refuse(409, ALREADY_THERE);
-    const accountSnap = await tx.get(db.collection("users").doc(uid));
-    const account = accountSnap.exists ? normalizeUser(accountSnap.id, accountSnap.data() ?? {}) : null;
-    if (!account || !["member", "committee", "admin"].includes(account.role) || !account.email) return refuse(409, CANNOT_BE_INVITED);
-    if (!facts.settings || !outcomeTestIsCurrent("invitation", facts.settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.invitation));
-
-    tx.create(facts.appRef, {
-      termId,
-      intakeId,
-      courseId: facts.entry.courseId,
-      uid,
-      email: account.email,
-      displayName: account.displayName ?? "",
-      via: "invitation",
-      stage: "started",
-      answers: {},
-      sharedSnapshot: null,
-      sentAt: null,
-      afterDeadline: false,
-      invitedByUid: actor.uid,
-      result: { outcome: "invitation", sentAt: now, message: "", bookingLink: null, suggestedIntake: null },
-      reply: null,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    const planned = await planInvitation(db, tx, termId, intakeId, facts.entry, uid);
+    if (!planned.ok) return planned;
+    applyInvitation(tx, planned.plan, { termId, intakeId, uid, actorUid: actor.uid, now });
     return {
       ok: true,
       value: {
         outcome: null,
         kind: "invitation",
         secondPlace: false,
-        to: account.email,
+        to: planned.plan.email,
         course: facts.entry.name,
         term: facts.term.round.label,
         message: "",
         bookingLink: "",
         otherCourse: "",
-        wording: facts.settings.outcomeWording.invitation ?? null,
+        wording: planned.plan.settings.outcomeWording.invitation ?? null,
         marker: "invitationEmail",
         markerOn: "application",
         handedOver: false,

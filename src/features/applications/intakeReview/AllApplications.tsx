@@ -30,7 +30,7 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
         <span className={styles.sub}>{row.sentLine}</span>
       </td>
       <td>{row.stageLabel}</td>
-      <td>{row.stage === "started" ? <span className={styles.muted}>Not sent</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
+      <td>{row.stage === "invited" ? <span className={styles.muted}>Awaiting their answer</span> : row.stage === "started" ? <span className={styles.muted}>Not sent</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
       <td className={styles.score}>{row.score ?? <span className={styles.muted}>Not scored</span>}</td>
       <td>{row.leans.map((lean) => `${lean.label}${lean.count > 1 ? ` ×${lean.count}` : ""}`).join(" · ")}</td>
       <td>
@@ -201,7 +201,7 @@ export default function AllApplications({
             {view && view.rows.length === 0 ? (
               <tr>
                 <td colSpan={8} className={styles.muted}>
-                  {view.total === 0 ? "Nobody has started an application to this course yet." : "No application matches those filters."}
+                  {view.total === 0 ? "Nobody has applied to this course yet." : "No application matches those filters."}
                 </td>
               </tr>
             ) : null}

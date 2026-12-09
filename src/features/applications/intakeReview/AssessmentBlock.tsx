@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { PanelView } from "@/lib/applications/intakes/decide/read";
 import { DecideError, runAssessment } from "./decideClient";
 import styles from "./decide.module.css";
@@ -13,7 +14,7 @@ import review from "./intakeReview.module.css";
  * was last run and by whom. Claude's read is a reading aid and never decides.
  */
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => formatSiteDate(new Date(iso), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default function AssessmentBlock({ api, uid, initial }: { api: string; uid: string; initial: NonNullable<PanelView["assessment"]> }) {
   const [block, setBlock] = useState(initial);

@@ -1038,11 +1038,11 @@ the decider's own address), and draw every sentence from `src/lib/applications/i
 
 | Kind | To | Says |
 | --- | --- | --- |
-| accepted | the applicant | a place on the course this term, and a link to their application |
+| accepted | the applicant | a place on the course this term, to open their application and say they're coming (or can't), and a link to it |
 | Let's talk | the applicant | the decider's own message, "Book a time" if a link was given, a link |
-| another course | the applicant | that another course suits them better, and the decider's line if any |
-| invitation | the person invited | that they are invited, and where to accept or decline |
-| not this time | the applicant | the intake's own kind no, and that we would love them at our events |
+| another course | the applicant | that we can't offer a place on this one, that we think another course would suit them better, and the decider's line if any |
+| invitation | the person invited | that they're invited, and where to accept or decline (sent for an invitation, and for a suggestion of an invitation-only course) |
+| not this time | the applicant | the intake's own kind no, and that we'd love to see them at our events |
 | reversal | the applicant | the admin's own message |
 | second place | the person | the admin's own message |
 

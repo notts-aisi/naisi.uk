@@ -5,13 +5,15 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide, roleOnIntake } from "../access";
+import { accessOfIntake } from "../review/world";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
-import { claimEmail, finishEmail } from "./emailMarker";
+import { claimEmail, finishEmail, releaseEmail } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
 import { applyHandOver, planHandOver } from "./handOver";
+import { applyInvitation, planInvitation, type InvitationPlan } from "./invite";
 import {
   COULD_NOT_SEND_DECISION,
   DECIDED_OFFLINE,
@@ -21,6 +23,7 @@ import {
   NOTHING_TO_SEND,
   NOT_FOUND_ERROR,
   NOT_SENT_APPLICATION,
+  ONLY_THE_INVITED_COURSES_DECIDERS,
   SECOND_PLACE_ADMIN_ONLY,
   testFirst,
   type DecideOutcome,
@@ -57,8 +60,9 @@ import type { Done, Refusal } from "./store";
  * THE EMAIL goes AFTER the commit, once, behind a claimed marker
  * (`./emailMarker.ts`). A person whose application is declined is sent
  * nothing, and "on hold" is never sent at all: neither has an email kind.
- * What an email cannot do is undo a send: a failure is logged, the application
- * stays sent, and the marker lets a retry finish it.
+ * What an email cannot do is undo a send: a failure is logged and told, the
+ * application stays sent, and the claim is let go so the email can be sent
+ * again from the row (`./resend.ts`).
  */
 
 export type SentDecision = {
@@ -78,7 +82,14 @@ export type SentDecision = {
   marker: string;
   markerOn?: "application";
   handedOver: boolean;
+  /** The intake whose application page the email links to, when it is not this one (an invitation made by a suggestion). */
+  linkIntakeId?: string;
+  /** A reversal only: whether a place on the run was given back (false: there was none to give). */
+  placeGivenBack?: boolean;
 };
+
+/** What became of an email: whether it went, and if not, in a few words why. */
+export type Delivery = { emailed: boolean; why: string | null };
 
 export async function sendDecision(
   db: Firestore,
@@ -126,15 +137,27 @@ export async function sendDecision(
       if (!message) return refuse(400, NEEDS_THE_MESSAGE);
     }
 
-    const baseKind = EMAIL_KIND_OF[outcome];
-    const kind: OutcomeEmailKind | null = secondPlace ? "second-place" : baseKind;
-    if (kind && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
-
     const suggested = outcome === "suggest" ? decision.suggestedIntake : null;
     const otherEntry = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
     if (outcome === "suggest" && !otherEntry) return refuse(409, NOTHING_TO_SEND);
 
-    const plan = outcome === "accept" ? await planHandOver(db, tx, entry, uid, now) : null;
+    // A suggestion of an intake that is by invitation IS an invitation: one send makes both, and the person is
+    // emailed the Invitation alone. Only somebody who may invite to THAT course can send it.
+    let invitation: InvitationPlan | null = null;
+    if (suggested && otherEntry && otherEntry.joinMode === "invitation") {
+      const there = { termId, intakeId: suggested.intakeId, uid };
+      if (!canDecide(actor, accessOfIntake(termId, suggested.intakeId, otherEntry), there)) return refuse(403, ONLY_THE_INVITED_COURSES_DECIDERS);
+      const planned = await planInvitation(db, tx, termId, suggested.intakeId, otherEntry, uid);
+      if (!planned.ok) return planned;
+      invitation = planned.plan;
+    }
+
+    const baseKind = EMAIL_KIND_OF[outcome];
+    const kind: OutcomeEmailKind | null = secondPlace ? "second-place" : invitation ? "invitation" : baseKind;
+    // The Invitation's test was asked of the invited course's own settings, by the plan.
+    if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
+
+    const plan = outcome === "accept" ? await planHandOver(db, tx, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
     // Everything is read; now write, together.
@@ -171,8 +194,10 @@ export async function sendDecision(
         uid,
         displayName: app.displayName,
         actorUid: actor.uid,
+        actorName: (actor.displayName ?? "").trim() || "Someone",
       });
     }
+    if (invitation && suggested) applyInvitation(tx, invitation, { termId, intakeId: suggested.intakeId, uid, actorUid: actor.uid, now });
     return {
       ok: true,
       value: {
@@ -180,14 +205,15 @@ export async function sendDecision(
         kind,
         secondPlace,
         to: app.email,
-        course: entry.name,
+        course: invitation && otherEntry ? otherEntry.name : entry.name,
         term: facts.term.round.label,
-        message: words,
+        message: invitation ? "" : words,
         bookingLink,
         otherCourse: otherEntry?.name ?? "",
-        wording: kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
+        wording: invitation ? (invitation.settings.outcomeWording.invitation ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
         marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
         handedOver,
+        ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
       },
     };
   });
@@ -195,19 +221,30 @@ export async function sendDecision(
 
 /**
  * The email of a send that committed, once. Never throws: the application is
- * already sent. Returns whether an email went from here.
+ * already sent. Says whether an email WENT (delivered to the address, not
+ * merely handed to the mail door) and, when it did not, why in a few words. A
+ * claim is let go when it did not, so the same press can be made again, once,
+ * through the same claim (`./resend.ts`).
  */
-export async function deliverSentDecision(db: Firestore, actor: SessionUser, termId: string, intakeId: string, uid: string, sent: SentDecision): Promise<boolean> {
-  if (!sent.kind || !sent.to) return false;
+export async function deliverSentDecision(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  uid: string,
+  sent: SentDecision,
+): Promise<Delivery> {
+  if (!sent.kind) return { emailed: false, why: null };
+  if (!sent.to) return { emailed: false, why: "their application has no address" };
   const id = intakeApplicationId(termId, intakeId, uid);
   const ref = db.collection(sent.markerOn === "application" ? INTAKE_APPLICATIONS_COLLECTION : INTAKE_DECISIONS_COLLECTION).doc(id);
   try {
-    if (!(await claimEmail(db, ref, sent.marker))) return false;
-    await sendIntakeOutcome({
+    if (!(await claimEmail(db, ref, sent.marker))) return { emailed: false, why: "it is being sent already, or has gone" };
+    const result = await sendIntakeOutcome({
       kind: sent.kind,
       to: sent.to,
       termId,
-      intakeId,
+      intakeId: sent.linkIntakeId ?? intakeId,
       course: sent.course,
       term: sent.term,
       message: sent.message,
@@ -216,11 +253,16 @@ export async function deliverSentDecision(db: Firestore, actor: SessionUser, ter
       wording: sent.wording,
       actorUid: actor.uid,
     });
-    await finishEmail(ref, sent.marker);
-    return true;
+    if (result.delivered.length > 0) {
+      await finishEmail(ref, sent.marker);
+      return { emailed: true, why: null };
+    }
+    await releaseEmail(ref, sent.marker);
+    return { emailed: false, why: result.suppressed.length > 0 ? "that address is suppressed" : result.held.length > 0 ? "mail is held on this copy of the site" : "no mail went" };
   } catch (err) {
     console.error("[intake-decide] the outcome email did not go", termId, intakeId, err);
-    return false;
+    await releaseEmail(ref, sent.marker);
+    return { emailed: false, why: "the mail service refused it" };
   }
 }
 

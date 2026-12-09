@@ -476,6 +476,20 @@ describe("the message that goes with a second place", () => {
     assert.equal(world.mail.length, 1);
   });
 
+  test("a message that did not go is told to the admin, never reported as sent", async () => {
+    world.mailFate = () => "suppressed";
+    const suppressed = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.equal(suppressed.status, 200);
+    assert.deepEqual([suppressed.body.emailed, suppressed.body.why], [false, "that address is suppressed"]);
+    reset(taisSeed());
+    world.mailFate = () => "fail";
+    const refused = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.deepEqual([refused.status, refused.body.emailed, refused.body.why], [200, false, "the mail service refused it"]);
+    reset(taisSeed());
+    const fine = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.equal(fine.body.emailed, true);
+  });
+
   test("the template for the box names them, the programme and the term, and no word applicants never see", async () => {
     const template = words.secondPlaceMessageTemplate({ firstName: "Dev", programme: "Technical AI Safety", term: "Autumn 2026" });
     assert.match(template, /Hello Dev,/);

@@ -39,8 +39,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   try {
     const sent = await sendDecision(db, user, roundId, programmeId, parsed.value.uid, { message: parsed.value.message });
     if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: sent.status, headers: NOT_KEPT });
-    const emailed = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, sent.value);
-    return NextResponse.json({ ok: true, emailed }, { headers: NOT_KEPT });
+    const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, sent.value);
+    return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why }, { headers: NOT_KEPT });
   } catch (err) {
     console.error("[intake-decide] a send failed", roundId, programmeId, err);
     return NextResponse.json({ error: COULD_NOT_SEND_DECISION }, { status: 500, headers: NOT_KEPT });

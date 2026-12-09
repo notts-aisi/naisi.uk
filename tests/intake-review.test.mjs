@@ -366,7 +366,7 @@ describe("7. counts, filters and the list agree; search", () => {
     await planAndReview();
     const all = await list("tess", "?view=all");
     const { counts } = all.body.view;
-    assert.deepEqual(counts, { started: 1, sent: 5, "in-review": 1, "on-hold": 1, "ready-to-send": 1, "decision-sent": 1 });
+    assert.deepEqual(counts, { started: 1, invited: 0, sent: 5, "in-review": 1, "on-hold": 1, "ready-to-send": 1, "decision-sent": 1 });
     for (const stage of Object.keys(counts)) {
       const filtered = await list("tess", `?view=all&stage=${stage}`);
       assert.equal(filtered.body.view.rows.length, counts[stage], stage);

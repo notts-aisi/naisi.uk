@@ -129,9 +129,9 @@ const WRITERS = {
     asks: "in-transaction",
     why: "reverses a sent decision: returns it to unsent, clears the person's own result and gives an accepted person's place on the run back",
   },
-  "src/lib/applications/intakes/decide/invite.ts#inviteToIntake": {
-    asks: "in-transaction",
-    why: "creates one person's own record at an invitation-only intake, with an invitation on it",
+  "src/lib/applications/intakes/decide/invite.ts#applyInvitation": {
+    asks: false,
+    why: "is called only from inside the transactions of inviteToIntake and sendDecision, each of which asks termRefusesWrites of the term it read before this writes the one record it planned",
   },
   "src/lib/applications/intakes/decide/assess.ts#claim": {
     asks: "in-transaction",
@@ -155,7 +155,11 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/decide/emailMarker.ts#claimEmail": {
     asks: false,
-    why: "claims the marker that makes an email go once, on a decision whose send has already committed; it changes no application, term or setting, only the marker",
+    why: "claims the marker that makes an email go once, on a decision whose send has already committed; it changes no term or setting and no field of an application anybody reads, only the email's own marker (on the decision, or on an invitation's record, whose reader ignores it)",
+  },
+  "src/lib/applications/intakes/decide/emailMarker.ts#releaseEmail": {
+    asks: false,
+    why: "lets the claim on an email go when it did not go, so it can be sent again; it writes only the email's own marker, and a term closing after a send does not unsend anything",
   },
   "src/lib/applications/intakes/decide/emailMarker.ts#finishEmail": {
     asks: false,

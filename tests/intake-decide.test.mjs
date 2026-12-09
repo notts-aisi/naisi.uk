@@ -22,17 +22,21 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { CAST, RUN, makeWorld } from "./lib/handoverWorld.mjs";
+import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
 const made = makeWorld("__intakeDecide");
-const { world, reset, lib } = made;
+const { world, reset, lib, call, formRoute } = made;
 
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
 const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
+const readLib = await lib("applications", "intakes", "decide", "read.ts");
+const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const stageLib = await lib("applications", "intakes", "review", "stage.ts");
+const listRoute = await formRoute("programmes", "[programmeId]", "review");
 
 for (const [uid, role, name] of [
   ["cora", "member", "Cora Hale"],
@@ -64,6 +68,8 @@ function seed({ tested = true, apps = ["bea", "ines", "cora", "dina", "eli"], ov
   for (const uid of apps) base[appPath(uid)] = sentApp(uid);
   if (tested) base[settingsPath(INTAKE)] = testedSettings(INTAKE);
   for (const uid of ["cora", "dina", "eli"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  // The intake's run is running, as it is once a term is under way: a lead's send may hand people onto it.
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
   return { ...base, ...over };
 }
 
@@ -77,7 +83,7 @@ const notThis = { kind: "decide", outcome: "not-this-time", message: "", booking
 const decline = { kind: "decide", outcome: "decline", message: "", bookingLink: "", suggestedIntakeId: null };
 
 async function deliver(actor, uid, sent) {
-  return sendLib.deliverSentDecision(world.db, as(actor), TERM, INTAKE, uid, sent.value);
+  return (await sendLib.deliverSentDecision(world.db, as(actor), TERM, INTAKE, uid, sent.value)).emailed;
 }
 
 describe("deciding", () => {
@@ -364,8 +370,8 @@ describe("an invitation", () => {
     assert.equal(done.ok, true, JSON.stringify(done));
     const record = world.db.read(appPath("bea"));
     assert.deepEqual([record.via, record.result.outcome, record.invitedByUid, record.reply], ["invitation", "invitation", "tess", null]);
-    assert.equal(await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value), true);
-    assert.equal(await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value), false);
+    assert.equal((await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value)).emailed, true);
+    assert.equal((await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", done.value)).emailed, false);
     assert.equal(world.mail.length, 1);
     assert.equal((await invite("tess", "bea")).status, 409, "once");
   });
@@ -380,5 +386,221 @@ describe("an invitation", () => {
     reset(seed());
     assert.equal((await invite("tess", "bea")).status, 409);
     assert.equal(world.mail.length, 0);
+  });
+});
+
+
+describe("only an admin's send starts a run", () => {
+  const draftRun = () => ({ [`courseRuns/${RUN.agiSpring}`]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01" }) });
+
+  test("a lead's send of one acceptance leaves a draft run a draft, and says to ask an admin", async () => {
+    reset(seed({ over: draftRun() }));
+    await decide("tess", "bea", accept);
+    const refused = await send("tess", "bea");
+    assert.equal(refused.status, 409);
+    assert.match(refused.error, /only an admin can send an acceptance that starts it running/);
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "draft");
+    assert.equal(world.db.read(appPath("bea")).result, undefined, "nothing was written");
+    assert.equal(world.db.read(`courseApplications/${INTAKE_RUN}__bea`), undefined);
+  });
+
+  test("an admin's does what the combined form's press does: the run starts running, with the person handed over", async () => {
+    reset(seed({ over: draftRun() }));
+    await decide("tess", "bea", accept);
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "running");
+    assert.equal(world.db.read(`courseApplications/${INTAKE_RUN}__bea`).status, "accepted");
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts.accepted, 1);
+  });
+
+  test("Ready to send tells an admin before the send that it would start the run, and tells a lead nothing of the sort", async () => {
+    reset(seed({ over: draftRun() }));
+    await decide("tess", "bea", accept);
+    assert.equal((await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.ready[0].startsRun, true);
+    assert.equal((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready[0].startsRun, false);
+  });
+
+  test("a person who already has a record on the run that is not an accepted place is refused", async () => {
+    reset(seed({ over: { [`courseApplications/${INTAKE_RUN}__bea`]: { runId: INTAKE_RUN, uid: "bea", status: "pending" } } }));
+    await decide("tess", "bea", accept);
+    const refused = await send("tess", "bea");
+    assert.equal(refused.status, 409);
+    assert.match(refused.error, /not an accepted place/);
+    assert.equal(world.db.read(appPath("bea")).result, undefined);
+  });
+});
+
+describe("an email that did not go is never reported as sent", () => {
+  test("a suppressed address, then a refusing mail service: told why, the claim let go, and listed to be sent again", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const sent = await send("tess", "bea");
+    world.mailFate = () => "suppressed";
+    const first = await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", sent.value);
+    assert.deepEqual([first.emailed, first.why], [false, "that address is suppressed"]);
+    assert.equal(world.db.read(decisionPath("bea")).emails["s0_0"].doneAt, undefined);
+    const listed = await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE);
+    assert.deepEqual(listed.value.emailNotSent.map((row) => [row.uid, row.kindLabel]), [["bea", "Accepted"]]);
+    world.mailFate = () => "fail";
+    const second = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.deepEqual([second.value.emailed, second.value.why], [false, "the mail service refused it"]);
+    // The same press, once the mail goes, sends it, once, through the same claim.
+    world.mailFate = null;
+    const third = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.equal(third.value.emailed, true);
+    assert.equal((await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea")).status, 409, "it went: nothing to send again");
+    assert.equal(world.mail.filter((m) => m.to === "bea@example.com").length >= 1, true);
+    assert.deepEqual((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent, []);
+  });
+
+  test("only a decider of the intake sends it again, and an email that went is not sent twice", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const sent = await send("tess", "bea");
+    await deliver("tess", "bea", sent);
+    world.mail.length = 0;
+    for (const who of ["lloyd", "nadia", "yusuf", "nobody", "bea"]) assert.equal((await resendLib.resendDecisionEmail(world.db, as(who), TERM, INTAKE, "bea")).status, 404, who);
+    assert.equal((await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea")).status, 409);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+describe("a reversal gives a place back once, clears the reply, and says nothing to a declined person", () => {
+  const GOOD = { reason: "Wrong person", message: "We got that wrong." };
+  const reverse = (actor, uid, input) => reverseLib.reverseDecision(world.db, as(actor), TERM, INTAKE, uid, input, t(8));
+
+  test("a row the person was taken off the run with is not taken down twice", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    const rowPath = `courseApplications/${INTAKE_RUN}__bea`;
+    await world.db.collection("courseApplications").doc(`${INTAKE_RUN}__bea`).update({ status: "withdrawn" });
+    const before = JSON.stringify(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts);
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(done.value.placeGivenBack, false);
+    assert.equal(world.db.read(rowPath).status, "withdrawn", "left as it was");
+    assert.equal(JSON.stringify(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts), before, "no count moved");
+  });
+
+  test("a place that is still an accepted place comes down with its count, once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await send("tess", "bea");
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.value.placeGivenBack, true);
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts.accepted, 0);
+  });
+
+  test("their reply goes with their result, in the same write", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await send("tess", "bea");
+    await world.db.collection("intakeApplications").doc(`${TERM}__${INTAKE}__bea`).update({ reply: { answer: "coming", at: t(7), reason: "" } });
+    await reverse("zach", "bea", GOOD);
+    const app = world.db.read(appPath("bea"));
+    assert.deepEqual([app.result, app.reply], [null, null]);
+  });
+
+  test("reversing a decline takes a reason only and emails nobody", async () => {
+    reset(seed({ over: { [settingsPath(INTAKE)]: testedSettings(INTAKE, ["accept"]) } }));
+    await decide("tess", "bea", decline);
+    await send("tess", "bea");
+    assert.equal((await reverse("zach", "bea", { reason: "", message: "" })).status, 400);
+    const done = await reverse("zach", "bea", { reason: "Spam, but not", message: "" });
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(done.value.kind, null);
+    assert.equal(world.db.read(appPath("bea")).result, null);
+    assert.deepEqual((await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", done.value)).emailed, false);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+describe("an invitation is its own stage, and a suggestion of an invitation-only course is an invitation", () => {
+  test("invited is worked out by the one stage function, and is not 'sent' or 'started'", () => {
+    assert.equal(stageLib.stageOf({ applicationStage: "started", invited: true, reviewsSubmitted: 0, decision: null }), "invited");
+    assert.equal(stageLib.stageOf({ applicationStage: "started", reviewsSubmitted: 0, decision: null }), "started");
+    assert.equal(stageLib.stageMatches("sent", "invited"), false);
+    assert.equal(stageLib.stageMatches("invited", "invited"), true);
+  });
+
+  test("the deciders' list reads an invitation record as Invited", async () => {
+    const invitationSeed = applySeed({ intake: { joinMode: "invitation" } });
+    invitationSeed[settingsPath(INTAKE)] = testedSettings(INTAKE);
+    reset(invitationSeed);
+    assert.equal((await inviteLib.inviteToIntake(world.db, as("tess"), TERM, INTAKE, "bea", t(9))).ok, true);
+    const list = await call("tess", listRoute.GET, { roundId: TERM, programmeId: INTAKE }, { query: "?view=all" });
+    const row = list.body.view.rows.find((each) => each.uid === "bea");
+    assert.deepEqual([row.stage, row.stageLabel], ["invited", "Invited"]);
+    assert.match(row.sentLine, /^Invited /);
+    assert.equal(list.body.view.counts.started, 0);
+    assert.equal(list.body.view.counts.invited, 1);
+  });
+
+  const twoByInvitation = (kinds) => {
+    const base = seed();
+    base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].joinMode = "invitation";
+    base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO, kinds);
+    return base;
+  };
+
+  test("sending it creates the person's invitation at that course and their one email is the Invitation", async () => {
+    reset(twoByInvitation(["invitation"]));
+    await decide("tess", "bea", suggest);
+    const lead = await send("tess", "bea");
+    assert.equal(lead.status, 403, "a lead of this course cannot invite to another's");
+    assert.match(lead.error, /only an admin or its own lead can invite/);
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)), undefined);
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "suggest");
+    const invited = world.db.read(appPath("bea", INTAKE_TWO));
+    assert.deepEqual([invited.via, invited.result.outcome, invited.invitedByUid], ["invitation", "invitation", "zach"]);
+    assert.equal(sent.value.kind, "invitation");
+    assert.equal((await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", sent.value)).emailed, true);
+    assert.equal(world.mail.length, 1, "one email, not two");
+    assert.match(JSON.stringify(world.mail[0]), /Alignment Research/);
+    assert.match(JSON.stringify(world.mail[0].react), new RegExp(`/applications/${encodeURIComponent(TERM)}/${encodeURIComponent(INTAKE_TWO)}`));
+  });
+
+  test("the course's own Invitation test is the gate, and a person who has a record there already is refused", async () => {
+    reset(twoByInvitation([]));
+    await decide("zach", "bea", suggest);
+    assert.match((await send("zach", "bea")).error, /Invitation test first/);
+    const gated = await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE);
+    assert.deepEqual([gated.value.ready[0].kind, gated.value.ready[0].tested, gated.value.ready[0].needsTestOn], ["invitation", false, "Alignment Research"]);
+    reset({ ...twoByInvitation(["invitation"]), [appPath("bea", INTAKE_TWO)]: sentApp("bea", INTAKE_TWO) });
+    await decide("zach", "bea", suggest);
+    assert.match((await send("zach", "bea")).error, /already has a record/);
+    assert.equal(world.db.read(appPath("bea")).result, undefined);
+  });
+});
+
+describe("what Ready to send lists is what the one stage function says", () => {
+  test("on hold, ready to send and an interview waiting for its final outcome agree with the list's stages", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await decide("tess", "ines", { kind: "hold", reason: "later", lookAgainOn: null });
+    await decide("tess", "cora", talk);
+    await send("tess", "cora");
+    await decide("tess", "cora", { kind: "met", notes: "ok" });
+    await decide("tess", "cora", accept);
+    await decide("tess", "dina", notThis);
+    await send("tess", "dina");
+    const list = await call("zach", listRoute.GET, { roundId: TERM, programmeId: INTAKE }, { query: "?view=all" });
+    const stages = Object.fromEntries(list.body.view.rows.map((row) => [row.uid, row.stage]));
+    const ready = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value;
+    assert.deepEqual(ready.ready.map((row) => row.uid).sort(), Object.keys(stages).filter((uid) => stages[uid] === "ready-to-send").sort());
+    assert.deepEqual(ready.onHold.map((row) => row.uid).sort(), Object.keys(stages).filter((uid) => stages[uid] === "on-hold").sort());
+    assert.deepEqual([stages.bea, stages.ines, stages.cora, stages.dina], ["ready-to-send", "on-hold", "ready-to-send", "decision-sent"]);
+  });
+
+  test("an application with an assessment record and no decision can be decided and sent", async () => {
+    reset(seed({ over: { [decisionPath("bea")]: { termId: TERM, intakeId: INTAKE, uid: "bea", assessment: { claude: { byUid: "zach", at: new Date().toISOString() } } } } }));
+    assert.equal((await decide("tess", "bea", notThis)).ok, true);
+    const sent = await send("tess", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.ok(world.db.read(decisionPath("bea")).assessment, "the record is kept");
   });
 });

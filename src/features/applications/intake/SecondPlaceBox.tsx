@@ -51,7 +51,7 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(method === "PUT" ? { programmeId, reason: why, message: words } : { programmeId, reason: why }),
       });
-      const data = (await response.json().catch(() => ({}))) as { secondPlace?: SecondPlaceView; error?: string };
+      const data = (await response.json().catch(() => ({}))) as { secondPlace?: SecondPlaceView; error?: string; emailed?: boolean; why?: string | null };
       if (!response.ok || !data.secondPlace) {
         setError(data.error ?? `It answered ${response.status}.`);
         return;
@@ -61,7 +61,8 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
       setReason("");
       setMessage("");
       setBackReason({});
-      setDone(after(shortName));
+      // Never say a message went that did not: the admin is told, so they can reach the person another way.
+      setDone(method === "PUT" && data.emailed === false ? `${after(shortName)} The email did not go${data.why ? `: ${data.why}` : ""}.` : after(shortName));
     } catch {
       setError("That couldn’t be sent. Check your connection and try again.");
     } finally {
@@ -122,8 +123,11 @@ export default function SecondPlaceBox({ apiBase, view: initial }: Props) {
             onChange={(event) => {
               setPicked(event.target.value);
               const choice = view.choices.find((each) => each.programmeId === event.target.value);
-              // The message starts from a template for the admin to edit; nothing is sent until they press the button.
-              setMessage(choice ? secondPlaceMessageTemplate({ firstName: view.name.trim().split(/\s+/)[0] ?? "", programme: choice.shortName, term: view.term }) : "");
+              const before = view.choices.find((each) => each.programmeId === picked);
+              const templateFor = (shortName: string) => secondPlaceMessageTemplate({ firstName: view.name.trim().split(/\s+/)[0] ?? "", programme: shortName, term: view.term });
+              // The message starts from a template for the admin to edit, and nothing is sent until they press the
+              // button. Changing the picker refills a box that is empty or still the last template, never one they edited.
+              if (!message.trim() || (before && message === templateFor(before.shortName))) setMessage(choice ? templateFor(choice.shortName) : "");
             }}
           >
             <option value="">Choose a programme</option>

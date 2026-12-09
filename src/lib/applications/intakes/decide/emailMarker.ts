@@ -55,3 +55,12 @@ export async function claimEmail(db: Firestore, ref: DocumentReference, path: st
 export async function finishEmail(ref: DocumentReference, path: string): Promise<void> {
   await ref.update({ [`${path}.doneAt`]: FieldValue.serverTimestamp() });
 }
+
+/** The email did not go: let the claim go, so the same press can be made again, once, through the same claim. */
+export async function releaseEmail(ref: DocumentReference, path: string): Promise<void> {
+  try {
+    await ref.update({ [`${path}.claimedAt`]: FieldValue.delete() });
+  } catch (err) {
+    console.error("[intake-decide] could not let an email's claim go", err);
+  }
+}

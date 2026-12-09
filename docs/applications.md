@@ -2697,7 +2697,7 @@ file (`intakes/apply/outcome.ts`): `result`, written only by a send, and `reply`
 applicant's own routes. Each is read back fail closed: a `result` that cannot be read shows nothing of an
 outcome and still counts as sent for refusing a change. An invitation to an invitation-only intake is the
 person's own application record at that intake, `via: "invitation"`, created by a decider's send
-(`decide/invite.ts`); it is stored as not sent by the person, so a staff list shows it as started.
+(`decide/invite.ts`); a staff list reads it as its own stage, "Invited", worked out by the one stage function, and never as started or not sent. A decider's "Suggest another course" that names an invitation-only course IS an invitation: sending it writes the person's `suggest` result and creates their invitation record at that course in the one transaction, and they get one email, the Invitation, drawn from that course's wording and gated by that course's own test. Only an admin or that course's lead can send it. That is the only way an invitation is made from the screens (`inviteToIntake` is the same writer, kept for a route).
 
 **A send** (`decide/sendOne.ts`, `sendDecision`) is one application and one transaction. It reads the
 term, the intake and its settings, the decision, the application and the person's other applications to the
@@ -2707,16 +2707,21 @@ an admin, or by an admin with no message; and an accept that cannot be handed on
 together the decision (`sentAt`, `sentByUid`, an entry in `sent[]`) and the person's `result`, and for an
 accept the hand-over onto the intake's run. That is the only moment anything here changes an applicant's own
 document. The email goes AFTER the commit, once, behind a claimed marker on the decision
-(`decide/emailMarker.ts`): a request cut off between the commit and the email can be retried, and a double
-press cannot send twice.
+(`decide/emailMarker.ts`), and "emailed" means the address took it: a held, suppressed or refused email is told
+as "Sent. The email did not go: [why]", the claim is let go, and the row is listed under "Sent, and the email did not
+go" with "Send the email again" (`decide/resend.ts`), which goes through the same claim and is refused once the email
+went. A double press cannot send twice.
 
 **The hand-over of one accepted person** (`decide/handOver.ts`) is the combined form's hand-over done for one
 person of a per-course term, beside it and not in place of it, because the combined form's reads the combined
 form's decisions: it writes the same row, `courseApplications/{runId}__{uid}` with
 `fromForm { roundId: termId, programmeId: intakeId }`, moves the run's accepted count by one and writes one
 line to the course log, in the send's own transaction, after asking `handOverBlocker` of what that
-transaction read. A draft run that can leave draft starts running with the first person handed over, as the
-press does; a run that cannot take people refuses the send with the hand-over's own sentence.
+transaction read. ONLY AN ADMIN'S SEND STARTS A RUN: an admin's send to a draft run that can leave draft starts it
+running with the first person handed over, as the press does (Ready to send says so before they press), and anybody
+else's (the lead's) meets the door that leaves a draft alone and is told to ask an admin. A run that cannot take people
+refuses the send with the hand-over's own sentence, and so does a person whose row on the run is not an accepted place.
+A reversal does not put a started run back to draft.
 
 **The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
 are seven kinds, all transactional: accepted, Let's talk, another course, invitation, not this time, a
@@ -2744,7 +2749,10 @@ blank is refused and nothing sends by itself. One transaction returns the decisi
 person's `result` (their page reads the pending sentence again), and for an accept removes the hand-over row
 and moves the run's count back. `leaveRun` is not used: it is the leaver's own door and emails them that they
 left. A person already in a group of the run is refused, with a sentence to take them off the run first.
-The person's `reply` is the applicant's and is not written.
+Their `reply` is cleared in the same write as their `result`, so an old answer never sits beside the next outcome. A place is given back once: only a row that is still an accepted place from this intake comes down, with its count; a row already gone or moved to another status changes nothing and the answer says so. Reversing a decline takes a reason only and emails nobody, because the person was never told anything.
+
+Ready to send reads every application of the term once to know who already holds a place on another intake
+(`placeHolders`): fine at a term's size, and the place to look if a term ever gets large.
 
 **The Pangram check and the Claude read** (`decide/assess.ts`, `…/decide/applications/[uid]/assess`) run
 only when an admin presses the button on one application. Neither the intake's lead nor a reviewer is sent

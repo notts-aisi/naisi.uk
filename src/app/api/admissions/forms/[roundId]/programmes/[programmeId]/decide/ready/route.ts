@@ -24,6 +24,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
   if (!db) return notConfigured();
   const view = await readReadyToSend(db, user, roundId, programmeId);
   if (!view.ok) return NextResponse.json({ error: view.error }, { status: view.status, headers: NOT_KEPT });
-  const { role, course, term, ready, onHold, interviews, tests, sendable } = view.value;
-  return NextResponse.json({ role, course, term, ready, onHold, interviews, tests, sendable }, { headers: NOT_KEPT });
+  const { role, course, term, ready, onHold, interviews, tests, emailNotSent, sendable } = view.value;
+  return NextResponse.json({ role, course, term, ready, onHold, interviews, tests, emailNotSent, sendable }, { headers: NOT_KEPT });
 }

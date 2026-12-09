@@ -37,10 +37,12 @@ export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
-export const sendOne = (api: string, uid: string, message = "") => call<{ ok: true; emailed: boolean }>(`${decideApiOf(api)}/send`, "POST", { uid, message });
-export const sendAll = (api: string) => call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", {});
+export type Told = { ok: true; emailed: boolean; why: string | null };
+export const sendOne = (api: string, uid: string, message = "") => call<Told>(`${decideApiOf(api)}/send`, "POST", { uid, message });
+export const sendAll = (api: string, uids: string[] | null) => call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", uids === null ? {} : { uids });
+export const resendEmail = (api: string, uid: string) => call<Told>(`${decideApiOf(api)}/resend`, "POST", { uid });
 export const sendTest = (api: string, kind: string) => call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind });
 export const reverseDecision = (api: string, uid: string, reason: string, message: string) =>
-  call<{ ok: true; emailed: boolean }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
+  call<Told & { placeGivenBack: boolean | null }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
 export const runAssessment = (api: string, uid: string, part: "claude" | "pangram") =>
   call<{ assessment: NonNullable<PanelView["assessment"]> }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}/assess`, "POST", { part });

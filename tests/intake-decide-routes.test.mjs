@@ -22,7 +22,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
+import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
 const made = makeWorld("__intakeDecideRoutes");
@@ -35,6 +35,7 @@ const previewRoute = await formRoute("programmes", "[programmeId]", "decide", "p
 const testRoute = await formRoute("programmes", "[programmeId]", "decide", "test");
 const reverseRoute = await formRoute("programmes", "[programmeId]", "decide", "reverse");
 const inviteRoute = await formRoute("programmes", "[programmeId]", "decide", "invite");
+const resendRoute = await formRoute("programmes", "[programmeId]", "decide", "resend");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 
 for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"], ["eli", "Eli Moss"]]) CAST[uid] = session(uid, "member", false, name);
@@ -55,6 +56,7 @@ const seed = (kinds = ["accept", "not-this-time", "lets-talk"]) => {
   for (const uid of Object.keys(NAMES)) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = tested(kinds);
   for (const uid of ["cora", "dina", "eli"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
   return base;
 };
 const accept = { kind: "decide", outcome: "accept" };
@@ -77,6 +79,7 @@ describe("every route refuses a view-as session and a signed-out caller, and wri
       [testRoute.POST, P(), { kind: "accept" }],
       [reverseRoute.POST, P(), { uid: "bea", reason: "r", message: "m" }],
       [inviteRoute.POST, P(), { uid: "bea" }],
+      [resendRoute.POST, P(), { uid: "bea" }],
     ]) {
       assert.equal((await call("tess", handler, params, { body, viewAs: true })).status, 403, handler.name);
       assert.equal((await call(null, handler, params, { body })).status, 401, handler.name);
@@ -215,5 +218,36 @@ describe("a reversal and an invitation", () => {
     assert.deepEqual([done.status, done.body.emailed], [200, true]);
     assert.equal(world.mail.length, 1);
     assert.equal((await call("tess", inviteRoute.POST, P(), { body: {} })).status, 400);
+  });
+});
+
+describe("the ticked rows, and an email sent again", () => {
+  test("Send n now sends only the ticked rows, and says what it left and why", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await decide("tess", "ines", { kind: "decide", outcome: "not-this-time" });
+    await decide("tess", "cora", { kind: "decide", outcome: "suggest", suggestedIntakeId: INTAKE_TWO });
+    const some = await call("tess", sendAllRoute.POST, P(), { body: { uids: ["ines", "cora"] } });
+    assert.deepEqual([some.body.sent, some.body.emailed, some.body.untested], [1, 1, 1]);
+    assert.equal(world.db.read(appPath("bea")).result, undefined, "an unticked row stays where it was");
+    assert.equal((await call("tess", sendAllRoute.POST, P(), { body: { uids: "everybody" } })).status, 400);
+    const rest = await call("tess", sendAllRoute.POST, P());
+    assert.deepEqual([rest.body.sent, rest.body.notEmailed], [1, 0]);
+  });
+
+  test("an email that did not go is not counted as emailed, and a decider sends it again once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    world.mailFate = () => "suppressed";
+    const sent = await send("tess", { uid: "bea" });
+    assert.deepEqual([sent.status, sent.body.emailed, sent.body.why], [200, false, "that address is suppressed"]);
+    const view = await ready("tess");
+    assert.deepEqual(view.body.emailNotSent.map((row) => row.uid), ["bea"]);
+    for (const who of NOT_THEM) assert.deepEqual([(await call(who, resendRoute.POST, P(), { body: { uid: "bea" } })).status], [404], who);
+    world.mailFate = null;
+    const again = await call("tess", resendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.deepEqual([again.status, again.body.emailed], [200, true]);
+    assert.equal((await call("tess", resendRoute.POST, P(), { body: { uid: "bea" } })).status, 409);
+    assert.deepEqual((await ready("tess")).body.emailNotSent, []);
   });
 });

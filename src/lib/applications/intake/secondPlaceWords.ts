@@ -21,7 +21,7 @@ export const NOT_ON_THE_FORM = "That programme isn’t on this form. Choose one 
 export function secondPlaceMessageTemplate(input: { firstName: string; programme: string; term: string }): string {
   return [
     `Hello ${input.firstName},`,
-    `We would like to offer you a place on ${input.programme}, ${input.term}. This is a second place this term, beside the one you already hold.`,
+    `We’d like to offer you a place on ${input.programme}, ${input.term}. This is a second place this term, beside the one you already hold.`,
     "Your application on the site has the details.",
   ].join("\n\n");
 }
