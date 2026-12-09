@@ -11,6 +11,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
+import { createOneShotReads } from "./latestOnly";
 import styles from "./adminList.module.css";
 
 /**
@@ -27,24 +28,18 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
+  // Only the newest read changes anything (see latestOnly.ts), so a slow read
+  // cannot put back rows a newer one already dropped, and the newest read
+  // ends both the first-load and the refreshing state.
+  const reads = useRef<ReturnType<typeof createOneShotReads<T>> | null>(null);
+  if (reads.current === null) {
+    reads.current = createOneShotReads<T>({ setItems, setError, setLoading, setRefreshing });
+  }
+
   useEffect(() => {
-    let cancelled = false;
-    load()
-      .then((rows) => {
-        if (!cancelled) {
-          setItems(rows);
-          setError(null);
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e : new Error(String(e)));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    const current = reads.current;
+    void current?.read(load);
+    return () => current?.cancel();
     // `load` is rebuilt each render; gate on the stable queryKey instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
@@ -52,14 +47,7 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   // Returns the re-read, so a caller that acted on a row can wait for the list
   // to catch up with its write instead of guessing when it has.
   const reload = useCallback(() => {
-    setRefreshing(true);
-    return load()
-      .then((rows) => {
-        setItems(rows);
-        setError(null);
-      })
-      .catch((e) => setError(e instanceof Error ? e : new Error(String(e))))
-      .finally(() => setRefreshing(false));
+    return reads.current?.read(load, { refresh: true }) ?? Promise.resolve();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
 

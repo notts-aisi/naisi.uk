@@ -1077,6 +1077,11 @@ const USERS = new Map([
       "arithmetic under test has to be the shipping arithmetic and not a copy of it",
   ],
   [
+    "admin-one-shot-list-latest-read.test.mjs",
+    "it runs `latestOnly.ts`, the gate the admin one-shot list reads through, which is a `.ts` " +
+      "module with no imports: the gate under test has to be the shipping one and not a copy of it",
+  ],
+  [
     "admissions-destroy.test.mjs",
     "it runs the round destroy end to end, so its graph is the cascade, the member-record sweep, " +
       "`memberRecords.ts`, the audit module and three route handlers at once; the promise under " +
