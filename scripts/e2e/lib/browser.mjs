@@ -803,6 +803,68 @@ export async function approvePendingApplicant(page, origin, { email }) {
 }
 
 // ---------------------------------------------------------------------------
+// What the page itself was told
+// ---------------------------------------------------------------------------
+
+/**
+ * Records the answers a PAGE received from one GET route, so a spec can hold
+ * what the page drew to what the page was told.
+ *
+ * WHY NOT A SECOND FETCH. A spec that draws a block from the page and then
+ * fetches the same route itself compares two reads made seconds apart. Where
+ * the answer comes from rows other runs can change, and every shard of the
+ * suite writes the same database, the two can differ with nothing wrong: an
+ * application form opened or closed between them moves "What's next" on
+ * Home. The page's own response is the answer its drawing was made from.
+ *
+ * Install it BEFORE the navigation that makes the request (a listener added
+ * afterwards sees nothing of it). `latest()` is the newest answer received so
+ * far, as `{ status, body }` with the body parsed when it is JSON, or null
+ * when the page has received none; it waits for every body still being read.
+ * `count()` says how many answers have arrived, for a message that names what
+ * was seen. `stop()` removes the listener.
+ *
+ * Matched on the path alone, so a query string does not hide an answer.
+ */
+export function recordPageResponses(page, pathname) {
+  const reads = [];
+  const onResponse = (response) => {
+    let url;
+    try {
+      url = new URL(response.url());
+    } catch {
+      return;
+    }
+    if (url.pathname !== pathname || response.request().method() !== "GET") return;
+    const status = response.status();
+    reads.push(
+      response
+        .text()
+        .then((text) => {
+          let body = text;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            // Not JSON: kept as the words it is.
+          }
+          return { status, body };
+        })
+        // A body that cannot be read (the page navigated away mid-read) is not an answer.
+        .catch(() => null),
+    );
+  };
+  page.on("response", onResponse);
+  return {
+    async latest() {
+      const answers = (await Promise.all(reads)).filter(Boolean);
+      return answers.length > 0 ? answers[answers.length - 1] : null;
+    },
+    count: () => reads.length,
+    stop: () => page.off("response", onResponse),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Pointer probe: what a pointer-driven component actually received
 // ---------------------------------------------------------------------------
 

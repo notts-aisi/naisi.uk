@@ -71,6 +71,7 @@ import {
   newIdentityPage,
   openBrowser,
   pageOwnText,
+  recordPageResponses,
   signInWithPassword,
   stubRecaptchaOnLoopback,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -980,6 +981,10 @@ test(
         const isToday = todayKey === lastSession.dateKey;
         const survey = await surveyNow();
 
+        // What Home is told by the overview route, kept from before it is asked: "What's next" is
+        // held to THIS answer, never to a later fetch of the route, because the term's forms are rows
+        // the suite's other shards open and close in the same database.
+        const homeOverview = recordPageResponses(lwAdaPage, `/api/courses/runs/${enc(lastWeek.runId)}/overview`);
         await signIn(lwAdaPage, lwAda);
         await lwAdaPage.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
         // The ticket: tonight, the last session, the group's hours.
@@ -1022,13 +1027,22 @@ test(
         const after = lwAdaPage.getByRole("region", { name: isToday ? LAST_WEEK_WORDS.afterTonight : LAST_WEEK_WORDS.afterLast, exact: true });
         await after.getByText(LAST_WEEK_WORDS.certificateLine, { exact: true }).waitFor({ timeout: WAIT_MS });
 
-        // What's next, as the term's forms stand: held to the overview route's own answer.
-        const overview = await fetchAs(lwAdaPage, `/api/courses/runs/${enc(lastWeek.runId)}/overview`);
+        // What's next, held to the answer Home itself received from the overview route (the survey
+        // card above is drawn from the same answer, so it has arrived by now).
+        const overview = await homeOverview.latest();
+        homeOverview.stop();
+        assert.ok(overview, "Home received no answer from the run's overview route");
         assert.equal(overview.status, 200, `the run's overview answered Ada ${overview.status}`);
         const nextLines = whatsNextLines(overview.body?.whatsNext ?? null);
         const next = lwAdaPage.getByRole("region", { name: WHATS_NEXT, exact: true });
         if (nextLines.length === 0) {
-          assert.equal(await next.count(), 0, "What’s next is drawn with nothing to say");
+          assert.equal(
+            await next.count(),
+            0,
+            `What’s next is drawn with nothing to say: Home's own overview answer (the latest of ${homeOverview.count()}) held ` +
+              `applications ${JSON.stringify(overview.body?.whatsNext?.applications?.kind ?? null)} and facilitate ` +
+              `${JSON.stringify(overview.body?.whatsNext?.facilitate ?? null)}`,
+          );
         } else {
           for (const each of nextLines) await next.getByText(each, { exact: true }).waitFor({ timeout: WAIT_MS });
         }
