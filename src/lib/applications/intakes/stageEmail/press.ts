@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { mailFailureCodes } from "@/lib/email/failureLog";
 import { intakeApplicationUrl } from "@/lib/email/intakeConfirmation";
 import { sendIntakeStageEmail, sendIntakeStageTest } from "@/lib/email/intakeStageEmail";
 import { DAY_MS, HOUR_MS, NOTICES_PER_DAY, NOTICES_PER_HOUR, noticeSlotsIn, type NoticeWindow } from "@/lib/email/noticeCaps";
@@ -337,7 +338,7 @@ export async function pressStageSend(
       }
     } catch (err) {
       // An account id, never an address.
-      console.error("[intake-stage-email] an email did not go", plan.recordId, person.uid, err);
+      console.error("[intake-stage-email] an email did not go", plan.recordId, person.uid, mailFailureCodes(err));
       tally.failed += 1;
       await recordRef
         .update({ [`${path}.claimedAt`]: FieldValue.delete(), [`${path}.failedAt`]: FieldValue.serverTimestamp() })
