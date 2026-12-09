@@ -8,7 +8,7 @@ import {
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { NO_SUCH_FORM } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
-import { readJsonBody } from "@/lib/applications/applicant/requests";
+import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * One person's own access-requirements answer for a term whose courses each
@@ -62,6 +62,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (!given.ok) return NextResponse.json({ error: given.error }, { status: 400, headers: NOT_KEPT });
 
   try {
+    const paused = await applicationsPaused(db);
+    if (paused) return NextResponse.json({ error: paused }, { status: 503, headers: NOT_KEPT });
     const accessRequirements = await saveOwnTermAccessRequirements(
       db,
       { uid: user.uid, email: user.email ?? null, role: user.role, displayName: user.displayName ?? null },

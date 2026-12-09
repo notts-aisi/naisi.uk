@@ -6,6 +6,7 @@ import * as W from "@/features/applications/applyIntake/words";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { loadApplyPage } from "@/lib/applications/intakes/apply/view";
+import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import { intakeTaking } from "@/lib/applications/intakes/apply/window";
 import { formatRoundDate } from "@/lib/admissions/window";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -77,9 +78,11 @@ export default async function ApplyIntakePage({ params }: Params) {
     const loaded = await loadApplyContext(db, readerOf(db), roundId, intakeId, now);
     if (!loaded.ok) return missing;
     const { context } = loaded;
+    // An intake that was never switched on is no intake to somebody with no application to it.
+    if (context.entry.applications === "draft") return missing;
     const taking = intakeTaking(context.view, now);
     const label = W.applyingFor(context.entry.name, context.term.round.label);
-    if (!taking.ok || context.term.round.archived) {
+    if (!taking.ok || termRefusesWrites(context.stored) !== null) {
       return <Closed course={context.entry.name} sentence={taking.ok ? "" : taking.sentence} why={taking.ok ? "closed" : taking.why} opens={context.view.opensAt ? formatRoundDate(context.view.opensAt) : null} term={context.term.round.label} />;
     }
     return (

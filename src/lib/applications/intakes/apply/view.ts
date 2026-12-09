@@ -11,6 +11,7 @@ import type { AnswerValue } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
 import { needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
+import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
 
 /**
@@ -68,8 +69,11 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
   const { context: ctx } = loaded;
   const [state, account] = await Promise.all([readOwnState(db, reader, ctx, user.uid), readAccount(reader, db, user.uid)]);
   const taking = intakeTaking(ctx.view, now);
-  const archived = ctx.term.round.archived === true;
-  if (!taking.ok || archived) {
+  // An intake that was never switched on is not named to somebody with no application to it.
+  if (ctx.entry.applications === "draft" && !state.application) return { state: "missing" };
+  // One rule for a term that takes nothing: archived, or being destroyed.
+  const closedTerm = termRefusesWrites(ctx.stored) !== null;
+  if (!taking.ok || closedTerm) {
     return {
       state: "unavailable",
       course: ctx.entry.name,

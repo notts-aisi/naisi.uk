@@ -30,6 +30,8 @@ import {
   APPLY_LIMITS,
   NOT_STARTED,
   NOT_YOUR_ORDER,
+  NO_LONGER_FITS,
+  ORDER_CLOSED,
   NO_SUCH_SECTION,
   SETTINGS_UNREADABLE,
   TERM_UNREADABLE,
@@ -41,8 +43,10 @@ import {
   type TermRankingDoc,
 } from "./model";
 import { normaliseIntakeApplication, normaliseSavedAnswers, normaliseTermRanking } from "./normalise";
-import { applySections, computeProgress, askedQuestions, type Progress } from "./progress";
+import { applySections, computeProgress, askedQuestions, type Problem, type Progress } from "./progress";
 import { intakeTaking } from "./window";
+import { intakeViewOf } from "../view";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
 
 /**
  * READING AND WRITING ONE PERSON'S APPLICATION TO ONE INTAKE of a per-course
@@ -354,15 +358,44 @@ export async function saveIntakeApplication(
 // The order
 // ---------------------------------------------------------------------------
 
+/** Whether at least one of these intakes of the term takes applications now, each read as the page and the send read it. */
+async function anyTakesApplications(
+  db: Firestore,
+  reader: Reader,
+  ctx: ApplyContext,
+  intakeIds: readonly string[],
+  now: Date,
+): Promise<boolean> {
+  const entries = intakeIds.map((id) => [id, own(ctx.term.programmes, id)] as const);
+  const runRefs = entries.flatMap(([, entry]) => (entry?.runId && isId(entry.runId) ? [db.collection("courseRuns").doc(entry.runId)] : []));
+  const runSnaps = await reader.docs(runRefs);
+  const runs = new Map<string, { id: string; status: ReturnType<typeof normalizeCourseRun>["status"]; startDate: string }>();
+  for (const snap of runSnaps) {
+    if (!snap.exists) continue;
+    const run = normalizeCourseRun(snap.id, snap.data() ?? {});
+    runs.set(run.id, { id: run.id, status: run.status, startDate: run.startDate });
+  }
+  for (const [id, entry] of entries) {
+    if (!entry) continue;
+    const view = intakeViewOf({ kind: "per-course", term: ctx.term }, id, entry.runId ? (runs.get(entry.runId) ?? null) : null, now);
+    if (view && intakeTaking(view, now).ok) return true;
+  }
+  return false;
+}
+
 /**
  * Put the caller's applications in the order they would rather do them in.
  * One ranking per person per term, whichever application they are on: it is
  * written here and read by every application of theirs that term. It asks for
  * every course they have applied to, once each, and nothing else.
  *
- * It does NOT need the intake to be taking applications (the order of
- * applications already sent is theirs to change), and it changes no
- * application: each is read, and none is written.
+ * It is held to the live check, over every course the order spans: the order
+ * may change while AT LEAST ONE of the person's applications on this term, sent
+ * or not, is on an intake that still takes applications (read now, from the
+ * stored term and the intakes' runs, inside the transaction), and never on a
+ * term that is archived or being destroyed. A person whose every course has
+ * closed, or is joined by invitation, can no longer reorder them. It changes
+ * no application: each is read, and none is written.
  */
 export async function saveRanking(
   db: Firestore,
@@ -378,6 +411,7 @@ export async function saveRanking(
     const state = await readOwnState(db, reader, ctx, user.uid);
     if (!state.application) throw new ApplyRefusal(409, NOT_STARTED);
     const applied = [ctx.intakeId, ...state.others.keys()];
+    if (!(await anyTakesApplications(db, reader, ctx, applied, now))) throw new ApplyRefusal(403, ORDER_CLOSED);
     const given = chosen.filter((id): id is string => typeof id === "string");
     const exact =
       given.length === chosen.length &&
@@ -461,13 +495,35 @@ export async function sendIntakeApplication(
     }
 
     const sections = applySections(ctx.sets, ctx.intakeId);
+    // What is sent is rebuilt from the questions as they are stored NOW: an answer to a question that is
+    // no longer asked is dropped (kept neither in the application nor in the snapshot), and every answer
+    // kept is cleaned against its question as stored (type, options, length), so one that no longer fits
+    // refuses the send, with the question it is for.
+    const noLongerFits: Problem[] = [];
     const answers: Record<string, AnswerValue> = {};
     for (const set of sections.shared) {
       for (const question of askedQuestions(set)) {
         const kept = own(state.saved.answers, question.id);
-        if (kept) answers[question.id] = kept.value;
+        if (!kept) continue;
+        const cleaned = cleanAnswer(question, kept.value);
+        if (!cleaned.ok) noLongerFits.push({ setId: set.id, questionId: question.id, message: `${NO_LONGER_FITS} ${cleaned.error}` });
+        else if (cleaned.value !== null) answers[question.id] = cleaned.value;
       }
     }
+    const ownAnswers: Record<string, Record<string, AnswerValue>> = {};
+    for (const set of [...sections.own, ...(sections.timeSet ? [sections.timeSet] : [])]) {
+      const held = own(application.answers, set.id) ?? {};
+      const kept: Record<string, AnswerValue> = {};
+      for (const question of askedQuestions(set)) {
+        const value = own(held, question.id);
+        if (value === undefined) continue;
+        const cleaned = cleanAnswer(question, value);
+        if (!cleaned.ok) noLongerFits.push({ setId: set.id, questionId: question.id, message: `${NO_LONGER_FITS} ${cleaned.error}` });
+        else if (cleaned.value !== null) kept[question.id] = cleaned.value;
+      }
+      if (Object.keys(kept).length > 0) ownAnswers[set.id] = kept;
+    }
+    if (noLongerFits.length > 0) throw new ApplyRefusal(400, SOME_NEED_ATTENTION, { issues: noLongerFits });
     const availability: AvailabilityMask | null = state.week.some((day) => /[1-9a-f]/i.test(day))
       ? { ...AVAILABILITY_GRID, days: state.week }
       : null;
@@ -479,6 +535,7 @@ export async function sendIntakeApplication(
       stage: "sent",
       sentAt: FieldValue.serverTimestamp(),
       afterDeadline: applyBy !== null && now.getTime() > applyBy.getTime(),
+      answers: ownAnswers,
       sharedSnapshot: snapshot,
       updatedAt: FieldValue.serverTimestamp(),
     });

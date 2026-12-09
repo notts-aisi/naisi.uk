@@ -100,6 +100,7 @@ const HELD_BACK = {
   savedAnswersDeleted: "whether saved answers to a term's shared questions went, a per-course term's count like the rest",
   termRankingsDeleted: "how many rankings of a term's courses went, a per-course term's count like the rest",
   availabilityDeleted: "whether the person's week went, a per-course term's count like the rest",
+  intakeEmailTestsCleared: "how many tests of an intake's emails named the person as the sender: what the committee did, not what the person gave",
   intakeBatchNamesCleared: "how many review batches named the person, as a reader or as an applicant: a fact about the review",
 };
 

@@ -479,6 +479,25 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.ok(summary.admissionApplicationPrivateDeleted >= 2);
   });
 
+  test("her uid is taken off an intake's email test, which then reads as not current, and nobody else's test is touched", async () => {
+    const test = (byUid) => ({ byUid, at: new Date("2026-12-01T10:00:00Z"), wording: "a-fingerprint" });
+    const seeded = world({
+      over: {
+        [`intakeSettings/${TERM}__${INTAKE}`]: { reviewMode: "everyone", batches: [], emailTests: { confirmation: test("amara") }, outcomeWording: {} },
+        [`intakeSettings/${TERM}__${INTAKE_TWO}`]: { reviewMode: "everyone", batches: [], emailTests: { confirmation: test("tess") }, outcomeWording: {} },
+      },
+    });
+    const { db, summary } = await deleteAmara(seeded);
+    assert.equal(db.read(`intakeSettings/${TERM}__${INTAKE}`).emailTests.confirmation.byUid, null);
+    assert.equal(db.read(`intakeSettings/${TERM}__${INTAKE}`).emailTests.confirmation.wording, "a-fingerprint", "the rest of the record is as it was");
+    assert.equal(db.read(`intakeSettings/${TERM}__${INTAKE_TWO}`).emailTests.confirmation.byUid, "tess");
+    assert.equal(summary.intakeEmailTestsCleared, 1);
+    // A test with no sender is no test: the intake reads as untested, so it has to be tested again.
+    const { normaliseIntakeSettings } = await loadTs(join("lib", "applications", "intakes", "normalise.ts"));
+    const read = normaliseIntakeSettings("x", db.read(`intakeSettings/${TERM}__${INTAKE}`));
+    assert.equal(read.emailTests.confirmation, undefined);
+  });
+
   test("each application goes in the same batch as the decision at its id", async () => {
     const { db } = await deleteAmara(world());
     const batch = db.batches.find((paths) => paths.includes(`intakeApplications/${TERM}__${INTAKE}__amara`));

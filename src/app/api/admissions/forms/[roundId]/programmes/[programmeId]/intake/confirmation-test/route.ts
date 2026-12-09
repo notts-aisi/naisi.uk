@@ -4,7 +4,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { prepareConfirmationTest, recordConfirmationTest } from "@/lib/applications/intakes/confirmationRecord";
 import { sendIntakeConfirmationTest } from "@/lib/email/intakeConfirmation";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { rateLimit } from "@/lib/rateLimit";
 
 /**
  * Send the caller the confirmation email of one intake as a test, and record
@@ -46,7 +46,7 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Say which email to test." }, { status: 400 });
   }
 
-  const hit = rateLimit(`intake-confirmation-test:${user.uid}:${clientIp(req)}`, 10, 10 * 60 * 1000);
+  const hit = rateLimit(`intake-confirmation-test:${user.uid}`, 10, 10 * 60 * 1000);
   if (!hit.ok) {
     return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429 });
   }

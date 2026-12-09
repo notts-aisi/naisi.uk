@@ -352,6 +352,12 @@ export type AccountDeletionSummary = {
    */
   intakeBatchNamesCleared: number;
   /**
+   * Tests of an intake's emails (`intakeSettings.emailTests.*`) whose `byUid`
+   * named this account, an admin or the intake's lead, and were taken off it.
+   * The test then reads as not current, so the email has to be tested again.
+   */
+  intakeEmailTestsCleared: number;
+  /**
    * Membership rows keyed on this uid, one per period. The PERIODS themselves
    * are not per-user and are never touched here: `membershipPeriods/2026-27`
    * describes a year of the society, not a person.
@@ -1978,6 +1984,40 @@ export async function clearIntakeBatchNames(db: Firestore, uid: string): Promise
 }
 
 /**
+ * Take a deleted account's uid off every intake's email tests: a test records
+ * who sent it (`emailTests.<kind>.byUid`), and that is an admin or the intake's
+ * lead. The uid is set to null, which a reader reads as no test (a record with
+ * no sender is not one), so the email has to be tested again before the intake
+ * opens. Each side document that names the account is rewritten in a
+ * transaction of its own from what that transaction read. Counts the tests.
+ */
+export async function clearIntakeEmailTestNames(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("emailTests").get();
+  const named = (stored: unknown): string[] => {
+    const tests = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+    return Object.keys(tests).filter((kind) => {
+      const test = tests[kind];
+      return Boolean(test) && typeof test === "object" && !Array.isArray(test) && (test as Record<string, unknown>).byUid === uid;
+    });
+  };
+  let cleared = 0;
+  for (const doc of snap.docs) {
+    if (named((doc.data() ?? {}).emailTests).length === 0) continue;
+    cleared += await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists) return 0;
+      const kinds = named((fresh.data() ?? {}).emailTests);
+      if (kinds.length === 0) return 0;
+      const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+      for (const kind of kinds) patch[`emailTests.${kind}.byUid`] = null;
+      tx.update(doc.ref, patch);
+      return kinds.length;
+    });
+  }
+  return cleared;
+}
+
+/**
  * Count what this cascade KEEPS: the member's worksheet work, and their member
  * record. Nothing here deletes anything, and nothing here may be made to.
  *
@@ -2220,6 +2260,7 @@ export async function deleteAccountCascade(
     termRankingsDeleted: 0,
     availabilityDeleted: false,
     intakeBatchNamesCleared: 0,
+    intakeEmailTestsCleared: 0,
     membershipsDeleted: 0,
     membershipImportRowsDeleted: 0,
     worksheetResponsesRetained: 0,
@@ -2958,12 +2999,12 @@ export async function deleteAccountCascade(
   //
   //      LEFT ALONE, ON PURPOSE, FOR NOW: the emails sent to a stage
   //      (`intakeStageEmails`), a course's testimonials (`courseTestimonials`)
-  //      and the uid an intake's email test records (`emailTests.*.byUid` on
-  //      `intakeSettings`). None of them names a person this cascade could
-  //      delete yet: nothing writes a stage email's sender or recipients, a
-  //      testimonial carries no account, and a test's `byUid` is an admin's.
-  //      The package that gives any of them a field naming a person adds its
-  //      step here, beside these.
+  //      None of them names a person this cascade could delete yet: nothing
+  //      writes a stage email's sender or recipients, and a testimonial
+  //      carries no account. The package that gives either a field naming a
+  //      person adds its step here, beside these. (The uid an intake's email
+  //      test records, `emailTests.*.byUid`, IS cleared, further down: it is an
+  //      admin's or the intake's lead's.)
   try {
     const { applications, decisions, privateRows } = await deleteIntakeApplications(db, uid);
     summary.intakeApplicationsDeleted = applications;
@@ -3018,6 +3059,13 @@ export async function deleteAccountCascade(
     summary.intakeBatchNamesCleared = await clearIntakeBatchNames(db, uid);
   } catch (err) {
     console.error("[deleteAccount] intake batch names clear failed:", uid, err);
+    partialFailure = true;
+  }
+  // Their uid on an intake's email tests, which an admin or the intake's lead sends.
+  try {
+    summary.intakeEmailTestsCleared = await clearIntakeEmailTestNames(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intake email tests clear failed:", uid, err);
     partialFailure = true;
   }
 
