@@ -622,12 +622,12 @@ const RECIPIENT_SOURCES = new Map([
   [
     "src/lib/applications/intakes/stageEmail/press.ts#plan.recipients",
     {
-      reads: 2,
+      reads: 3,
       origin: "assembled",
       sourceOutsideScan:
         "Worked out inside the send's transaction from the intake's own applications (`readPeople`), each read by the ids its document is keyed by. The request names a record, a group and some words, and never a person.",
       why:
-        "The same people, handed from the transaction that planned the send to the loop that emails them, and counted for the receipt.",
+        "The same people, handed from the transaction that planned the send to the loop that emails them, counted for the receipt and, when the press runs out of time, for how many are left.",
     },
   ],
   [

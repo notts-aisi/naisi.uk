@@ -26,6 +26,8 @@ export type StageFact = {
   resultOutcome: string | null;
   /** The stored `result` says something was sent, readable or not. */
   resultWasSent: boolean;
+  /** A decider invited them to an invitation-only course and they have applied for nothing (`via` an invitation, with an invitation sent). */
+  invited: boolean;
   /** The stored `reply` says the person answered, readable or not. */
   replyGiven: boolean;
   /** The decision, in the form the stage function takes. */
@@ -38,7 +40,7 @@ export function inGroup(group: StageGroup, fact: StageFact, taking: boolean): bo
   switch (group) {
     case "started":
       // Only while the intake still takes applications, and never somebody whose document reads as sent.
-      return taking && !fact.wasSent && !sent;
+      return taking && !fact.wasSent && !sent && !fact.invited;
     case "everyone":
       return sent;
     case "accepted-no-reply":

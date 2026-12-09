@@ -52,7 +52,9 @@ function plain(v: unknown, max: number): string | null {
 /** The subject and message a browser sent. */
 export function parseWords(body: unknown): Parsed<StageWords> {
   if (!isRecord(body)) return { ok: false, error: BODY_NOT_READ };
-  const subject = plain(body.subject, STAGE_EMAIL_LIMITS.subject);
+  // A subject is one line: every run of white space, line breaks included, is one space, BEFORE the limit (so
+  // nothing after a long run is cut away), the fingerprint and the store.
+  const subject = plain(typeof body.subject === "string" ? body.subject.replace(/\s+/g, " ") : body.subject, STAGE_EMAIL_LIMITS.subject);
   const message = plain(body.body, STAGE_EMAIL_LIMITS.body);
   if (subject === null || message === null) return { ok: false, error: BODY_NOT_READ };
   if (!subject) return { ok: false, error: NEEDS_A_SUBJECT };

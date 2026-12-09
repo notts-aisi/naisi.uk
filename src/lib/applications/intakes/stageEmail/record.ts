@@ -31,9 +31,12 @@ function tsToDate(v: unknown): Date | null {
   return null;
 }
 
-/** A hash of the subject and the message, which is what a test is of. */
-export function wordsFingerprint(words: StageWords): string {
-  return createHash("sha256").update(JSON.stringify([words.subject, words.body]), "utf8").digest("hex");
+/**
+ * A hash of the group, the subject and the message, which is what a test is
+ * of: a test as the first person of one group never unlocks a send to another.
+ */
+export function wordsFingerprint(words: StageWords, group: StageGroup): string {
+  return createHash("sha256").update(JSON.stringify([group, words.subject, words.body]), "utf8").digest("hex");
 }
 
 const groupOf = (v: unknown): StageGroup | null =>
@@ -89,9 +92,9 @@ export function normaliseStageEmail(id: string, data: unknown): IntakeStageEmail
   };
 }
 
-/** Whether the test on this record is of exactly these words. A record with no readable test is not. */
-export function testIsCurrent(record: Pick<IntakeStageEmailDoc, "test">, words: StageWords): boolean {
-  return record.test !== null && record.test.fingerprint === wordsFingerprint(words);
+/** Whether the test on this record is of exactly these words, for this group. A record with no readable test is not. */
+export function testIsCurrent(record: Pick<IntakeStageEmailDoc, "test">, words: StageWords, group: StageGroup): boolean {
+  return record.test !== null && record.test.fingerprint === wordsFingerprint(words, group);
 }
 
 /** How a record's people stand: who has been sent it, and who has not yet. */

@@ -2848,6 +2848,7 @@ each person's own application and the decision on it, and the counts and the lis
 function of the same facts: Started, not sent (only while the intake still takes applications, read live);
 Sent, still in review (sent, and nothing sent to the person, not on hold); On hold (sent, with a decision on
 hold); Accepted, no reply yet (an accept sent, and the person's `reply` says nothing); Everyone who sent one.
+Somebody an admin or lead invited to an invitation-only course, who has applied for nothing, is in none of them.
 It fails closed in the direction that matters: an application whose `result` cannot be read counts as told, a
 decision that cannot be read puts nobody in review or on hold, a `reply` that cannot be read counts as an
 answer given. Nobody is in a group through their own application when they are the one sending, whose account
@@ -2860,7 +2861,7 @@ request's) and `{link to their application}` (their own `/applications/<termId>/
 configured address). Any other `{…}` is refused, in a sentence naming it, before a test or a send; a body with
 no link is allowed; an empty subject or body is refused; limits are held on the server (150 and 5,000
 characters) and nothing is cut to fit. The words are drawn by the house renderer for a person's own words
-(escaped paragraphs), so no HTML reaches an email.
+(escaped paragraphs), so no HTML reaches an email. A subject is one line: runs of white space, line breaks included, become one space when it is read.
 
 **An email to the on-hold group never says so.** The screen says beside that group that they don't know
 they're on hold, and the email carries nothing about a stage anywhere: no group, no stage, no decision in the
@@ -2880,9 +2881,22 @@ over 300 people and the notice lane's caps; it stamps the record (`sentByUid`, `
 (`claims.<uid>`), the same claimed marker a decision's email uses (`decide/emailMarker.ts`): a claim
 succeeds for one caller only, a finished claim (`doneAt`) is never taken again, and one older than any press
 can live is taken over. So a second press, a retry and two presses at once email nobody twice for the same
-record. A send that threw releases its claim and is a person the record missed; "Send to the n it missed"
-(`only: "missed"`) sends only to those, and an address the suppression list holds back is marked held and not
-retried. The record's `sentCount` says how many went.
+record. A send that threw releases its claim and is a person the record missed. A send whose email DID go
+never releases its claim, even if its finish write fails twice: the claim goes stale on its own and the
+person is counted as sent. **A sent record only ever goes to its own people**: a second press of "all" is
+refused, and "Send to the n it missed" (`only: "missed"`) goes to the people that record planned, who have
+no finished claim and are still in the group at that moment, never to anybody who joined the group since. An
+address the suppression list (or a copy of the site that may only email its testers) holds back is marked
+held and not retried. The record's `sentCount` says how many went. **The test binds the group**: the
+fingerprint is of the group, the subject and the body, and a send to a group other than the record's is
+refused, on the server as well as on the screen.
+
+**A press that cannot finish in the request says so.** The loop sends one email at a time and stops taking
+new people at a time budget of 200 seconds (the route's own limit is 290), answering how many are `left`;
+they stay on the record as missed, and the screen says "[m] are left: press “Send to the [m] it missed”". The
+screen reads the list again after every press, and a request that got no answer or a server error says
+"This may have partly gone. The list below shows what was sent." and never that it failed. Deleting a
+recipient's account takes them off the record, so a sent email's "reached" count can drop by one.
 
 **It is a notice**, not a grid send: an applicant has asked us something, and this is the people who run the
 intake writing about their own application. It carries the notice marker and the `kind: "notice"` receipt

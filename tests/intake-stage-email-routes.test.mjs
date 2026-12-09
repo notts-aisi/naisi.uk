@@ -183,7 +183,7 @@ describe("what a decider reads", () => {
     const text = JSON.stringify(view.body);
     for (const name of Object.values(NAMES)) for (const word of name.split(" ")) assert.ok(!text.includes(word), word);
     assert.ok(!text.includes("@"), "no address");
-    assert.deepEqual(Object.keys(view.body).sort(), ["courseName", "groups", "sent", "termLabel"]);
+    assert.deepEqual(Object.keys(view.body).sort(), ["courseName", "groups", "replyTo", "sent", "termLabel"]);
   });
 
   test("Started, not sent is empty while the intake takes no applications, and a send to it is refused", async () => {
@@ -287,16 +287,19 @@ describe("a decider writes to Started, not sent, tests it and sends", () => {
     assert.deepEqual(Object.keys(record.claims).sort(), ["bea", "ines"]);
   });
 
-  test("a second press of Send for the same record sends nobody anything", async () => {
+  test("a second press of Send for the same record is refused, and sends nobody anything", async () => {
     reset(seed());
     const { tested, sent } = await testThenSend("tess", "started");
     assert.equal(sent.body.sent, 2);
     world.mail.length = 0;
     const again = await sendIt("tess", tested.body.recordId, "started");
-    assert.equal(again.status, 200);
-    assert.deepEqual([again.body.planned, again.body.sent], [0, 0]);
+    assert.equal(again.status, 409);
+    assert.match(again.body.error, /has been sent/);
     assert.equal(world.mail.length, 0);
     assert.equal(world.db.read(`intakeStageEmails/${tested.body.recordId}`).sentCount, 2);
+    const missed = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.deepEqual([missed.status, missed.body.planned], [200, 0], "and the people it missed are nobody once everybody has it");
+    assert.equal(world.mail.length, 0);
   });
 
   test("two presses at once email each person once", async () => {
@@ -304,10 +307,8 @@ describe("a decider writes to Started, not sent, tests it and sends", () => {
     const tested = await testIt("tess", "started");
     world.mail.length = 0;
     const [a, b] = await Promise.all([sendIt("tess", tested.body.recordId, "started"), sendIt("zach", tested.body.recordId, "started")]);
-    assert.equal(a.status, 200);
-    assert.equal(b.status, 200);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
     assert.deepEqual(toList(), ["bea-zq@example.com", "ines-zq@example.com"]);
-    assert.equal(a.body.sent + b.body.sent, 2);
   });
 
   test("an admin sends it too, and the lead of the other intake cannot send this intake's record", async () => {
@@ -551,9 +552,9 @@ describe("a send that fails, and the people it missed", () => {
   test("a claim another press holds is not sent from here", async () => {
     reset(seed());
     const tested = await testIt("tess", "started");
-    world.db.poke(`intakeStageEmails/${tested.body.recordId}`, { "claims.bea.claimedAt": new Date() });
+    world.db.poke(`intakeStageEmails/${tested.body.recordId}`, { recipientUids: ["bea", "ines"], sentAt: new Date(), sentByUid: "tess", "claims.bea.claimedAt": new Date() });
     world.mail.length = 0;
-    const sent = await sendIt("tess", tested.body.recordId, "started");
+    const sent = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
     assert.deepEqual([sent.body.planned, sent.body.sent, sent.body.skipped], [2, 1, 1]);
     assert.deepEqual(toList(), ["ines-zq@example.com"]);
   });
@@ -598,9 +599,9 @@ describe("a term that takes no writes", () => {
     world.db.poke(`admissionRounds/${TERM}`, { archived: true });
     world.mail.length = 0;
     const before = JSON.stringify(world.db.read(recordPaths()[0]));
-    // The test goes only to the decider's own address, and is not recorded.
+    // The term is asked BEFORE the test goes, so the decider is not sent a test that is then refused.
     assert.equal((await testIt("tess", "everyone", { subject: "Another {first name}" })).status, 409);
-    assert.deepEqual(world.mail.map((m) => m.to), [CAST.tess.email]);
+    assert.equal(world.mail.length, 0);
     assert.equal(JSON.stringify(world.db.read(recordPaths()[0])), before, "the record is as it was");
     world.mail.length = 0;
     assert.equal((await sendIt("tess", tested.body.recordId, "started")).status, 409);
@@ -614,5 +615,169 @@ describe("a term that takes no writes", () => {
     world.mail.length = 0;
     assert.equal((await sendIt("tess", tested.body.recordId, "started")).status, 404);
     assert.equal(world.mail.length, 0);
+  });
+});
+
+describe("a sent record only ever goes to its own people", () => {
+  test("somebody who starts an application after the first press is not emailed by a later one, and one who left is not either", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    world.mailFate = (mail) => (mail.to.startsWith("ines") ? "fail" : "sent");
+    const first = await sendIt("tess", tested.body.recordId, "started");
+    assert.deepEqual([first.body.sent, first.body.failed], [1, 1]);
+    world.mailFate = null;
+    world.mail.length = 0;
+    // A newcomer starts; ines (whom the first press missed) sends her application and so leaves the group.
+    world.db.seed(appPath("hana2"), { ...startedApp("bea"), uid: "hana2", email: "hana2-zq@example.com", displayName: "Hana Two" });
+    world.db.seed("users/hana2", userDoc(session("hana2", "member", false, "Hana Two")));
+    world.db.poke(appPath("ines"), { stage: "sent", sentAt: new Date() });
+    const retry = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.planned, 0);
+    assert.equal(world.mail.length, 0, "neither the newcomer nor the one who left");
+  });
+
+  test("a newcomer is not emailed when the people it missed are still there", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    world.mailFate = (mail) => (mail.to.startsWith("ines") ? "fail" : "sent");
+    await sendIt("tess", tested.body.recordId, "started");
+    world.mailFate = null;
+    world.mail.length = 0;
+    world.db.seed(appPath("hana2"), { ...startedApp("bea"), uid: "hana2", email: "hana2-zq@example.com", displayName: "Hana Two" });
+    world.db.seed("users/hana2", userDoc(session("hana2", "member", false, "Hana Two")));
+    const retry = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.deepEqual(toList(), ["ines-zq@example.com"]);
+    assert.equal(retry.body.planned, 1);
+  });
+});
+
+describe("the test is of one group, held on the server", () => {
+  test("a test as one group never unlocks a send to another, with a direct request", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    const wrong = await sendIt("tess", tested.body.recordId, "everyone");
+    assert.equal(wrong.status, 409);
+    assert.match(wrong.body.error, /different group/);
+    assert.equal(world.mail.length, 0);
+    assert.equal(world.db.read(`intakeStageEmails/${tested.body.recordId}`).sentAt, null);
+    assert.equal(throttlePaths().length, 0);
+    // The fingerprint itself is of the group: a record whose group was changed under it is still not unlocked.
+    world.db.poke(`intakeStageEmails/${tested.body.recordId}`, { group: "everyone" });
+    assert.equal((await sendIt("tess", tested.body.recordId, "everyone")).status, 409);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+describe("hostile words reach an email as text", () => {
+  test("HTML, a script and a header-like subject are shown as written, one line, and nothing is injected", async () => {
+    reset(seed());
+    const hostile = { subject: "Hello\nBcc: x@example.com\r\nX-Evil: 1", body: "<b>bold</b><script>alert(1)</script>\n\n<img src=x onerror=alert(1)> {first name}" };
+    const tested = await call("tess", testRoute.POST, P(), { body: said("started", hostile) });
+    assert.equal(tested.status, 200);
+    assert.equal(world.mail[0].subject, "[Test] Hello Bcc: x@example.com X-Evil: 1");
+    world.mail.length = 0;
+    const sent = await sendIt("tess", tested.body.recordId, "started", hostile);
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    for (const mail of world.mail) {
+      assert.ok(!/[\r\n]/.test(mail.subject), "one line");
+      const markup = html(mail);
+      assert.ok(!markup.includes("<script>"), "no script");
+      assert.ok(!markup.includes("<b>bold</b>"), "no markup from the decider");
+      assert.ok(!markup.includes("<img src=x"), "no image from the decider");
+      assert.ok(markup.includes("&lt;b&gt;bold&lt;/b&gt;"), "shown as text");
+    }
+    assert.equal(world.db.read(recordPaths()[0]).subject, "Hello Bcc: x@example.com X-Evil: 1");
+  });
+
+  test("a person with no name is greeted as there, and a name that looks like a fill-in is not filled in again", async () => {
+    reset(seed());
+    world.db.poke("users/bea", { displayName: "", profile: { preferredName: "" } });
+    world.db.poke("users/ines", { displayName: "", profile: { preferredName: "{link to their application}" } });
+    const { sent } = await testThenSend("tess", "started");
+    assert.equal(sent.status, 200);
+    const byAddress = Object.fromEntries(world.mail.map((mail) => [mail.to, mail]));
+    assert.equal(byAddress["bea-zq@example.com"].subject, "Three days left, there");
+    assert.match(html(byAddress["bea-zq@example.com"]), /Hi there,/);
+    assert.equal(byAddress["ines-zq@example.com"].subject, "Three days left, {link to their application}");
+    assert.ok(!html(byAddress["ines-zq@example.com"]).includes("https://naisi.invalid/applications/" + TERM + "/" + INTAKE + "{"), "not filled in a second time");
+  });
+});
+
+describe("an invitation record is in none of the groups", () => {
+  test("a person invited to an invitation-only course is counted nowhere and emailed by nothing", async () => {
+    reset(seed());
+    world.db.seed(appPath("hana2"), {
+      ...startedApp("bea"), uid: "hana2", email: "hana2-zq@example.com", displayName: "Hana Two", via: "invitation",
+      result: { outcome: "invitation", sentAt: new Date("2027-01-14T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null },
+    });
+    world.db.seed("users/hana2", userDoc(session("hana2", "member", false, "Hana Two")));
+    const counts = Object.fromEntries((await call("tess", listRoute.GET, P())).body.groups.map((g) => [g.id, g.count]));
+    assert.deepEqual(counts, { started: 2, "in-review": 2, "on-hold": 1, "accepted-no-reply": 1, everyone: 5 });
+    for (const group of ["started", "everyone"]) {
+      await testThenSend("zach", group);
+      assert.ok(!toList().includes("hana2-zq@example.com"), group);
+    }
+  });
+});
+
+describe("a press that cannot finish in the request", () => {
+  test("stops at its time budget, says how many are left, and the rest stay missed and can be sent", async () => {
+    reset(seed());
+    const press = await made.lib("applications", "intakes", "stageEmail", "press.ts");
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    let ticks = 0;
+    // The clock moves 150 seconds with each look at it: the budget is 200.
+    const clock = () => (ticks++) * 150_000;
+    const done = await press.pressStageSend(world.db, CAST.tess, TERM, INTAKE, { recordId: tested.body.recordId, group: "started", words: WORDS, only: "all" }, new Date(), clock);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.deepEqual([done.value.sent, done.value.left, done.value.totalSent, done.value.totalMissed], [1, 1, 1, 1]);
+    assert.equal(world.mail.length, 1);
+    const view = await call("tess", listRoute.GET, P());
+    assert.deepEqual(view.body.sent.map((row) => [row.reached, row.missed]), [[1, 1]]);
+    world.mail.length = 0;
+    const rest = await sendIt("tess", tested.body.recordId, "started", { only: "missed" });
+    assert.deepEqual([rest.body.sent, rest.body.totalSent, rest.body.totalMissed], [1, 2, 0]);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("the send route sets its own longer limit", async () => {
+    assert.ok(typeof sendRoute.maxDuration === "number" && sendRoute.maxDuration > 60 && sendRoute.maxDuration < 300);
+  });
+});
+
+describe("a finish write that fails after a good send", () => {
+  test("the claim stays, the person is counted as sent and is never emailed twice", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    // Every write of a doneAt fails, both tries.
+    let fails = 0;
+    world.db.collection = ((collection) => (name) => {
+      const made = collection(name);
+      if (name !== "intakeStageEmails") return made;
+      return {
+        ...made,
+        doc: (id) => {
+          const ref = made.doc(id);
+          return { ...ref, update: async (data) => { if (Object.keys(data).some((key) => key.endsWith(".doneAt"))) { fails += 1; throw new Error("the write failed"); } return ref.update(data); } };
+        },
+      };
+    })(world.db.collection.bind(world.db));
+    const sent = await sendIt("tess", tested.body.recordId, "started");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(sent.body.sent, 2);
+    assert.equal(sent.body.failed, 0, "an email that went is not a failure");
+    assert.equal(fails, 4, "each person's finish was tried twice");
+    assert.equal(world.mail.length, 2);
+    const claims = world.db.read(`intakeStageEmails/${tested.body.recordId}`).claims;
+    for (const uid of ["bea", "ines"]) {
+      assert.ok(claims[uid].claimedAt, "the claim stays");
+      assert.equal(claims[uid].failedAt, undefined, "and is not released");
+    }
   });
 });

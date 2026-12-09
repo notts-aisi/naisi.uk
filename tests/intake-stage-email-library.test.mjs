@@ -27,6 +27,7 @@ const request = await loader.loadTs("lib/applications/intakes/stageEmail/request
 
 const fact = (over = {}) => ({
   uid: "bea",
+  invited: false,
   stage: "sent",
   wasSent: true,
   resultOutcome: null,
@@ -135,6 +136,25 @@ describe("the message's parser", () => {
   });
 });
 
+describe("a subject is one line", () => {
+  test("runs of white space, line breaks included, become one space before the limit and the store", () => {
+    const parsed = message.parseWords({ subject: "Hi\nBcc: x\r\n\t  there", body: "x" });
+    assert.equal(parsed.value.subject, "Hi Bcc: x there");
+    const long = message.parseWords({ subject: `${"s".repeat(model.STAGE_EMAIL_LIMITS.subject)}${" ".repeat(500)}`, body: "x" });
+    assert.equal(long.ok, true, "spaces that collapse do not count against the limit");
+    assert.equal(message.parseWords({ subject: `a${" ".repeat(400)}b`, body: "x" }).value.subject, "a b", "nothing after a long run is cut away");
+    assert.equal(message.parseWords({ subject: "a   b", body: "x" }).value.subject, message.parseWords({ subject: "a b", body: "x" }).value.subject);
+  });
+});
+
+describe("an invitation is in none of the groups", () => {
+  test("a person invited to an invitation-only course, who has applied for nothing, is nobody to write to", () => {
+    const invited = fact({ stage: "started", wasSent: true, invited: true, resultOutcome: "invitation", resultWasSent: true });
+    assert.deepEqual(inWhich(invited), []);
+    assert.deepEqual(inWhich({ ...invited, wasSent: false, resultWasSent: false }), [], "even with its result unread");
+  });
+});
+
 describe("a fill-in is put in once", () => {
   test("a name that looks like a fill-in is not filled in again", () => {
     const text = message.fillIn("Hi {first name}, {link to their application}", { firstName: "{link to their application}", link: "https://x.example/a" });
@@ -161,21 +181,28 @@ describe("the request a browser sends", () => {
 describe("the record, read back", () => {
   const stored = (over = {}) => ({
     termId: "t", intakeId: "i", group: "started", subject: "s", body: "b",
-    test: { byUid: "tess", at: new Date(), fingerprint: record.wordsFingerprint({ subject: "s", body: "b" }) },
+    test: { byUid: "tess", at: new Date(), fingerprint: record.wordsFingerprint({ subject: "s", body: "b" }, "started") },
     sentByUid: null, sentAt: null, sentCount: 0, recipientUids: [], claims: {}, ...over,
   });
 
   test("an unsent record with a test is current for its own words only", () => {
     const read = record.normaliseStageEmail("r1", stored());
     assert.equal(read.wasSent, false);
-    assert.equal(record.testIsCurrent(read, { subject: "s", body: "b" }), true);
-    assert.equal(record.testIsCurrent(read, { subject: "s", body: "b " }), false);
-    assert.equal(record.testIsCurrent(read, { subject: "s2", body: "b" }), false);
+    assert.equal(record.testIsCurrent(read, { subject: "s", body: "b" }, "started"), true);
+    assert.equal(record.testIsCurrent(read, { subject: "s", body: "b " }, "started"), false);
+    assert.equal(record.testIsCurrent(read, { subject: "s2", body: "b" }, "started"), false);
+  });
+
+  test("a test is of one group: the same words for another group are not tested", () => {
+    const read = record.normaliseStageEmail("r1", stored());
+    for (const group of ["in-review", "on-hold", "accepted-no-reply", "everyone"]) {
+      assert.equal(record.testIsCurrent(read, { subject: "s", body: "b" }, group), false, group);
+    }
   });
 
   test("a test that cannot be read is no test", () => {
     for (const test of [null, "yes", {}, { fingerprint: "nope" }, { fingerprint: 5 }]) {
-      assert.equal(record.testIsCurrent(record.normaliseStageEmail("r1", stored({ test })), { subject: "s", body: "b" }), false);
+      assert.equal(record.testIsCurrent(record.normaliseStageEmail("r1", stored({ test })), { subject: "s", body: "b" }, "started"), false);
     }
   });
 

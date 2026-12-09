@@ -25,6 +25,7 @@ import { normaliseStageEmail, tallyOf } from "./record";
  *
  * THE PAYLOAD, FIELD BY FIELD (`StageView`):
  *  - `courseName`, `termLabel`: names of the intake and its term;
+ *  - `replyTo`: the address replies go to, or null;
  *  - `groups[]`: `id`, `label`, `count` (who a send would reach right now),
  *    `note` (a sentence for the one group that needs it);
  *  - `sent[]`: one row per record that was sent, newest first: `id`, `group`,
@@ -38,6 +39,8 @@ import { normaliseStageEmail, tallyOf } from "./record";
 export type StageView = {
   courseName: string;
   termLabel: string;
+  /** The address replies go to, read where the email door reads it, or null when the site is set to none. */
+  replyTo: string | null;
   groups: { id: StageGroup; label: string; count: number; note: string | null }[];
   sent: {
     id: string;
@@ -78,6 +81,7 @@ export async function readStageView(db: Firestore, actor: SessionUser, termId: s
     value: {
       courseName: open.context.entry.name,
       termLabel: open.context.term.round.label,
+      replyTo: (process.env.EMAIL_DEFAULT_REPLY_TO ?? "").trim() || null,
       groups: STAGE_GROUPS.map((id) => ({
         id,
         label: STAGE_GROUP_LABEL[id],

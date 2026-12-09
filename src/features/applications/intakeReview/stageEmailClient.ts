@@ -5,21 +5,36 @@ import type { StageView } from "@/lib/applications/intakes/stageEmail/view";
 
 /** The email-by-stage view's one door to its routes. A refusal is thrown carrying the server's own sentence. */
 
-export class StageEmailError extends Error {}
+export class StageEmailError extends Error {
+  /** The HTTP status, or 0 when no answer came back at all. */
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** A request that got no answer, or a server error: it may have partly gone. */
+export const mayHavePartlyGone = (err: unknown): boolean => !(err instanceof StageEmailError) || err.status === 0 || err.status >= 500;
 
 async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new StageEmailError("No answer came back.", 0);
+  }
   let payload: Record<string, unknown> = {};
   try {
     payload = (await res.json()) as Record<string, unknown>;
   } catch {
     /* an empty body, or a proxy's error page */
   }
-  if (!res.ok) throw new StageEmailError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+  if (!res.ok) throw new StageEmailError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`, res.status);
   return payload as T;
 }
 

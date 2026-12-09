@@ -45,6 +45,7 @@ const PATHS = { api: "/api/admissions/forms/t/programmes/i/review", page: "/admi
 const VIEW = {
   courseName: "Technical AI Safety",
   termLabel: "Spring 2027",
+  replyTo: "replies@example.org",
   groups: [
     { id: "started", label: "Started, not sent", count: 23, note: null },
     { id: "in-review", label: "Sent, still in review", count: 31, note: null },
@@ -65,7 +66,7 @@ describe("1. the board's words", () => {
     for (const words of [
       "Email people at a stage", "Started, not sent", "Sent, still in review", "On hold", "Accepted, no reply yet", "Everyone who sent one",
       "Subject", "Message", "Send me a test", "Send to 23 people", "Unlocks after the test.",
-      "Each person’s first name and their own link are filled in. Reply-to: ai-safety@uonsu.com.",
+      "Each person’s first name and their own link are filled in. Reply-to: replies@example.org.",
     ]) assert.ok(html.includes(words), words);
     for (const count of ["23", "31", "5", "4", "64"]) assert.ok(html.includes(`>${count}<`), count);
   });
@@ -82,6 +83,60 @@ describe("1. the board's words", () => {
   });
 });
 
+describe("1b. what a decider is told before they write", () => {
+  test("the examples are placeholders, never text in the fields, and name no course", () => {
+    const html = draw();
+    assert.match(html, /placeholder="A note about your application"/);
+    assert.match(html, /placeholder="Hi \{first name\},[\s\S]*Your application: \{link to their application\}"/);
+    assert.ok(!/<input[^>]*value="[^"]/.test(html.replace(/type="radio"[^>]*/g, "")), "the subject starts empty");
+    assert.ok(!html.includes("Technical AI Safety</textarea>"));
+  });
+
+  test("the notice paragraph says what it is for, and the reply-to is read from the site's setting", () => {
+    assert.ok(draw().includes("Use it for things about their application. It is not for promoting anything else."));
+    const none = draw({ initial: { ...VIEW, replyTo: null } });
+    assert.ok(none.includes("Each person’s first name and their own link are filled in.<"), "the sentence ends after filled in.");
+    assert.ok(!none.includes("Reply-to"));
+  });
+
+  test("Send says why it is locked to a screen reader, and the card says when it is busy", () => {
+    const html = draw();
+    assert.match(html, /<button[^>]*aria-describedby="stage-unlock"[^>]*>Send to 23 people<\/button>/);
+    assert.ok(html.includes('id="stage-unlock"'));
+    assert.match(html, /aria-busy="false"/);
+  });
+});
+
+describe("1c. a request that fails", () => {
+  const source = readFileSync(join(REPO, "src/features/applications/intakeReview/StageEmails.tsx"), "utf8");
+
+  test("the list is read again after EVERY press, failed or not, and a cut request is never said to have failed", () => {
+    assert.match(source, /finally \{[\s\S]*await refresh\(\);/);
+    assert.ok(source.includes("This may have partly gone. The list below shows what was sent."));
+    assert.ok(source.includes("Sending…"));
+    assert.match(source, /window\.addEventListener\("focus"/);
+  });
+
+  test("a network error and a server error may have partly gone; a refusal has not", async () => {
+    const real = globalThis.fetch;
+    const client = await loadTs("features/applications/intakeReview/stageEmailClient.ts");
+    try {
+      globalThis.fetch = async () => { throw new TypeError("network"); };
+      const net = await client.loadStageView("/api/x/review").catch((err) => err);
+      assert.equal(client.mayHavePartlyGone(net), true);
+      globalThis.fetch = async () => ({ ok: false, status: 504, json: async () => ({}) });
+      const cut = await client.loadStageView("/api/x/review").catch((err) => err);
+      assert.equal(client.mayHavePartlyGone(cut), true);
+      globalThis.fetch = async () => ({ ok: false, status: 409, json: async () => ({ error: "Send yourself a test of these words first." }) });
+      const refused = await client.loadStageView("/api/x/review").catch((err) => err);
+      assert.equal(client.mayHavePartlyGone(refused), false);
+      assert.equal(refused.message, "Send yourself a test of these words first.");
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
+
 describe("2. the on-hold sentence", () => {
   test("is beside the on-hold group and says they are not told", () => {
     const html = draw();
@@ -94,7 +149,7 @@ describe("3. what has been sent", () => {
   test("each email with who sent it, its words and how many it reached, and the button for the ones it missed", () => {
     const html = draw();
     assert.match(html, /Sent from this tab/);
-    assert.match(html, /Sent by Tess, 14 Jan 2027, 10:30\. Reached 20 people, 1 could not be emailed, 2 missed\./);
+    assert.match(html, /Sent by Tess, 14 Jan 2027, 10:30\. Reached 20 people, 1 could not be emailed \(their address is not accepting email, or this copy of the site only emails its own testers\), 2 missed\./);
     assert.match(html, /Sent by A former member, 10 Jan 2027, 09:00\. Reached 64 people\./);
     assert.match(html, /Send to the 2 it missed/);
     assert.equal((html.match(/it missed/g) ?? []).length, 1, "only the email that missed anybody has the button");
@@ -129,7 +184,7 @@ describe("4. the tab is a decider's", () => {
 describe("5. what the screen says of a stage", () => {
   test("no address in the markup, and nothing is promised the applicant", () => {
     const html = draw();
-    assert.ok(!/@(?!uonsu)/.test(html.replace(/ai-safety@uonsu\.com/, "")), "no address");
+    assert.ok(!html.replace("replies@example.org", "").includes("@"), "no address but the site's own reply-to");
     const source = readFileSync(join(REPO, "src/features/applications/intakeReview/StageEmails.tsx"), "utf8");
     for (const banned of ["waitlist", "rejected", "pool", "score", "lean"]) assert.ok(!new RegExp(`\\b${banned}\\b`, "i").test(source.replace(/\/\*[\s\S]*?\*\//g, "")), banned);
   });

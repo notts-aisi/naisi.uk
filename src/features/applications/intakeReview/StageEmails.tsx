@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FILL_IN_NOTE, STAGE_EMAIL_LIMITS, type StageGroup } from "@/lib/applications/intakes/stageEmail/model";
+import { NOTICE_USE_NOTE, STAGE_EMAIL_LIMITS, fillInNote, heldWords, type StageGroup } from "@/lib/applications/intakes/stageEmail/model";
 import type { StageView } from "@/lib/applications/intakes/stageEmail/view";
 import type { ReviewPaths } from "./IntakeReviewScreen";
-import { StageEmailError, loadStageView, sendStageEmail, testStageEmail } from "./stageEmailClient";
+import { StageEmailError, loadStageView, mayHavePartlyGone, sendStageEmail, testStageEmail } from "./stageEmailClient";
 import styles from "./intakeReview.module.css";
 import own from "./stageEmail.module.css";
 
@@ -25,6 +25,10 @@ import own from "./stageEmail.module.css";
  * button that sends only to those.
  */
 
+/** What the empty fields show as examples: placeholders, never text a decider would send by mistake. */
+const SUBJECT_EXAMPLE = "A note about your application";
+const MESSAGE_EXAMPLE = "Hi {first name},\n\n…\n\nYour application: {link to their application}";
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export default function StageEmails({ paths, initial = null }: { paths: ReviewPaths; initial?: StageView | null }) {
@@ -37,6 +41,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -52,6 +57,13 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
     void refresh();
   }, [refresh, initial]);
 
+  useEffect(() => {
+    // The counts on the button can be minutes old: they are read again when the tab comes back into view.
+    const again = () => void refresh();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [refresh]);
+
   if (!view) {
     return (
       <section className={styles.card} aria-label="Email people at a stage">
@@ -66,25 +78,36 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
     tested !== null && tested.group === group && tested.subject === subject.trim() && tested.body === message.trim() && count > 0;
   const hasWords = subject.trim() !== "" && message.trim() !== "";
 
-  async function act(run: () => Promise<string | void>) {
+  async function act(run: () => Promise<string | void>, what: "test" | "send" = "send") {
     setBusy(true);
     setError(null);
     setSaid(null);
+    setWorking(what === "send" ? "Sending… this can take a few minutes. Keep this page open." : "Sending your test…");
     try {
       const told = await run();
-      await refresh();
       if (told) setSaid(told);
     } catch (err) {
-      setError(err instanceof StageEmailError ? err.message : "That did not work. Try again in a moment.");
+      // A request that got no answer, or a server error, may have gone part of the way: never "That did not work".
+      setError(
+        mayHavePartlyGone(err)
+          ? "This may have partly gone. The list below shows what was sent."
+          : err instanceof StageEmailError
+            ? err.message
+            : "That did not work. Try again in a moment.",
+      );
     } finally {
+      // Whatever happened, the list is read again: it is the truth about what went.
+      await refresh();
+      setWorking(null);
       setBusy(false);
     }
   }
 
-  const receiptWords = (done: { sent: number; held: number; failed: number; skipped: number; planned: number }) => {
+  const receiptWords = (done: { sent: number; held: number; failed: number; skipped: number; planned: number; left: number }) => {
     if (done.planned === 0) return "Nobody was left to send it to.";
     const parts = [`Sent to ${people(done.sent)}.`];
-    if (done.held > 0) parts.push(`${done.held} could not be emailed because their address is not accepting email.`);
+    if (done.left > 0) parts.push(`${done.left} ${done.left === 1 ? "is" : "are"} left: press “Send to the ${done.left} it missed”.`);
+    if (done.held > 0) parts.push(`${heldWords(done.held)}`);
     if (done.failed > 0) parts.push(`${done.failed} did not go. “Send to the ${done.failed} it missed” below tries them again.`);
     if (done.skipped > 0) parts.push(`${done.skipped} ${done.skipped === 1 ? "was" : "were"} already being sent by another press.`);
     return parts.join(" ");
@@ -108,16 +131,16 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
         </div>
       </section>
 
-      <section className={`${styles.card} ${styles.colWide}`} aria-label="The email">
+      <section className={`${styles.card} ${styles.colWide}`} aria-label="The email" aria-busy={busy}>
         <label className={styles.field}>
           Subject
-          <input className={styles.input} value={subject} maxLength={STAGE_EMAIL_LIMITS.subject} onChange={(event) => setSubject(event.target.value)} />
+          <input className={styles.input} value={subject} placeholder={SUBJECT_EXAMPLE} maxLength={STAGE_EMAIL_LIMITS.subject} onChange={(event) => setSubject(event.target.value)} />
         </label>
         <label className={styles.field}>
           Message
-          <textarea className={styles.textarea} rows={6} value={message} maxLength={STAGE_EMAIL_LIMITS.body} onChange={(event) => setMessage(event.target.value)} />
+          <textarea className={styles.textarea} rows={6} value={message} placeholder={MESSAGE_EXAMPLE} maxLength={STAGE_EMAIL_LIMITS.body} onChange={(event) => setMessage(event.target.value)} />
         </label>
-        <span className={styles.note}>{FILL_IN_NOTE}</span>
+        <span className={styles.note}>{fillInNote(view.replyTo)}</span>
         <div className={own.send}>
           <button
             type="button"
@@ -129,7 +152,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
                 setDraftId(done.recordId);
                 setTested({ group, subject: subject.trim(), body: message.trim(), recordId: done.recordId });
                 return `The test went to ${done.sentTo}.`;
-              })
+              }, "test")
             }
           >
             Send me a test
@@ -138,6 +161,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
             type="button"
             className={`${styles.view} ${unlocked ? styles.viewOn : ""}`}
             disabled={busy || !unlocked}
+            aria-describedby={unlocked ? undefined : "stage-unlock"}
             onClick={() =>
               act(async () => {
                 if (!tested) return;
@@ -149,13 +173,14 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
               })
             }
           >
-            Send to {people(count)}
+            {busy && working && working.startsWith("Sending…") ? "Sending…" : `Send to ${people(count)}`}
           </button>
-          {!unlocked ? <span className={own.unlock}>Unlocks after the test.</span> : null}
+          {!unlocked ? <span id="stage-unlock" className={own.unlock}>Unlocks after the test.</span> : null}
         </div>
         <span className={styles.note}>
-          Sent as an important notice, so it reaches people whatever their settings say. You can send a group three emails an hour, and each group can have ten a day. One email goes to at most {STAGE_EMAIL_LIMITS.maxRecipients} people.
+          Sent as an important notice, so it reaches people whatever their settings say. {NOTICE_USE_NOTE} You can send a group three emails an hour, and each group can have ten a day. One email goes to at most {STAGE_EMAIL_LIMITS.maxRecipients} people.
         </span>
+        {working ? <p className={styles.note} role="status">{working}</p> : null}
         {said ? <p className={styles.said} role="status">{said}</p> : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
       </section>
@@ -172,7 +197,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
               </div>
               <span className={styles.note}>
                 Sent by {row.sentBy}, {row.sentOn}. Reached {people(row.reached)}
-                {row.held > 0 ? `, ${row.held} could not be emailed` : ""}
+                {row.held > 0 ? `, ${row.held} could not be emailed (their address is not accepting email, or this copy of the site only emails its own testers)` : ""}
                 {row.missed > 0 ? `, ${row.missed} missed` : ""}.
               </span>
               <details>

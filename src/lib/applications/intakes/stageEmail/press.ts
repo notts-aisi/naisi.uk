@@ -1,5 +1,6 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { intakeApplicationUrl } from "@/lib/email/intakeConfirmation";
 import { sendIntakeStageEmail, sendIntakeStageTest } from "@/lib/email/intakeStageEmail";
 import { DAY_MS, HOUR_MS, NOTICES_PER_DAY, NOTICES_PER_HOUR, noticeSlotsIn, type NoticeWindow } from "@/lib/email/noticeCaps";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -13,7 +14,10 @@ import { termRefusesWrites } from "../writable";
 import type { StageWords } from "./message";
 import {
   GROUP_MOVED,
+  ALREADY_SENT_USE_MISSED,
   NOBODY_TO_SEND_TO,
+  NO_SITE_ADDRESS_STAGE,
+  STAGE_SEND_BUDGET_MS,
   NOBODY_TO_TEST_AS,
   NOT_FOUND_ERROR,
   NO_ADDRESS_FOR_TEST,
@@ -59,7 +63,17 @@ import { normaliseStageEmail, testIsCurrent, tallyOf, wordsFingerprint } from ".
  * finished claim is never taken again, and one older than any press can live
  * is taken over, so a retry and a second press cannot email anybody twice for
  * the same record. A send that did not go releases its claim and is counted
- * as missed, which "Send to the n it missed" sends again.
+ * as missed, which "Send to the n it missed" sends again; a send whose email
+ * DID go never releases its claim, whatever happens to its finish write.
+ *
+ * A SENT RECORD ONLY EVER GOES TO ITS OWN PEOPLE: the ones it planned, with no
+ * finished claim, who are still in the group at that moment. Nobody who
+ * joined the group since is on it, and the first press is the only one that
+ * takes the group as it stands.
+ *
+ * A PRESS THAT CANNOT FINISH IN THE REQUEST SAYS SO: the loop stops taking new
+ * people at `STAGE_SEND_BUDGET_MS` (the clock is passed in so a test can move
+ * it) and answers how many are left, which stay on the record as missed.
  *
  * STAFF ONLY: it names the stage emails' collection.
  */
@@ -86,22 +100,31 @@ export async function pressStageTest(
   now: Date = new Date(),
 ): Promise<Done<{ recordId: string; sentTo: string }> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(actor.uid)) return refuse(404, NOT_FOUND_ERROR);
-  const reader = readerOf(db);
-  const open = await openStage(db, reader, termId, intakeId, now);
-  if (!open || !canEmailByStage(actor, open.access)) return refuse(404, NOT_FOUND_ERROR);
+  if (!intakeApplicationUrl(termId, intakeId)) return refuse(409, NO_SITE_ADDRESS_STAGE);
   const to = (actor.email ?? "").trim();
-  if (!to) return refuse(409, NO_ADDRESS_FOR_TEST);
-  const people = await readPeople(db, reader, open, actor);
-  const first = peopleIn(people, input.group)[0];
+
+  // Who may, whether the term takes writes, who is in the group and which draft is reused, read together BEFORE
+  // the test goes, so a decider is not sent a test that the record would then refuse.
+  const ahead = await db.runTransaction(async (tx) => {
+    const reader = readerOf(db, tx);
+    const open = await openStage(db, reader, termId, intakeId, now);
+    if (!open || !canEmailByStage(actor, open.access)) return refuse(404, NOT_FOUND_ERROR);
+    const draft = input.draftId && isIdPart(input.draftId) ? await tx.get(recordsOf(db).doc(input.draftId)) : null;
+    const stored = open.context.stored;
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    if (!to) return refuse(409, NO_ADDRESS_FOR_TEST);
+    const people = await readPeople(db, reader, open, actor);
+    return { ok: true as const, open, first: peopleIn(people, input.group)[0], draft };
+  });
+  if (!ahead.ok) return ahead;
+  const { open, first, draft } = ahead;
   if (!first) return refuse(409, NOBODY_TO_TEST_AS);
 
   // A draft is reused only while it is this intake's and unsent: a sent record is never written over.
   let recordRef = recordsOf(db).doc();
-  if (input.draftId && isIdPart(input.draftId)) {
-    const found = await recordsOf(db).doc(input.draftId).get();
-    const read = found.exists ? normaliseStageEmail(found.id, found.data()) : null;
-    if (read && read.termId === termId && read.intakeId === intakeId && !read.wasSent) recordRef = recordsOf(db).doc(input.draftId);
-  }
+  const read = draft && draft.exists ? normaliseStageEmail(draft.id, draft.data()) : null;
+  if (read && read.termId === termId && read.intakeId === intakeId && !read.wasSent) recordRef = recordsOf(db).doc(read.id);
 
   const sent = await sendIntakeStageTest({
     to,
@@ -128,7 +151,7 @@ export async function pressStageTest(
     if (snap.exists && (!existing || existing.termId !== termId || existing.intakeId !== intakeId || existing.wasSent)) {
       return refuse(409, NO_SUCH_RECORD);
     }
-    const test = { byUid: actor.uid, at: now, fingerprint: wordsFingerprint(input.words) };
+    const test = { byUid: actor.uid, at: now, fingerprint: wordsFingerprint(input.words, input.group) };
     if (existing) {
       tx.update(recordRef, { group: input.group, subject: input.words.subject, body: input.words.body, test, updatedAt: FieldValue.serverTimestamp() });
     } else {
@@ -177,6 +200,8 @@ export type SendReceipt = {
   failed: number;
   /** Already claimed by another press a moment ago. */
   skipped: number;
+  /** Not reached because the press ran out of time: still on the record as missed. */
+  left: number;
   /** On the whole record: gone, and not gone. */
   totalSent: number;
   totalMissed: number;
@@ -198,9 +223,11 @@ export async function pressStageSend(
   intakeId: string,
   input: SendInput,
   now: Date = new Date(),
+  clock: () => number = () => Date.now(),
 ): Promise<Done<SendReceipt> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(actor.uid) || !isIdPart(input.recordId)) return refuse(404, NOT_FOUND_ERROR);
   const recordRef = recordsOf(db).doc(input.recordId);
+  if (!intakeApplicationUrl(termId, intakeId)) return refuse(409, NO_SITE_ADDRESS_STAGE);
 
   let planned: Done<Plan> | Refusal;
   try {
@@ -215,22 +242,24 @@ export async function pressStageSend(
       if (closed) return refuse(409, closed);
       const record = snap.exists ? normaliseStageEmail(snap.id, snap.data()) : null;
       if (!record || record.termId !== termId || record.intakeId !== intakeId) return refuse(404, NO_SUCH_RECORD);
-      if (record.wasSent) {
-        if (record.group === null) return refuse(409, RECORD_UNREADABLE);
-        if (record.group !== input.group) return refuse(409, GROUP_MOVED);
-      }
-      // The test has to be of exactly these words, as the record holds them now.
-      if (!testIsCurrent(record, input.words) || record.subject !== input.words.subject || record.body !== input.words.body) {
+      if (record.wasSent && record.group === null) return refuse(409, RECORD_UNREADABLE);
+      // The test is of one group's first person: it binds the group, here on the server and not only on the screen.
+      if (record.group !== input.group) return refuse(409, GROUP_MOVED);
+      // The test has to be of exactly these words, for this group, as the record holds them now.
+      if (!testIsCurrent(record, input.words, input.group) || record.subject !== input.words.subject || record.body !== input.words.body) {
         return refuse(409, SEND_TEST_FIRST);
       }
+      // A sent record only ever goes to its own people. A first press is the group as it stands now.
+      if (record.wasSent && input.only !== "missed") return refuse(409, ALREADY_SENT_USE_MISSED);
 
       // THE GROUP, AT THIS MOMENT.
       const people = await readPeople(db, reader, open, actor);
       const members = peopleIn(people, input.group);
+      const theirs = new Set(record.recipientUids);
       const recipients = members.filter((person) => {
-        const done = isDone(record, person.uid);
-        if (done) return false;
-        return input.only === "missed" ? record.recipientUids.includes(person.uid) : true;
+        if (isDone(record, person.uid)) return false;
+        // Somebody who has joined the group since the first press, or left it, is not this record's.
+        return record.wasSent ? theirs.has(person.uid) : true;
       });
       if (recipients.length === 0) {
         if (!record.wasSent) return refuse(409, NOBODY_TO_SEND_TO);
@@ -266,9 +295,17 @@ export async function pressStageSend(
 
   // THE EMAILS, after the commit, each behind its own claim on the record.
   const tally = { sent: 0, held: 0, failed: 0, skipped: 0 };
+  let left = 0;
+  const startedAt = clock();
   // One at a time: every claim and every finished marker is a write to the one record, which is not a
   // document to write to from several places at once, and three hundred emails still fit in a request.
-  for (const person of plan.recipients) {
+  for (const [at, person] of plan.recipients.entries()) {
+    // A press that cannot finish inside the request says so: it stops taking new people at the budget, and the
+    // people it did not reach stay on the record as missed.
+    if (clock() - startedAt >= STAGE_SEND_BUDGET_MS) {
+      left = plan.recipients.length - at;
+      break;
+    }
     const path = `claims.${person.uid}`;
     try {
       if (!(await claimEmail(db, recordRef, path))) {
@@ -288,12 +325,13 @@ export async function pressStageSend(
         actorUid: actor.uid,
       });
       if (result.delivered.length > 0) {
-        await finishEmail(recordRef, path);
+        // It went. Whatever happens to the finish write, this person is never counted as failed or released.
+        await finishAfterSend(recordRef, path, plan.recordId, person.uid);
         tally.sent += 1;
       } else {
         // Kept back by the suppression list (or a copy of the site that may not write to the address): nothing to retry.
         await recordRef.update({ [`${path}.outcome`]: "held" });
-        await finishEmail(recordRef, path);
+        await finishAfterSend(recordRef, path, plan.recordId, person.uid);
         tally.held += 1;
       }
     } catch (err) {
@@ -321,7 +359,24 @@ export async function pressStageSend(
   } catch (err) {
     console.error("[intake-stage-email] the record's count could not be written", plan.recordId, err);
   }
-  return { ok: true, value: { recordId: plan.recordId, planned: plan.recipients.length, ...tally, totalSent, totalMissed } };
+  return { ok: true, value: { recordId: plan.recordId, planned: plan.recipients.length, ...tally, left, totalSent, totalMissed } };
+}
+
+/**
+ * Finish a claim after its email went: the write on its own, tried twice. If it
+ * still fails the claim STAYS (it goes stale on its own, and is never released
+ * after a good send, which would email the person again) and it is logged by
+ * account id.
+ */
+async function finishAfterSend(ref: DocumentReference, path: string, recordId: string, uid: string): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await finishEmail(ref, path);
+      return;
+    } catch (err) {
+      console.error("[intake-stage-email] the finish of a sent email could not be written", recordId, uid, attempt, err);
+    }
+  }
 }
 
 function isDone(record: { claims: Record<string, { doneAt: Date | null }> }, uid: string): boolean {

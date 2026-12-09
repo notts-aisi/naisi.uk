@@ -12,10 +12,12 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
  * Send an email by stage to everybody in its group.
  *
  *   POST - `{ recordId, group, subject, body, only? }`. `recordId` is the
- *          record the test made; `only: "missed"` sends just to the people an
- *          earlier press of the same record did not reach.
+ *          record the test made. A record that has been sent takes only
+ *          `only: "missed"`, which sends just to the people an earlier press
+ *          planned and did not reach who are still in the group; "all" is the
+ *          first press alone.
  *
- * Counts only come back: `planned`, `sent`, `held`, `failed`, `skipped`, and
+ * Counts only come back: `planned`, `sent`, `held`, `failed`, `skipped`, `left` (not reached for want of time), and
  * what the record holds in all (`totalSent`, `totalMissed`). Nobody is named.
  *
  * In order: a view-as session is refused; the session (401); the body (400);
@@ -26,6 +28,9 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
  * it commits, each behind its own claim on the record, so a second press
  * sends nothing to anybody who was already sent it.
  */
+
+/** A big press sends one email at a time and stops at its own time budget, well inside this. */
+export const maxDuration = 290;
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
 

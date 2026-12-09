@@ -72,7 +72,7 @@ const NOTICE_REASON: Record<EmailSendSurface, string | ((facts: NoticeFacts) => 
   "event-invitation": "you are on the programme this event is part of",
   // True of every group it goes to, and of none more than another: it says
   // nothing about where the application stands.
-  "intake-applicants": "you have an application with us, or the start of one",
+  "intake-applicants": "you have started or sent an application to one of our courses",
 };
 
 /**
