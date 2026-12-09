@@ -221,9 +221,12 @@ test("every job that runs npm ci caches npm through setup-node", () => {
 
 function walkLockfiles(dir, out = []) {
   for (const n of readdirSync(dir)) {
-    if (n === "node_modules" || n === ".git" || n === ".next" || n.startsWith(".claude")) continue;
     const full = join(dir, n);
-    if (statSync(full).isDirectory()) walkLockfiles(full, out);
+    const isDir = statSync(full).isDirectory();
+    // Dot-directories are tooling and local state, never workflow or package
+    // sources, so every one is skipped except `.github`.
+    if (isDir && (n === "node_modules" || (n.startsWith(".") && n !== ".github"))) continue;
+    if (isDir) walkLockfiles(full, out);
     else if (n === "package-lock.json") out.push("/" + relative(REPO_ROOT, dirname(full)).replace(/^\.$/, ""));
   }
   return out;
