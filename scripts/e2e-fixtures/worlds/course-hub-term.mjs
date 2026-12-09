@@ -2927,17 +2927,18 @@ export async function teardownTerm(state) {
 
   // THE TASK SWEEP, A SECOND TIME, AFTER THE RUN IS GONE. The first sweep above
   // ran while the run was still live. The deployed dev backend shares this
-  // database, and its `courses-unmarked-registers` job (on unless an admin
-  // turns it off) reads every live run, one at a time, and `.create()`s a
-  // `course-register` card, with the run's id as `sourceRef.cohortId`, for a
-  // session whose register is unfinished 60 to 84 hours after it ended. A
-  // world with an unmarked register is exactly that, so a tick that read the
-  // run before it was deleted can land its card after the first sweep. The
-  // run, its groups and its weeks are deleted now, so no later tick can
-  // start on it, and a tick already in flight is bounded by the job's scan
-  // budget (12 seconds by default), which the deletes since the first sweep
-  // have outlasted. Whatever it minted is the dev scheduler's and not the
-  // spec's, and it is said here so the next late row is named.
+  // database, and its scheduler jobs read every live run and `.create()` a
+  // `tasks` row with the run's id as `sourceRef.cohortId`: the unmarked-register
+  // follow-up (a `course-register` card, 60 to 84 hours after a session whose
+  // register is unfinished, which a world with an unmarked register is built
+  // to be) and the held next-week-email cards. A tick that read the run before
+  // it was deleted can land its card after the first sweep. The run, its
+  // groups and its weeks are deleted now, so no later tick can start on it and
+  // a tick already in flight is very unlikely to write after this sweep (a job
+  // checks its time between units of work, so the gap is not zero). Whatever it
+  // minted is a scheduler job's and not the spec's, so the source is said
+  // below and the next late row is named. The late tick's marker row in
+  // `schedulerMarkers` is left behind, as it always was, and is not counted.
   const lateTasks = await fixtureQuery("tasks").where("sourceRef.cohortId", "==", runId).get();
   for (const doc of lateTasks.docs) {
     log(`A task minted after the first sweep, source ${JSON.stringify(doc.data().source ?? null)}, removed.`);

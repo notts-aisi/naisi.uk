@@ -707,9 +707,15 @@ async function joinRequestsState(page) {
     const seen = [];
     const failed = page.getByText("Couldn't load the join requests:", { exact: false });
     if ((await failed.count()) > 0) {
-      const text = ((await failed.first().textContent()) ?? "").replace(/\s+/g, " ").trim();
-      const message = text.replace(/^Couldn't load the join requests:\s*/, "").slice(0, 300);
-      seen.push(`failed ("Couldn't load the join requests: ${message}")`);
+      // By kind, never the page's own words: a load error can carry anything a
+      // service chose to say, and the log is public.
+      const text = ((await failed.first().textContent()) ?? "").toLowerCase();
+      const kind = /permission|insufficient/.test(text)
+        ? "permission"
+        : /unavailable|offline|network|timeout|deadline/.test(text)
+          ? "unavailable"
+          : "other";
+      seen.push(`failed (kind: ${kind})`);
     }
     if ((await page.getByText("Loading join requests…", { exact: true }).count()) > 0) {
       seen.push('still loading ("Loading join requests…")');
@@ -724,13 +730,23 @@ async function joinRequestsState(page) {
   }
 }
 
+/** A path with each segment that carries a percent-encoded character blanked. */
+const blankEncoded = (path) => path.replace(/[^/]*%[0-9a-f]{2}[^/]*/gi, "<encoded>");
+
 /**
  * A page's own console errors and warnings and its failed requests, kept from
  * the moment this is called, as short lines with no address or long id in
  * them. Used by the approve helper so a card that stays says what the page
- * logged, which the page's screenshot (off by default) cannot. Nothing here is
- * a person's: an address is blanked and a run of 20 or more id characters is
- * cut to "…".
+ * logged, which the page's screenshot (off by default) cannot.
+ *
+ * WHAT IS AND IS NOT BLANKED. A console message is kept only up to its first
+ * colon (an error's name, not its text, which is where a rendered name or an
+ * address would sit). A request or response is kept as method, path and
+ * status, never a query string, and a path segment carrying a percent-encoded
+ * character (an encoded address) is blanked. Any address that does appear and
+ * any run of 20 or more id characters is blanked as well. A person's NAME is
+ * not recognised anywhere, which is why message text is cut rather than
+ * filtered.
  */
 export function recordPageTroubles(page, { max = 8 } = {}) {
   const lines = [];
@@ -746,7 +762,7 @@ export function recordPageTroubles(page, { max = 8 } = {}) {
   };
   const onConsole = (message) => {
     const type = message.type();
-    if (type === "error" || type === "warning") add(`console ${type}: ${message.text()}`);
+    if (type === "error" || type === "warning") add(`console ${type}: ${String(message.text()).split(":")[0]}`);
   };
   const onFailed = (request) => {
     // The path alone: a query string can carry an address or a token.
@@ -756,7 +772,7 @@ export function recordPageTroubles(page, { max = 8 } = {}) {
     } catch {
       // An address that does not parse is left unnamed.
     }
-    add(`request failed: ${request.method()} ${path} ${request.failure()?.errorText ?? ""}`);
+    add(`request failed: ${request.method()} ${blankEncoded(path)} ${request.failure()?.errorText ?? ""}`);
   };
   const onResponse = (response) => {
     if (response.status() < 400) return;
@@ -766,7 +782,7 @@ export function recordPageTroubles(page, { max = 8 } = {}) {
     } catch {
       // As above.
     }
-    add(`response ${response.status()}: ${response.request().method()} ${path}`);
+    add(`response ${response.status()}: ${response.request().method()} ${blankEncoded(path)}`);
   };
   page.on("console", onConsole);
   page.on("requestfailed", onFailed);
@@ -799,7 +815,13 @@ async function approvalCardState(page, card) {
     }
     const alert = card.getByRole("alert");
     if ((await alert.count()) > 0) {
-      parts.push(`the card says "${(((await alert.first().textContent()) ?? "").replace(/\s+/g, " ").trim()).slice(0, 120)}"`);
+      // Only the card's own fixed copy is quoted; anything else is counted, not read out.
+      const said = ((await alert.first().textContent()) ?? "").replace(/\s+/g, " ").trim();
+      parts.push(
+        said === "That did not approve. Try again."
+          ? `the card says "${said}"`
+          : `the card shows an alert of ${said.length} characters`,
+      );
     }
     parts.push(await joinRequestsState(page));
     const refresh = page.getByRole("button", { name: /^Refresh(ing…)?$/ });

@@ -19,7 +19,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { loadTs } = createLoader();
-const { createLatestGate } = await loadTs(join("features", "admin", "latestOnly.ts"));
+const { createLatestGate, createOneShotReads } = await loadTs(join("features", "admin", "latestOnly.ts"));
 
 test("a read that began last is the only one that is the newest", () => {
   const gate = createLatestGate();
@@ -44,11 +44,96 @@ test("a slow older read that lands after a newer one is refused, in either order
   assert.deepEqual(applied, [["waiting"]], "the older read put the approved request back");
 });
 
-test("the hook and the Approvals page use the gate and offer a way to ask again", () => {
+/** A list's sinks, recording its state, and reads that finish when the test says. */
+function world() {
+  const state = { items: [], error: null, loading: true, refreshing: false };
+  const reads = createOneShotReads({
+    setItems: (v) => (state.items = v),
+    setError: (v) => (state.error = v),
+    setLoading: (v) => (state.loading = v),
+    setRefreshing: (v) => (state.refreshing = v),
+  });
+  const pending = () => {
+    let done;
+    let fail;
+    const promise = new Promise((resolve, reject) => {
+      done = resolve;
+      fail = reject;
+    });
+    return { load: () => promise, done, fail };
+  };
+  return { state, reads, pending };
+}
+
+test("a refresh that a newer mount read overtakes does not leave Refreshing on for good", async () => {
+  const { state, reads, pending } = world();
+  const first = pending();
+  const mountRead = reads.read(first.load);
+  first.done(["a"]);
+  await mountRead;
+  assert.deepEqual([state.loading, state.refreshing], [false, false]);
+  // Refresh pressed: read A in flight, flag on. The key changes: the old effect cancels, read B begins.
+  const a = pending();
+  const b = pending();
+  const readA = reads.read(a.load, { refresh: true });
+  assert.equal(state.refreshing, true);
+  reads.cancel();
+  const readB = reads.read(b.load);
+  a.done(["old"]);
+  await readA;
+  assert.deepEqual(state.items, ["a"], "the overtaken read applied its rows");
+  b.done(["new"]);
+  await readB;
+  assert.deepEqual(state.items, ["new"]);
+  assert.equal(state.refreshing, false, "Refresh stays on Refreshing… after the newer read finished");
+  assert.equal(state.loading, false);
+});
+
+test("a reload that overtakes the mount read ends the first-load state, and the older rows do not land", async () => {
+  const { state, reads, pending } = world();
+  const mount = pending();
+  const again = pending();
+  const readMount = reads.read(mount.load);
+  const readAgain = reads.read(again.load, { refresh: true });
+  again.done(["waiting"]);
+  await readAgain;
+  assert.deepEqual([state.items, state.loading, state.refreshing], [["waiting"], false, false]);
+  mount.done(["approved", "waiting"]);
+  await readMount;
+  assert.deepEqual(state.items, ["waiting"], "the older mount read put an approved request back");
+});
+
+test("a failed newest read sets the error and still ends both states; an overtaken failure says nothing", async () => {
+  const { state, reads, pending } = world();
+  const older = pending();
+  const newer = pending();
+  const readOlder = reads.read(older.load, { refresh: true });
+  const readNewer = reads.read(newer.load);
+  older.fail(new Error("older"));
+  await readOlder;
+  assert.equal(state.error, null);
+  newer.fail("plain words");
+  await readNewer;
+  assert.equal(state.error.message, "plain words");
+  assert.deepEqual([state.loading, state.refreshing], [false, false]);
+});
+
+test("a cancelled read (unmount) applies nothing", async () => {
+  const { state, reads, pending } = world();
+  const one = pending();
+  const read = reads.read(one.load);
+  reads.cancel();
+  one.done(["x"]);
+  await read;
+  assert.deepEqual([state.items, state.loading], [[], true]);
+});
+
+test("the hook reads through the controller and the Approvals page offers a retry", () => {
   const list = readFileSync(join(ROOT, "src/features/admin/adminList.tsx"), "utf8");
   const body = list.slice(list.indexOf("export function useOneShotList"), list.indexOf("export function AdminPage"));
-  assert.match(body, /createLatestGate\(\)/);
-  assert.equal(body.match(/gate\.current\.begin\(\)/g)?.length, 2, "both the mount read and reload() begin through the gate");
+  assert.match(body, /createOneShotReads/);
+  assert.match(body, /\.read\(load, \{ refresh: true \}\)/);
+  assert.match(body, /current\?\.cancel\(\)/);
   const page = readFileSync(join(ROOT, "src/app/(app)/admin/(admin-only)/page.tsx"), "utf8");
   const failed = page.slice(page.indexOf("{error && ("), page.indexOf("{loading && ("));
   assert.match(failed, /onClick=\{\(\) => void reload\(\)\}/, "a failed read of the join requests has no way to ask again");

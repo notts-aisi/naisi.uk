@@ -3,15 +3,17 @@
  * (run via `npm test`, Node's built-in test runner, no dependencies).
  *
  * WHY. The deployed dev backend shares the database the browser suite seeds
- * into, and its scheduled job `courses-unmarked-registers` mints a
- * `course-register` task, with the run's id as `sourceRef.cohortId`, for any
- * live run that holds an unfinished register 60 to 84 hours past its session.
+ * into, and its scheduler jobs (the unmarked-register follow-up and the held
+ * next-week-email cards) mint a `tasks` row, with the run's id as
+ * `sourceRef.cohortId`, for a live run, for example one that holds an
+ * unfinished register 60 to 84 hours past its session.
  * A tick that read the run before the teardown deleted it can write that task
  * after the teardown's first sweep of `tasks`, and the run then reported "TEARDOWN
  * LEFT 1 ROW(S) BEHIND" with every spec green. The first sweep has to stay
  * (a task is also minted by a member opening a page), and a second one has to
  * come AFTER the run, its groups and its weeks are deleted, so a tick that
- * starts later finds nothing to scan and one already in flight has finished.
+ * starts later finds nothing to scan and one already in flight is very unlikely
+ * to write after it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1027,8 +1027,9 @@ test(
         const after = lwAdaPage.getByRole("region", { name: isToday ? LAST_WEEK_WORDS.afterTonight : LAST_WEEK_WORDS.afterLast, exact: true });
         await after.getByText(LAST_WEEK_WORDS.certificateLine, { exact: true }).waitFor({ timeout: WAIT_MS });
 
-        // What's next, held to the answer Home itself received from the overview route (the survey
-        // card above is drawn from the same answer, so it has arrived by now).
+        // What's next, held to the answer Home itself received from the overview route. One has
+        // arrived by now: the ticket's heading awaited above is drawn from the overview's own
+        // answer (its group), and a later answer would redraw the page, which the waits follow.
         const overview = await homeOverview.latest();
         homeOverview.stop();
         assert.ok(overview, "Home received no answer from the run's overview route");

@@ -89,24 +89,26 @@ test("the programme-end spec holds What's next to the page's own answer and neve
   );
 });
 
-test("recordPageTroubles keeps the page's errors and refusals with no address or long id in them", () => {
+test("recordPageTroubles keeps the page's errors and refusals with no address, text or encoded path in them", () => {
   const page = fakePage();
-  const troubles = recordPageTroubles(page, { max: 3 });
+  const troubles = recordPageTroubles(page, { max: 4 });
   const message = (type, text) => ({ type: () => type, text: () => text });
   page.emit("console", message("log", "not a trouble"));
-  page.emit("console", message("error", "Could not write for someone@example.invalid on abcdefghijklmnopqrstuvwxyz0123"));
+  page.emit("console", message("error", "FirebaseError: Could not write for someone@example.invalid"));
   page.emit("response", response(`${ORIGIN}/api/admin/thing?email=someone@example.invalid`, { status: 403 }));
+  page.emit("response", response(`${ORIGIN}/api/by/someone%40example.invalid/abcdefghijklmnopqrstuvwxyz0123`, { status: 500 }));
   page.emit("requestfailed", {
     url: () => `${ORIGIN}/api/x?token=secret`,
     method: () => "POST",
     failure: () => ({ errorText: "net::ERR_ABORTED" }),
   });
-  page.emit("console", message("warning", "a fourth line, over the cap"));
-  const lines = troubles.lines();
-  assert.equal(lines.length, 3);
-  assert.equal(lines[0], "console error: Could not write for <address> on …");
-  assert.equal(lines[1], "response 403: GET /api/admin/thing");
-  assert.equal(lines[2], "request failed: POST /api/x net::ERR_ABORTED");
+  page.emit("console", message("warning", "a fifth line, over the cap"));
+  assert.deepEqual(troubles.lines(), [
+    "console error: FirebaseError",
+    "response 403: GET /api/admin/thing",
+    "response 500: GET /api/by/<encoded>/…",
+    "request failed: POST /api/x net::ERR_ABORTED",
+  ]);
   troubles.stop();
   assert.equal(page.listenerCount("console"), 0);
 });

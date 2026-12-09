@@ -11,7 +11,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
-import { createLatestGate } from "./latestOnly";
+import { createOneShotReads } from "./latestOnly";
 import styles from "./adminList.module.css";
 
 /**
@@ -28,29 +28,18 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  // Only the newest read applies its result (see latestOnly.ts), so a slow
-  // read cannot put back rows a newer one already dropped.
-  const gate = useRef(createLatestGate());
+  // Only the newest read changes anything (see latestOnly.ts), so a slow read
+  // cannot put back rows a newer one already dropped, and the newest read
+  // ends both the first-load and the refreshing state.
+  const reads = useRef<ReturnType<typeof createOneShotReads<T>> | null>(null);
+  if (reads.current === null) {
+    reads.current = createOneShotReads<T>({ setItems, setError, setLoading, setRefreshing });
+  }
 
   useEffect(() => {
-    let cancelled = false;
-    const isNewest = gate.current.begin();
-    load()
-      .then((rows) => {
-        if (!cancelled && isNewest()) {
-          setItems(rows);
-          setError(null);
-        }
-      })
-      .catch((e) => {
-        if (!cancelled && isNewest()) setError(e instanceof Error ? e : new Error(String(e)));
-      })
-      .finally(() => {
-        if (!cancelled && isNewest()) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    const current = reads.current;
+    void current?.read(load);
+    return () => current?.cancel();
     // `load` is rebuilt each render; gate on the stable queryKey instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
@@ -58,23 +47,7 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   // Returns the re-read, so a caller that acted on a row can wait for the list
   // to catch up with its write instead of guessing when it has.
   const reload = useCallback(() => {
-    setRefreshing(true);
-    const isNewest = gate.current.begin();
-    return load()
-      .then((rows) => {
-        if (!isNewest()) return;
-        setItems(rows);
-        setError(null);
-      })
-      .catch((e) => {
-        if (isNewest()) setError(e instanceof Error ? e : new Error(String(e)));
-      })
-      .finally(() => {
-        // The newest read also ends the first-load state it overtook.
-        if (!isNewest()) return;
-        setRefreshing(false);
-        setLoading(false);
-      });
+    return reads.current?.read(load, { refresh: true }) ?? Promise.resolve();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
 
