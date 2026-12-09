@@ -166,7 +166,11 @@ const WRITERS = {
     asks: false,
     why: "records a decider's test of one of an intake's outcome emails: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
   },
-  "src/lib/applications/intakes/decide/emailMarker.ts#claimEmail": {
+  "src/lib/applications/intakes/decide/emailMarker.ts#finishAfterSend": {
+    asks: false,
+    why: "marks an email that went as gone, then finishes its marker, each write tried twice; it writes only the email's own marker, and a term closing after a send does not unsend the email",
+  },
+  "src/lib/applications/intakes/decide/emailMarker.ts#claimEmailResult": {
     asks: false,
     why: "claims the marker that makes an email go once, on a decision whose send has already committed; it changes no term or setting and no field of an application anybody reads, only the email's own marker (on the decision, or on an invitation's record, whose reader ignores it)",
   },

@@ -2898,6 +2898,19 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/review/world.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy: "asks readRoleOnIntake what the round is before it asks anything of an intake, and answers a combined form as no role",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;"],
+      why:
+        "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/outcomeRecord.ts",
     {
       kind: "form",
