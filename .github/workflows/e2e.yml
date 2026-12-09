@@ -211,7 +211,21 @@ jobs:
       # hit: it finds the browser in place, downloads nothing and still
       # installs the system libraries the runner does not carry. The install
       # has hung for fifteen minutes before, so each try is cut off at four
-      # minutes, one retry follows, and the step as a whole is capped.
+      # minutes and the step as a whole is capped.
+      #
+      # THE INSTALL HAS THREE STAGES. On the hosted image ubuntu-26.04 version
+      # 20261207.648 (the same run's other jobs, on 20261111.635, passed),
+      # `--with-deps` failed: apt could not locate fonts-unifont,
+      # fonts-freefont-ttf, xfonts-cyrillic, xfonts-scalable, fonts-ipafont-gothic,
+      # fonts-wqy-zenhei or fonts-tlwg-loma-otf, every one a font from Ubuntu's
+      # `universe` component, which that image did not show apt. So: (1) the
+      # install as before; (2) on failure, enable `universe`, refresh apt and
+      # try again; (3) on failure, install the browser without system packages
+      # and warn, naming the image. Stage 3 is safe because the hosted image
+      # already carries the libraries Chromium itself needs, the missing
+      # packages are only extra fonts, and a spec that truly cannot start a
+      # browser fails loudly at its first step. A failure of stage 3 fails the
+      # step.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.part != 'batteries'
         with:
@@ -222,14 +236,20 @@ jobs:
         timeout-minutes: 12
         run: |
           npm install --no-save playwright@1.64.1
-          for attempt in 1 2; do
-            if timeout 240 npx playwright install --with-deps chromium; then
-              exit 0
-            fi
-            echo "::warning::Playwright browser install attempt ${attempt} failed or timed out"
-          done
-          echo "::error::Playwright browser install failed twice"
-          exit 1
+          # 1. As it has always been run.
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::Playwright install with system packages failed or timed out; making the universe component visible to apt and trying again"
+          # 2. Make sure apt can see the font packages, then the same install.
+          sudo add-apt-repository -y universe || echo "::warning::add-apt-repository universe failed"
+          sudo apt-get update || echo "::warning::apt-get update failed"
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          # 3. The browser alone. The system packages are optional fonts.
+          echo "::warning::The optional system packages (fonts) could not be installed on runner image ${ImageOS:-unknown} version ${ImageVersion:-unknown}; installing the browser without them"
+          timeout 240 npx playwright install chromium
 
       # Mailpit catches every message the loopback server sends, so a spec can
       # read what a route actually put in an inbox. Pinned to a release and
@@ -468,7 +488,7 @@ jobs:
 
       - run: npm ci
 
-      # Cached and bounded exactly as in the local job: see the note there.
+      # Cached, bounded and staged exactly as in the local job: see the note there.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -477,14 +497,20 @@ jobs:
         timeout-minutes: 12
         run: |
           npm install --no-save playwright@1.64.1
-          for attempt in 1 2; do
-            if timeout 240 npx playwright install --with-deps chromium; then
-              exit 0
-            fi
-            echo "::warning::Playwright browser install attempt ${attempt} failed or timed out"
-          done
-          echo "::error::Playwright browser install failed twice"
-          exit 1
+          # 1. As it has always been run.
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::Playwright install with system packages failed or timed out; making the universe component visible to apt and trying again"
+          # 2. Make sure apt can see the font packages, then the same install.
+          sudo add-apt-repository -y universe || echo "::warning::add-apt-repository universe failed"
+          sudo apt-get update || echo "::warning::apt-get update failed"
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          # 3. The browser alone. The system packages are optional fonts.
+          echo "::warning::The optional system packages (fonts) could not be installed on runner image ${ImageOS:-unknown} version ${ImageVersion:-unknown}; installing the browser without them"
+          timeout 240 npx playwright install chromium
 
       # No Mailpit here, and no .env.local: nothing is built and nothing is
       # started. The target is the deployed dev backend, whose mail goes to the
