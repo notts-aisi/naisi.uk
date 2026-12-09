@@ -86,6 +86,12 @@ export type SentDecision = {
   linkIntakeId?: string;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
   placeGivenBack?: boolean;
+  /**
+   * A reversal of a suggestion that made an invitation only: what became of that invitation. "withdrawn" when the
+   * person had not answered it (their page no longer shows it), "accepted" when they had, which the reversal leaves
+   * alone, with the invitation's course and the person's name for the admin to be told.
+   */
+  invitation?: { state: "withdrawn" | "accepted"; course: string; person: string };
 };
 
 /** Said when a claim is refused because the decision it was planned for has changed since. */
@@ -184,7 +190,7 @@ export async function sendDecision(
     // The Invitation's test was asked of the invited course's own settings, by the plan.
     if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
 
-    const plan = outcome === "accept" ? await planHandOver(db, tx, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
+    const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
     // Everything is read; now write, together.

@@ -46,12 +46,14 @@ export const ROW_IS_NOT_A_PLACE =
 
 export type HandOverPlan =
   | { ok: false; error: string }
-  | { ok: true; runId: string; read: RunRead; rowRef: DocumentReference; rowExists: boolean };
+  | { ok: true; runId: string; read: RunRead; rowRef: DocumentReference; rowExists: boolean; reopen: boolean };
 
 /** Read what the hand-over depends on. Call BEFORE any write of the transaction. */
 export async function planHandOver(
   db: Firestore,
   tx: Transaction,
+  termId: string,
+  intakeId: string,
   entry: IntakeEntry,
   uid: string,
   now: Date,
@@ -68,9 +70,14 @@ export async function planHandOver(
   }
   const rowRef = db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, uid));
   const row = await tx.get(rowRef);
-  // A row that is there is left exactly as it is, and it has to be a place: somebody else's record is not one.
-  if (row.exists && (row.data() ?? {}).status !== "accepted") return { ok: false, error: ROW_IS_NOT_A_PLACE };
-  return { ok: true, runId, read, rowRef, rowExists: row.exists };
+  // A row that is there is left exactly as it is, and it has to be a place: somebody else's record is not one. The one
+  // exception is the person's OWN closed row from THIS intake (they gave the place back, or a reversal followed it): a
+  // new acceptance reopens it. A row closed any other way, or handed over from anywhere else, still refuses.
+  const stored = (row.data() ?? {}) as Record<string, unknown>;
+  const from = stored.fromForm && typeof stored.fromForm === "object" ? (stored.fromForm as Record<string, unknown>) : null;
+  const reopen = row.exists && stored.status === "withdrawn" && stored.uid === uid && from?.roundId === termId && from?.programmeId === intakeId;
+  if (row.exists && stored.status !== "accepted" && !reopen) return { ok: false, error: ROW_IS_NOT_A_PLACE };
+  return { ok: true, runId, read, rowRef, rowExists: row.exists, reopen };
 }
 
 /** Write the hand-over a plan said could be done. A row already there is left exactly as it is. */
@@ -80,7 +87,32 @@ export function applyHandOver(
   plan: Extract<HandOverPlan, { ok: true }>,
   input: { termId: string; intakeId: string; term: string; shortName: string; uid: string; displayName: string; actorUid: string; actorName: string },
 ): boolean {
-  if (plan.rowExists) return false;
+  if (plan.rowExists && !plan.reopen) return false;
+  if (plan.reopen) {
+    // The person's own closed row from this intake is made a place again, and the run's two counts move together.
+    tx.update(plan.rowRef, { status: "accepted", updatedAt: FieldValue.serverTimestamp() });
+    const starting = plan.read.run.status === "draft";
+    tx.update(runRef(db, plan.runId), {
+      "applicationCounts.accepted": FieldValue.increment(1),
+      "applicationCounts.withdrawn": FieldValue.increment(-1),
+      ...(starting ? { status: "running" } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), {
+      kind: HAND_OVER_AUDIT_KIND,
+      runId: plan.runId,
+      roundId: null,
+      groupId: null,
+      subjectUid: input.uid,
+      actorUid: input.actorUid,
+      actorName: input.actorName,
+      targetLabel: `${input.term} · ${input.shortName}`,
+      detail: `Their place on ${input.shortName} was reopened on this run’s allocation board when a new acceptance was sent.`,
+      ...(starting ? { before: { status: "draft" }, after: { status: "running" } } : {}),
+      at: FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
   tx.create(plan.rowRef, {
     ...buildFormPlaceRow({
       runId: plan.runId,

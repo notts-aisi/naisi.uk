@@ -617,3 +617,102 @@ describe("a booking link is https, and is refused when a decider saves anything 
     assert.equal(world.db.read(decisionPath("bea")), undefined);
   });
 });
+
+describe("a new acceptance after a reversal reopens the person's own closed row from this intake", () => {
+  const rowPath = `courseApplications/${INTAKE_RUN}__bea`;
+  const runCounts = () => world.db.read(`courseRuns/${INTAKE_RUN}`).applicationCounts;
+  const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+
+  async function acceptedThenCannot() {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    assert.equal((await send("tess", "bea")).ok, true);
+    const reply = await lib("applications", "intakes", "apply", "replyStore.ts");
+    await reply.recordIntakeReply(world.db, { uid: "bea", displayName: "Bea Lindqvist" }, TERM, INTAKE, "cannot", "a clash", t(7));
+    assert.equal(world.db.read(rowPath).status, "withdrawn");
+    assert.equal((await reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, "bea", GOOD, t(8))).ok, true);
+  }
+
+  test("the row is made a place again and the run's two counts move together", async () => {
+    await acceptedThenCannot();
+    const before = JSON.stringify(runCounts());
+    assert.equal((await decide("tess", "bea", accept)).ok, true);
+    const sent = await send("tess", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sent.value.handedOver, true);
+    assert.equal(world.db.read(rowPath).status, "accepted");
+    const after = runCounts();
+    assert.equal(after.accepted - JSON.parse(before).accepted, 1);
+    assert.equal(after.withdrawn - JSON.parse(before).withdrawn, -1);
+  });
+
+  test("a closed row that is not this intake's own, or is closed another way, still refuses", async () => {
+    await acceptedThenCannot();
+    world.db.poke(rowPath, { fromForm: { roundId: TERM, programmeId: INTAKE_TWO } });
+    await decide("tess", "bea", accept);
+    assert.match((await send("tess", "bea")).error, /not an accepted place/);
+    world.db.poke(rowPath, { fromForm: { roundId: TERM, programmeId: INTAKE }, status: "removed" });
+    assert.match((await send("tess", "bea")).error, /not an accepted place/);
+    world.db.poke(rowPath, { status: "withdrawn", uid: "somebody-else" });
+    assert.match((await send("tess", "bea")).error, /not an accepted place/);
+  });
+});
+
+describe("reversing a suggestion that made an invitation, and reversing too often", () => {
+  const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+  const reverse = (uid = "bea") => reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, uid, GOOD, t(8));
+  const suggestedWorld = () => {
+    const base = seed();
+    base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].joinMode = "invitation";
+    base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO, ["invitation"]);
+    reset(base);
+  };
+  async function suggestedAndSent() {
+    suggestedWorld();
+    await decide("zach", "bea", suggest);
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    return sent;
+  }
+
+  test("an invitation nobody has answered is withdrawn with the reversal, and the admin is told", async () => {
+    await suggestedAndSent();
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).result.outcome, "invitation");
+    const done = await reverse();
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.deepEqual(done.value.invitation, { state: "withdrawn", course: "Alignment Research", person: "Bea Lindqvist" });
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).result, null, "their page no longer shows it");
+    assert.equal(world.db.read(appPath("bea")).result, null);
+  });
+
+  test("an invitation that was accepted is left alone, with its place, and the admin is told so", async () => {
+    await suggestedAndSent();
+    world.db.poke(appPath("bea", INTAKE_TWO), { reply: { answer: "accepted", at: t(7), reason: "" } });
+    const before = JSON.stringify(world.db.read(appPath("bea", INTAKE_TWO)));
+    const done = await reverse();
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.deepEqual(done.value.invitation, { state: "accepted", course: "Alignment Research", person: "Bea Lindqvist" });
+    assert.equal(JSON.stringify(world.db.read(appPath("bea", INTAKE_TWO))), before);
+  });
+
+  test("an invitation an admin made directly, at another time, is not touched by a reversal of a suggestion", async () => {
+    await suggestedAndSent();
+    world.db.poke(appPath("bea", INTAKE_TWO), { invitedByUid: "somebody-else" });
+    const done = await reverse();
+    assert.equal(done.ok, true);
+    assert.equal(done.value.invitation, undefined);
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)).result.outcome, "invitation");
+  });
+
+  test("a thirteenth reversal is refused in a sentence, and nothing is written", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    assert.equal((await send("tess", "bea")).ok, true);
+    const twelve = Array.from({ length: 12 }, (_, at) => ({ byUid: "zach", at: t(at), reason: "r", was: "accept" }));
+    world.db.poke(decisionPath("bea"), { reversals: twelve });
+    const before = JSON.stringify([world.db.read(decisionPath("bea")), world.db.read(appPath("bea"))]);
+    const refused = await reverse();
+    assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, "This decision has been reversed twelve times. Ask an admin to look at the record."]);
+    assert.equal(JSON.stringify([world.db.read(decisionPath("bea")), world.db.read(appPath("bea"))]), before);
+  });
+});

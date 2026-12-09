@@ -86,6 +86,7 @@ export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which 
 export const NEEDS_THE_MESSAGE = "A second place goes with your message to them. Write it first.";
 export const REVERSAL_NEEDS_REASON = "Say why you are reversing this decision.";
 export const REVERSAL_NEEDS_MESSAGE = "A reversal goes with your message to them. Write it first.";
+export const REVERSED_TOO_OFTEN = "This decision has been reversed twelve times. Ask an admin to look at the record.";
 export const NOTHING_TO_REVERSE = "No decision has been sent on this application, so there is nothing to reverse.";
 export const NO_SITE_ADDRESS_OUTCOME = "The site’s own address is not set, so the email cannot carry its link and was not sent.";
 export const WORDS_MOVED_OUTCOME = "The wording changed while the test was going. Send it again.";

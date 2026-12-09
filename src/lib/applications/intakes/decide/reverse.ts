@@ -1,10 +1,12 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { courseEnrolmentId } from "@/lib/firestore/courseEnrolments";
 import type { SessionUser } from "@/lib/firebase/session";
 import { canReverseSentDecision } from "../access";
-import { isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
+import { own } from "../../keys";
+import { normaliseIntakeApplication } from "../apply/normalise";
 import { RUN_APPLICATIONS_COLLECTION, runRef } from "../../handover/run";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
@@ -14,10 +16,12 @@ import {
   IN_A_GROUP_STILL,
   NOTHING_TO_REVERSE,
   NOT_FOUND_ERROR,
+  REVERSED_TOO_OFTEN,
   REVERSAL_NEEDS_MESSAGE,
   REVERSAL_NEEDS_REASON,
   testFirst,
 } from "./model";
+import { DECISION_LIMITS } from "../review/decision";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import type { SentDecision } from "./sendOne";
 import { lastSentOutcome } from "./state";
@@ -74,6 +78,9 @@ export async function reverseDecision(
     if (!reason) return refuse(400, REVERSAL_NEEDS_REASON);
     const { app, decision, entry, settings } = facts;
     if (!app || !decision || !decision.wasSent) return refuse(409, NOTHING_TO_REVERSE);
+    // The record keeps twelve reversals, and its email markers are numbered by that count, so a thirteenth is refused.
+    const storedReversals = Array.isArray(facts.decisionRaw.reversals) ? facts.decisionRaw.reversals.length : 0;
+    if (Math.max(storedReversals, decision.reversals.length) >= DECISION_LIMITS.maxReversals) return refuse(409, REVERSED_TOO_OFTEN);
     // A declined person was never told anything, so reversing a decline takes a reason and sends no message.
     const wasDecline = lastSentOutcome(decision) === "decline";
     if (!wasDecline) {
@@ -99,6 +106,37 @@ export async function reverseDecision(
     }
     if (seated) return refuse(409, IN_A_GROUP_STILL);
 
+    // A suggestion of an invitation-only course made an invitation, in the same send. It is read here, before any write:
+    // one nobody has answered is withdrawn with the reversal, and one that was accepted is left alone, place and all.
+    let invitation: NonNullable<SentDecision["invitation"]> | null = null;
+    let withdraw: DocumentReference | null = null;
+    const suggested = app.result?.outcome === "suggest" ? app.result.suggestedIntake : null;
+    const lastSend = decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
+    const invited = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
+    if (suggested && invited && invited.joinMode === "invitation" && lastSend) {
+      const invitationRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, suggested.intakeId, uid));
+      const invitationSnap = await tx.get(invitationRef);
+      const record = invitationSnap.exists ? normaliseIntakeApplication(invitationSnap.id, invitationSnap.data()) : null;
+      const rawInvitation = (invitationSnap.data() ?? {}) as Record<string, unknown>;
+      // Only the invitation THIS send made: the same sender, at the same instant.
+      const madeByThisSend =
+        record !== null &&
+        record.via === "invitation" &&
+        record.result?.outcome === "invitation" &&
+        rawInvitation.invitedByUid === lastSend.byUid &&
+        record.result.sentAt !== null &&
+        lastSend.at !== null &&
+        record.result.sentAt.getTime() === lastSend.at.getTime();
+      if (record && madeByThisSend) {
+        if (record.reply === null) {
+          invitation = { state: "withdrawn", course: invited.name, person: app.displayName };
+          withdraw = invitationRef;
+        } else if (record.reply.answer === "accepted") {
+          invitation = { state: "accepted", course: invited.name, person: app.displayName };
+        }
+      }
+    }
+
     const was = lastSentOutcome(decision);
     tx.update(facts.decisionRef, {
       outcome: null,
@@ -117,6 +155,7 @@ export async function reverseDecision(
     });
     // Their reply goes with their result, in the same write, so an old "I'm coming" never sits beside the next outcome.
     tx.update(facts.appRef, { result: null, reply: null, updatedAt: FieldValue.serverTimestamp() });
+    if (withdraw) tx.update(withdraw, { result: null, updatedAt: FieldValue.serverTimestamp() });
     if (giveBack && rowRef && entry.runId) {
       tx.delete(rowRef);
       tx.update(runRef(db, entry.runId), { "applicationCounts.accepted": FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
@@ -137,6 +176,7 @@ export async function reverseDecision(
         marker: `emails.r${decision.reversals.length + 1}`,
         handedOver: false,
         placeGivenBack: wasAccepted ? giveBack : undefined,
+        ...(invitation ? { invitation } : {}),
       },
     };
   });
