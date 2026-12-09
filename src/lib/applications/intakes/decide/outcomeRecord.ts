@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { own } from "../../keys";
+import { isId, own } from "../../keys";
 import { formRef } from "../../repo";
 import { isDecider } from "../access";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
@@ -9,7 +9,7 @@ import type { IntakeSettingsDoc } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import { readTerm } from "../view";
 import { termRefusesWrites } from "../writable";
-import { ONLY_DECIDERS_TEST, WORDS_MOVED_OUTCOME } from "./model";
+import { WORDS_MOVED_OUTCOME } from "./model";
 import { outcomeWordingFingerprint } from "./outcomeTest";
 import type { OutcomeEmailKind } from "./words";
 
@@ -29,17 +29,18 @@ import type { OutcomeEmailKind } from "./words";
  * It sends to the caller's own address from their session and nowhere else.
  */
 
-export const NO_INTAKE_TO_TEST = "There is no course on this term with that id.";
+/** The one answer for no term, no intake and anybody who is not a decider of it. */
+export const NO_INTAKE_TO_TEST = "Not found";
 export const NO_SETTINGS_TO_TEST = "This course’s settings could not be read, so a test cannot be recorded.";
 
 export type PreparedOutcome =
-  | { ok: false; status: 403 | 404 | 409; error: string }
+  | { ok: false; status: 404 | 409; error: string }
   | { ok: true; course: string; term: string; settings: IntakeSettingsDoc; fingerprint: string };
 
 type Access = { termId: string; intakeId: string; leadUid: string | null; reviewerUids: readonly string[] };
 
 async function read(db: Firestore, tx: Transaction | null, termId: string, intakeId: string) {
-  if (!isIdPart(intakeId)) return null;
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
   const [termSnap, settingsSnap] = tx ? await Promise.all([tx.get(termRef), tx.get(settingsRef)]) : await Promise.all([termRef.get(), settingsRef.get()]);
@@ -55,13 +56,16 @@ export async function prepareOutcomeTest(db: Firestore, user: SessionUser, termI
   const found = await read(db, null, termId, intakeId);
   if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
   const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
-  if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
+  // ONE ANSWER for no term, no intake and a caller who does not decide on it, asked before anything else.
+  if (!isDecider(user, access)) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
+  // Whether the term takes writes is asked BEFORE the test is sent: a record that cannot be written is not worth an email.
+  if (found.closed) return { ok: false, status: 409, error: found.closed };
   if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
   const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());
   return { ok: true, course: found.entry.name, term: found.term.round.label, settings, fingerprint: outcomeWordingFingerprint(kind, settings) };
 }
 
-export type RecordedOutcome = { ok: true } | { ok: false; status: 403 | 404 | 409; error: string };
+export type RecordedOutcome = { ok: true } | { ok: false; status: 404 | 409; error: string };
 
 export async function recordOutcomeTest(
   db: Firestore,
@@ -75,7 +79,7 @@ export async function recordOutcomeTest(
     const found = await read(db, tx, termId, intakeId);
     if (!found) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
     const access: Access = { termId, intakeId, leadUid: found.entry.leadUid, reviewerUids: found.entry.reviewerUids };
-    if (!isDecider(user, access)) return { ok: false, status: 403, error: ONLY_DECIDERS_TEST };
+    if (!isDecider(user, access)) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
     if (found.closed) return { ok: false, status: 409, error: found.closed };
     if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
     const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());

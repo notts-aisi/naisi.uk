@@ -6,7 +6,7 @@ import { idsOk, notConfigured, notFound, notSignedIn, NOT_KEPT } from "@/lib/app
 import { COULD_NOT_TEST_STAGE } from "@/lib/applications/intakes/stageEmail/model";
 import { pressStageTest } from "@/lib/applications/intakes/stageEmail/press";
 import { parseTestRequest } from "@/lib/applications/intakes/stageEmail/request";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { rateLimit } from "@/lib/rateLimit";
 
 /**
  * "Send me a test" of an email by stage.
@@ -40,7 +40,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   if (!idsOk(roundId, programmeId)) return notFound();
 
-  const hit = rateLimit(`intake-stage-test:${user.uid}:${clientIp(req)}`, 20, 10 * 60 * 1000);
+  const hit = rateLimit(`intake-stage-test:${user.uid}`, 20, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
 
   try {

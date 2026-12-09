@@ -1302,7 +1302,7 @@ export const ROUTES = {
     PUT: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, answered with the one \"Not found\" that no term and no intake get too; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {

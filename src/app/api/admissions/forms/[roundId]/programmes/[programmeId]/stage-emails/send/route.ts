@@ -6,7 +6,7 @@ import { idsOk, notConfigured, notFound, notSignedIn, NOT_KEPT } from "@/lib/app
 import { COULD_NOT_SEND_STAGE } from "@/lib/applications/intakes/stageEmail/model";
 import { pressStageSend } from "@/lib/applications/intakes/stageEmail/press";
 import { parseSendRequest } from "@/lib/applications/intakes/stageEmail/request";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { rateLimit } from "@/lib/rateLimit";
 
 /**
  * Send an email by stage to everybody in its group.
@@ -47,7 +47,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   if (!idsOk(roundId, programmeId)) return notFound();
 
-  const hit = rateLimit(`intake-stage-send:${user.uid}:${clientIp(req)}`, 20, 10 * 60 * 1000);
+  const hit = rateLimit(`intake-stage-send:${user.uid}`, 20, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
 
   try {

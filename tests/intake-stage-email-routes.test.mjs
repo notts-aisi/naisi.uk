@@ -34,8 +34,24 @@ import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed } from "./lib/intakeApplyW
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
-const made = makeWorld("__intakeStageEmail");
-const { world, reset, call, formRoute } = made;
+// The throttle is per account now, so it counts as the real one does and each test starts it afresh: the suite makes
+// far more presses for one account than a person would in ten minutes.
+const made = makeWorld("__intakeStageEmail", [
+  [
+    "@/lib/rateLimit",
+    "const hits = (globalThis.__intakeStageHits ??= new Map());\n" +
+      "export function rateLimit(key, max) {\n" +
+      "  const n = (hits.get(key) ?? 0) + 1; hits.set(key, n);\n" +
+      "  return n > max ? { ok: false, retryAfterSeconds: 60 } : { ok: true, retryAfterSeconds: 0 };\n" +
+      "}\n" +
+      "export function clientIp(req) { return req.headers.get('x-forwarded-for') ?? 'none'; }",
+  ],
+]);
+const { world, call, formRoute } = made;
+const reset = (seeded) => {
+  globalThis.__intakeStageHits?.clear();
+  return made.reset(seeded);
+};
 const listRoute = await formRoute("programmes", "[programmeId]", "stage-emails");
 const testRoute = await formRoute("programmes", "[programmeId]", "stage-emails", "test");
 const sendRoute = await formRoute("programmes", "[programmeId]", "stage-emails", "send");
@@ -812,5 +828,19 @@ describe("an email that went is never sent again, and a missed press claims none
     assert.equal(retried.status, 200);
     assert.equal(retried.body.sent, 1);
     assert.equal(JSON.stringify(throttlePaths().map((p) => [p, world.db.read(p)])), afterFirst, "no cap moved");
+  });
+});
+
+describe("the throttles are keyed by account alone", () => {
+  test("the test and send routes count one account's presses together, whatever the address, and another account has its own", async () => {
+    reset(seed());
+    let last = 0;
+    for (let at = 0; at < 21 && last !== 429; at += 1) last = (await call("tess", testRoute.POST, P(), { body: said("started") })).status;
+    assert.equal(last, 429);
+    assert.equal((await call("zach", testRoute.POST, P(), { body: said("started") })).status, 200, "another account has its own");
+    reset(seed());
+    last = 0;
+    for (let at = 0; at < 21 && last !== 429; at += 1) last = (await sendIt("tess", "nosuchrecord", "started")).status;
+    assert.equal(last, 429);
   });
 });
