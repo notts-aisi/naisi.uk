@@ -111,3 +111,22 @@ describe("the staff reads are throttled by account", () => {
     }
   });
 });
+
+describe("every staff write here reads its body through the capped reader", () => {
+  test("a body over the cap is a 400 before anything is read, and every route names the reader", async () => {
+    const base = join(process.cwd(), "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]");
+    for (const file of [
+      "decide/send-all", "decide/reverse", "decide/invite", "decide/applications/[uid]", "decide/applications/[uid]/assess", "decide/send",
+      "decide/resend", "decide/test", "stage-emails/test", "stage-emails/send", "review/setup", "review/setup/reviewers", "review/applications/[uid]/mine",
+    ]) {
+      const source = readFileSync(join(base, file, "route.ts"), "utf8");
+      assert.match(source, /readJsonBody\(req\)/, file);
+      assert.doesNotMatch(source, /req\.json\(\)/, `${file} reads its body uncapped`);
+    }
+    reset(seed());
+    const huge = { reason: "x".repeat(300_000), message: "y", uid: "app1" };
+    const reverse = await formRoute("programmes", "[programmeId]", "decide", "reverse");
+    const answer = await call("zach", reverse.POST, P(), { body: huge });
+    assert.equal(answer.status, 400);
+  });
+});

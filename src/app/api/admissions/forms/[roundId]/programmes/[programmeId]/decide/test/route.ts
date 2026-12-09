@@ -8,6 +8,7 @@ import { OUTCOME_EMAIL_KINDS, OUTCOME_SAMPLE, type OutcomeEmailKind } from "@/li
 import { sendIntakeOutcomeTest } from "@/lib/email/intakeOutcome";
 import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";
 import { rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Send the caller one of an intake's outcome emails as a test, and record that
@@ -46,7 +47,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const parsed = parseTestKind(await req.json().catch(() => null), OUTCOME_EMAIL_KINDS);
+  const parsed = parseTestKind(await readJsonBody(req), OUTCOME_EMAIL_KINDS);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const kind = parsed.value as OutcomeEmailKind;
 

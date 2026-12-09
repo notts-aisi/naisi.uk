@@ -7,6 +7,7 @@ import { parseDecideChange } from "@/lib/applications/intakes/decide/parse";
 import { readDecisionPanel } from "@/lib/applications/intakes/decide/read";
 import { changeDecision } from "@/lib/applications/intakes/decide/store";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * GET: one application's decide panel, for a decider alone (an admin, or this
@@ -49,7 +50,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ roundId: string
   if (!user) return notSignedIn();
   const { roundId, programmeId, uid } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseDecideChange(await req.json().catch(() => null));
+  const parsed = parseDecideChange(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();

@@ -2919,7 +2919,7 @@ record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a t
 | An account is deleted | Each of its applications with the access-requirements row, the decision document and the assessment beside it, the reviews about it, the reviews it wrote, and its name wherever a round carries it: the reviewer list, the final decider, and the lead and reviewers of each programme | Its member record, the log lines |
 | A course run is destroyed | Nothing on a form. The run's own rows go with it, the ones a hand-over wrote included | The form, with any programme whose `runId` named that run |
 | A per-course term is destroyed | The term and its question sets, by the round destroy, and every document of the term's in its own collections: each intake's side document, every application with the decision at its id, the reviews, the stage emails and the rankings | The course runs, each person's saved answers and week, and the courses' testimonials |
-| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches and on every email sent to a stage (as a person it was sent to, and as the person who sent or tested it) | Nobody else's documents |
+| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches and on every email sent to a stage (as a person it was sent to, and as the person who sent or tested it) | Nobody else's documents. A decider's own account id stays on other people's decisions after their account is deleted (`decidedByUid`, `sentByUid`, `sent[].byUid`, `reversals[].byUid`, the assessment's `byUid` and an invitation's `invitedByUid`), as the combined form keeps the ids of those who acted on it: an id only, drawn as "Somebody with no name set" |
 | A course is destroyed | Nothing on a form | The form, with any programme whose `courseId` named that course |
 
 - **A form is destroyed through the round destroy**
@@ -2929,7 +2929,8 @@ record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a t
 - **A per-course term is held by its intakes.** Its round's `status` stays
   "draft", so the destroy asks its intakes instead (`destroyBlockersFor` in
   `destroy.ts`): an intake whose applications are switched open holds it,
-  past its deadline too, and so does any application that has been sent,
+  past its deadline too, and so does any application that has been sent or
+  carries a result (an invitation, accepted or not, counts as sent),
   because nothing writes a member record for an intake's applicant yet. A
   term holding only applications nobody sent can be destroyed, and its
   intakes' runs are left as a form's programmes leave theirs, so no run that

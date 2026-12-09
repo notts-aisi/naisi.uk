@@ -7,6 +7,7 @@ import { parseSettingsChange } from "@/lib/applications/intakes/review/parse";
 import { readApplicantUids, readReviewSetup } from "@/lib/applications/intakes/review/read";
 import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 import { changeReviewSettings } from "@/lib/applications/intakes/review/settingsWrite";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
 
@@ -45,7 +46,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseSettingsChange(await req.json().catch(() => null));
+  const parsed = parseSettingsChange(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();

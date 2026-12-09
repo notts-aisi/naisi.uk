@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { prepareConfirmationTest, recordConfirmationTest } from "@/lib/applications/intakes/confirmationRecord";
 import { sendIntakeConfirmationTest } from "@/lib/email/intakeConfirmation";
 import { rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Send the caller the confirmation email of one intake as a test, and record
@@ -41,7 +42,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const body = (await req.json().catch(() => null)) as { kind?: unknown } | null;
+  const body = (await readJsonBody(req)) as { kind?: unknown } | null;
   if (!body || body.kind !== "confirmation") {
     return NextResponse.json({ error: "Say which email to test." }, { status: 400 });
   }

@@ -7,6 +7,7 @@ import { COULD_NOT_TEST_STAGE } from "@/lib/applications/intakes/stageEmail/mode
 import { pressStageTest } from "@/lib/applications/intakes/stageEmail/press";
 import { parseTestRequest } from "@/lib/applications/intakes/stageEmail/request";
 import { rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * "Send me a test" of an email by stage.
@@ -36,7 +37,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return notConfigured();
 
-  const parsed = parseTestRequest(await req.json().catch(() => null));
+  const parsed = parseTestRequest(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   if (!idsOk(roundId, programmeId)) return notFound();
 

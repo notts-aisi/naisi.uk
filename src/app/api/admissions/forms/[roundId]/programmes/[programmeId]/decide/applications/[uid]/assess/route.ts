@@ -6,6 +6,7 @@ import { runIntakeAssessment } from "@/lib/applications/intakes/decide/assess";
 import { parseAssessPart } from "@/lib/applications/intakes/decide/parse";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Run Pangram's check or Claude's read on ONE application: `{ part }`, an
@@ -29,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId, uid } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseAssessPart(await req.json().catch(() => null));
+  const parsed = parseAssessPart(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const hit = rateLimit(`intake-assess:${user.uid}:${clientIp(req)}`, 20, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
