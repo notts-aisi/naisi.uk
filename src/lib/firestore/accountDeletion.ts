@@ -39,6 +39,7 @@ import {
 import {
   INTAKE_DECISIONS_COLLECTION,
   INTAKE_REVIEWS_COLLECTION,
+  INTAKE_STAGE_EMAILS_COLLECTION,
 } from "@/lib/applications/intakes/staffCollections";
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
 import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
@@ -357,6 +358,13 @@ export type AccountDeletionSummary = {
    * The test then reads as not current, so the email has to be tested again.
    */
   intakeEmailTestsCleared: number;
+  /**
+   * Emails a decider wrote to the people at a stage of an intake
+   * (`intakeStageEmails`) that named this account, as a person it was sent to
+   * or as the person who sent or tested it, and were taken off it. The emails
+   * themselves stay: they are the society's own words.
+   */
+  intakeStageEmailNamesCleared: number;
   /**
    * Membership rows keyed on this uid, one per period. The PERIODS themselves
    * are not per-user and are never touched here: `membershipPeriods/2026-27`
@@ -2018,6 +2026,50 @@ export async function clearIntakeEmailTestNames(db: Firestore, uid: string): Pro
 }
 
 /**
+ * Take a deleted account's name off the emails sent to a stage
+ * (`intakeStageEmails`), as a person the email was sent to (their uid in
+ * `recipientUids` and their claim under `claims.<uid>`) and as the person who
+ * sent it or tested it (`sentByUid`, `test.byUid`, which become null and are
+ * shown as a former member). The email, its words and its counts stay: they
+ * are the society's own record of what it wrote. Each is found by one
+ * equality or one array membership on a field every writer stores, a page at a
+ * time, and answers how many emails it changed.
+ *
+ * An id that is not one a claim could be filed under is not looked for here
+ * (it is reported, and its residue kept, by the step that deletes saved
+ * answers).
+ */
+export async function clearIntakeStageEmailNames(db: Firestore, uid: string): Promise<number> {
+  // An account id no claim could be filed under is not looked for here. The step that deletes the person's
+  // saved answers has already said so, kept their registration row and flagged the cascade, which is
+  // where somebody is told to look.
+  if (!isIdPart(uid)) return 0;
+  const changed = new Set<string>();
+  const emails = db.collection(INTAKE_STAGE_EMAILS_COLLECTION);
+  const sweep = async (find: () => FirebaseFirestore.Query, patch: Record<string, unknown>) => {
+    for (let page = 0; page < COURSE_MAX_PAGES; page += 1) {
+      const snap = await find().limit(ADMISSION_PAGE_SIZE).get();
+      if (snap.empty) return;
+      const batch = db.batch();
+      for (const doc of snap.docs) {
+        batch.update(doc.ref, patch);
+        changed.add(doc.id);
+      }
+      await batch.commit();
+      if (snap.size < ADMISSION_PAGE_SIZE) return;
+    }
+    throw new Error(`intake stage emails did not drain after ${COURSE_MAX_PAGES} pages`);
+  };
+  await sweep(() => emails.where("recipientUids", "array-contains", uid), {
+    recipientUids: FieldValue.arrayRemove(uid),
+    [`claims.${uid}`]: FieldValue.delete(),
+  });
+  await sweep(() => emails.where("sentByUid", "==", uid), { sentByUid: null });
+  await sweep(() => emails.where("test.byUid", "==", uid), { "test.byUid": null });
+  return changed.size;
+}
+
+/**
  * Count what this cascade KEEPS: the member's worksheet work, and their member
  * record. Nothing here deletes anything, and nothing here may be made to.
  *
@@ -2261,6 +2313,7 @@ export async function deleteAccountCascade(
     availabilityDeleted: false,
     intakeBatchNamesCleared: 0,
     intakeEmailTestsCleared: 0,
+    intakeStageEmailNamesCleared: 0,
     membershipsDeleted: 0,
     membershipImportRowsDeleted: 0,
     worksheetResponsesRetained: 0,
@@ -2997,14 +3050,14 @@ export async function deleteAccountCascade(
   //      `admissionReviews`, which is the same row written by the same people
   //      for the same purpose.
   //
-  //      LEFT ALONE, ON PURPOSE, FOR NOW: the emails sent to a stage
-  //      (`intakeStageEmails`), a course's testimonials (`courseTestimonials`)
-  //      None of them names a person this cascade could delete yet: nothing
-  //      writes a stage email's sender or recipients, and a testimonial
-  //      carries no account. The package that gives either a field naming a
-  //      person adds its step here, beside these. (The uid an intake's email
-  //      test records, `emailTests.*.byUid`, IS cleared, further down: it is an
-  //      admin's or the intake's lead's.)
+  //      The uid an intake's email test records (`emailTests.*.byUid`) IS cleared, further down: it is an
+  //      admin's or the intake's lead's. LEFT ALONE, ON PURPOSE, FOR NOW: a course's testimonials
+  //      (`courseTestimonials`), which carry no account. The package that gives one a field naming a
+  //      person adds its step here, beside these.
+  //
+  //      The emails sent to a stage (`intakeStageEmails`) stay, and this account's name comes off them
+  //      (below): as a person it was sent to (`recipientUids` and the claim under `claims.<uid>`) and as
+  //      the person who sent or tested it (`sentByUid`, `test.byUid`).
   try {
     const { applications, decisions, privateRows } = await deleteIntakeApplications(db, uid);
     summary.intakeApplicationsDeleted = applications;
@@ -3066,6 +3119,14 @@ export async function deleteAccountCascade(
     summary.intakeEmailTestsCleared = await clearIntakeEmailTestNames(db, uid);
   } catch (err) {
     console.error("[deleteAccount] intake email tests clear failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // Their name on the emails sent to a stage, as a recipient and as the sender.
+  try {
+    summary.intakeStageEmailNamesCleared = await clearIntakeStageEmailNames(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intake stage email names clear failed:", uid, err);
     partialFailure = true;
   }
 

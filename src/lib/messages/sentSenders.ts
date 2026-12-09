@@ -114,6 +114,7 @@ export const SENT_SURFACES: Record<EmailSendSurface, SentEntry> = {
   // The same invitation, to the people holding a place on the event's programme.
   "event-invitation": { listed: { label: "Event invitation", byPerson: true } },
   messages: { notListed: "A message from Messages that went as a notice: Sent lists it from its own record." },
+  "intake-applicants": { notListed: "An email a course's decider wrote to the people at one stage of their application: the course's Review tab lists it from its own record." },
 };
 
 /** What one row of the log is, as a send, or null when Sent does not list it. */

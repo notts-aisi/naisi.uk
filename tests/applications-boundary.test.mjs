@@ -354,6 +354,18 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
       "server-only, imported by staff routes and pages alone, and it hands out only what `project.ts` chooses for a role",
   ],
   [
+    "src/lib/applications/intakes/stageEmail/read.ts",
+    "reads an intake's applications and the decision on each, to work out who is in each of the five groups an email by stage is written to; server-only, imported by the stage email's own staff modules alone, and it hands out only an account id, a first name and the address the email goes to, in memory",
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/view.ts",
+    "reads the stage emails sent from an intake's Review tab and the counts of its five groups, for its deciders; server-only, imported by one staff route alone, and it hands out counts and the sender's name",
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/press.ts",
+    "tests an email by stage on its decider and sends it, writing the stage email's own record and claiming each person's email on it; imported by two staff routes alone",
+  ],
+  [
     "src/lib/applications/intakes/decide/facts.ts",
     "reads one application's decision inside a writer's transaction; server-only, imported by the decide writers alone, and it hands out only the normalised record",
   ],

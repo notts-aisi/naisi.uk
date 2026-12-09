@@ -363,6 +363,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "The deciding screens' one door to their routes, for one intake's decisions, its waiting sends, its tests and an " +
       "admin's assessments, addressed by the term's id, the intake's id and an applicant's id. None lists a run's groups.",
   ],
+  // ADDED (December 2026), with email by stage on an intake's Review tab.
+  [
+    "src/features/applications/intakeReview/stageEmailClient.ts",
+    "The email-by-stage view's one door to its routes, for one intake's five groups of applicants, a test of an email to " +
+      "its decider and its send, addressed by the term's id and the intake's id. None lists a run's groups.",
+  ],
   [
     "src/lib/ai/pangram.ts",
     "Pangram's client, reached through an admin's press on one application's check: it posts a text and polls a " +

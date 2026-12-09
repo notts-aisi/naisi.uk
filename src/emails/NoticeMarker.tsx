@@ -70,6 +70,9 @@ const NOTICE_REASON: Record<EmailSendSurface, string | ((facts: NoticeFacts) => 
   messages: "you hold a place on a programme or help run one",
   // Only the people holding a place on the programme get it as a notice.
   "event-invitation": "you are on the programme this event is part of",
+  // True of every group it goes to, and of none more than another: it says
+  // nothing about where the application stands.
+  "intake-applicants": "you have started or sent an application to one of our courses",
 };
 
 /**

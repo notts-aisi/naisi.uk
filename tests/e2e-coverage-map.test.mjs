@@ -2168,6 +2168,24 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": {
+    reason:
+      "The five groups of an intake's applicants with their counts, and the emails sent to them: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test": {
+    reason:
+      "An email to everybody at a stage sent to its decider as a test: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send": {
+    reason:
+      "An email to everybody at a stage, sent as a notice, once each: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
     reason:
       "A reversal of a sent decision, which is an admin's alone: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",

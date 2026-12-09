@@ -563,6 +563,20 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts#sendIntakeOutcomeTest": T(
     "The call site of the test: an admin or the intake's lead presses \"Send me the test\" for one kind, and it goes to the address on their own session and nobody else.",
   ),
+  "src/lib/email/intakeStageEmail.ts#sendNotice": N(
+    "An email a decider of a per-course intake writes to the people at one stage of their application (started and not sent, sent and in review, on hold, accepted with no reply yet, or everyone who sent one), drawn by the one door that carries the lane's marker (surface intake-applicants, which names no stage) and its kind notice receipt, with no unsubscribe link. It reaches them whatever their notification settings say, as the notice lane does: an applicant has asked us something, and this is the people who run the intake writing about their own application, not a message from a list. The marker, the surface and the email say nothing of where the application stands, so the people on hold are not told they are. The caps are 3 an hour per sender and group and 10 a day per group, claimed together before anybody is emailed, and 300 people at most; a press over any of them is refused whole.",
+  ),
+  "src/lib/applications/intakes/stageEmail/press.ts#sendIntakeStageEmail": N(
+    "The call site of that notice: once per person, after the send's transaction has committed, behind a claimed marker on the stage email's record (claims.<uid>) so a retry or a second press cannot send anybody the same email twice. Email only: no push leg.",
+    1,
+    "src/lib/email/intakeStageEmail.ts",
+  ),
+  "src/lib/email/intakeStageEmail.ts#sendEmail": T(
+    "The same email marked as a test, to the decider who asked, at the address on their own session and nobody else's; no notice marker, because nobody's settings were passed over. It answers its own press and consults no notification preference.",
+  ),
+  "src/lib/applications/intakes/stageEmail/press.ts#sendIntakeStageTest": T(
+    "The call site of the test: a decider presses \"Send me a test\" and it goes to the address on their own session and nobody else's, as the first person of the group would get it.",
+  ),
   "src/lib/email/courseEnrolmentEmails.ts#sendEmail": T(
     "The dropped-out note confirming a member is off a run. A change to their own enrolment.",
   ),
