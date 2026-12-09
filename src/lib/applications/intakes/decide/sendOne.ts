@@ -1,6 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
-import { mailFailureCodes } from "@/lib/email/failureLog";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";

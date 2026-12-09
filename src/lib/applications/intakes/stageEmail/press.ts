@@ -1,6 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
-import { mailFailureCodes } from "@/lib/email/failureLog";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { intakeApplicationUrl } from "@/lib/email/intakeConfirmation";
 import { sendIntakeStageEmail, sendIntakeStageTest } from "@/lib/email/intakeStageEmail";
 import { DAY_MS, HOUR_MS, NOTICES_PER_DAY, NOTICES_PER_HOUR, noticeSlotsIn, type NoticeWindow } from "@/lib/email/noticeCaps";

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mailFailureCodes } from "@/lib/email/failureLog";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";

@@ -14,7 +14,7 @@ import { CAST, makeWorld, RUN, runDoc } from "./lib/handoverWorld.mjs";
 
 const made = makeWorld("__mailFailureLog");
 const { world, reset, lib } = made;
-const failureLog = await lib("email", "failureLog.ts");
+const failureLog = await lib("logging", "mailFailureCodes.ts");
 const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");

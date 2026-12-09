@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mailFailureCodes } from "@/lib/email/failureLog";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { COULD_NOT_SEND } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";

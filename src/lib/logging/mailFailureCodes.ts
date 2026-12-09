@@ -5,6 +5,10 @@
  * recipient's address. So a log line about a failed send carries these two small values (a string such as
  * `EENVELOPE` and a number such as `550`) and the ids of the records it was about, never the error itself.
  * Pure: it reads two fields and returns them.
+ *
+ * WHY THIS IS NOT UNDER `src/lib/email/`: it sends nothing, and the guards that decide which files "can send email"
+ * read an import from that folder as the ability to. A route that only has to log a failure must not look like one
+ * that sends, so the helper lives with logging and imports nothing.
  */
 export function mailFailureCodes(err: unknown): { code: string | null; responseCode: number | null } {
   const raw = err !== null && typeof err === "object" ? (err as { code?: unknown; responseCode?: unknown }) : {};
