@@ -283,7 +283,16 @@ test("every upload step uploads the state directory or the artifact directory an
   const allowed = new Set([rel(STATE_DIR), rel(ARTIFACTS_DIR)]);
   const uploads = WORKFLOWS.flatMap(uploadedPaths);
   assert.ok(uploads.length >= 2, "the walk found no upload steps, so it is not reading the workflows");
-  const offenders = uploads.filter((u) => !allowed.has(u.path.replace(/\/$/, ""))).map((u) => `${u.where} uploads ${u.path}`);
+  // The artifact directory is uploaded as screenshots and page text only
+  // (`<dir>/*.png`, `<dir>/*.txt`) with traces excluded (`!**/*.trace.zip`):
+  // tests/e2e-trace-workflows.test.mjs holds that half.
+  const artifactsDir = rel(ARTIFACTS_DIR);
+  const isAllowed = (path) =>
+    allowed.has(path.replace(/\/$/, "")) ||
+    path === `${artifactsDir}/*.png` ||
+    path === `${artifactsDir}/*.txt` ||
+    path === "!**/*.trace.zip";
+  const offenders = uploads.filter((u) => !isAllowed(u.path)).map((u) => `${u.where} uploads ${u.path}`);
   assert.deepEqual(
     offenders,
     [],

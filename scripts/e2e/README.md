@@ -928,14 +928,22 @@ arrival until somebody writes down what every persona should get.
 Three things exist so that a failing step is read rather than reproduced, and
 a new spec gets them without asking:
 
-- **A trace.** Every browser context records a Playwright trace from the
-  moment it opens, and a step that throws saves it beside the screenshot and
-  the page text, as `.e2e-artifacts/<step>.trace.zip`. Open it with `npx
-  playwright show-trace <file>`: a DOM snapshot before and after every action,
-  the screencast, the console and the network, so "what was under the pointer
-  when the button went down" is a click in the viewer, not a hypothesis and a
-  CI run. In CI the artifact is behind the same opt-in as the screenshots
-  (`E2E_UPLOAD_SCREENSHOTS`), for the same reason.
+- **A trace, on your own machine only.** Nothing is recorded unless `E2E_TRACE=1`
+  is in the environment. Then every browser context records a Playwright trace,
+  and a step that throws saves it beside the screenshot and the page text, as
+  `.e2e-artifacts/<step>.trace.zip`. Open it with `npx playwright show-trace
+  <file>`: a DOM snapshot before and after every action, the screencast, the
+  console and the network, so "what was under the pointer when the button went
+  down" is a click in the viewer, not a hypothesis and a CI run. A trace carries
+  what was typed into every input, the network (the sign-in exchange and the
+  session cookie on every request) and every screen, so: the helpers that type
+  a password stop the trace for exactly the typing and the exchange
+  (`pauseTracingFor`, `scripts/e2e/lib/trace.mjs`); a run with `E2E_TRACE=1` on a
+  CI runner that holds a real sign-in (the admin's password, or a real project)
+  stops before a browser opens; and the workflow's screenshot uploads name
+  only `.png` and `.txt` files and exclude `**/*.trace.zip`. The CI jobs never
+  write a trace, and with tracing off a failed step still leaves its
+  screenshot and page text.
 - **Actionable actions, never measured coordinates.** A spec drives the page
   through Playwright's locator actions (`click`, `fill`, `press`, `hover`,
   `dragTo`, `selectOption`, `scrollIntoViewIfNeeded`), which scroll the target
@@ -1196,7 +1204,7 @@ which identity a run used is worth more than hiding a service account's name.
 
 **The screenshots are opt-in because this repository is public.**
 `.e2e-artifacts` holds a full-page screenshot and the page text of the step
-that failed, and the admin-driven specs fail on screens (Approvals, Members,
+that failed (never a trace: see "Diagnosing a failing step"), and the admin-driven specs fail on screens (Approvals, Members,
 the membership roster, the appointments queue) that render whatever the
 project holds, not only the fixture's own rows. An artifact on a public
 repository can be downloaded by anybody, so the upload waits for
