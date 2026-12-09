@@ -111,6 +111,22 @@ describe("/apply/<term>/<course>", () => {
     assert.ok(!html.includes(MEMBERS_PHRASE));
   });
 
+  test("signed out costs the term and the run and no question set, and draws what it always drew", async () => {
+    seeded();
+    const before = world.db.stats.reads;
+    const { html } = await draw(applyPage, null);
+    const reads = world.db.stats.reads - before;
+    assert.ok(reads >= 1 && reads <= 2, `the term and the run, nothing more: ${reads} reads`);
+    assert.match(text(html), /Sign in to apply/);
+    // The same page for an intake that has closed is the closed card, drawn the same way.
+    reset(applySeed({ intake: { applications: "closed" } }));
+    const closedBefore = world.db.stats.reads;
+    const closed = await draw(applyPage, null);
+    assert.ok(world.db.stats.reads - closedBefore <= 2);
+    assert.doesNotMatch(closed.html, /Sign in to apply/);
+    assert.match(text(closed.html), /closed/i);
+  });
+
   test("a pending account is shown the form", async () => {
     seeded();
     world.db.seed("users/wen", { ...world.db.read("users/wen"), role: "pending" });
