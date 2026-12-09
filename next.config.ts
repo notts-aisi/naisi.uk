@@ -8,6 +8,25 @@ import type { NextConfig } from "next";
  * sign-in handshake). Sent as a report-only policy: see the header comment
  * below.
  */
+/**
+ * The one address whose pages a search engine may list: production's own.
+ * `NEXT_PUBLIC_APP_URL` is read at build time, as the policy below is, and
+ * apphosting.yaml gives production exactly this value
+ * (tests/only-production-is-indexed.test.mjs holds the two together).
+ */
+const INDEXED_ORIGIN = "https://naisi.uk";
+
+/**
+ * True only for a build whose own address is production's. Every other build
+ * (the staging backend, a laptop, a check on a runner) answers every request
+ * with `X-Robots-Tag: noindex`: staging is a working copy with test courses
+ * and real accounts on it, and none of it belongs in a search result. A build
+ * with no address at all is not production, so it is not indexed either.
+ */
+function mayBeIndexed(): boolean {
+  return (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "") === INDEXED_ORIGIN;
+}
+
 function contentSecurityPolicy(): string {
   const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
   const authOrigin = authDomain ? `https://${authDomain}` : "";
@@ -105,6 +124,13 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy-Report-Only",
             value: contentSecurityPolicy(),
           },
+          // Anything that is not production tells every crawler not to list
+          // it, on every response. A header and not a robots.txt rule on
+          // purpose: a crawler that is forbidden to fetch a page never sees
+          // its noindex, and a blocked address can still be listed bare from
+          // a link elsewhere. So robots.txt stays open (src/app/robots.ts)
+          // and this header does the refusing.
+          ...(mayBeIndexed() ? [] : [{ key: "X-Robots-Tag", value: "noindex" }]),
         ],
       },
       {
