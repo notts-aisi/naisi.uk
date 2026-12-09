@@ -64,6 +64,7 @@ import { readUserDoc } from "../../scripts/e2e/lib/firestore.mjs";
 import {
   createStepRecorder,
   openBrowser,
+  pauseTracingFor,
   stubRecaptchaOnLoopback,
   waitForRecaptchaWidget,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -330,9 +331,12 @@ test(
       });
 
       await step("setting a password lands on the profile form already signed in", async () => {
-        await page.locator("#set-password").fill(state.password);
-        await page.getByRole("button", { name: "Set password & continue" }).click();
-        await page.waitForURL((url) => url.pathname === "/register", { timeout: WAIT_MS });
+        // The trace (when one is recording) is closed while the password is typed and saved.
+        await pauseTracingFor(page.context(), async () => {
+          await page.locator("#set-password").fill(state.password);
+          await page.getByRole("button", { name: "Set password & continue" }).click();
+          await page.waitForURL((url) => url.pathname === "/register", { timeout: WAIT_MS });
+        });
         assert.equal(
           new URL(page.url()).searchParams.get("next"),
           `/apply/${state.roundId}`,
