@@ -35,7 +35,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   const db = getAdminDb();
   if (!db) return notConfigured();
   try {
-    const done = await inviteToIntake(db, user, roundId, programmeId, parsed.value.uid);
+    const done = await inviteToIntake(db, user, roundId, programmeId, parsed.value.uid, new Date(), { message: parsed.value.message });
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
     return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why }, { headers: NOT_KEPT });

@@ -2,15 +2,17 @@ import "server-only";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeUser } from "@/lib/firestore/users";
-import { canDecide } from "../access";
+import { canDecide, roleOnIntake } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeSettings } from "../normalise";
+import { normaliseIntakeApplication } from "../apply/normalise";
 import type { IntakeEntry, IntakeSettingsDoc } from "../model";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
-import { NOT_FOUND_ERROR, testFirst } from "./model";
+import { NEEDS_THE_MESSAGE, NOT_FOUND_ERROR, SECOND_PLACE_ADMIN_ONLY, testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
+import { holdsAPlace } from "./state";
 import type { SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import { OUTCOME_KIND_LABEL } from "./words";
@@ -44,6 +46,13 @@ export type InvitationPlan = {
   displayName: string;
   settings: IntakeSettingsDoc;
   courseId: string | null;
+  /**
+   * The person already holds a place on another intake of the term, so this invitation is a second place: an admin's
+   * alone, with the admin's own message. The invitation then carries the admin's account id as its one mark.
+   */
+  secondPlace: boolean;
+  /** The admin's own message, when it is a second place; "" otherwise. */
+  message: string;
 };
 
 /**
@@ -52,6 +61,10 @@ export type InvitationPlan = {
  * takes applications by its form), the person has a record there already, the
  * person's account may not be invited, or the Invitation email has not been
  * tested for THAT intake as it is worded now. The caller has asked who may.
+ * When the person already holds a place on another intake of the term, the
+ * invitation is a second place: refused for anybody who is not an admin, and
+ * an admin must give their own message (the email that goes is then the
+ * second-place one, so that is the kind tested).
  * Call BEFORE any write of the transaction.
  */
 export async function planInvitation(
@@ -61,20 +74,36 @@ export async function planInvitation(
   intakeId: string,
   entry: IntakeEntry,
   uid: string,
+  caller: { isAdmin: boolean; message: string },
 ): Promise<{ ok: true; plan: InvitationPlan } | Refusal> {
   if (entry.joinMode !== "invitation") return refuse(409, NOT_BY_INVITATION);
   const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid));
-  const [appSnap, accountSnap, settingsSnap] = await Promise.all([
+  const [appSnap, accountSnap, settingsSnap, mine] = await Promise.all([
     tx.get(appRef),
     tx.get(db.collection("users").doc(uid)),
     tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+    tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
   ]);
   if (appSnap.exists) return refuse(409, ALREADY_THERE);
   const account = accountSnap.exists ? normalizeUser(accountSnap.id, accountSnap.data() ?? {}) : null;
   if (!account || !["member", "committee", "admin"].includes(account.role) || !account.email) return refuse(409, CANNOT_BE_INVITED);
   const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
-  if (!settings || !outcomeTestIsCurrent("invitation", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.invitation));
-  return { ok: true, plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId } };
+  let secondPlace = false;
+  for (const doc of mine.docs) {
+    const other = normaliseIntakeApplication(doc.id, doc.data());
+    if (other && other.termId === termId && other.uid === uid && other.intakeId !== intakeId && holdsAPlace(other)) secondPlace = true;
+  }
+  const message = caller.message.trim();
+  if (secondPlace) {
+    if (!caller.isAdmin) return refuse(403, SECOND_PLACE_ADMIN_ONLY);
+    if (!message) return refuse(400, NEEDS_THE_MESSAGE);
+  }
+  const kind = secondPlace ? "second-place" : "invitation";
+  if (!settings || !outcomeTestIsCurrent(kind, settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
+  return {
+    ok: true,
+    plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId, secondPlace, message: secondPlace ? message : "" },
+  };
 }
 
 /** Write the invitation a plan said could be made: the person's own record at the intake, with the invitation on it. */
@@ -93,8 +122,9 @@ export function applyInvitation(tx: Transaction, plan: InvitationPlan, input: { 
     sentAt: null,
     afterDeadline: false,
     invitedByUid: input.actorUid,
-    result: { outcome: "invitation", sentAt: input.now, message: "", bookingLink: null, suggestedIntake: null },
+    result: { outcome: "invitation", sentAt: input.now, message: plan.message, bookingLink: null, suggestedIntake: null },
     reply: null,
+    ...(plan.secondPlace ? { secondPlaceByUid: input.actorUid } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -107,6 +137,7 @@ export async function inviteToIntake(
   intakeId: string,
   uid: string,
   now: Date = new Date(),
+  input: { message: string } = { message: "" },
 ): Promise<Done<SentDecision> | Refusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
   return db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
@@ -117,22 +148,22 @@ export async function inviteToIntake(
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    const planned = await planInvitation(db, tx, termId, intakeId, facts.entry, uid);
+    const planned = await planInvitation(db, tx, termId, intakeId, facts.entry, uid, { isAdmin: roleOnIntake(actor, facts.access) === "admin", message: input.message });
     if (!planned.ok) return planned;
     applyInvitation(tx, planned.plan, { termId, intakeId, uid, actorUid: actor.uid, now });
     return {
       ok: true,
       value: {
         outcome: null,
-        kind: "invitation",
-        secondPlace: false,
+        kind: planned.plan.secondPlace ? "second-place" : "invitation",
+        secondPlace: planned.plan.secondPlace,
         to: planned.plan.email,
         course: facts.entry.name,
         term: facts.term.round.label,
-        message: "",
+        message: planned.plan.message,
         bookingLink: "",
         otherCourse: "",
-        wording: planned.plan.settings.outcomeWording.invitation ?? null,
+        wording: planned.plan.settings.outcomeWording[planned.plan.secondPlace ? "second-place" : "invitation"] ?? null,
         marker: "invitationEmail",
         markerOn: "application",
         handedOver: false,

@@ -147,6 +147,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     result: readResult(raw.result),
     resultWasSent: storedResultSaysSent(raw.result),
     reply: readReply(raw.reply),
+    secondPlaceByUid: isIdPart(raw.secondPlaceByUid) ? raw.secondPlaceByUid : null,
   };
 }
 

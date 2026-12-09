@@ -147,13 +147,14 @@ export async function sendDecision(
     if (suggested && otherEntry && otherEntry.joinMode === "invitation") {
       const there = { termId, intakeId: suggested.intakeId, uid };
       if (!canDecide(actor, accessOfIntake(termId, suggested.intakeId, otherEntry), there)) return refuse(403, ONLY_THE_INVITED_COURSES_DECIDERS);
-      const planned = await planInvitation(db, tx, termId, suggested.intakeId, otherEntry, uid);
+      // A suggestion of an invitation-only course is an invitation, so it is a second place when the person holds one.
+      const planned = await planInvitation(db, tx, termId, suggested.intakeId, otherEntry, uid, { isAdmin: roleOnIntake(actor, facts.access) === "admin", message });
       if (!planned.ok) return planned;
       invitation = planned.plan;
     }
 
     const baseKind = EMAIL_KIND_OF[outcome];
-    const kind: OutcomeEmailKind | null = secondPlace ? "second-place" : invitation ? "invitation" : baseKind;
+    const kind: OutcomeEmailKind | null = secondPlace || invitation?.secondPlace ? "second-place" : invitation ? "invitation" : baseKind;
     // The Invitation's test was asked of the invited course's own settings, by the plan.
     if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
 
@@ -165,7 +166,7 @@ export async function sendDecision(
     const bookingLink = outcome === "interview" ? decision.bookingLink : "";
     const sentList = [
       ...decision.sent.map((each) => ({ at: each.at, byUid: each.byUid, outcome: each.outcome })),
-      { at: now, byUid: actor.uid, outcome, ...(secondPlace ? { second: true } : {}) },
+      { at: now, byUid: actor.uid, outcome, ...(secondPlace || invitation?.secondPlace ? { second: true } : {}) },
     ];
     tx.update(facts.decisionRef, {
       sentAt: now,
@@ -203,14 +204,14 @@ export async function sendDecision(
       value: {
         outcome,
         kind,
-        secondPlace,
+        secondPlace: secondPlace || Boolean(invitation?.secondPlace),
         to: app.email,
         course: invitation && otherEntry ? otherEntry.name : entry.name,
         term: facts.term.round.label,
-        message: invitation ? "" : words,
+        message: invitation ? invitation.message : words,
         bookingLink,
         otherCourse: otherEntry?.name ?? "",
-        wording: invitation ? (invitation.settings.outcomeWording.invitation ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
+        wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
         marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
         handedOver,
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),

@@ -96,6 +96,11 @@ export type IntakeApplicationDoc = {
   resultWasSent: boolean;
   /** What the person answered. Null until they did. Written only by the applicant's own routes. */
   reply: ApplicationReply | null;
+  /**
+   * An invitation only: the admin whose account made it a second place in the term, the one mark that lets it be
+   * accepted beside a place already held. Null for everything else, and for a value that cannot be read as an id.
+   */
+  secondPlaceByUid: string | null;
 };
 
 /** One saved answer to a shared question. */

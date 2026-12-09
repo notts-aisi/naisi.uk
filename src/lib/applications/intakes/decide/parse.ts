@@ -100,10 +100,12 @@ export function parseTestKind(body: unknown, kinds: readonly string[]): Parsed<s
 
 export const isUid = (v: unknown): v is string => isIdPart(v) && isId(v);
 
-/** An invitation: who. */
-export function parseInvite(body: unknown): Parsed<{ uid: string }> {
+/** An invitation: who, and an admin's own message when it is a second place. */
+export function parseInvite(body: unknown): Parsed<{ uid: string; message: string }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
-  return { ok: true, value: { uid: body.uid } };
+  const message = text(body.message, DECIDE_LIMITS.message);
+  if (message === null) return bad();
+  return { ok: true, value: { uid: body.uid, message } };
 }
 
 /** Which part to run: Claude's read or Pangram's check. */

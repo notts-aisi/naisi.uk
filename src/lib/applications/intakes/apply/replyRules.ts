@@ -1,3 +1,4 @@
+import type { IntakeApplicationDoc } from "./model";
 import { plainOutcomeText, OUTCOME_LIMITS, REPLY_ANSWERS, type ReplyAnswer, type ResultOutcome } from "./outcome";
 
 /**
@@ -62,6 +63,16 @@ export const PLACE_NOT_OPEN = `That place is no longer open. Email ${SOCIETY_ADD
 export const inAGroup = (course: string) =>
   `You’re already in a group on ${course.trim() || "this course"}. To give your place back, ${email} and we’ll take you out of the group.`;
 export const PLACEMENT_IN_HAND = `We can’t take that back from this page just now. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
+/** What a person who holds a place on another course this term is told when they accept an invitation that is not an admin's second place. */
+export const alreadyHoldsAPlace = (course: string) =>
+  `You already have a place on ${course.trim() || "another course"} this term, so this invitation can’t be accepted from this page. ${email.charAt(0).toUpperCase()}${email.slice(1)} and we’ll sort it out.`;
+
+/** Whether this application's `result` says the person holds a place: a sent accept, or an accepted invitation. */
+export function holdsAPlace(app: Pick<IntakeApplicationDoc, "result" | "reply">): boolean {
+  if (!app.result) return false;
+  return app.result.outcome === "accept" || (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
+}
+
 export const COULD_NOT_RECORD_REPLY = "We could not record that. Try again in a moment.";
 
 export type ParsedReply = { ok: true; answer: ReplyAnswer; reason: string } | { ok: false; error: string };
