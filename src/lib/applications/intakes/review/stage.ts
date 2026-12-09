@@ -1,0 +1,49 @@
+import { STAGE_NAMES, type StageName } from "./model";
+
+/**
+ * WHERE ONE APPLICATION STANDS, as one value. The only place a stage is
+ * worked out: the counts, the filter and the list all call it, so they cannot
+ * disagree. Nothing is stored.
+ *
+ * Pure.
+ */
+
+export type StageInput = {
+  /** The application's stage as it is READ for showing: `sent` only when stored exactly so. */
+  applicationStage: "started" | "sent";
+  /** How many reviews of it have been submitted. */
+  reviewsSubmitted: number;
+  /** The decision, or null when there is none. */
+  decision: { outcome: string | null; hold: unknown; wasSent: boolean; unreadable: boolean } | null;
+};
+
+export function stageOf(input: StageInput): StageName {
+  if (input.applicationStage !== "sent") return "started";
+  const decision = input.decision;
+  // A decision that cannot be read shows nothing: the stage falls through to
+  // what the reviews say. (It still refuses a change to a review: see
+  // `wasSent`, read elsewhere.)
+  if (decision && !decision.unreadable) {
+    if (decision.wasSent) return "decision-sent";
+    if (decision.hold) return "on-hold";
+    if (decision.outcome) return "ready-to-send";
+  }
+  return input.reviewsSubmitted > 0 ? "in-review" : "sent";
+}
+
+/**
+ * Whether a stage is one a filter asks for. "Sent" asks for every application
+ * that has been sent, whatever has happened to it since: the tile and the
+ * filter of that name mean the same, and the others are exact.
+ */
+export function stageMatches(filter: StageName, stage: StageName): boolean {
+  if (filter === "sent") return stage !== "started";
+  return filter === stage;
+}
+
+/** One count for each stage, by the same rule the filter uses. */
+export function stageCounts(stages: readonly StageName[]): Record<StageName, number> {
+  const out = {} as Record<StageName, number>;
+  for (const name of STAGE_NAMES) out[name] = stages.filter((stage) => stageMatches(name, stage)).length;
+  return out;
+}

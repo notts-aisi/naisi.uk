@@ -1,0 +1,557 @@
+import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMaths";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { own } from "../../keys";
+import { questionKey } from "../../model";
+import type { AnswerValue, IntakeApplicationDoc } from "../apply/model";
+import type { FormQuestionType, FormSet } from "../formModel";
+import {
+  FLAG_LABEL,
+  LEANS,
+  LEAN_LABEL,
+  STAGE_NAMES,
+  STAGE_ROW_LABEL,
+  type FlagKind,
+  type IntakeReviewDoc,
+  type Lean,
+  type StageName,
+} from "./model";
+import {
+  answerOf,
+  answerText,
+  applicationScoreOf,
+  everyAnswer,
+  formatScore,
+  reviewScoreOf,
+  reviewSections,
+  sectionScoreOf,
+  type ReviewSection,
+} from "./shape";
+import { ordinal } from "./ordinal";
+import { stageCounts, stageMatches, stageOf } from "./stage";
+
+/**
+ * WHAT LEAVES THE SERVER ABOUT AN INTAKE'S APPLICATIONS, FOR A ROLE. Every
+ * field of every payload is chosen here, one by one: nothing is spread from a
+ * stored document.
+ *
+ *  - A REVIEWER's payloads ({@link QueueView}, {@link ReviewerApplicationView})
+ *    hold the applicant's name, their answers, and the reviewer's OWN review.
+ *    They have no email address, no other reviewer's score, lean, flag or
+ *    note, no decision beyond "a decision has been sent", and no assessment.
+ *    The keys are not there: they are not nulled.
+ *  - A DECIDER's ({@link AllView}, {@link DeciderApplicationView}) add the
+ *    address, every submitted review and the decision.
+ *
+ * Who may read which application is decided by the caller with the shared
+ * predicates (`../access.ts`) and handed in as a {@link Gate}; nothing here
+ * asks who is calling, and nothing here imports a role predicate.
+ *
+ * Pure.
+ */
+
+/** What the caller's predicates said, one application at a time. */
+export type Gate = {
+  /** `canReadIntakeApplication`: it is theirs to read, and not their own. */
+  read(uid: string): boolean;
+  /** `canSeeApplicantEmail`. */
+  email(uid: string): boolean;
+  /** `canReadOtherReviews`. */
+  others(uid: string): boolean;
+};
+
+/** Everything read about one application, before anybody is shown any of it. */
+export type Facts = {
+  application: IntakeApplicationDoc;
+  reviews: IntakeReviewDoc[];
+  decision: {
+    outcome: string | null;
+    hold: { reason: string; lookAgainOn: string | null } | null;
+    wasSent: boolean;
+    unreadable: boolean;
+    suggestedIntake: { termId: string; intakeId: string } | null;
+    interview: { metAt: Date | null };
+  } | null;
+  /** The place this intake holds in the person's order for the term, 1 first. */
+  place: number | null;
+  /**
+   * A STARTED application's saved answers to the shared questions, by question id, for the section count alone:
+   * they are never shown for review, and never searched, until the application is sent. Null when not read.
+   */
+  savedShared: Record<string, AnswerValue> | null;
+};
+
+export type Context = {
+  sets: readonly FormSet[];
+  intakeId: string;
+  reviewsNeeded: number;
+  batches: readonly { id: string; label: string; applicantUids: readonly string[] }[];
+  /** Names by account id: reviewers', for a decider's screens. */
+  names: ReadonlyMap<string, string>;
+  courseName: string;
+  termLabel: string;
+};
+
+export const NO_NAME = "Somebody with no name set";
+const nameOf = (names: ReadonlyMap<string, string>, uid: string) => names.get(uid) ?? NO_NAME;
+
+const dateLabel = (at: Date): string => formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" });
+
+/** A civil date ("2027-02-01") as the screens say a day: "1 Feb 2027". */
+const civilLabel = (day: string): string => {
+  const at = new Date(`${day}T12:00:00Z`);
+  return Number.isNaN(at.getTime()) ? day : dateLabel(at);
+};
+
+/** "Sent 5 Feb 2027", "Started 3 Feb 2027", or the bare word when no time is stored. */
+export function sentLine(application: IntakeApplicationDoc): string {
+  if (application.stage === "sent") return application.sentAt ? `Sent ${dateLabel(application.sentAt)}` : "Sent";
+  const at = application.updatedAt ?? application.createdAt;
+  return at ? `Started ${dateLabel(at)}` : "Started";
+}
+
+const submitted = (reviews: readonly IntakeReviewDoc[]) => reviews.filter((review) => review.submittedAt !== null);
+
+// ---------------------------------------------------------------------------
+// A reviewer's queue
+// ---------------------------------------------------------------------------
+
+export type QueueRow = {
+  uid: string;
+  name: string;
+  sentAt: string | null;
+  sentLine: string;
+  afterDeadline: boolean;
+  place: number | null;
+  /** The caller's own review: none yet, saved and not submitted, or submitted. */
+  mine: "none" | "saved" | "submitted";
+  /** True once a decision on it has been sent: nothing else of a decision leaves. */
+  decisionSent: boolean;
+};
+
+export type QueueView = {
+  kind: "queue";
+  left: number;
+  total: number;
+  /** The one "Review next" opens, or null when nothing is left. */
+  next: string | null;
+  /** To do first (oldest sent first, then after the apply-by day), then done. */
+  rows: QueueRow[];
+};
+
+const sentTime = (application: IntakeApplicationDoc) => application.sentAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+
+/** Search: every word must be in the name, in an answer, or in the address when the caller may see it. */
+export function matchesSearch(query: string, parts: { name: string; email: string | null; answers: readonly string[] }): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = [parts.name, ...(parts.email === null ? [] : [parts.email]), ...parts.answers].join("\n").toLowerCase();
+  return words.every((word) => hay.includes(word));
+}
+
+export function queueFor(reviewerUid: string, facts: readonly Facts[], context: Context, gate: Gate, search = ""): QueueView {
+  const sections = reviewSections(context.sets, context.intakeId);
+  const rows: { row: QueueRow; time: number; shown: boolean }[] = [];
+  for (const fact of facts) {
+    const app = fact.application;
+    // Only sent applications, and only ones the caller may read.
+    if (app.stage !== "sent" || !gate.read(app.uid)) continue;
+    const searched = matchesSearch(search, { name: app.displayName, email: null, answers: everyAnswer(app, sections) });
+    const mineReview = fact.reviews.find((review) => review.reviewerUid === reviewerUid) ?? null;
+    rows.push({
+      shown: searched,
+      time: sentTime(app),
+      row: {
+        uid: app.uid,
+        name: app.displayName,
+        sentAt: app.sentAt ? app.sentAt.toISOString() : null,
+        sentLine: sentLine(app),
+        afterDeadline: app.afterDeadline,
+        place: fact.place,
+        mine: mineReview ? (mineReview.submittedAt ? "submitted" : "saved") : "none",
+        decisionSent: fact.decision?.wasSent === true,
+      },
+    });
+  }
+  const order = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    Number(a.row.afterDeadline) - Number(b.row.afterDeadline) || a.time - b.time || a.row.uid.localeCompare(b.row.uid);
+  const todo = rows.filter((entry) => entry.row.mine !== "submitted" && !entry.row.decisionSent).sort(order);
+  const done = rows.filter((entry) => !todo.includes(entry)).sort(order);
+  // The count and "Review next" are of the whole queue, whatever is typed in the search: only the rows are searched.
+  return {
+    kind: "queue",
+    left: todo.length,
+    total: rows.length,
+    next: todo[0]?.row.uid ?? null,
+    rows: [...todo, ...done].filter((entry) => entry.shown).map((entry) => entry.row),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The deciders' list
+// ---------------------------------------------------------------------------
+
+export type DecisionTone = "accent" | "warn" | "neutral";
+
+export type AllRow = {
+  uid: string;
+  name: string;
+  email: string;
+  stage: StageName;
+  stageLabel: string;
+  sentAt: string | null;
+  sentLine: string;
+  afterDeadline: boolean;
+  /** Started applications only: how many sections have an answer. */
+  sections: { answered: number; total: number } | null;
+  reviews: { done: number; needed: number };
+  score: string | null;
+  scoreValue: number | null;
+  leans: { lean: Lean; label: string; count: number }[];
+  flags: { kind: FlagKind; label: string; reason: string; by: string }[];
+  flagged: boolean;
+  tags: string[];
+  decision: { label: string; tone: DecisionTone } | null;
+  place: number | null;
+  batchIds: string[];
+};
+
+export type Filters = {
+  stage: StageName | null;
+  batch: string | null;
+  lean: Lean | null;
+  score: "high" | "mid" | "low" | "none" | null;
+  late: boolean;
+  /** A place (1, 2, ...), or "none" for people who put the course nowhere. */
+  ranked: number | "none" | null;
+  flagged: boolean;
+  search: string;
+};
+
+export const NO_FILTERS: Filters = { stage: null, batch: null, lean: null, score: null, late: false, ranked: null, flagged: false, search: "" };
+
+export type AllView = {
+  kind: "all";
+  counts: Record<StageName, number>;
+  flaggedCount: number;
+  total: number;
+  rows: AllRow[];
+  batches: { id: string; label: string }[];
+  /** The highest place any applicant gave this course (at least 3), for the Ranked filter. */
+  maxPlace: number;
+};
+
+type Internal = { row: AllRow; haystack: { name: string; email: string; answers: string[] } };
+
+function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["decision"] {
+  if (!decision || decision.unreadable) return null;
+  if (stage === "on-hold") return { label: "On hold", tone: "warn" };
+  const word =
+    decision.outcome === "accept" ? "Accept"
+    : decision.outcome === "interview" ? (decision.interview.metAt ? "Interview done" : "Interview")
+    : decision.outcome === "suggest" ? "Suggested another course"
+    : decision.outcome === "not-this-time" ? "Not this time"
+    : decision.outcome === "decline" ? "Declined"
+    : null;
+  if (!word) return null;
+  if (stage === "ready-to-send") return { label: `Ready to send · ${word}`, tone: "accent" };
+  if (stage === "decision-sent") return { label: word, tone: decision.outcome === "suggest" ? "warn" : "accent" };
+  return null;
+}
+
+function internalRow(fact: Facts, context: Context, sections: readonly ReviewSection[]): Internal {
+  const app = fact.application;
+  const subs = submitted(fact.reviews);
+  const stage = stageOf({ applicationStage: app.stage, reviewsSubmitted: subs.length, decision: fact.decision });
+  const score = applicationScoreOf(subs, sections);
+  const leanCount = new Map<Lean, number>();
+  for (const review of subs) if (review.lean) leanCount.set(review.lean, (leanCount.get(review.lean) ?? 0) + 1);
+  const flags = subs
+    .filter((review) => review.flag)
+    .map((review) => ({
+      kind: review.flag!.kind,
+      label: FLAG_LABEL[review.flag!.kind],
+      reason: review.flag!.reason,
+      by: nameOf(context.names, review.reviewerUid),
+    }));
+  const batchIds = context.batches.filter((batch) => batch.applicantUids.includes(app.uid)).map((batch) => batch.id);
+  const tags: string[] = [];
+  if (fact.place !== null) tags.push(`Ranked ${ordinal(fact.place)}`);
+  if (app.afterDeadline) tags.push("After the deadline");
+  const lookAgain = fact.decision?.hold?.lookAgainOn;
+  if (lookAgain && stage === "on-hold") tags.push(`Look again ${civilLabel(lookAgain)}`);
+  let answered: AllRow["sections"] = null;
+  if (app.stage !== "sent") {
+    // What is saved so far counts, shared answers included. They are counted and never shown.
+    const filled = sections.filter((section) =>
+      section.questions.some((question) => {
+        const given = section.shared ? own(fact.savedShared, question.id) ?? null : answerOf(app, section, question);
+        return answerText(given).trim() !== "";
+      }),
+    ).length;
+    answered = { answered: filled, total: sections.length };
+    tags.push(`${filled} of ${sections.length} sections`);
+  }
+  return {
+    haystack: { name: app.displayName, email: app.email, answers: everyAnswer(app, sections) },
+    row: {
+      uid: app.uid,
+      name: app.displayName,
+      email: app.email,
+      stage,
+      stageLabel: STAGE_ROW_LABEL[stage],
+      sentAt: app.sentAt ? app.sentAt.toISOString() : null,
+      sentLine: sentLine(app) + (app.afterDeadline && app.stage === "sent" ? " · after the deadline" : ""),
+      afterDeadline: app.afterDeadline,
+      sections: answered,
+      // A started application has nothing to review.
+      reviews: { done: subs.length, needed: context.reviewsNeeded },
+      score: score === null ? null : formatScore(score),
+      scoreValue: score,
+      leans: LEANS.filter((lean) => leanCount.has(lean)).map((lean) => ({ lean, label: LEAN_LABEL[lean], count: leanCount.get(lean) ?? 0 })),
+      flags,
+      flagged: flags.length > 0,
+      tags,
+      decision: decisionOf(fact.decision, stage),
+      place: fact.place,
+      batchIds,
+    },
+  };
+}
+
+function passes(entry: Internal, f: Filters, allowEmail: boolean): boolean {
+  const row = entry.row;
+  if (f.stage && !stageMatches(f.stage, row.stage)) return false;
+  if (f.batch !== null && !(f.batch === "none" ? row.batchIds.length === 0 : row.batchIds.includes(f.batch))) return false;
+  if (f.lean && !row.leans.some((lean) => lean.lean === f.lean)) return false;
+  if (f.score) {
+    // The band is of the score as it is shown, to one decimal place.
+    const v = row.scoreValue === null ? null : Number(formatScore(row.scoreValue));
+    const band = v === null ? "none" : v >= 4 ? "high" : v >= 3 ? "mid" : "low";
+    if (band !== f.score) return false;
+  }
+  if (f.late && !row.afterDeadline) return false;
+  if (f.ranked !== null && (f.ranked === "none" ? row.place !== null : row.place !== f.ranked)) return false;
+  if (f.flagged && !row.flagged) return false;
+  return matchesSearch(f.search, { name: entry.haystack.name, email: allowEmail ? entry.haystack.email : null, answers: entry.haystack.answers });
+}
+
+/**
+ * The deciders' list: every application the caller may read, started ones
+ * included. The tiles count the whole intake, whatever the filters say, by
+ * the rule the stage filter uses.
+ */
+export function allFor(facts: readonly Facts[], context: Context, gate: Gate, filters: Filters): AllView {
+  const sections = reviewSections(context.sets, context.intakeId);
+  const entries = facts.filter((fact) => gate.read(fact.application.uid)).map((fact) => internalRow(fact, context, sections));
+  const counts = stageCounts(entries.map((entry) => entry.row.stage));
+  const shown = entries
+    .filter((entry) => passes(entry, filters, gate.email(entry.row.uid)))
+    .sort(
+      (a, b) =>
+        Number(b.row.flagged) - Number(a.row.flagged) ||
+        (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") ||
+        a.row.uid.localeCompare(b.row.uid),
+    );
+  return {
+    kind: "all",
+    counts,
+    flaggedCount: entries.filter((entry) => entry.row.flagged).length,
+    total: entries.length,
+    rows: shown.map((entry) => entry.row),
+    batches: context.batches.map((batch) => ({ id: batch.id, label: batch.label })),
+    maxPlace: Math.max(3, ...entries.map((entry) => entry.row.place ?? 0)),
+  };
+}
+
+/** The uids a filter picks out, for "Make a batch from the filter": sent applications only. */
+export function uidsMatching(facts: readonly Facts[], context: Context, gate: Gate, filters: Filters): string[] {
+  const sections = reviewSections(context.sets, context.intakeId);
+  return facts
+    .filter((fact) => fact.application.stage === "sent" && gate.read(fact.application.uid))
+    .map((fact) => internalRow(fact, context, sections))
+    .filter((entry) => passes(entry, filters, gate.email(entry.row.uid)))
+    .map((entry) => entry.row.uid);
+}
+
+// ---------------------------------------------------------------------------
+// One application
+// ---------------------------------------------------------------------------
+
+export type QuestionView = {
+  id: string;
+  key: string;
+  segments: QuestionSegment[];
+  help: string;
+  type: FormQuestionType;
+  options: string[];
+  scored: boolean;
+  answer: AnswerValue | null;
+  myScore: number | null;
+  myNote: string;
+};
+
+export type SectionView = {
+  id: string;
+  label: string;
+  intro: string;
+  shared: boolean;
+  /** The caller's own section score, worked out. */
+  score: string | null;
+  myNote: string;
+  questions: QuestionView[];
+};
+
+export type MyReviewView = {
+  lean: Lean | null;
+  candidateNote: string;
+  flag: { kind: FlagKind; reason: string } | null;
+  submitted: boolean;
+  /** Overall, worked out. */
+  score: string | null;
+};
+
+export type AboutView = { preferredName: string; status: string; statusOther: string; subject: string; expectedGraduation: string; motivation: string; interests: string };
+
+export type ReviewerApplicationView = {
+  uid: string;
+  name: string;
+  sentLine: string;
+  afterDeadline: boolean;
+  place: number | null;
+  courseName: string;
+  term: string;
+  about: AboutView | null;
+  sections: SectionView[];
+  mine: MyReviewView;
+  /** The application has been sent. A started one shows no answers and takes no review. */
+  sent: boolean;
+  /** Reviews can change until a decision on this application is sent. */
+  canChange: boolean;
+  decisionSent: boolean;
+};
+
+export type OtherReviewView = {
+  reviewerUid: string;
+  name: string;
+  score: string | null;
+  lean: Lean | null;
+  leanLabel: string | null;
+  flag: { kind: FlagKind; label: string; reason: string } | null;
+  candidateNote: string;
+  scores: Record<string, number>;
+  notes: Record<string, string>;
+  sectionNotes: Record<string, string>;
+};
+
+export type DeciderApplicationView = ReviewerApplicationView & {
+  email: string;
+  stage: StageName;
+  /** Everybody's submitted reviews. */
+  others: OtherReviewView[];
+  decision: { label: string; tone: DecisionTone } | null;
+};
+
+const aboutOf = (application: IntakeApplicationDoc): AboutView | null => {
+  const about = application.sharedSnapshot?.aboutYou;
+  if (!about) return null;
+  // The university address is an address: it is not in a reviewer's page.
+  return {
+    preferredName: about.preferredName,
+    status: about.status,
+    statusOther: about.statusOther,
+    subject: about.subject,
+    expectedGraduation: about.expectedGraduation,
+    motivation: about.motivation,
+    interests: about.interests,
+  };
+};
+
+/** One application for a reader of it. Null when the caller may not read it: the caller answers "not found". */
+export function oneFor(
+  viewerUid: string,
+  fact: Facts,
+  context: Context,
+  gate: Gate,
+): ReviewerApplicationView | DeciderApplicationView | null {
+  const app = fact.application;
+  if (app.stage !== "sent" && !gate.others(app.uid)) return null;
+  if (!gate.read(app.uid)) return null;
+  const sections = reviewSections(context.sets, context.intakeId);
+  const mine = fact.reviews.find((review) => review.reviewerUid === viewerUid) ?? null;
+  // A started application's answers are not shown for review until it is sent.
+  const sectionViews: SectionView[] = (app.stage === "sent" ? sections : []).map((section) => {
+    const score = sectionScoreOf(mine, section);
+    return {
+      id: section.id,
+      label: section.label,
+      intro: section.intro,
+      shared: section.shared,
+      score: score === null ? null : formatScore(score),
+      myNote: own(mine?.sectionNotes, section.id) ?? "",
+      questions: section.questions.map((question) => {
+        const key = questionKey(section.id, question.id);
+        return {
+          id: question.id,
+          key,
+          segments: questionSegments(question.text),
+          help: question.help,
+          type: question.type,
+          options: [...question.options],
+          scored: question.scored,
+          answer: answerOf(app, section, question),
+          myScore: own(mine?.scores, key) ?? null,
+          myNote: own(mine?.notes, key) ?? "",
+        };
+      }),
+    };
+  });
+  const overall = reviewScoreOf(mine, sections);
+  const decisionSent = fact.decision?.wasSent === true;
+  const base: ReviewerApplicationView = {
+    uid: app.uid,
+    name: app.displayName,
+    sentLine: sentLine(app) + (app.afterDeadline && app.stage === "sent" ? " · after the deadline" : ""),
+    afterDeadline: app.afterDeadline,
+    place: fact.place,
+    courseName: context.courseName,
+    term: context.termLabel,
+    about: aboutOf(app),
+    sections: sectionViews,
+    mine: {
+      lean: mine?.lean ?? null,
+      candidateNote: mine?.candidateNote ?? "",
+      flag: mine?.flag ? { kind: mine.flag.kind, reason: mine.flag.reason } : null,
+      submitted: mine?.submittedAt != null,
+      score: overall === null ? null : formatScore(overall),
+    },
+    sent: app.stage === "sent",
+    canChange: app.stage === "sent" && !decisionSent,
+    decisionSent,
+  };
+  if (!gate.others(app.uid)) return base;
+  const subs = submitted(fact.reviews);
+  const stage = stageOf({ applicationStage: app.stage, reviewsSubmitted: subs.length, decision: fact.decision });
+  return {
+    ...base,
+    email: app.email,
+    stage,
+    decision: decisionOf(fact.decision, stage),
+    others: subs.map((review) => {
+      const score = reviewScoreOf(review, sections);
+      return {
+        reviewerUid: review.reviewerUid,
+        name: nameOf(context.names, review.reviewerUid),
+        score: score === null ? null : formatScore(score),
+        lean: review.lean,
+        leanLabel: review.lean ? LEAN_LABEL[review.lean] : null,
+        flag: review.flag ? { kind: review.flag.kind, label: FLAG_LABEL[review.flag.kind], reason: review.flag.reason } : null,
+        candidateNote: review.candidateNote,
+        scores: { ...review.scores },
+        notes: { ...review.notes },
+        sectionNotes: { ...review.sectionNotes },
+      };
+    }),
+  };
+}
+
+export { STAGE_NAMES, ordinal };

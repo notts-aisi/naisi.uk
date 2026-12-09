@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import styles from "./ProgrammeFrame.module.css";
+import { programmeTabs } from "./programmeTabList";
 
 /**
  * The tabs across one programme's pages.
@@ -39,13 +40,6 @@ import styles from "./ProgrammeFrame.module.css";
  * out for somebody who cannot: the settings are the lead's.
  */
 
-type Tab = {
-  /** The route segment under the programme. */
-  segment: "overview" | "applications" | "form" | "people" | "groups" | "teams" | "weeks" | "attendance" | "coursework" | "messages" | "surveys" | "setup";
-  label: string;
-  count?: number | null;
-};
-
 export default function ProgrammeTabs({
   base,
   applications,
@@ -56,6 +50,7 @@ export default function ProgrammeTabs({
   teams = null,
   weeks = null,
   intakeForm = false,
+  intakeReview = false,
 }: {
   /** The programme's own address, with no trailing slash. */
   base: string;
@@ -74,25 +69,11 @@ export default function ProgrammeTabs({
   weeks?: number | null;
   /** An intake of a per-course term: its Application form tab is drawn, beside Groups and Weeks. */
   intakeForm?: boolean;
+  /** An intake of a per-course term: its Review tab is drawn, and a reviewer sees it alone. */
+  intakeReview?: boolean;
 }) {
   const active = useSelectedLayoutSegment();
-  const applicationsTab: Tab = { segment: "applications", label: "Applications", count: applications };
-  const tabs: Tab[] = groupsOpen
-    ? [
-        { segment: "overview", label: "Overview" },
-        applicationsTab,
-        { segment: "people", label: "People", count: people },
-        { segment: "groups", label: "Groups", count: groups },
-        ...(teams ? [{ segment: "teams" as const, label: "Teams", count: teams.count }] : []),
-        { segment: "weeks", label: "Weeks", count: weeks },
-        ...(intakeForm ? [{ segment: "form" as const, label: "Application form" }] : []),
-        { segment: "attendance", label: "Attendance" },
-        { segment: "coursework", label: "Coursework" },
-        { segment: "messages", label: "Messages" },
-        { segment: "surveys", label: "Surveys" },
-      ]
-    : [applicationsTab];
-  if (canEdit) tabs.push({ segment: "setup", label: "Settings" });
+  const tabs = programmeTabs({ applications, people, groups, canEdit, groupsOpen, teams, weeks, intakeForm, intakeReview });
 
   return (
     <nav className={styles.tabs} aria-label="Sections">

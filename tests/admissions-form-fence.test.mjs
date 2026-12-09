@@ -673,6 +673,22 @@ const ROUND_SURFACES = {
       "Autumn's combined form is drawn 'there is no programme here': its questions are edited on its own " +
       "form page",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Review tab, through intakeRoleFor and readIntakeList, which read a per-course term and answer nothing for a combined form",
+    why:
+      "an intake's Review tab, for the roles that review it. A programme of Autumn's combined form is drawn 'there is no programme here' (or 'not here'): it has no intake to review",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one application of an intake, through readIntakeApplication, which read a per-course term and answer nothing for a combined form",
+    why:
+      "one application of an intake, for the roles that review it. A programme of Autumn's combined form is drawn 'there is no programme here' (or 'not here'): it has no intake to review",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     kind: "form",
     perCourse: "not-found",
@@ -1473,6 +1489,46 @@ const ROUND_SURFACES = {
       "the per-course term's own door to the access-requirements answer, beside the combined form's. It " +
       "reaches the round only through loadApplyContext, which answers a combined form and a round of the " +
       "older kind as no form, so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's list of applications, through loadWorld (loadApplyContext), which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an intake's list of applications. It reaches the round only through loadWorld (loadApplyContext), which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "one application of an intake, through loadWorld (loadApplyContext), which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to one application of an intake. It reaches the round only through loadWorld (loadApplyContext), which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "a reviewer's own review, through saveMyReview, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to a reviewer's own review. It reaches the round only through saveMyReview, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "who reviews what, through readReviewSetup and changeReviewSettings, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to who reviews what. It reaches the round only through readReviewSetup and changeReviewSettings, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's reviewers, through setIntakeReviewers, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an intake's reviewers. It reaches the round only through setIntakeReviewers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
   "/api/admissions/forms/[roundId]/course-sets": {
     kind: "form",
@@ -2623,6 +2679,38 @@ const ROUND_READERS = new Map([
         "reads a round only to test one intake's confirmation email: it asks readTerm what the round is " +
         "and answers a combined form and a round of the older kind as no intake, and it writes only the " +
         "intake's side document",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/review/store.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "writes one reviewer's own review of a sent application of an intake, reading the term in its transaction " +
+        "and asking what it is before it writes",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);"],
+      why:
+        "reads a round only to save a review on one intake of a per-course term: it answers a combined form and " +
+        "a round of the older kind as the one \"Not found\" before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/review/settingsWrite.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "names an intake's reviewers and changes how its applications are shared, each reading the term in its " +
+        "transaction and asking what it is before it writes",
+      asks: 2,
+      asksPerCourse: 2,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);"],
+      why:
+        "reads a round only to change who reviews an intake of a per-course term: it answers a combined form " +
+        "and a round of the older kind as the one \"Not found\" before anything is written",
     },
   ],
   [
@@ -4798,6 +4886,53 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
     { doors: [], why: "an intake's Application form tab, through loadHubProgrammeForStaff and loadFormScreen" },
+  ],
+  [
+    "src/lib/applications/intakes/review/world.ts",
+    { doors: ["loadWorld"], why: "an intake's term, applications, reviews and decisions for a staff screen, read through loadApplyContext" },
+  ],
+  [
+    "src/lib/applications/intakes/review/store.ts",
+    { doors: ["saveMyReview"], why: "one reviewer's own review of one sent application of an intake" },
+  ],
+  [
+    "src/lib/applications/intakes/review/settingsWrite.ts",
+    { doors: ["setIntakeReviewers", "changeReviewSettings"], why: "who reviews an intake, and how its applications are shared between them" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine/route.ts",
+    { doors: [], why: "a reviewer's request to save or submit their own review, through saveMyReview" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers/route.ts",
+    { doors: [], why: "a decider's request to name an intake's reviewers, through setIntakeReviewers" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/route.ts",
+    { doors: [], why: "a decider's request to read or change who reviews an intake, through readReviewSetup and changeReviewSettings" },
+  ],
+  [
+    "src/lib/applications/intakes/review/read.ts",
+    {
+      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor"],
+      why: "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/route.ts",
+    { doors: [], why: "a reviewer's queue or the deciders' list of an intake's applications, through readIntakeList" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/route.ts",
+    { doors: [], why: "one application of an intake for the role that asks, through readIntakeApplication" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",
+    { doors: [], why: "an intake's Review tab for its deciders and reviewers, through intakeRoleFor and readIntakeList" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/page.tsx",
+    { doors: [], why: "one application of an intake for the role that asks, through readIntakeApplication" },
   ],
   [
     "src/lib/applications/intakes/apply/context.ts",

@@ -2084,6 +2084,48 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
+    reason:
+      "An intake's Review tab: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    reason:
+      "One application of an intake: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
+    reason:
+      "An intake's list of applications, as a reviewer's queue or the deciders' list: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    reason:
+      "One application of an intake, for the role that asks: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": {
+    reason:
+      "A reviewer's own review of one application: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    reason:
+      "Who reviews what: the mode, reviews needed and batches: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": {
+    reason:
+      "Naming an intake's reviewers: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     reason:
       "A per-course term's sections: made by an admin (shared) or an intake's lead (their own), executed by tests/intake-form-builder.test.mjs as every kind of caller, the locks included.",

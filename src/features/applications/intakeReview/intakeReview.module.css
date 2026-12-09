@@ -1,0 +1,431 @@
+/*
+  The review screens of an intake: the stage tiles, the deciders' table, a
+  reviewer's queue, who reviews what, and one application. Every colour,
+  space and radius is from the theme. Wide tables scroll inside their own box.
+*/
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.views {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.view {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.viewOn {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.tile {
+  appearance: none;
+  -webkit-appearance: none;
+  text-align: left;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.tileOn {
+  border-color: var(--color-accent);
+}
+.tileNumber {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+}
+.tileLabel {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.tools {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.search {
+  flex: 1 1 20rem;
+  min-height: 44px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: 0 12px;
+  font: inherit;
+}
+.filter {
+  min-height: 36px;
+  min-width: 8rem;
+}
+.flaggedPill {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.flaggedOn {
+  border-color: var(--color-danger-line);
+}
+
+.tableBox {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.table {
+  width: 100%;
+  min-width: 61rem;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table th {
+  text-align: left;
+  padding: 12px 8px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+.table td {
+  padding: 12px 8px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border);
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: 16px;
+}
+.table th:last-child,
+.table td:last-child {
+  padding-right: 16px;
+}
+.applicant {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sub {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.score {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.pillStandout {
+  background: var(--color-success-soft);
+  color: var(--color-ok);
+}
+.pillWorrying {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+.pillAccent {
+  background: var(--color-accent-soft, var(--color-surface-hover));
+  color: var(--color-accent-text);
+}
+.pillWarn {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+.muted {
+  color: var(--color-text-muted);
+}
+.note {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+}
+.bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  position: relative;
+  overflow: hidden;
+}
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.barOk {
+  background: var(--color-success);
+}
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.colNarrow {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.colWide {
+  flex: 2 1 32rem;
+  min-width: 0;
+}
+.radio {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.input,
+.textarea {
+  min-height: 44px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 400;
+}
+.textarea {
+  padding: 10px;
+  min-height: 6rem;
+  resize: vertical;
+}
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.person {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.personName {
+  flex: 1 1 8rem;
+  font-weight: 600;
+}
+.error {
+  color: var(--color-danger-text);
+  font-size: 14px;
+}
+.said {
+  color: var(--color-ok);
+  font-size: 14px;
+}
+
+/* One application */
+.head {
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.headName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+}
+.back {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+.main {
+  flex: 999 1 37rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.aside {
+  flex: 1 1 22rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.sectionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+.answer {
+  background: var(--color-bg);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.scoreRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.scoreButton {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.scoreOn {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.noteInput {
+  flex: 1 1 14rem;
+  min-height: 44px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  padding: 0 10px;
+  font: inherit;
+}
+.flagRow {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.flagOn {
+  border-color: var(--color-accent);
+}
+.otherReview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+.deciderSlot {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 60rem) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 36rem) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .headName {
+    font-size: 24px;
+  }
+}

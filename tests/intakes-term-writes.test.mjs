@@ -117,6 +117,18 @@ const WRITERS = {
     asks: "in-transaction",
     why: "deletes one section of a stored term's questions and takes it out of the term's order",
   },
+  "src/lib/applications/intakes/review/store.ts#saveMyReview": {
+    asks: "in-transaction",
+    why: "saves or submits one reviewer's own review of one sent application of an intake, refused once a decision on it has been sent",
+  },
+  "src/lib/applications/intakes/review/settingsWrite.ts#setIntakeReviewers": {
+    asks: "in-transaction",
+    why: "names an intake's reviewers on the term's entry for it and in the term's union, and takes anybody removed out of the intake's batches",
+  },
+  "src/lib/applications/intakes/review/settingsWrite.ts#changeReviewSettings": {
+    asks: "in-transaction",
+    why: "changes how an intake's applications are shared between its reviewers: the mode, reviews needed, split evenly, a batch from a filter, or one reviewer's batch",
+  },
   "src/lib/applications/intakes/write.ts#createPerCourseTerm": {
     asks: false,
     why:

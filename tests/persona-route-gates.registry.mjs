@@ -1246,6 +1246,46 @@ export const ROUTES = {
         "every signed-in persona meets the same 400 on an empty body.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": {
+    PUT: {
+      expect: signedIn(404),
+      why:
+        "A reviewer's own review: view-as refused first, then the session (401). An empty review is a valid one to parse, so the first refusal is the term's: no per-course term at the battery's address, so \"Not found\" for every signed-in persona. The real answers are executed by tests/intake-review.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's review screens: a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake, no role on it, an application they may not read and their own. The real answers (a reviewer in the batch, outside it, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin) are executed by tests/intake-review.test.mjs.",
+    },
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       expect: signedIn(400),
@@ -5925,6 +5965,20 @@ export const PAGES = {
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Review tab is drawn for an admin, its lead and its reviewers, and a programme the caller has no role on, one that does not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the page's own reader, which asks who the caller is on THIS intake and whether the application is theirs to read: an application the caller may not read, one that does not exist, their own and one of Autumn's combined form all render the same 'not here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -6540,6 +6594,15 @@ function bodyFirst(gate, extra = {}) {
   };
 }
 
+/** An intake's review route asked about the world's programmes, which are sections of a combined form: no per-course term is there, so nobody is told anything. */
+function noIntakeHere(what) {
+  const why = `${what}: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one "Not found" and the real answers are executed by tests/intake-review.test.mjs.`;
+  return {
+    another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+    theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+  };
+}
+
 /** An admin's alone, decided on the session before anything is read; `admin` is what an admin meets next. */
 function adminAlone(what, admin) {
   return {
@@ -6901,6 +6964,14 @@ export const REAL_ROUTES = {
     },
     POST: bodyFirst("A bulk decision is decided from the form once a valid one arrives."),
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": { GET: noIntakeHere("An intake's list of applications") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": { GET: noIntakeHere("One application of an intake") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": { PUT: noIntakeHere("A reviewer's own review") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
+    GET: noIntakeHere("Who reviews what"),
+    PUT: bodyFirst("Then the intake's deciders alone, from the term."),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": { PUT: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/arrangement": {
     POST: {
       realDrive: {
@@ -9235,6 +9306,26 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": (() => {
     const base = programmePage("the programme's Application form.");
     const combined = (who) => c("noProgramme", `${who}, but this programme is on Autumn's combined form, whose questions are edited on its own form page: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": (() => {
+    const base = programmePage("the intake's Review tab.");
+    const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake to review: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": (() => {
+    // This page stands alone, outside the `(tabs)` group, so no layout draws the tabs' 'there is no programme here':
+    // everybody the admissions tree admits is drawn the page's own calm 'not here', as the combined form's own
+    // application page draws it, whether they hold no role, the programme is on Autumn's combined form (which has no
+    // intake) or the application is not there. One state for all of them, so the page says nothing about which.
+    const base = programmePage("one application of an intake.", "notReviewed");
+    const combined = (who) => c("notReviewed", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: this page stands alone (outside the tabs' layout) and draws its own calm 'not here', the same state as anybody else the admissions tree admits.`);
     return {
       another: { ...base.another, admin: combined("An admin") },
       theirs: { ...base.theirs, lead: combined("The programme's own lead") },

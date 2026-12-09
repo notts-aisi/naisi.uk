@@ -1,0 +1,48 @@
+"use client";
+
+import type { SetupView } from "@/lib/applications/intakes/review/read";
+import type { AllView, DeciderApplicationView, QueueView, ReviewerApplicationView } from "@/lib/applications/intakes/review/project";
+import type { ReviewInput } from "@/lib/applications/intakes/review/model";
+
+/** The review screens' one door to their routes. A refusal is thrown carrying the server's own sentence. */
+
+export class ReviewError extends Error {}
+
+async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* an empty body, or a proxy's error page */
+  }
+  if (!res.ok) {
+    throw new ReviewError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+  }
+  return payload as T;
+}
+
+export const loadQueue = (api: string, search: string) =>
+  call<{ view: QueueView }>(`${api}?view=queue${search ? `&q=${encodeURIComponent(search)}` : ""}`, "GET");
+
+export const loadAll = (api: string, query: string) => call<{ view: AllView }>(`${api}?view=all${query}`, "GET");
+
+export const loadOne = (api: string, uid: string) =>
+  call<{ application: ReviewerApplicationView | DeciderApplicationView }>(`${api}/applications/${encodeURIComponent(uid)}`, "GET");
+
+export const saveReview = (api: string, uid: string, input: ReviewInput) =>
+  call<{ ok: true; submitted: boolean }>(`${api}/applications/${encodeURIComponent(uid)}/mine`, "PUT", input);
+
+export const loadSetup = (api: string) => call<{ setup: SetupView }>(`${api}/setup`, "GET");
+
+export type BatchPreview = { picked: number; leftOut: number; moving: { label: string; count: number }[] };
+
+export const changeSetup = (api: string, change: Record<string, unknown>) =>
+  call<{ ok: true; sentence: string | null; preview: BatchPreview | null }>(`${api}/setup`, "PUT", change);
+
+export const saveReviewers = (api: string, reviewerUids: string[]) =>
+  call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", { reviewerUids });

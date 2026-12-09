@@ -149,6 +149,7 @@ const DEADLINE_NAMES = new Map([
       files: [
         "src/lib/applications/intakes/model.ts",
         "src/lib/applications/intakes/normalise.ts",
+        "src/lib/applications/intakes/review/settingsWrite.ts",
         "src/lib/applications/intakes/write.ts",
       ],
       promises: [

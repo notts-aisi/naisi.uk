@@ -4,6 +4,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { useAdminPageLock, useMaintenanceWatch, type LockMessage } from "./useAdminLock";
+import { takesPageLease } from "./leaseExempt";
 import styles from "./adminLock.module.css";
 
 function pageKeyFromPath(path: string): string {
@@ -48,7 +49,7 @@ function MessageToasts({ messages }: { messages: LockMessage[] }) {
 export default function AdminPageLockBar() {
   const router = useRouter();
   const pathname = usePathname() ?? "";
-  const pageKey = pathname.startsWith("/admin") ? pageKeyFromPath(pathname) : null;
+  const pageKey = takesPageLease(pathname) ? pageKeyFromPath(pathname) : null;
   const lock = useAdminPageLock(pageKey);
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState(false);
