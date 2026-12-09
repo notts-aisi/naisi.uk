@@ -921,8 +921,8 @@ The rules the guards enforce, each because of a way a run can lie:
   hand scrolling, `dispatchEvent` and fixed sleeps in a spec; measurement that
   only asserts is allowlisted with its reason. Anything geometric a spec
   really needs is a helper in `scripts/e2e/lib/browser.mjs` with its own
-  diagnostics. A failing step saves a trace beside its screenshot, so read
-  the trace before adding a wait: see "Diagnosing a failing step" in
+  diagnostics. With `E2E_TRACE=1` on your own machine a failing step saves a
+  trace beside its screenshot, so read the trace before adding a wait: see "Diagnosing a failing step" in
   `scripts/e2e/README.md`.
 - **The guards run under `npm test`**, with no browser and no credentials:
   `tests/funnel-harness-guards.test.mjs` (the fence and the SPEC contract),

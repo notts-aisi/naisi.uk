@@ -68,6 +68,7 @@ import { readUserDoc } from "../../scripts/e2e/lib/firestore.mjs";
 import {
   createStepRecorder,
   openBrowser,
+  pauseTracingFor,
   stubRecaptchaOnLoopback,
   waitForRecaptchaWidget,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -425,12 +426,15 @@ test(
           try {
             await inbox.goto(verificationLink(message, origin), { waitUntil: "domcontentloaded" });
             await inbox.getByRole("heading", { name: "Set your password" }).waitFor({ timeout: WAIT_MS });
-            await inbox.locator("#set-password").fill(state.password);
-            await inbox.getByRole("button", { name: "Set password & continue" }).click();
-            // The landing page signs in again after the password is saved, and
-            // only then moves on, so leaving it is what says both happened.
-            await inbox.waitForURL((url) => !url.pathname.startsWith("/verify-email/"), {
-              timeout: WAIT_MS,
+            // The trace (when one is recording) is closed while the password is typed and saved.
+            await pauseTracingFor(inbox.context(), async () => {
+              await inbox.locator("#set-password").fill(state.password);
+              await inbox.getByRole("button", { name: "Set password & continue" }).click();
+              // The landing page signs in again after the password is saved, and
+              // only then moves on, so leaving it is what says both happened.
+              await inbox.waitForURL((url) => !url.pathname.startsWith("/verify-email/"), {
+                timeout: WAIT_MS,
+              });
             });
             // It moves on to THIS FORM, at the address the form marked for the
             // way back, and nowhere else. A registration that began on a form

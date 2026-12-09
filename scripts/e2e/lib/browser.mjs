@@ -33,6 +33,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isLoopbackOrigin, loadSecrets } from "./env.mjs";
+import { assertTracingAllowed, pauseTracingFor, saveTrace, startTracing } from "./trace.mjs";
+
+export { pauseTracingFor };
 
 /** Every locator in these helpers waits at most this long. Generous: a
  *  deployed backend may be starting cold. */
@@ -323,25 +326,26 @@ export async function waitForHydration(page, selector, { timeout = WAIT_MS } = {
  */
 const CONTEXT_OPTIONS = { reducedMotion: "reduce" };
 /**
- * Every context records a Playwright trace from the moment it opens: a DOM
- * snapshot before and after each action, a screencast, the console and the
- * network. Nothing is written unless a step fails, when the recorder saves
- * it beside the screenshot (see `createStepRecorder`); a run that passes
- * discards it with the browser.
+ * A context records a Playwright trace ONLY when `E2E_TRACE=1` is in the
+ * environment, on a person's own machine (see ./trace.mjs for why, and for the
+ * CI refusal). A trace holds what was typed, the session and a snapshot of
+ * every screen, so with it off nothing is recorded and no `*.trace.zip` is
+ * written; a failed step still keeps its screenshot and page text.
  *
- * This is the diagnostic the availability-grid drag never had. That step
- * failed one deployed run in four, and each failure could only say what the
- * spec had INTENDED (a pointer over slot 0) and never what the browser had on
- * screen when the button went down. Each hypothesis cost a CI run and a
- * quarter chance of reproducing. The trace viewer answers "what was under the
- * pointer" from one failing run.
+ * With it on, it is the diagnostic the availability-grid drag never had: a DOM
+ * snapshot before and after each action, a screencast, the console and the
+ * network, so "what was under the pointer" is answered from one failing run.
+ * Nothing is written unless a step fails, when the recorder saves it beside
+ * the screenshot (see `createStepRecorder`).
  */
 const TRACE_OPTIONS = { screenshots: true, snapshots: true };
 export async function openBrowser({ viewport = DEFAULT_VIEWPORT } = {}) {
+  // Before a browser opens: a run that holds a real sign-in does not trace in CI.
+  assertTracingAllowed(process.env, loadSecrets());
   const playwright = await import("playwright");
   const browser = await playwright.chromium.launch();
   const context = await browser.newContext({ viewport, ...CONTEXT_OPTIONS });
-  await context.tracing.start(TRACE_OPTIONS);
+  await startTracing(context, TRACE_OPTIONS);
   const page = await context.newPage();
   return { browser, context, page };
 }
@@ -357,7 +361,7 @@ export async function openBrowser({ viewport = DEFAULT_VIEWPORT } = {}) {
  */
 export async function newIdentityPage(browser, { viewport = DEFAULT_VIEWPORT } = {}) {
   const context = await browser.newContext({ viewport, ...CONTEXT_OPTIONS });
-  await context.tracing.start(TRACE_OPTIONS);
+  await startTracing(context, TRACE_OPTIONS);
   const page = await context.newPage();
   return { context, page };
 }
@@ -387,8 +391,9 @@ export async function newIdentityPage(browser, { viewport = DEFAULT_VIEWPORT } =
  *    run that difference was an afternoon: the apply form never appeared, and
  *    the reason (the route had refused the reCAPTCHA token) was only in the
  *    server log. So a step that throws leaves a screenshot, the page's text
- *    and the context's trace under `artifactsDir`, named after the step,
- *    before the failure is reported. Open the trace with
+ *    and, only when `E2E_TRACE=1` on a person's own machine, the context's
+ *    trace under `artifactsDir`, named after the step, before the failure is
+ *    reported. Open the trace with
  *    `npx playwright show-trace <file>.trace.zip`: it holds a DOM snapshot
  *    before and after every action, so "what was under the pointer" and "what
  *    had the page done since the last step" are read off it rather than
@@ -409,18 +414,15 @@ export function createStepRecorder({ t, page, markerPath, artifactsDir, skipReas
       await page.screenshot({ path: png, fullPage: true });
       const body = await page.locator("body").innerText().catch(() => "");
       writeFileSync(txt, `${page.url()}\n\n${body}\n`, "utf8");
-      // The trace of THIS page's context. A spec with a second identity has a
-      // second context whose trace is discarded with the browser; the failing
-      // step's page is the one the recorder was given.
+      // The trace of THIS page's context, when one was asked for (E2E_TRACE=1):
+      // with tracing off nothing was recorded and nothing is written. A spec
+      // with a second identity has a second context whose trace is discarded
+      // with the browser; the failing step's page is the one the recorder was given.
       const trace = join(artifactsDir, `${slug}.trace.zip`);
-      const traced = await page
-        .context()
-        .tracing.stop({ path: trace })
-        .then(() => true)
-        .catch((err) => {
-          console.error(`[e2e-spec] could not save the trace: ${err.message}`);
-          return false;
-        });
+      const traced = await saveTrace(page.context(), trace).catch((err) => {
+        console.error(`[e2e-spec] could not save the trace: ${err.message}`);
+        return false;
+      });
       console.error(
         `[e2e-spec] step failed: "${name}". Page kept at ${png} and ${txt}` +
           `${traced ? `; trace at ${trace} (npx playwright show-trace)` : ""}.`,
@@ -576,64 +578,68 @@ export async function signInWithPassword(
   await emailBox.waitFor({ timeout });
   await submit.waitFor({ timeout });
 
-  // 1. Fill first, deliberately racing hydration: the boxes are uncontrolled,
-  //    so whether this lands before or after React arrives, the values stay.
-  await emailBox.fill(email);
-  await passwordBox.fill(password);
+  // From the first key typed to the URL leaving /login, the trace (when one is
+  // recording) is closed: it would hold the password as typed. See ./trace.mjs.
+  await pauseTracingFor(page.context(), async () => {
+    // 1. Fill first, deliberately racing hydration: the boxes are uncontrolled,
+    //    so whether this lands before or after React arrives, the values stay.
+    await emailBox.fill(email);
+    await passwordBox.fill(password);
 
-  // 2. The form is live once its submit button drops `disabled`, which is the
-  //    one thing on this page that says so out loud.
-  const liveDeadline = Date.now() + timeout;
-  for (;;) {
-    if (await submit.isEnabled()) break;
-    if (Date.now() >= liveDeadline) {
+    // 2. The form is live once its submit button drops `disabled`, which is the
+    //    one thing on this page that says so out loud.
+    const liveDeadline = Date.now() + timeout;
+    for (;;) {
+      if (await submit.isEnabled()) break;
+      if (Date.now() >= liveDeadline) {
+        throw new Error(
+          `the Sign in button on ${origin}/login still carried \`disabled\` after ${timeout}ms. ` +
+            "AuthEntry disables it until React has hydrated the form, so the page never " +
+            "became live and nothing could have been pressed on it anyway.",
+        );
+      }
+      await page.waitForTimeout(100);
+    }
+
+    // 3. The card has landed, stated as cheaply as it can be observed: the
+    //    submit button is fully inside the viewport rather than off to the right.
+    const entranceDeadline = Date.now() + timeout;
+    for (;;) {
+      const width = page.viewportSize()?.width ?? 0;
+      const box = await submit.boundingBox();
+      if (box && width > 0 && box.x >= 0 && box.x + box.width <= width) break;
+      if (Date.now() >= entranceDeadline) {
+        throw new Error(
+          `the sign-in card on ${origin}/login had not finished arriving after ${timeout}ms ` +
+            "(the Sign in button was still outside the viewport). AuthEntry parks the card " +
+            "off screen and slides it in when it clears `entering`; a press before it lands " +
+            "does nothing at all, so this refuses rather than pressing into the void.",
+        );
+      }
+      await page.waitForTimeout(100);
+    }
+
+    // 4. The read-back. One settle, one look: a live form keeps what it was
+    //    given, and a form that does not is a defect rather than a retry.
+    await page.waitForTimeout(FILL_SETTLE_MS);
+    const keptEmail = (await emailBox.inputValue()) === email;
+    const keptPassword = (await passwordBox.inputValue()).length === password.length;
+    if (!keptEmail || !keptPassword) {
       throw new Error(
-        `the Sign in button on ${origin}/login still carried \`disabled\` after ${timeout}ms. ` +
-          "AuthEntry disables it until React has hydrated the form, so the page never " +
-          "became live and nothing could have been pressed on it anyway.",
+        `the login form on ${origin}/login did not keep the credentials it was given ` +
+          `(email kept: ${keptEmail}, password kept: ${keptPassword}). Its boxes are ` +
+          "meant to be uncontrolled and read from the DOM at submit; a render that empties " +
+          "them is the hydration defect fixed in AuthEntry coming back, and a press now " +
+          "would submit two empty fields. The password is compared by length only and is " +
+          "not printed.",
       );
     }
-    await page.waitForTimeout(100);
-  }
 
-  // 3. The card has landed, stated as cheaply as it can be observed: the
-  //    submit button is fully inside the viewport rather than off to the right.
-  const entranceDeadline = Date.now() + timeout;
-  for (;;) {
-    const width = page.viewportSize()?.width ?? 0;
-    const box = await submit.boundingBox();
-    if (box && width > 0 && box.x >= 0 && box.x + box.width <= width) break;
-    if (Date.now() >= entranceDeadline) {
-      throw new Error(
-        `the sign-in card on ${origin}/login had not finished arriving after ${timeout}ms ` +
-          "(the Sign in button was still outside the viewport). AuthEntry parks the card " +
-          "off screen and slides it in when it clears `entering`; a press before it lands " +
-          "does nothing at all, so this refuses rather than pressing into the void.",
-      );
-    }
-    await page.waitForTimeout(100);
-  }
-
-  // 4. The read-back. One settle, one look: a live form keeps what it was
-  //    given, and a form that does not is a defect rather than a retry.
-  await page.waitForTimeout(FILL_SETTLE_MS);
-  const keptEmail = (await emailBox.inputValue()) === email;
-  const keptPassword = (await passwordBox.inputValue()).length === password.length;
-  if (!keptEmail || !keptPassword) {
-    throw new Error(
-      `the login form on ${origin}/login did not keep the credentials it was given ` +
-        `(email kept: ${keptEmail}, password kept: ${keptPassword}). Its boxes are ` +
-        "meant to be uncontrolled and read from the DOM at submit; a render that empties " +
-        "them is the hydration defect fixed in AuthEntry coming back, and a press now " +
-        "would submit two empty fields. The password is compared by length only and is " +
-        "not printed.",
-    );
-  }
-
-  await submit.click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
-    timeout: handoffTimeout,
-    waitUntil: "domcontentloaded",
+    await submit.click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
+      timeout: handoffTimeout,
+      waitUntil: "domcontentloaded",
+    });
   });
 
   const reconsented = await acceptReConsentIfAsked(page, { timeout, handoffTimeout });
