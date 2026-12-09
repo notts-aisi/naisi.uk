@@ -4,7 +4,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide } from "../access";
-import { isIdPart } from "../collections";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
 import {
@@ -69,7 +69,7 @@ export async function resendDecisionEmail(
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
     if (invites && suggested) {
-      const there = await tx.get(db.collection("intakeSettings").doc(`${termId}__${suggested.intakeId}`));
+      const there = await tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId)));
       const raw = there.exists ? (there.data() ?? {}) : {};
       const w = own(own(raw, "outcomeWording") as Record<string, unknown> | undefined, "invitation") as { subject?: unknown; body?: unknown } | undefined;
       wording = w && typeof w.subject === "string" && typeof w.body === "string" ? { subject: w.subject, body: w.body } : null;

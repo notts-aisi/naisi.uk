@@ -7,7 +7,7 @@ import { isId } from "../../keys";
 import { canDecide, canReadAssessment, roleOnIntake } from "../access";
 import { assessmentBlockOf, currentFingerprint, type AssessmentBlock } from "./assess";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
-import { intakeApplicationId } from "../collections";
+import { INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId } from "../collections";
 import { isIdPart } from "../collections";
 import { NO_NAME } from "../review/project";
 import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
@@ -264,7 +264,7 @@ async function invitedCoursesSettings(
   }
   const out: Record<string, IntakeSettingsDoc> = {};
   for (const intakeId of wanted) {
-    const snap = await db.collection("intakeSettings").doc(`${termId}__${intakeId}`).get();
+    const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get();
     if (snap.exists) out[intakeId] = normaliseIntakeSettings(snap.id, snap.data());
   }
   return out;
