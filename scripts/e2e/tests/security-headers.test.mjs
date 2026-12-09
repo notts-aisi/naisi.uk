@@ -29,6 +29,11 @@
  *    `'unsafe-inline'` in script-src, and no Content-Security-Policy header
  *    beside it. Changing that mode is a reviewed diff here as well as in
  *    next.config.ts.
+ *  - X-Robots-Tag noindex, on every surface. This harness refuses to run
+ *    against production (scripts/e2e/lib/env.mjs), so every build it can
+ *    reach is one a search engine must not list: the staging backend, or a
+ *    loopback build. Only a build whose own address is production's leaves
+ *    the header out (tests/only-production-is-indexed.test.mjs).
  *  - The service worker keeps its no-store rule and the offline page its
  *    no-cache rule: a new global rule must not have replaced them.
  *
@@ -118,6 +123,16 @@ describe("security headers on a real build", () => {
         null,
         `${surface.path}: an ENFORCED Content-Security-Policy is being sent. If that is deliberate, ` +
           "this battery and next.config.ts change together.",
+      );
+    });
+  }
+
+  for (const surface of SURFACES) {
+    it(`${surface.what} tells crawlers not to list it`, () => {
+      assert.equal(
+        responses.get(surface.path).headers.get("x-robots-tag"),
+        "noindex",
+        `${surface.path}: a build that is not production must send X-Robots-Tag: noindex on every response`,
       );
     });
   }
