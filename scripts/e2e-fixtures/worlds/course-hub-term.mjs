@@ -2925,6 +2925,25 @@ export async function teardownTerm(state) {
   for (const id of surveyIds) await fixtureDoc("surveys", id).delete();
   for (const id of messageIds) await fixtureDoc("messageSends", id).delete();
 
+  // THE TASK SWEEP, A SECOND TIME, AFTER THE RUN IS GONE. The first sweep above
+  // ran while the run was still live. The deployed dev backend shares this
+  // database, and its `courses-unmarked-registers` job (on unless an admin
+  // turns it off) reads every live run, one at a time, and `.create()`s a
+  // `course-register` card, with the run's id as `sourceRef.cohortId`, for a
+  // session whose register is unfinished 60 to 84 hours after it ended. A
+  // world with an unmarked register is exactly that, so a tick that read the
+  // run before it was deleted can land its card after the first sweep. The
+  // run, its groups and its weeks are deleted now, so no later tick can
+  // start on it, and a tick already in flight is bounded by the job's scan
+  // budget (12 seconds by default), which the deletes since the first sweep
+  // have outlasted. Whatever it minted is the dev scheduler's and not the
+  // spec's, and it is said here so the next late row is named.
+  const lateTasks = await fixtureQuery("tasks").where("sourceRef.cohortId", "==", runId).get();
+  for (const doc of lateTasks.docs) {
+    log(`A task minted after the first sweep, source ${JSON.stringify(doc.data().source ?? null)}, removed.`);
+    await doc.ref.delete();
+  }
+
   for (const account of accounts) {
     // The users document first: an Auth account whose document outlives it is
     // a ghost row in the admin members list. Both deletes resolve the account
