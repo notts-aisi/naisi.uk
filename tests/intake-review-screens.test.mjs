@@ -31,7 +31,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default ({ href, className, children }) => globalThis.__reviewH('a', { href, className }, children);"],
-    ...["./intakeReview.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css"].map((path) => [
+    ...["./intakeReview.module.css", "./decide.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css"].map((path) => [
       path,
       "export default new Proxy({}, { get: (_, name) => String(name) });",
     ]),
@@ -50,7 +50,7 @@ describe("1. the intake's tab list", () => {
     assert.deepEqual(names(programmeTabs({ ...open, intakeForm: false, intakeReview: false })), combined);
     assert.deepEqual(names(programmeTabs({ applications: 3, groups: 4, canEdit: false, groupsOpen: false })), ["Applications"]);
     assert.deepEqual(names(programmeTabs({ ...open, intakeForm: true, intakeReview: true })), [
-      "Overview", "Review", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings",
+      "Overview", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings",
     ]);
   });
   test("a reviewer of an intake is shown Review alone, and a lead is not shown more than they were", async () => {
@@ -65,7 +65,7 @@ describe("2. the page lease", () => {
   test("only the review pages are exempt, and every other admin page takes the lease", async () => {
     const { takesPageLease } = await loadTs("features/admin/leaseExempt.ts");
     const base = "/admin/admissions/forms/spring-2027__t3rm0001/programmes/agi";
-    for (const exempt of [`${base}/review`, `${base}/review/applications/bea`]) assert.equal(takesPageLease(exempt), false, exempt);
+    for (const exempt of [`${base}/review`, `${base}/review/applications/bea`, `${base}/ready`]) assert.equal(takesPageLease(exempt), false, exempt);
     for (const leased of [`${base}/applications`, `${base}/reviewers`, `${base}/setup`, `${base}/form`, `${base}/review-notes`, "/admin/members", "/admin/admissions/forms", `${base.replace("/programmes/agi", "")}/programmes/agi/people`]) {
       assert.equal(takesPageLease(leased), true, leased);
     }
@@ -89,7 +89,7 @@ describe("2. the page lease", () => {
       const url = "/admin/" + relative(root, dirname(file)).split("/").filter((part) => !/^\(.*\)$/.test(part)).map((part) => (/^\[.*\]$/.test(part) ? "x" : part)).join("/");
       if (!takesPageLease(url.replace(/\/$/, ""))) exempt.push(relative(root, dirname(file)));
     }
-    assert.deepEqual(exempt.sort(), ["admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review", "admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]"]);
+    assert.deepEqual(exempt.sort(), ["admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready", "admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review", "admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]"]);
   });
 });
 

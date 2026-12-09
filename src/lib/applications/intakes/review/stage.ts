@@ -11,20 +11,23 @@ import { STAGE_NAMES, type StageName } from "./model";
 export type StageInput = {
   /** The application's stage as it is READ for showing: `sent` only when stored exactly so. */
   applicationStage: "started" | "sent";
+  /** A decider invited them to an invitation-only course: they have started and sent nothing, and are not "Started". */
+  invited?: boolean;
   /** How many reviews of it have been submitted. */
   reviewsSubmitted: number;
   /** The decision, or null when there is none. */
-  decision: { outcome: string | null; hold: unknown; wasSent: boolean; unreadable: boolean } | null;
+  decision: { outcome: string | null; hold: unknown; wasSent: boolean; unreadable: boolean; pendingSend?: boolean } | null;
 };
 
 export function stageOf(input: StageInput): StageName {
-  if (input.applicationStage !== "sent") return "started";
+  if (input.applicationStage !== "sent") return input.invited ? "invited" : "started";
   const decision = input.decision;
   // A decision that cannot be read shows nothing: the stage falls through to
   // what the reviews say. (It still refuses a change to a review: see
   // `wasSent`, read elsewhere.)
   if (decision && !decision.unreadable) {
-    if (decision.wasSent) return "decision-sent";
+    // After an interview has gone, a final outcome chosen and not yet sent is Ready to send again.
+    if (decision.wasSent) return decision.pendingSend ? "ready-to-send" : "decision-sent";
     if (decision.hold) return "on-hold";
     if (decision.outcome) return "ready-to-send";
   }
@@ -37,7 +40,7 @@ export function stageOf(input: StageInput): StageName {
  * filter of that name mean the same, and the others are exact.
  */
 export function stageMatches(filter: StageName, stage: StageName): boolean {
-  if (filter === "sent") return stage !== "started";
+  if (filter === "sent") return stage !== "started" && stage !== "invited";
   return filter === stage;
 }
 

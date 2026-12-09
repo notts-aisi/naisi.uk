@@ -73,7 +73,9 @@ mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-24T10:00:00Z") });
 
 const REASON = "Asked to join the technical track as well; agreed at the committee meeting.";
 const at = (uid) => ({ roundId: ROUND, uid });
-const give = (who, uid, body, options = {}) => call(who, route.PUT, at(uid), { body, ...options });
+// A second place goes with the admin's own message: every give carries one unless the test is about its absence.
+const MESSAGE = "We would like to offer you a second place, from the committee.";
+const give = (who, uid, body, options = {}) => call(who, route.PUT, at(uid), { body: body && typeof body === "object" && !("message" in body) ? { ...body, message: MESSAGE } : body, ...options });
 const takeBack = (who, uid, body, options = {}) => call(who, route.DELETE, at(uid), { body, ...options });
 const lines = (kind) =>
   world.db
@@ -158,6 +160,7 @@ describe("what giving a second place refuses, each with what to do instead", () 
 
   test("one they already hold a second place on", async () => {
     assert.equal((await give("zach", "dev", { programmeId: TAIS, reason: REASON })).status, 200);
+    world.mail.length = 0;
     await refused("dev", TAIS, words.alreadySecond("Technical AI Safety"));
   });
 
@@ -171,7 +174,8 @@ describe("what giving a second place refuses, each with what to do instead", () 
     }
     assert.deepEqual(lines("application-exception").map((row) => row.subjectUid).sort(), ["amara", "dev"]);
     for (const row of lines("application-exception")) assert.ok(!/Amara|Dev /.test(JSON.stringify(row)));
-    assert.deepEqual(world.mail, []);
+    // Each give emailed its person the admin's own message, and nobody else.
+    assert.deepEqual(world.mail.map((message) => message.kind), ["application", "application"]);
     assert.deepEqual(world.pushes, []);
   });
 });
@@ -190,7 +194,8 @@ describe("taking a second place back", () => {
     assert.equal(after.programmes[TAIS], undefined);
     assert.deepEqual(after.programmes[AGI], before.programmes[AGI]);
     assert.deepEqual(lines("application-exception-taken-back").map((row) => [row.subjectUid, row.programmeId, row.runId]), [["dev", TAIS, ""]]);
-    assert.deepEqual(world.mail, []);
+    // Only the message that came with the give: taking a place back emails nobody.
+    assert.equal(world.mail.length, 1);
   });
 
   test("something that is no second place of theirs", async () => {
@@ -444,5 +449,51 @@ describe("in the group since week N", () => {
     assert.equal(everything(), before);
     assert.deepEqual(world.mail, []);
     assert.equal(world.db.read(`courseEnrolments/${RUN.agi}__amara`).joinedWeekNumber, 1);
+  });
+});
+
+describe("the message that goes with a second place", () => {
+  beforeEach(() => reset(taisSeed()));
+
+  test("a blank or missing message is refused before anything is read, and nothing is written or sent", async () => {
+    const before = everything();
+    for (const body of [{ programmeId: TAIS, reason: REASON, message: "   " }, { programmeId: TAIS, reason: REASON, message: undefined }]) {
+      const answer = await call("zach", route.PUT, at("dev"), { body });
+      assert.deepEqual(short(answer), [400, words.SAY_YOUR_MESSAGE]);
+    }
+    assert.deepEqual(short(await call("zach", route.PUT, at("dev"), { body: { programmeId: TAIS, reason: REASON, message: "x".repeat(4001) } })), [400, words.MESSAGE_TOO_LONG]);
+    assert.equal(everything(), before);
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("it is emailed once, to that person, as the admin wrote it, and a place taken back sends nothing", async () => {
+    assert.equal((await give("zach", "dev", { programmeId: TAIS, reason: REASON })).status, 200);
+    assert.equal(world.mail.length, 1);
+    assert.match(JSON.stringify(world.mail[0].react), /second place, from the committee/);
+    assert.equal((await give("zach", "dev", { programmeId: TAIS, reason: REASON })).status, 409, "a second press gives nothing and sends nothing");
+    assert.equal(world.mail.length, 1);
+    assert.equal((await takeBack("zach", "dev", { programmeId: TAIS, reason: REASON })).status, 200);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("a message that did not go is told to the admin, never reported as sent", async () => {
+    world.mailFate = () => "suppressed";
+    const suppressed = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.equal(suppressed.status, 200);
+    assert.deepEqual([suppressed.body.emailed, suppressed.body.why], [false, "that address is suppressed"]);
+    reset(taisSeed());
+    world.mailFate = () => "fail";
+    const refused = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.deepEqual([refused.status, refused.body.emailed, refused.body.why], [200, false, "the mail service refused it"]);
+    reset(taisSeed());
+    const fine = await give("zach", "dev", { programmeId: TAIS, reason: REASON });
+    assert.equal(fine.body.emailed, true);
+  });
+
+  test("the template for the box names them, the programme and the term, and no word applicants never see", async () => {
+    const template = words.secondPlaceMessageTemplate({ firstName: "Dev", programme: "Technical AI Safety", term: "Autumn 2026" });
+    assert.match(template, /Hello Dev,/);
+    assert.match(template, /Technical AI Safety, Autumn 2026/);
+    assert.ok(!/waitlist|rejected|\bpool\b|on hold|\bscore\b|\blean\b/i.test(template));
   });
 });

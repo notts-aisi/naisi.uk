@@ -394,7 +394,7 @@ describe("a second place, given and taken back", () => {
     seed[`admissionRounds/${ROUND}`].programmes[TAIS].courseId = "course-tais";
     const db = makeDb(seed, { now: WHILE_DECIDING });
     const reason = "Agreed at the committee meeting to join the technical track too.";
-    const given = await secondPlace.giveSecondPlace(db, CAST.zach, ROUND, "amara", { programmeId: TAIS, reason });
+    const given = await secondPlace.giveSecondPlace(db, CAST.zach, ROUND, "amara", { programmeId: TAIS, reason, message: "A second place, from the committee." });
     assert.equal(given.ok, true, JSON.stringify(given));
     const back = await secondPlace.takeSecondPlaceBack(db, CAST.zach, ROUND, "amara", { programmeId: TAIS, reason: "Given by mistake." });
     assert.equal(back.ok, true, JSON.stringify(back));

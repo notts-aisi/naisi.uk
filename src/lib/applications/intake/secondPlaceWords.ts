@@ -11,9 +11,20 @@ export const NOT_YET_DECISION_DAY =
   "Decisions haven’t gone out yet, so a second place waits for decision day. Until then, where somebody goes is decided on each programme as usual.";
 export const CHOOSE_A_PROGRAMME = "Choose the programme for their second place.";
 export const SAY_WHY = "Say why they are getting a second place.";
+export const SAY_YOUR_MESSAGE = "A second place goes with your message to them. Write it first.";
+export const MESSAGE_TOO_LONG = "Keep the message to 4,000 characters.";
 export const SAY_WHY_BACK = "Say why the second place is being taken back.";
 export const REASON_TOO_LONG = `Keep the reason to ${APPLICATION_LIMITS.exceptionReason} characters.`;
 export const NOT_ON_THE_FORM = "That programme isn’t on this form. Choose one of the form’s programmes.";
+
+/** The message box's first words, pre-filled for the admin to edit. They press send themselves. */
+export function secondPlaceMessageTemplate(input: { firstName: string; programme: string; term: string }): string {
+  return [
+    `Hello ${input.firstName},`,
+    `We’d like to offer you a place on ${input.programme}, ${input.term}. This is a second place this term, beside the one you already hold.`,
+    "Your application on the site has the details.",
+  ].join("\n\n");
+}
 
 export function hasWithdrawn(name: string): string {
   return `${name} has withdrawn from this term, so there is no place to give a second one beside. Withdrawing can’t be undone from here.`;

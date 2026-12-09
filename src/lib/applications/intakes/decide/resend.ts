@@ -1,0 +1,98 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import type { SessionUser } from "@/lib/firebase/session";
+import { own } from "../../keys";
+import { formRef } from "../../repo";
+import { canDecide } from "../access";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
+import { termRefusesWrites } from "../writable";
+import { readDecisionFacts } from "./facts";
+import {
+  EMAIL_KIND_OF,
+  NOTHING_TO_SEND_AGAIN,
+  NOT_FOUND_ERROR,
+  type DecideOutcome,
+} from "./model";
+import { deliverSentDecision, type Delivery, type SentDecision } from "./sendOne";
+import type { Done, Refusal } from "./store";
+import type { OutcomeEmailKind } from "./words";
+
+/**
+ * SENDING A SENT DECISION'S EMAIL AGAIN, for an email that did not go.
+ *
+ * A send commits first and emails after, and an email can fail to go (the mail
+ * service refused it, the address is suppressed, mail is held on a copy of the
+ * site). The send stays sent and its claim is let go, so the row says the
+ * email did not go and a decider can press "Send the email again". It goes
+ * through the same claim as the first try (`./emailMarker.ts`), so two presses
+ * send once, and it is refused when the email went already.
+ *
+ * It asks again who may (a decider of this intake, never the applicant),
+ * whether the term takes writes, and rebuilds the email from what the send
+ * stored on the person's own application: nothing is read from the request but
+ * who. It writes only the email's own marker.
+ */
+
+const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
+
+export async function resendDecisionEmail(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  uid: string,
+): Promise<Done<Delivery> | Refusal> {
+  if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
+  const planned = await db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
+    const termSnap = await tx.get(formRef(db, termId));
+    const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
+    if (!facts) return refuse(404, NOT_FOUND_ERROR);
+    if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
+    const { stored } = facts;
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
+    const { app, decision, entry, settings } = facts;
+    if (!app || !decision || decision.unreadable || decision.sent.length === 0 || !app.result) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    const at = decision.sent.length - 1;
+    const last = decision.sent[at];
+    const marker = `emails.s${decision.reversals.length}_${at}`;
+    const emails = own(facts.decisionRaw, "emails");
+    const mark = emails && typeof emails === "object" ? own(emails as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
+    const markerDone = Boolean(mark && typeof mark === "object" && (mark as Record<string, unknown>).doneAt);
+    if (markerDone || !last.outcome) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    const rawSent = Array.isArray(facts.decisionRaw.sent) ? (facts.decisionRaw.sent[at] as Record<string, unknown> | undefined) : undefined;
+    const outcome = last.outcome as DecideOutcome;
+    const suggested = app.result.suggestedIntake;
+    const other = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
+    const invites = outcome === "suggest" && other?.joinMode === "invitation";
+    const kind: OutcomeEmailKind | null = rawSent?.second === true ? "second-place" : invites ? "invitation" : EMAIL_KIND_OF[outcome];
+    if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
+    if (invites && suggested) {
+      const there = await tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId)));
+      const raw = there.exists ? (there.data() ?? {}) : {};
+      const w = own(own(raw, "outcomeWording") as Record<string, unknown> | undefined, "invitation") as { subject?: unknown; body?: unknown } | undefined;
+      wording = w && typeof w.subject === "string" && typeof w.body === "string" ? { subject: w.subject, body: w.body } : null;
+    }
+    return {
+      ok: true,
+      value: {
+        outcome,
+        kind,
+        secondPlace: kind === "second-place",
+        to: app.email,
+        course: invites && other ? other.name : entry.name,
+        term: facts.term.round.label,
+        message: invites ? "" : app.result.message,
+        bookingLink: app.result.bookingLink ?? "",
+        otherCourse: other?.name ?? "",
+        wording: wording ? { subject: wording.subject, body: wording.body } : null,
+        marker,
+        handedOver: false,
+        ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
+      },
+    };
+  });
+  if (!planned.ok) return planned;
+  return { ok: true, value: await deliverSentDecision(db, actor, termId, intakeId, uid, planned.value) };
+}

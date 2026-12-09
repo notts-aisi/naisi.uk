@@ -3,7 +3,7 @@
  *
  * Every admin page does (`AdminLockUI.tsx`), because most of them are
  * editors whose saves would overwrite each other. The exception, and the only
- * one, is an intake's review pages: several people review the same intake at
+ * ones, are an intake's review pages and its Ready to send page: several people review the same intake at
  * once, and every write there goes through a route whose transaction asks
  * again who may and whether a decision has been sent, and writes only the
  * caller's own review or an intake-wide setting by field. A lease on them
@@ -13,8 +13,8 @@
  * page under `src/app/(app)/admin` still takes the lease.
  */
 
-/** `/admin/admissions/forms/<term>/programmes/<intake>/review` and anything under it. */
-const REVIEW_PAGES = /^\/admin\/admissions\/forms\/[^/]+\/programmes\/[^/]+\/review(?:\/|$)/;
+/** `/admin/admissions/forms/<term>/programmes/<intake>/review` or `/ready`, and anything under either. */
+const REVIEW_PAGES = /^\/admin\/admissions\/forms\/[^/]+\/programmes\/[^/]+\/(?:review|ready)(?:\/|$)/;
 
 /** Whether the lease applies to this address. */
 export function takesPageLease(pathname: string): boolean {

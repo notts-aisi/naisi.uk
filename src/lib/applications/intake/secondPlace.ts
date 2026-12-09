@@ -1,6 +1,7 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
+import { sendSecondPlaceMessage } from "@/lib/email/intakeOutcome";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { canRunTerm } from "../access";
 import { holdingOf, isInTerm, placementFor } from "../decisions";
@@ -24,6 +25,8 @@ import { NOT_FOUND, OWN_APPLICATION, closedToStaffWrites, refuse } from "../revi
 import type { Refusal } from "../review/types";
 import {
   CHOOSE_A_PROGRAMME,
+  MESSAGE_TOO_LONG,
+  SAY_YOUR_MESSAGE,
   NOT_ON_THE_FORM,
   NOT_YET_DECISION_DAY,
   ONLY_ADMINS_SECOND_PLACE,
@@ -60,9 +63,10 @@ export { ONLY_ADMINS_SECOND_PLACE };
  *    already, with the reason and who gave it;
  *  - one line in the course log (`application-exception`), naming nobody.
  *
- * Nothing is emailed and the person's own application is not written: their
- * page and their list go on speaking of the place decision day told them
- * about. The programme's hand-over, board and Publish then do what they do
+ * The person is emailed the admin's own message at that moment (the admin writes
+ * it, pre-filled from a template, and presses send), and their own application
+ * is not written: their page and their list go on speaking of the place
+ * decision day told them about. The programme's hand-over, board and Publish then do what they do
  * for anybody who holds a place there.
  *
  * WHAT IS REFUSED, each in a sentence that says what can be done instead:
@@ -97,6 +101,8 @@ export { ONLY_ADMINS_SECOND_PLACE };
 export type SecondPlaceView = {
   uid: string;
   name: string;
+  /** The term's label, for the message the admin writes to them. */
+  term: string;
   /** The place their own ranking gives them, or null when they hold none. */
   holds: { programmeId: string; shortName: string } | null;
   /** Why nothing can be given now (withdrawn, no place), or null. */
@@ -115,7 +121,11 @@ export type SecondPlaceView = {
   choices: { programmeId: string; shortName: string }[];
 };
 
-export type SecondPlaceResult = { ok: true; secondPlace: SecondPlaceView } | Refusal;
+/**
+ * `mail` is set only by a give: whether the admin's message went, and when it did not, why in a few words, so the
+ * admin is told and not only the log.
+ */
+export type SecondPlaceResult = { ok: true; secondPlace: SecondPlaceView; mail?: { sent: boolean; why: string | null } } | Refusal;
 
 /** What one application and its decisions say about places, read the same way by the view and the writers. */
 function placeFacts(form: ApplicationForm, application: ApplicationDoc, decision: DecisionDoc | null) {
@@ -167,6 +177,7 @@ export async function loadSecondPlace(db: Firestore, user: SessionUser, roundId:
     secondPlace: {
       uid,
       name: facts.name,
+      term: form.round.label,
       holds: facts.holds ? { programmeId: facts.holds, shortName: shortOf(form, facts.holds) } : null,
       blocked: facts.blocked,
       given: given.map((programmeId, at) => {
@@ -186,14 +197,25 @@ export async function loadSecondPlace(db: Firestore, user: SessionUser, roundId:
   };
 }
 
-/** `{ programmeId, reason }`, checked before anything is read. */
-export function parseSecondPlace(body: unknown, takingBack = false): { ok: true; programmeId: string; reason: string } | Refusal {
+/**
+ * `{ programmeId, reason }` to take one back, and `{ programmeId, reason, message }` to give one: the message is
+ * the admin's own words to the person, required, checked before anything is read.
+ */
+export function parseSecondPlace(
+  body: unknown,
+  takingBack = false,
+): { ok: true; programmeId: string; reason: string; message: string } | Refusal {
   const raw = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   if (!isId(raw.programmeId)) return refuse(400, CHOOSE_A_PROGRAMME);
   const reason = typeof raw.reason === "string" ? raw.reason.trim() : "";
   if (!reason) return refuse(400, takingBack ? SAY_WHY_BACK : SAY_WHY);
   if (reason.length > APPLICATION_LIMITS.exceptionReason) return refuse(400, REASON_TOO_LONG);
-  return { ok: true, programmeId: raw.programmeId, reason };
+  const message = typeof raw.message === "string" ? raw.message.trim() : "";
+  if (!takingBack) {
+    if (!message) return refuse(400, SAY_YOUR_MESSAGE);
+    if (message.length > 4_000) return refuse(400, MESSAGE_TOO_LONG);
+  }
+  return { ok: true, programmeId: raw.programmeId, reason, message: takingBack ? "" : message };
 }
 
 const actorNameOf = (user: SessionUser) => (user.displayName ?? "").trim() || UNNAMED_STAFF;
@@ -210,19 +232,28 @@ async function gate(db: Firestore, user: SessionUser, roundId: string, uid: stri
   return { ok: true };
 }
 
-/** Give one person a second place on `programmeId`, as the admin, with a reason. Emails nobody. */
+/**
+ * Give one person a second place on `programmeId`, as the admin, with a reason AND the admin's own message to the
+ * person, which is emailed at that moment, after the place is written. A blank message is refused and nothing is
+ * written. A second give of the same place is refused by the transaction, so the message goes once.
+ */
 export async function giveSecondPlace(
   db: Firestore,
   user: SessionUser,
   roundId: string,
   uid: string,
-  input: { programmeId: string; reason: string },
+  input: { programmeId: string; reason: string; message: string },
 ): Promise<SecondPlaceResult> {
   const first = await gate(db, user, roundId, uid);
   if (!first.ok) return first;
+  const message = input.message.trim();
+  if (!message) return refuse(400, SAY_YOUR_MESSAGE);
+  if (message.length > 4_000) return refuse(400, MESSAGE_TOO_LONG);
+  let mail: { to: string; programme: string; term: string } | null = null;
 
   const decRef = decisionRef(db, roundId, uid);
   const written = await db.runTransaction(async (tx): Promise<{ ok: true } | Refusal> => {
+    mail = null;
     const [roundSnap, appSnap, decSnap] = await Promise.all([tx.get(formRef(db, roundId)), tx.get(applicationRef(db, roundId, uid)), tx.get(decRef)]);
     if (!roundSnap.exists || !isApplicationForm(roundSnap.data())) return NOT_FOUND;
     const form = normaliseForm(roundSnap.id, roundSnap.data());
@@ -318,10 +349,27 @@ export async function giveSecondPlace(
       reason: input.reason,
       at: FieldValue.serverTimestamp(),
     });
+    mail = application.email ? { to: application.email, programme: programme.name, term: form.round.label } : null;
     return { ok: true };
   });
   if (!written.ok) return written;
-  return loadSecondPlace(db, user, roundId, uid);
+  // The admin's own message, at the moment the place is given, so they are told before their Home shows it.
+  const told = mail as { to: string; programme: string; term: string } | null;
+  let delivery: { sent: boolean; why: string | null } = { sent: false, why: "they have no address on their application" };
+  if (told) {
+    try {
+      const sent = await sendSecondPlaceMessage({ to: told.to, roundId, course: told.programme, term: told.term, message, actorUid: user.uid });
+      delivery =
+        sent.delivered.length > 0
+          ? { sent: true, why: null }
+          : { sent: false, why: sent.suppressed.length > 0 ? "that address is suppressed" : sent.held.length > 0 ? "mail is held on this copy of the site" : "no mail went" };
+    } catch (err) {
+      console.error("[second-place] the message did not go", roundId, err);
+      delivery = { sent: false, why: "the mail service refused it" };
+    }
+  }
+  const loaded = await loadSecondPlace(db, user, roundId, uid);
+  return loaded.ok ? { ...loaded, mail: delivery } : loaded;
 }
 
 /** Take a second place back, while its person has no row on the programme's run. Emails nobody. */

@@ -2084,6 +2084,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": {
+    reason:
+      "An intake's Ready to send tab: a thin page over the reader its GET route uses, whose answer to the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member and the applicant is executed by tests/intake-decide-routes.test.mjs, and whose markup is held by tests/intake-decide-screens.test.mjs.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and decided applications, ahead of the first term whose decisions are sent from this screen.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
     reason:
       "An intake's Review tab: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",
@@ -2125,6 +2131,66 @@ const NOT_COVERED = {
       "Naming an intake's reviewers: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]": {
+    reason:
+      "One application's decision: chosen, held, cleared or marked as met: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": {
+    reason:
+      "The email one waiting decision would send, with no address in it: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": {
+    reason:
+      "Ready to send, On hold and Interviews: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {
+    reason:
+      "One decision's send, with its second-place and test-first refusals: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all": {
+    reason:
+      "Every tested waiting decision's send, counts only: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": {
+    reason:
+      "An outcome email sent to its decider as a test: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
+    reason:
+      "A reversal of a sent decision, which is an admin's alone: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": {
+    reason:
+      "An invitation to an invitation-only intake: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": {
+    reason:
+      "An admin's press for Pangram's check or Claude's read of one application: executed as an admin, the lead, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-assess.test.mjs, with both services faked and the payloads searched for names.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake and a sent application, and a stub for both services, ahead of the first term whose applications are read on these screens.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend": {
+    reason:
+      "Sending a sent decision's email again: executed as the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs and tests/intake-decide.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
   },
   "/api/admissions/forms/[roundId]/course-sets": {
     reason:

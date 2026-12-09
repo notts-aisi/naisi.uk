@@ -357,6 +357,17 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with the deciding screens of an intake.
+  [
+    "src/features/applications/intakeReview/decideClient.ts",
+    "The deciding screens' one door to their routes, for one intake's decisions, its waiting sends, its tests and an " +
+      "admin's assessments, addressed by the term's id, the intake's id and an applicant's id. None lists a run's groups.",
+  ],
+  [
+    "src/lib/ai/pangram.ts",
+    "Pangram's client, reached through an admin's press on one application's check: it posts a text and polls a " +
+      "task at Pangram's own address. It lists no run's groups.",
+  ],
   // ADDED (December 2026), with the review screens of an intake.
   [
     "src/features/applications/intakeReview/reviewClient.ts",

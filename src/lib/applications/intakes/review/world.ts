@@ -25,6 +25,7 @@ import type { IntakeSettingsDoc } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import { INTAKE_DECISIONS_COLLECTION, INTAKE_REVIEWS_COLLECTION } from "../staffCollections";
 import { normaliseIntakeDecision, type IntakeDecisionDoc } from "./decision";
+import { pendingOutcome } from "../decide/state";
 import type { IntakeReviewDoc } from "./model";
 import { normaliseIntakeReview } from "./normalise";
 import type { Context, Facts, Gate } from "./project";
@@ -143,6 +144,7 @@ export function factsOf(world: World): Facts[] {
             hold: decision.hold,
             wasSent: decision.wasSent,
             unreadable: decision.unreadable,
+            pendingSend: decision.wasSent && pendingOutcome(decision) !== null,
             suggestedIntake: decision.suggestedIntake,
             interview: { metAt: decision.interview.metAt },
           }

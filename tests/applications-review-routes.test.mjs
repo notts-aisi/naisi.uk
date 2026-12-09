@@ -2353,6 +2353,10 @@ describe("the route files", () => {
         "sends an applicant the receipt for their own application, once, to the address on their own session",
       ],
       [
+        "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts",
+        "sends a decider a test of one of an intake's outcome emails, to the address on their own session and nobody else's",
+      ],
+      [
         "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts",
         "sends a decider a test of that receipt, to the address on their own session and nobody else's",
       ],

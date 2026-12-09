@@ -1,13 +1,12 @@
 import type { DeciderApplicationView } from "@/lib/applications/intakes/review/project";
+import DecidePanel from "./DecidePanel";
 
 /**
  * THE NAMED PLACE FOR THE DECIDE PANEL on an application's page, below "All
- * reviews" and drawn for a decider alone. It draws nothing yet: deciding,
- * putting on hold and sending are the next piece of work, and they fill this
- * component, handed the application as the page read it. The page already
- * places it, so that piece changes this file and nothing around it.
+ * reviews" and drawn for a decider alone. It hands the panel the application's
+ * account id and the review API's address, and the panel reads what it draws
+ * from the deciding routes, which ask who is calling.
  */
-export default function DecidePanelSlot({ application }: { application: DeciderApplicationView }) {
-  void application;
-  return null;
+export default function DecidePanelSlot({ application, api }: { application: DeciderApplicationView; api: string }) {
+  return <DecidePanel api={api} uid={application.uid} />;
 }

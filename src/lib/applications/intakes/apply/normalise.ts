@@ -14,6 +14,7 @@ import {
   type SharedSnapshot,
   type TermRankingDoc,
 } from "./model";
+import { readReply, readResult, storedResultSaysSent } from "./outcome";
 
 /**
  * READING THE FOUR RECORDS (`./model.ts`) BACK. A field this build does not
@@ -124,7 +125,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     answers[setId] = read;
     if (total >= APPLY_LIMITS.maxAnswersPerApplication) break;
   }
-  const wasSent = storedApplicationWasSent(raw);
+  const wasSent = storedApplicationWasSent(raw) || storedResultSaysSent(raw.result);
   return {
     id,
     termId: key.termId,
@@ -133,7 +134,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     uid: key.uid,
     email: str(raw.email, APPLY_LIMITS.email),
     displayName: str(raw.displayName, APPLY_LIMITS.displayName),
-    via: "form",
+    via: raw.via === "invitation" ? "invitation" : "form",
     // Sent for SHOWING only when the stored stage says exactly so.
     stage: raw.stage === "sent" ? "sent" : "started",
     wasSent,
@@ -143,8 +144,9 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     afterDeadline: raw.afterDeadline === true,
     createdAt: tsToDate(raw.createdAt),
     updatedAt: tsToDate(raw.updatedAt),
-    result: null,
-    reply: null,
+    result: readResult(raw.result),
+    resultWasSent: storedResultSaysSent(raw.result),
+    reply: readReply(raw.reply),
   };
 }
 

@@ -108,6 +108,11 @@ const RULE_HOME = "lib/firestore/courseEnrolments.ts";
  * entry of any kind.
  */
 const READERS = {
+  "lib/applications/intakes/decide/reverse.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments")'],
+    why: "an admin's reversal of a sent decision reads whether the person has a seat on the run, to refuse while they are in a group, and writes no seat",
+  },
   "app/api/courses/me/route.ts": {
     kind: "shown",
     asks: 1,

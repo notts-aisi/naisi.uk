@@ -1,0 +1,407 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { formatSiteDate } from "@/lib/datetime/siteTime";
+import type { SessionUser } from "@/lib/firebase/session";
+import { namesFor } from "../../editor/people";
+import { isId } from "../../keys";
+import { canDecide, canReadAssessment, roleOnIntake } from "../access";
+import { assessmentBlockOf, currentFingerprint, type AssessmentBlock } from "./assess";
+import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
+import { INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId } from "../collections";
+import { isIdPart } from "../collections";
+import { NO_NAME } from "../review/project";
+import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
+import { normaliseIntakeSettings } from "../normalise";
+import type { IntakeSettingsDoc } from "../model";
+import { loadWorld } from "../review/world";
+import type { Answer } from "../review/read";
+import { drawOutcome } from "@/lib/email/intakeOutcome";
+import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
+import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, pendingOutcome } from "./state";
+import { EMAIL_KIND_OF, NOT_FOUND_ERROR, OUTCOME_LABEL, type DecideOutcome } from "./model";
+import { normaliseIntakeApplication } from "../apply/normalise";
+import { outcomeTestStanding } from "./outcomeTest";
+import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, type OutcomeEmailKind } from "./words";
+import { own } from "../../keys";
+
+/**
+ * THE READS BEHIND READY TO SEND, ON HOLD AND INTERVIEWS: deciders only (an
+ * admin, or this intake's lead), every field chosen here. A caller with no
+ * role, a reviewer, the lead of another intake and the applicant are told
+ * "Not found". Staff only.
+ */
+
+const day = (at: Date | null) => (at ? formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" }) : null);
+const civil = (value: string | null) => {
+  if (!value) return null;
+  const at = new Date(`${value}T12:00:00Z`);
+  return Number.isNaN(at.getTime()) ? value : day(at);
+};
+const notFound = (): { ok: false; status: 404; error: string } => ({ ok: false, status: 404, error: NOT_FOUND_ERROR });
+
+export type ReadyRow = {
+  uid: string;
+  name: string;
+  firstName: string;
+  outcome: DecideOutcome;
+  outcomeLabel: string;
+  /** The email this sends, or null for a decline. */
+  kind: OutcomeEmailKind | null;
+  kindLabel: string | null;
+  decidedBy: string;
+  decidedOn: string | null;
+  /** The kind's test is current for this intake. A decline needs none. */
+  tested: boolean;
+  /** This accept is a second place this term. */
+  secondPlace: boolean;
+  /** The caller may send it: false for a lead on a second place. */
+  mayPress: boolean;
+  /** After an interview: the notes of the meeting. */
+  afterInterview: boolean;
+  /** The pill's words, as the board draws them: "Accepted", "Let’s talk", "Another course: [name]", "Not this time", "Declined". */
+  pill: string;
+  /** The row's second line: who decided it and when, or "Own message written" for a Let’s talk. */
+  byLine: string;
+  /** An admin's send of this acceptance would start the course's run running (it is a draft): the screen says so first. */
+  startsRun: boolean;
+  /** The email is the Invitation to another, invitation-only course, whose own test it needs: that course's name when it is not tested. */
+  needsTestOn: string | null;
+};
+
+export type HoldRow = {
+  uid: string;
+  name: string;
+  reason: string;
+  lookAgainOn: string | null;
+  /** "Look again 1 Feb 2027" or "No date set". */
+  when: string;
+  /** The application's score so far, or "No reviews". */
+  score: string;
+  heldBy: string;
+};
+
+/** A decision that was sent and whose email did not go: it can be sent again from its row. */
+export type EmailNotSentRow = { uid: string; name: string; kindLabel: string };
+
+export type InterviewRow = { uid: string; name: string; invitedOn: string | null; metOn: string | null; notes: string; finalChosen: boolean };
+
+export type TestRow = { kind: OutcomeEmailKind; label: string; state: "none" | "stale" | "fresh"; waiting: number };
+
+export type ReadyView = {
+  role: "admin" | "lead";
+  course: string;
+  term: string;
+  ready: ReadyRow[];
+  onHold: HoldRow[];
+  interviews: InterviewRow[];
+  tests: TestRow[];
+  /** Sent decisions whose email did not go. */
+  emailNotSent: EmailNotSentRow[];
+  /** How many of the listed rows "Send n now" would send. */
+  sendable: number;
+};
+
+/** Who holds a place on another intake of the term, from every application of the term. */
+async function placeHolders(db: Firestore, termId: string, intakeId: string): Promise<Set<string>> {
+  const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).get();
+  const held = new Set<string>();
+  for (const doc of snap.docs) {
+    const read = normaliseIntakeApplication(doc.id, doc.data());
+    if (read && read.intakeId !== intakeId && holdsAPlace(read)) held.add(read.uid);
+  }
+  return held;
+}
+
+export async function readReadyToSend(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<ReadyView>> {
+  if (!isId(termId) || !isIdPart(intakeId)) return notFound();
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return notFound();
+  const role = roleOnIntake(user, world.access);
+  if (role !== "admin" && role !== "lead") return notFound();
+  const held = await placeHolders(db, termId, intakeId);
+  const names = await namesFor(db, [...world.decisions.values()].flatMap((d) => [d.decidedByUid ?? ""]));
+  const settings = world.settings;
+  const sections = reviewSections(world.context.sets, intakeId);
+  const inviteSettings = await invitedCoursesSettings(db, termId, world.context.term.programmes, world.decisions.values());
+  const runStatus = world.context.entry.runId ? await runStatusOf(db, world.context.entry.runId) : null;
+  const ready: ReadyRow[] = [];
+  const onHold: HoldRow[] = [];
+  const interviews: InterviewRow[] = [];
+  const emailNotSent: EmailNotSentRow[] = [];
+  const rawDecisions = await rawDecisionDocs(db, termId, intakeId);
+  for (const app of world.applications) {
+    const decision = world.decisions.get(app.uid);
+    if (!decision || app.stage !== "sent" || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
+    const by = (uid: string | null) => (uid ? (names.get(uid) ?? NO_NAME) : NO_NAME);
+    if (decision.unreadable) continue;
+    if (decision.hold && !decision.wasSent) {
+      const score = applicationScoreOf(world.reviews.filter((review) => review.applicantUid === app.uid), sections);
+      onHold.push({
+        uid: app.uid,
+        name: app.displayName,
+        reason: decision.hold.reason,
+        lookAgainOn: civil(decision.hold.lookAgainOn),
+        when: decision.hold.lookAgainOn ? `Look again ${civil(decision.hold.lookAgainOn)}` : "No date set",
+        score: score === null ? "No reviews" : formatScore(score),
+        heldBy: by(decision.decidedByUid),
+      });
+      continue;
+    }
+    if (interviewIsOpen(decision) || (decision.wasSent && !finalWasSent(decision))) {
+      interviews.push({
+        uid: app.uid,
+        name: app.displayName,
+        invitedOn: day(decision.interview.invitedAt),
+        metOn: day(decision.interview.metAt),
+        notes: decision.interview.notes,
+        finalChosen: pendingOutcome(decision) !== null,
+      });
+    }
+    // A sent decision whose email did not go is offered again from its row.
+    if (decision.sent.length > 0) {
+      const at = decision.sent.length - 1;
+      const raw = own(rawDecisions, app.uid);
+      const entry = raw && Array.isArray(raw.sent) ? (raw.sent[at] as Record<string, unknown> | undefined) : undefined;
+      const marks = raw ? own(raw, "emails") : undefined;
+      const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
+      const lastOutcome = decision.sent[at].outcome;
+      const sentKind = lastOutcome ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null)) : null;
+      if (sentKind && !(mark && typeof mark === "object" && (mark as Record<string, unknown>).doneAt)) {
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind] });
+      }
+    }
+    const pending = pendingOutcome(decision);
+    if (pending === null) continue;
+    const outcome = pending as DecideOutcome;
+    const second = outcome === "accept" && held.has(app.uid);
+    const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
+    const kind = kindFor(outcome, second, target);
+    const targetSettings = target ? own(inviteSettings, target.intakeId) : undefined;
+    const tested =
+      kind === null ||
+      (target ? targetSettings !== undefined && outcomeTestStanding("invitation", targetSettings).state === "fresh" : settings !== null && outcomeTestStanding(kind, settings).state === "fresh");
+    const suggestedName = decision.suggestedIntake ? (own(world.context.term.programmes, decision.suggestedIntake.intakeId)?.name ?? "") : "";
+    ready.push({
+      uid: app.uid,
+      name: app.displayName,
+      firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
+      outcome,
+      outcomeLabel: OUTCOME_LABEL[outcome],
+      kind,
+      kindLabel: kind ? OUTCOME_KIND_LABEL[kind] : null,
+      decidedBy: by(decision.decidedByUid),
+      decidedOn: day(decision.decidedAt),
+      tested,
+      secondPlace: second,
+      mayPress: !second || role === "admin",
+      afterInterview: lastSentOutcome(decision) === "interview",
+      pill: PILL[outcome](suggestedName),
+      byLine: outcome === "interview" ? "Own message written" : `Decided by ${by(decision.decidedByUid)}${decision.decidedAt ? `, ${day(decision.decidedAt)}` : ""}`,
+      startsRun: role === "admin" && outcome === "accept" && runStatus === "draft",
+      needsTestOn: target && !tested ? target.name : null,
+    });
+  }
+  const tests: TestRow[] = OUTCOME_EMAIL_KINDS.map((kind) => ({
+    kind,
+    label: OUTCOME_KIND_LABEL[kind],
+    state: settings ? outcomeTestStanding(kind, settings).state : "none",
+    // An Invitation made by a suggestion needs the invited course's own test, so it is not counted on this one.
+    waiting: kind === "invitation" ? 0 : ready.filter((row) => row.kind === kind).length,
+  }));
+  return {
+    ok: true,
+    value: {
+      role,
+      course: world.context.entry.name,
+      term: world.context.term.round.label,
+      ready,
+      onHold,
+      interviews,
+      tests,
+      emailNotSent,
+      sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace).length,
+    },
+  };
+}
+
+/** The pill each outcome wears on Ready to send, in the board's words. */
+const PILL: Record<DecideOutcome, (other: string) => string> = {
+  accept: () => "Accepted",
+  interview: () => "Let’s talk",
+  suggest: (other) => (other ? `Another course: ${other}` : "Another course"),
+  "not-this-time": () => "Not this time",
+  decline: () => "Declined",
+};
+
+/** The email kind a decision sends: a second place's, the Invitation when the suggested course is by invitation, or its own. */
+function kindFor(outcome: DecideOutcome, second: boolean, invitedTo: { intakeId: string; name: string } | null): OutcomeEmailKind | null {
+  if (second) return "second-place";
+  if (outcome === "suggest" && invitedTo) return "invitation";
+  return EMAIL_KIND_OF[outcome];
+}
+
+/** The suggested intake when it is by invitation: a suggestion of it is an invitation. */
+function inviteTarget(
+  programmes: Record<string, { name: string; joinMode: string }>,
+  suggested: { termId: string; intakeId: string } | null,
+): { intakeId: string; name: string } | null {
+  if (!suggested) return null;
+  const entry = own(programmes, suggested.intakeId);
+  return entry && entry.joinMode === "invitation" ? { intakeId: suggested.intakeId, name: entry.name } : null;
+}
+
+/** The settings of every invitation-only intake this term's waiting suggestions name: their Invitation test is theirs. */
+async function invitedCoursesSettings(
+  db: Firestore,
+  termId: string,
+  programmes: Record<string, { name: string; joinMode: string }>,
+  decisions: Iterable<{ suggestedIntake: { termId: string; intakeId: string } | null }>,
+): Promise<Record<string, IntakeSettingsDoc>> {
+  const wanted = new Set<string>();
+  for (const decision of decisions) {
+    const target = inviteTarget(programmes, decision.suggestedIntake);
+    if (target) wanted.add(target.intakeId);
+  }
+  const out: Record<string, IntakeSettingsDoc> = {};
+  for (const intakeId of wanted) {
+    const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get();
+    if (snap.exists) out[intakeId] = normaliseIntakeSettings(snap.id, snap.data());
+  }
+  return out;
+}
+
+async function runStatusOf(db: Firestore, runId: string): Promise<string | null> {
+  const snap = await db.collection("courseRuns").doc(runId).get();
+  const status = snap.exists ? (snap.data() ?? {}).status : null;
+  return typeof status === "string" ? status : null;
+}
+
+/** This intake's decision documents as stored, by applicant, for the few fields their reader does not carry. */
+async function rawDecisionDocs(db: Firestore, termId: string, intakeId: string): Promise<Record<string, Record<string, unknown>>> {
+  const snap = await db.collection(INTAKE_DECISIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get();
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const doc of snap.docs) {
+    const uid = doc.id.split("__").pop() ?? "";
+    if (isIdPart(uid)) out[uid] = (doc.data() ?? {}) as Record<string, unknown>;
+  }
+  return out;
+}
+
+export type PreviewView = { subject: string; paragraphs: string[]; first: string; button: { label: string; href: string } | null; link: string };
+
+/** The email exactly as that person would get it, for a decider. No address is in it. */
+export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PreviewView>> {
+  if (!isIdPart(uid)) return notFound();
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return notFound();
+  if (!canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
+  const decision = world.decisions.get(uid);
+  const pending = decision && !decision.unreadable ? pendingOutcome(decision) : null;
+  if (!decision || pending === null) return notFound();
+  const outcome = pending as DecideOutcome;
+  const held = outcome === "accept" ? await placeHolders(db, termId, intakeId) : new Set<string>();
+  const second = outcome === "accept" && held.has(uid);
+  const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
+  const kind = kindFor(outcome, second, target);
+  if (!kind) return notFound();
+  const other = decision.suggestedIntake ? own(world.context.term.programmes, decision.suggestedIntake.intakeId) : undefined;
+  const invitedSettings = target ? (await invitedCoursesSettings(db, termId, world.context.term.programmes, [decision]))[target.intakeId] : undefined;
+  const drawn = drawOutcome({
+    kind,
+    to: "",
+    termId,
+    intakeId: target ? target.intakeId : intakeId,
+    course: target ? target.name : world.context.entry.name,
+    term: world.context.term.round.label,
+    // A second place's words are the admin's own, written when they send it.
+    message: kind === "second-place" ? YOUR_OWN_MESSAGE_GOES_HERE : kind === "invitation" ? "" : decision.message,
+    bookingLink: outcome === "interview" ? decision.bookingLink : "",
+    otherCourse: other?.name ?? "",
+    wording: kind === "invitation" ? (invitedSettings?.outcomeWording.invitation ?? null) : (world.settings?.outcomeWording[kind] ?? null),
+  });
+  return {
+    ok: true,
+    value: { subject: drawn.lines.subject, first: drawn.lines.received, paragraphs: drawn.lines.paragraphs, button: drawn.lines.button, link: drawn.lines.linkLabel },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// One application's decide panel
+// ---------------------------------------------------------------------------
+
+export type PanelView = {
+  /** Decide, hold, clear and send: an admin or this intake's lead. Reversal and a second place's send: admins alone. */
+  role: "admin" | "lead";
+  state: "open" | "interview-sent" | "sent";
+  /** What is chosen and waiting, or what was last sent when nothing waits. */
+  outcome: DecideOutcome | null;
+  waiting: boolean;
+  hold: { reason: string; lookAgainOn: string | null } | null;
+  message: string;
+  bookingLink: string;
+  suggestedIntakeId: string | null;
+  interview: { invitedOn: string | null; metOn: string | null; notes: string };
+  /** Accepting this person would be a second place this term. */
+  secondPlace: boolean;
+  /** The other intakes of the term, for "Suggest another course". */
+  intakes: { id: string; name: string; invitationOnly: boolean }[];
+  /** What was last sent, as the reversal asks about it. */
+  sentLine: string | null;
+  reversals: number;
+  firstName: string;
+  course: string;
+  term: string;
+  /** Pangram's check and Claude's read, and when and by whom each was last run. PRESENT FOR AN ADMIN ALONE: the key is absent from everybody else's payload. */
+  assessment?: AssessmentBlock;
+};
+
+/** The decide panel of one application, for a decider. Everybody else, and the applicant themselves, is told "Not found". */
+export async function readDecisionPanel(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PanelView>> {
+  if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return notFound();
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return notFound();
+  const role = roleOnIntake(user, world.access);
+  if ((role !== "admin" && role !== "lead") || !canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
+  const app = world.applications.find((each) => each.uid === uid);
+  if (!app || app.stage !== "sent") return notFound();
+  const decision = world.decisions.get(uid) ?? null;
+  const held = await placeHolders(db, termId, intakeId);
+  const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
+  const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
+  const state: PanelView["state"] = !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : "interview-sent";
+  // The admin-only block is built only for an admin: for anybody else the key is never there.
+  let assessment: AssessmentBlock | undefined;
+  if (canReadAssessment(user, world.access, { termId, intakeId, uid })) {
+    const raw = (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data();
+    const current = currentFingerprint({ app, entry: world.context.entry, term: world.context.term }, world.context.sets, intakeId);
+    assessment = await assessmentBlockOf(db, intakeId, (raw as Record<string, unknown> | undefined)?.assessment, current);
+  }
+  const outcome = (waiting ?? (decision?.wasSent ? lastSentOutcome(decision) : decision?.outcome ?? null)) as DecideOutcome | null;
+  return {
+    ok: true,
+    value: {
+      role,
+      state,
+      outcome: outcome && (outcome as string) in OUTCOME_LABEL ? outcome : null,
+      waiting: waiting !== null,
+      hold: decision && !decision.wasSent && decision.hold ? { reason: decision.hold.reason, lookAgainOn: civil(decision.hold.lookAgainOn) } : null,
+      message: decision?.message ?? "",
+      bookingLink: decision?.bookingLink ?? "",
+      suggestedIntakeId: decision?.suggestedIntake?.intakeId ?? null,
+      interview: { invitedOn: day(decision?.interview.invitedAt ?? null), metOn: day(decision?.interview.metAt ?? null), notes: decision?.interview.notes ?? "" },
+      secondPlace: held.has(uid),
+      intakes: world.context.term.programmeIds
+        .filter((id) => id !== intakeId)
+        .flatMap((id) => {
+          const entry = own(world.context.term.programmes, id);
+          return entry ? [{ id, name: entry.name, invitationOnly: entry.joinMode === "invitation" }] : [];
+        }),
+      sentLine: last && last.outcome ? `${OUTCOME_LABEL[last.outcome as DecideOutcome] ?? "Sent"}${last.at ? `, ${day(last.at)}` : ""}` : null,
+      reversals: decision?.reversals.length ?? 0,
+      firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
+      course: world.context.entry.name,
+      term: world.context.term.round.label,
+      ...(assessment ? { assessment } : {}),
+    },
+  };
+}
