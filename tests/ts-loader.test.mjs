@@ -1589,6 +1589,18 @@ const USERS = new Map([
     "it renders the Ready to send screen and the decide panel's slot; only `server-only`, the link and the style sheets are stubbed",
   ],
   [
+    "intake-stage-email-library.test.mjs",
+    "it loads the stage email's group function, parser and record reader, which import only each other and `server-only`",
+  ],
+  [
+    "intake-stage-email-screen.test.mjs",
+    "it renders the Email by stage view and the Review tab's views; only `server-only`, the link and the style sheets are stubbed",
+  ],
+  [
+    "intake-stage-email-deletion.test.mjs",
+    "it runs the account cascade and the term destroy against the cascade store; `server-only`, the Admin SDK's sentinels and the session are stubbed",
+  ],
+  [
     "intake-confirmation-email.test.mjs",
     "it renders the confirmation email template and reads its words and fingerprint; only `server-only` is stubbed",
   ],

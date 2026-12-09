@@ -609,6 +609,39 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/stageEmail/press.ts#local:recipients",
+    {
+      reads: 1,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Worked out inside the send's transaction from the intake's own applications (`readPeople`), each read by the ids its document is keyed by. The request names a record, a group and some words, and never a person.",
+      why:
+        "The people the press will email: the group as it stands at that moment, minus anybody already sent this record's email, never the sender and never an account that has gone.",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/press.ts#plan.recipients",
+    {
+      reads: 2,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Worked out inside the send's transaction from the intake's own applications (`readPeople`), each read by the ids its document is keyed by. The request names a record, a group and some words, and never a person.",
+      why:
+        "The same people, handed from the transaction that planned the send to the loop that emails them, and counted for the receipt.",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/stageEmail/press.ts#record.recipientUids",
+    {
+      reads: 1,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Worked out inside the send's transaction from the intake's own applications (`readPeople`), each read by the ids its document is keyed by. The request names a record, a group and some words, and never a person.",
+      why:
+        "Who this record's earlier presses set out to reach, kept on the record by account id and read back only to find the ones a retry should reach: it is intersected with the group as it stands now.",
+    },
+  ],
+  [
     "src/app/api/admissions/rounds/[roundId]/decide/route.ts#local:recipient",
     {
       reads: 1,

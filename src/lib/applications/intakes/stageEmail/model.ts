@@ -94,7 +94,7 @@ export const BODY_NOT_READ = "That could not be read. Reload the page and try ag
 export const NEEDS_A_SUBJECT = "Write a subject first.";
 export const NEEDS_A_MESSAGE = "Write your message first.";
 export const SUBJECT_TOO_LONG = `The subject can be at most ${STAGE_EMAIL_LIMITS.subject} characters.`;
-export const MESSAGE_TOO_LONG = `The message can be at most ${STAGE_EMAIL_LIMITS.body.toLocaleString("en-GB")} characters.`;
+export const MESSAGE_TOO_LONG = `The message can be at most ${STAGE_EMAIL_LIMITS.body} characters.`;
 export const unknownFillIn = (found: string) =>
   `“${found}” isn’t something we can fill in. Use ${STAGE_FILL_INS[0]} or ${STAGE_FILL_INS[1]}, or take it out.`;
 export const NOBODY_TO_TEST_AS = "Nobody is in that group yet, so there is nobody to write the test as.";
