@@ -196,7 +196,7 @@ export async function loadOwnApplicationPage(
   // An invitation to an intake joined by invitation: the person has no application, so there is
   // nothing to read back, only what they were sent. A result nobody can read is no invitation.
   if (application.via === "invitation") {
-    const outcome = await readOutcomeCard(db, application, ctx.entry.name, now);
+    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now);
     if (!outcome || outcome.kind !== "invitation") return { state: "missing" };
     return { state: "invited", course: ctx.entry.name, term: ctx.term.round.label, outcome };
   }
@@ -218,7 +218,7 @@ export async function loadOwnApplicationPage(
       about: aboutLines(snapshot),
       sections: read.filter((section) => section.questions.length > 0),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
-      outcome: await readOutcomeCard(db, application, ctx.entry.name, now),
+      outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now),
     };
   }
 

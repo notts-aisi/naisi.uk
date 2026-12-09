@@ -2656,13 +2656,22 @@ transaction, `apply/replyStore.ts`; the rules are pure in `apply/replyRules.ts`)
   writes one (`buildFormPlaceRow`). "cannot" closes an accepted row of THIS intake (`withdrawn`,
   as Course run's take-off closes one) and moves the run's `applicationCounts` (accepted down,
   withdrawn up) in the same transaction; no row means nothing to give back and the reply is
-  still recorded. "accepted" creates the row (accepted), moves the count up and writes one line
-  of the course log, and is refused in a sentence, with nothing written, when the intake names no
-  run or the run cannot take people (cancelled, completed, archived, open enrolment). A row that
-  is not an open place of this intake is never taken over. Placing in a group stays somebody's
-  decision, and a draft run is left a draft.
-- Somebody who already holds an active seat in a group is refused "cannot" (nothing written):
-  leaving a group is the leave on the course's own page, which tells their facilitators.
+  still recorded. A "cannot" WITH NO PLACE TO GIVE BACK is kept on the application all the same,
+  and the card then says only that they can't make it, never that a place went back. Whatever
+  puts people on a run later (a hand-over, a re-send) must skip somebody whose reply is "cannot"
+  and treat a `withdrawn` row as final. "accepted" creates the row (accepted), moves the count up
+  and writes one line of the course log. It is refused in a sentence, with nothing written, when
+  the intake names no run, or the run is still a draft ("isn't ready for people to join yet", as
+  the combined form's acceptance refuses a draft run too), or is over (cancelled, completed,
+  archived: "isn't running any more, so this invitation can't be taken up"), or takes sign-ups from
+  its own page (open enrolment). A row that is not an open place of this intake is never taken
+  over. Placing in a group stays somebody's decision.
+- Somebody who already holds an active seat in a group is refused "cannot" (nothing written). If
+  Publish has told them their group the sentence says so and names the society's address, and the
+  refusal carries a link to the member's own leave page (`/learn/<run>/leave`, which exists and opens for an active
+  learner seat on the run; it leaves the seat and, for a per-course term, does not close the row on
+  the run's list); if not, it says nothing of a group. That leave tells their
+  facilitators and sends its own note, which this route never does.
 - The term refuses writes while it is archived or being destroyed (`openContext`).
 
 Guards: `tests/intake-outcome-reply.test.mjs` (the route as every kind of caller, the place,

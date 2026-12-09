@@ -836,6 +836,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/applyIntake/OutcomeReply.tsx",
+    {
+      built: ["`mailto:${ADDRESS}`", "error.leaveHref"],
+      from: "the society's own address (a constant in the file, made a mailto link wherever a sentence names it), and the one other way out a refusal can carry: a path the route built from the run's id and a fixed leave page, accepted by the screen only when it starts with /learn/",
+    },
+  ],
+  [
     "src/features/applications/applyIntake/OutcomeCard.tsx",
     {
       built: ["card.link.href", "other.href"],

@@ -192,6 +192,13 @@
   font-weight: 600;
 }
 
+.ask a,
+.problem a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .field {
   display: flex;
   flex-direction: column;

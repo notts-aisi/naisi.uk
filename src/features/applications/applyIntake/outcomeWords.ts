@@ -1,7 +1,7 @@
 /**
  * EVERY SENTENCE THE OUTCOME CARDS AND THE REPLIES SAY, in one place, so they
  * can be read together and held to the words applicants never see
- * (`tests/intake-outcome-words.test.mjs`). Pure, and written for a person
+ * (`tests/intake-apply-words.test.mjs`). Pure, and written for a person
  * reading about their own application.
  */
 
@@ -25,7 +25,6 @@ export const ACCEPT_HINT = "Saying you’re coming is optional. If you can’t m
 export const GIVE_BACK_TITLE = "Give your place back?";
 export const GIVE_BACK_BODY = "Your place goes back, and we may offer it to somebody else. You can’t change this afterwards.";
 export const WHY_LABEL = "Why can’t you make it? (optional)";
-export const WHY_HELP = "A few words is plenty. Up to 1,000 characters.";
 export const CONFIRM_CANNOT = "Yes, I can’t make it";
 export const GO_BACK = "Go back";
 
@@ -47,6 +46,7 @@ export const SAVED_ANSWERS_LINE = "Your saved answers are already filled in, so 
 export const applyFor = (course: string) => `Apply for ${course}`;
 export const TELL_ME_WHEN_OPEN = "Tell me when it opens";
 export const TELL_ME_NEXT = "Tell me about the next intake";
+export const LEAVE_FROM_COURSE_PAGE = "Leave from your course page.";
 export const SEE_INVITATION = "See your invitation";
 
 // Not this time
@@ -60,7 +60,8 @@ export const CLOSED_LINE = "This application is closed.";
 // What a person said, after they said it
 const on = (label: string | null) => (label ? ` on ${label}` : "");
 export const saidComing = (label: string | null) => `You told us you’re coming${on(label)}.`;
-export const saidCannot = (label: string | null) => `You told us you can’t make it${on(label)}. We’ve given your place back.`;
+export const saidCannot = (label: string | null, placeGone: boolean) =>
+  placeGone ? `You told us you can’t make it${on(label)}. We’ve given your place back.` : `You told us you can’t make it${on(label)}.`;
 export const saidAccepted = (label: string | null) => `You accepted the invitation${on(label)}.`;
 export const saidDeclined = (label: string | null) => `You said no thanks${on(label)}.`;
 

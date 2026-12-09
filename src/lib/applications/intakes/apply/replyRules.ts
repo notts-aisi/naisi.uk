@@ -37,10 +37,31 @@ export const DOES_NOT_FIT = "That isn’t something you can answer for this appl
 export const ALREADY_ANSWERED = "You have already answered this, and it can’t be changed.";
 export const NOT_AN_ANSWER = "Choose one of the answers on the page.";
 export const REASON_TOO_LONG = "Keep the reason to 1,000 characters or fewer.";
-export const NO_PLACE_TO_TAKE = "This course isn’t ready for you to join yet. Try again soon, or reply to any email from us.";
-export const PLACE_NOT_OPEN = "That place is no longer open. Reply to any email from us and we’ll sort it out.";
-export const IN_A_GROUP = "You’ve already been given a group, so leave the course from its own page instead.";
-export const PLACEMENT_IN_HAND = "We can’t take that back from this page just now. Reply to any email from us and we’ll sort it out.";
+export const SOCIETY_ADDRESS = "ai-safety@uonsu.com";
+const email = `email ${SOCIETY_ADDRESS}`;
+
+/** Why an invitation cannot be taken up on the run an intake names. */
+export type NoPlaceWhy = "not-ready" | "ended" | "open-enrolment";
+
+/**
+ * The one sentence for each, true of it: "try again" is said only of what can
+ * change (a run not set up or still a draft), never of a run that is over.
+ */
+export function noPlaceSentence(why: NoPlaceWhy, course: string): string {
+  const name = course.trim() || "This course";
+  switch (why) {
+    case "not-ready":
+      return `${name} isn’t ready for people to join yet. Try again in a few days, or ${email}.`;
+    case "ended":
+      return `${name} isn’t running any more, so this invitation can’t be taken up.`;
+    case "open-enrolment":
+      return `${name} takes sign-ups from its own page, so there is nothing to accept here. If that looks wrong, ${email}.`;
+  }
+}
+export const PLACE_NOT_OPEN = `That place is no longer open. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
+export const inAGroup = (course: string) =>
+  `You’re already in a group on ${course.trim() || "this course"}. To give your place back, ${email} and we’ll take you out of the group.`;
+export const PLACEMENT_IN_HAND = `We can’t take that back from this page just now. Email ${SOCIETY_ADDRESS} and we’ll sort it out.`;
 export const COULD_NOT_RECORD_REPLY = "We could not record that. Try again in a moment.";
 
 export type ParsedReply = { ok: true; answer: ReplyAnswer; reason: string } | { ok: false; error: string };

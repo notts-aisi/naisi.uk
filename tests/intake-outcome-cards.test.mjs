@@ -37,6 +37,8 @@ const CSS = [
   "./AnswerLink.module.css",
   "./YourApplications.module.css",
   "./Card.module.css",
+  "./Modal.module.css",
+  "./Input.module.css",
 ];
 const HANDLE = `globalThis["__intakeOutcomeCards"]`;
 const made = makeWorld("__intakeOutcomeCards", [
@@ -284,6 +286,16 @@ describe("4 and 5. an invitation, and what a reply leaves on the card", () => {
     assert.ok(!html.includes(">I can’t make it<") && !html.includes(">I’m coming<"));
     assert.ok(!html.includes("private reason"), "the reason is never drawn back");
   });
+  test("the card says the place went back only when a place was moved", async () => {
+    fresh();
+    plant("bea", result("accept"), { over: { reply: { answer: "cannot", at: AT, reason: "" } } });
+    let html = decoded(await markup("bea"));
+    assert.ok(html.includes("You told us you can’t make it on 1 Feb 2027."));
+    assert.ok(!html.includes("given your place back"), "no row was closed, so nothing went back");
+    world.db.seed(`courseApplications/${"agi-strategy-spring-2027__run00002"}__bea`, { runId: "agi-strategy-spring-2027__run00002", uid: "bea", status: "withdrawn", fromForm: { roundId: TERM, programmeId: INTAKE } });
+    html = decoded(await markup("bea"));
+    assert.ok(html.includes("You told us you can’t make it on 1 Feb 2027. We’ve given your place back."));
+  });
   test("a reply that cannot be read draws no said-line and no buttons that would work", async () => {
     fresh();
     plant("bea", result("accept"), { over: { reply: { answer: "maybe" } } });
@@ -385,6 +397,9 @@ describe("9. what the source promises", () => {
     assert.match(code, /setAsking\(true\)/);
     assert.match(code, /send\("cannot", reason\.trim\(\)\)/);
     assert.doesNotMatch(code, /onClick=\{\(\) => send\("cannot"\)\}/, "the first press only opens the question");
+    assert.match(code, /<Modal open=\{asking\}/, "the question is asked in the site's dialog, not an inline panel");
+    assert.match(code, /<CountedTextarea/);
+    assert.match(code, /startsWith\("\/learn\/"\)/, "a leave link is only ever a path on this site");
     assert.match(code, /useHydrated\(\)/);
     assert.match(code, /router\.refresh\(\)/);
   });

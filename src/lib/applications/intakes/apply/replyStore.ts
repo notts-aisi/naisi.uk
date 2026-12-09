@@ -13,8 +13,9 @@ import { normaliseIntakeApplication } from "./normalise";
 import { readReply, readResult, storedReplySaysAnswered, type ReplyAnswer } from "./outcome";
 import {
   COULD_NOT_RECORD_REPLY,
-  IN_A_GROUP,
-  NO_PLACE_TO_TAKE,
+  inAGroup,
+  noPlaceSentence,
+  type NoPlaceWhy,
   PLACEMENT_IN_HAND,
   PLACE_NOT_OPEN,
   decideReply,
@@ -40,15 +41,19 @@ import { ApplyRefusal, openContext, type Applicant } from "./store";
  *    intake). An accepted row is closed (`withdrawn`), exactly as Course
  *    run's take-off closes one, and the run's own counts move with it, in the
  *    same transaction. A person with no row has nothing to give back and the
- *    reply is still recorded. A person already in a group is refused, in a
- *    sentence, and nothing is written: leaving a group is the leave on the
- *    course's own page, which tells their facilitators and sends its own
- *    note.
+ *    reply is still recorded (and the card then does not say a place went
+ *    back). A person already in a group is refused, in a sentence that names
+ *    the society's address and, for somebody told their group, the leave on
+ *    their course's own page, and nothing is written: that leave tells their
+ *    facilitators and sends its own note.
  *  - "accepted" TAKES THE PLACE. The row is made the way the combined form's
  *    hand-over makes one (`buildFormPlaceRow`, from this intake, accepted),
  *    with the run's accepted count, and one line in the course log. A row
  *    that is already theirs and accepted is left as it is. Placing them in a
- *    group stays somebody's decision: a draft run is left a draft.
+ *    group stays somebody's decision. A DRAFT run is refused (nothing is
+ *    written), as the combined form's acceptance refuses one, so only a press
+ *    that starts the run puts people on it; a run that is over, and one in
+ *    open enrolment, are each refused in a sentence that is true of it.
  *
  * Because the reply and the place are one transaction, a retry that finds the
  * reply written finds the place moved as well, and a press that fails writes
@@ -59,6 +64,16 @@ export type RecordedReply = {
   answer: ReplyAnswer;
   /** False when the same answer had been given already and nothing was written. */
   changed: boolean;
+};
+
+/** What each way a named run can fail to stand is told as. */
+const NO_PLACE_WHY: Record<Exclude<ReturnType<typeof runStanding>, { ok: true }>["why"], NoPlaceWhy> = {
+  "no-course": "not-ready",
+  gone: "not-ready",
+  "other-course": "not-ready",
+  archived: "ended",
+  over: "ended",
+  "open-enrolment": "open-enrolment",
 };
 
 const gone = () => new ApplyRefusal(404, NO_SUCH_FORM);
@@ -117,17 +132,21 @@ export async function recordIntakeReply(
       if (answer === "cannot" && seatSnap.exists) {
         const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
         if (seat.uid === user.uid && seat.runId === runId && seat.role === "learner" && seat.status === "active") {
-          throw new ApplyRefusal(409, placementIsTold(seat) ? IN_A_GROUP : PLACEMENT_IN_HAND);
+          if (!placementIsTold(seat)) throw new ApplyRefusal(409, PLACEMENT_IN_HAND);
+          // Told: the member's own leave page is where a person in a group leaves, and the society's address is the other way.
+          throw new ApplyRefusal(409, inAGroup(entry.name), { leaveHref: `/learn/${encodeURIComponent(runId)}/leave` });
         }
       }
       if (answer === "accepted") {
         const standing = runStanding(run, entry.courseId);
-        if (!standing.ok || !run) throw new ApplyRefusal(409, NO_PLACE_TO_TAKE);
+        if (!standing.ok) throw new ApplyRefusal(409, noPlaceSentence(NO_PLACE_WHY[standing.why], entry.name));
+        // The combined form's acceptance refuses a draft run too: only a press that starts the run may put people on it.
+        if (!run || run.run.status === "draft") throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
         courseId = run.run.courseId;
         if (rowSnap.exists && !(rowIsOurs && rowStatus === "accepted")) throw new ApplyRefusal(409, PLACE_NOT_OPEN);
       }
     } else if (answer === "accepted") {
-      throw new ApplyRefusal(409, NO_PLACE_TO_TAKE);
+      throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
     }
 
     // ---- writes ----------------------------------------------------------

@@ -5,7 +5,9 @@ import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from ".
 import { isId } from "../../keys";
 import { loadApplyContext, readerOf } from "./context";
 import type { IntakeApplicationDoc } from "./model";
-import { readResult, type ApplicationReply, type ReplyAnswer } from "./outcome";
+import { mailingListPath } from "@/features/courses/perCourse/applyState";
+import { courseApplicationId } from "@/lib/firestore/courseApplications";
+import { readResult, type ReplyAnswer } from "./outcome";
 import { sentLabelOf } from "./view";
 
 /**
@@ -23,7 +25,16 @@ import { sentLabelOf } from "./view";
  */
 
 /** What the person said, and the day, ready to be put in a sentence. */
-export type ReplySaid = { answer: ReplyAnswer; label: string | null };
+export type ReplySaid = {
+  answer: ReplyAnswer;
+  label: string | null;
+  /**
+   * For "cannot": whether the person's place was really given back (their row
+   * on the run is closed), so the card says so only when it is true. Null for
+   * every other answer.
+   */
+  placeGone: boolean | null;
+};
 
 /** What the suggested course's button is, read live. */
 export type SuggestedCourse = {
@@ -46,13 +57,25 @@ export type OutcomeCard =
   | { kind: "not-this-time"; message: string }
   | { kind: "decline" };
 
-/** The mailing list's form, recording which course it was for. */
-const mailingList = (courseId: string | null) => (courseId ? `/?course=${encodeURIComponent(courseId)}#stay-in-touch` : "/#stay-in-touch");
+/** The mailing list's form, recording which course it was for: the Apply button's own address. */
+const mailingList = (courseId: string | null) => (courseId ? mailingListPath(courseId) : "/#stay-in-touch");
 const applyPage = (termId: string, intakeId: string) => `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
 const ownPage = (termId: string, intakeId: string) => `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
 
-function said(reply: ApplicationReply | null): ReplySaid | null {
-  return reply ? { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null } : null;
+async function said(db: Firestore, application: IntakeApplicationDoc, runId: string | null): Promise<ReplySaid | null> {
+  const reply = application.reply;
+  if (!reply) return null;
+  let placeGone: boolean | null = null;
+  if (reply.answer === "cannot") {
+    placeGone = false;
+    if (runId && isId(runId) && isIdPart(application.uid)) {
+      const row = await db.collection("courseApplications").doc(courseApplicationId(runId, application.uid)).get();
+      const data = row.exists ? row.data() : null;
+      const from = data?.fromForm as { roundId?: unknown; programmeId?: unknown } | undefined;
+      placeGone = data?.status === "withdrawn" && data?.uid === application.uid && from?.roundId === application.termId && from?.programmeId === application.intakeId;
+    }
+  }
+  return { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null, placeGone };
 }
 
 /** The suggested intake's own state, for the button. Null when it cannot be read. */
@@ -80,15 +103,16 @@ export async function readOutcomeCard(
   db: Firestore,
   application: IntakeApplicationDoc,
   course: string,
+  runId: string | null,
   now: Date,
 ): Promise<OutcomeCard | null> {
   const result = application.result;
   if (!result) return null;
   switch (result.outcome) {
     case "accept":
-      return { kind: "accept", course, reply: said(application.reply) };
+      return { kind: "accept", course, reply: await said(db, application, runId) };
     case "invitation":
-      return { kind: "invitation", course, reply: said(application.reply) };
+      return { kind: "invitation", course, reply: await said(db, application, runId) };
     case "interview": {
       const target = result.bookingLink ? answerLinkTarget(result.bookingLink) : null;
       return { kind: "interview", message: result.message, link: target ? { href: target.href, host: target.host } : null };

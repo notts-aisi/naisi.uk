@@ -300,11 +300,15 @@ describe("3. a place: coming, and I can't make it", () => {
     const before = everything();
     const refused = await reply("bea", { answer: "cannot" });
     assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, rules.IN_A_GROUP);
+    assert.equal(refused.body.error, rules.inAGroup("AGI Strategy Fellowship"));
+    assert.match(refused.body.error, /ai-safety@uonsu\.com/);
+    assert.equal(refused.body.leaveHref, `/learn/${RUN.agiSpring}/leave`, "the member's own leave page is named for somebody told their group");
     assert.equal(everything(), before);
     // Placed, but not yet told: the sentence says nothing of a group.
     world.db.poke(`courseEnrolments/${RUN.agiSpring}__bea`, { allocatedEmailAt: null });
-    assert.equal((await reply("bea", { answer: "cannot" })).body.error, rules.PLACEMENT_IN_HAND);
+    const untold = await reply("bea", { answer: "cannot" });
+    assert.equal(untold.body.error, rules.PLACEMENT_IN_HAND);
+    assert.equal(untold.body.leaveHref, undefined, "nothing of a group is hinted at before Publish has told them");
     // Coming does not touch a seat.
     assert.equal((await reply("bea", { answer: "coming" })).status, 200);
   });
@@ -322,6 +326,8 @@ describe("3. a place: coming, and I can't make it", () => {
 describe("4. an invitation", () => {
   const invite = (uid = "bea") => {
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    // A run that has started: a draft run takes nobody (see the test below).
+    world.db.poke(`courseRuns/${RUN_TWO}`, { status: "running" });
     plant(uid, invitation, { intakeId: INTAKE_TWO, via: "invitation" });
   };
 
@@ -373,10 +379,37 @@ describe("4. an invitation", () => {
     const before = everything();
     const refused = await reply("bea", { answer: "accepted" }, {}, INTAKE_TWO);
     assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, rules.NO_PLACE_TO_TAKE);
+    assert.equal(refused.body.error, rules.noPlaceSentence("ended", "Alignment Research"));
     assert.equal(everything(), before);
     // Saying no thanks still works.
     assert.equal((await reply("bea", { answer: "declined" }, {}, INTAKE_TWO)).status, 200);
+  });
+
+  test("a draft run takes nobody: nothing is written, and the sentence says so", async () => {
+    fresh();
+    invite();
+    world.db.poke(`courseRuns/${RUN_TWO}`, { status: "draft" });
+    const before = everything();
+    const refused = await reply("bea", { answer: "accepted" }, {}, INTAKE_TWO);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "Alignment Research isn’t ready for people to join yet. Try again in a few days, or email ai-safety@uonsu.com.");
+    assert.equal(everything(), before);
+  });
+
+  test("a run that is over, one in open enrolment and one nobody named each get a sentence that is true of it", async () => {
+    const says = async (patch, termPatch) => {
+      fresh();
+      invite();
+      if (patch) world.db.poke(`courseRuns/${RUN_TWO}`, patch);
+      if (termPatch) world.db.poke(`admissionRounds/${TERM}`, termPatch);
+      return (await reply("bea", { answer: "accepted" }, {}, INTAKE_TWO)).body.error;
+    };
+    for (const patch of [{ status: "cancelled" }, { status: "completed" }, { archived: true }]) {
+      assert.equal(await says(patch), "Alignment Research isn’t running any more, so this invitation can’t be taken up.", JSON.stringify(patch));
+    }
+    assert.match(await says({ enrolMode: "open" }), /takes sign-ups from its own page/);
+    assert.match(await says(null, { [`programmes.${INTAKE_TWO}.runId`]: null }), /isn’t ready for people to join yet/);
+    for (const sentence of [rules.noPlaceSentence("ended", "X"), rules.noPlaceSentence("open-enrolment", "X")]) assert.doesNotMatch(sentence, /try again/i);
   });
 
   test("a row that is not an open place of this intake is not taken over", async () => {
