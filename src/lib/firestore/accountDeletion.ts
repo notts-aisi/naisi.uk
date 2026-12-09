@@ -489,7 +489,7 @@ export type AccountDeletionSummary = {
  * the reviews or decisions about a person tells them what the committee wrote
  * about them. The same holds for the counts of what staff wrote about a person
  * on the combined form and on a course (reviews, decisions, assessments,
- * placement notes, member notes, a conduct flag). The server logs the whole
+ * placement notes, member notes, a conduct flag, a checking service's readings, weekly reviews, ratings, feedback, follow-ups, finishing decisions, session reports, attendance marks and the reasons staff gave for moves). The server logs the whole
  * summary, and tests read it.
  *
  * A field added to the summary is sent to nobody until it is added here, and
@@ -503,7 +503,6 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "surveyPeopleDeleted",
   "surveyAnswersNamesTakenOff",
   "kairosChoiceDeleted",
-  "programmeRatingsDeleted",
   "eventCheckInsNamesTakenOff",
   "eventInvitationsDeleted",
   "registrationDeleted",
@@ -515,11 +514,9 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "courseProgressDeleted",
   "courseExerciseResponsesDeleted",
   "schedulerMarkersDeleted",
-  "courseAttendanceMarksCleared",
   "coursePitchesCleared",
   "courseTeamsCleared",
   "courseTeamEntriesCleared",
-  "courseFinishingCleared",
   "courseFacilitatingCleared",
   "courseGroupNotesDeleted",
   "courseGroupSharedNotesDeleted",
@@ -528,14 +525,10 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "courseWorkLogDeleted",
   "courseHandRemindersDeleted",
   "courseWeekEmailClaimsDeleted",
-  "courseFeedbackDeleted",
-  "courseFeedbackCleared",
-  "courseWorkRatingsDeleted",
   "coursePairsDeleted",
   "courseCertificatesDeleted",
   "courseCertificatesKept",
   "coursePredictionsDeleted",
-  "courseSessionReportsCleared",
   "admissionApplicationsDeleted",
   "admissionApplicationPrivateDeleted",
   "admissionReviewsAuthoredDeleted",
@@ -544,15 +537,8 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "membershipImportRowsDeleted",
   "worksheetResponsesRetained",
   "memberRecordApplicationsRetained",
-  "coursePangramChecksDeleted",
-  "courseBestAnswersCleared",
-  "courseWeekReviewsCleared",
-  "courseNoteDraftsDeleted",
   "noteSourcesCleared",
-  "reviewFollowUpsDeleted",
-  "courseRequestsDeleted",
   "courseExplainersCleared",
-  "courseMoveReasonsCleared",
   "authDeleted",
   "warning",
 ] as const satisfies readonly (keyof AccountDeletionSummary)[];

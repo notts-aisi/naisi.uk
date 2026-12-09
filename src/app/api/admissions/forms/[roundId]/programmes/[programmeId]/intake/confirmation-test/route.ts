@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mailFailureCodes } from "@/lib/email/failureLog";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -77,7 +78,7 @@ export async function POST(req: Request, ctx: Ctx) {
     if (!recorded.ok) return NextResponse.json({ error: recorded.error }, { status: recorded.status });
     return NextResponse.json({ ok: true, sentTo: to, standing: "fresh" });
   } catch (err) {
-    console.error("[intake] the confirmation test did not go", roundId, programmeId, err);
+    console.error("[intake] the confirmation test did not go", roundId, programmeId, mailFailureCodes(err));
     return NextResponse.json({ error: "Could not send the test. Try again." }, { status: 500 });
   }
 }

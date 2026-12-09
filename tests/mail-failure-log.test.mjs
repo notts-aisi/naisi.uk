@@ -34,11 +34,16 @@ describe("the helper", () => {
     assert.deepEqual(failureLog.mailFailureCodes(refusal()), { code: "EENVELOPE", responseCode: 550 });
     assert.deepEqual(failureLog.mailFailureCodes(new Error(`quotes ${ADDRESS}`)), { code: null, responseCode: null });
     assert.deepEqual(failureLog.mailFailureCodes({ code: `has ${ADDRESS} in it`, responseCode: "550" }), { code: null, responseCode: null });
+    for (const code of ["ECONNECTION", "EAUTH", "ETIMEDOUT", "EENVELOPE", "ESOCKET"]) assert.equal(failureLog.mailFailureCodes({ code }).code, code);
+    // Never something shaped like a domain, an address or a word: only an upper-case transport code.
+    for (const odd of ["example.org", "mail.example.org", "a-b.example", "someone@example.org", "eauth", "Eauth", "E", "1ABC", "X".repeat(41), "EAUTH.COM", "E AUTH"]) {
+      assert.equal(failureLog.mailFailureCodes({ code: odd }).code, null, odd);
+    }
     for (const odd of [null, undefined, 7, "text", []]) assert.deepEqual(failureLog.mailFailureCodes(odd), { code: null, responseCode: null });
   });
 });
 
-describe("the three places", () => {
+describe("the places", () => {
   test("an outcome email that did not go is logged by code, with the ids", async () => {
     const base = applySeed();
     const emailTests = { accept: { byUid: "zach", at: new Date(), wording: testLib.outcomeWordingFingerprint("accept", { outcomeWording: {} }) } };
@@ -60,12 +65,15 @@ describe("the three places", () => {
     assert.ok(!text.includes(ADDRESS) && !text.includes("rejected"), text);
   });
 
-  test("each of the three log calls passes the codes and never the error", () => {
+  test("each of the six log calls passes the codes and never the error", () => {
     const ROOT = process.cwd();
     for (const [file, marker] of [
       ["src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts", "the confirmation email did not go"],
       ["src/lib/applications/intakes/decide/sendOne.ts", "the outcome email did not go"],
       ["src/lib/applications/intakes/stageEmail/press.ts", "an email did not go"],
+      ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", "the outcome test did not go"],
+      ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test/route.ts", "the test did not go"],
+      ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts", "the confirmation test did not go"],
     ]) {
       const source = readFileSync(join(ROOT, file), "utf8");
       const at = source.indexOf(marker);

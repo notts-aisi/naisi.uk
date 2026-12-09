@@ -8,7 +8,7 @@
  */
 export function mailFailureCodes(err: unknown): { code: string | null; responseCode: number | null } {
   const raw = err !== null && typeof err === "object" ? (err as { code?: unknown; responseCode?: unknown }) : {};
-  const code = typeof raw.code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(raw.code) ? raw.code : null;
+  const code = typeof raw.code === "string" && /^[A-Z][A-Z0-9_]{1,39}$/.test(raw.code) ? raw.code : null;
   const responseCode = typeof raw.responseCode === "number" && Number.isInteger(raw.responseCode) && raw.responseCode >= 100 && raw.responseCode < 600 ? raw.responseCode : null;
   return { code, responseCode };
 }

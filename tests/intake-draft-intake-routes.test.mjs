@@ -52,15 +52,18 @@ describe("a draft intake is answered as a missing one", () => {
     }
   }
 
-  test("a person who has a record there is answered as before", async () => {
+  test("a person who has a record there is answered as before, on every route", async () => {
     const planted = {
       termId: TERM, intakeId: INTAKE, uid: "bea", courseId: null, email: "bea@example.com", displayName: "Bea Lindqvist", via: "invitation",
       stage: "started", answers: {}, sharedSnapshot: null, sentAt: null, afterDeadline: false, createdAt: new Date(), updatedAt: new Date(),
     };
+    for (const [label, run] of ROUTES) {
+      reset({ ...draftSeed(), [appPath("bea")]: planted });
+      const missing = await run("bea", "no-such-intake");
+      const answered = await run("bea", INTAKE);
+      assert.notDeepEqual([answered.status, answered.body], [missing.status, missing.body], `${label}: a person with a record is not told the intake is missing`);
+    }
     reset({ ...draftSeed(), [appPath("bea")]: planted });
-    const read = await call("bea", accessRoute.GET, P(INTAKE));
-    assert.equal(read.status, 200);
-    const save = await call("bea", saveRoute.PUT, P(INTAKE), { body: { kind: "start" } });
-    assert.notEqual(save.status, 404, JSON.stringify(save.body));
+    assert.equal((await call("bea", accessRoute.GET, P(INTAKE))).status, 200);
   });
 });
