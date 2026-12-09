@@ -6,6 +6,7 @@
 # `server-only` from a client component is green everywhere except here. Before
 # this workflow the only build that ever ran was the App Hosting rollout, which
 # means a build error was discovered by a failed deploy.
+# Runner image: pinned, not `ubuntu-latest`. See the note at the top of e2e.yml.
 name: Checks
 
 on:
@@ -32,7 +33,7 @@ jobs:
   # rules require: it passes only when both have.
   static:
     name: Typecheck, lint, build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -63,7 +64,7 @@ jobs:
   # `npm test` with the shard added: tests/output-lines.test.mjs holds that).
   tests:
     name: Tests (${{ matrix.shard }} of 4)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       # One failing quarter must not cancel the others: the whole list of
       # failures is what a reader needs.
@@ -102,7 +103,7 @@ jobs:
   # skipped because a need failed would count as a pass to GitHub.
   app:
     name: Typecheck, lint, tests, build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [static, tests]
     if: always()
     steps:
@@ -117,13 +118,17 @@ jobs:
 
   rules:
     name: Firestore and Storage rules
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
           cache: npm
+          # Two lockfiles are installed here, so both key the one npm cache.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/rules-tests/package-lock.json
       # The emulator suite is a Java process. 21, because firebase-tools 15
       # refuses anything older and the version it replaces runs on 21 as well.
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0

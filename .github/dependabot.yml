@@ -19,7 +19,8 @@
 #
 # Three ecosystems: the app, the rules-test package (its own package.json on
 # purpose, so test-only dependencies never enter the production `npm ci`), and
-# the actions the workflows pin.
+# the actions the workflows pin (`.github/workflows` is the only place actions
+# are used; there is no local composite action directory to cover).
 version: 2
 updates:
   # --- the app: version updates, into dev, grouped ---------------------------
@@ -149,6 +150,19 @@ updates:
     open-pull-requests-limit: 2
     groups:
       actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
+
+  # --- the workflows' actions: security updates, into main, grouped ----------
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
     commit-message:
       prefix: "chore(ci)"

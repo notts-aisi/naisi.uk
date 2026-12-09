@@ -29,6 +29,15 @@
 # `nightly-alert` opens an issue when the scheduled run does not pass, because
 # a scheduled run has no pull request to turn red. Neither job is given the
 # cloud identity; each declares its own, smaller, permissions.
+# THE RUNNER IMAGE IS PINNED (`ubuntu-24.04`, here and in every workflow in this
+# directory). `ubuntu-latest` is a label GitHub moves to a new release, and on
+# 9 December 2026 a run of it on image `ubuntu-26.04` version `20261207.648`
+# could not install the browser's system packages. A pinned label moves only
+# when somebody changes it here, in a pull request whose own checks prove the
+# new one. Dependabot does not move runner labels: the label is moved by hand.
+# A pinned label still receives new image VERSIONS, which is why the browser
+# install below keeps its fallback. tests/workflow-hardening.test.mjs fails any
+# `runs-on` that is not an explicit versioned label.
 name: End to end
 
 on:
@@ -40,9 +49,11 @@ on:
     - cron: "0 3 * * *" # 03:00 UTC, nightly
   workflow_dispatch:
 
+# Read-only by default. The two jobs that exchange an OIDC token for the dev
+# project's credentials (`local` and `dev`) raise their own token to
+# `id-token: write`, each with the reason beside it; the other two declare
+# their own. A job added here later therefore starts with no cloud identity.
 permissions:
-  # Required to mint the OIDC token Workload Identity Federation exchanges.
-  id-token: write
   contents: read
 
 # THE CONCURRENCY GROUP, declared on the two jobs that drive the dev project
@@ -107,6 +118,13 @@ jobs:
       && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.actor != 'dependabot[bot]'
+    permissions:
+      # Required to mint the OIDC token Workload Identity Federation exchanges
+      # for the dev project's credentials (the "Authenticate to Google Cloud"
+      # step). `pull_request` withholds it from a fork's run, and the `if:`
+      # above refuses a fork outright rather than relying on that.
+      id-token: write
+      contents: read
     # ONE PART JOINS THE SHARED QUEUE. The specs that borrow a shared document
     # (`config/membership`, and the end of a programme's question set)
     # always run in part 1 of the browser specs (BORROWS_A_SHARED_SETTING in
@@ -138,7 +156,7 @@ jobs:
             shard: 5/6
           - part: specs-6
             shard: 6/6
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The persona battery asks every course hub gate about a programme each
     # persona leads, staffs or takes part in, and about another one: about
     # 16,000 cells, roughly twice its old time, on top of a job that took 22
@@ -151,6 +169,11 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          # The batteries part installs the rules-test package too, so both
+          # lockfiles key the one npm cache.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/rules-tests/package-lock.json
 
       - run: npm ci
 
@@ -189,11 +212,55 @@ jobs:
       # a release, as Mailpit is below: on 5 November 2026 "latest" became a
       # release whose playwright-core was not yet downloadable, and every run
       # failed at this step. tests/actions-pinned.test.mjs holds the pin.
+      #
+      # THE BROWSER IS CACHED, the install is not skipped. The cache holds the
+      # downloaded Chromium (the large part), keyed on the pinned Playwright
+      # version below (tests/workflow-hardening.test.mjs holds the two numbers
+      # together), and is restored BEFORE the install, which still runs on a
+      # hit: it finds the browser in place, downloads nothing and still
+      # installs the system libraries the runner does not carry. The install
+      # has hung for fifteen minutes before, so each try is cut off at four
+      # minutes and the step as a whole is capped.
+      #
+      # THE INSTALL HAS THREE STAGES. The runner is now pinned (see the top of
+      # this file), and the stages stay as a second line of defence, because a
+      # pinned label still receives new image versions. On the hosted image ubuntu-26.04 version
+      # 20261207.648 (the same run's other jobs, on 20261111.635, passed),
+      # `--with-deps` failed: apt could not locate fonts-unifont,
+      # fonts-freefont-ttf, xfonts-cyrillic, xfonts-scalable, fonts-ipafont-gothic,
+      # fonts-wqy-zenhei or fonts-tlwg-loma-otf, every one a font from Ubuntu's
+      # `universe` component, which that image did not show apt. So: (1) the
+      # install as before; (2) on failure, enable `universe`, refresh apt and
+      # try again; (3) on failure, install the browser without system packages
+      # and warn, naming the image. Stage 3 is safe because the hosted image
+      # already carries the libraries Chromium itself needs, the missing
+      # packages are only extra fonts, and a spec that truly cannot start a
+      # browser fails loudly at its first step. A failure of stage 3 fails the
+      # step.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.part != 'batteries'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.64.1
       - name: Install Playwright
         if: matrix.part != 'batteries'
+        timeout-minutes: 12
         run: |
           npm install --no-save playwright@1.64.1
-          npx playwright install --with-deps chromium
+          # 1. As it has always been run.
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::Playwright install with system packages failed or timed out; making the universe component visible to apt and trying again"
+          # 2. Make sure apt can see the font packages, then the same install.
+          sudo add-apt-repository -y universe || echo "::warning::add-apt-repository universe failed"
+          sudo apt-get update || echo "::warning::apt-get update failed"
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          # 3. The browser alone. The system packages are optional fonts.
+          echo "::warning::The optional system packages (fonts) could not be installed on runner image ${ImageOS:-unknown} version ${ImageVersion:-unknown}; installing the browser without them"
+          timeout 240 npx playwright install chromium
 
       # Mailpit catches every message the loopback server sends, so a spec can
       # read what a route actually put in an inbox. Pinned to a release and
@@ -410,12 +477,18 @@ jobs:
     if: >-
       github.event_name != 'pull_request'
       && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    # Never a pull request, so never a fork: only the schedule and a dispatch
+    # (which needs write access to the repository) start it.
+    permissions:
+      # The same exchange as `local`: see the note on that job.
+      id-token: write
+      contents: read
     # The same group as `local`: see the note above `jobs:`.
     concurrency:
       group: e2e-${{ github.workflow }}
       cancel-in-progress: false
       queue: max
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -438,10 +511,29 @@ jobs:
 
       - run: npm ci
 
+      # Cached, bounded and staged exactly as in the local job: see the note there.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.64.1
       - name: Install Playwright
+        timeout-minutes: 12
         run: |
           npm install --no-save playwright@1.64.1
-          npx playwright install --with-deps chromium
+          # 1. As it has always been run.
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::Playwright install with system packages failed or timed out; making the universe component visible to apt and trying again"
+          # 2. Make sure apt can see the font packages, then the same install.
+          sudo add-apt-repository -y universe || echo "::warning::add-apt-repository universe failed"
+          sudo apt-get update || echo "::warning::apt-get update failed"
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          # 3. The browser alone. The system packages are optional fonts.
+          echo "::warning::The optional system packages (fonts) could not be installed on runner image ${ImageOS:-unknown} version ${ImageVersion:-unknown}; installing the browser without them"
+          timeout 240 npx playwright install chromium
 
       # No Mailpit here, and no .env.local: nothing is built and nothing is
       # started. The target is the deployed dev backend, whose mail goes to the
@@ -571,7 +663,7 @@ jobs:
     # what counts as a pass is at the top of scripts/ci/e2e-result.mjs.
     needs: [local]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Reads the repository and nothing else. No id-token: this job never
     # touches the dev project.
@@ -598,7 +690,7 @@ jobs:
     # somebody watching, so it is left alone.
     needs: [dev]
     if: always() && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
