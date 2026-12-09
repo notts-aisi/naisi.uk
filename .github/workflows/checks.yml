@@ -124,6 +124,10 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          # Two lockfiles are installed here, so both key the one npm cache.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/rules-tests/package-lock.json
       # The emulator suite is a Java process. 21, because firebase-tools 15
       # refuses anything older and the version it replaces runs on 21 as well.
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
