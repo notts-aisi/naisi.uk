@@ -146,7 +146,9 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
 
 /** What a page needs to know before it draws a tab: the caller's role on the intake, or null. */
 export async function intakeRoleFor(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<IntakeRole | null> {
-  return (await open(db, user, termId, intakeId))?.role ?? null;
+  // The role alone, from the term: the page that asks it loads nothing of the intake for somebody with no role on it.
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
+  return (await readRoleOnIntake(db, user, termId, intakeId))?.role ?? null;
 }
 
 /**
@@ -162,6 +164,11 @@ export async function readApplicantUids(
   intakeId: string,
   filters: Filters | null,
 ): Promise<string[]> {
+  // Role first, from the term alone, and only a decider's batch change is about anybody: nobody else makes the server
+  // read an intake's applications, reviews, decisions and rankings, and the writer's one 404 follows.
+  if (!isId(termId) || !isIdPart(intakeId)) return [];
+  const roleOnly = await readRoleOnIntake(db, user, termId, intakeId);
+  if (!roleOnly || !isDeciderRole(roleOnly.role)) return [];
   const opened = await open(db, user, termId, intakeId);
   if (!opened || !isDeciderRole(opened.role)) return [];
   const { world } = opened;
