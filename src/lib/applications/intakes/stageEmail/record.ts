@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { own } from "../../keys";
 import { isIdPart } from "../collections";
-import { STAGE_EMAIL_LIMITS, STAGE_GROUPS, type IntakeStageEmailDoc, type StageClaim, type StageGroup, type StageWords } from "./model";
+import type { StageWords } from "./message";
+import { STAGE_EMAIL_LIMITS, STAGE_GROUPS, type IntakeStageEmailDoc, type StageClaim, type StageGroup } from "./model";
 
 /**
  * A STAGE EMAIL'S RECORD, READ BACK, and the fingerprint of its words.
