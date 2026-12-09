@@ -29,6 +29,15 @@
 # `nightly-alert` opens an issue when the scheduled run does not pass, because
 # a scheduled run has no pull request to turn red. Neither job is given the
 # cloud identity; each declares its own, smaller, permissions.
+# THE RUNNER IMAGE IS PINNED (`ubuntu-24.04`, here and in every workflow in this
+# directory). `ubuntu-latest` is a label GitHub moves to a new release, and on
+# 9 December 2026 a run of it on image `ubuntu-26.04` version `20261207.648`
+# could not install the browser's system packages. A pinned label moves only
+# when somebody changes it here, in a pull request whose own checks prove the
+# new one. Dependabot does not move runner labels: the label is moved by hand.
+# A pinned label still receives new image VERSIONS, which is why the browser
+# install below keeps its fallback. tests/workflow-hardening.test.mjs fails any
+# `runs-on` that is not an explicit versioned label.
 name: End to end
 
 on:
@@ -147,7 +156,7 @@ jobs:
             shard: 5/6
           - part: specs-6
             shard: 6/6
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The persona battery asks every course hub gate about a programme each
     # persona leads, staffs or takes part in, and about another one: about
     # 16,000 cells, roughly twice its old time, on top of a job that took 22
@@ -213,7 +222,9 @@ jobs:
       # has hung for fifteen minutes before, so each try is cut off at four
       # minutes and the step as a whole is capped.
       #
-      # THE INSTALL HAS THREE STAGES. On the hosted image ubuntu-26.04 version
+      # THE INSTALL HAS THREE STAGES. The runner is now pinned (see the top of
+      # this file), and the stages stay as a second line of defence, because a
+      # pinned label still receives new image versions. On the hosted image ubuntu-26.04 version
       # 20261207.648 (the same run's other jobs, on 20261111.635, passed),
       # `--with-deps` failed: apt could not locate fonts-unifont,
       # fonts-freefont-ttf, xfonts-cyrillic, xfonts-scalable, fonts-ipafont-gothic,
@@ -465,7 +476,7 @@ jobs:
       group: e2e-${{ github.workflow }}
       cancel-in-progress: false
       queue: max
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -637,7 +648,7 @@ jobs:
     # what counts as a pass is at the top of scripts/ci/e2e-result.mjs.
     needs: [local]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Reads the repository and nothing else. No id-token: this job never
     # touches the dev project.
@@ -664,7 +675,7 @@ jobs:
     # somebody watching, so it is left alone.
     needs: [dev]
     if: always() && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read

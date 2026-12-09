@@ -179,6 +179,24 @@ test("a newer push cancels the older run, except where cancelling leaves somethi
   assert.deepEqual(problems, []);
 });
 
+test("every job runs on an explicit, versioned runner image, never a *-latest label", () => {
+  const problems = [];
+  let seen = 0;
+  for (const name of files) {
+    for (const job of jobsOf(readFileSync(join(WORKFLOW_DIR, name), "utf8"))) {
+      const m = job.code.match(/\n {4}runs-on:\s*(\S+)/);
+      if (!m) {
+        problems.push(`${name}: job "${job.id}" has no runs-on the reader could find`);
+        continue;
+      }
+      seen += 1;
+      if (/latest/.test(m[1]) || !/\d/.test(m[1])) problems.push(`${name}: job "${job.id}" runs on "${m[1]}", which is not an explicit versioned label`);
+    }
+  }
+  assert.ok(seen >= 12, "found too few jobs: the reader reads nothing");
+  assert.deepEqual(problems, []);
+});
+
 test("the Playwright install is cached on the pinned version, bounded and retried", () => {
   const text = readFileSync(join(WORKFLOW_DIR, "e2e.yml"), "utf8");
   const pins = [...text.matchAll(/npm install --no-save playwright@(\d+\.\d+\.\d+)/g)].map((m) => m[1]);

@@ -8,6 +8,7 @@
 # Each expectation is a registry inside the script that checks it, with a
 # reason per entry, and an offline guard under `tests/` ties that registry to
 # the code: tests/auth-providers.test.mjs and tests/branch-rules.test.mjs.
+# Runner image: pinned, not `ubuntu-latest`. See the note at the top of e2e.yml.
 name: Configuration drift
 
 on:
@@ -42,7 +43,7 @@ concurrency:
 jobs:
   sign-in-providers:
     name: Sign-in providers match the code
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +57,7 @@ jobs:
     # the comparison would be red on exactly the change it exists to allow.
     # tests/branch-rules.test.mjs is the half that runs on the pull request.
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +72,7 @@ jobs:
     needs: [sign-in-providers, branch-rules]
     # On the schedule, whatever became of the two checks; and on a drill.
     if: always() && (github.event_name == 'schedule' || inputs.drill)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
