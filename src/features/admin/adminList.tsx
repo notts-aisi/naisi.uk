@@ -11,6 +11,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
+import { createLatestGate } from "./latestOnly";
 import styles from "./adminList.module.css";
 
 /**
@@ -27,20 +28,25 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
+  // Only the newest read applies its result (see latestOnly.ts), so a slow
+  // read cannot put back rows a newer one already dropped.
+  const gate = useRef(createLatestGate());
+
   useEffect(() => {
     let cancelled = false;
+    const isNewest = gate.current.begin();
     load()
       .then((rows) => {
-        if (!cancelled) {
+        if (!cancelled && isNewest()) {
           setItems(rows);
           setError(null);
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e : new Error(String(e)));
+        if (!cancelled && isNewest()) setError(e instanceof Error ? e : new Error(String(e)));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && isNewest()) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -53,13 +59,22 @@ export function useOneShotList<T>(load: () => Promise<T[]>, queryKey: string) {
   // to catch up with its write instead of guessing when it has.
   const reload = useCallback(() => {
     setRefreshing(true);
+    const isNewest = gate.current.begin();
     return load()
       .then((rows) => {
+        if (!isNewest()) return;
         setItems(rows);
         setError(null);
       })
-      .catch((e) => setError(e instanceof Error ? e : new Error(String(e))))
-      .finally(() => setRefreshing(false));
+      .catch((e) => {
+        if (isNewest()) setError(e instanceof Error ? e : new Error(String(e)));
+      })
+      .finally(() => {
+        // The newest read also ends the first-load state it overtook.
+        if (!isNewest()) return;
+        setRefreshing(false);
+        setLoading(false);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
 

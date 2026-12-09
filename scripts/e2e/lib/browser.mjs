@@ -725,6 +725,93 @@ async function joinRequestsState(page) {
 }
 
 /**
+ * A page's own console errors and warnings and its failed requests, kept from
+ * the moment this is called, as short lines with no address or long id in
+ * them. Used by the approve helper so a card that stays says what the page
+ * logged, which the page's screenshot (off by default) cannot. Nothing here is
+ * a person's: an address is blanked and a run of 20 or more id characters is
+ * cut to "…".
+ */
+export function recordPageTroubles(page, { max = 8 } = {}) {
+  const lines = [];
+  const clean = (text) =>
+    String(text)
+      .replace(/\S+@\S+/g, "<address>")
+      .replace(/[A-Za-z0-9_-]{20,}/g, "…")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200);
+  const add = (line) => {
+    if (lines.length < max) lines.push(clean(line));
+  };
+  const onConsole = (message) => {
+    const type = message.type();
+    if (type === "error" || type === "warning") add(`console ${type}: ${message.text()}`);
+  };
+  const onFailed = (request) => {
+    // The path alone: a query string can carry an address or a token.
+    let path = "";
+    try {
+      path = new URL(request.url()).pathname;
+    } catch {
+      // An address that does not parse is left unnamed.
+    }
+    add(`request failed: ${request.method()} ${path} ${request.failure()?.errorText ?? ""}`);
+  };
+  const onResponse = (response) => {
+    if (response.status() < 400) return;
+    let path = "";
+    try {
+      path = new URL(response.url()).pathname;
+    } catch {
+      // As above.
+    }
+    add(`response ${response.status()}: ${response.request().method()} ${path}`);
+  };
+  page.on("console", onConsole);
+  page.on("requestfailed", onFailed);
+  page.on("response", onResponse);
+  return {
+    lines: () => [...lines],
+    stop: () => {
+      page.off("console", onConsole);
+      page.off("requestfailed", onFailed);
+      page.off("response", onResponse);
+    },
+  };
+}
+
+/**
+ * What one join request's card and the queue around it show, in words, for a
+ * failure message: the card's button label, any alert on the card, whether
+ * the queue says it could not load, and how many cards stand. No name or
+ * address is read out.
+ */
+async function approvalCardState(page, card) {
+  try {
+    const parts = [];
+    const button = card.getByTestId("approval-approve");
+    if ((await button.count()) > 0) {
+      const label = ((await button.first().textContent()) ?? "").replace(/\s+/g, " ").trim();
+      parts.push(`the card's button reads "${label}" and is ${(await button.first().isDisabled()) ? "disabled" : "enabled"}`);
+    } else {
+      parts.push("the card has no Approve button");
+    }
+    const alert = card.getByRole("alert");
+    if ((await alert.count()) > 0) {
+      parts.push(`the card says "${(((await alert.first().textContent()) ?? "").replace(/\s+/g, " ").trim()).slice(0, 120)}"`);
+    }
+    parts.push(await joinRequestsState(page));
+    const refresh = page.getByRole("button", { name: /^Refresh(ing…)?$/ });
+    if ((await refresh.count()) > 0) parts.push(`the queue's refresh button reads "${(await refresh.first().textContent())?.trim()}"`);
+    parts.push(`${await page.getByTestId("approval-card").count()} card(s) stand`);
+    return parts.join("; ");
+  } catch (err) {
+    return `the card's state could not be read (${err.message})`;
+  }
+}
+
+/**
  * Approves one waiting applicant through the real Approvals page, as whichever
  * admin is already signed in on this page.
  *
@@ -789,17 +876,24 @@ export async function approvePendingApplicant(page, origin, { email }) {
         `approval, or somebody has already decided it. ${err.message}`,
     );
   });
+  // What the page logs from the press on, kept for the failure message below.
+  const troubles = recordPageTroubles(page);
   await card.getByTestId("approval-approve").click();
 
-  await card.waitFor({ state: "detached", timeout: WAIT_MS }).catch((err) => {
+  await card.waitFor({ state: "detached", timeout: WAIT_MS }).catch(async (err) => {
+    const state = await approvalCardState(page, card);
+    const logged = troubles.lines();
+    troubles.stop();
     throw new Error(
       `the approval card for ${email} was still on the queue ${WAIT_MS}ms after ` +
         "Approve, so either the write did not land or the page stopped re-reading " +
         "after it. The queue is a one-shot getDocs list (useOneShotList in " +
         "src/features/admin/adminList.tsx) and the card asks it to re-read once the " +
-        `approval has landed, so both failures look the same from here. ${err.message}`,
+        `approval has landed, so both failures look the same from here. At that moment ${state}. ` +
+        `The page logged since the press: ${logged.length > 0 ? logged.join(" | ") : "nothing"}. ${err.message}`,
     );
   });
+  troubles.stop();
 }
 
 // ---------------------------------------------------------------------------

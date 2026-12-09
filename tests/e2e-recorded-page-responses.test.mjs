@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { recordPageResponses } from "../scripts/e2e/lib/browser.mjs";
+import { recordPageResponses, recordPageTroubles } from "../scripts/e2e/lib/browser.mjs";
 
 /** A page that only emits `response`, with responses shaped as Playwright's are. */
 function fakePage() {
@@ -87,4 +87,26 @@ test("the programme-end spec holds What's next to the page's own answer and neve
     /fetchAs\(\s*lwAdaPage,\s*`\/api\/courses\/runs\/\$\{enc\(lastWeek\.runId\)\}\/overview`/,
     "the spec reads the overview route itself again, seconds after the page did",
   );
+});
+
+test("recordPageTroubles keeps the page's errors and refusals with no address or long id in them", () => {
+  const page = fakePage();
+  const troubles = recordPageTroubles(page, { max: 3 });
+  const message = (type, text) => ({ type: () => type, text: () => text });
+  page.emit("console", message("log", "not a trouble"));
+  page.emit("console", message("error", "Could not write for someone@example.invalid on abcdefghijklmnopqrstuvwxyz0123"));
+  page.emit("response", response(`${ORIGIN}/api/admin/thing?email=someone@example.invalid`, { status: 403 }));
+  page.emit("requestfailed", {
+    url: () => `${ORIGIN}/api/x?token=secret`,
+    method: () => "POST",
+    failure: () => ({ errorText: "net::ERR_ABORTED" }),
+  });
+  page.emit("console", message("warning", "a fourth line, over the cap"));
+  const lines = troubles.lines();
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "console error: Could not write for <address> on …");
+  assert.equal(lines[1], "response 403: GET /api/admin/thing");
+  assert.equal(lines[2], "request failed: POST /api/x net::ERR_ABORTED");
+  troubles.stop();
+  assert.equal(page.listenerCount("console"), 0);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import PageHead from "@/components/ui/PageHead";
 import ResponsiveSelect from "@/components/ui/ResponsiveSelect";
@@ -74,6 +75,14 @@ export default function ApprovalsPage() {
           <p style={{ color: "var(--color-danger-text)" }}>
             Couldn&apos;t load the join requests: {error.message}
           </p>
+          {/* A failed read leaves no footer to refresh from, and nothing else
+              would ask again: without this the page is stuck until it is
+              reloaded by hand. */}
+          <div style={{ marginTop: "var(--space-3)" }}>
+            <Button variant="secondary" onClick={() => void reload()} disabled={refreshing}>
+              {refreshing ? "Trying again…" : "Try again"}
+            </Button>
+          </div>
         </Card>
       )}
 
