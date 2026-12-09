@@ -3,7 +3,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { readReadyToSend } from "@/lib/applications/intakes/decide/read";
-import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 
 /**
  * Ready to send, On hold and Interviews for one intake, for its deciders alone
@@ -20,6 +20,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   const view = await readReadyToSend(db, user, roundId, programmeId);

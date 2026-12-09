@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
 import { parseSettingsChange } from "@/lib/applications/intakes/review/parse";
 import { readApplicantUids, readReviewSetup } from "@/lib/applications/intakes/review/read";
-import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 import { changeReviewSettings } from "@/lib/applications/intakes/review/settingsWrite";
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -24,6 +24,8 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   return answerRead(await readReviewSetup(db, user, roundId, programmeId), (value) => ({ setup: value }));

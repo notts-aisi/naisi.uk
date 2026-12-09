@@ -6,7 +6,7 @@ import { COULD_NOT_DECIDE } from "@/lib/applications/intakes/decide/model";
 import { parseDecideChange } from "@/lib/applications/intakes/decide/parse";
 import { readDecisionPanel } from "@/lib/applications/intakes/decide/read";
 import { changeDecision } from "@/lib/applications/intakes/decide/store";
-import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 
 /**
  * GET: one application's decide panel, for a decider alone (an admin, or this
@@ -22,6 +22,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId, uid } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   const view = await readDecisionPanel(db, user, roundId, programmeId, uid);

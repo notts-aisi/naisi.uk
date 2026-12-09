@@ -13,7 +13,7 @@ import { NO_NAME } from "../review/project";
 import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
 import { normaliseIntakeSettings } from "../normalise";
 import type { IntakeSettingsDoc } from "../model";
-import { loadWorld } from "../review/world";
+import { loadWorld, readRoleOnIntake } from "../review/world";
 import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
@@ -112,8 +112,16 @@ async function placeHolders(db: Firestore, termId: string, intakeId: string): Pr
   return held;
 }
 
+/** Whether the caller decides on this intake (an admin, or its lead), asked of the term alone before anything of the intake is read. */
+async function isDeciderOn(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<boolean> {
+  const opened = await readRoleOnIntake(db, user, termId, intakeId);
+  return opened !== null && (opened.role === "admin" || opened.role === "lead");
+}
+
 export async function readReadyToSend(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<ReadyView>> {
   if (!isId(termId) || !isIdPart(intakeId)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   const role = roleOnIntake(user, world.access);
@@ -292,6 +300,8 @@ export type PreviewView = { subject: string; paragraphs: string[]; first: string
 /** The email exactly as that person would get it, for a decider. No address is in it. */
 export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PreviewView>> {
   if (!isIdPart(uid)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   if (!canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
@@ -358,6 +368,8 @@ export type PanelView = {
 /** The decide panel of one application, for a decider. Everybody else, and the applicant themselves, is told "Not found". */
 export async function readDecisionPanel(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PanelView>> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   const role = roleOnIntake(user, world.access);

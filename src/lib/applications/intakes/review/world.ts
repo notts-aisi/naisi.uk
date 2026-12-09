@@ -1,11 +1,15 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { own } from "../../keys";
+import { isId, own } from "../../keys";
+import { isApplicationForm, isPerCourseTerm } from "../../normalise";
+import { formRef } from "../../repo";
 import {
   canReadIntakeApplication,
   canReadOtherReviews,
   canSeeApplicantEmail,
+  roleOnIntake,
+  type IntakeRole,
   type ApplicationAccess,
   type IntakeAccess,
   type IntakeReviewAccess,
@@ -19,10 +23,11 @@ import {
   SAVED_ANSWERS_COLLECTION,
   TERM_RANKINGS_COLLECTION,
   intakeSettingsId,
+  isIdPart,
   savedAnswersId,
 } from "../collections";
 import type { IntakeSettingsDoc } from "../model";
-import { normaliseIntakeSettings } from "../normalise";
+import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { INTAKE_DECISIONS_COLLECTION, INTAKE_REVIEWS_COLLECTION } from "../staffCollections";
 import { normaliseIntakeDecision, type IntakeDecisionDoc } from "./decision";
 import { pendingOutcome } from "../decide/state";
@@ -61,6 +66,30 @@ export type World = {
 
 export function accessOfIntake(termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }): IntakeAccess {
   return { termId, intakeId, leadUid: entry.leadUid, reviewerUids: [...entry.reviewerUids] };
+}
+
+/**
+ * THE CALLER'S ROLE ON AN INTAKE, from the term alone: ONE read, before any application, review, decision, ranking
+ * or saved answer is read. Null for no term, no intake and a caller with no role on it, all the one answer, so a
+ * stranger makes the server read one document and learns nothing. Every staff read asks this first, then loads the
+ * rest ({@link loadWorld}).
+ */
+export async function readRoleOnIntake(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+): Promise<{ access: IntakeAccess; role: IntakeRole } | null> {
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
+  const snap = await formRef(db, termId).get();
+  if (!snap.exists) return null;
+  const stored = snap.data();
+  if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
+  const entry = own(normalisePerCourseTerm(snap.id, stored).programmes, intakeId);
+  if (!entry) return null;
+  const access = accessOfIntake(termId, intakeId, entry);
+  const role = roleOnIntake(user, access);
+  return role ? { access, role } : null;
 }
 
 export async function loadWorld(db: Firestore, termId: string, intakeId: string, now: Date = new Date()): Promise<World | null> {

@@ -3,7 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { parseFilters } from "@/lib/applications/intakes/review/parse";
 import { readIntakeList } from "@/lib/applications/intakes/review/read";
-import { answerRead, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { answerRead, idsOk, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 
 /**
  * An intake's applications as the caller may read them.
@@ -28,6 +28,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ roundId: string
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   const params = new URL(req.url).searchParams;

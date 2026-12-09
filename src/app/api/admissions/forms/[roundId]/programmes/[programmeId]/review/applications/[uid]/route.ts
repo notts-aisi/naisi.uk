@@ -2,7 +2,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { readIntakeApplication } from "@/lib/applications/intakes/review/read";
-import { answerRead, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { answerRead, idsOk, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 
 /**
  * One application of an intake, for somebody who may read it: its answers,
@@ -17,6 +17,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId, uid } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   return answerRead(await readIntakeApplication(db, user, roundId, programmeId, uid), (value) => ({ role: value.role, application: value.application }));

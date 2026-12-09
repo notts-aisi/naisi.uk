@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { idsOk, notConfigured, notFound, notSignedIn, NOT_KEPT } from "@/lib/applications/intakes/review/routeKit";
+import { idsOk, notConfigured, notFound, notSignedIn, NOT_KEPT, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 import { readStageView } from "@/lib/applications/intakes/stageEmail/view";
 
 /**
@@ -32,6 +32,8 @@ export async function GET(_req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return notConfigured();
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const answer = await readStageView(db, user, roundId, programmeId);
   if (!answer.ok) return NextResponse.json({ error: answer.error }, { status: answer.status, headers: NOT_KEPT });
   return NextResponse.json(answer.value, { headers: NOT_KEPT });
