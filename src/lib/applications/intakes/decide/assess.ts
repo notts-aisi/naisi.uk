@@ -149,6 +149,9 @@ async function claim(db: Firestore, actor: SessionUser, termId: string, intakeId
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: an admin alone, never on their own application.
     if (!canReadAssessment(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
+    // Whether a service is set up is told to an admin only, AFTER the role: anybody else is told "Not found" whatever is configured.
+    if (part === "claude" && !claudeConfigured()) return refuse(409, NOT_SET_UP("Claude"));
+    if (part === "pangram" && !pangramConfigured()) return refuse(409, NOT_SET_UP("Pangram"));
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
@@ -215,8 +218,6 @@ export async function runIntakeAssessment(
   now: Date = new Date(),
 ): Promise<Done<AssessmentBlock> | Refusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
-  if (part === "claude" && !claudeConfigured()) return refuse(409, NOT_SET_UP("Claude"));
-  if (part === "pangram" && !pangramConfigured()) return refuse(409, NOT_SET_UP("Pangram"));
   const claimed = await claim(db, actor, termId, intakeId, uid, part, now);
   if (!claimed.ok) return claimed;
   const { facts } = claimed;
