@@ -361,7 +361,7 @@ describe("destroying a per-course term", () => {
     const invitation = { via: "invitation", stage: "started", sentAt: null, result: { outcome: "invitation", sentAt: AT, message: "", bookingLink: null, suggestedIntake: null } };
     for (const reply of [null, { answer: "accepted", at: AT, reason: "" }]) {
       const seeded = world({ over: { [`intakeApplications/${TERM}__${INTAKE}__amara`]: application(TERM, INTAKE, "amara", { ...invitation, reply }) } });
-      const db = makeDb(seeded);
+      const db = makeCascadeDb(seeded);
       const round = normalizeAdmissionRound(TERM, db.read(`admissionRounds/${TERM}`));
       assert.deepEqual(await destroy.destroyBlockersFor(db, round), [
         "An application to this term has been sent. A term holding what people sent is kept, so it cannot be destroyed here.",
