@@ -11,11 +11,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { INTAKE, TERM, appPath, applySeed, settingsPath, OWN_A } from "./lib/intakeApplyWorld.mjs";
 import { CAST, makeWorld, RUN, runDoc } from "./lib/handoverWorld.mjs";
-import { createLoader } from "./lib/tsLoader.mjs";
 
 const made = makeWorld("__mailFailureLog");
 const { world, reset, lib } = made;
-const failureLog = await createLoader({ stubs: new Map() }).loadTs("lib/email/failureLog.ts");
+const failureLog = await lib("email", "failureLog.ts");
 const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
