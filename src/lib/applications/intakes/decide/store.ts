@@ -1,6 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { answerLinkTarget } from "@/lib/answers/answerLink";
+import { bookingLinkTarget } from "../apply/outcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
@@ -138,7 +138,7 @@ export async function changeDecision(
       suggestedIntake = { termId, intakeId: change.suggestedIntakeId };
     }
     // The booking link was held to the site's link rule when it was read, and is held again where it is stored.
-    if (change.bookingLink && !answerLinkTarget(change.bookingLink)) return refuse(400, BOOKING_LINK_NOT_OPENABLE);
+    if (change.bookingLink && !bookingLinkTarget(change.bookingLink)) return refuse(400, BOOKING_LINK_NOT_OPENABLE);
     tx.set(
       facts.decisionRef,
       {

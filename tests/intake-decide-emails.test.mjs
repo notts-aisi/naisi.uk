@@ -48,9 +48,14 @@ describe("what each kind says", () => {
     const talk = draw("lets-talk");
     assert.match(talk, /We’d like to talk with you/);
     assert.match(talk, /Sample message from the person who decided\./);
-    assert.match(talk, /Book a time/);
+    assert.match(talk, /Book a time on example\.org/);
     assert.ok(talk.includes('href="https://example.org/book"'));
     assert.doesNotMatch(draw("lets-talk", { ...V, bookingLink: "" }), /Book a time/);
+  });
+  test("a booking link that is not https is never drawn as a button", () => {
+    for (const link of ["http://example.org/book", "HTTP://example.org/book", "ftp://example.org/book", "example.org/book"]) {
+      assert.doesNotMatch(draw("lets-talk", { ...V, bookingLink: link }), /Book a time/, link);
+    }
   });
   test("another course names the other course; invitation says where to answer; not this time mentions events", () => {
     assert.match(draw("another-course"), /We can’t offer you a place on it this time, but we think Sample other course would suit you better/);

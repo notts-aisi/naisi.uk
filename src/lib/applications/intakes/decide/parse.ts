@@ -1,5 +1,5 @@
-import { answerLinkTarget } from "@/lib/answers/answerLink";
 import { isId } from "../../keys";
+import { bookingLinkTarget } from "../apply/outcome";
 import { isIdPart } from "../collections";
 import {
   BODY_NOT_READ,
@@ -60,7 +60,7 @@ export function parseDecideChange(body: unknown): Parsed<DecideChange> {
   if (message === null || link === null) return bad();
   if (outcome === "interview") {
     if (!message) return bad(NEEDS_YOUR_MESSAGE);
-    if (link && !answerLinkTarget(link)) return bad(BOOKING_LINK_NOT_OPENABLE);
+    if (link && !bookingLinkTarget(link)) return bad(BOOKING_LINK_NOT_OPENABLE);
   }
   let suggestedIntakeId: string | null = null;
   if (outcome === "suggest") {

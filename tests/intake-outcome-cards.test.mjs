@@ -161,8 +161,8 @@ describe("2. each outcome draws its own card and nothing of another", () => {
     assert.ok(html.includes('href="https://cal.example.org/slot"'));
     assert.match(html, /rel="noopener noreferrer nofollow"/);
     assert.match(html, /target="_blank"/);
-    assert.ok(html.includes("Book a time"));
-    for (const link of ["http://localhost/x", "javascript:alert(1)", "https://127.0.0.1/x", null]) {
+    assert.ok(html.includes("Book a time on cal.example.org"), "the button names the site it goes to");
+    for (const link of ["http://cal.example.org/slot", "http://localhost/x", "javascript:alert(1)", "https://127.0.0.1/x", null]) {
       plant("bea", result("interview", { message: "hi", bookingLink: link }));
       const again = decoded(await markup("bea"));
       assert.ok(!again.includes("Book a time"), String(link));

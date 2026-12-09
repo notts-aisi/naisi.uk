@@ -1,13 +1,12 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { answerLinkTarget } from "@/lib/answers/answerLink";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { isId } from "../../keys";
 import { loadApplyContext, readerOf } from "./context";
 import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
-import { readResult, type ReplyAnswer } from "./outcome";
+import { bookingLinkTarget, readResult, type ReplyAnswer } from "./outcome";
 import { sentLabelOf } from "./view";
 
 /**
@@ -114,7 +113,7 @@ export async function readOutcomeCard(
     case "invitation":
       return { kind: "invitation", course, reply: await said(db, application, runId) };
     case "interview": {
-      const target = result.bookingLink ? answerLinkTarget(result.bookingLink) : null;
+      const target = result.bookingLink ? bookingLinkTarget(result.bookingLink) : null;
       return { kind: "interview", message: result.message, link: target ? { href: target.href, host: target.host } : null };
     }
     case "suggest": {

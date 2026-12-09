@@ -1,4 +1,4 @@
-import { answerLinkTarget } from "@/lib/answers/answerLink";
+import { bookATimeOn, bookingLinkTarget } from "../apply/outcome";
 import type { EmailWording } from "../../model";
 import { secondPlaceMessageTemplate } from "../../intake/secondPlaceWords";
 import { paragraphsOf } from "../confirmationWords";
@@ -77,7 +77,7 @@ export type OutcomeLines = {
   preheader: string;
   /** Every further paragraph, in order. Plain text. */
   paragraphs: string[];
-  /** "Book a time" with its address, or null. */
+  /** "Book a time on [site]" with its address, or null. */
   button: { label: string; href: string } | null;
   /** What the link to the application is called, or "" when there is none. */
   linkLabel: string;
@@ -94,7 +94,6 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
 };
 
 export const OUTCOME_LINK_LABEL = "Open your application on the site";
-export const BOOK_A_TIME = "Book a time";
 
 const EVENTS_SENTENCE = "We’d love to see you at our events.";
 const COMING_SENTENCE = "Open your application to tell us you’re coming, or let us know if you can’t make it.";
@@ -120,7 +119,7 @@ function outcomeLinesRaw(
   const said = paragraphsOf(v.message);
   const link = v.applicationUrl ? OUTCOME_LINK_LABEL : "";
   // The button goes where the site's link rule says the address goes, never to the typed text.
-  const target = v.bookingLink ? answerLinkTarget(v.bookingLink) : null;
+  const target = v.bookingLink ? bookingLinkTarget(v.bookingLink) : null;
   const base = { button: null, linkLabel: link };
   switch (kind) {
     case "accept": {
@@ -134,7 +133,7 @@ function outcomeLinesRaw(
         subject: ownSubject || `We’d like to talk about ${v.course}, ${v.term}`,
         received,
         paragraphs: [...own, ...said],
-        button: target ? { label: BOOK_A_TIME, href: target.href } : null,
+        button: target ? { label: bookATimeOn(target.host), href: target.href } : null,
       };
     }
     case "another-course": {

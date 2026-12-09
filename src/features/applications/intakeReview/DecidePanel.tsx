@@ -246,6 +246,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               <label className={review.field}>
                 Booking link (optional)
                 <input className={review.input} value={link} maxLength={DECIDE_LIMITS.bookingLink} onChange={(event) => setLink(event.target.value)} />
+                <span className={styles.note}>It must start with https://, and the button will name the site it goes to.</span>
               </label>
             </>
           ) : null}

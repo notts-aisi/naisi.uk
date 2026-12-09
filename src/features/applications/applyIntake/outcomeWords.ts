@@ -37,7 +37,7 @@ export const INVITE_HINT = "Accepting takes the place, and you can’t change yo
 
 // A meeting
 export const INTERVIEW_TITLE = "We’d like to meet you";
-export const BOOK_A_TIME = "Book a time";
+export { bookATimeOn } from "@/lib/applications/intakes/apply/outcome";
 
 // Another course
 export const suggestTitle = (course: string | null) =>

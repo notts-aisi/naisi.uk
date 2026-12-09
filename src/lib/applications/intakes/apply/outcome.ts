@@ -86,12 +86,27 @@ export function plainOutcomeText(v: unknown, max: number): string {
   return v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, max);
 }
 
-/** A booking link as stored: only one the site's link rule would open, or null. */
+/**
+ * Where a booking link goes, or null: the site's link rule must open it AND it must be `https://`. One door for
+ * everything that draws a booking button (the applicant's card, the email, the decider's save), so a stored address
+ * that is not https is never drawn or sent, whatever was stored.
+ */
+export function bookingLinkTarget(v: unknown): { href: string; host: string } | null {
+  if (typeof v !== "string") return null;
+  const text = v.trim();
+  if (!/^https:\/\//i.test(text)) return null;
+  return answerLinkTarget(text);
+}
+
+/** The button's words: it names the site it goes to, so the reader sees where before pressing. */
+export const bookATimeOn = (host: string) => `Book a time on ${host}`;
+
+/** A booking link as stored: only one the site's link rule would open over https, or null. */
 export function readBookingLink(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const text = v.trim();
   if (!text || text.length > OUTCOME_LIMITS.bookingLink) return null;
-  return answerLinkTarget(text) ? text : null;
+  return bookingLinkTarget(text) ? text : null;
 }
 
 function readSuggestion(v: unknown): SuggestedIntakeRef | null {
