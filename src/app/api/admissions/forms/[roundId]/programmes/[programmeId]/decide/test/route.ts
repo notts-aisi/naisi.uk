@@ -6,7 +6,9 @@ import { parseTestKind } from "@/lib/applications/intakes/decide/parse";
 import { prepareOutcomeTest, recordOutcomeTest } from "@/lib/applications/intakes/decide/outcomeRecord";
 import { OUTCOME_EMAIL_KINDS, OUTCOME_SAMPLE, type OutcomeEmailKind } from "@/lib/applications/intakes/decide/words";
 import { sendIntakeOutcomeTest } from "@/lib/email/intakeOutcome";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";
+import { rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Send the caller one of an intake's outcome emails as a test, and record that
@@ -24,7 +26,7 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
  *
  * In order: a view-as session is refused (the address would be the member's);
  * the session (401); the body (400); who may, decided before anything is sent
- * (403): an admin or that intake's lead. The email goes to the address on the
+ * (404, the one answer for no term, no intake and anybody who is not an admin or that intake's lead). The email goes to the address on the
  * CALLER'S session and nowhere else, its subject marked as a test, drawn with
  * made-up sentences where a person's own words would go. Only when it was
  * delivered is it recorded, in a transaction that asks again who may and
@@ -41,14 +43,15 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  if (!idsOk(roundId, programmeId)) return notFound();
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const parsed = parseTestKind(await req.json().catch(() => null), OUTCOME_EMAIL_KINDS);
+  const parsed = parseTestKind(await readJsonBody(req), OUTCOME_EMAIL_KINDS);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const kind = parsed.value as OutcomeEmailKind;
 
-  const hit = rateLimit(`intake-outcome-test:${user.uid}:${clientIp(req)}`, 20, 10 * 60 * 1000);
+  const hit = rateLimit(`intake-outcome-test:${user.uid}`, 20, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429 });
 
   try {

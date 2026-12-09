@@ -8,7 +8,7 @@ import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access"
 import { isIdPart } from "../collections";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
 import { NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
-import { contextOfWorld, factsOf, gateFor, loadWorld, type World } from "./world";
+import { contextOfWorld, factsOf, gateFor, loadWorld, readRoleOnIntake, type World } from "./world";
 
 /**
  * THE READS BEHIND THE REVIEW SCREENS, each answering for the caller's role.
@@ -28,6 +28,9 @@ const notFound = (): { ok: false; status: 404; error: string } => ({ ok: false, 
 
 async function open(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<{ world: World; role: IntakeRole } | null> {
   if (!isId(termId) || !isIdPart(intakeId)) return null;
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  const opened = await readRoleOnIntake(db, user, termId, intakeId);
+  if (!opened) return null;
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return null;
   const role = roleOnIntake(user, world.access);

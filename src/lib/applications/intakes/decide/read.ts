@@ -13,7 +13,7 @@ import { NO_NAME } from "../review/project";
 import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
 import { normaliseIntakeSettings } from "../normalise";
 import type { IntakeSettingsDoc } from "../model";
-import { loadWorld } from "../review/world";
+import { loadWorld, readRoleOnIntake } from "../review/world";
 import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
@@ -52,7 +52,7 @@ export type ReadyRow = {
   decidedOn: string | null;
   /** The kind's test is current for this intake. A decline needs none. */
   tested: boolean;
-  /** This accept is a second place this term. */
+  /** This accept, or this suggestion of an invitation-only course, is a second place this term. */
   secondPlace: boolean;
   /** The caller may send it: false for a lead on a second place. */
   mayPress: boolean;
@@ -112,8 +112,16 @@ async function placeHolders(db: Firestore, termId: string, intakeId: string): Pr
   return held;
 }
 
+/** Whether the caller decides on this intake (an admin, or its lead), asked of the term alone before anything of the intake is read. */
+async function isDeciderOn(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<boolean> {
+  const opened = await readRoleOnIntake(db, user, termId, intakeId);
+  return opened !== null && (opened.role === "admin" || opened.role === "lead");
+}
+
 export async function readReadyToSend(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Answer<ReadyView>> {
   if (!isId(termId) || !isIdPart(intakeId)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   const role = roleOnIntake(user, world.access);
@@ -166,20 +174,21 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
       const lastOutcome = decision.sent[at].outcome;
       const sentKind = lastOutcome ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null)) : null;
-      if (sentKind && !(mark && typeof mark === "object" && (mark as Record<string, unknown>).doneAt)) {
+      if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went"))) {
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind] });
       }
     }
     const pending = pendingOutcome(decision);
     if (pending === null) continue;
     const outcome = pending as DecideOutcome;
-    const second = outcome === "accept" && held.has(app.uid);
     const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
+    // A suggestion of an invitation-only course IS an invitation, so it is a second place when the person holds one elsewhere.
+    const second = (outcome === "accept" || target !== null) && held.has(app.uid);
     const kind = kindFor(outcome, second, target);
     const targetSettings = target ? own(inviteSettings, target.intakeId) : undefined;
     const tested =
       kind === null ||
-      (target ? targetSettings !== undefined && outcomeTestStanding("invitation", targetSettings).state === "fresh" : settings !== null && outcomeTestStanding(kind, settings).state === "fresh");
+      (target ? targetSettings !== undefined && outcomeTestStanding(second ? "second-place" : "invitation", targetSettings).state === "fresh" : settings !== null && outcomeTestStanding(kind, settings).state === "fresh");
     const suggestedName = decision.suggestedIntake ? (own(world.context.term.programmes, decision.suggestedIntake.intakeId)?.name ?? "") : "";
     ready.push({
       uid: app.uid,
@@ -206,7 +215,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     label: OUTCOME_KIND_LABEL[kind],
     state: settings ? outcomeTestStanding(kind, settings).state : "none",
     // An Invitation made by a suggestion needs the invited course's own test, so it is not counted on this one.
-    waiting: kind === "invitation" ? 0 : ready.filter((row) => row.kind === kind).length,
+    waiting: kind === "invitation" ? 0 : ready.filter((row) => row.kind === kind && !(kind === "second-place" && row.outcome === "suggest")).length,
   }));
   return {
     ok: true,
@@ -292,6 +301,8 @@ export type PreviewView = { subject: string; paragraphs: string[]; first: string
 /** The email exactly as that person would get it, for a decider. No address is in it. */
 export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PreviewView>> {
   if (!isIdPart(uid)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   if (!canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
@@ -299,9 +310,9 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   const pending = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   if (!decision || pending === null) return notFound();
   const outcome = pending as DecideOutcome;
-  const held = outcome === "accept" ? await placeHolders(db, termId, intakeId) : new Set<string>();
-  const second = outcome === "accept" && held.has(uid);
   const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
+  const held = outcome === "accept" || target ? await placeHolders(db, termId, intakeId) : new Set<string>();
+  const second = (outcome === "accept" || target !== null) && held.has(uid);
   const kind = kindFor(outcome, second, target);
   if (!kind) return notFound();
   const other = decision.suggestedIntake ? own(world.context.term.programmes, decision.suggestedIntake.intakeId) : undefined;
@@ -317,7 +328,7 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
     message: kind === "second-place" ? YOUR_OWN_MESSAGE_GOES_HERE : kind === "invitation" ? "" : decision.message,
     bookingLink: outcome === "interview" ? decision.bookingLink : "",
     otherCourse: other?.name ?? "",
-    wording: kind === "invitation" ? (invitedSettings?.outcomeWording.invitation ?? null) : (world.settings?.outcomeWording[kind] ?? null),
+    wording: target && (kind === "invitation" || kind === "second-place") ? (invitedSettings?.outcomeWording[kind] ?? null) : (world.settings?.outcomeWording[kind] ?? null),
   });
   return {
     ok: true,
@@ -358,6 +369,8 @@ export type PanelView = {
 /** The decide panel of one application, for a decider. Everybody else, and the applicant themselves, is told "Not found". */
 export async function readDecisionPanel(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PanelView>> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
   const world = await loadWorld(db, termId, intakeId);
   if (!world) return notFound();
   const role = roleOnIntake(user, world.access);

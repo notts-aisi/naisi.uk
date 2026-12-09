@@ -231,18 +231,19 @@ const READERS = {
     why: "the hand-over itself: it creates the rows, and reads only whether each is already there",
   },
   "lib/applications/intakes/decide/handOver.ts": {
-    kind: "no-content",
-    proof: ["const row = await tx.get(rowRef);"],
+    kind: "own",
+    proof: ["courseApplicationId(runId, uid)", "stored.uid === uid"],
     why:
-      "the per-course hand-over of one accepted person, inside a decider's send: it reads only whether that one " +
-      "person's row is already there before it makes it, and reads none of its content",
+      "the per-course hand-over of one accepted person, inside a decider's send: it reads that one person's row at the " +
+      "one id that is theirs, for its status, its uid and where it came from (fromForm), to see whether it is already " +
+      "a place or is their own closed row from this intake, which a new acceptance reopens. Nothing of it is handed back",
   },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "admin",
     proof: ["if (!canReverseSentDecision(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);"],
     why:
       "an admin's reversal of a sent decision reads the one person's row to see that it is the one their send made " +
-      "(where it came from, nothing else) before it gives that place back",
+      "(its status and where it came from, nothing else) before it gives that place back",
   },
   "lib/applications/handover/onAcceptance.ts": {
     kind: "own",

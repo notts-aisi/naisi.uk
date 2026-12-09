@@ -476,6 +476,14 @@ const ROLE_PREDICATES = ["roleOnIntake", "isDecider"];
  */
 const USES_THE_ROLE = new Map([
   [
+    "src/lib/applications/intakes/decide/invite.ts",
+    "asks roleOnIntake only whether the caller is an admin, to decide who may make an invitation a second place (an admin alone, with their own message); who may invite at all is canDecide, which refuses the caller's own application, and no application is shown",
+  ],
+  [
+    "src/lib/applications/intakes/review/world.ts",
+    "asks roleOnIntake what the caller is on the intake from the term alone (readRoleOnIntake), so a caller with no role makes the server read one document and nothing of the intake; every application is then asked of the predicates that refuse the caller's own",
+  ],
+  [
     "src/lib/applications/intakes/confirmationRecord.ts",
     "asks isDecider whether the caller may send an intake's confirmation email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up receipt addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],

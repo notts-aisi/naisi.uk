@@ -14,6 +14,7 @@ import {
   INTAKE_REVIEWS_COLLECTION,
   INTAKE_STAGE_EMAILS_COLLECTION,
 } from "@/lib/applications/intakes/staffCollections";
+import { storedResultSaysSent } from "@/lib/applications/intakes/apply/outcome";
 import { isId } from "@/lib/applications/keys";
 import { QUESTION_SETS_SUBCOLLECTION } from "@/lib/applications/model";
 import { isPerCourseTerm } from "@/lib/applications/normalise";
@@ -563,14 +564,18 @@ async function readPerCourseFacts(db: Firestore, roundId: string): Promise<PerCo
   return { intakeIds, openIntakes };
 }
 
-/** How many applications to the term have been sent, read by the `termId` each carries. */
+/**
+ * How many applications to the term have been sent, read by the `termId` each carries. An application whose `result`
+ * is readable in any way counts as sent too (an invitation is a record with a result and no `sentAt`), so a term whose
+ * only records are invitations is held to the same protocol as one with sent applications.
+ */
 async function countSentIntakeApplications(db: Firestore, termId: string): Promise<number> {
   const snap = await db
     .collection(INTAKE_APPLICATIONS_COLLECTION)
     .where("termId", "==", termId)
-    .select("sentAt", "stage")
+    .select("sentAt", "stage", "result")
     .get();
-  return snap.docs.filter((doc) => storedApplicationWasSent(doc.data())).length;
+  return snap.docs.filter((doc) => storedApplicationWasSent(doc.data()) || storedResultSaysSent((doc.data() ?? {}).result)).length;
 }
 
 /**

@@ -48,7 +48,7 @@ function readClaim(v: unknown): StageClaim {
     claimedAt: tsToDate(raw.claimedAt),
     doneAt: tsToDate(raw.doneAt),
     failedAt: tsToDate(raw.failedAt),
-    outcome: raw.outcome === "held" ? "held" : null,
+    outcome: raw.outcome === "held" ? "held" : raw.outcome === "went" ? "went" : null,
   };
 }
 
@@ -104,10 +104,16 @@ export function tallyOf(record: Pick<IntakeStageEmailDoc, "recipientUids" | "cla
   let missed = 0;
   for (const uid of record.recipientUids) {
     const claim = own(record.claims, uid);
-    // A claim that is done and was not held back went: the marker's `doneAt` is what says so.
-    if (claim?.doneAt && claim.outcome !== "held") sent += 1;
-    else if (claim?.doneAt) held += 1;
+    // A claim marked "went" went, whatever became of its finish write; one marked "held" was kept back; one that is
+    // done and carries neither mark is an older record's, and went.
+    if (claim?.outcome === "went" || (claim?.doneAt && claim.outcome !== "held")) sent += 1;
+    else if (claim?.outcome === "held" || claim?.doneAt) held += 1;
     else missed += 1;
   }
   return { sent, held, missed };
+}
+
+/** Whether this person's email is finished with: it went or was kept back, so it is never sent again and never counted as missed. */
+export function claimIsDone(claim: Pick<StageClaim, "doneAt" | "outcome"> | undefined): boolean {
+  return Boolean(claim && (claim.doneAt || claim.outcome === "went" || claim.outcome === "held"));
 }

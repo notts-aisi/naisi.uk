@@ -8,6 +8,7 @@ import { inviteToIntake } from "@/lib/applications/intakes/decide/invite";
 import { deliverSentDecision } from "@/lib/applications/intakes/decide/sendOne";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Invite one person to an invitation-only intake: `{ uid }`. It creates THEIR
@@ -28,14 +29,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseInvite(await req.json().catch(() => null));
+  const parsed = parseInvite(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const hit = rateLimit(`intake-decide-invite:${user.uid}:${clientIp(req)}`, 60, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();
   try {
-    const done = await inviteToIntake(db, user, roundId, programmeId, parsed.value.uid);
+    const done = await inviteToIntake(db, user, roundId, programmeId, parsed.value.uid, new Date(), { message: parsed.value.message });
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
     return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why }, { headers: NOT_KEPT });

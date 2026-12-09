@@ -1,5 +1,5 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
@@ -10,7 +10,7 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
-import { claimEmail, finishEmail, releaseEmail } from "./emailMarker";
+import { claimEmailResult, finishAfterSend, releaseEmail, type StillStands } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
 import { applyHandOver, planHandOver } from "./handOver";
 import { applyInvitation, planInvitation, type InvitationPlan } from "./invite";
@@ -86,7 +86,39 @@ export type SentDecision = {
   linkIntakeId?: string;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
   placeGivenBack?: boolean;
+  /**
+   * A reversal of a suggestion that made an invitation only: what became of that invitation. "withdrawn" when the
+   * person had not answered it (their page no longer shows it), "accepted" when they had, which the reversal leaves
+   * alone, with the invitation's course and the person's name for the admin to be told.
+   */
+  invitation?: { state: "withdrawn" | "accepted"; course: string; person: string };
 };
+
+/** Said when a claim is refused because the decision it was planned for has changed since. */
+export const DECISION_CHANGED_SINCE = "the decision has changed since";
+
+/**
+ * Whether the decision an email was planned for still stands, asked inside the claim's own transaction of the
+ * decision as that transaction reads it. For a send's marker (`emails.s{r}_{i}`): the reversal count is `r`, that
+ * entry of `sent` is still there, and the person's `result` is still set. For a reversal's marker (`emails.r{n}`):
+ * that reversal is the latest. For an invitation (a marker on the application): its `result` is still set. A marker
+ * this cannot read does not stand.
+ */
+export function decisionStillStands(sent: Pick<SentDecision, "marker" | "markerOn">, applicationRef: DocumentReference): StillStands {
+  const send = /^emails\.s(\d{1,3})_(\d{1,3})$/.exec(sent.marker);
+  const reversal = /^emails\.r(\d{1,3})$/.exec(sent.marker);
+  return async (tx, data) => {
+    const has = (v: unknown): boolean => v !== undefined && v !== null;
+    if (sent.markerOn === "application") return has(data.result);
+    const reversals = Array.isArray(data.reversals) ? data.reversals.length : 0;
+    if (reversal) return reversals === Number(reversal[1]);
+    if (!send) return false;
+    const list = Array.isArray(data.sent) ? data.sent : [];
+    if (reversals !== Number(send[1]) || !has(list[Number(send[2])])) return false;
+    const application = await tx.get(applicationRef);
+    return application.exists && has((application.data() ?? {}).result);
+  };
+}
 
 /** What became of an email: whether it went, and if not, in a few words why. */
 export type Delivery = { emailed: boolean; why: string | null };
@@ -147,17 +179,18 @@ export async function sendDecision(
     if (suggested && otherEntry && otherEntry.joinMode === "invitation") {
       const there = { termId, intakeId: suggested.intakeId, uid };
       if (!canDecide(actor, accessOfIntake(termId, suggested.intakeId, otherEntry), there)) return refuse(403, ONLY_THE_INVITED_COURSES_DECIDERS);
-      const planned = await planInvitation(db, tx, termId, suggested.intakeId, otherEntry, uid);
+      // A suggestion of an invitation-only course is an invitation, so it is a second place when the person holds one.
+      const planned = await planInvitation(db, tx, termId, suggested.intakeId, otherEntry, uid, { isAdmin: roleOnIntake(actor, facts.access) === "admin", message });
       if (!planned.ok) return planned;
       invitation = planned.plan;
     }
 
     const baseKind = EMAIL_KIND_OF[outcome];
-    const kind: OutcomeEmailKind | null = secondPlace ? "second-place" : invitation ? "invitation" : baseKind;
+    const kind: OutcomeEmailKind | null = secondPlace || invitation?.secondPlace ? "second-place" : invitation ? "invitation" : baseKind;
     // The Invitation's test was asked of the invited course's own settings, by the plan.
     if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
 
-    const plan = outcome === "accept" ? await planHandOver(db, tx, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
+    const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
     // Everything is read; now write, together.
@@ -165,7 +198,7 @@ export async function sendDecision(
     const bookingLink = outcome === "interview" ? decision.bookingLink : "";
     const sentList = [
       ...decision.sent.map((each) => ({ at: each.at, byUid: each.byUid, outcome: each.outcome })),
-      { at: now, byUid: actor.uid, outcome, ...(secondPlace ? { second: true } : {}) },
+      { at: now, byUid: actor.uid, outcome, ...(secondPlace || invitation?.secondPlace ? { second: true } : {}) },
     ];
     tx.update(facts.decisionRef, {
       sentAt: now,
@@ -203,14 +236,14 @@ export async function sendDecision(
       value: {
         outcome,
         kind,
-        secondPlace,
+        secondPlace: secondPlace || Boolean(invitation?.secondPlace),
         to: app.email,
         course: invitation && otherEntry ? otherEntry.name : entry.name,
         term: facts.term.round.label,
-        message: invitation ? "" : words,
+        message: invitation ? invitation.message : words,
         bookingLink,
         otherCourse: otherEntry?.name ?? "",
-        wording: invitation ? (invitation.settings.outcomeWording.invitation ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
+        wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
         marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
         handedOver,
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
@@ -238,8 +271,12 @@ export async function deliverSentDecision(
   if (!sent.to) return { emailed: false, why: "their application has no address" };
   const id = intakeApplicationId(termId, intakeId, uid);
   const ref = db.collection(sent.markerOn === "application" ? INTAKE_APPLICATIONS_COLLECTION : INTAKE_DECISIONS_COLLECTION).doc(id);
+  let went = false;
   try {
-    if (!(await claimEmail(db, ref, sent.marker))) return { emailed: false, why: "it is being sent already, or has gone" };
+    const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id);
+    const claim = await claimEmailResult(db, ref, sent.marker, new Date(), decisionStillStands(sent, appRef));
+    if (claim === "changed") return { emailed: false, why: DECISION_CHANGED_SINCE };
+    if (claim === "taken") return { emailed: false, why: "it is being sent already, or has gone" };
     const result = await sendIntakeOutcome({
       kind: sent.kind,
       to: sent.to,
@@ -254,13 +291,18 @@ export async function deliverSentDecision(
       actorUid: actor.uid,
     });
     if (result.delivered.length > 0) {
-      await finishEmail(ref, sent.marker);
+      // It went: from here the claim is never let go, whatever happens to the finish writes (an account id is logged, never an address).
+      went = true;
+      await finishAfterSend(ref, sent.marker, "went", (err, attempt) =>
+        console.error("[intake-decide] the finish of a sent outcome email could not be written", termId, intakeId, uid, attempt, err),
+      );
       return { emailed: true, why: null };
     }
     await releaseEmail(ref, sent.marker);
     return { emailed: false, why: result.suppressed.length > 0 ? "that address is suppressed" : result.held.length > 0 ? "mail is held on this copy of the site" : "no mail went" };
   } catch (err) {
     console.error("[intake-decide] the outcome email did not go", termId, intakeId, err);
+    if (went) return { emailed: true, why: null };
     await releaseEmail(ref, sent.marker);
     return { emailed: false, why: "the mail service refused it" };
   }

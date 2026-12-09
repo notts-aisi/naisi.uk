@@ -2813,13 +2813,27 @@ own message, pre-filled from a template and edited, which is emailed at that mom
 kind. A blank message is refused. On Autumn's combined form the same message is now required when a second
 place is given, and is emailed then (`intake/secondPlace.ts`); that is the one change to Autumn's side.
 
+A second place can also be an INVITATION, and is an admin's alone wherever the place is taken. A person holds a
+place when they have a sent accept they have not given back ("I can't make it" gives it back), or an accepted
+invitation (`holdsAPlace`, the one function that says so). An invitation made to somebody who holds a place
+elsewhere in the term, directly or by suggesting an invitation-only course, is refused for a lead; an admin must give
+their own message, and the invitation record then carries the admin's account id as `secondPlaceByUid`, the one
+mark that lets it be accepted beside another place. Only that route writes the mark, and it is read fail-closed
+(anything that is not an account id is no mark). Accepting an UNMARKED invitation while another intake of the term
+holds a place is refused in a sentence, whichever came first, and writes nothing; the person is told to email the
+society. Ready to send shows such a suggestion as a second place, with the same words and the same admin-only press as
+an accept that is one.
+
+A booking link on a "Let's talk" must be `https://`: it is refused when a decider saves it, and an older stored one
+that is not is never drawn or sent. Its button, on the person's page and in the email, reads "Book a time on [site]".
+
 **A reversal** (`decide/reverse.ts`) is an admin's alone (`canReverseSentDecision`), with a reason, kept in
 `reversals[]` by account id, and a message to the person that the admin writes or edits and presses send on:
 blank is refused and nothing sends by itself. One transaction returns the decision to unsent, clears the
 person's `result` (their page reads the pending sentence again), and for an accept removes the hand-over row
 and moves the run's count back. `leaveRun` is not used: it is the leaver's own door and emails them that they
 left. A person already in a group of the run is refused, with a sentence to take them off the run first.
-Their `reply` is cleared in the same write as their `result`, so an old answer never sits beside the next outcome. A place is given back once: only a row that is still an accepted place from this intake comes down, with its count; a row already gone or moved to another status changes nothing and the answer says so. Reversing a decline takes a reason only and emails nobody, because the person was never told anything.
+Their `reply` is cleared in the same write as their `result`, so an old answer never sits beside the next outcome. A place is given back once: only a row that is still an accepted place from this intake comes down, with its count; a row already gone or moved to another status changes nothing and the answer says so. Reversing a decline takes a reason only and emails nobody, because the person was never told anything. Reversing a suggestion that made an invitation withdraws that invitation in the same transaction when nobody has answered it (its `result` is cleared, so the person's page no longer shows it, and the admin is told), and leaves it, and any place it gave, alone when it was answered, readable or not. A withdrawn invitation can be made again: the new one replaces the old record whole, so nothing of it, its second-place mark above all, carries over.
 
 Ready to send reads every application of the term once to know who already holds a place on another intake
 (`placeHolders`): fine at a term's size, and the place to look if a term ever gets large.
@@ -2919,7 +2933,7 @@ record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a t
 | An account is deleted | Each of its applications with the access-requirements row, the decision document and the assessment beside it, the reviews about it, the reviews it wrote, and its name wherever a round carries it: the reviewer list, the final decider, and the lead and reviewers of each programme | Its member record, the log lines |
 | A course run is destroyed | Nothing on a form. The run's own rows go with it, the ones a hand-over wrote included | The form, with any programme whose `runId` named that run |
 | A per-course term is destroyed | The term and its question sets, by the round destroy, and every document of the term's in its own collections: each intake's side document, every application with the decision at its id, the reviews, the stage emails and the rankings | The course runs, each person's saved answers and week, and the courses' testimonials |
-| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches and on every email sent to a stage (as a person it was sent to, and as the person who sent or tested it) | Nobody else's documents |
+| An account is deleted (a per-course term) | Its applications to intakes with the decision at each id, the reviews about it and by it, its saved answers, its rankings and its week, and its name on every intake's review batches and on every email sent to a stage (as a person it was sent to, and as the person who sent or tested it) | Nobody else's documents. A decider's own account id stays on other people's decisions after their account is deleted (`decidedByUid`, `sentByUid`, `sent[].byUid`, `reversals[].byUid`, the assessment's `byUid` and an invitation's `invitedByUid`), as the combined form keeps the ids of those who acted on it: an id only, drawn as "Somebody with no name set" |
 | A course is destroyed | Nothing on a form | The form, with any programme whose `courseId` named that course |
 
 - **A form is destroyed through the round destroy**
@@ -2929,7 +2943,8 @@ record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a t
 - **A per-course term is held by its intakes.** Its round's `status` stays
   "draft", so the destroy asks its intakes instead (`destroyBlockersFor` in
   `destroy.ts`): an intake whose applications are switched open holds it,
-  past its deadline too, and so does any application that has been sent,
+  past its deadline too, and so does any application that has been sent or
+  carries a result (an invitation, accepted or not, counts as sent),
   because nothing writes a member record for an intake's applicant yet. A
   term holding only applications nobody sent can be destroyed, and its
   intakes' runs are left as a form's programmes leave theirs, so no run that

@@ -7,6 +7,7 @@ import { parseResend } from "@/lib/applications/intakes/decide/parse";
 import { resendDecisionEmail } from "@/lib/applications/intakes/decide/resend";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Send a sent decision's email again, because the first did not go: `{ uid }`.
@@ -27,7 +28,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseResend(await req.json().catch(() => null));
+  const parsed = parseResend(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const hit = rateLimit(`intake-decide-resend:${user.uid}:${clientIp(req)}`, 60, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });

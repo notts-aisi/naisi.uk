@@ -4,7 +4,8 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide } from "../access";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
+import { normaliseIntakeApplication } from "../apply/normalise";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
 import {
@@ -58,7 +59,8 @@ export async function resendDecisionEmail(
     const marker = `emails.s${decision.reversals.length}_${at}`;
     const emails = own(facts.decisionRaw, "emails");
     const mark = emails && typeof emails === "object" ? own(emails as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
-    const markerDone = Boolean(mark && typeof mark === "object" && (mark as Record<string, unknown>).doneAt);
+    const markRecord = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+    const markerDone = Boolean(markRecord && (markRecord.doneAt || markRecord.outcome === "went"));
     if (markerDone || !last.outcome) return refuse(409, NOTHING_TO_SEND_AGAIN);
     const rawSent = Array.isArray(facts.decisionRaw.sent) ? (facts.decisionRaw.sent[at] as Record<string, unknown> | undefined) : undefined;
     const outcome = last.outcome as DecideOutcome;
@@ -68,11 +70,21 @@ export async function resendDecisionEmail(
     const kind: OutcomeEmailKind | null = rawSent?.second === true ? "second-place" : invites ? "invitation" : EMAIL_KIND_OF[outcome];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
+    // An invitation a suggestion made, as a second place, carries the admin's own message on the invitation's record.
+    let message = invites ? "" : app.result.message;
     if (invites && suggested) {
-      const there = await tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId)));
+      const [there, invitationSnap] = await Promise.all([
+        tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId))),
+        tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, suggested.intakeId, uid))),
+      ]);
       const raw = there.exists ? (there.data() ?? {}) : {};
-      const w = own(own(raw, "outcomeWording") as Record<string, unknown> | undefined, "invitation") as { subject?: unknown; body?: unknown } | undefined;
+      const w = own(own(raw, "outcomeWording") as Record<string, unknown> | undefined, kind) as { subject?: unknown; body?: unknown } | undefined;
       wording = w && typeof w.subject === "string" && typeof w.body === "string" ? { subject: w.subject, body: w.body } : null;
+      if (kind === "second-place") {
+        const invitation = invitationSnap.exists ? normaliseIntakeApplication(invitationSnap.id, invitationSnap.data()) : null;
+        message = invitation && invitation.secondPlaceByUid !== null && invitation.result ? invitation.result.message : "";
+        if (!message) return refuse(409, NOTHING_TO_SEND_AGAIN);
+      }
     }
     return {
       ok: true,
@@ -83,7 +95,7 @@ export async function resendDecisionEmail(
         to: app.email,
         course: invites && other ? other.name : entry.name,
         term: facts.term.round.label,
-        message: invites ? "" : app.result.message,
+        message,
         bookingLink: app.result.bookingLink ?? "",
         otherCourse: other?.name ?? "",
         wording: wording ? { subject: wording.subject, body: wording.body } : null,

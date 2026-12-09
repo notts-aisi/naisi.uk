@@ -257,7 +257,7 @@ describe("6. the lock under a race", () => {
     [`${APPLY_DIR}/store.ts#sendIntakeApplication`]: {
       reads: [/openContext\(/, /readOwnState\(/, /reader\.doc\(settingsRef\)/],
     },
-    [`${APPLY_DIR}/replyStore.ts#recordIntakeReply`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/, /reader\.docs\(\[rowRef/] },
+    [`${APPLY_DIR}/replyStore.ts#recordIntakeReply`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/, /reader\.query\(/, /reader\.docs\(\[rowRef/] },
     [`${APPLY_DIR}/accessRequirements.ts#saveOwnTermAccessRequirements`]: { reads: [/openContext\(/, /reader\.doc\(appRef\)/] },
     ["src/lib/applications/intakes/confirmationRecord.ts#recordConfirmationTest"]: { reads: [/read\(db, tx, /] },
   };

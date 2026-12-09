@@ -7,6 +7,7 @@ import { COULD_NOT_SEND_DECISION } from "@/lib/applications/intakes/decide/model
 import { sendAllReady } from "@/lib/applications/intakes/decide/sendAll";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * "Send n now": every waiting decision whose kind of email is tested for this
@@ -28,7 +29,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!idsOk(roundId, programmeId)) return notFound();
   const hit = rateLimit(`intake-decide-send-all:${user.uid}:${clientIp(req)}`, 12, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
-  const parsed = parseSendAll(await req.json().catch(() => null));
+  const parsed = parseSendAll(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();

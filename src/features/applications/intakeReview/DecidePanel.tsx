@@ -164,7 +164,13 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                 onClick={() =>
                   void act(async () => {
                     const done = await reverseDecision(api, uid, reverseReason, wasDecline ? "" : reverseMessage);
-                    const gave = done.placeGivenBack === false ? " No place on the run was given back: there was none left to give." : "";
+                    const invited =
+                      done.invitation?.state === "accepted"
+                        ? ` ${done.invitation.person} has already accepted the invitation to ${done.invitation.course}. That place is not changed by this.`
+                        : done.invitation?.state === "withdrawn"
+                          ? ` The invitation to ${done.invitation.course} that this decision made was withdrawn, because ${done.invitation.person} had not answered it.`
+                          : "";
+                    const gave = (done.placeGivenBack === false ? " No place on the run was given back: there was none left to give." : "") + invited;
                     if (wasDecline) return `Reversed. Nobody was emailed.${gave}`;
                     return done.emailed ? `Reversed, and your message was emailed.${gave}` : `Reversed. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.${gave}`;
                   }, "Reversed.")
@@ -246,6 +252,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               <label className={review.field}>
                 Booking link (optional)
                 <input className={review.input} value={link} maxLength={DECIDE_LIMITS.bookingLink} onChange={(event) => setLink(event.target.value)} />
+                <span className={styles.note}>It must start with https://, and the button will name the site it goes to.</span>
               </label>
             </>
           ) : null}

@@ -240,6 +240,15 @@ const CAN_DELETE_NEAR_INTAKE_APPLICATIONS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/decide/reverse.ts",
+    {
+      kind: "never",
+      why:
+        "a reversal deletes a person's row on the course run when it gives their place back, and never an application to an " +
+        "intake: it only reads the application an earlier suggestion's invitation lives in, and clears that one's result",
+    },
+  ],
+  [
     "src/lib/firestore/accountDeletion.ts",
     {
       kind: "pairs",

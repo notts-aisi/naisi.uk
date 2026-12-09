@@ -403,6 +403,14 @@ describe("7. counts, filters and the list agree; search", () => {
     assert.deepEqual(rows(await list("lloyd", "?q=uniqueharpsichord")), ["bea"]);
     assert.deepEqual(rows(await list("lloyd", "?q=nosuchwordanywhere")), []);
   });
+  test("a word only in a started application's draft finds nothing; its name still does, and its address for a decider", async () => {
+    await planAndReview();
+    assert.deepEqual(rows(await list("tess", "?view=all&q=zq-dina-explain")), [], "the draft is never searched");
+    assert.deepEqual(rows(await list("zach", "?view=all&q=zq-dina-explain")), []);
+    assert.deepEqual(rows(await list("tess", `?view=all&q=${encodeURIComponent(NAMES.dina)}`)), ["dina"]);
+    assert.deepEqual(rows(await list("tess", "?view=all&q=dina@example.com")), ["dina"]);
+    assert.deepEqual(rows(await list("lloyd", "?q=zq-dina-explain")), []);
+  });
   test("an address finds the person for a decider and nothing for somebody who may not see addresses", async () => {
     await planAndReview();
     assert.deepEqual(rows(await list("tess", "?view=all&q=bea@example.com")), ["bea"]);

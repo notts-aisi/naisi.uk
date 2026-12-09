@@ -70,7 +70,7 @@ export type StageClaim = {
   doneAt: Date | null;
   failedAt: Date | null;
   /** "held" when the email was kept back by the suppression list or this copy of the site's limits. Otherwise a done claim went. */
-  outcome: "held" | null;
+  outcome: "held" | "went" | null;
 };
 
 export type StageTest = { byUid: string | null; at: Date | null; fingerprint: string };

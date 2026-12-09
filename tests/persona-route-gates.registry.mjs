@@ -1302,7 +1302,7 @@ export const ROUTES = {
     PUT: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, answered with the one \"Not found\" that no term and no intake get too; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {
@@ -1337,7 +1337,7 @@ export const ROUTES = {
     POST: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders alone, asked again inside the transaction, with the one \"Not found\" that no term and no intake get too; the real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": {
@@ -1365,14 +1365,14 @@ export const ROUTES = {
     POST: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone (a reversal) or the intake's deciders (an invitation), asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone, asked again inside the transaction (the intake's lead is told \"Not found\" as everybody else is); the real answers are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite": {
     POST: {
       expect: signedIn(400),
       why:
-        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then an admin alone (a reversal) or the intake's deciders (an invitation), asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
+        "The body is checked before anything is read, so an empty one is the same 400 whoever asks and the gate is never reached. Then the intake's deciders (an admin, or the intake's lead), asked again inside the transaction; the real answers are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": {
@@ -7087,7 +7087,7 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": { GET: noIntakeHere("Ready to send and what goes with it") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": { GET: noIntakeHere("Ready to send and what goes with it") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": { POST: bodyFirst("Then an admin alone, from the term: the intake's lead is told \"Not found\" as everybody else is.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": { GET: noIntakeHere("The five groups of an intake's applicants and the emails sent to them") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },

@@ -8,6 +8,7 @@ import { reverseDecision } from "@/lib/applications/intakes/decide/reverse";
 import { deliverSentDecision } from "@/lib/applications/intakes/decide/sendOne";
 import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Reverse a sent decision, for an admin alone: `{ uid, reason, message }`. The
@@ -33,7 +34,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseReversal(await req.json().catch(() => null));
+  const parsed = parseReversal(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const hit = rateLimit(`intake-decide-reverse:${user.uid}:${clientIp(req)}`, 30, 10 * 60 * 1000);
   if (!hit.ok) return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429, headers: NOT_KEPT });
@@ -43,7 +44,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
     const done = await reverseDecision(db, user, roundId, programmeId, parsed.value.uid, { reason: parsed.value.reason, message: parsed.value.message });
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, done.value);
-    return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why, placeGivenBack: done.value.placeGivenBack ?? null }, { headers: NOT_KEPT });
+    return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why, placeGivenBack: done.value.placeGivenBack ?? null, invitation: done.value.invitation ?? null }, { headers: NOT_KEPT });
   } catch (err) {
     console.error("[intake-decide] a reversal failed", roundId, programmeId, err);
     return NextResponse.json({ error: COULD_NOT_SEND_DECISION }, { status: 500, headers: NOT_KEPT });

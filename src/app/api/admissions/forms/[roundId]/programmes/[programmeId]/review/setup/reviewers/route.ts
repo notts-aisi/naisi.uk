@@ -6,6 +6,7 @@ import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
 import { parseReviewerUids } from "@/lib/applications/intakes/review/parse";
 import { idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 import { setIntakeReviewers } from "@/lib/applications/intakes/review/settingsWrite";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Name the intake's reviewers: the whole list to keep. Admins and the
@@ -20,7 +21,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ roundId: string
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseReviewerUids(await req.json().catch(() => null));
+  const parsed = parseReviewerUids(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();

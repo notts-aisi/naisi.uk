@@ -298,7 +298,8 @@ function internalRow(fact: Facts, context: Context, sections: readonly ReviewSec
     tags.push(`${filled} of ${sections.length} sections`);
   }
   return {
-    haystack: { name: app.displayName, email: app.email, answers: everyAnswer(app, sections) },
+    // Only a SENT application's answers are searched: a started application's are drafts, never shown, so never a haystack.
+    haystack: { name: app.displayName, email: app.email, answers: app.stage === "sent" ? everyAnswer(app, sections) : [] },
     row: {
       uid: app.uid,
       name: app.displayName,

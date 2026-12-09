@@ -1,5 +1,5 @@
 import "server-only";
-import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 
 /**
  * THE CLAIMED MARKER THAT MAKES AN EMAIL GO ONCE.
@@ -20,7 +20,13 @@ import { FieldValue, type DocumentReference, type Firestore } from "firebase-adm
 
 export const CLAIM_MS = 5 * 60_000;
 
-type Marker = { claimedAt?: unknown; doneAt?: unknown };
+type Marker = { claimedAt?: unknown; doneAt?: unknown; outcome?: unknown };
+
+/**
+ * An email that went is marked `outcome: "went"` BEFORE its finish write, and one kept back is marked `"held"`: a
+ * claim with either mark is never taken over and never counted as missed, whatever becomes of its finish write.
+ */
+export type SentOutcome = "went" | "held";
 
 function markerOf(data: Record<string, unknown> | undefined, path: string): Marker | null {
   let at: unknown = data;
@@ -37,18 +43,42 @@ const timeOf = (v: unknown): number | null => {
   return t ? t.getTime() : null;
 };
 
-/** True for the one caller that may send the email. */
-export async function claimEmail(db: Firestore, ref: DocumentReference, path: string, now: Date = new Date()): Promise<boolean> {
-  return db.runTransaction(async (tx) => {
+/**
+ * Whether what the claim is FOR still stands, asked inside the claim's own transaction of the marker's document as
+ * that transaction reads it (and of any other document it reads through `tx`, before the claim writes).
+ */
+export type StillStands = (tx: Transaction, data: Record<string, unknown>) => Promise<boolean>;
+
+export type ClaimResult = "claimed" | "taken" | "changed";
+
+/**
+ * The claim, said in full: `claimed` for the one caller that may send, `taken` when the email has gone, is being
+ * sent or is held, and `changed` when `stands` says what it is for no longer stands (a decision reversed since the
+ * email was planned), in which case nothing is claimed and nothing may be sent.
+ */
+export async function claimEmailResult(
+  db: Firestore,
+  ref: DocumentReference,
+  path: string,
+  now: Date = new Date(),
+  stands?: StillStands,
+): Promise<ClaimResult> {
+  return db.runTransaction(async (tx): Promise<ClaimResult> => {
     const snap = await tx.get(ref);
-    if (!snap.exists) return false;
+    if (!snap.exists) return "taken";
     const marker = markerOf(snap.data(), path);
-    if (marker?.doneAt) return false;
+    if (marker?.doneAt || marker?.outcome === "went" || marker?.outcome === "held") return "taken";
     const claimedAt = timeOf(marker?.claimedAt);
-    if (marker && claimedAt !== null && now.getTime() - claimedAt <= CLAIM_MS) return false;
+    if (marker && claimedAt !== null && now.getTime() - claimedAt <= CLAIM_MS) return "taken";
+    if (stands && !(await stands(tx, (snap.data() ?? {}) as Record<string, unknown>))) return "changed";
     tx.update(ref, { [`${path}.claimedAt`]: now });
-    return true;
+    return "claimed";
   });
+}
+
+/** True for the one caller that may send the email. */
+export async function claimEmail(db: Firestore, ref: DocumentReference, path: string, now: Date = new Date(), stands?: StillStands): Promise<boolean> {
+  return (await claimEmailResult(db, ref, path, now, stands)) === "claimed";
 }
 
 /** The email went: finish the marker so nothing sends it again. */
@@ -62,5 +92,26 @@ export async function releaseEmail(ref: DocumentReference, path: string): Promis
     await ref.update({ [`${path}.claimedAt`]: FieldValue.delete() });
   } catch (err) {
     console.error("[intake-decide] could not let an email's claim go", err);
+  }
+}
+
+/**
+ * After an email went (or was kept back): say so, then finish. The mark is written first and each write is tried
+ * twice on its own. If a write still fails the claim STAYS (it is never released after a good send, which would email
+ * the person again), and `log` is told so the caller can name the account. Never throws.
+ */
+export async function finishAfterSend(ref: DocumentReference, path: string, outcome: SentOutcome, log: (err: unknown, attempt: number) => void): Promise<void> {
+  for (const write of [
+    () => ref.update({ [`${path}.outcome`]: outcome }),
+    () => finishEmail(ref, path),
+  ]) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await write();
+        break;
+      } catch (err) {
+        log(err, attempt);
+      }
+    }
   }
 }

@@ -43,6 +43,6 @@ export const sendAll = (api: string, uids: string[] | null) => call<{ ok: true }
 export const resendEmail = (api: string, uid: string) => call<Told>(`${decideApiOf(api)}/resend`, "POST", { uid });
 export const sendTest = (api: string, kind: string) => call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind });
 export const reverseDecision = (api: string, uid: string, reason: string, message: string) =>
-  call<Told & { placeGivenBack: boolean | null }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
+  call<Told & { placeGivenBack: boolean | null; invitation: { state: "withdrawn" | "accepted"; course: string; person: string } | null }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
 export const runAssessment = (api: string, uid: string, part: "claude" | "pangram") =>
   call<{ assessment: NonNullable<PanelView["assessment"]> }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}/assess`, "POST", { part });

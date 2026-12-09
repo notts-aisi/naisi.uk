@@ -5,7 +5,7 @@ import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { HAND_OVER_AUDIT_KIND } from "../../handover/blocker";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../../handover/run";
-import { isId } from "../../keys";
+import { isId, own } from "../../keys";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readerOf } from "./context";
 import { NO_SUCH_FORM } from "./model";
@@ -17,6 +17,8 @@ import {
   noPlaceSentence,
   type NoPlaceWhy,
   PLACEMENT_IN_HAND,
+  alreadyHoldsAPlace,
+  holdsAPlace,
   PLACE_NOT_OPEN,
   decideReply,
 } from "./replyRules";
@@ -105,6 +107,22 @@ export async function recordIntakeReply(
     const decision = decideReply(sent ? sent.outcome : null, existing, answer);
     if (decision.kind === "refuse") throw new ApplyRefusal(decision.status, decision.error);
     if (decision.kind === "same") return { answer, changed: false };
+
+    // A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, wherever the place is taken: an invitation is accepted beside
+    // another place only when an admin's own account made it one. The person's OWN other applications are read.
+    if (answer === "accepted" && application.secondPlaceByUid === null) {
+      const mine = await reader.query(
+        db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", user.uid),
+      );
+      for (const doc of mine.docs) {
+        const other = normaliseIntakeApplication(doc.id, doc.data());
+        if (!other || other.termId !== termId || other.uid !== user.uid || other.intakeId === intakeId) continue;
+        if (holdsAPlace(other)) {
+          const there = own(ctx.term.programmes, other.intakeId);
+          throw new ApplyRefusal(409, alreadyHoldsAPlace(there ? there.name : ""));
+        }
+      }
+    }
 
     // Everything the place needs is read before anything is written.
     const entry = ctx.entry;

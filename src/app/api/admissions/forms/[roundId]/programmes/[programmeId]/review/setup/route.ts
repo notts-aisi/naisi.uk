@@ -5,8 +5,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
 import { parseSettingsChange } from "@/lib/applications/intakes/review/parse";
 import { readApplicantUids, readReviewSetup } from "@/lib/applications/intakes/review/read";
-import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
+import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
 import { changeReviewSettings } from "@/lib/applications/intakes/review/settingsWrite";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
 
@@ -24,6 +25,8 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
+  const slow = throttleStaffRead(user.uid);
+  if (slow) return slow;
   const db = getAdminDb();
   if (!db) return notConfigured();
   return answerRead(await readReviewSetup(db, user, roundId, programmeId), (value) => ({ setup: value }));
@@ -43,7 +46,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (!user) return notSignedIn();
   const { roundId, programmeId } = await ctx.params;
   if (!idsOk(roundId, programmeId)) return notFound();
-  const parsed = parseSettingsChange(await req.json().catch(() => null));
+  const parsed = parseSettingsChange(await readJsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NOT_KEPT });
   const db = getAdminDb();
   if (!db) return notConfigured();

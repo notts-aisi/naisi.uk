@@ -1,4 +1,3 @@
-import type { IntakeApplicationDoc } from "../apply/model";
 import type { IntakeDecisionDoc } from "../review/decision";
 
 /**
@@ -37,9 +36,5 @@ export function interviewIsOpen(decision: IntakeDecisionDoc | null): boolean {
   return Boolean(decision && decision.wasSent && !decision.unreadable && lastSentOutcome(decision) === "interview");
 }
 
-/** Whether this application's `result` says the person holds a place. */
-export function holdsAPlace(app: IntakeApplicationDoc): boolean {
-  if (!app.result) return false;
-  return app.result.outcome === "accept" || (app.result.outcome === "invitation" && app.reply?.answer === "accepted");
-}
-
+/** Whether this application's `result` says the person holds a place. One predicate, asked by the applicant's reply as well. */
+export { holdsAPlace } from "../apply/replyRules";

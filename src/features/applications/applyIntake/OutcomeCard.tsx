@@ -55,8 +55,8 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
           {card.message.trim() ? <AnswerText text={card.message} className={styles.message} /> : null}
           {card.link ? (
             <a href={card.link.href} target="_blank" rel="noopener noreferrer nofollow" className={styles.link}>
-              {W.BOOK_A_TIME}
-              <span className="visually-hidden">{` (${card.link.host}, opens in a new tab)`}</span>
+              {W.bookATimeOn(card.link.host)}
+              <span className="visually-hidden">{" (opens in a new tab)"}</span>
               <span aria-hidden="true"> ↗</span>
             </a>
           ) : null}

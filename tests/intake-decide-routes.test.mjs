@@ -110,7 +110,13 @@ describe("who is told what", () => {
 
   test("the test route is a decider's alone", async () => {
     reset(seed());
-    for (const who of NOT_THEM) assert.equal((await call(who, testRoute.POST, P(), { body: { kind: "accept" } })).status, who === "nadia" || who === "lloyd" || who === "yusuf" || who === "nobody" || who === "bea" ? 403 : 0, who);
+    // ONE answer for no role, a missing intake and a missing term, so an id cannot be told from one that exists.
+    const answers = [];
+    for (const who of NOT_THEM) answers.push(await call(who, testRoute.POST, P(), { body: { kind: "accept" } }));
+    for (const who of ["lloyd", "nadia"]) answers.push(await call(who, testRoute.POST, { roundId: TERM, programmeId: "no-such-intake" }, { body: { kind: "accept" } }));
+    answers.push(await call("tess", testRoute.POST, { roundId: "no-such-term", programmeId: INTAKE }, { body: { kind: "accept" } }));
+    for (const answer of answers) assert.deepEqual([answer.status, answer.body], [404, { error: "Not found" }]);
+    assert.equal((await call("tess", testRoute.POST, { roundId: "bad id!", programmeId: INTAKE }, { body: { kind: "accept" } })).status, 404, "ids are checked like the neighbours");
     assert.equal((await call("tess", testRoute.POST, P(), { body: { kind: "nonsense" } })).status, 400);
     assert.equal(world.mail.length, 0);
   });
