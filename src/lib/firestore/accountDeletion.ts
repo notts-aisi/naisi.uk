@@ -487,7 +487,10 @@ export type AccountDeletionSummary = {
  * left as they were. The counts of a per-course term's collections
  * (`intakeApplicationsDeleted` and the rest) are NOT among them: a count of
  * the reviews or decisions about a person tells them what the committee wrote
- * about them. The server logs the whole summary, and tests read it.
+ * about them. The same holds for the counts of what staff wrote about a person
+ * on the combined form and on a course (reviews, decisions, assessments,
+ * placement notes, member notes, a conduct flag). The server logs the whole
+ * summary, and tests read it.
  *
  * A field added to the summary is sent to nobody until it is added here, and
  * `tests/account-self-deletion-answer.test.mjs` holds every field of the
@@ -520,7 +523,6 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "courseFacilitatingCleared",
   "courseGroupNotesDeleted",
   "courseGroupSharedNotesDeleted",
-  "coursePlacementNotesDeleted",
   "coursePacksAndCasesDeleted",
   "courseWeekWorkDeleted",
   "courseWorkLogDeleted",
@@ -536,17 +538,12 @@ export const SELF_DELETION_ANSWER_FIELDS = [
   "courseSessionReportsCleared",
   "admissionApplicationsDeleted",
   "admissionApplicationPrivateDeleted",
-  "admissionDecisionsDeleted",
-  "admissionAssessmentsDeleted",
-  "admissionReviewsDeleted",
   "admissionReviewsAuthoredDeleted",
   "admissionRoundRolesCleared",
   "membershipsDeleted",
   "membershipImportRowsDeleted",
   "worksheetResponsesRetained",
   "memberRecordApplicationsRetained",
-  "conductFlagDeleted",
-  "memberNotesDeleted",
   "coursePangramChecksDeleted",
   "courseBestAnswersCleared",
   "courseWeekReviewsCleared",

@@ -91,6 +91,12 @@ const auth = { async deleteUser() {}, async revokeRefreshTokens() {} };
  * sent, and why. The rest are sent, exactly as before this list existed.
  */
 const HELD_BACK = {
+  admissionReviewsDeleted: "how many reviews staff wrote about the person on the combined form: what the committee wrote about them",
+  admissionDecisionsDeleted: "how many decisions staff made on the person's combined-form applications: that there was a decision is the committee's to tell",
+  admissionAssessmentsDeleted: "how many assessments were made of the person's answers: a fact about what the committee did",
+  coursePlacementNotesDeleted: "how many notes staff wrote about the person's placement on a course: what the committee wrote about them",
+  memberNotesDeleted: "how many notes staff kept about the person: what the committee wrote about them",
+  conductFlagDeleted: "whether a conduct flag about the person went: a fact only the committee holds",
   intakeApplicationsDeleted:
     "how many applications to a per-course term's intakes went; held back with the rest of that term's counts, which " +
     "sit beside the counts of what was decided and written about the person",
