@@ -8,6 +8,7 @@ import {
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { NO_SUCH_FORM } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
+import { draftIsHiddenFrom } from "@/lib/applications/intakes/apply/store";
 import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
@@ -39,7 +40,9 @@ export async function GET(_req: Request, ctx: Ctx) {
   const { roundId, intakeId } = await ctx.params;
   try {
     const here = await loadApplyContext(db, readerOf(db), roundId, intakeId, new Date());
-    if (!here.ok) return NextResponse.json({ error: NO_SUCH_FORM }, { status: 404, headers: NOT_KEPT });
+    if (!here.ok || (await draftIsHiddenFrom(db, readerOf(db), here.context, user.uid))) {
+      return NextResponse.json({ error: NO_SUCH_FORM }, { status: 404, headers: NOT_KEPT });
+    }
     const accessRequirements = await loadOwnTermAccessRequirements(db, roundId, user.uid);
     return NextResponse.json({ accessRequirements }, { headers: NOT_KEPT });
   } catch (err) {

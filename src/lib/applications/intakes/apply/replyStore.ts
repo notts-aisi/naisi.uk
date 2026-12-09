@@ -92,7 +92,7 @@ export async function recordIntakeReply(
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(user.uid)) throw gone();
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false, uid: user.uid });
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, user.uid));
     const appSnap = await reader.doc(appRef);
     if (!appSnap.exists) throw gone();

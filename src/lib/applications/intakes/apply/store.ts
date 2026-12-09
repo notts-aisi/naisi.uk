@@ -15,6 +15,7 @@ import {
   TERM_RANKINGS_COLLECTION,
   intakeApplicationId,
   intakeSettingsId,
+  isIdPart,
   savedAnswersId,
   termRankingId,
 } from "../collections";
@@ -29,6 +30,7 @@ import {
   ALREADY_SENT,
   APPLY_LIMITS,
   NOT_STARTED,
+  NO_SUCH_FORM,
   NOT_YOUR_ORDER,
   NO_LONGER_FITS,
   ORDER_CLOSED,
@@ -186,6 +188,18 @@ export function progressOf(ctx: ApplyContext, state: OwnState): Progress {
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether this intake is one the caller may not know of: its switch is `draft` and they have no application of their
+ * own on it (somebody invited, or who started while it was open, has one). Reads the caller's own record only, and
+ * only for a draft.
+ */
+export async function draftIsHiddenFrom(db: Firestore, reader: Reader, context: ApplyContext, uid: string): Promise<boolean> {
+  if (context.entry.applications !== "draft") return false;
+  if (!isIdPart(uid)) return true;
+  const own = await reader.doc(db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(context.termId, context.intakeId, uid)));
+  return !own.exists;
+}
+
+/**
  * Read the context and refuse, in one sentence each, when the term takes no
  * writes or the intake takes no applications at this instant. Asked inside the
  * transaction of every writer that starts or changes an application.
@@ -196,11 +210,14 @@ export async function openContext(
   termId: string,
   intakeId: string,
   now: Date,
-  { needsTaking }: { needsTaking: boolean },
+  { needsTaking, uid }: { needsTaking: boolean; uid: string },
 ): Promise<ApplyContext> {
   const loaded = await loadApplyContext(db, reader, termId, intakeId, now);
   if (!loaded.ok) throw new ApplyRefusal(loaded.status, loaded.error);
   const { context } = loaded;
+  // An intake that was never switched on is no intake to somebody with no application on it: the answer is the one a
+  // missing id gets, as the page's is.
+  if (await draftIsHiddenFrom(db, reader, context, uid)) throw new ApplyRefusal(404, NO_SUCH_FORM);
   const closed = termRefusesWrites(context.stored);
   if (closed) throw new ApplyRefusal(409, closed);
   if (needsTaking) {
@@ -286,7 +303,7 @@ export async function saveIntakeApplication(
 ): Promise<Saved> {
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
     const refs = ownRefs(db, ctx, user.uid);
     const [appSnap, savedSnap, accountRead] = await Promise.all([
       reader.doc(refs.application),
@@ -407,7 +424,7 @@ export async function saveRanking(
 ): Promise<{ order: string[] }> {
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false, uid: user.uid });
     const state = await readOwnState(db, reader, ctx, user.uid);
     if (!state.application) throw new ApplyRefusal(409, NOT_STARTED);
     const applied = [ctx.intakeId, ...state.others.keys()];
@@ -469,7 +486,7 @@ export async function sendIntakeApplication(
 ): Promise<Sent> {
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
     const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
     const [state, settingsSnap, account] = await Promise.all([
       readOwnState(db, reader, ctx, user.uid),
