@@ -67,7 +67,7 @@ export async function saveOwnTermAccessRequirements(
 ): Promise<string> {
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(ctx.termId, ctx.intakeId, user.uid));
     const snap = await reader.doc(appRef);
     if (!snap.exists) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });

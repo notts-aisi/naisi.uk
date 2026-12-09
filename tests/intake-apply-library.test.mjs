@@ -239,7 +239,7 @@ describe("the intake is read live at the start, the save and the send", () => {
 
   test("one that opened since the page was drawn lets them in", async () => {
     fresh({ intake: { applications: "draft" } });
-    await refused(answer(OWN_A, { explain: words(5) }), 403, /isn’t taking applications/);
+    await refused(answer(OWN_A, { explain: words(5) }), 404, /no application form here/);
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "open" });
     await answer(OWN_A, { explain: words(5) });
     assert.ok(world.db.read(appPath("bea")));

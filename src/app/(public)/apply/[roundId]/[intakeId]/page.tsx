@@ -75,7 +75,8 @@ export default async function ApplyIntakePage({ params }: Params) {
 
   const now = new Date();
   if (!user) {
-    const loaded = await loadApplyContext(db, readerOf(db), roundId, intakeId, now);
+    // A signed-out visitor is drawn a gate or a closed card: the term and the run are all that takes, and no question set is read.
+    const loaded = await loadApplyContext(db, readerOf(db), roundId, intakeId, now, { withSets: false });
     if (!loaded.ok) return missing;
     const { context } = loaded;
     // An intake that was never switched on is no intake to somebody with no application to it.

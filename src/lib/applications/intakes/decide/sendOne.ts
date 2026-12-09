@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
@@ -301,7 +302,7 @@ export async function deliverSentDecision(
     await releaseEmail(ref, sent.marker);
     return { emailed: false, why: result.suppressed.length > 0 ? "that address is suppressed" : result.held.length > 0 ? "mail is held on this copy of the site" : "no mail went" };
   } catch (err) {
-    console.error("[intake-decide] the outcome email did not go", termId, intakeId, err);
+    console.error("[intake-decide] the outcome email did not go", termId, intakeId, uid, mailFailureCodes(err));
     if (went) return { emailed: true, why: null };
     await releaseEmail(ref, sent.marker);
     return { emailed: false, why: "the mail service refused it" };

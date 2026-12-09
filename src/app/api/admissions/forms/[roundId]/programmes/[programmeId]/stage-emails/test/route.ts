@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -49,7 +50,7 @@ export async function POST(req: Request, ctx: Ctx) {
     if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
     return NextResponse.json({ ok: true, recordId: done.value.recordId, sentTo: done.value.sentTo }, { headers: NOT_KEPT });
   } catch (err) {
-    console.error("[intake-stage-email] the test did not go", roundId, programmeId, err);
+    console.error("[intake-stage-email] the test did not go", roundId, programmeId, mailFailureCodes(err));
     return NextResponse.json({ error: COULD_NOT_TEST_STAGE }, { status: 500, headers: NOT_KEPT });
   }
 }

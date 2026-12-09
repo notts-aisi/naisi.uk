@@ -459,11 +459,14 @@ const NEXT_SERVER_STUB =
  * have answered for one message: "held" (this copy of the site may not write
  * to the address), "suppressed" (the do-not-email list) or "fail" (the send
  * throws, and nothing is written down). Unset, every message is handed over.
+ * `world.mailError`, when a suite sets it, is thrown as it is by every message: a
+ * transport's own error, which can quote the address it refused.
  */
 const MAIL_DOOR = (handle) =>
   "export async function sendEmail(args) {\n" +
   `  const w = ${handle};\n` +
   "  const fate = w.mailFate ? w.mailFate(args) : 'sent';\n" +
+  "  if (w.mailError) throw w.mailError;\n" +
   "  if (fate === 'fail') throw new Error('the mail door refused');\n" +
   "  w.mail.push(args);\n" +
   "  if (fate === 'held') return { messageId: '', delivered: [], suppressed: [], held: [args.to] };\n" +

@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const made = makeWorld("__intakeRoleFirst");
-const { world, reset, call, formRoute } = made;
+const { world, reset, call, formRoute, lib } = made;
 const ROUTES = {
   list: await formRoute("programmes", "[programmeId]", "review"),
   one: await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]"),
@@ -128,5 +128,32 @@ describe("every staff write here reads its body through the capped reader", () =
     const reverse = await formRoute("programmes", "[programmeId]", "decide", "reverse");
     const answer = await call("zach", reverse.POST, P(), { body: huge });
     assert.equal(answer.status, 400);
+  });
+});
+
+describe("the places the first pass missed ask the role from the term alone", () => {
+  test("a batch change's applicant list and the Review tab's role read one document for somebody who may not", async () => {
+    const reads = await lib("applications", "intakes", "review", "read.ts");
+    reset(seed());
+    for (const who of ["outsider", "nadia", "lloyd"]) {
+      const before = world.db.stats.reads;
+      assert.deepEqual(await reads.readApplicantUids(world.db, CAST[who], TERM, INTAKE, null), [], who);
+      assert.equal(world.db.stats.reads - before, 1, `${who}: the term, and nothing of the intake`);
+    }
+    for (const who of ["outsider", "nadia"]) {
+      const before = world.db.stats.reads;
+      assert.equal(await reads.intakeRoleFor(world.db, CAST[who], TERM, INTAKE), null);
+      assert.equal(world.db.stats.reads - before, 1);
+    }
+    assert.equal(await reads.intakeRoleFor(world.db, CAST.tess, TERM, INTAKE), "lead");
+    assert.equal((await reads.readApplicantUids(world.db, CAST.tess, TERM, INTAKE, null)).length, 40, "a decider still reads them");
+  });
+
+  test("the setup route's refused split answers as before, and reads one document", async () => {
+    reset(seed());
+    const before = world.db.stats.reads;
+    const refused = await call("lloyd", ROUTES.setup.PUT, P(), { body: { kind: "split" } });
+    assert.equal(refused.status, 404);
+    assert.ok(world.db.stats.reads - before <= 3, `reads: ${world.db.stats.reads - before}`);
   });
 });

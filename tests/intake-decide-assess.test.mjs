@@ -176,6 +176,19 @@ describe("a press", () => {
     assert.equal((await run("zach", "claude")).status, 200);
   });
 
+  test("with neither service set up, only an admin is told so: everybody else gets the one 404", async () => {
+    reset(seed());
+    fakes();
+    globalThis.__claudeKey = false;
+    delete process.env.PANGRAM_API_KEY;
+    for (const who of ["tess", "lloyd", "nadia", "yusuf", "nobody", "bea"]) {
+      for (const part of ["claude", "pangram"]) assert.deepEqual([(await run(who, part)).status, (await run(who, part)).body], [404, { error: "Not found" }], `${who} ${part}`);
+    }
+    for (const part of ["claude", "pangram"]) assert.equal((await run("zach", part)).status, 409, `an admin is told ${part} is not set up`);
+    noServiceCalls();
+    assert.equal(world.db.read(`intakeDecisions/${TERM}__${INTAKE}__bea`), undefined, "nothing was claimed");
+  });
+
   test("an application that was not sent is refused", async () => {
     const base = seed();
     base[appPath("bea")] = { ...base[appPath("bea")], stage: "started", sentAt: null };

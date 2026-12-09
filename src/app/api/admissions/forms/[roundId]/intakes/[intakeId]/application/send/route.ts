@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { COULD_NOT_SEND } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
@@ -62,7 +63,7 @@ export async function POST(req: Request, ctx: Ctx) {
           actorUid: user.uid,
         });
       } catch (err) {
-        console.error("[intake-apply] the confirmation email did not go", roundId, intakeId, err);
+        console.error("[intake-apply] the confirmation email did not go", roundId, intakeId, mailFailureCodes(err));
       }
     }
     return NextResponse.json(

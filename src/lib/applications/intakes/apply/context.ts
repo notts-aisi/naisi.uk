@@ -69,12 +69,14 @@ export async function loadApplyContext(
   termId: string,
   intakeId: string,
   now: Date,
+  /** `withSets: false` reads the term and the run and NONE of the question sets: `sets` comes back empty. For a page that draws no question. */
+  { withSets = true }: { withSets?: boolean } = {},
 ): Promise<ContextAnswer> {
   if (!isId(termId) || !isIdPart(intakeId)) return missing();
   const termRef = formRef(db, termId);
   const [termSnap, setsSnap] = await Promise.all([
     reader.doc(termRef),
-    reader.query(termRef.collection(QUESTION_SETS_SUBCOLLECTION)),
+    withSets ? reader.query(termRef.collection(QUESTION_SETS_SUBCOLLECTION)) : Promise.resolve(null),
   ]);
   if (!termSnap.exists) return missing();
   const read = readTerm(termSnap.id, termSnap.data());
@@ -92,7 +94,7 @@ export async function loadApplyContext(
   const view = intakeViewOf(read, intakeId, run, now);
   if (!view) return missing();
   const sets: FormSet[] = [];
-  for (const doc of setsSnap.docs) {
+  for (const doc of setsSnap ? setsSnap.docs : []) {
     const set = normaliseFormSet(doc.id, termId, doc.data());
     if (set) sets.push(set);
   }

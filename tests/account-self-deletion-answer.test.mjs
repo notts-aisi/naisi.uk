@@ -91,6 +91,26 @@ const auth = { async deleteUser() {}, async revokeRefreshTokens() {} };
  * sent, and why. The rest are sent, exactly as before this list existed.
  */
 const HELD_BACK = {
+  coursePangramChecksDeleted: "how many readings of the person's coursework a checking service made: a judgement of their work",
+  courseWeekReviewsCleared: "how many weekly reviews named the person (draft grades, what people found hard): a judgement of their work",
+  courseBestAnswersCleared: "how many sets of best answers picked or numbered the person: a judgement of their work",
+  courseWorkRatingsDeleted: "how many ratings of the person's written work there were, and ones they gave: what others judged about them",
+  programmeRatingsDeleted: "how many ratings given at a programme's end the person gave or was given: what a facilitator or lead said about a fellow",
+  reviewFollowUpsDeleted: "how many follow-ups asked a group's facilitators to have a word with the person: what staff decided about them",
+  courseFinishingCleared: "how many records of who finished (the programme lead's decisions) named the person: a decision about them",
+  courseNoteDraftsDeleted: "how many end-of-week drafts about the person there were: what was written about them",
+  courseFeedbackDeleted: "how many pieces of feedback on the person's work, and ones they wrote, went: what others wrote about them",
+  courseFeedbackCleared: "how much of the feedback batches' sending record was cleared, a count that sits beside the feedback on their work",
+  courseMoveReasonsCleared: "how many history rows had the reason staff gave for moving the person taken off: a note about them",
+  courseSessionReportsCleared: "how many session reports picked the person (who engaged well, who might need a hand): what facilitators wrote about them",
+  courseAttendanceMarksCleared: "how many registers carried an attendance mark or participant note about the person: what facilitators recorded about them",
+  courseRequestsDeleted: "how many requests were made of the people running a programme, including those about the person: what staff wrote about them",
+  admissionReviewsDeleted: "how many reviews staff wrote about the person on the combined form: what the committee wrote about them",
+  admissionDecisionsDeleted: "how many decisions staff made on the person's combined-form applications: that there was a decision is the committee's to tell",
+  admissionAssessmentsDeleted: "how many assessments were made of the person's answers: a fact about what the committee did",
+  coursePlacementNotesDeleted: "how many notes staff wrote about the person's placement on a course: what the committee wrote about them",
+  memberNotesDeleted: "how many notes staff kept about the person: what the committee wrote about them",
+  conductFlagDeleted: "whether a conduct flag about the person went: a fact only the committee holds",
   intakeApplicationsDeleted:
     "how many applications to a per-course term's intakes went; held back with the rest of that term's counts, which " +
     "sit beside the counts of what was decided and written about the person",
