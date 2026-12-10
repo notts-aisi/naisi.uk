@@ -1,4 +1,5 @@
 import type { Role } from "@/lib/firebase/session";
+import { emulatorModeNow } from "@/lib/firebase/emulatorWiring";
 import type { NotificationPrefs } from "./notifications";
 
 export type AffiliationStatus =
@@ -83,6 +84,14 @@ export const FIELD_LIMITS = {
 export const UNI_EMAIL_PATTERN = /^[^@\s]+@([a-z0-9-]+\.)*nottingham\.ac\.uk$/i;
 
 /**
+ * A RESERVED DOMAIN, university.example, THE RULE ACCEPTS ONLY IN EMULATOR MODE (`emulatorModeNow`: the emulator build flag AND a reserved
+ * project id). The site only sends a confirmation to a university address, and the emulator browser suite must not carry an
+ * address on the university's real domain. `example` is reserved: nothing can ever be delivered to it. With either
+ * fact missing, which is every real build, {@link validateUniversityEmail} is exactly what it was.
+ */
+export const EMULATOR_UNI_EMAIL_PATTERN = /^[^@\s]+@([a-z0-9-]+\.)*university\.example$/i;
+
+/**
  * Broader than UNI_EMAIL_PATTERN: matches ANY University of Nottingham address
  * we don't want used as a permanent sign-in identity — the UK campus
  * (nottingham.ac.uk + subdomains like exmail.nottingham.ac.uk) plus the China
@@ -119,7 +128,7 @@ export function validateUniversityEmail(email: string): string | null {
   const trimmed = email.trim();
   if (!trimmed) return "University email is required.";
   if (trimmed.length > FIELD_LIMITS.universityEmail) return "That email is too long.";
-  if (!UNI_EMAIL_PATTERN.test(trimmed)) {
+  if (!UNI_EMAIL_PATTERN.test(trimmed) && !(emulatorModeNow() && EMULATOR_UNI_EMAIL_PATTERN.test(trimmed))) {
     return "That doesn't look like a Nottingham email. If your affiliation uses a different address format, contact ai-safety@uonsu.com and we'll review it.";
   }
   return null;

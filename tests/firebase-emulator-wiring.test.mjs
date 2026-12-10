@@ -156,3 +156,95 @@ test("the runner sets the flag only beside a demo- project id, and refuses to st
   const nearby = runner.slice(Math.max(0, setsAt - 1500), setsAt + 1500);
   assert.match(nearby, /NEXT_PUBLIC_FIREBASE_PROJECT_ID: PROJECT_ID/);
 });
+
+// ---------------------------------------------------------------------------
+// The one other thing emulator mode changes: the university-email rule takes the reserved domain `university.example`
+// ---------------------------------------------------------------------------
+
+const { isEmulatorMode } = await loadTs("lib/firebase/emulatorWiring.ts");
+const users = await loadTs("lib/firestore/users.ts");
+
+/** Run `body` with the two build-time facts set (or unset) as a build would have them, then put them back. */
+function withFacts({ flag, projectId }, body) {
+  const before = { flag: process.env[FLAG], projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID };
+  const set = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value));
+  set(FLAG, flag);
+  set("NEXT_PUBLIC_FIREBASE_PROJECT_ID", projectId);
+  try {
+    return body();
+  } finally {
+    set(FLAG, before.flag);
+    set("NEXT_PUBLIC_FIREBASE_PROJECT_ID", before.projectId);
+  }
+}
+
+const RESERVED_ADDRESS = "una.fenwick@university.example";
+const REAL_ADDRESS = `una.fenwick@${["nottingham", "ac", "uk"].join(".")}`;
+
+test("one predicate: the wiring and the university-email rule both ask the same two facts", () => {
+  assert.equal(isEmulatorMode({ flag: "on", projectId: "demo-browser-spec" }), true);
+  for (const input of [
+    { flag: undefined, projectId: "demo-browser-spec" },
+    { flag: "ON", projectId: "demo-browser-spec" },
+    { flag: "on", projectId: undefined },
+    { flag: "on", projectId: "naisi-uk-dev" },
+    { flag: "on", projectId: "my-demo-project" },
+  ]) {
+    assert.equal(isEmulatorMode(input), false, JSON.stringify(input));
+  }
+  // The wiring is wired exactly when the predicate says so (and its ports are good).
+  for (const input of [ON, { ...ON, flag: undefined }, { ...ON, projectId: "real-project" }]) {
+    assert.equal(emulatorWiring(input) !== null, isEmulatorMode(input), JSON.stringify(input));
+  }
+  const wiring = read("src/lib/firebase/emulatorWiring.ts");
+  assert.match(wiring, /if \(!isEmulatorMode\(input\)\) return null;/, "the wiring does not ask the shared predicate");
+  assert.ok(wiring.includes("process.env.NEXT_PUBLIC_FIREBASE_EMULATORS") && wiring.includes("process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID"), "the two facts are not read as literals");
+  const rule = read("src/lib/firestore/users.ts");
+  assert.match(rule, /emulatorModeNow\(\) && EMULATOR_UNI_EMAIL_PATTERN\.test\(trimmed\)/);
+  assert.ok(!rule.includes(FLAG) && !rule.includes("demo-"), "the rule decides emulator mode in one place only: the shared predicate");
+});
+
+test("a university.example address is refused unless BOTH facts hold; a real university address is accepted in every case", () => {
+  const cases = [
+    { flag: undefined, projectId: undefined, reserved: false },
+    { flag: "on", projectId: undefined, reserved: false },
+    { flag: undefined, projectId: "demo-browser-spec", reserved: false },
+    { flag: "on", projectId: "naisi-uk-dev", reserved: false },
+    { flag: "on", projectId: "some-production-project", reserved: false },
+    { flag: "true", projectId: "demo-browser-spec", reserved: false },
+    { flag: "on", projectId: "demo-browser-spec", reserved: true },
+  ];
+  for (const facts of cases) {
+    withFacts(facts, () => {
+      assert.equal(users.validateUniversityEmail(RESERVED_ADDRESS) === null, facts.reserved, JSON.stringify(facts));
+      assert.equal(users.validateUniversityEmail(REAL_ADDRESS), null, JSON.stringify(facts));
+    });
+  }
+  // The pattern the rule has always held is untouched, byte for byte.
+  assert.equal(String(users.UNI_EMAIL_PATTERN), String(/^[^@\s]+@([a-z0-9-]+\.)*nottingham\.ac\.uk$/i));
+  // And what the reserved domain admits is only that domain: a look-alike is refused even in emulator mode.
+  withFacts({ flag: "on", projectId: "demo-browser-spec" }, () => {
+    for (const bad of ["a@university.example.com", "a@notuniversity.example", "a@example.com", "a@university.example@x", "@university.example"]) {
+      assert.notEqual(users.validateUniversityEmail(bad), null, bad);
+    }
+    assert.equal(users.validateUniversityEmail("a@sub.university.example"), null);
+  });
+});
+
+test("the reserved domain is named in the rule and in the emulator suite's seed, and nowhere that ships", () => {
+  const found = [];
+  for (const dir of ["src", "scripts", "tests", ".github"]) {
+    for (const file of filesUnder(join(ROOT, dir))) {
+      if (!/\.(ts|tsx|js|mjs|cjs|json|ya?ml)$/.test(file)) continue;
+      if (readFileSync(file, "utf8").includes("university.example")) found.push(relative(ROOT, file));
+    }
+  }
+  const allowed = new Set(["src/lib/firebase/emulatorWiring.ts", "src/lib/firestore/users.ts", "scripts/e2e/emulators/people.mjs", "tests/firebase-emulator-wiring.test.mjs", "tests/e2e-emulators-harness.test.mjs", "tests/public-tree.test.mjs"]);
+  assert.deepEqual(found.filter((file) => !allowed.has(file)), [], "a file names the reserved domain and is not on the list");
+  assert.ok(found.includes("src/lib/firestore/users.ts"));
+  // The flag is already held out of every apphosting file, example env file, workflow and config by the tests above, and
+  // the rule can only take the domain when the flag is on: so nothing that ships can accept it, by construction.
+  for (const name of readdirSync(ROOT).filter((n) => /^apphosting.*\.ya?ml$/.test(n) || /^\.env.*example/.test(n))) {
+    assert.ok(!read(name).includes("university.example"), `${name} names the reserved domain`);
+  }
+});

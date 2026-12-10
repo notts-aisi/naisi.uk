@@ -12,16 +12,14 @@
  */
 
 /**
- * THE ONE ADDRESS IN THE SEED NOT ON A RESERVED DOMAIN. "Confirm it now" sends a
- * confirmation to the university address on the account, and the site only
- * sends one to a university address (a subdomain of the university's own
- * domain is accepted), so the person who presses it has to have one. It is
- * made up, belongs to nobody, and the mail goes only to the catcher on
- * loopback (the server's SMTP is forced to it, and its blocker refuses every
- * other connection: tests/e2e-emulators-blocker.test.mjs). The harness guard
- * allows this one address, for this one person, and nothing else.
+ * THE ONE UNIVERSITY ADDRESS IN THE SEED. "Confirm it now" sends a confirmation to the university address on the
+ * account, and the site only sends one to a university address, so the person who presses it has to have one. It is on
+ * the reserved domain `university.example`, which the site's university-email rule accepts ONLY in emulator mode (the
+ * emulator build flag and a reserved project id: `src/lib/firebase/emulatorWiring.ts`), so nothing here is on the
+ * university's own domain. The address belongs to nobody, and the mail goes only to the catcher on loopback (the
+ * server's SMTP is forced to it, and its blocker refuses every other connection: tests/e2e-emulators-blocker.test.mjs).
  */
-export const CONFIRMABLE_ADDRESS = "una.fenwick@browser-spec.nottingham.ac.uk";
+export const CONFIRMABLE_ADDRESS = "una.fenwick@university.example";
 
 const person = (uid, displayName, role, over = {}) => ({
   uid,
