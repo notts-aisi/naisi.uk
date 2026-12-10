@@ -1075,7 +1075,24 @@ the site's own routes as the people who apply (`seedApplications.mjs`); starts
 a mail catcher and the stand-ins; runs the specs in a fixed order; and stops
 everything it started, by process id. Flags: `--skip-build`, `--spec <name>`,
 `--seed-only`, `--serve` (leave it
-all running to look at).
+all running to look at), and `--spec <name> --repeat <n>`: one start of the
+emulators, the build and the server, then the named spec `n` times, each repeat
+with that spec's own people put back first (`SPEC_RESETS` in the runner: the
+spec's seed module, run on its own, which makes the same accounts fresh again)
+and its failure artefacts kept in `artifacts/repeat-<number>`. Each repeat
+prints a line with its number and time, the last line says how many of `n`
+passed, and the exit code is non-zero if any failed. Only a spec with a reset
+can be repeated. The CI job does not use it. `--stop-on-failure` ends the
+repeats at the first failed one.
+
+**The approvals spec** (`approvals.spec.mjs`) is the Approvals page step of the
+older suite on this harness: it approves through the same
+`approvePendingApplicant`, six accounts one after another by one admin in one
+browser, then one account while a second admin session has the queue open. It
+checks the stored account (role, who, when) beside the card, and on a failure
+keeps the helper's message, every stored role and the page's last database
+answers in `artifacts/approvals/*.why.json`. Its people are
+`approvalsPeople.mjs`; it runs last, because approving sends a welcome email.
 
 **Ports**, none of them a default another job uses: the site 3106, Firestore
 8086, Auth 9096, Storage 9196, the emulator hub 4406, the mail catcher 1026

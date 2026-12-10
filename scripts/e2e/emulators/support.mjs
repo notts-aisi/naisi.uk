@@ -10,13 +10,13 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createStepRecorder, newIdentityPage, openBrowser, stubRecaptchaOnLoopback } from "../lib/browser.mjs";
+import { approvePendingApplicant, createStepRecorder, newIdentityPage, openBrowser, stubRecaptchaOnLoopback } from "../lib/browser.mjs";
 import { isLocalHost } from "./outside.mjs";
 import { signInWithPassword } from "../lib/browser.mjs";
 import { PEOPLE } from "./people.mjs";
 import { SEEDED_PASSWORD, PROJECT_ID } from "./config.mjs";
 
-export { openBrowser, stubRecaptchaOnLoopback, createStepRecorder };
+export { approvePendingApplicant, openBrowser, stubRecaptchaOnLoopback, createStepRecorder };
 
 /** Where this run is, from the environment the runner gave. Throws outside the runner. */
 export function target() {

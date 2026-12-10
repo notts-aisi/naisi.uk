@@ -81,6 +81,8 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "lead:one person is put on hold with a reason",
     "negative:a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "negative:an Autumn application still opens and draws what its record holds",
+    "approvals:one admin approves several waiting accounts one after another, reloading between them, and each card leaves the queue and each stored account is a member, approved by that admin just now",
+    "approvals:an approval made while a second admin session has the queue open leaves no card for that account on the second session after its own refresh, and leaves the other waiting account there",
     "smoke:a seeded member signs in through the login form and reaches the member area",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {

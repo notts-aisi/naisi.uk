@@ -31,6 +31,8 @@
  *   npm run e2e:emulators                       build, run every spec
  *   npm run e2e:emulators -- --skip-build       reuse this mode's last build
  *   npm run e2e:emulators -- --spec applicant   only specs whose name contains it
+ *   npm run e2e:emulators -- --spec approvals --repeat 50
+ *                                               one start, then that spec fifty times over, its own people put back before each
  *   npm run e2e:emulators -- --seed-only        start the emulators, seed, stop
  *   npm run e2e:emulators -- --serve            everything but the specs, left running until stopped
  */
@@ -301,6 +303,19 @@ async function seed() {
   });
 }
 
+/** Runs a spec's own seed module on its own, which puts the people it owns back as they were. */
+async function resetPeople(file) {
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(ROOT, "scripts", "e2e", "emulators", file)], {
+      cwd: ROOT,
+      env: { ...baseEnv(), ...emulatorEnv() },
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${file} exited ${code}`))));
+  });
+}
+
 /** The applications, sent through the site's own routes as the people who apply. Needs the site up. */
 async function seedApplications() {
   log("Sending the seeded applications through the site's routes...");
@@ -383,7 +398,30 @@ async function startServer() {
  * into review, which changes every count, so the details come last. A spec not
  * listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "approvals"];
+
+/**
+ * Specs that own people the seed does not write: a module that, run on its own,
+ * puts those people back as they were before the spec ran (it is the seed
+ * module's `reset`). The runner runs it right before the spec, so no other spec
+ * sees them, and before every repeat, which is what makes a spec repeatable in
+ * one world. Keyed by spec name, valued by a file in `scripts/e2e/emulators/`.
+ *
+ * The approvals spec runs LAST: it approves accounts (and so sends the
+ * welcome email for each), which no earlier spec's counts should have to
+ * allow for.
+ */
+export const SPEC_RESETS = { approvals: "approvalsPeople.mjs" };
+
+/** Why `--repeat` cannot be used as asked, or null. Pure. */
+export function repeatProblem({ repeat, only, files }) {
+  if (!Number.isInteger(repeat) || repeat < 1) return "--repeat takes a whole number of one or more.";
+  if (!only) return "--repeat needs --spec: a repeat of every spec would run them in a world they have already used.";
+  const names = files.map((file) => file.split("/").pop().replace(/\.spec\.mjs$/, ""));
+  const without = names.filter((name) => !SPEC_RESETS[name]);
+  if (without.length) return `--repeat cannot repeat ${without.join(", ")}: nothing puts its people back (SPEC_RESETS), so a second run would find nobody left to act on.`;
+  return null;
+}
 
 /** The spec files to run, by the filters given. */
 export function specFiles({ only = null } = {}) {
@@ -456,9 +494,11 @@ export function outsideProblems() {
  * list of files in an order of its own), and says what happened to each. The
  * code is 0 only when every file passed.
  */
-async function runSpecs(files) {
+async function runSpecs(files, { artifactsDir = ARTIFACTS_DIR } = {}) {
   let worst = 0;
   for (const file of files) {
+    const reset = SPEC_RESETS[file.split("/").pop().replace(/\.spec\.mjs$/, "")];
+    if (reset) await resetPeople(reset);
     const code = await new Promise((resolve) => {
       const child = spawn(process.execPath, ["--test", `--test-timeout=${SPEC_TIMEOUT_MS}`, file], {
         cwd: ROOT,
@@ -469,7 +509,7 @@ async function runSpecs(files) {
           E2E_EMULATORS: "1",
           E2E_EMULATORS_ORIGIN: ORIGIN,
           E2E_EMULATORS_MARKER_DIR: MARKER_DIR,
-          E2E_EMULATORS_ARTIFACTS_DIR: ARTIFACTS_DIR,
+          E2E_EMULATORS_ARTIFACTS_DIR: artifactsDir,
           MAILPIT_URL,
           E2E_FAKE_CLAUDE_URL: FAKE_CLAUDE_URL,
         },
@@ -486,6 +526,7 @@ async function main() {
   const args = process.argv.slice(2);
   const flag = (name) => args.includes(name);
   const only = args.includes("--spec") ? args[args.indexOf("--spec") + 1] : null;
+  const repeat = args.includes("--repeat") ? Number(args[args.indexOf("--repeat") + 1]) : null;
   const times = [];
   const lap = (name, from) => times.push(`${name} ${((Date.now() - from) / 1000).toFixed(0)}s`);
   const onSignal = (name, code) => () => {
@@ -496,6 +537,10 @@ async function main() {
   process.on("SIGINT", onSignal("SIGINT", 130));
   process.on("SIGTERM", onSignal("SIGTERM", 143));
 
+  if (repeat !== null) {
+    const problem = repeatProblem({ repeat, only, files: only ? specFiles({ only }) : [] });
+    if (problem) fail(problem);
+  }
   preflight();
   mkdirSync(WORK, { recursive: true });
   rmSync(OUTBOUND_LOG, { force: true });
@@ -531,6 +576,29 @@ async function main() {
     const files = specFiles({ only });
     if (!files.length) fail("No spec file matches.");
     t = Date.now();
+    if (repeat !== null) {
+      // One start, `repeat` runs of the named specs, each with its people put back first and its own artefacts folder.
+      const results = [];
+      for (let run = 1; run <= repeat; run += 1) {
+        const began = Date.now();
+        rmSync(MARKER_DIR, { recursive: true, force: true });
+        mkdirSync(MARKER_DIR, { recursive: true });
+        const runCode = await runSpecs(files, { artifactsDir: join(ARTIFACTS_DIR, `repeat-${run}`) });
+        const runProblems = runCode === 0 ? markerProblems(files) : [];
+        for (const problem of runProblems) console.error(`[e2e:emulators] repeat ${run}: ${problem}`);
+        const passed = runCode === 0 && runProblems.length === 0;
+        results.push(passed);
+        log(`repeat ${run} of ${repeat}: ${passed ? "passed" : "FAILED"} in ${((Date.now() - began) / 1000).toFixed(1)}s${passed ? "" : ` (artefacts: ${join(ARTIFACTS_DIR, `repeat-${run}`)})`}`);
+        if (!passed && flag("--stop-on-failure")) break;
+      }
+      lap("specs", t);
+      const outside = outsideProblems();
+      for (const problem of outside) console.error(`[e2e:emulators] ${problem}`);
+      await teardown();
+      const passedCount = results.filter(Boolean).length;
+      log(`${passedCount} of ${repeat} passed. ${times.join("; ")}`);
+      process.exit(passedCount === repeat && outside.length === 0 ? 0 : 1);
+    }
     const code = await runSpecs(files);
     lap("specs", t);
     const problems = [...(code === 0 ? markerProblems(files) : []), ...outsideProblems()];
