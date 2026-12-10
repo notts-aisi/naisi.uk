@@ -166,6 +166,7 @@ export const TERM_UNREADABLE = "This term’s settings could not be read, so the
 export const FINISH_JOINING_FIRST = "Finish setting up your account first, then start your application.";
 export const KEPT_BACK_ALREADY_THROUGH = "That application is not waiting for a check.";
 export const KEPT_BACK_ONLY_ADMINS = "Only an admin can let an application through.";
+export const KEPT_BACK_ACCOUNT_REFUSED = "This person's account was turned down in Approvals, so their application can't be let into review.";
 export const KEPT_BACK_NO_LONGER_FITS =
   "The questions changed after this was sent, so its answers no longer fit them. It stays waiting for a check.";
 export const NEEDS_SIGN_IN = "Sign in to apply.";

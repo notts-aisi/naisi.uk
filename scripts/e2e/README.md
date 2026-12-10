@@ -938,12 +938,21 @@ a new spec gets them without asking:
   what was typed into every input, the network (the sign-in exchange and the
   session cookie on every request) and every screen, so: the helpers that type
   a password stop the trace for exactly the typing and the exchange
-  (`pauseTracingFor`, `scripts/e2e/lib/trace.mjs`); a run with `E2E_TRACE=1` on a
-  CI runner that holds a real sign-in (the admin's password, or a real project)
-  stops before a browser opens; and the workflow's screenshot uploads name
-  only `.png` and `.txt` files and exclude `**/*.trace.zip`. The CI jobs never
-  write a trace, and with tracing off a failed step still leaves its
-  screenshot and page text.
+  (`pauseTracingFor`, `scripts/e2e/lib/trace.mjs`), and start a new one only
+  when the sign-in went through and no password box still holds anything: a
+  sign-in that FAILS leaves no trace at all, because a snapshot of a page
+  keeps the value of every input on it, and the failed step keeps its
+  screenshot and page text as it does with tracing off; a run with
+  `E2E_TRACE=1` on a CI runner that holds a real sign-in or any credential
+  (the admin's password, the reCAPTCHA bypass secret, a cloud credential, or
+  anything but emulators on that machine under a `demo-` project) stops before
+  a browser opens; and the workflow's screenshot uploads name only `.png` and
+  `.txt` files and exclude `**/*.trace.zip`. The CI jobs that hold a sign-in
+  never write a trace, and with tracing off a failed step still leaves its
+  screenshot and page text. A trace made after a sign-in still holds that
+  session (its cookie and its tokens are on the requests), so a trace from a
+  run against the dev project stays on the machine that made it: never attach
+  one to an issue or a pull request.
 - **Actionable actions, never measured coordinates.** A spec drives the page
   through Playwright's locator actions (`click`, `fill`, `press`, `hover`,
   `dragTo`, `selectOption`, `scrollIntoViewIfNeeded`), which scroll the target

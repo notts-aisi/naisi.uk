@@ -283,6 +283,8 @@ export const WHY_NONE = "No university email";
 export type WaitingInput = {
   /** Whether each waiting person's university email is confirmed NOW, by uid. A person not in it reads as not confirmed. */
   confirmed: ReadonlyMap<string, boolean>;
+  /** The waiting people whose account has been turned down in Approvals or is gone: they are in no row and no count of the block. */
+  refused?: ReadonlySet<string>;
   canLetThrough: boolean;
 };
 
@@ -405,7 +407,7 @@ export function allFor(
   const readable = facts.filter((fact) => gate.read(fact.application.uid)).map((fact) => internalRow(fact, context, sections));
   // The ONE function that works out a stage says which are kept back: they are in no row, count or tile below.
   const entries = readable.filter((entry) => entry.row.stage !== "kept-back");
-  const held = readable.filter((entry) => entry.row.stage === "kept-back");
+  const held = readable.filter((entry) => entry.row.stage === "kept-back" && !waiting.refused?.has(entry.row.uid));
   const counts = stageCounts(entries.map((entry) => entry.row.stage));
   const shown = entries
     .filter((entry) => passes(entry, filters, gate.email(entry.row.uid)))

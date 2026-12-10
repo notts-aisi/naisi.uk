@@ -43,6 +43,9 @@
  */
 export const FUNNEL_RETURN_PREFIXES = ["/courses/", "/apply/", "/applications/"] as const;
 
+/** The longest return address taken. */
+export const MAX_RETURN_LENGTH = 300;
+
 /** True when `raw` is one of the funnel return addresses. */
 export function isFunnelReturn(raw: string | null | undefined): boolean {
   return safeFunnelReturn(raw) !== null;
@@ -51,6 +54,9 @@ export function isFunnelReturn(raw: string | null | undefined): boolean {
 /** `raw` when it is a safe funnel return address, otherwise null. */
 export function safeFunnelReturn(raw: string | null | undefined): string | null {
   if (!raw) return null;
+  // No address this site makes for these pages comes near this. A return address is carried in a link and, since the
+  // confirmation email carries one, inside a signed token: it is not somewhere to put an arbitrary amount of text.
+  if (raw.length > MAX_RETURN_LENGTH) return null;
   if (!FUNNEL_RETURN_PREFIXES.some((prefix) => raw.startsWith(prefix))) return null;
   // Backslashes and control characters never appear in a path this site
   // generates, and both are the raw material of redirect tricks.
@@ -65,7 +71,11 @@ export function safeFunnelReturn(raw: string | null | undefined): string | null 
   // untouched while a real traversal segment is refused. The query string and
   // fragment are split off first: they are not path segments and a "?a=.." is
   // not a traversal.
-  const path = raw.split(/[?#]/, 1)[0];
+  //
+  // A browser reads `%2e` as a dot when it works out where a path leads, in either case and mixed with a real one
+  // (`%2e%2e`, `.%2E`), so the segments are tested as the browser will read them: otherwise `/apply/%2e%2e/admin`
+  // starts with an allowed prefix and lands on `/admin`.
+  const path = raw.split(/[?#]/, 1)[0].replace(/%2e/gi, ".");
   if (path.split("/").includes("..")) return null;
   return raw;
 }
