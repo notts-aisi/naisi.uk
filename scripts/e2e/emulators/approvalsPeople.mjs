@@ -16,16 +16,17 @@
  */
 import { pathToFileURL } from "node:url";
 import { SEEDED_PASSWORD } from "./config.mjs";
+import { PEOPLE } from "./people.mjs";
 import { assertEmulatorsOnly, seedAuth, seedDb, userDocument } from "./seed.mjs";
 
+// Built from the seeded waiting account with a confirmed university email, so a person here is exactly that kind
+// of account and nothing in this file sets any privilege.
 const waiting = (uid, displayName) => ({
+  ...PEOPLE.confirmedWaiting,
   uid,
   displayName,
-  role: "pending",
   email: `${uid}@example.com`,
-  uniConfirmed: true,
   universityEmail: `${uid}@students.example.com`,
-  suRecognised: false,
 });
 
 /** How many accounts the one journey approves, one after another. */
