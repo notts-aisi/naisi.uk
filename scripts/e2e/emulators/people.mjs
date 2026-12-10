@@ -1,0 +1,108 @@
+/**
+ * Everybody the emulator browser suite seeds, and the ids it seeds around
+ * them. Imported by the seed and by every spec, so a name, an address or an id
+ * is written once.
+ *
+ * Every name is plainly invented and every address is on a reserved domain
+ * (`example.com`; RFC 2606), so nothing here can reach an inbox, and
+ * `tests/e2e-emulators-harness.test.mjs` fails a file in this folder that
+ * carries any other domain. The one exception, a university address typed by
+ * a person signing up through the site's own form, is in the applicant spec,
+ * and mail in this mode goes only to the catcher the runner starts.
+ */
+
+const person = (uid, displayName, role, over = {}) => ({
+  uid,
+  displayName,
+  role,
+  email: `${uid}@example.com`,
+  /** The university address on the account: reserved domain, already confirmed. */
+  universityEmail: `${uid}@students.example.com`,
+  suRecognised: false,
+  ...over,
+});
+
+/** The committee, then the members. `waiting` is still waiting to be approved and has not confirmed a university email. */
+export const PEOPLE = {
+  admin: person("spec-admin", "Ada Quillfeather", "admin"),
+  lead: person("spec-lead", "Lena Marchbank", "committee", { suRecognised: true }),
+  reviewerOne: person("spec-reviewer-one", "Rowan Thistlewood", "committee", { suRecognised: true }),
+  reviewerTwo: person("spec-reviewer-two", "Sabine Oakhurst", "committee", { suRecognised: true }),
+  /** The lead of the invitation-only course and of nothing else. */
+  otherLead: person("spec-other-lead", "Odette Fairweather", "committee", { suRecognised: true }),
+  bea: person("spec-bea", "Bea Lindenmoor", "member"),
+  carl: person("spec-carl", "Carl Ashdown", "member"),
+  dara: person("spec-dara", "Dara Wintergreen", "member"),
+  elio: person("spec-elio", "Elio Brackenridge", "member"),
+  /** A member who has applied to nothing and holds no role. */
+  nobody: person("spec-nobody", "Nell Cartwright", "member"),
+  /** Applied on Autumn's combined form, one sent application, as the older form stores it. */
+  autumn: person("spec-autumn", "Aubrey Cobbleford", "member"),
+  /** An account still waiting: no confirmed university email. */
+  waiting: person("spec-waiting", "Wren Dunmore", "pending", { universityEmail: null }),
+};
+
+export const ALL_PEOPLE = Object.values(PEOPLE);
+
+/** The term, its three courses' intakes and the extra intakes the negative checks use. */
+export const TERM = "spring-2027__bspec001";
+export const INTAKE = {
+  /** A fellowship taking applications: shared sections, its own, a link question and a time question. */
+  foundations: "foundations-fellowship-sp27",
+  /** A second fellowship taking applications, for a second application and a ranking. */
+  policy: "policy-fellowship-sp27",
+  /** An invitation-only course, invited from the first. */
+  incubator: "research-incubator-sp27",
+  /** Switched closed. */
+  closed: "closed-fellowship-sp27",
+  /** Never opened: a draft. */
+  draft: "draft-fellowship-sp27",
+};
+
+export const COURSE = {
+  foundations: "foundations-fellowship__bsc0001",
+  policy: "policy-fellowship__bsc0002",
+  incubator: "research-incubator__bsc0003",
+  closed: "closed-fellowship__bsc0004",
+  draft: "draft-fellowship__bsc0005",
+  autumn: "autumn-fellowship__bsc0006",
+};
+
+export const RUN = {
+  foundations: "foundations-spring-2027__bsr00001",
+  policy: "policy-spring-2027__bsr00002",
+  incubator: "incubator-spring-2027__bsr00003",
+  closed: "closed-spring-2027__bsr00004",
+  draft: "draft-spring-2027__bsr00005",
+  autumn: "autumn-fellowship-autumn-2026__bsr00006",
+};
+
+/** Question set ids on the term. */
+export const SETS = {
+  sharedAbout: "sh-about-ai",
+  sharedWeek: "sh-your-week",
+  foundationsOwn: "fd-reading",
+  foundationsTime: "fd-times",
+  policyOwn: "pl-own",
+  incubatorOwn: "ri-own",
+  closedOwn: "cl-own",
+  draftOwn: "dr-own",
+};
+
+/** Autumn's combined form. */
+export const AUTUMN = {
+  round: "autumn-2026__bspec000",
+  programme: "autumn-fellowship",
+  set: "autumn-why",
+  // The words the seeded application holds, which its page must draw.
+  answer: "I keep returning to how reading groups change what people believe.",
+  motivation: "I want to know which arguments survive being argued with.",
+};
+
+/** Words the specs assert on, set in the seed so the two cannot drift. */
+export const WORDS = {
+  hope: "I hope to learn how to judge which safety claims hold up under pressure.",
+  explain: "The reading argues that oversight gets harder as systems get more capable.",
+  link: "https://docs.google.com/document/d/browser-spec-example/edit",
+  policyOther: "I want to understand how rules for AI get written and enforced.",
+};

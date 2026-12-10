@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+/**
+ * THE BROWSER SPEC AGAINST THE FIREBASE EMULATORS (`npm run e2e:emulators`).
+ *
+ * Starts the Firestore, Auth and Storage emulators under a reserved `demo-`
+ * project id, seeds made-up people and a per-course term into them, builds the
+ * site with the browser's Firebase client pointed at them, starts it, starts
+ * a mail catcher and the stand-ins for the two outside checks, runs the
+ * specs in `tests/e2e-emulators/`, and stops everything it started, by
+ * process id.
+ *
+ * WHAT MAKES IT SAFE TO RUN ANYWHERE, AND ON A FORK'S PULL REQUEST:
+ *
+ *  - It holds no credential and reads none. Every child gets an environment
+ *    built from a short list of names, never `process.env` as it stands, so a
+ *    cloud login, a service account or an API key on the machine is not
+ *    passed down. It refuses to start while a `.env*` file that Next would
+ *    load exists, because such a file could name a real project.
+ *  - The project id is `demo-browser-spec`, Firebase's reserved prefix. It
+ *    refuses to start unless that is so and both emulator hosts are loopback.
+ *  - The browser client is built to talk to the emulators only when a
+ *    build-time flag is on AND the project id is a `demo-` one
+ *    (src/lib/firebase/emulatorWiring.ts).
+ *  - The server's own outgoing requests are fenced to this machine
+ *    (scripts/e2e/emulators/preload.cjs), and mail goes to the catcher on
+ *    loopback: nothing in this mode can send a real email.
+ *  - It stops only what it started, by process id, and refuses to start while
+ *    one of its ports is already held.
+ *
+ * Usage:
+ *   npm run e2e:emulators                       build, run every spec
+ *   npm run e2e:emulators -- --skip-build       reuse this mode's last build
+ *   npm run e2e:emulators -- --spec applicant   only specs whose name contains it
+ *   npm run e2e:emulators -- --arriving         also run arriving.spec.mjs
+ *   npm run e2e:emulators -- --seed-only        start the emulators, seed, stop
+ *   npm run e2e:emulators -- --serve            everything but the specs, left running until stopped
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { FAKE_CLAUDE_KEY, startFakeClaude } from "./e2e/lib/fakeClaude.mjs";
+import { clearMailbox, mailpitAvailable } from "./e2e/lib/mailpit.mjs";
+import {
+  AUTH_EMULATOR_HOST,
+  EMULATOR_WEB_API_KEY,
+  FAKE_CLAUDE_URL,
+  FIRESTORE_EMULATOR_HOST,
+  HOST,
+  MAILPIT_URL,
+  ORIGIN,
+  PORTS,
+  PROJECT_ID as CONFIGURED_PROJECT_ID,
+  STORAGE_EMULATOR_HOST,
+} from "./e2e/emulators/config.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PROJECT_ID = CONFIGURED_PROJECT_ID;
+const FIREBASE_CLI = join(ROOT, "scripts", "rules-tests", "node_modules", ".bin", "firebase");
+const NEXT_BIN = join(ROOT, "node_modules", ".bin", "next");
+const PRELOAD = join(ROOT, "scripts", "e2e", "emulators", "preload.cjs");
+// Outside .next, which `next build` empties.
+const WORK = join(ROOT, "node_modules", ".cache", "browser-spec");
+const BUILD_MARKER = join(WORK, "build.json");
+export const MARKER_DIR = join(WORK, "markers");
+export const ARTIFACTS_DIR = join(WORK, "artifacts");
+const SPEC_DIR = join(ROOT, "tests", "e2e-emulators");
+
+const log = (line) => console.log(`[e2e:emulators] ${line}`);
+
+/** Names a child may inherit from this process: nothing that carries a credential. */
+const INHERITED = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TERM", "CI", "GITHUB_ACTIONS", "JAVA_HOME", "SHELL", "USER", "TZ", "PLAYWRIGHT_BROWSERS_PATH", "E2E_TRACE", "ImageOS", "ImageVersion"];
+
+function baseEnv() {
+  const env = {};
+  for (const name of INHERITED) if (process.env[name] !== undefined) env[name] = process.env[name];
+  // Never consulted, and no update check or login prompt on a machine with one.
+  env.FIREBASE_CLI_DISABLE_UPDATE_CHECK = "true";
+  env.NO_UPDATE_NOTIFIER = "1";
+  env.NEXT_TELEMETRY_DISABLED = "1";
+  return env;
+}
+
+/** The emulators' addresses, for a child that talks to them. */
+const emulatorEnv = () => ({
+  GCLOUD_PROJECT: PROJECT_ID,
+  FIRESTORE_EMULATOR_HOST,
+  FIREBASE_AUTH_EMULATOR_HOST: AUTH_EMULATOR_HOST,
+  FIREBASE_STORAGE_EMULATOR_HOST: STORAGE_EMULATOR_HOST,
+});
+
+/** The environment of the site's build and server. */
+function siteEnv() {
+  return {
+    ...baseEnv(),
+    ...emulatorEnv(),
+    NODE_ENV: "production",
+    // The browser's client, pointed at the emulators (src/lib/firebase/emulatorWiring.ts).
+    // Inlined at build time, and honoured only beside a `demo-` project id.
+    NEXT_PUBLIC_FIREBASE_EMULATORS: "on",
+    NEXT_PUBLIC_FIREBASE_PROJECT_ID: PROJECT_ID,
+    NEXT_PUBLIC_FIREBASE_EMULATOR_AUTH_PORT: String(PORTS.auth),
+    NEXT_PUBLIC_FIREBASE_EMULATOR_FIRESTORE_PORT: String(PORTS.firestore),
+    NEXT_PUBLIC_FIREBASE_EMULATOR_STORAGE_PORT: String(PORTS.storage),
+    NEXT_PUBLIC_FIREBASE_API_KEY: EMULATOR_WEB_API_KEY,
+    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: `${PROJECT_ID}.invalid`,
+    NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: `${PROJECT_ID}.invalid`,
+    NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000",
+    NEXT_PUBLIC_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000",
+    FIREBASE_ADMIN_PROJECT_ID: PROJECT_ID,
+    NEXT_PUBLIC_APP_URL: ORIGIN,
+    NEXT_PUBLIC_DEV_BYPASS_AUTH: "false",
+    NEXT_PUBLIC_DEBUG_MONITOR: "false",
+    // The reCAPTCHA stand-in: the published always-pass secret, and a
+    // non-empty site key so the widget mounts (the specs serve the script).
+    RECAPTCHA_SECRET: "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe",
+    NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "e2e-loopback-recaptcha-stubbed-in-playwright",
+    EVENTS_TOKEN_SECRET: "browser-spec-token-secret-not-a-secret",
+    // All mail into the catcher on loopback.
+    SMTP_HOST: HOST,
+    SMTP_PORT: String(PORTS.mailSmtp),
+    SMTP_USER: "browser-spec",
+    SMTP_PASSWORD: "browser-spec",
+    SMTP_FROM_NAME: "NAISI (browser spec)",
+    SMTP_FROM_EMAIL: "browser-spec-sender@example.com",
+    EMAIL_DEFAULT_REPLY_TO: "browser-spec-reply@example.com",
+    // The two outside checks, answered on this machine.
+    ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY,
+    ANTHROPIC_BASE_URL: FAKE_CLAUDE_URL,
+    PANGRAM_API_KEY: "browser-spec-stand-in-not-a-key",
+    NODE_OPTIONS: `--require ${PRELOAD}`,
+  };
+}
+
+/** Children this run started, with the name each is stopped by. */
+const CHILDREN = [];
+let fakeClaude = null;
+let tearingDown = false;
+
+function portInUse(port) {
+  try {
+    return execFileSync("lsof", ["-ti", `TCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function killAndWait(child, timeoutMs = 8000) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const escalate = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.once("exit", () => {
+      clearTimeout(escalate);
+      resolve();
+    });
+    child.kill("SIGTERM");
+  });
+}
+
+async function teardown() {
+  if (tearingDown) return;
+  tearingDown = true;
+  for (const { child } of [...CHILDREN].reverse()) await killAndWait(child);
+  if (fakeClaude) await fakeClaude.close();
+}
+
+function killNow() {
+  tearingDown = true;
+  for (const { child } of [...CHILDREN].reverse()) if (child.exitCode === null) child.kill("SIGTERM");
+}
+
+function fail(message) {
+  console.error(`[e2e:emulators] ${message}`);
+  killNow();
+  process.exit(1);
+}
+
+/** The refusals that come before anything starts. */
+export function preflight() {
+  if (!PROJECT_ID.startsWith("demo-")) fail(`The project id ${JSON.stringify(PROJECT_ID)} does not start with demo-. Refusing to start.`);
+  for (const [name, host] of [
+    ["Firestore", FIRESTORE_EMULATOR_HOST],
+    ["Auth", AUTH_EMULATOR_HOST],
+    ["Storage", STORAGE_EMULATOR_HOST],
+  ]) {
+    if (!/^127\.0\.0\.1:\d{4,5}$/.test(host)) fail(`The ${name} emulator host ${JSON.stringify(host)} is not a loopback address. Refusing to start.`);
+  }
+  // A file Next would load could name a real project: refuse rather than read it.
+  const stray = readdirSync(ROOT).filter((name) => /^\.env(\..+)?$/.test(name) && !/example$/.test(name));
+  if (stray.length) {
+    fail(`${stray.join(", ")} exists in the repository folder, and Next loads it into a build. This mode takes every setting from the runner and refuses to build beside a file that could name a real project: move it aside and run again.`);
+  }
+  if (!existsSync(FIREBASE_CLI)) fail("firebase-tools is not installed: run `npm ci` in scripts/rules-tests.");
+  try {
+    execFileSync("java", ["-version"], { stdio: "ignore" });
+  } catch {
+    fail("java is not on the PATH, and the Firestore emulator is a Java process.");
+  }
+  const held = Object.entries(PORTS).filter(([, port]) => portInUse(port));
+  if (held.length) {
+    fail(`These ports are already held: ${held.map(([n, p]) => `${n} ${p}`).join(", ")}. This runner refuses to use a listener it did not start.`);
+  }
+}
+
+function spawnLogged(name, cmd, args, { env, cwd = ROOT, logFile }) {
+  const fd = openSync(logFile, "w");
+  const child = spawn(cmd, args, { cwd, env, stdio: ["ignore", fd, fd] });
+  child.on("error", () => {});
+  child.on("exit", (code, signal) => {
+    if (!tearingDown) console.error(`[e2e:emulators] ${name} EXITED MID-RUN (code=${code}, signal=${signal}); see ${logFile}.`);
+  });
+  CHILDREN.push({ name, child });
+  return child;
+}
+
+async function waitFor(what, check, { timeoutMs, child, logFile }) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (child && child.exitCode !== null) fail(`${what} exited before it was ready; see ${logFile}.`);
+    try {
+      if (await check()) return;
+    } catch {
+      /* not yet */
+    }
+    if (Date.now() > deadline) fail(`${what} was not ready after ${Math.round(timeoutMs / 1000)}s; see ${logFile}.`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+async function startEmulators() {
+  const logFile = join(WORK, "emulators.log");
+  log(`Starting the Firestore, Auth and Storage emulators under ${PROJECT_ID} (log: ${logFile})...`);
+  const child = spawnLogged(
+    "emulators",
+    FIREBASE_CLI,
+    ["emulators:start", "--only", "auth,firestore,storage", "--project", PROJECT_ID, "--config", "firebase.browser-spec.json"],
+    { env: { ...baseEnv(), GCLOUD_PROJECT: PROJECT_ID }, logFile },
+  );
+  for (const [name, port] of [["Firestore", PORTS.firestore], ["Auth", PORTS.auth], ["Storage", PORTS.storage]]) {
+    await waitFor(`The ${name} emulator`, async () => (await fetch(`http://${HOST}:${port}/`)).status > 0, { timeoutMs: 180_000, child, logFile });
+  }
+  log("The emulators are up.");
+}
+
+async function seed() {
+  log("Seeding made-up people and a per-course term into the emulators...");
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(ROOT, "scripts", "e2e", "emulators", "seed.mjs")], {
+      cwd: ROOT,
+      env: { ...baseEnv(), ...emulatorEnv() },
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`the seed exited ${code}`))));
+  });
+}
+
+async function startMailpit() {
+  log("Starting the mail catcher on loopback...");
+  const child = spawn(
+    "mailpit",
+    ["--listen", `${HOST}:${PORTS.mailHttp}`, "--smtp", `${HOST}:${PORTS.mailSmtp}`, "--smtp-auth-accept-any", "--smtp-auth-allow-insecure"],
+    { stdio: "ignore", env: baseEnv() },
+  );
+  child.on("error", () => {});
+  CHILDREN.push({ name: "mailpit", child });
+  process.env.MAILPIT_URL = MAILPIT_URL;
+  await waitFor("The mail catcher", () => mailpitAvailable(), { timeoutMs: 15_000, child, logFile: "(no log)" });
+}
+
+async function ensureBuild(skipBuild) {
+  const wanted = { project: PROJECT_ID, origin: ORIGIN, authPort: PORTS.auth, firestorePort: PORTS.firestore, storagePort: PORTS.storage };
+  if (skipBuild) {
+    try {
+      const marker = JSON.parse(readFileSync(BUILD_MARKER, "utf8"));
+      if (Object.entries(wanted).every(([k, v]) => marker[k] === v)) {
+        log("--skip-build: reusing this mode's last build.");
+        return;
+      }
+    } catch {
+      /* no marker */
+    }
+    log("--skip-build was asked for, but there is no build made for this mode: building.");
+  }
+  if (portInUse(3000)) fail("Something is listening on :3000 (probably `npm run dev`); `next build` would clobber the folder it serves from.");
+  log("Building the site (next build)...");
+  await new Promise((resolve, reject) => {
+    const child = spawn(NEXT_BIN, ["build"], { cwd: ROOT, env: siteEnv(), stdio: "inherit" });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`next build exited ${code}`))));
+  });
+  writeFileSync(BUILD_MARKER, JSON.stringify({ ...wanted, builtAt: new Date().toISOString() }, null, 2));
+}
+
+async function startServer() {
+  const logFile = join(WORK, "server.log");
+  log(`Starting the site on ${ORIGIN} (log: ${logFile})...`);
+  const child = spawnLogged("server", NEXT_BIN, ["start", "-H", HOST, "-p", String(PORTS.server)], { env: siteEnv(), logFile });
+  await waitFor("The site", async () => (await fetch(`${ORIGIN}/login`, { redirect: "manual" })).status > 0, { timeoutMs: 120_000, child, logFile });
+  log("The site is up.");
+}
+
+/** The spec files to run, by the filters given. */
+export function specFiles({ only = null, arriving = false } = {}) {
+  return readdirSync(SPEC_DIR)
+    .filter((name) => name.endsWith(".spec.mjs"))
+    .filter((name) => arriving || name !== "arriving.spec.mjs")
+    .filter((name) => !only || name.includes(only))
+    .sort()
+    .map((name) => join("tests", "e2e-emulators", name));
+}
+
+function runSpecs(files) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--test", "--test-concurrency=1", ...files], {
+      cwd: ROOT,
+      stdio: "inherit",
+      env: {
+        ...baseEnv(),
+        ...emulatorEnv(),
+        E2E_EMULATORS: "1",
+        E2E_EMULATORS_ORIGIN: ORIGIN,
+        E2E_EMULATORS_MARKER_DIR: MARKER_DIR,
+        E2E_EMULATORS_ARTIFACTS_DIR: ARTIFACTS_DIR,
+        MAILPIT_URL,
+        E2E_FAKE_CLAUDE_URL: FAKE_CLAUDE_URL,
+      },
+    });
+    child.on("exit", (code) => resolve(code ?? 1));
+  });
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const flag = (name) => args.includes(name);
+  const only = args.includes("--spec") ? args[args.indexOf("--spec") + 1] : null;
+  const times = [];
+  const lap = (name, from) => times.push(`${name} ${((Date.now() - from) / 1000).toFixed(0)}s`);
+  const onSignal = (name, code) => () => {
+    console.error(`[e2e:emulators] ${name} received: stopping what this run started.`);
+    killNow();
+    process.exit(code);
+  };
+  process.on("SIGINT", onSignal("SIGINT", 130));
+  process.on("SIGTERM", onSignal("SIGTERM", 143));
+
+  preflight();
+  mkdirSync(WORK, { recursive: true });
+  mkdirSync(MARKER_DIR, { recursive: true });
+  mkdirSync(ARTIFACTS_DIR, { recursive: true });
+  rmSync(MARKER_DIR, { recursive: true, force: true });
+  mkdirSync(MARKER_DIR, { recursive: true });
+  try {
+    let t = Date.now();
+    await startEmulators();
+    await seed();
+    lap("emulators and seed", t);
+    if (flag("--seed-only")) {
+      await teardown();
+      log(`Done. ${times.join("; ")}`);
+      process.exit(0);
+    }
+    t = Date.now();
+    await ensureBuild(flag("--skip-build"));
+    lap("build", t);
+    t = Date.now();
+    await startMailpit();
+    fakeClaude = await startFakeClaude({ port: PORTS.fakeClaude, log });
+    await startServer();
+    await clearMailbox();
+    lap("start", t);
+    if (flag("--serve")) {
+      log(`Everything is up for exploring at ${ORIGIN} (mail at ${MAILPIT_URL}). Stop it with SIGTERM.`);
+      await new Promise(() => {});
+    }
+    const files = specFiles({ only, arriving: flag("--arriving") });
+    if (!files.length) fail("No spec file matches.");
+    t = Date.now();
+    const code = await runSpecs(files);
+    lap("specs", t);
+    await teardown();
+    log(`${code === 0 ? "Passed" : "FAILED"}. ${times.join("; ")}`);
+    process.exit(code);
+  } catch (err) {
+    console.error(err);
+    await teardown();
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();
