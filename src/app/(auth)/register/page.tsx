@@ -41,6 +41,7 @@ import {
   FIELD_LIMITS,
   STATUSES_WITH_GRADUATION,
   subjectLabel,
+  universityEmailHtmlPattern,
   validateUniversityEmail,
   type AffiliationStatus,
 } from "@/lib/firestore/users";
@@ -924,7 +925,7 @@ function RegisterPageInner() {
                 onChange={(e) => setUniversityEmail(e.target.value)}
                 placeholder="you@nottingham.ac.uk"
                 maxLength={FIELD_LIMITS.universityEmail}
-                pattern="^[^@\s]+@([a-zA-Z0-9-]+\.)*nottingham\.ac\.uk$"
+                pattern={universityEmailHtmlPattern()}
                 title="Use your University of Nottingham email address"
                 required
               />

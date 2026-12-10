@@ -21,7 +21,7 @@ import { POST as sendConfirmation } from "@/app/api/verify-email/send/route";
  * address per account, the lock after a bounce, only a waiting account whose address is not confirmed), and then the
  * send, by calling the send route itself with this request's own session and address (its limits on how often a
  * confirmation may be sent apply, and the email and the way back are exactly what the plain button sends). The
- * address is stored before the send, so a send that fails leaves it where the plain button can send again.
+ * address is stored before the send (a taken one is not stored, and is answered exactly as a free one), so a send that fails leaves it where the plain button can send again.
  *
  * Nothing but the caller's own account is read or written: the uid is the session's, never the request's.
  */
@@ -65,7 +65,8 @@ export async function POST(req: Request) {
   if (forwarded.status < 200 || forwarded.status >= 300) {
     // The address is stored; only the email did not go, and the plain button can send it again.
     const error = typeof told.error === "string" ? told.error : "We could not send the link. Try again in a moment.";
-    return NextResponse.json({ error, address: stored.address }, { status: forwarded.status, headers: NOT_KEPT });
+    return NextResponse.json({ error }, { status: forwarded.status, headers: NOT_KEPT });
   }
-  return NextResponse.json({ ok: true, address: stored.address, sent: told.sent !== false }, { headers: NOT_KEPT });
+  // The same body whether the address was free or held by another account: nothing here says which.
+  return NextResponse.json({ ok: true, sent: told.sent !== false }, { headers: NOT_KEPT });
 }

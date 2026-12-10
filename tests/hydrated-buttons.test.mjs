@@ -48,7 +48,7 @@ function rawPressables(source) {
     }
     const tag = source.slice(m.index, end + 1);
     const inert = /type="(?:button|reset)"/.test(tag) && !tag.includes("onClick");
-    if (!inert && (tag.includes("onClick") || tag.includes('type="submit"') || !/\btype=/.test(tag))) found.push(tag.replace(/\s+/g, " ").slice(0, 80));
+    if (!inert && (tag.includes("onClick") || tag.includes('type="submit"') || !/\btype=/.test(tag))) found.push(tag.replace(/\s+/g, " "));
   }
   return found;
 }
@@ -60,6 +60,8 @@ const state = TREES.flatMap((tree) => files(join(ROOT, tree)))
     file,
     pressable: rawPressables(source).length > 0 || /<form\b|onSubmit=/.test(source),
     gated: /useHydrated\(/.test(source),
+    // A raw pressable tag that does not itself read the hydrated flag (the wrappers are not raw tags).
+    bare: rawPressables(source).filter((tag) => !/hydrated/i.test(tag)).map((tag) => tag.slice(0, 80)),
   }));
 
 test("the walk found the trees' client components", () => {
@@ -73,6 +75,22 @@ test("every client component with a pressable button is gated, or listed with it
   assert.deepEqual(unlisted, [], "a screen draws a button that can be pressed before the page is live: use HydratedButton / HydratedUiButton from src/components/ui/Hydrated.tsx, or useHydrated, or list it with a reason");
 });
 
+/** The screens the Spring work wrote or edited: in these, EVERY pressable button goes through the wrappers (no raw one is left). */
+const SPRING = [
+  "ConfirmEmailButton", "AllApplications", "OneApplication", "DecidePanel", "ReadyToSendScreen", "StageEmails", "AssessmentBlock",
+  "ReviewersAndBatches", "IntakeReviewScreen", "IntakeTab", "AvailabilityStep", "WhenYoureFreePage", "TestimonialsTab", "FormBuilder",
+  "AddToTermDialog", "MakeTermButton", "KindAndColourCard", "Timeline", "TimelineEditor", "CourseEditor", "CoursePageEditor",
+];
+
+test("in a Spring screen EVERY pressable button is a gated one, not just one of them", () => {
+  // A text check cannot judge an older file that gates through a flag it derived from `useHydrated` (a `live` or an `idle`):
+  // run over every unlisted file, this finds the ones below, which are older than the Spring work and are not asked for here.
+  const offenders = state
+    .filter((each) => SPRING.some((name) => each.file.endsWith(`/${name}.tsx`)) && each.bare.length > 0)
+    .map((each) => `${each.file}: ${each.bare.length} (${each.bare[0]})`);
+  assert.deepEqual(offenders, [], "a Spring screen keeps a raw pressable button: use the wrappers from src/components/ui/Hydrated.tsx");
+});
+
 test("the registry is held both ways, with a reason per entry", () => {
   const loose = new Set(state.filter((each) => each.pressable && !each.gated).map((each) => each.file));
   for (const [file, reason] of Object.entries(NOT_GATED)) {
@@ -82,20 +100,10 @@ test("the registry is held both ways, with a reason per entry", () => {
   }
 });
 
-test("the Spring work's screens are gated and none is in the registry", () => {
-  for (const file of [
-    "ConfirmEmailButton", "AllApplications", "OneApplication", "DecidePanel", "ReadyToSendScreen", "StageEmails", "AssessmentBlock",
-    "ReviewersAndBatches", "IntakeReviewScreen", "IntakeTab", "AvailabilityStep", "WhenYoureFreePage", "TestimonialsTab", "FormBuilder",
-    "AddToTermDialog", "MakeTermButton", "KindAndColourCard", "Timeline", "TimelineEditor", "CourseEditor", "CoursePageEditor",
-  ]) {
-    const hit = state.find((each) => each.file.endsWith(`/${file}.tsx`));
-    assert.ok(hit, `${file} was not found`);
-    assert.ok(!(hit.file in NOT_GATED), `${file} is in the registry`);
-    assert.ok(!hit.pressable || hit.gated || !loose(hit.file), `${file} is not gated`);
+test("the Spring work's screens are not in the registry", () => {
+  for (const name of SPRING) {
+    const hit = state.find((each) => each.file.endsWith(`/${name}.tsx`));
+    assert.ok(hit, `${name} was not found`);
+    assert.ok(!(hit.file in NOT_GATED), `${name} is in the registry`);
   }
 });
-
-function loose(file) {
-  const hit = state.find((each) => each.file === file);
-  return hit.pressable && !hit.gated;
-}

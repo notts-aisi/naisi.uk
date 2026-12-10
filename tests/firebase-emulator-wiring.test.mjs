@@ -178,6 +178,7 @@ function withFacts({ flag, projectId }, body) {
   }
 }
 
+const UNI_DOMAIN = ["nottingham", "ac", "uk"].join(".");
 const RESERVED_ADDRESS = "una.fenwick@university.example";
 const REAL_ADDRESS = `una.fenwick@${["nottingham", "ac", "uk"].join(".")}`;
 
@@ -247,4 +248,30 @@ test("the reserved domain is named in the rule and in the emulator suite's seed,
   for (const name of readdirSync(ROOT).filter((n) => /^apphosting.*\.ya?ml$/.test(n) || /^\.env.*example/.test(n))) {
     assert.ok(!read(name).includes("university.example"), `${name} names the reserved domain`);
   }
+});
+
+test("the register page's HTML pattern is derived from the same rule: today's string without both facts, the reserved domain too with them", () => {
+  const today = "^[^@\\s]+@([a-zA-Z0-9-]+\\.)*nottingham\\.ac\\.uk$";
+  for (const facts of [
+    { flag: undefined, projectId: undefined },
+    { flag: "on", projectId: undefined },
+    { flag: undefined, projectId: "demo-browser-spec" },
+    { flag: "on", projectId: "naisi-uk-dev" },
+  ]) {
+    withFacts(facts, () => assert.equal(users.universityEmailHtmlPattern(), today, JSON.stringify(facts)));
+  }
+  withFacts({ flag: "on", projectId: "demo-browser-spec" }, () => {
+    const pattern = users.universityEmailHtmlPattern();
+    assert.notEqual(pattern, today);
+    // The attribute accepts what the rule accepts, in the engine's own terms (the browser's, minus its flag).
+    const re = new RegExp(pattern);
+    for (const address of ["a@university.example", "a@sub.university.example", "a@" + UNI_DOMAIN, "a@students." + UNI_DOMAIN]) {
+      assert.ok(re.test(address), address);
+      assert.equal(users.validateUniversityEmail(address), null, address);
+    }
+    for (const address of ["a@university.example.com", "a@example.com"]) assert.ok(!re.test(address), address);
+  });
+  const page = read("src/app/(auth)/register/page.tsx");
+  assert.match(page, /pattern=\{universityEmailHtmlPattern\(\)\}/);
+  assert.ok(!/pattern="/.test(page), "the register page carries a literal pattern again");
 });

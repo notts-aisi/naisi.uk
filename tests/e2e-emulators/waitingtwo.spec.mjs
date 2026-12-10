@@ -160,19 +160,23 @@ test("waiting, the second round: a form for an address, a count of those still w
         const [right] = await waitForMessagesTo(CORRECTED_ADDRESS, { count: 1, timeoutMs: WAIT });
         assert.equal((await mailbox()).length, beforeCorrection + 1, "the correction sent something other than one email");
         assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS);
-        // An address another account has confirmed is refused in the site's words, never says whose, and sends nothing.
+        // An address another account has confirmed is answered exactly as a free one (the same sentence on the screen), is
+        // not stored, and only that address's inbox is told, by the email the send route has always sent for such an address.
         await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).waitFor({ timeout: WAIT });
         await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
         const beforeTaken = (await mailbox()).length;
         await own.getByLabel(A.ADDRESS_LABEL, { exact: true }).fill(CONFIRMABLE_ADDRESS);
         await pressEnabled(own, W.CONFIRM_NOW);
-        await own.getByText(A.UNI_EMAIL_TAKEN).waitFor({ timeout: WAIT });
-        assert.equal(await own.getByText(PEOPLE.unconfirmed.displayName).count(), 0, "the refusal says whose address it is");
-        assert.equal((await mailbox()).length, beforeTaken, "a taken address was sent a link");
-        assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS, "a refused address was stored");
-        // The old link is for the old address: it confirms nothing on an account that now holds another.
-        await openLink(context, oldLink);
+        await own.getByText(W.confirmEmailed(CONFIRMABLE_ADDRESS, true)).waitFor({ timeout: WAIT });
+        const heldBy = await waitForMessagesTo(CONFIRMABLE_ADDRESS, { count: 2, timeoutMs: WAIT });
+        assert.equal(heldBy.filter((m) => m.Subject === "You already have a NAISI account").length, 1, "that address's inbox was not told it already has an account");
+        assert.equal((await mailbox()).length, beforeTaken + 1, "a taken address was sent more than the one email the send route sends for it");
+        assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS, "a taken address was stored");
+        // The old link is for the old address: it confirms nothing, is not marked used, and the page says so.
+        assert.equal(await openLink(context, oldLink), "This link is out of date");
         assert.ok(!(await account(tamsin)).profile.uniEmailVerifiedAt, "the link for the mistyped address confirmed the corrected one");
+        const oldToken = oldLink.split("/verify-email/")[1].split("?")[0];
+        assert.ok(!(await seedDb().doc(`emailVerifications/${oldToken}`).get()).data().verifiedAt, "the old link was marked used");
         const newLink = await linkOf(right);
         assert.equal(await openLink(context, newLink), "University email verified");
       });
@@ -199,7 +203,9 @@ test("waiting, the second round: a form for an address, a count of those still w
         await lead.goto(`${origin}${FOUNDATIONS}/ready`, { waitUntil: "domcontentloaded" });
         await lead.getByRole("button", { name: `Send ${bryn.displayName}’s decision` }).waitFor({ timeout: WAIT });
         await lead.getByRole("button", { name: `Send ${mira.displayName}’s decision` }).waitFor({ timeout: WAIT });
-        const batch = lead.getByRole("button", { name: /^Send \d+ now$/ });
+        // Wait for the page to be live first (the button is disabled until then), so what is read next is what a person reads.
+        const batch = lead.locator("button:not([disabled])").filter({ hasText: /^Send \d+ now$/ });
+        await batch.waitFor({ timeout: WAIT });
         assert.equal(await batch.innerText(), "Send 2 now", "the batch is not the two decisions this step made");
         const before = (await mailbox()).length;
         assert.equal(await lead.getByText(/stayed waiting/).count(), 0, "the sentence is there before anything was sent");

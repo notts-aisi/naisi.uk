@@ -99,7 +99,7 @@ describe("1. an account with no address adds one", () => {
     fresh();
     const done = await add("pia", `  ${MINE.toUpperCase()}  `, { next: BACK });
     assert.equal(done.status, 200, JSON.stringify(done.body));
-    assert.deepEqual(Object.keys(done.body).sort(), ["address", "ok", "sent"]);
+    assert.deepEqual(Object.keys(done.body).sort(), ["ok", "sent"]);
     assert.equal(account("pia").profile.universityEmail, MINE.toUpperCase());
     assert.ok(!account("pia").profile.uniEmailVerifiedAt);
     assert.equal(account("pia").role, "pending");
@@ -125,15 +125,35 @@ describe("1. an account with no address adds one", () => {
 
 describe("2. who is refused, and nothing is stored", () => {
   const before = () => JSON.stringify(world.db.paths().sort().map((p) => [p, world.db.read(p)]));
-  test("an address another account has confirmed: the site's words, never whose, nothing stored, no email", async () => {
+  test("an address another account has confirmed is answered exactly as a free one: the same status and body, nothing stored, and only that inbox is told", async () => {
     fresh();
-    const snapshot = before();
-    const done = await add("pia", SOMEBODY.toUpperCase());
-    assert.equal(done.status, 409);
-    assert.equal(done.body.error, words.UNI_EMAIL_TAKEN);
-    assert.ok(!/owen|park|somebody/i.test(JSON.stringify(done.body)));
-    assert.equal(before(), snapshot);
-    assert.equal(world.mail.length, 0);
+    const free = await add("pia", uni("free.address"));
+    assert.equal(free.status, 200);
+    fresh();
+    const taken = await add("pia", SOMEBODY.toUpperCase());
+    assert.equal(taken.status, free.status);
+    assert.deepEqual(taken.body, free.body, "a taken address is answered differently from a free one");
+    assert.ok(!/owen|park|somebody|already/i.test(JSON.stringify(taken.body)));
+    // Nothing is stored on the account (the send route's own token for the address aside), and the one email that goes is
+    // the one the send route has always sent for such an address, to the address and nobody else.
+    assert.equal(account("pia").profile.universityEmail ?? null, null, "a taken address was stored on the account");
+    assert.ok(!account("pia").profile.uniEmailVerifiedAt);
+    assert.equal(world.mail.length, 1);
+    assert.equal(world.mail[0].to, SOMEBODY.toLowerCase());
+    assert.equal(world.mail[0].subject, "You already have a NAISI account");
+  });
+
+  test("an account whose role is anything but exactly pending is refused, an unknown or missing role included", async () => {
+    for (const role of ["member", "committee", "admin", "rejected", "something-else", undefined]) {
+      fresh();
+      if (role === undefined) world.db.poke("users/pia", { role: null });
+      else world.db.poke("users/pia", { role });
+      const snapshot = before();
+      const done = await add("pia", MINE);
+      assert.ok([403, 401].includes(done.status), `${role}: ${done.status}`);
+      assert.equal(before(), snapshot, String(role));
+      assert.equal(world.mail.length, 0);
+    }
   });
 
   test("a malformed or non-university address, and no address at all", async () => {
@@ -206,8 +226,31 @@ describe("3. a mistyped address is replaced", () => {
     // The old token is for the old address: confirming it stamps nothing on an account that now holds another.
     const tokens = world.db.paths().filter((p) => p.startsWith("emailVerifications/"));
     assert.equal(tokens.length, 2, "a link for each address");
-    const stamped = await confirmViaToken(oldId);
-    assert.ok(!account("wen").profile.uniEmailVerifiedAt, `the old link stamped the new address: ${JSON.stringify(stamped)}`);
+    const stale = await confirmViaToken(oldId);
+    assert.equal(stale.ok, false);
+    assert.equal(stale.stale, true);
+    assert.equal(stale.error, confirmLib.STALE_LINK);
+    assert.equal(stale.error, "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.");
+    assert.ok(!account("wen").profile.uniEmailVerifiedAt, "the old link stamped the new address");
+    assert.ok(!world.db.read(oldToken).verifiedAt, "the old token was marked used");
+    // The newest link does confirm it.
+    const newest = world.db.paths().find((p) => p.startsWith("emailVerifications/") && p !== oldToken);
+    assert.equal((await confirmViaToken(newest.split("/")[1])).ok, true);
+    assert.ok(account("wen").profile.uniEmailVerifiedAt);
+  });
+
+  test("the joining flow is as it was: an account with no address on it yet confirms; and the landing page says the sentence for a stale link", async () => {
+    fresh();
+    await add("wen", uni("wen"));
+    const token = world.db.paths().find((p) => p.startsWith("emailVerifications/")).split("/")[1];
+    // No address on the account (the register tab, before its profile is saved): confirms as it always did.
+    world.db.poke("users/wen", { "profile.universityEmail": "" });
+    assert.equal((await confirmViaToken(token)).ok, true);
+    const page = readFileSync(join(process.cwd(), "src/app/verify-email/[tokenId]/page.tsx"), "utf8");
+    assert.match(page, /status: "stale"/);
+    assert.match(page, /<p>\{STALE_LINK\}<\/p>/);
+    // The profile page's own change of address goes through this same function (the link it sends is confirmed here).
+    assert.match(readFileSync(join(process.cwd(), "src/app/api/verify-email/confirm/route.ts"), "utf8"), /confirmUniEmailVerification/);
   });
 });
 
@@ -231,12 +274,11 @@ describe("4. the limits hold", () => {
   });
 });
 
-describe("5. the two borrowed sentences are the site's own", () => {
+describe("5. the borrowed sentence is the site's own, and the screen", () => {
   test("each equals its original", () => {
     const profile = readFileSync(join(process.cwd(), "src/features/profile/ProfileForm.tsx"), "utf8");
     assert.ok(profile.includes(`"${words.UNI_EMAIL_LOCKED}"`));
-    const confirm = readFileSync(join(process.cwd(), "src/lib/email/confirmUniEmailVerification.ts"), "utf8");
-    assert.ok(confirm.includes(`"${words.UNI_EMAIL_TAKEN}"`));
+    assert.ok(!("UNI_EMAIL_TAKEN" in words), "a sentence that tells whether an address has an account is back");
   });
 
   test("the screen: a line, one field labelled University email, Confirm it now, and Use a different address", () => {

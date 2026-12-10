@@ -45,20 +45,15 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
   async function saveTyped() {
     setBusy(true);
     setNote(null);
-    const done = await saveAndConfirmAddress(box.current?.value ?? typed, target.back);
+    const sentTo = (box.current?.value ?? typed).trim();
+    const done = await saveAndConfirmAddress(sentTo, target.back);
     setBusy(false);
     if (done.ok) {
-      setAddress(done.address);
-      setTyped(done.address);
+      setAddress(sentTo);
+      setTyped(sentTo);
       setEditing(false);
-      setNote(W.confirmEmailed(done.address, done.sent));
+      setNote(W.confirmEmailed(sentTo, done.sent));
       return;
-    }
-    if (done.address) {
-      // Stored, and only the email did not go: the plain button can send it again.
-      setAddress(done.address);
-      setTyped(done.address);
-      setEditing(false);
     }
     setNote(done.error);
   }
@@ -67,7 +62,7 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
 
   if (!address || editing) {
     return (
-      <span>
+      <div>
         {!target.address && !address ? <span className={form.help}>{ADD_ADDRESS_LINE}</span> : null}
         <div className={form.field}>
           <label htmlFor={fieldId} className={form.label}>
@@ -97,11 +92,11 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
           </>
         ) : null}
         {noteLine}
-      </span>
+      </div>
     );
   }
   return (
-    <span>
+    <div>
       <button type="button" className={form.textLink} disabled={!hydrated || busy} onClick={() => void press()}>
         {busy ? W.SENDING : W.CONFIRM_NOW}
       </button>{" "}
@@ -109,6 +104,6 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
         {USE_DIFFERENT_ADDRESS}
       </button>
       {noteLine}
-    </span>
+    </div>
   );
 }

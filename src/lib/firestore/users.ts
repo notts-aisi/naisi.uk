@@ -92,6 +92,18 @@ export const UNI_EMAIL_PATTERN = /^[^@\s]+@([a-z0-9-]+\.)*nottingham\.ac\.uk$/i;
 export const EMULATOR_UNI_EMAIL_PATTERN = /^[^@\s]+@([a-z0-9-]+\.)*university\.example$/i;
 
 /**
+ * The HTML `pattern` attribute of a university-email input, derived from the same rule as
+ * {@link validateUniversityEmail}: the university's own domain, and in emulator mode (`emulatorModeNow`) the reserved
+ * one too. Outside emulator mode, which is every deployed build, it is exactly the string the register page has always
+ * carried. (A browser refuses a submit whose value fails it before any script runs, so it has to agree with the rule.)
+ */
+export function universityEmailHtmlPattern(emulator: boolean = emulatorModeNow()): string {
+  return emulator
+    ? "^[^@\\s]+@([a-zA-Z0-9-]+\\.)*(nottingham\\.ac\\.uk|university\\.example)$"
+    : "^[^@\\s]+@([a-zA-Z0-9-]+\\.)*nottingham\\.ac\\.uk$";
+}
+
+/**
  * Broader than UNI_EMAIL_PATTERN: matches ANY University of Nottingham address
  * we don't want used as a permanent sign-in identity — the UK campus
  * (nottingham.ac.uk + subdomains like exmail.nottingham.ac.uk) plus the China

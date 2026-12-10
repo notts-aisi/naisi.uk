@@ -8,7 +8,6 @@ import {
   UNI_EMAIL_CHANGE_ON_PROFILE,
   UNI_EMAIL_JOIN_FIRST,
   UNI_EMAIL_LOCKED,
-  UNI_EMAIL_TAKEN,
 } from "./uniEmailWords";
 
 /**
@@ -39,8 +38,6 @@ import {
 /** The lock after a bounce lasts a day, as the profile form sets it. */
 export const UNI_EMAIL_LOCK_MS = 24 * 60 * 60 * 1000;
 
-const APPROVED = new Set(["member", "committee", "admin"]);
-
 export type UniEmailChange =
   | { ok: true; address: string; changed: boolean; preferredName: string }
   | { ok: false; status: 400 | 403 | 409; error: string };
@@ -58,9 +55,11 @@ export async function setWaitingAccountUniversityEmail(db: Firestore, uid: strin
   const invalid = validateUniversityEmail(address);
   if (invalid) return refuse(400, invalid);
 
-  // Another account holds it? A lookup over the accounts, as the confirmation's own is; asked again at the link.
-  const owner = await findVerifiedUniEmailOwner(db, address, uid);
-  if (owner) return refuse(409, UNI_EMAIL_TAKEN);
+  // Another account holds it? A lookup over the accounts, as the confirmation's own is; asked again at the link. It is NOT
+  // said: the answer is the same whether the address is free or taken (an oracle for "has a confirmed account" would
+  // be a new disclosure), nothing is stored for a taken one, and the send route tells only the inbox's owner (its "you
+  // already have an account" email). Every other check below runs the same for both.
+  const taken = (await findVerifiedUniEmailOwner(db, address, uid)) !== null;
 
   const ref = db.collection("users").doc(uid);
   return db.runTransaction(async (tx): Promise<UniEmailChange> => {
@@ -69,8 +68,9 @@ export async function setWaitingAccountUniversityEmail(db: Firestore, uid: strin
     const data = (snap.data() ?? {}) as Record<string, unknown>;
     const profile = data.profile && typeof data.profile === "object" && !Array.isArray(data.profile) ? (data.profile as Record<string, unknown>) : null;
     if (!profile) return refuse(409, UNI_EMAIL_JOIN_FIRST);
-    if (typeof data.role === "string" && APPROVED.has(data.role)) return refuse(403, UNI_EMAIL_CHANGE_ON_PROFILE);
+    // Fail closed: only an account that is exactly waiting may use this. A rejected one cannot apply at all.
     if (data.role === "rejected") return refuse(403, "This account cannot apply.");
+    if (data.role !== "pending") return refuse(403, UNI_EMAIL_CHANGE_ON_PROFILE);
     const about = aboutYouFromAccount(data);
     if (about.universityEmailVerified) return refuse(409, UNI_EMAIL_ALREADY_CONFIRMED);
 
@@ -93,7 +93,7 @@ export async function setWaitingAccountUniversityEmail(db: Firestore, uid: strin
     } else {
       patch["profile.universityEmailLockUntil"] = FieldValue.delete();
     }
-    tx.update(ref, patch);
-    return { ok: true, address, changed: true, preferredName };
+    if (!taken) tx.update(ref, patch);
+    return { ok: true, address, changed: !taken, preferredName };
   });
 }
