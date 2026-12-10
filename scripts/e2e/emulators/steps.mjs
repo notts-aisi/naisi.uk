@@ -30,7 +30,7 @@ export const STEPS = {
   ],
   waitingtwo: [
     "an account with no university address adds one from the form, one email arrives, its link confirms it, and the staff row then reads ready",
-    "an account with a mistyped address uses a different one: the old link confirms nothing, the new link does, and a taken address is refused in the site's words with nothing sent",
+    "an account with a mistyped address uses a different one: the old link confirms nothing, the new link does, and a taken address is answered as a free one, stored nowhere, with only the email the send route sends for it",
     "a batch sent with Send n now says how many accounts stayed waiting",
     "a kept-back application whose question changed is refused, then let through anyway by an admin, and the reviewer and the applicant both read the answer under Question changed after sending",
   ],
