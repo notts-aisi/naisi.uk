@@ -28,7 +28,8 @@
 #
 # THE RUNNER IMAGE IS PINNED, as in every workflow here (tests/workflow-hardening.test.mjs).
 #
-# NOT A REQUIRED CHECK: scripts/check-branch-rules.mjs does not name it.
+# NOT A REQUIRED CHECK YET: scripts/check-branch-rules.mjs names it under
+# `later` for both branches, with what it is waiting for.
 name: Browser spec
 
 on:

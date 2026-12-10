@@ -1262,6 +1262,14 @@ a bump you have read, push a commit to its branch (an empty one is enough); the
 next run is yours. Re-running the existing run does not work, because a re-run
 keeps the privileges of whoever started it.
 
+**Nor does the weekly dependency update's pull request.** It is opened under a
+maintainer's account, so the actor does not mark it, and its branch's name does:
+the `local` job also skips when the branch starts `chore/dependency-updates-`
+(`UNREAD_BRANCH_PREFIXES` in `scripts/ci/e2e-result.mjs`). Into `dev` the check
+passes with a notice, as for Dependabot. To run the suite on updates you have
+read, push the same commits to a branch of your own under another name and open
+the pull request from that.
+
 **The check to require is "End-to-end result", not the job.** GitHub counts a
 job skipped by its own `if:` as a success, so requiring `local` would pass a
 suite that never ran. The `result` job runs whatever became of `local` and

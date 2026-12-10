@@ -113,11 +113,20 @@ jobs:
     #    also the right run to keep credentials away from: the code under test
     #    is a dependency nobody has read yet. A maintainer who has read it
     #    pushes a commit to the branch, and that run is theirs.
+    # 4. A pull request from the WEEKLY DEPENDENCY UPDATE'S BRANCH
+    #    (`chore/dependency-updates-<date>`) is the same case under another
+    #    name: it is opened by an automation under a maintainer's account, so
+    #    the actor does not tell it apart, and its packages' install scripts
+    #    would otherwise run here beside the cloud identity before anybody has
+    #    read them. The branch's name is the mark. (scripts/ci/e2e-result.mjs,
+    #    UNREAD_BRANCH_PREFIXES, holds the same prefix, and
+    #    tests/ci-e2e-result.test.mjs holds the two together.)
     if: >-
       github.event_name == 'pull_request'
       && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.actor != 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'chore/dependency-updates-')
     permissions:
       # Required to mint the OIDC token Workload Identity Federation exchanges
       # for the dev project's credentials (the "Authenticate to Google Cloud"
@@ -677,6 +686,7 @@ jobs:
           LOCAL_RESULT: ${{ needs.local.result }}
           BASE_REF: ${{ github.base_ref }}
           ACTOR: ${{ github.actor }}
+          HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
           IDENTITY_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}

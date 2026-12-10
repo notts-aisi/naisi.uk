@@ -978,14 +978,20 @@ the job itself would let a suite that could not run pass as one that did.
 `scripts/ci/e2e-result.mjs` reads why the job has the result it has: ran and
 passed is a pass; failed, cancelled, or skipped because the repository has no
 test identity is a fail; skipped because the run was started by Dependabot or
-comes from a fork (neither is given the repository's secrets) is a pass with a
-notice into `dev` and a HOLD into `main`.
+comes from a fork (neither is given the repository's secrets), or because it is
+the weekly dependency update's own branch (`chore/dependency-updates-<date>`,
+kept away from them by its name: it is opened under a maintainer's account, and
+nobody has read its updates when its checks start), is a pass with a notice
+into `dev` and a HOLD into `main`.
 
 **Running the suite on a Dependabot pull request.** A maintainer who has read
 the bump pushes a commit to its branch, and an empty one is enough:
 `git commit --allow-empty -m "ci: run the end-to-end suite" && git push`. The
 next run is theirs, with the access the suite needs. Re-running the existing
-run does not work: a re-run keeps the privileges of whoever started it.
+run does not work: a re-run keeps the privileges of whoever started it. For
+the weekly dependency update's branch a new commit changes nothing, because the
+branch's name is the mark: push the same commits to a branch of your own under
+another name and open the pull request from that.
 
 **A nightly that does not pass opens an issue.** `nightly-alert` runs on the
 schedule whatever became of the `dev` job, a skip included, and opens or

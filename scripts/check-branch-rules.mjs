@@ -63,7 +63,13 @@ export const BRANCH_RULES = {
         "scripts/ci/e2e-result.mjs), so a change that deploys on merge " +
         "does not merge on the other checks alone.",
     },
-    later: {},
+    later: {
+      "Browser spec (emulators)":
+        "browser-spec.yml. The per-course applications journey in a real browser against the emulators, with no secret. " +
+        "Required once the promotion that carries that workflow and this line has landed on main: the daily comparison " +
+        "runs main's copy of this file, so a rule applied to GitHub before then would be reported as drift every day. " +
+        "On that day this line moves up to requiredChecks on both branches, in one pull request, and both are applied.",
+    },
     // Not required. A promotion leaves a merge commit on main that dev does
     // not have, so requiring it would mean handing dev that commit after every
     // promotion, unchecked: the suite's verdict is only ever given on a pull
@@ -87,7 +93,13 @@ export const BRANCH_RULES = {
         "e2e.yml. The suite's verdict, read by scripts/ci/e2e-result.mjs so that a skipped suite " +
         "is not mistaken for a passed one.",
     },
-    later: {},
+    later: {
+      "Browser spec (emulators)":
+        "browser-spec.yml. The per-course applications journey in a real browser against the emulators, with no secret. " +
+        "Required once the promotion that carries that workflow and this line has landed on main: the daily comparison " +
+        "runs main's copy of this file, so a rule applied to GitHub before then would be reported as drift every day. " +
+        "On that day this line moves up to requiredChecks on both branches, in one pull request, and both are applied.",
+    },
     upToDateBeforeMerge: false,
     // Not a rule of its own. The checks above only report on a pull request,
     // so a commit cannot reach dev without having been the head of one.
