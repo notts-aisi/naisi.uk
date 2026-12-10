@@ -2,13 +2,13 @@
  * THE CLIENT COMPONENTS OF THE APPLICATION, COURSE AND TESTIMONIAL SCREENS THAT DRAW A PRESSABLE BUTTON AND ARE NOT
  * GATED UNTIL THE PAGE IS LIVE, each with the reason (tests/hydrated-buttons.test.mjs holds this both ways).
  *
- * Every one of these is older than the Spring work and was NOT changed by it (a file the Spring work changed is gated
+ * Every one of these is older than the Spring work and was NOT changed by it (the owner's decision: they stay as they are, visible here, until the emulator move) (a file the Spring work changed is gated
  * with `HydratedButton` / `HydratedUiButton` and may not be listed). They have not been swept: a screen here is only
  * pressable before hydration when the server draws its buttons into the HTML, and each still needs that looked at,
  * then either gating with the wrappers or a reason that says why it cannot be pressed early. An entry is taken out
  * the day the file is gated.
  */
-const OLDER = "Older than the Spring work and not changed by it, and not swept yet: gate it with the wrappers in src/components/ui/Hydrated.tsx if the server draws its buttons into the HTML, or replace this with the reason it cannot be pressed before hydration.";
+const OLDER = "pre-Spring, to be done with the emulator move";
 
 export const NOT_GATED = {
   "src/features/applications/apply/AccessRequirementsBox.tsx": OLDER,

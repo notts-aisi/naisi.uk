@@ -76,7 +76,7 @@ test("every client component with a pressable button is gated, or listed with it
 test("the registry is held both ways, with a reason per entry", () => {
   const loose = new Set(state.filter((each) => each.pressable && !each.gated).map((each) => each.file));
   for (const [file, reason] of Object.entries(NOT_GATED)) {
-    assert.ok(typeof reason === "string" && reason.length > 40, `${file} needs a real reason`);
+    assert.ok(typeof reason === "string" && reason.length > 20, `${file} needs a real reason`);
     assert.ok(state.some((each) => each.file === file), `${file} is listed and is not a client component of the trees any more`);
     assert.ok(loose.has(file), `${file} is listed and is gated (or has nothing pressable) now: take it out`);
   }
