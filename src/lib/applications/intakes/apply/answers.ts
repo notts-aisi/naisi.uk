@@ -61,6 +61,8 @@ export function linkProblem(question: { googleOnly?: boolean }, text: string): s
   for (const line of read.lines) {
     if (line.target === null) return wrong;
     if (googleOnly && !isGoogleDriveAddress(line.target.href)) return wrong;
+    // No port at all, the default one included: the typed text is read, since the parser drops `:443` from the address.
+    if (googleOnly && /^https:\/\/[^/?#]*:/i.test(line.text.replace(/[,;]+$/, ""))) return wrong;
   }
   return null;
 }

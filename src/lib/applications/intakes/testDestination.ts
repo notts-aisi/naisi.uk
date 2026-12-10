@@ -31,6 +31,9 @@ export type TestTo = "me" | "shared";
 
 export const TEST_TO_WORDS: readonly TestTo[] = ["me", "shared"];
 
+/** The first name a stage email test to the shared inbox is drawn with, in place of the first person of the group's. */
+export const MADE_UP_FIRST_NAME = "Alex";
+
 export const TEST_TO_REFUSED = "Say whether the test goes to you or to the shared inbox.";
 export const NO_SHARED_INBOX = "The society’s shared inbox is not set up on this copy of the site, so a test can only go to you.";
 export const NOT_DELIVERED_SHARED =

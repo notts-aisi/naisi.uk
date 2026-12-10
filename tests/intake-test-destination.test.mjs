@@ -135,6 +135,24 @@ describe("2 and 3. it goes to the shared address the server reads, and counts as
     assert.equal(sent.status, 200, JSON.stringify(sent.body));
   });
 
+  test("a stage test to the shared inbox names nobody: a made-up first name, and the subject says so; to me it is unchanged", async () => {
+    fresh();
+    world.db.seed("users/cora", { ...world.db.read("users/cora"), profile: { ...world.db.read("users/cora").profile, preferredName: "Corazon" } });
+    const words = { ...WORDS, subject: "Hello {first name}", body: "Hi {first name}, pick up: {link to their application}" };
+    const shared = await call("tess", stageRoute.POST, P(), { body: { ...words, to: "shared" } });
+    assert.equal(shared.status, 200, JSON.stringify(shared.body));
+    const mail = world.mail.at(-1);
+    assert.equal(mail.to, SHARED);
+    assert.match(mail.subject, /^\[Test, made-up first name\] Hello Alex$/);
+    assert.ok(!mail.subject.includes("Cora") && !JSON.stringify(mail.react).includes("Cora"));
+    fresh();
+    world.db.seed("users/cora", { ...world.db.read("users/cora") });
+    const mine = await call("tess", stageRoute.POST, P(), { body: { ...words, to: "me" } });
+    assert.equal(mine.status, 200);
+    assert.match(world.mail.at(-1).subject, /^\[Test\] Hello /);
+    assert.ok(!world.mail.at(-1).subject.includes("Alex"));
+  });
+
   test("the address comes from where the default reply-to is configured, and nowhere else", async () => {
     fresh();
     process.env.EMAIL_DEFAULT_REPLY_TO = "  desk@society.example.org  ";

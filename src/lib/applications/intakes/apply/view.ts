@@ -103,7 +103,8 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       confirm: state.application.keptBack !== null ? confirmTargetOf(account.about, applyPath) : null,
     };
   }
-  if (!account.joined) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
+  // The card is for somebody with no profile AND no application of their own here; one who has one sees it as before.
+  if (!account.joined && !state.application) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
   return { state: "form", props: formProps(ctx, state, account, user, taking.late) };
 }
 

@@ -2,10 +2,11 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { verifyToken } from "@/lib/signedTokens";
+import { safeFunnelReturn } from "@/lib/authReturn";
 import { findVerifiedUniEmailOwner } from "@/lib/firestore/uniEmailOwnership";
 
 export type ConfirmUniEmailResult =
-  | { ok: true; email: string }
+  | { ok: true; email: string; /** A path on this site the link carried, held to the funnel allowlist again here, or null. */ next: string | null }
   | { ok: false; error: string; status: number };
 
 /**
@@ -137,5 +138,5 @@ export async function confirmUniEmailVerification(
   }
 
   console.log("[confirmUniEmail] verified", { tokenId: payload.v, email: data.email });
-  return { ok: true, email: (data.email as string) ?? "" };
+  return { ok: true, email: (data.email as string) ?? "", next: typeof payload.n === "string" ? safeFunnelReturn(payload.n) : null };
 }

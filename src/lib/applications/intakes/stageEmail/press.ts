@@ -8,7 +8,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { isId, own } from "../../keys";
 import { canEmailByStage } from "../access";
 import { readerOf } from "../apply/context";
-import { NOT_DELIVERED_SHARED, testAddressFor, type TestTo } from "../testDestination";
+import { MADE_UP_FIRST_NAME, NOT_DELIVERED_SHARED, testAddressFor, type TestTo } from "../testDestination";
 import { isIdPart } from "../collections";
 import { claimEmail, finishAfterSend } from "../decide/emailMarker";
 import { INTAKE_STAGE_EMAILS_COLLECTION } from "../staffCollections";
@@ -138,7 +138,9 @@ export async function pressStageTest(
     termLabel: open.context.term.round.label,
     subject: input.words.subject,
     body: input.words.body,
-    firstName: first.firstName,
+    // To the shared inbox the test names nobody: a made-up first name stands in for the first person's.
+    firstName: (input.to ?? "me") === "shared" ? MADE_UP_FIRST_NAME : first.firstName,
+    madeUpName: (input.to ?? "me") === "shared",
     recordId: recordRef.id,
     actorUid: actor.uid,
   });

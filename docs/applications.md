@@ -2581,12 +2581,14 @@ and never an application already sent: the send copies the shared answers into t
 
 **Send** (`sendIntakeApplication`, one transaction, everything decided from what it read): the
 term takes writes, the intake is taking applications now, the application is the caller's and not
-sent, a held account (pending, address unchecked) is refused, every required answer is there and
-inside its word range, the order is given where one is owed, and both locks read. It writes the
-stage, the time, `afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt`
-and the term's `sharedLockedAt` when they read open. A lock whose document or field is missing
-or unreadable refuses the send; a send never creates either document. After the transaction, one
-confirmation email goes to the address on the session.
+sent, the account has finished joining, every required answer is there and inside its word range,
+the order is given where one is owed, and both locks read. It writes the stage, the time,
+`afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt` and the term's
+`sharedLockedAt` when they read open. A lock whose document or field is missing or unreadable
+refuses the send; a send never creates either document. After the transaction, one confirmation
+email goes to the address on the session. A waiting account (`pending`) whose university email is
+absent or not confirmed is NOT refused: its send goes through and is kept back (see "Kept back"
+below), which stamps neither lock and sends no receipt until an admin lets it through.
 
 **The order of a person's courses** is held to the live check over every course it spans: it may change while at least one of the person's applications on the term (sent or not) is on an intake that still takes applications, and never on a term that is archived or being destroyed. **A link answer** passes the rule the reader's screen draws an Open button by (`isLinkAnswer`). **The send** rebuilds what it sends from the questions as they are stored now: an answer to a question no longer asked is dropped, and one that no longer fits its question refuses the send at that question. An intake that was never switched on is not named, on either page, to somebody with no application to it.
 
@@ -2950,8 +2952,13 @@ the term it read, whether the term takes writes and whether the application is s
 refuses, in a sentence that says so, when the questions changed so that the stored answers no longer fit. The
 usual receipt goes then, once; the mark is cleared in the same transaction, so a second press is refused before
 any email. A lead sees the block without the button and a sentence ("An admin lets these through."). The words
-applicants read say "We’ll read it once your university email is confirmed and we’ve checked your account", and
-never "held", "flagged", "on hold" or "review queue" (`tests/intake-apply-words.test.mjs`). The code and the
+applicants read say "We’ll read it once your university email is confirmed and we’ve checked your account" (for an
+account with no university address at all, which has nothing to confirm and no button, "We’ll read it once we’ve
+checked your account"), and never "held", "flagged", "on hold" or "review queue" (`tests/intake-apply-words.test.mjs`). "Confirm it now" starts the existing emailed-link flow and
+asks the landing page to offer the way back: the send route holds `next` to the funnel allowlist
+(`src/lib/authReturn.ts`, which gained the one prefix `/applications/`), carries it inside the signed link as `n`
+(never stored), and the landing page holds it to the list again before it shows "Back to where you were". A link
+with none lands as it always did. The code and the
 screens call it "kept back" and "waiting for a check", never a hold: "on hold" is a different thing, a decider's
 parking spot.
 
@@ -2982,8 +2989,8 @@ answer that does not start so is drawn as plain text with no button (`AnswerLink
 per-course screens; the shared default `answerLinkTarget` is unchanged and still opens `http://`). A link
 question can be set to "Google Drive or Docs links only" (`googleOnly`, stored only when on, read as off when
 absent or unreadable): the answer is accepted only when it is `https://` and its site is exactly
-`drive.google.com` or `docs.google.com`, with no other subdomain, no look-alike, no userinfo and no port, held on
-the server at save and at send. The CV question of the starter questions carries it, as data
+`drive.google.com` or `docs.google.com`, with no other subdomain, no look-alike, no userinfo and no port (any port
+typed, the default one included), held on the server at save and at send. The CV question of the starter questions carries it, as data
 (`scripts/data/intake-starter-questions.json`). The reader's Open button opens a new tab with
 `rel="noopener noreferrer nofollow"` and names the site before the press ("Open drive.google.com").
 
@@ -2992,9 +2999,12 @@ the server at save and at send. The CV question of the starter questions carries
 many were sent and how many are `left` (a key present only when something was left): "Sent [n]. [m] are left:
 press Send again." Those stay ready to send.
 
-**A place approves a waiting account.** When a place is SENT on a per-course application (an accept, by the
-course's lead or by an admin), and when an invitation is ACCEPTED, an account that is still `pending` becomes a
-member, in the same transaction that writes the place or the reply (`intakes/accountApproval.ts`), recorded where
+**A place approves a waiting account whose university email is confirmed.** When a place is SENT on a per-course
+application (an accept, by the course's lead or by an admin), and when an invitation is ACCEPTED, an account that is
+still `pending` AND whose university email is confirmed becomes a member (the emailed link is the only check that a
+waiting account is at the university, and a place does not stand in for it: an unconfirmed account stays waiting, the
+place is sent or the invitation accepted exactly as before, and the sender is told on the screen to approve them from
+Approvals once it is), in the same transaction that writes the place or the reply (`intakes/accountApproval.ts`), recorded where
 the combined form records it (`users/{uid}`: `role`, `approvedAt`, `approvedBy`, and no `rejectedAt` or
 `rejectedBy`). The account's own role is the marker that makes a retry safe: only `pending` is approved, and a
 rejected account and an approved one are left exactly as they are. One difference from Autumn, decided by the
@@ -3007,7 +3017,8 @@ with the standing the lead's appointment needs).
 email's test each take `to`, one of two WORDS, `me` (the default) or `shared`, and never an address
 (`intakes/testDestination.ts`): anything else is a 400 before anything is read. The server reads the shared
 address from where the site's default reply-to is configured (`EMAIL_DEFAULT_REPLY_TO`); unset, `shared` is
-refused in a sentence. A test to the shared inbox counts as a test exactly as one to yourself does (same
+refused in a sentence. A stage email's test to the shared inbox is drawn with a made-up first name ("Alex") in place of the first
+person's, and its subject says so. A test to the shared inbox counts as a test exactly as one to yourself does (same
 fingerprint, same unlocking), and its record says where it went (`to: "shared"`). `src/lib/email/audience.ts`
 is not touched: on a copy of the site that only emails its own testers, a test to the shared inbox is held as any
 other address is, nothing is recorded, and the screen says so. The test rule, as it really is: a send is

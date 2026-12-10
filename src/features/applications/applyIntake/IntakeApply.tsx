@@ -451,7 +451,7 @@ export default function IntakeApply(props: ApplyProps) {
       <div className={form.body}>
         {props.keptBack ? (
           <div className={form.notice} data-tone="warn">
-            <p>{W.KEPT_BACK_BEFORE_SENDING}</p>
+            <p>{props.keptBack.address ? W.KEPT_BACK_BEFORE_SENDING : W.KEPT_BACK_BEFORE_SENDING_NO_ADDRESS}</p>
             <p><ConfirmEmailButton target={props.keptBack} /></p>
           </div>
         ) : null}

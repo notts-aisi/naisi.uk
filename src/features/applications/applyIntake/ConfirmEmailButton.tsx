@@ -1,36 +1,29 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { sendUniversityCheck } from "@/features/applications/apply/joinClient";
+import { sendConfirmationLink } from "./confirmClient";
 import type { ConfirmTarget } from "@/lib/applications/intakes/apply/confirmTarget";
 import form from "@/features/applications/apply/form.module.css";
 import * as W from "./words";
 
 /**
- * "Confirm it now": the one button beside "once your university email is confirmed".
- * With an address on the account it starts the site's own confirmation (the link emailed
- * to that address, the same request the form and the profile make); with none it goes
- * to where one is added. It is a second way to PRESS the existing flow and builds no
- * flow of its own.
+ * "Confirm it now": the one button beside "once your university email is confirmed". It starts the site's own
+ * confirmation (the link emailed to the address on the account, the same request the form and the profile make) and
+ * asks the page the link lands on to offer the way back to where the person started. It builds no flow of its own.
+ *
+ * An account with no university address has nothing to confirm, so it draws nothing.
  */
 export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!target.address) {
-    return (
-      <Link href={target.addHref} className={form.textLink}>
-        {W.CONFIRM_NOW}
-      </Link>
-    );
-  }
   const address = target.address;
+  if (!address) return null;
   async function press() {
     setBusy(true);
     setNote(null);
-    const done = await sendUniversityCheck(address, target.preferredName);
+    const done = await sendConfirmationLink(address as string, target.preferredName, target.back);
     setBusy(false);
-    setNote(done.ok ? W.confirmEmailed(address, done.sent) : done.error);
+    setNote(done.ok ? W.confirmEmailed(address as string, done.sent) : done.error);
   }
   return (
     <span>

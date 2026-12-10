@@ -7,7 +7,7 @@
       "timeQuestion": false,
       "questions": [
         {
-          "text": "A link to your CV.",
+          "text": "A link to your CV (Google Drive or similar).",
           "help": "Upload your CV to Google Drive and share a link set to 'Anyone with the link can view'.",
           "type": "link",
           "options": [],

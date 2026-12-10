@@ -3,6 +3,7 @@ import { FieldValue, type DocumentReference, type DocumentSnapshot, type Transac
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeUser } from "@/lib/firestore/users";
+import { aboutYouFromAccount } from "../applicant/account";
 import type { IntakeEntry } from "./model";
 
 /**
@@ -49,12 +50,17 @@ export function isWaiting(account: DocumentSnapshot): boolean {
 }
 
 /**
- * Approve a waiting account, in the name of `approvedByUid`, inside `tx`. Writes nothing and answers `false` for an
- * account that is not waiting. The caller has already asked that `approvedByUid` may approve (a decider of the intake,
+ * Approve a waiting account whose university email is CONFIRMED, in the name of `approvedByUid`, inside `tx`. Writes nothing
+ * and answers `left` for an account that is not waiting and `unconfirmed` for one that is waiting with its address not
+ * confirmed. The caller has already asked that `approvedByUid` may approve (a decider of the intake,
  * read in this transaction, or an inviter {@link inviterStillMay} says still may).
  */
-export function approveWaiting(tx: Transaction, account: DocumentSnapshot, approvedByUid: string): boolean {
-  if (!isWaiting(account)) return false;
+export function approveWaiting(tx: Transaction, account: DocumentSnapshot, approvedByUid: string): "approved" | "left" | "unconfirmed" {
+  if (!isWaiting(account)) return "left";
+  // The emailed link is the only check that a waiting account's owner is at the university, and the combined form's rule
+  // relies on it having happened before there is a place. A place does not stand in for it: the account stays waiting
+  // (the place is sent, the invitation accepted, exactly as before) and is approved from Approvals once it is confirmed.
+  if (!aboutYouFromAccount(account.data()).universityEmailVerified) return "unconfirmed";
   tx.update(account.ref, {
     role: "member",
     approvedAt: FieldValue.serverTimestamp(),
@@ -62,7 +68,7 @@ export function approveWaiting(tx: Transaction, account: DocumentSnapshot, appro
     rejectedAt: FieldValue.delete(),
     rejectedBy: FieldValue.delete(),
   });
-  return true;
+  return "approved";
 }
 
 /**

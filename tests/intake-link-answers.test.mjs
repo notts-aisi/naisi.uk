@@ -103,6 +103,8 @@ describe("2. Google Drive or Docs links only", () => {
       "https://evil.example\u0040drive.google.com/x",
       "https://user:pw\u0040drive.google.com/x",
       "https://drive.google.com:8443/x",
+      "https://drive.google.com:443/x",
+      "https://docs.google.com:443",
       "https://drive.google.com https://example.org",
       "drive.google.com/x",
       "n/a",

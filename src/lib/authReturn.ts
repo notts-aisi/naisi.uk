@@ -41,7 +41,7 @@
  * Path prefixes a return address may start with. Each one is a form somebody
  * can be halfway through when they are asked to make an account.
  */
-export const FUNNEL_RETURN_PREFIXES = ["/courses/", "/apply/"] as const;
+export const FUNNEL_RETURN_PREFIXES = ["/courses/", "/apply/", "/applications/"] as const;
 
 /** True when `raw` is one of the funnel return addresses. */
 export function isFunnelReturn(raw: string | null | undefined): boolean {

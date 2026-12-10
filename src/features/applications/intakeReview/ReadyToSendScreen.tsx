@@ -36,8 +36,11 @@ import review from "./intakeReview.module.css";
  */
 
 /** What a send said, in words: the email's fate is always told. */
-const toldOf = (done: Told, what: string): string =>
-  done.emailed ? `${what}, and emailed.` : done.why ? `${what}. ${NOT_DELIVERED_PREFIX}: ${done.why}.` : `${what}.`;
+const toldOf = (done: Told, what: string, name = ""): string => {
+  const told = done.emailed ? `${what}, and emailed.` : done.why ? `${what}. ${NOT_DELIVERED_PREFIX}: ${done.why}.` : `${what}.`;
+  // A place was sent and the account is still waiting: the sender is told why, in one sentence.
+  return done.accountStillWaiting ? `${told} ${name || "Their"}${name ? "’s" : ""} account is still waiting, because their university email isn’t confirmed. Approve them from Approvals once it is.` : told;
+};
 
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
   const [view, setView] = useState<ReadyView>(initial);
@@ -133,7 +136,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
                     disabled={busy || !row.tested}
-                    onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent"))}
+                    onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name))}
                   >
                     Send
                   </button>
@@ -167,7 +170,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 type="button"
                 className={styles.confirm}
                 disabled={busy || !second.message.trim()}
-                onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent"); setSecond(null); return told; })}
+                onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent", view.ready.find((each) => each.uid === second.uid)?.name ?? ""); setSecond(null); return told; })}
               >
                 Send the second place and my message
               </button>

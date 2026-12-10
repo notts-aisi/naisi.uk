@@ -497,6 +497,15 @@ export const SOME_NEED_ATTENTION = "Some answers still need attention before you
  * `sharedLockedAt`) when they are not stamped yet. A lock's document or field
  * that is missing or unreadable refuses the send: a send never creates a
  * document, and never writes a lock it could not read.
+ *
+ * AN ACCOUNT STILL WAITING FOR APPROVAL whose university email is absent or not
+ * confirmed (`keptBackFor`, read from the account in this transaction) is NOT
+ * refused. Its send goes through and is locked like any other, with `keptBack`
+ * written on it, and then: neither lock is stamped (a throwaway account must not
+ * freeze a form), the route sends no receipt (the address is unproved), and
+ * nobody on the committee reads it until an admin lets it through, which stamps
+ * the locks and sends the receipt (`../review/letThrough.ts`). Only an account
+ * that has not finished joining is refused.
  */
 export async function sendIntakeApplication(
   db: Firestore,

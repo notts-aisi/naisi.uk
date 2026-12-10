@@ -85,6 +85,8 @@ export type SentDecision = {
   marker: string;
   markerOn?: "application";
   handedOver: boolean;
+  /** An accept went out and the account is still waiting, because its university email is not confirmed: approve it from Approvals. */
+  accountStillWaiting?: true;
   /** The intake whose application page the email links to, when it is not this one (an invitation made by a suggestion). */
   linkIntakeId?: string;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
@@ -224,7 +226,7 @@ export async function sendDecision(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (account) approveWaiting(tx, account, actor.uid);
+    const approval = account ? approveWaiting(tx, account, actor.uid) : "left";
     let handedOver = false;
     if (plan && plan.ok) {
       handedOver = applyHandOver(tx, db, plan, {
@@ -254,6 +256,7 @@ export async function sendDecision(
         wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
         marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
         handedOver,
+        ...(approval === "unconfirmed" ? { accountStillWaiting: true as const } : {}),
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
       },
     };

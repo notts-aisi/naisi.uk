@@ -7,6 +7,7 @@ import { randomOpaqueId, signToken } from "@/lib/signedTokens";
 import { validateUniversityEmail } from "@/lib/firestore/users";
 import { findVerifiedUniEmailOwner } from "@/lib/firestore/uniEmailOwnership";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { safeFunnelReturn } from "@/lib/authReturn";
 import { obfuscateEmail } from "@/lib/obfuscateEmail";
 import VerifyUniEmail from "@/emails/VerifyUniEmail";
 import AlreadyRegisteredEmail from "@/emails/AlreadyRegisteredEmail";
@@ -32,6 +33,8 @@ type Body = {
   preferredName?: string;
   /** Previous tokenId if the register tab is resending rather than starting fresh. */
   previousTokenId?: string;
+  /** A path on this site to offer going back to once the address is confirmed. Held to the funnel allowlist; anything else is left out. */
+  next?: string;
 };
 
 /**
@@ -162,7 +165,10 @@ export async function POST(req: Request) {
   // tab's onSnapshot has a doc to watch; it simply never gets verified.
   const existingOwner = await findVerifiedUniEmailOwner(db, email, actor.uid);
 
-  const signed = signToken({ s: "verify-uni-email", v: tokenId }, TOKEN_TTL_SECONDS);
+  // Where the landing page can send them back to. Carried inside the signed link, never stored, and held to the site's
+  // own allowed list: anything else is left out and the link lands as it always did.
+  const back = typeof body.next === "string" ? safeFunnelReturn(body.next) : null;
+  const signed = signToken({ s: "verify-uni-email", v: tokenId, ...(back ? { n: back } : {}) }, TOKEN_TTL_SECONDS);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
   const verifyUrl = `${appUrl}/verify-email/${tokenId}?t=${encodeURIComponent(signed)}`;
 

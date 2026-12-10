@@ -27,6 +27,7 @@ const FILES = [
   "src/features/applications/applyIntake/QuestionField.tsx",
   "src/features/applications/applyIntake/ApplyCard.tsx",
   "src/features/applications/applyIntake/ConfirmEmailButton.tsx",
+  "src/features/applications/applyIntake/confirmClient.ts",
   "src/features/applications/applyIntake/ReadOnlyAnswers.tsx",
   "src/features/applications/applyIntake/OutcomeSlot.tsx",
   "src/features/applications/applyIntake/OutcomeCard.tsx",

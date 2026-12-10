@@ -12,7 +12,7 @@ import styles from "./verify.module.css";
 type SearchParams = { t?: string | string[] };
 
 type Result =
-  | { status: "ok"; email: string }
+  | { status: "ok"; email: string; next: string | null }
   | {
       status: "login";
       customToken: string;
@@ -71,7 +71,7 @@ export default async function VerifyEmailLandingPage({
       const session = await getSessionUid();
       const r = await confirmUniEmailVerification(db, signed, session?.uid ?? null);
       result = r.ok
-        ? { status: "ok", email: r.email }
+        ? { status: "ok", email: r.email, next: r.next }
         : { status: "error", message: r.error };
     }
   }
@@ -104,6 +104,11 @@ export default async function VerifyEmailLandingPage({
                 <Link href="/register">the sign-up page</Link> and finish from
                 there.
               </p>
+              {result.next ? (
+                <p>
+                  <Link href={result.next}>Back to where you were</Link>
+                </p>
+              ) : null}
             </>
           ) : (
             <>

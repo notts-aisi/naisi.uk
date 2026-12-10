@@ -542,24 +542,58 @@ describe("3b. confirming the email, and what letting through keeps", () => {
     assert.ok(page.sentLabel);
   });
 
-  test("the Confirm it now button: starts the existing flow for an address, or goes to add one, with a way back on this site only", async () => {
+  test("the Confirm it now button: starts the existing flow for an address, with a way back on this site only; none for no address", async () => {
     const target = await lib("applications", "intakes", "apply", "confirmTarget.ts");
     const about = (over) => ({ universityEmail: "wen@students.example.com", universityEmailVerified: false, preferredName: "Wen", ...over });
-    const path = `/applications/${TERM}/${INTAKE}`;
-    const back = `/apply/${TERM}/${INTAKE}`;
-    assert.deepEqual(target.confirmTargetOf(about({}), back), { address: "wen@students.example.com", preferredName: "Wen", addHref: `/register?next=${encodeURIComponent(back)}` });
+    const back = `/applications/${TERM}/${INTAKE}`;
+    assert.deepEqual(target.confirmTargetOf(about({}), back), { address: "wen@students.example.com", preferredName: "Wen", back });
     assert.equal(target.confirmTargetOf(about({ universityEmailVerified: true }), back), null);
-    const none = target.confirmTargetOf(about({ universityEmail: "  " }), back);
-    assert.equal(none.address, null);
-    assert.equal(none.addHref, `/register?next=${encodeURIComponent(back)}`);
-    // A way back that is not a path of this site's own is dropped.
-    for (const bad of ["https://evil.example/x", "//evil.example", "/admin"]) assert.equal(target.confirmTargetOf(about({ universityEmail: "" }), bad).addHref, "/register", bad);
-    void path;
+    // No address: nothing to confirm, so the target has no address and the button draws nothing.
+    assert.equal(target.confirmTargetOf(about({ universityEmail: "  " }), back).address, null);
+    // A way back that is not a path of this site's allowed list is dropped, not carried.
+    for (const bad of ["https://evil.example/x", "//evil.example", "/admin", "/applications/../admin", "/%2Fevil.example", "/\\evil"]) {
+      assert.equal(target.confirmTargetOf(about({}), bad).back, null, bad);
+    }
     const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
     assert.equal(W.CONFIRM_NOW, "Confirm it now");
-    // It is the one existing mechanism: the button calls the verify-email route and builds no second one.
     const button = (await import("node:fs")).readFileSync(join(process.cwd(), "src/features/applications/applyIntake/ConfirmEmailButton.tsx"), "utf8");
-    assert.match(button, /sendUniversityCheck/);
+    assert.match(button, /sendConfirmationLink/);
+    const client = (await import("node:fs")).readFileSync(join(process.cwd(), "src/features/applications/applyIntake/confirmClient.ts"), "utf8");
+    assert.match(client, /\/api\/verify-email\/send/);
+    assert.match(button, /if \(!address\) return null;/);
+  });
+
+  test("an account with no university address reads only what is true of it, and has no button", async () => {
+    const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
+    assert.equal(W.KEPT_BACK_BEFORE_SENDING_NO_ADDRESS, "You can send this now. We’ll read it once we’ve checked your account.");
+    assert.equal(W.keptBackSent("5 Feb 2027", true), "Sent 5 Feb 2027. We’ll read it once we’ve checked your account.");
+    assert.equal(W.sentOn("5 Feb 2027", true, true), "Sent 5 Feb 2027. We’ll read it once we’ve checked your account.");
+    assert.equal(W.keptBackSent("5 Feb 2027"), "Sent 5 Feb 2027. We’ll read it once your university email is confirmed and we’ve checked your account.");
+    const mine = await lib("applications", "intakes", "apply", "mine.ts");
+    fresh();
+    await fillIn("pia");
+    await send("pia");
+    const lines = await mine.listOwnIntakeApplications(world.db, "pia", NOW());
+    assert.equal(lines[0].confirm.address, null, "the page draws the no-address sentences and no button");
+    assert.ok(!/link to the joining page|\/register/.test(JSON.stringify(lines[0])));
+  });
+
+  test("the way back: the send route carries a held return path inside the signed link, and the landing page offers it", async () => {
+    const authReturn = await lib("authReturn.ts");
+    const back = `/applications/${TERM}/${INTAKE}`;
+    assert.equal(authReturn.safeFunnelReturn(back), back);
+    for (const bad of ["https://evil.example/applications/x", "//evil.example/applications/x", "/%2Fevil.example", "/applications/%2e%2e/../x\u0000", "applications/x", "/applications/..\\x", "/applications/../admin"]) {
+      assert.equal(authReturn.safeFunnelReturn(bad), null, bad);
+    }
+    assert.deepEqual([...authReturn.FUNNEL_RETURN_PREFIXES], ["/courses/", "/apply/", "/applications/"]);
+    const { readFileSync } = await import("node:fs");
+    const sendSrc = readFileSync(join(process.cwd(), "src/app/api/verify-email/send/route.ts"), "utf8");
+    assert.match(sendSrc, /safeFunnelReturn\(body\.next\)/);
+    assert.match(sendSrc, /signToken\(\{ s: "verify-uni-email", v: tokenId, \.\.\.\(back \? \{ n: back \} : \{\}\) \}/);
+    const confirmSrc = readFileSync(join(process.cwd(), "src/lib/email/confirmUniEmailVerification.ts"), "utf8");
+    assert.match(confirmSrc, /safeFunnelReturn\(payload\.n\)/);
+    const pageSrc = readFileSync(join(process.cwd(), "src/app/verify-email/[tokenId]/page.tsx"), "utf8");
+    assert.match(pageSrc, /result\.next \?/);
   });
 
   test("the list and the page carry the button's target while kept back, and none once the address is confirmed", async () => {
@@ -634,6 +668,17 @@ describe("6. somebody who has not finished joining cannot start an application",
     const stopped = await callAsNobodyStored(sendRoute.POST, P());
     assert.equal(stopped.status, 409);
     assert.match(stopped.body.error, /join request first/);
+  });
+
+  test("somebody with an application of their own and no profile sees their application, not the finish-joining card", async () => {
+    const view = await lib("applications", "intakes", "apply", "view.ts");
+    const seedAll = seed();
+    seedAll[appPath("nia")] = { termId: TERM, intakeId: INTAKE, uid: "nia", courseId: null, email: "nia@example.com", displayName: "Nia Fox", via: "form", stage: "started", answers: {}, sharedSnapshot: null, sentAt: null, afterDeadline: false };
+    reset(seedAll);
+    const page = await view.loadApplyPage(world.db, { uid: "nia", email: "nia@example.com", role: "pending", displayName: "Nia Fox" }, TERM, INTAKE, NOW());
+    assert.equal(page.state, "form");
+    fresh();
+    assert.equal((await view.loadApplyPage(world.db, { uid: "nia", email: "nia@example.com", role: "pending", displayName: "Nia Fox" }, TERM, INTAKE, NOW())).state, "no-profile");
   });
 
   test("the apply page sends them to finish joining, with a way back this site accepts", async () => {

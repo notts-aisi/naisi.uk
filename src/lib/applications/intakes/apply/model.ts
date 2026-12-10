@@ -67,7 +67,7 @@ export type SharedSnapshot = {
  * confirmed at that moment. Cleared (the field deleted) by the admin who lets it through, which cannot be undone.
  *
  * `reason` is `unconfirmed-email` for what a send writes, and `unreadable` for a stored value that is there and
- * cannot be read: it FAILS CLOSED, so it is kept back for the review queue and for nothing else.
+ * cannot be read: it FAILS CLOSED, so it is kept out of review and for nothing else.
  */
 export type KeptBack = {
   reason: "unconfirmed-email" | "unreadable";

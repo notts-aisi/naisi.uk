@@ -109,7 +109,11 @@ export const CONFIRM_NOW = "Confirm it now";
 export const confirmEmailed = (address: string, sent: boolean) =>
   sent ? `We’ve emailed a link to ${address}. Open it, then come back to this page.` : `A link went to ${address} a moment ago. Open it, then come back to this page.`;
 export const KEPT_BACK_READ_LATER = "We’ll read it once your university email is confirmed and we’ve checked your account.";
-export const keptBackSent = (label: string | null) => (label ? `Sent ${label}. ${KEPT_BACK_READ_LATER}` : `Sent. ${KEPT_BACK_READ_LATER}`);
+/** For an account with no university email at all: nothing to confirm, so the sentences say only what is true of it. */
+export const KEPT_BACK_BEFORE_SENDING_NO_ADDRESS = "You can send this now. We’ll read it once we’ve checked your account.";
+export const KEPT_BACK_READ_LATER_NO_ADDRESS = "We’ll read it once we’ve checked your account.";
+export const keptBackReadLater = (noAddress: boolean) => (noAddress ? KEPT_BACK_READ_LATER_NO_ADDRESS : KEPT_BACK_READ_LATER);
+export const keptBackSent = (label: string | null, noAddress = false) => `${label ? `Sent ${label}.` : "Sent."} ${keptBackReadLater(noAddress)}`;
 export const CHANGE = "Change";
 
 export function savedAgo(seconds: number): string {
@@ -149,7 +153,7 @@ export const READ_WHAT_YOU_WROTE = "Read what you wrote";
 export const SENT_ALREADY = "You’ve sent this application.";
 export const SEE_YOUR_APPLICATION = "See your application";
 
-export const sentOn = (label: string | null, keptBack = false) => keptBack ? keptBackSent(label) :  (label ? `Sent ${label}. ${WHILE_WE_READ}` : `Sent. ${WHILE_WE_READ}`);
+export const sentOn = (label: string | null, keptBack = false, noAddress = false) => keptBack ? keptBackSent(label, noAddress) :  (label ? `Sent ${label}. ${WHILE_WE_READ}` : `Sent. ${WHILE_WE_READ}`);
 export const YOUR_ANSWERS = "Your answers";
 export const NOT_STARTED_TITLE = "You haven’t started this one";
 export const NOT_STARTED_BODY = "There is nothing to show yet.";

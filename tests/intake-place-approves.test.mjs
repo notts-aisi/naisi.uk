@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { join as joinPath } from "node:path";
 import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
@@ -66,6 +67,9 @@ function seed(over = {}) {
   for (const uid of ["wen", "pia", "rex", "bea", "wen2"]) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = tested();
   for (const uid of ["pia", "wen2", "cora"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  // Wen has confirmed her university email (the world's own leaves it unchecked); Wen Two has not.
+  base["users/wen"].profile.uniEmailVerifiedAt = AT;
+  base["users/wen2"].profile.uniEmailVerifiedAt = null;
   base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
   return { ...base, ...over };
 }
@@ -103,6 +107,26 @@ describe("1. a place sent approves a waiting account", () => {
     assert.equal(sent.ok, true, JSON.stringify(sent));
     assert.equal(account("pia").role, "member");
     assert.equal(account("pia").approvedBy, "zach");
+  });
+
+  test("a waiting account whose university email is NOT confirmed stays waiting: the place is sent, and the sender is told", async () => {
+    fresh();
+    assert.equal(account("wen2").role, "pending");
+    const sent = await decideAndSend("tess", "wen2");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sent.value.accountStillWaiting, true);
+    assert.equal(world.db.read(appPath("wen2")).result.outcome, "accept", "the place is sent exactly as before");
+    assert.equal(account("wen2").role, "pending");
+    assert.ok(!("approvedBy" in account("wen2")) && !("approvedAt" in account("wen2")));
+    // A confirmed one carries no such mark.
+    fresh();
+    assert.equal((await decideAndSend("tess", "wen")).value.accountStillWaiting, undefined);
+    assert.equal(account("wen").role, "member");
+    // The screen's sentence, from what the route answered.
+    const screen = (await import("node:fs")).readFileSync(joinPath(ROOT, "src/features/applications/intakeReview/ReadyToSendScreen.tsx"), "utf8");
+    assert.match(screen, /account is still waiting, because their university email isn’t confirmed\. Approve them from Approvals once it is\./);
+    const route = (await import("node:fs")).readFileSync(joinPath(ROOT, "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send/route.ts"), "utf8");
+    assert.match(route, /accountStillWaiting: true/);
   });
 
   test("an approved member's account is not touched by a place", async () => {
@@ -153,6 +177,18 @@ describe("2. an invitation accepted approves a waiting account, in the sender's 
     // A run that has started: a draft run takes nobody.
     world.db.poke(`courseRuns/${RUN_TWO}`, { status: "running" });
   };
+
+  test("accepted by a waiting account whose university email is NOT confirmed: the acceptance stands and the account stays waiting", async () => {
+    fresh();
+    open();
+    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": null });
+    plantInvitation("wen", "nadia");
+    const done = await accept2("wen");
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(world.db.read(appPath("wen", INTAKE_TWO)).reply.answer, "accepted");
+    assert.equal(account("wen").role, "pending");
+    assert.ok(!("approvedBy" in account("wen")));
+  });
 
   test("sent by the course's lead: approved in the lead's name", async () => {
     fresh();
