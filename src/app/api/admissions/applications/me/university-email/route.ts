@@ -3,6 +3,7 @@ import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate
 import { NOT_KEPT, throttle } from "@/lib/applications/intakes/apply/routeKit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 import { setWaitingAccountUniversityEmail } from "@/lib/applications/applicant/uniEmailChange";
+import { safeFunnelReturn } from "@/lib/authReturn";
 import { POST as sendConfirmation } from "@/app/api/verify-email/send/route";
 
 /**
@@ -34,7 +35,8 @@ export async function POST(req: Request) {
 
   const body = await readJsonBody(req);
   if (!body || typeof body.email !== "string") return NextResponse.json({ error: "Type your university email." }, { status: 400, headers: NOT_KEPT });
-  const next = typeof body.next === "string" ? body.next : undefined;
+  // A way back, held to the funnel's own list here and again by the send route; anything else is left out.
+  const next = typeof body.next === "string" ? (safeFunnelReturn(body.next) ?? undefined) : undefined;
 
   let stored;
   try {
@@ -46,9 +48,12 @@ export async function POST(req: Request) {
   if (!stored.ok) return NextResponse.json({ error: stored.error }, { status: stored.status, headers: NOT_KEPT });
 
   // The site's one send, called as the plain button calls it: the same session, the same address, the same way back.
-  const headers = new Headers(req.headers);
-  headers.delete("content-length");
-  headers.set("content-type", "application/json");
+  // Only what the send route reads: the session cookie and the caller's address for its own throttles.
+  const headers = new Headers({ "content-type": "application/json" });
+  for (const name of ["cookie", "x-forwarded-for", "x-real-ip"]) {
+    const value = req.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   const forwarded = await sendConfirmation(
     new Request(new URL("/api/verify-email/send", req.url), {
       method: "POST",
