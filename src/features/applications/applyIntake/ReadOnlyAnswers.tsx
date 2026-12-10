@@ -45,7 +45,7 @@ export default function ReadOnlyAnswers({ about, sections }: { about?: AboutLine
                   ))}
                 </ul>
               ) : question.type === "link" ? (
-                <AnswerLink text={question.value} />
+                <AnswerLink text={question.value} httpsOnly />
               ) : question.type === "choice" ? (
                 <p className={styles.chosenOne}>{question.value}</p>
               ) : (

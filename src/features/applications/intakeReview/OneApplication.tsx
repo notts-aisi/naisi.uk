@@ -40,7 +40,7 @@ function Answer({ question }: { question: QuestionView }) {
   const answer = question.answer;
   if (answer === null) return <span className={styles.muted}>No answer.</span>;
   if (Array.isArray(answer)) return <AnswerText text={answer.map((line) => `- ${line}`).join("\n")} />;
-  return question.type === "link" ? <AnswerLink text={answer} /> : <AnswerText text={answer} />;
+  return question.type === "link" ? <AnswerLink text={answer} httpsOnly /> : <AnswerText text={answer} />;
 }
 
 /** A question's words with no maths drawn, for the name a screen reader gives its controls. */

@@ -62,6 +62,7 @@ function questionsFor(section, existing) {
       maxWords: question.maxWords ?? null,
       required: question.required === true,
       scored: question.scored === true,
+      ...(question.googleOnly === true ? { googleOnly: true } : {}),
     };
   });
 }

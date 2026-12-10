@@ -21,6 +21,8 @@ export type QuestionProps = {
   minWords: number | null;
   maxWords: number | null;
   required: boolean;
+  /** A link question that accepts Google Drive and Docs addresses only. Present only when on. */
+  googleOnly?: boolean;
 };
 
 export type SectionProps = {

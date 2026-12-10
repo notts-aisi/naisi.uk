@@ -37,6 +37,7 @@ function questionProps(question: FormQuestion): QuestionProps {
     minWords: question.minWords,
     maxWords: question.maxWords,
     required: question.required,
+    ...(question.googleOnly === true ? { googleOnly: true } : {}),
   };
 }
 

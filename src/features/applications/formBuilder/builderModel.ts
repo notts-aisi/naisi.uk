@@ -37,6 +37,7 @@ export function localOf(question: QuestionView): LocalQuestion {
     maxWords: question.maxWords,
     required: question.required,
     scored: question.scored,
+    ...(question.googleOnly === true ? { googleOnly: true } : {}),
     segmentsFor: question.text,
     segments: question.segments,
   };
@@ -79,6 +80,7 @@ export function withType(question: LocalQuestion, type: FormQuestionType): Local
     minWords: written && !clears ? (startsLong ? LONG_ANSWER_WORDS.minWords : question.minWords) : null,
     maxWords: written && !clears ? (startsLong ? LONG_ANSWER_WORDS.maxWords : question.maxWords) : null,
     scored: written ? question.scored : false,
+    googleOnly: type === "link" ? question.googleOnly === true : false,
   };
 }
 
@@ -94,6 +96,7 @@ export function inputOf(question: LocalQuestion): FormQuestionInput {
     maxWords: question.maxWords,
     required: question.required,
     scored: question.scored,
+    ...(question.googleOnly === true && question.type === "link" ? { googleOnly: true } : {}),
   };
 }
 

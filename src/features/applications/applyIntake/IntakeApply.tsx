@@ -16,7 +16,7 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import { computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
-import { isLinkAnswer, problemToShow } from "@/lib/applications/intakes/apply/answers";
+import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
@@ -234,7 +234,7 @@ export default function IntakeApply(props: ApplyProps) {
     // A link that is not a link yet (half typed) is not saved: the server keeps only what passes the site's
     // link rule, so saving it would only say "not saved". It is saved the moment it is one, or empty.
     const asked = set.questions.find((each) => each.id === questionId);
-    const halfTyped = asked?.type === "link" && typeof value === "string" && value.trim() !== "" && !isLinkAnswer(value.trim());
+    const halfTyped = asked?.type === "link" && typeof value === "string" && value.trim() !== "" && linkProblem(asked, value.trim()) !== null;
     if (!halfTyped) saver.changed(set.id, questionId, value);
     setEditedToday((now2) => new Set(now2).add(questionId));
   };

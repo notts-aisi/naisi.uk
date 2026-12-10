@@ -58,6 +58,7 @@ export function normaliseFormQuestion(v: unknown): FormQuestion | null {
     maxWords: written ? bound(raw.maxWords) : null,
     required: raw.required === true,
     scored: raw.scored === true && written,
+    ...(raw.googleOnly === true && type === "link" ? { googleOnly: true } : {}),
   };
 }
 
@@ -111,6 +112,7 @@ export function questionToStore(q: FormQuestion): Record<string, unknown> {
     maxWords: q.maxWords,
     required: q.required,
     scored: q.scored,
+    ...(q.googleOnly === true && q.type === "link" ? { googleOnly: true } : {}),
   };
 }
 

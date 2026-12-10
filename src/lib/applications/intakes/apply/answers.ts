@@ -19,6 +19,8 @@ export const NOT_THAT_KIND = "That answer isn’t the kind this question takes."
 export const NOT_AN_OPTION = "That isn’t one of the options.";
 export const TOO_LONG = "That answer is too long to keep.";
 export const NOT_A_LINK = "This question asks for a link, and that isn’t one. Give a full address that starts with https://.";
+export const NOT_A_GOOGLE_LINK =
+  "Give a Google Drive or Google Docs link, starting https://drive.google.com or https://docs.google.com.";
 export const GRID_IS_THE_WEEK = "The availability grid is answered on the time step.";
 
 /**
@@ -29,6 +31,38 @@ export const GRID_IS_THE_WEEK = "The availability grid is answered on the time s
 export function isLinkAnswer(text: string): boolean {
   const read = answerLinks(text);
   return read.kind === "links" && read.lines.every((line) => line.target !== null);
+}
+
+/** The two sites a "Google Drive or Docs links only" question accepts, and no others. */
+const GOOGLE_HOSTS: readonly string[] = ["drive.google.com", "docs.google.com"];
+
+/** Whether an address is `https://` and its site is exactly one of Google's two, with no userinfo and no port. */
+function isGoogleDriveAddress(address: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:" && url.username === "" && url.password === "" && url.port === "" && GOOGLE_HOSTS.includes(url.hostname);
+}
+
+/**
+ * What is wrong with a written answer to a LINK question of a per-course application, or null. Stricter than
+ * `isLinkAnswer` above, which is kept as it was and still accepts `http://`: every address has to start
+ * `https://`. And when the question is set to Google Drive or Docs links only, every address has to be on
+ * `drive.google.com` or `docs.google.com` and no other site, whatever else is wrong with it.
+ */
+export function linkProblem(question: { googleOnly?: boolean }, text: string): string | null {
+  const read = answerLinks(text, { httpsOnly: true });
+  const googleOnly = question.googleOnly === true;
+  const wrong = googleOnly ? NOT_A_GOOGLE_LINK : NOT_A_LINK;
+  if (read.kind !== "links") return wrong;
+  for (const line of read.lines) {
+    if (line.target === null) return wrong;
+    if (googleOnly && !isGoogleDriveAddress(line.target.href)) return wrong;
+  }
+  return null;
 }
 
 /** Line breaks as `\n`, and no control character but a tab or a line break. */
@@ -58,7 +92,10 @@ export function cleanAnswer(question: FormQuestion, raw: unknown): Cleaned {
       const max =
         question.type === "short" ? APPLY_LIMITS.shortChars : question.type === "long" ? APPLY_LIMITS.longChars : APPLY_LIMITS.linkChars;
       if (text.length > max) return { ok: false, error: TOO_LONG };
-      if (question.type === "link" && text !== "" && !isLinkAnswer(text)) return { ok: false, error: NOT_A_LINK };
+      if (question.type === "link" && text !== "") {
+        const problem = linkProblem(question, text);
+        if (problem) return { ok: false, error: problem };
+      }
       return { ok: true, value: text === "" ? null : text };
     }
     case "choice": {
@@ -119,7 +156,7 @@ export function questionProblem(question: FormQuestion, value: AnswerValue | und
     }
     case "link":
       if (typeof value !== "string") return NOT_THAT_KIND;
-      return isLinkAnswer(value.trim()) ? null : NOT_A_LINK;
+      return linkProblem(question, value.trim());
     case "choice":
       return typeof value === "string" && question.options.includes(value) ? null : NOT_AN_OPTION;
     case "multi":
