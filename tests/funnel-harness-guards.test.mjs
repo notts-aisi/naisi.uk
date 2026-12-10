@@ -856,7 +856,11 @@ test("the harness stamps a policy version only where it seeds its own accounts",
   const allowed = new Set([
     join(REPO_ROOT, "scripts", "e2e", "lib", "firestore.mjs"),
     join(REPO_ROOT, "scripts", "e2e", "lib", "personas.mjs"),
+    // The emulator browser suite's seed (tests/e2e-no-privilege-grants.test.mjs holds it to emulators
+    // only). Like the persona seed it carries no version of its own: it imports the constant.
+    join(REPO_ROOT, "scripts", "e2e", "emulators", "seed.mjs"),
   ]);
+  assert.match(sourceOf(join(REPO_ROOT, "scripts", "e2e", "emulators", "seed.mjs")), /import \{ ACCEPTED_POLICY_VERSION \} from "\.\.\/lib\/firestore\.mjs";/);
   const files = [...HARNESS_FILES, ...walkMjs(join(REPO_ROOT, "scripts", "e2e"))];
   for (const file of new Set(files)) {
     if (allowed.has(file)) continue;

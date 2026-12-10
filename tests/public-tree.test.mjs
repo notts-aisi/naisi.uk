@@ -136,6 +136,21 @@ const ALLOWED = [
     kind: "a reCAPTCHA key",
     why: "Google's published test secret, which accepts every token. It is in Google's own documentation and protects nothing.",
   },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a Firebase app id",
+    why: "An all-zero placeholder for the emulator browser suite's build, which names no project: the emulators accept any value.",
+  },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a messaging sender id",
+    why: "The same all-zero placeholder, naming no project.",
+  },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a reCAPTCHA key",
+    why: "Google's published test secret, which accepts every token, as in the older harness; the emulator suite's stand-in answers the check on this machine anyway.",
+  },
 ];
 
 const SHAPES = { ...IDENTIFIERS, ...CREDENTIALS };

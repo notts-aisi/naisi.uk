@@ -287,8 +287,13 @@ test("every upload step uploads the state directory or the artifact directory an
   // (`<dir>/*.png`, `<dir>/*.txt`) with traces excluded (`!**/*.trace.zip`):
   // tests/e2e-trace-workflows.test.mjs holds that half.
   const artifactsDir = rel(ARTIFACTS_DIR);
+  // The emulator browser suite's own workflow holds no credential and no real sign-in
+  // (tests/e2e-trace-workflows.test.mjs holds that), and uploads what its run keeps for a failing step:
+  // screenshots, page text, traces and the emulator, site and mail logs, under one folder.
+  const EMULATOR_SUITE = ["node_modules/.cache/browser-spec/artifacts", "node_modules/.cache/browser-spec/*.log"];
   const isAllowed = (path) =>
     allowed.has(path.replace(/\/$/, "")) ||
+    EMULATOR_SUITE.includes(path) ||
     path === `${artifactsDir}/*.png` ||
     path === `${artifactsDir}/*.txt` ||
     path === "!**/*.trace.zip";

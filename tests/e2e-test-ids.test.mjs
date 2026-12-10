@@ -56,6 +56,8 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = join(REPO_ROOT, "src");
 const SPECS_DIR = join(REPO_ROOT, "tests", "e2e");
 const HELPERS_DIR = join(REPO_ROOT, "scripts", "e2e", "lib");
+// The emulator browser suite's specs read the same product ids, so they are held to the same two-way check.
+const EMULATOR_SPECS_DIR = join(REPO_ROOT, "tests", "e2e-emulators");
 /** Trees searched for a consumer that put itself somewhere unscanned. */
 const HARNESS_ROOTS = [join(REPO_ROOT, "scripts"), join(REPO_ROOT, "tests")];
 
@@ -100,7 +102,7 @@ const lineOf = (source, index) => source.slice(0, index).split("\n").length;
 
 /** Every `getByTestId(...)` call site in the specs and the shared helpers. */
 function consumers() {
-  const files = [...walk(SPECS_DIR, [".mjs"]), ...walk(HELPERS_DIR, [".mjs"])];
+  const files = [...walk(SPECS_DIR, [".mjs"]), ...walk(EMULATOR_SPECS_DIR, [".mjs"]), ...walk(HELPERS_DIR, [".mjs"])];
   const sites = [];
   for (const file of files) {
     const source = blankComments(readFileSync(file, "utf8"));
@@ -419,6 +421,7 @@ test("no test-id consumer hides outside the trees this guard reads", () => {
   // unmatched in both directions while every check here stayed green.
   const scanned = new Set([
     ...walk(SPECS_DIR, [".mjs"]).map(rel),
+    ...walk(EMULATOR_SPECS_DIR, [".mjs"]).map(rel),
     ...walk(HELPERS_DIR, [".mjs"]).map(rel),
     // This file, which names the call it is looking for in every failure
     // message it can print.

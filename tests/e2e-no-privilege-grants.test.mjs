@@ -66,6 +66,18 @@ const WORLD_MODULE = join(E2E_DIR, "lib", "personaWorld.mjs");
 const EMULATOR_MODULES = [PERSONA_MODULE, WORLD_MODULE];
 
 /**
+ * THE EMULATOR BROWSER SUITE'S SEED, on the same terms (`npm run e2e:emulators`).
+ * `people.mjs` is data: the roles of the made-up people it seeds. `seed.mjs`
+ * writes them, and every write goes through `seedDb()` or `seedAuth()`, which
+ * call `app()`, which starts with `assertEmulatorsOnly()`: it refuses unless
+ * the project id is a `demo-` one and both emulator hosts are loopback. The
+ * check below reads that, and tests/e2e-emulators-harness.test.mjs executes
+ * the refusal.
+ */
+const EMULATOR_SEED_DIR = join(E2E_DIR, "emulators");
+const EMULATOR_SEED_MODULES = [join(EMULATOR_SEED_DIR, "people.mjs"), join(EMULATOR_SEED_DIR, "seed.mjs")];
+
+/**
  * What the world module writes, each with the reason, to the emulator only.
  * Every other file under scripts/e2e stays on `ALLOWED_COLLECTIONS`: this
  * list widens nothing that can reach the dev project, because nothing in the
@@ -160,6 +172,7 @@ test("the e2e harness never grants a role, permission, or admin-set tag", () => 
   assert.ok(files.includes(WORLD_MODULE), "the persona battery's world has moved; update WORLD_MODULE");
   for (const file of files) {
     if (EMULATOR_MODULES.includes(file)) continue; // the emulator-only exception, held to its own terms below
+    if (EMULATOR_SEED_MODULES.includes(file)) continue; // the same, for the emulator browser suite's seed
     const source = readFileSync(file, "utf8");
     for (const pattern of FORBIDDEN_PRIVILEGE) {
       assert.ok(
@@ -170,6 +183,17 @@ test("the e2e harness never grants a role, permission, or admin-set tag", () => 
       );
     }
   }
+});
+
+test("the emulator browser suite's seed writes only after refusing anything but an emulator", () => {
+  const seed = readFileSync(join(EMULATOR_SEED_DIR, "seed.mjs"), "utf8");
+  assert.match(seed, /function app\(\) \{\n  assertEmulatorsOnly\(\);/, "the seed's app() does not start with its emulator-only refusal");
+  // Nothing reaches a database or an Auth handle except through that function.
+  assert.equal([...seed.matchAll(/\bgetFirestore\(/g)].length, 1, "the seed gets a Firestore handle somewhere other than seedDb");
+  assert.equal([...seed.matchAll(/\bgetAuth\(/g)].length, 1, "the seed gets an Auth handle somewhere other than seedAuth");
+  assert.match(seed, /export const seedDb = \(\) => getFirestore\(app\(\)\);/);
+  assert.match(seed, /export const seedAuth = \(\) => getAuth\(app\(\)\);/);
+  assert.ok(!/credential|applicationDefault|cert\(/.test(seed.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "the seed names a credential");
 });
 
 test("the e2e harness only ever addresses allowlisted Firestore collections", () => {
