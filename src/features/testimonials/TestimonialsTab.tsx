@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Field, Input, Textarea } from "@/components/ui/Input";
-import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import Notice from "@/components/ui/Notice";
 import Switch from "@/components/ui/Switch";
@@ -16,6 +15,7 @@ import {
   reorderRequest,
 } from "./testimonialRequests";
 import styles from "./TestimonialsTab.module.css";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 
 type Props = { courseId: string; courseTitle: string; initial: AdminTestimonial[] };
 
@@ -93,9 +93,9 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
         <span className={styles.eyebrow}>{SCREEN.eyebrow(courseTitle || "This course")}</span>
         <h2 id="testimonials-title" className={styles.title}>{SCREEN.title}</h2>
         <div className={styles.addRow}>
-          <Button onClick={() => unlessUnsaved(() => { setDirty(false); setOpen((o) => ({ slot: (o?.slot ?? 0) + 1, id: NEW })); })} disabled={atLimit}>
+          <HydratedUiButton onClick={() => unlessUnsaved(() => { setDirty(false); setOpen((o) => ({ slot: (o?.slot ?? 0) + 1, id: NEW })); })} disabled={atLimit}>
             {SCREEN.add}
-          </Button>
+          </HydratedUiButton>
           {atLimit && <span className={styles.note}>{SCREEN.addLimit(LIMITS.perCourse)}</span>}
         </div>
         {error && <Notice tone="warning" role="alert">{error}</Notice>}
@@ -131,7 +131,7 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
               >
                 ⠿
               </span>
-              <button type="button" className={styles.itemOpenButton} onClick={() => openOne(t.id)} aria-pressed={t.id === open?.id}>
+              <HydratedButton type="button" className={styles.itemOpenButton} onClick={() => openOne(t.id)} aria-pressed={t.id === open?.id}>
                 <span className={styles.itemHead}>
                   <strong>{whoOf(t)}</strong>
                   <span className={`${styles.pill} ${t.published ? styles.pillOn : ""}`}>
@@ -139,10 +139,10 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
                   </span>
                 </span>
                 <span className={styles.excerpt}>{t.quote}</span>
-              </button>
+              </HydratedButton>
               <span className={styles.moves}>
-                <button type="button" className={styles.move} data-move={`${t.id}:up`} disabled={index === 0} onClick={() => void applyOrder(movedList(ids, index, index - 1), { id: t.id, dir: "up" })} aria-label={`${SCREEN.moveUp}: ${whoOf(t)}`}>↑</button>
-                <button type="button" className={styles.move} data-move={`${t.id}:down`} disabled={index === list.length - 1} onClick={() => void applyOrder(movedList(ids, index, index + 1), { id: t.id, dir: "down" })} aria-label={`${SCREEN.moveDown}: ${whoOf(t)}`}>↓</button>
+                <HydratedButton type="button" className={styles.move} data-move={`${t.id}:up`} disabled={index === 0} onClick={() => void applyOrder(movedList(ids, index, index - 1), { id: t.id, dir: "up" })} aria-label={`${SCREEN.moveUp}: ${whoOf(t)}`}>↑</HydratedButton>
+                <HydratedButton type="button" className={styles.move} data-move={`${t.id}:down`} disabled={index === list.length - 1} onClick={() => void applyOrder(movedList(ids, index, index + 1), { id: t.id, dir: "down" })} aria-label={`${SCREEN.moveDown}: ${whoOf(t)}`}>↓</HydratedButton>
               </span>
             </li>
           ))}
@@ -173,8 +173,8 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
             <h3 className={styles.modalTitle}>{SCREEN.discardTitle}</h3>
             <p>{SCREEN.discardBody}</p>
             <div className={styles.actions}>
-              <Button variant="secondary" onClick={dismiss}>{SCREEN.discardKeep}</Button>
-              <Button
+              <HydratedUiButton variant="secondary" onClick={dismiss}>{SCREEN.discardKeep}</HydratedUiButton>
+              <HydratedUiButton
                 variant="danger"
                 onClick={() => {
                   const go = asking;
@@ -183,7 +183,7 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
                 }}
               >
                 {SCREEN.discardConfirm}
-              </Button>
+              </HydratedUiButton>
             </div>
           </div>
         )}
@@ -426,11 +426,11 @@ function Editor({
 
       {message && <Notice tone={message.tone} role={message.tone === "warning" ? "alert" : "status"}>{message.text}</Notice>}
       <div className={styles.actions}>
-        <Button variant="secondary" onClick={onClose} disabled={busy}>{SCREEN.close}</Button>
-        {saved && <Button variant="secondary" onClick={() => { setTyped(""); setDeleting(true); }} disabled={busy}>{SCREEN.delete}</Button>}
-        <Button onClick={() => void save()} disabled={busy || (needsReason && draft.reason.trim() === "")}>
+        <HydratedUiButton variant="secondary" onClick={onClose} disabled={busy}>{SCREEN.close}</HydratedUiButton>
+        {saved && <HydratedUiButton variant="secondary" onClick={() => { setTyped(""); setDeleting(true); }} disabled={busy}>{SCREEN.delete}</HydratedUiButton>}
+        <HydratedUiButton onClick={() => void save()} disabled={busy || (needsReason && draft.reason.trim() === "")}>
           {busy ? SCREEN.saving : SCREEN.save}
-        </Button>
+        </HydratedUiButton>
       </div>
       <span className={styles.note}>{SCREEN.footnote}</span>
 
@@ -443,10 +443,10 @@ function Editor({
               <Input id="t-delete" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
             </Field>
             <div className={styles.actions}>
-              <Button variant="secondary" onClick={dismiss}>{SCREEN.cancel}</Button>
-              <Button variant="danger" onClick={() => void remove()} disabled={busy || typed.trim().toLowerCase() !== "delete"}>
+              <HydratedUiButton variant="secondary" onClick={dismiss}>{SCREEN.cancel}</HydratedUiButton>
+              <HydratedUiButton variant="danger" onClick={() => void remove()} disabled={busy || typed.trim().toLowerCase() !== "delete"}>
                 {SCREEN.deleteConfirmAction}
-              </Button>
+              </HydratedUiButton>
             </div>
           </div>
         )}

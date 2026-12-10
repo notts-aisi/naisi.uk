@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { CREST_KEYS, crestName } from "@/components/ProgrammeCrest";
-import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { Field } from "@/components/ui/Input";
 import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/ResponsiveSelect";
@@ -10,6 +9,7 @@ import { COURSE_KINDS, isProgrammeColour, type CourseKind, type ProgrammeColour 
 import { saveKindAndColour } from "./intakeMutations";
 import adminStyles from "./adminCourses.module.css";
 import styles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * WHAT KIND OF COURSE THIS IS AND ITS COLOUR, on a course's Settings, for an
@@ -103,9 +103,9 @@ export default function KindAndColourCard({
           </p>
         )}
         <div className={styles.actions}>
-          <Button onClick={save} disabled={saving || !dirty}>
+          <HydratedUiButton onClick={save} disabled={saving || !dirty}>
             {saving ? "Saving…" : "Save kind and colour"}
-          </Button>
+          </HydratedUiButton>
           {saved && !dirty && <span className={styles.quietNote}>Saved</span>}
         </div>
       </div>

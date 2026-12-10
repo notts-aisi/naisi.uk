@@ -7,7 +7,6 @@ import ProgrammeMark from "@/components/ProgrammeMark";
 import { CREST_KEYS, crestName, type CrestKey } from "@/components/ProgrammeCrest";
 import ActionToast, { useActionToast } from "@/components/ui/ActionToast";
 import Badge from "@/components/ui/Badge";
-import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
@@ -63,6 +62,7 @@ import KindAndColourCard, { KIND_WORDS } from "./KindAndColourCard";
 import styles from "./adminCourses.module.css";
 import page from "./coursePages.module.css";
 import adminTabsStyles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * A COURSE'S OWN PAGE (`/admin/courses/[courseId]`), in the newer pages: the
@@ -654,10 +654,10 @@ export default function CourseEditor({
                   {metaError && <p className={styles.error}>{metaError}</p>}
 
                   <div className={styles.formActions}>
-                    <Button onClick={handleSave} disabled={saving || !dirty}>
+                    <HydratedUiButton onClick={handleSave} disabled={saving || !dirty}>
                       {saving ? "Saving…" : "Save changes"}
-                    </Button>
-                    <Button
+                    </HydratedUiButton>
+                    <HydratedUiButton
                       variant="secondary"
                       onClick={() => {
                         setDraft({});
@@ -666,7 +666,7 @@ export default function CourseEditor({
                       disabled={saving || !dirty}
                     >
                       Revert
-                    </Button>
+                    </HydratedUiButton>
                     {!dirty && <span className={styles.status}>No unsaved changes.</span>}
                   </div>
                 </div>
@@ -825,9 +825,9 @@ export default function CourseEditor({
                   )}
 
                   <div className={styles.formActions}>
-                    <Button onClick={() => setConfirmingPublish(true)} disabled={saving}>
+                    <HydratedUiButton onClick={() => setConfirmingPublish(true)} disabled={saving}>
                       {published ? "Update showcase run" : "Publish course"}
-                    </Button>
+                    </HydratedUiButton>
                     {dirty && (
                       <span className={styles.status}>
                         Save your edits first — publishing doesn&apos;t include them.
@@ -866,16 +866,16 @@ export default function CourseEditor({
           </h2>
           <p className={styles.confirmBody}>{publishQuestion}</p>
           <div className={styles.confirmActions}>
-            <Button
+            <HydratedUiButton
               variant="ghost"
               onClick={() => setConfirmingPublish(false)}
               disabled={saving}
             >
               Cancel
-            </Button>
-            <Button variant="danger" onClick={handlePublish} disabled={saving}>
+            </HydratedUiButton>
+            <HydratedUiButton variant="danger" onClick={handlePublish} disabled={saving}>
               {published ? "Update showcase run" : "Publish course"}
-            </Button>
+            </HydratedUiButton>
           </div>
         </div>
       </Modal>

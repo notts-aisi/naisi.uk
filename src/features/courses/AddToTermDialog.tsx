@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { UNSAVED_REASON_KEY } from "./IntakeTab";
 import { useRouter } from "next/navigation";
-import Button from "@/components/ui/Button";
 import { Field } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/ResponsiveSelect";
@@ -13,6 +12,7 @@ import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
 import IntakeFields from "./IntakeFields";
 import { addCourseToTermRequest, saveIntakeRequest } from "./intakeMutations";
 import styles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * ADD TO A TERM, from the head of a course's page. One press makes the
@@ -121,7 +121,7 @@ export default function AddToTermDialog({
 
   return (
     <>
-      <Button onClick={openDialog}>{ADD_BUTTON}</Button>
+      <HydratedUiButton onClick={openDialog}>{ADD_BUTTON}</HydratedUiButton>
       <Modal open={open} onClose={() => (saving ? undefined : setOpen(false))} ariaLabel={`Add ${courseTitle} to a term`}>
         <div className={styles.dialog}>
           <h2 className={styles.dialogTitle}>Add {courseTitle} to a term</h2>
@@ -174,12 +174,12 @@ export default function AddToTermDialog({
             </p>
           )}
           <div className={styles.dialogActions}>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+            <HydratedUiButton variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
-            </Button>
-            <Button onClick={submit} disabled={saving || !hasKind || !term || term.unavailable !== null}>
+            </HydratedUiButton>
+            <HydratedUiButton onClick={submit} disabled={saving || !hasKind || !term || term.unavailable !== null}>
               {saving ? "Adding…" : term ? `Add to ${term.label}` : ADD_BUTTON}
-            </Button>
+            </HydratedUiButton>
           </div>
         </div>
       </Modal>

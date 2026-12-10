@@ -38,6 +38,7 @@ import {
   type LocalQuestion,
 } from "./builderModel";
 import styles from "./FormBuilder.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * The form builder for a per-course term, on two screens that share this one
@@ -151,10 +152,10 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
         onClose={() => setAsking(null)}
         actions={
           <>
-            <button type="button" className={`${shared.btn} ${shared.btnQuiet}`} onClick={() => setAsking(null)}>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnQuiet}`} onClick={() => setAsking(null)}>
               Stay here
-            </button>
-            <button
+            </HydratedButton>
+            <HydratedButton
               type="button"
               className={`${shared.btn} ${shared.btnCareful}`}
               onClick={() => {
@@ -165,7 +166,7 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
               }}
             >
               Leave
-            </button>
+            </HydratedButton>
           </>
         }
       >
@@ -192,9 +193,9 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
                 {onIntake ? (
                   <span className={styles.rowName}>{section.label}</span>
                 ) : (
-                  <button type="button" className={styles.rowButton} aria-current={current ? "true" : undefined} onClick={() => guard(() => setOpenId(section.id))}>
+                  <HydratedButton type="button" className={styles.rowButton} aria-current={current ? "true" : undefined} onClick={() => guard(() => setOpenId(section.id))}>
                     {section.label}
-                  </button>
+                  </HydratedButton>
                 )}
                 <span className={styles.rowNote}>{countWords(section.questions.length)}</span>
               </li>
@@ -210,9 +211,9 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
                 return (
                   <li key={section.id} className={`${styles.row} ${current ? styles.rowCurrent : ""}`}>
                     <span className={styles.courseDot} aria-hidden="true" />
-                    <button type="button" className={styles.rowButton} aria-current={current ? "true" : undefined} onClick={() => guard(() => setOpenId(section.id))}>
+                    <HydratedButton type="button" className={styles.rowButton} aria-current={current ? "true" : undefined} onClick={() => guard(() => setOpenId(section.id))}>
                       {section.label}
-                    </button>
+                    </HydratedButton>
                     <span className={styles.rowNote}>{section.timeQuestion ? "Time question" : countWords(section.questions.length)}</span>
                   </li>
                 );
@@ -222,10 +223,10 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
           </>
         )}
         {canEdit && !adding && (
-          <button type="button" className={`${shared.btn} ${shared.btnDashed}`} disabled={sections.length >= cap} onClick={() => guard(() => setAdding(true))}>
+          <HydratedButton type="button" className={`${shared.btn} ${shared.btnDashed}`} disabled={sections.length >= cap} onClick={() => guard(() => setAdding(true))}>
             <PlusIcon />
             {onIntake ? "Add a section for this course" : "Add a shared section"}
-          </button>
+          </HydratedButton>
         )}
         {canEdit && sections.length >= cap && (
           <p className={styles.note}>{onIntake ? `A course takes at most ${cap} sections of its own.` : `A term takes at most ${cap} shared sections.`}</p>
@@ -237,12 +238,12 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
             </label>
             <input id={nameId} className={shared.input} value={newName} maxLength={FORM_LIMITS.setLabel} onChange={(event) => setNewName(event.target.value)} />
             <div className={styles.addActions}>
-              <button type="button" className={`${shared.btn} ${shared.btnSm}`} onClick={add}>
+              <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm}`} onClick={add}>
                 Add section
-              </button>
-              <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => setAdding(false)}>
+              </HydratedButton>
+              <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => setAdding(false)}>
                 Cancel
-              </button>
+              </HydratedButton>
             </div>
           </div>
         )}
@@ -448,12 +449,12 @@ function SectionEditor({
         onClose={() => setRemoving(false)}
         actions={
           <>
-            <button type="button" className={`${shared.btn} ${shared.btnQuiet}`} onClick={() => setRemoving(false)}>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnQuiet}`} onClick={() => setRemoving(false)}>
               Keep it
-            </button>
-            <button type="button" className={`${shared.btn} ${shared.btnCareful}`} onClick={remove}>
+            </HydratedButton>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnCareful}`} onClick={remove}>
               Delete section
-            </button>
+            </HydratedButton>
           </>
         }
       >
@@ -466,15 +467,15 @@ function SectionEditor({
         <h2 className={styles.editorTitle}>{section.label}</h2>
         {canEdit && (
           <div className={styles.editorTools}>
-            <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={at <= 0} onClick={() => moveSection("up")} aria-label={`Move ${section.label} up`}>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={at <= 0} onClick={() => moveSection("up")} aria-label={`Move ${section.label} up`}>
               Move up
-            </button>
-            <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={at === siblings.length - 1} onClick={() => moveSection("down")} aria-label={`Move ${section.label} down`}>
+            </HydratedButton>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={at === siblings.length - 1} onClick={() => moveSection("down")} aria-label={`Move ${section.label} down`}>
               Move down
-            </button>
-            <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnCareful}`} onClick={() => setRemoving(true)}>
+            </HydratedButton>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnCareful}`} onClick={() => setRemoving(true)}>
               Delete section
-            </button>
+            </HydratedButton>
           </div>
         )}
       </div>
@@ -559,17 +560,17 @@ function SectionEditor({
                   <div className={styles.questionTools}>
                     {canEdit && (
                       <>
-                        <button type="button" data-move={`${question.key}:up`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => shift(position, -1)} disabled={position === 0} aria-label={`Move question ${position + 1} up`}>
+                        <HydratedButton type="button" data-move={`${question.key}:up`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => shift(position, -1)} disabled={position === 0} aria-label={`Move question ${position + 1} up`}>
                           ↑
-                        </button>
-                        <button type="button" data-move={`${question.key}:down`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => shift(position, 1)} disabled={position === questions.length - 1} aria-label={`Move question ${position + 1} down`}>
+                        </HydratedButton>
+                        <HydratedButton type="button" data-move={`${question.key}:down`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => shift(position, 1)} disabled={position === questions.length - 1} aria-label={`Move question ${position + 1} down`}>
                           ↓
-                        </button>
+                        </HydratedButton>
                       </>
                     )}
-                    <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => setOpenKey(question.key)} aria-label={`${canEdit ? "Edit" : "Read"} question ${position + 1}`}>
+                    <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} onClick={() => setOpenKey(question.key)} aria-label={`${canEdit ? "Edit" : "Read"} question ${position + 1}`}>
                       {canEdit ? "Edit" : "Read"}
-                    </button>
+                    </HydratedButton>
                   </div>
                   {canEdit && position === 0 && <span className={styles.hintRight}>Drag a row, or use ↑ ↓</span>}
                 </div>
@@ -581,15 +582,15 @@ function SectionEditor({
 
       {canEdit && (
         <div className={styles.footer}>
-          <button type="button" className={`${shared.btn} ${shared.btnDashed}`} disabled={questions.length >= FORM_LIMITS.maxQuestionsPerSet} onClick={addQuestion}>
+          <HydratedButton type="button" className={`${shared.btn} ${shared.btnDashed}`} disabled={questions.length >= FORM_LIMITS.maxQuestionsPerSet} onClick={addQuestion}>
             <PlusIcon />
             Add a question
-          </button>
+          </HydratedButton>
           {questions.length >= FORM_LIMITS.maxQuestionsPerSet && <p className={shared.hint}>A section holds at most {FORM_LIMITS.maxQuestionsPerSet} questions.</p>}
           <div className={styles.saveRow}>
-            <button type="button" className={shared.btn} disabled={!dirty || state === "saving"} onClick={save}>
+            <HydratedButton type="button" className={shared.btn} disabled={!dirty || state === "saving"} onClick={save}>
               Save section
-            </button>
+            </HydratedButton>
             <SavedStatus state={dirty && state === "saved" ? "waiting" : state} problem={problem} />
           </div>
         </div>
@@ -742,18 +743,18 @@ function QuestionFields({
               <li key={at} className={styles.option}>
                 <input className={shared.input} aria-label={`Option ${at + 1}`} value={option} disabled={readOnly} maxLength={FORM_LIMITS.optionText} onChange={(event) => onChange({ options: options.map((each, index) => (index === at ? event.target.value : each)) })} />
                 {!readOnly && (
-                  <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={options.length <= FORM_LIMITS.minOptions} onClick={() => onChange({ options: options.filter((_, index) => index !== at) })} aria-label={`Remove option ${at + 1}`}>
+                  <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={options.length <= FORM_LIMITS.minOptions} onClick={() => onChange({ options: options.filter((_, index) => index !== at) })} aria-label={`Remove option ${at + 1}`}>
                     Remove
-                  </button>
+                  </HydratedButton>
                 )}
               </li>
             ))}
           </ol>
           {!readOnly && (
-            <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={options.length >= FORM_LIMITS.maxOptions} onClick={() => onChange({ options: [...options, ""] })}>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={options.length >= FORM_LIMITS.maxOptions} onClick={() => onChange({ options: [...options, ""] })}>
               <PlusIcon />
               Add an option
-            </button>
+            </HydratedButton>
           )}
           <p className={shared.hint}>
             {options.length >= FORM_LIMITS.maxOptions
@@ -766,20 +767,20 @@ function QuestionFields({
       )}
 
       <div className={styles.fieldsFoot}>
-        <button type="button" className={`${shared.btn} ${shared.btnSm}`} onClick={onDone}>
+        <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm}`} onClick={onDone}>
           Done
-        </button>
+        </HydratedButton>
         {!readOnly && (
           <>
-            <button type="button" data-move={`${question.key}:up`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={position === 1} onClick={() => onMove(-1)}>
+            <HydratedButton type="button" data-move={`${question.key}:up`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={position === 1} onClick={() => onMove(-1)}>
               Move up
-            </button>
-            <button type="button" data-move={`${question.key}:down`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={position === count} onClick={() => onMove(1)}>
+            </HydratedButton>
+            <HydratedButton type="button" data-move={`${question.key}:down`} className={`${shared.btn} ${shared.btnSm} ${shared.btnQuiet}`} disabled={position === count} onClick={() => onMove(1)}>
               Move down
-            </button>
-            <button type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnCareful}`} onClick={onDelete}>
+            </HydratedButton>
+            <HydratedButton type="button" className={`${shared.btn} ${shared.btnSm} ${shared.btnCareful}`} onClick={onDelete}>
               Delete question
-            </button>
+            </HydratedButton>
           </>
         )}
       </div>

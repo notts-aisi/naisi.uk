@@ -7,6 +7,7 @@ import { describeFilter, filterBody, type FilterState } from "./filterState";
 import type { ReviewPaths } from "./IntakeReviewScreen";
 import { changeSetup, loadSetup, saveReviewers, type BatchPreview } from "./reviewClient";
 import styles from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * Who reviews what, for an intake's deciders: every reviewer reads every
@@ -105,12 +106,12 @@ export default function ReviewersAndBatches({
           <input className={styles.input} style={{ width: "6rem" }} inputMode="numeric" value={needed} onChange={(event) => setNeeded(event.target.value)} />
         </label>
         <div className={styles.buttons}>
-          <button type="button" className={`${styles.view} ${styles.viewOn}`} disabled={busy} onClick={() => run(async () => void (await changeSetup(paths.api, { kind: "needed", reviewsNeeded: Number(needed) })))}>
+          <HydratedButton type="button" className={`${styles.view} ${styles.viewOn}`} disabled={busy} onClick={() => run(async () => void (await changeSetup(paths.api, { kind: "needed", reviewsNeeded: Number(needed) })))}>
             Save
-          </button>
-          <button type="button" className={`${styles.view} ${styles.viewOn}`} disabled={busy || reviewerUids.length === 0} onClick={() => run(async () => (await changeSetup(paths.api, { kind: "split" })).sentence)}>
+          </HydratedButton>
+          <HydratedButton type="button" className={`${styles.view} ${styles.viewOn}`} disabled={busy || reviewerUids.length === 0} onClick={() => run(async () => (await changeSetup(paths.api, { kind: "split" })).sentence)}>
             Split evenly
-          </button>
+          </HydratedButton>
         </div>
 
         <fieldset className={styles.field} style={{ border: 0, margin: 0, padding: 0 }}>
@@ -134,7 +135,7 @@ export default function ReviewersAndBatches({
               {person.name} reads it
             </label>
           ))}
-          <button
+          <HydratedButton
             type="button"
             className={styles.view}
             disabled={busy || !label.trim() || batchReaders.length === 0}
@@ -152,7 +153,7 @@ export default function ReviewersAndBatches({
             }}
           >
             Make a batch from the filter
-          </button>
+          </HydratedButton>
           {preview ? (
             <div role="status">
               <p>
@@ -169,7 +170,7 @@ export default function ReviewersAndBatches({
                 </p>
               ) : null}
               <div className={styles.buttons}>
-                <button
+                <HydratedButton
                   type="button"
                   className={`${styles.view} ${styles.viewOn}`}
                   disabled={busy}
@@ -184,10 +185,10 @@ export default function ReviewersAndBatches({
                   }
                 >
                   Make the batch
-                </button>
-                <button type="button" className={styles.view} onClick={() => setPreview(null)}>
+                </HydratedButton>
+                <HydratedButton type="button" className={styles.view} onClick={() => setPreview(null)}>
                   Cancel
-                </button>
+                </HydratedButton>
               </div>
             </div>
           ) : null}
@@ -224,7 +225,7 @@ export default function ReviewersAndBatches({
                       </option>
                     ))}
                   </Select>
-                  <button
+                  <HydratedButton
                     type="button"
                     className={`${styles.view} ${styles.viewOn}`}
                     disabled={busy}
@@ -236,13 +237,13 @@ export default function ReviewersAndBatches({
                     }
                   >
                     Move
-                  </button>
-                  <button type="button" className={styles.view} onClick={() => setReassigning(null)}>
+                  </HydratedButton>
+                  <HydratedButton type="button" className={styles.view} onClick={() => setReassigning(null)}>
                     Cancel
-                  </button>
+                  </HydratedButton>
                 </>
               ) : (
-                <button
+                <HydratedButton
                   type="button"
                   className={styles.view}
                   disabled={busy}
@@ -253,12 +254,12 @@ export default function ReviewersAndBatches({
                   }}
                 >
                   Reassign
-                </button>
+                </HydratedButton>
               )
             ) : null}
-            <button type="button" className={styles.view} disabled={busy} onClick={() => run(async () => void (await saveReviewers(paths.api, reviewerUids.filter((uid) => uid !== person.uid))))}>
+            <HydratedButton type="button" className={styles.view} disabled={busy} onClick={() => run(async () => void (await saveReviewers(paths.api, reviewerUids.filter((uid) => uid !== person.uid))))}>
               Remove
-            </button>
+            </HydratedButton>
           </div>
         ))}
         {adding ? (
@@ -271,7 +272,7 @@ export default function ReviewersAndBatches({
                 </option>
               ))}
             </Select>
-            <button
+            <HydratedButton
               type="button"
               className={`${styles.view} ${styles.viewOn}`}
               disabled={busy || !pick}
@@ -284,12 +285,12 @@ export default function ReviewersAndBatches({
               }
             >
               Add
-            </button>
+            </HydratedButton>
           </div>
         ) : (
-          <button type="button" className={styles.view} style={{ alignSelf: "flex-start", borderStyle: "dashed" }} onClick={() => setAdding(true)}>
+          <HydratedButton type="button" className={styles.view} style={{ alignSelf: "flex-start", borderStyle: "dashed" }} onClick={() => setAdding(true)}>
             + Add a reviewer to this intake
-          </button>
+          </HydratedButton>
         )}
       </section>
     </div>

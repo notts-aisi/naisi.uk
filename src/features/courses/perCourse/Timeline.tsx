@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import Chip from "@/components/ui/Chip";
 import styles from "./timeline.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * A COURSE'S WEEKS, AS A LINE OF NUMBERED CIRCLES OR AS TWO COLUMNS OF ROWS.
@@ -98,7 +99,7 @@ export default function Timeline({ drawing, weeks, legend, currentWeek }: Props)
         const selected = index === at;
         const now = week.number === currentWeek;
         return (
-          <button
+          <HydratedButton
             key={week.number}
             ref={(el) => {
               tabs.current[index] = el;
@@ -122,7 +123,7 @@ export default function Timeline({ drawing, weeks, legend, currentWeek }: Props)
               {week.phaseName ? <span className={styles.weekPhase}>{week.phaseName}</span> : null}
               {now ? <span className={styles.thisWeek}>This week</span> : null}
             </span>
-          </button>
+          </HydratedButton>
         );
       })}
     </div>

@@ -11,6 +11,7 @@ import { NO_FILTER, type FilterState } from "./filterState";
 import ReviewersAndBatches from "./ReviewersAndBatches";
 import StageEmails from "./StageEmails";
 import styles from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * An intake's Review tab: "All applications", "Reviewers and batches" and
@@ -60,7 +61,7 @@ export default function IntakeReviewScreen({
       {tabs.length > 1 ? (
         <div className={styles.views} role="group" aria-label="Views">
           {tabs.map((tab) => (
-            <button
+            <HydratedButton
               key={tab.id}
               type="button"
               className={`${styles.view} ${view === tab.id ? styles.viewOn : ""}`}
@@ -68,7 +69,7 @@ export default function IntakeReviewScreen({
               onClick={() => setView(tab.id)}
             >
               {tab.label}
-            </button>
+            </HydratedButton>
           ))}
         </div>
       ) : null}

@@ -16,6 +16,7 @@ import DecidePanelSlot from "./DecidePanelSlot";
 import { useAccessMarkers } from "./useAccessMarkers";
 import { saveReview, ReviewError } from "./reviewClient";
 import styles from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * One application, for somebody who may read it: the head, each section with
@@ -168,7 +169,7 @@ export default function OneApplication({ application, api, back, admin = false }
                       <>
                         <span className={styles.note}>Your score</span>
                         {Array.from({ length: REVIEW_LIMITS.maxScore }, (_, at) => at + 1).map((value) => (
-                          <button
+                          <HydratedButton
                             key={value}
                             type="button"
                             className={`${styles.scoreButton} ${own(scores, question.key) === value ? styles.scoreOn : ""}`}
@@ -184,7 +185,7 @@ export default function OneApplication({ application, api, back, admin = false }
                             }
                           >
                             {value}
-                          </button>
+                          </HydratedButton>
                         ))}
                       </>
                     ) : null}
@@ -254,7 +255,7 @@ export default function OneApplication({ application, api, back, admin = false }
               Flag for a decider
               <div className={styles.flagRow}>
                 {(["standout", "worrying"] as const).map((kind) => (
-                  <button
+                  <HydratedButton
                     key={kind}
                     type="button"
                     className={`${styles.view} ${flag.kind === kind ? styles.flagOn : ""}`}
@@ -263,7 +264,7 @@ export default function OneApplication({ application, api, back, admin = false }
                     onClick={() => setFlag((current) => (current.kind === kind ? { kind: null, reason: "" } : { ...current, kind }))}
                   >
                     {FLAG_LABEL[kind]}
-                  </button>
+                  </HydratedButton>
                 ))}
               </div>
               {flag.kind ? (
@@ -272,12 +273,12 @@ export default function OneApplication({ application, api, back, admin = false }
               <span className={styles.note}>A flag needs a one-line reason, and puts it at the top of the deciders’ list.</span>
             </div>
             <div className={styles.buttons}>
-              <button type="button" className={`${styles.view} ${styles.viewOn}`} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(true)}>
+              <HydratedButton type="button" className={`${styles.view} ${styles.viewOn}`} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(true)}>
                 Submit my review
-              </button>
-              <button type="button" className={styles.view} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(false)}>
+              </HydratedButton>
+              <HydratedButton type="button" className={styles.view} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(false)}>
                 Save for later
-              </button>
+              </HydratedButton>
             </div>
             {application.decisionSent ? <p className={styles.note}>A decision on this application has been sent, so reviews of it can no longer change.</p> : null}
             <span className={styles.note}>You can change it until a decision is sent. Other reviewers never see your scores, lean or flag.</span>

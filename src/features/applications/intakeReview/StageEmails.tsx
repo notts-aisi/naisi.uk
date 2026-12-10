@@ -9,6 +9,7 @@ import type { ReviewPaths } from "./IntakeReviewScreen";
 import { StageEmailError, loadStageView, mayHavePartlyGone, sendStageEmail, testStageEmail } from "./stageEmailClient";
 import styles from "./intakeReview.module.css";
 import own from "./stageEmail.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * "Email by stage", the fourth view of an intake's Review tab, for its
@@ -147,7 +148,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
         <span className={styles.note}>{fillInNote(view.replyTo)}</span>
         <TestToChoice id="stage-test-to" value={testTo} onChange={setTestTo} sharedInbox={view.sharedInbox} disabled={busy} />
         <div className={own.send}>
-          <button
+          <HydratedButton
             type="button"
             className={styles.view}
             disabled={busy || !hasWords || count === 0}
@@ -161,8 +162,8 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
             }
           >
             Send me a test
-          </button>
-          <button
+          </HydratedButton>
+          <HydratedButton
             type="button"
             className={`${styles.view} ${unlocked ? styles.viewOn : ""}`}
             disabled={busy || !unlocked}
@@ -179,7 +180,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
             }
           >
             {busy && working && working.startsWith("Sending…") ? "Sending…" : `Send to ${people(count)}`}
-          </button>
+          </HydratedButton>
           {!unlocked ? <span id="stage-unlock" className={own.unlock}>Unlocks after the test.</span> : null}
         </div>
         <span className={styles.note}>
@@ -211,7 +212,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
               </details>
               {row.missed > 0 && row.group ? (
                 <div className={styles.buttons}>
-                  <button
+                  <HydratedButton
                     type="button"
                     className={styles.view}
                     disabled={busy}
@@ -223,7 +224,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
                     }
                   >
                     Send to the {row.missed} it missed
-                  </button>
+                  </HydratedButton>
                 </div>
               ) : null}
             </div>

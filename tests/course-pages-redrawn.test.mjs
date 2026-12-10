@@ -339,7 +339,7 @@ describe("4. each card's reads and writes", () => {
 
   test("publishing through its route, behind the same question", () => {
     assert.match(EDITOR, /await publishCourse\(courseId, target\);/);
-    assert.match(EDITOR, /<Button onClick=\{\(\) => setConfirmingPublish\(true\)\} disabled=\{saving\}>/);
+    assert.match(EDITOR, /<HydratedUiButton onClick=\{\(\) => setConfirmingPublish\(true\)\} disabled=\{saving\}>/);
   });
 
   test("the rubric, routes, predictions and danger zone cards are the same cards, handed the same things", () => {

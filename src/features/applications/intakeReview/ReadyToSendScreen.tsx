@@ -12,6 +12,7 @@ import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, sendAll, sendOne, sendTest, type Told } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * Ready to send, On hold and Interviews, for an intake's deciders alone.
@@ -106,9 +107,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <span className={`${review.pill} ${row.outcome === "accept" ? review.pillAccent : ""}`}>{row.pill}</span>
                 <span className={styles.rowSub}>{row.byLine}</span>
                 {row.kind ? (
-                  <button type="button" className={styles.outcome} aria-label={`Preview the email to ${row.name}`} onClick={() => void showPreview(row)}>
+                  <HydratedButton type="button" className={styles.outcome} aria-label={`Preview the email to ${row.name}`} onClick={() => void showPreview(row)}>
                     Preview email
-                  </button>
+                  </HydratedButton>
                 ) : (
                   <span className={styles.rowSub}>No email</span>
                 )}
@@ -119,19 +120,19 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 {row.needsTestOn ? <span className={styles.rowSub}>The Invitation email has to be tested on {row.needsTestOn}’s own Ready to send tab first.</span> : null}
                 {row.secondPlace ? (
                   view.role === "admin" ? (
-                    <button
+                    <HydratedButton
                       type="button"
                       className={styles.outcome}
                       aria-label={`Write the second-place message to ${row.name}`}
                       onClick={() => setSecond({ uid: row.uid, message: secondPlaceTemplate({ firstName: row.firstName, course: view.course, term: view.term }) })}
                     >
                       Write the second-place message
-                    </button>
+                    </HydratedButton>
                   ) : (
                     <span className={styles.rowSub}>A second place this term: an admin sends this one.</span>
                   )
                 ) : (
-                  <button
+                  <HydratedButton
                     type="button"
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
@@ -139,7 +140,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name))}
                   >
                     Send
-                  </button>
+                  </HydratedButton>
                 )}
               </div>
             ))}
@@ -153,9 +154,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <span key={at}>{text}</span>
               ))}
               {preview.button ? <span className={review.pill}>{preview.button}</span> : null}
-              <button type="button" className={styles.outcome} onClick={() => setPreview(null)}>
+              <HydratedButton type="button" className={styles.outcome} onClick={() => setPreview(null)}>
                 Close preview
-              </button>
+              </HydratedButton>
             </div>
           ) : null}
 
@@ -166,14 +167,14 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <textarea className={review.textarea} rows={6} value={second.message} maxLength={DECIDE_LIMITS.message} onChange={(event) => setSecond({ ...second, message: event.target.value })} />
               </label>
               <span className={review.note}>This is a second place, so it goes with your own message, which is emailed when you press the button.</span>
-              <button
+              <HydratedButton
                 type="button"
                 className={styles.confirm}
                 disabled={busy || !second.message.trim()}
                 onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent", view.ready.find((each) => each.uid === second.uid)?.name ?? ""); setSecond(null); return told; })}
               >
                 Send the second place and my message
-              </button>
+              </HydratedButton>
             </div>
           ) : null}
 
@@ -186,11 +187,11 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
             </span>
             <TestToChoice id="ready-test-to" value={testTo} onChange={setTestTo} sharedInbox={view.sharedInbox} disabled={busy} />
             {untested.map((test) => (
-              <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
+              <HydratedButton key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                 Send me the {test.label} test
-              </button>
+              </HydratedButton>
             ))}
-            <button
+            <HydratedButton
               type="button"
               className={`${styles.confirm} ${styles.wideButton}`}
               disabled={busy || ticked.length === 0}
@@ -210,16 +211,16 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               }
             >
               Send {ticked.length} now
-            </button>
+            </HydratedButton>
           </div>
           {others.length > 0 ? (
             <details>
               <summary>Other emails to test</summary>
               <div className={review.buttons}>
                 {others.map((test) => (
-                  <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
+                  <HydratedButton key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                     Send me the {test.label} test
-                  </button>
+                  </HydratedButton>
                 ))}
               </div>
             </details>
@@ -234,7 +235,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <div key={row.uid} className={styles.row}>
                   <span className={styles.rowName}>{row.name}</span>
                   <span className={styles.rowSub}>{row.kindLabel}</span>
-                  <button
+                  <HydratedButton
                     type="button"
                     className={styles.outcome}
                     aria-label={`Send the email to ${row.name} again`}
@@ -242,7 +243,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     onClick={() => void act(async () => toldOf(await resendEmail(paths.api, row.uid), "Sent again"))}
                   >
                     Send the email again
-                  </button>
+                  </HydratedButton>
                 </div>
               ))}
             </div>
@@ -298,9 +299,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                   onChange={(event) => setNotes({ ...notes, [row.uid]: event.target.value })}
                 />
                 {row.metOn !== null ? (
-                  <button type="button" className={styles.outcome} aria-label={`Save ${row.name}’s notes`} disabled={busy} onClick={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); return "Notes saved."; })}>
+                  <HydratedButton type="button" className={styles.outcome} aria-label={`Save ${row.name}’s notes`} disabled={busy} onClick={() => void act(async () => { await saveDecision(paths.api, row.uid, { kind: "met", notes: own(notes, row.uid) ?? "" }); return "Notes saved."; })}>
                     Save notes
-                  </button>
+                  </HydratedButton>
                 ) : null}
                 <Link href={decideHref(row.uid)} aria-label={`${row.finalChosen ? "Open" : "Decide"} ${row.name}’s application`}>
                   {row.finalChosen ? "Waiting in Ready to send" : "Decide"}

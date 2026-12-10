@@ -25,6 +25,7 @@ import { type FilterState, queryOf } from "./filterState";
 import { useAccessMarkers } from "./useAccessMarkers";
 import { ReviewError, letThrough, loadAll } from "./reviewClient";
 import styles from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * The deciders' list of an intake's applications: the stage tiles, the
@@ -110,16 +111,16 @@ function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]
             <span className={styles.sub}>{row.why}</span>
             {row.confirmedSince ? null : <span className={styles.sub}>{NOT_CONFIRMED_YET}</span>}
             {waiting.canLetThrough ? (
-              <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid)}>
+              <HydratedButton type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid)}>
                 {busy === row.uid ? "Letting it through…" : LET_THROUGH}
-              </button>
+              </HydratedButton>
             ) : null}
             {waiting.canLetThrough && changedUid === row.uid ? (
               <span className={styles.sub}>
                 {LET_THROUGH_ANYWAY_NOTE}{" "}
-                <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid, true)}>
+                <HydratedButton type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid, true)}>
                   {LET_THROUGH_ANYWAY}
-                </button>
+                </HydratedButton>
               </span>
             ) : null}
           </li>
@@ -179,7 +180,7 @@ export default function AllApplications({
       {view ? <WaitingBlock waiting={view.waiting} api={paths.api} onChanged={() => void fetchNow(filters)} /> : null}
       <div className={styles.tiles}>
         {STAGE_NAMES.map((stage: ListedStage) => (
-          <button
+          <HydratedButton
             key={stage}
             type="button"
             className={`${styles.tile} ${filters.stage === stage ? styles.tileOn : ""}`}
@@ -188,7 +189,7 @@ export default function AllApplications({
           >
             <span className={styles.tileNumber}>{counts ? counts[stage] : 0}</span>
             <span className={styles.tileLabel}>{STAGE_LABEL[stage]}</span>
-          </button>
+          </HydratedButton>
         ))}
       </div>
 
@@ -247,14 +248,14 @@ export default function AllApplications({
           ))}
           <option value="none">Not ranked</option>
         </Select>
-        <button
+        <HydratedButton
           type="button"
           className={`${styles.flaggedPill} ${filters.flagged ? styles.flaggedOn : ""}`}
           aria-pressed={filters.flagged}
           onClick={() => set({ flagged: !filters.flagged })}
         >
           Flagged · {view?.flaggedCount ?? 0}
-        </button>
+        </HydratedButton>
       </div>
 
       {error ? <p className={styles.error} role="alert">{error}</p> : null}

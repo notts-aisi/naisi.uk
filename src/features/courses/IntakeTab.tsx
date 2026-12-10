@@ -5,7 +5,6 @@ import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import type { LeadChoice } from "@/lib/applications/intakes/adminLoad";
 import { bodyOfForm, fieldOfError, formStateOf, type IntakeFormState } from "@/lib/applications/intakes/formState";
@@ -15,6 +14,7 @@ import IntakeFields from "./IntakeFields";
 import TimelineEditor from "./TimelineEditor";
 import { saveIntakeRequest, sendConfirmationTestRequest, type IntakeBody } from "./intakeMutations";
 import styles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * ONE INTAKE'S TAB on a course's page, for an admin: where it stands, then
@@ -211,9 +211,9 @@ export default function IntakeTab({
               {blockedSentence && <p className={styles.sentence}>{blockedSentence}</p>}
               <div className={styles.actions}>
                 <TestToChoice id="confirmation-test-to" value={testTo} onChange={setTestTo} sharedInbox={sharedInbox} disabled={testing || busy !== null} />
-                <Button variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
+                <HydratedUiButton variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
                   {testing ? "Sending…" : "Send me a test"}
-                </Button>
+                </HydratedUiButton>
                 {current.confirmation === "fresh" && !testNote && (
                   <span role="status" className={styles.quietNote}>
                     The confirmation email has been tested as it is worded now.
@@ -228,13 +228,13 @@ export default function IntakeTab({
               {switchState !== "open" && dirty && <p className={styles.sentence}>{SAVE_FIRST}</p>}
               <div className={styles.actions}>
                 {switchState === "open" ? (
-                  <Button variant="secondary" onClick={() => save("switch", { applications: "closed" }, "Applications closed")} disabled={busy !== null}>
+                  <HydratedUiButton variant="secondary" onClick={() => save("switch", { applications: "closed" }, "Applications closed")} disabled={busy !== null}>
                     Close applications
-                  </Button>
+                  </HydratedUiButton>
                 ) : (
-                  <Button onClick={() => save("switch", { applications: "open" }, "Applications open")} disabled={busy !== null || dirty}>
+                  <HydratedUiButton onClick={() => save("switch", { applications: "open" }, "Applications open")} disabled={busy !== null || dirty}>
                     {switchState === "closed" ? "Open applications again" : "Open applications"}
-                  </Button>
+                  </HydratedUiButton>
                 )}
               </div>
               {error?.area === "switch" && (
@@ -257,9 +257,9 @@ export default function IntakeTab({
                 fieldError={detailsError && named ? { key: named, text: detailsError } : null}
               />
               <div className={styles.actions}>
-                <Button onClick={saveDetails} disabled={busy !== null}>
+                <HydratedUiButton onClick={saveDetails} disabled={busy !== null}>
                   {busy === "details" ? "Saving…" : "Save the details"}
-                </Button>
+                </HydratedUiButton>
                 {saved && !error && <span role="status" className={styles.quietNote}>{saved}</span>}
               </div>
               {detailsError && !named && (

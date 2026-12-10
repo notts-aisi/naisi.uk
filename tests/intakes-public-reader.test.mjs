@@ -665,7 +665,7 @@ globalThis.__h = createElement;
 const rendering = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
-    ...["./timeline.module.css", "./apply.module.css", "./intakeCard.module.css", "./factsLine.module.css", "./Chip.module.css", "./programme.module.css", "@/features/programmes/programme.module.css"].map((name) => [
+    ...["./timeline.module.css", "./apply.module.css", "./intakeCard.module.css", "./factsLine.module.css", "./Chip.module.css", "./Button.module.css", "./programme.module.css", "@/features/programmes/programme.module.css"].map((name) => [
       name,
       "export default new Proxy({}, { get: (_, key) => String(key) });",
     ]),
