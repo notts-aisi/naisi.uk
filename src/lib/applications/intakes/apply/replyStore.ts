@@ -6,6 +6,7 @@ import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/
 import { HAND_OVER_AUDIT_KIND } from "../../handover/blocker";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../../handover/run";
 import { isId, own } from "../../keys";
+import { approveWaiting, inviterStillMay, isWaiting } from "../accountApproval";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readerOf } from "./context";
 import { NO_SUCH_FORM } from "./model";
@@ -167,10 +168,26 @@ export async function recordIntakeReply(
       throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
     }
 
+    // An invitation ACCEPTED approves an account that is still waiting, in the name of whoever sent the invitation (an
+    // admin, or this intake's lead, as they stand now). Read here with the rest, before the first write.
+    let toApprove: Awaited<ReturnType<typeof reader.doc>> | null = null;
+    let approvedBy: string | null = null;
+    if (answer === "accepted" && application.via === "invitation") {
+      const sender = stored.invitedByUid;
+      if (isIdPart(sender)) {
+        const [accountSnap, senderSnap] = await reader.docs([db.collection("users").doc(user.uid), db.collection("users").doc(sender)]);
+        if (isWaiting(accountSnap) && inviterStillMay(senderSnap, ctx.entry)) {
+          toApprove = accountSnap;
+          approvedBy = sender;
+        }
+      }
+    }
+
     // ---- writes ----------------------------------------------------------
     tx.update(appRef, {
       reply: { answer, at: FieldValue.serverTimestamp(), reason: answer === "cannot" ? reason : "" },
     });
+    if (toApprove && approvedBy) approveWaiting(tx, toApprove, approvedBy);
 
     if (runId && rowRef) {
       if (answer === "cannot" && rowIsOurs && rowStatus === "accepted") {

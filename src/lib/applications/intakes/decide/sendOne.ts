@@ -6,6 +6,7 @@ import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
+import { approveWaiting, readAccountToApprove } from "../accountApproval";
 import { canDecide, roleOnIntake } from "../access";
 import { accessOfIntake } from "../review/world";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -192,6 +193,10 @@ export async function sendDecision(
     // The Invitation's test was asked of the invited course's own settings, by the plan.
     if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
 
+    // A place approves an account that is still waiting. Read here, before the first write; approved below, in this
+    // transaction and in the name of the decider who sent it (an admin, or this intake's lead: `canDecide` said so).
+    const account = outcome === "accept" ? await readAccountToApprove(tx, db.collection("users").doc(uid)) : null;
+
     const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
@@ -219,6 +224,7 @@ export async function sendDecision(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
+    if (account) approveWaiting(tx, account, actor.uid);
     let handedOver = false;
     if (plan && plan.ok) {
       handedOver = applyHandOver(tx, db, plan, {

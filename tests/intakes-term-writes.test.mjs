@@ -182,6 +182,10 @@ const WRITERS = {
     asks: false,
     why: "finishes that marker once the email has gone; it changes nothing else, and a term closing after a send does not unsend the email",
   },
+  "src/lib/applications/intakes/accountApproval.ts#approveWaiting": {
+    asks: false,
+    why: "writes one account's role inside the transaction of a writer that has already asked whether the term takes writes (sendDecision, recordIntakeReply); it is handed a snapshot that transaction read and touches no document of the term",
+  },
   "src/lib/applications/intakes/review/accessRequirements.ts#openIntakeAccessRequirements": {
     asks: false,
     why: "appends the one log line that records an admin's opening of an answer, in the transaction that reads it; it changes no term, intake, application or answer, and an archived term's answers can still be read by an admin who is recorded doing so",
