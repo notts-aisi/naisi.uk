@@ -30,6 +30,7 @@ const coursework = await loadTs("lib/courses/coursework/claude.ts");
 const courseworkInput = await loadTs("lib/courses/coursework/input.ts");
 const weekReview = await loadTs("lib/courses/weekReview/claude.ts");
 const weekReviewInput = await loadTs("lib/courses/weekReview/input.ts");
+const claudeRead = await loadTs("lib/applications/assessment/claudeRead.ts");
 
 /** The callers this suite drives, by the fake's name for them. */
 const DRIVEN = new Set();
@@ -192,6 +193,21 @@ test("a key that is not the fake's is refused, as Anthropic refuses a bad key", 
   });
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error.type, "authentication_error");
+});
+
+test("an application's read: the first read comes back whole, under the programme's short name", async () => {
+  DRIVEN.add("application-read");
+  const mark = fake.requests.length;
+  const answer = await claudeRead.askForClaudeRead({
+    application: "Application to Foundations Fellowship, Spring 2027.\n\n## The reading\nQ: Explain the reading.\nA: Oversight gets harder.",
+    committee: "",
+    reviewed: false,
+    programmes: [{ id: "foundations-fellowship-sp27", shortName: "Foundations" }],
+  });
+  assert.equal(answer.ok, true, answer.reason);
+  assert.equal(answer.read.summary, FAKE_CLAUDE_WORDS.readSummary);
+  assert.deepEqual(Object.keys(answer.read.programmes), ["foundations-fellowship-sp27"]);
+  assert.deepEqual(since(mark).map((r) => r.caller), ["application-read"]);
 });
 
 test("every canned caller is driven by a case here", () => {

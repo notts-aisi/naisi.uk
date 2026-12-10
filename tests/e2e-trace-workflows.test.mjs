@@ -177,3 +177,38 @@ test("both of the end-to-end workflow's screenshot uploads exclude traces explic
     assert.match(step.title, /screenshots and page text/, `job "${step.job}": the step is not named for what it uploads`);
   }
 });
+
+test("the emulator browser spec's job holds no real sign-in, so it may trace and may upload traces", () => {
+  const file = workflows().find((f) => f.name === "browser-spec.yml");
+  assert.ok(file, "the emulator browser spec's workflow is gone");
+  const code = file.text.replace(/^\s*#.*$/gm, "");
+  for (const [re, why] of REAL) assert.doesNotMatch(code, re, `browser-spec.yml ${why}, which a job that may trace must not`);
+  assert.match(code, /E2E_TRACE:\s*"1"/, "the job does not trace");
+  assert.doesNotMatch(code, /pull_request_target/);
+  const uploads = jobsOf(file.text).flatMap((job) => job.steps).filter((step) => /upload-artifact@/.test(step.text));
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0].text, /if:\s*failure\(\)/, "the upload is not for a failure only");
+  assert.match(uploads[0].text, /retention-days:\s*3\b/);
+  assert.ok(uploadPaths(uploads[0].text).length > 0);
+});
+
+test("an upload whose path crosses a dot folder carries `include-hidden-files: true`, or it uploads nothing", () => {
+  let checked = 0;
+  for (const file of workflows()) {
+    for (const job of jobsOf(file.text)) {
+      for (const step of job.steps) {
+        if (!/uses:\s*actions\/upload-artifact@/.test(step.text)) continue;
+        const paths = uploadPaths(step.text).filter((p) => !p.startsWith("!"));
+        const hidden = paths.filter((p) => p.split("/").some((part) => part.startsWith(".") && part !== "." && part !== ".."));
+        if (hidden.length === 0) continue;
+        checked += 1;
+        assert.match(
+          step.text.replace(/^\s*#.*$/gm, ""),
+          /include-hidden-files:\s*true/,
+          `${file.name}: job "${job.name}", step "${step.title}" uploads ${JSON.stringify(hidden)}, under a dot folder, with no include-hidden-files: true: the upload would report success and carry nothing`,
+        );
+      }
+    }
+  }
+  assert.ok(checked >= 2, "the walk found too few uploads under a dot folder to be reading the workflows");
+});

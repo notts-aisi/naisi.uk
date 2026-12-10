@@ -318,7 +318,7 @@ system prompt, with an answer built to pass that caller's own checker:
 
 The explainers (`.../weeks/[weekId]/explainers`, `.../explainers/[explainerId]`)
 send nothing to Claude, so they need no answer. Every other caller (the
-applications' reads, intake, arrangements, invitation notes, placement notes,
+applications' reads after the first one (the second pass, with a committee), intake, arrangements, invitation notes, placement notes,
 a facilitator's case, a week's best answers) has none yet: the fake answers it
 400, which the site says as "Claude couldn't answer just now. Try again.", and
 prints a loud block in the run's output naming the schema and the start of the
@@ -1052,6 +1052,87 @@ Read this before trusting a passing run.
   uncovered here.
 - **The site notice.** No battery or spec switches a maintenance notice on, so
   what the site does while one is live is not exercised.
+
+## The emulator browser spec (`npm run e2e:emulators`)
+
+A second browser suite, beside the one above and apart from it. It proves the
+per-course applications journey (an applicant, a reviewer, a course lead, an
+admin, and what the site refuses) in a real browser, and it touches NOTHING
+but the Firebase emulators: no project of ours, no account, no password, no
+real mail. Its specs are `tests/e2e-emulators/*.spec.mjs`, its runner is
+`scripts/run-e2e-emulators.mjs`, and everything the specs share is in
+`scripts/e2e/emulators/`. The older suite, its shards, its coverage map and
+its required check are not touched by it.
+
+**What `npm run e2e:emulators` does**, in order: refuses to start unless the
+project id begins `demo-` (Firebase's reserved prefix, `demo-browser-spec`, so
+it can never reach a real resource) and every emulator host is loopback;
+refuses beside a `.env*` file that Next would load into the build; starts the
+Auth, Firestore and Storage emulators (`firebase.browser-spec.json`);
+seeds made-up people and a per-course term (`seed.mjs`, `people.mjs`); builds
+the site and starts it with `next start`; sends the seeded applications through
+the site's own routes as the people who apply (`seedApplications.mjs`); starts
+a mail catcher and the stand-ins; runs the specs in a fixed order; and stops
+everything it started, by process id. Flags: `--skip-build`, `--spec <name>`,
+`--seed-only`, `--serve` (leave it
+all running to look at).
+
+**Ports**, none of them a default another job uses: the site 3106, Firestore
+8086, Auth 9096, Storage 9196, the emulator hub 4406, the mail catcher 1026
+(SMTP) and 8026 (web), the fake Claude 3107, the stand-ins 3108. It refuses to start while one is
+held.
+
+**Why nothing in this mode can send real mail or reach a real service**:
+
+ - The server is started with mail pointed at the catcher on loopback
+   (`SMTP_HOST` is 127.0.0.1) and the site's own rule (`src/lib/email/audience.ts`)
+   hands everything to a loopback server and to nowhere else.
+ - Every child process gets an environment built from a short list of names
+   (`INHERITED` in the runner), never `process.env` as it stands, so a cloud
+   login, a key or a service account on the machine is not passed on.
+ - NOTHING LEAVES FOR AN OUTSIDE SERVICE, checked two ways, and the run FAILS
+   if either finds a host. The server's blocker
+   (`scripts/e2e/emulators/preload.cjs`, loaded with `NODE_OPTIONS=--require`)
+   patches `fetch`, `http`/`https`, `http2` and every socket, so a connection to
+   any host that is not this machine throws and has its host (never a path or a
+   body) appended to a file the runner reads at the end. Every browser context
+   the specs make refuses and records each request to another host
+   (`support.mjs`); the one script a page asks an outside host for (Google's
+   sign-in script) is answered in the browser, empty, and the allowlist in
+   `outside.mjs` is empty. The site's two service addresses that are written
+   into its code, the AI-writing detector's and the reCAPTCHA check's, are
+   pointed by the blocker at stand-ins on loopback (`standIns.mjs`), and Claude
+   is the fake Claude, so the buttons for both outside checks answer here and
+   nowhere else. `tests/e2e-emulators-blocker.test.mjs` tests the blocker itself.
+ - Everything but the browser runs in a scratch home the runner makes and
+   removes (`HOME`, the config folders and the cloud tools' folder), with no
+   credential variable passed, so no login on the machine can be found.
+ - The university address typed into the sign-up form is the one address on a
+   real domain, because the site takes no other; the spec first proves a
+   message reached the catcher (`proveSmtpReachesMailpit`), as the older suite does.
+
+**The browser's own sign-in** is real, against the Auth emulator: the Firebase
+client connects to the emulators only when the build flag
+`NEXT_PUBLIC_FIREBASE_EMULATORS` is `on` AND the project id begins `demo-`
+(`src/lib/firebase/emulatorWiring.ts`, held by
+`tests/firebase-emulator-wiring.test.mjs`: nothing that ships, and no workflow,
+sets the flag; only the runner does, beside a `demo-` id).
+
+**The seed is made up**: every name is invented, every address is on
+`example.com`, and `tests/e2e-emulators-harness.test.mjs` fails a seed file
+that carries any other domain. All seeded accounts share one password that
+opens nothing but an emulator thrown away with the run.
+
+**The specs run in one world, in an order** (`SPEC_ORDER` in the runner), and
+each writes a marker of the steps it finished; the run passes only if every
+marker names every step of `scripts/e2e/emulators/steps.mjs` and none was
+skipped. `tests/e2e-emulators/AUDIT-CHECKS.md` says which step (or unit test)
+holds each audit finding, checked by `tests/e2e-emulators-audit-checks.test.mjs`.
+
+**Traces.** The job in `.github/workflows/browser-spec.yml` records traces
+(`E2E_TRACE=1`): the one place the harness allows it in CI, because the run is
+emulators only with no admin password (`traceMayRunInCi`). A failing run
+uploads the failing steps' screenshots, page text and traces for three days.
 
 ## In CI
 

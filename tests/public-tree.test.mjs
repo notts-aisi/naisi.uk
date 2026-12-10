@@ -136,6 +136,21 @@ const ALLOWED = [
     kind: "a reCAPTCHA key",
     why: "Google's published test secret, which accepts every token. It is in Google's own documentation and protects nothing.",
   },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a Firebase app id",
+    why: "An all-zero placeholder for the emulator browser suite's build, which names no project: the emulators accept any value.",
+  },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a messaging sender id",
+    why: "The same all-zero placeholder, naming no project.",
+  },
+  {
+    file: "scripts/run-e2e-emulators.mjs",
+    kind: "a reCAPTCHA key",
+    why: "Google's published test secret, which accepts every token, as in the older harness; the emulator suite's stand-in answers the check on this machine anyway.",
+  },
 ];
 
 const SHAPES = { ...IDENTIFIERS, ...CREDENTIALS };
@@ -219,6 +234,13 @@ const fileName = (domain) => /\.(?:png|jpe?g|gif|svg|webp|avif|css|js|mjs|ts|tsx
  * is. A new fixture should use a reserved domain, or one of these.
  */
 const KNOWN_ADDRESSES = [
+  {
+    why:
+      "The one made-up university address the emulator browser suite's seed gives the person who presses " +
+      "\"Confirm it now\" (the site only sends a confirmation to a university address): it belongs to nobody, and the " +
+      "mail goes only to the catcher on this machine, whose blocker refuses every other connection.",
+    addresses: ["una.fenwick@browser-spec.nottingham.ac.uk"],
+  },
   {
     why:
       "Fixtures for the AI at Nottingham survey's address rule, which reduces a plus tag to one address and " +

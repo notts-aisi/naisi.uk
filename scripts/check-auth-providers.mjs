@@ -88,6 +88,8 @@ export const NO_PROVIDER_NEEDED = {
   signInWithCustomToken:
     "the token is minted by the Admin SDK (the magic-link landing, admin view-as), which no provider switch governs",
   sendEmailVerification: "asks Firebase to mail the signed-in account; no provider switch governs it",
+  connectAuthEmulator:
+    "points the client at a local emulator, only in the emulator browser suite's build (src/lib/firebase/emulatorWiring.ts); no project is asked",
 };
 
 /**

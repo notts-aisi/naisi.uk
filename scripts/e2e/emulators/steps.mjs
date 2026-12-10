@@ -1,0 +1,72 @@
+/**
+ * Every step of every spec of the emulator browser suite, by spec, in the
+ * order each runs. A spec runs its steps by these exact names, the runner
+ * checks that each spec's completion marker names all of them and none was
+ * skipped, and `tests/e2e-emulators/AUDIT-CHECKS.md` names a step by the
+ * words here (`tests/e2e-emulators-audit-checks.test.mjs`).
+ */
+export const STEPS = {
+  applicant: [
+    "a signed-out visitor to an apply page is offered sign-in and a way to make an account",
+    "an account is made with an email address and the confirmation is read from the mail catcher",
+    "the emailed link confirms the address and a password is set",
+    "an account with no profile is shown the finish-joining card and cannot start an application",
+    "the university email is confirmed through its own emailed link and the profile is completed",
+    "the apply page opens for the new account at the first section not yet done",
+    "the shared sections, the course's own and the time step are answered",
+    "leaving and coming back keeps every answer",
+    "the application is sent and the receipt is in the mail catcher",
+    "a sent application is refused every change by a direct request, in the site's own sentence, and its answers are unchanged",
+    "a second application has the shared sections done, asks for an order and is sent",
+  ],
+  waiting: [
+    "a waiting applicant with an unconfirmed university email is told on Check and send that the application will be read later, is offered Confirm it now beside it, and sends",
+    "after sending, the page says the sent date and the same promise with Confirm it now, and the mailbox holds no email for that person",
+    "nobody who reads applications is shown it: the reviewer's list and a direct request, the counts, the lead's block with no button, and a direct request from the lead",
+    "Confirm it now sends the confirmation to the university address, its link confirms it and offers the way back, and the staff block then says it is ready to let through and counts it",
+    "only an admin lets it through, and then the reviewer's list has it and exactly one receipt has arrived",
+    "an account with no university address reads the shorter sentence with no button, and a place sent to it leaves it waiting, in the site's sentence",
+    "a place sent to a waiting account with a confirmed university email approves it, with who and when, and the person can open their course pages",
+  ],
+  details: [
+    "an admin sees the access-requirements marker where something was written and none where the box is empty, opening shows the text, and each opening is recorded",
+    "an answer changed after sending is marked as updated after sending, with the date",
+    "a lead and a reviewer see no marker and no text, in the page or in any response, and a direct request answers as not found",
+    "a link question takes only https addresses, and a Google-only one takes only a real Drive or Docs address and refuses look-alikes and a typed port",
+    "a test email goes to the sender or to the shared inbox and nowhere else, and the mailbox grows by exactly one each time",
+  ],
+  negative: [
+    "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
+    "another person's application, by its id, is answered exactly as one that does not exist, as a page and as a request",
+    "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them",
+    "applying to a closed intake is refused in the site's words, and a draft or invitation intake answers as one that is not there",
+    "an Autumn application still opens and draws what its record holds",
+    "an intake still switched open after its apply-by day takes an application, says it is late, and the deciders' list shows it after the deadline",
+    "a signed-out visitor to an apply page is drawn the sign-in card, and every response asks crawlers not to list it",
+  ],
+  admin: [
+    "testimonials are added with each line's own switch, and only a published one, on the lines switched on, is on the public course page",
+    "the two outside checks on one application run on the admin's press and are answered by the stand-ins",
+    "email by stage is tested to the admin and then sent once to each person who started and did not send, and the mailbox grows by exactly those",
+    "a second attempt to send it, by the button and by a direct request, sends nothing",
+  ],
+  lead: [
+    "a lead sees an application with the address and the whole of what reviewers wrote, and no block for the outside checks",
+    "a direct request for an outside check as the lead is answered as if there were no such page",
+    "four decisions are added to Ready to send: accept, let's talk with an https booking link, another course and not this time",
+    "a booking link that is not https is refused",
+    "one person is put on hold with a reason",
+    "sending is locked until a test of that kind has been sent, each test arrives in the catcher addressed to the lead, and an invitation to another course waits for its own course's test",
+    "sending sends one email to each person whose kind is tested, with the booking link's site named",
+    "the person on hold is sent nothing, and their page says nothing of a hold",
+    "an applicant's page shows their own outcome and nothing of the committee's words",
+  ],
+  reviewer: [
+    "a reviewer's queue lists every sent application by name, with no address",
+    "a reviewer reads an application, scores it, notes it, leans, flags it and submits",
+    "the queue shows it submitted, and another reviewer sees none of those scores, leans or flags",
+    "a link answer is shown as text with a button that opens a new tab and names the site first",
+    "no page or response a reviewer received carries an applicant's email address or anything of the two outside checks",
+  ],
+  smoke: ["a seeded member signs in through the login form and reaches the member area"],
+};

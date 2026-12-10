@@ -969,6 +969,20 @@ const USERS = new Map([
       "is stubbed",
   ],
   [
+    "e2e-emulators-seed-shapes.test.mjs",
+    "it passes the documents the emulator browser suite's seed writes directly through the site's own " +
+      "readers (the term, its question sets, the intake side documents, courses, runs, people and Autumn's " +
+      "combined form), which import `server-only` and the Firestore helpers; a copy of those readers would " +
+      "prove nothing about what the site reads back",
+  ],
+  [
+    "firebase-emulator-wiring.test.mjs",
+    "it executes `src/lib/firebase/emulatorWiring.ts` for real with and without each of its two " +
+      "conditions: the rule that keeps the browser's Firebase client off the real services is " +
+      "arithmetic on strings, and a copy of it would prove nothing about the shipped file; the " +
+      "module has no imports, so nothing is stubbed",
+  ],
+  [
     "event-rsvp-identity.test.mjs",
     "the RSVP route executed as a guest, a member, a pending and a rejected account; its graph " +
       "reaches `sendRsvpEmail` by alias, stubbed here because the rendering is the sibling " +

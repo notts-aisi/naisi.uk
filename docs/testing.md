@@ -992,3 +992,17 @@ schedule whatever became of the `dev` job, a skip included, and opens or
 updates one issue. The settings the workflow expects and why the failure
 screenshots are opt-in are in
 `scripts/e2e/README.md`.
+
+### The emulator browser spec
+
+`npm run e2e:emulators` runs a second, separate browser suite
+(`tests/e2e-emulators/`) against the Firebase emulators only, with seeded
+made-up people under a reserved `demo-` project id. It holds no credential, so
+its own workflow (`.github/workflows/browser-spec.yml`, the job "Browser spec
+(emulators)") runs on a fork's pull request too, and it is not a required check.
+It proves the per-course applications journey for an applicant, a reviewer, a
+course lead and an admin, and what the site refuses. Which step (or unit test)
+holds each audit finding is the table in `tests/e2e-emulators/AUDIT-CHECKS.md`,
+read by `tests/e2e-emulators-audit-checks.test.mjs`. What it does, why it
+cannot reach a real project or send real mail, and its flags are in
+`scripts/e2e/README.md`, "The emulator browser spec".

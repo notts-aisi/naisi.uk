@@ -1,0 +1,22 @@
+/**
+ * The site's own sentences, loaded from the files that hold them, so a change
+ * of wording is one edit and never two. Nothing here is copied from them.
+ */
+import { createLoader } from "../../../tests/lib/tsLoader.mjs";
+
+const { loadTs } = createLoader({ stubs: [["server-only", "export {};"]] });
+
+/** The apply screens' words (src/features/applications/applyIntake/words.ts). */
+export const applyWords = () => loadTs("features/applications/applyIntake/words.ts");
+/** The confirmation email's lines (src/lib/applications/intakes/confirmationWords.ts). */
+export const confirmationWords = () => loadTs("lib/applications/intakes/confirmationWords.ts");
+/** The apply routes' own sentences and limits (src/lib/applications/intakes/apply/model.ts). */
+export const applyModel = () => loadTs("lib/applications/intakes/apply/model.ts");
+/** The deciders' own sentences (src/lib/applications/intakes/decide/model.ts). */
+export const decideModel = () => loadTs("lib/applications/intakes/decide/model.ts");
+/** The apply answers' own sentences (src/lib/applications/intakes/apply/answers.ts). */
+export const applyAnswers = () => loadTs("lib/applications/intakes/apply/answers.ts");
+/** The site's date format for "Sent 10 Dec 2026" (src/lib/datetime/siteTime.ts). */
+export const siteTime = () => loadTs("lib/datetime/siteTime.ts");
+/** Where a test email may go (src/lib/applications/intakes/testDestination.ts). */
+export const testDestination = () => loadTs("lib/applications/intakes/testDestination.ts");

@@ -1,0 +1,183 @@
+/**
+ * THE EMULATOR BROWSER SUITE CAN ONLY EVER TOUCH THE EMULATORS, AND ITS FILES
+ * SAY SO.
+ *
+ * `npm run e2e:emulators` (scripts/run-e2e-emulators.mjs) runs the specs in
+ * tests/e2e-emulators/ against emulators it starts under a reserved `demo-`
+ * project id, with seeded made-up data. What is held here, offline:
+ *
+ *  1. The seed files carry no address but the reserved ones (`example.com`,
+ *     `example.org`, `*.invalid`, `*.test`), no `@nottingham.ac.uk`, and no
+ *     real project id.
+ *  2. The project id is a `demo-` one, the emulator hosts are loopback, and
+ *     the ports in `firebase.browser-spec.json` are the ports in config.
+ *  3. The seed refuses to write unless every environment fact says
+ *     emulators-only (by execution).
+ *  4. The runner builds every child's environment from a short list of names
+ *     and refuses to start beside a `.env*` file.
+ *  5. Every spec file registers its steps in steps.mjs and runs each by those
+ *     names; the folder holds no spec the registry does not know, and the old
+ *     suite's folder is untouched by this one (no spec of tests/e2e is named
+ *     here).
+ *  6. The spec folder is not one the old suite's runner picks up.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path) => readFileSync(join(ROOT, path), "utf8");
+const EMULATORS_DIR = "scripts/e2e/emulators";
+
+const config = await import(join(ROOT, EMULATORS_DIR, "config.mjs"));
+const seed = await import(join(ROOT, EMULATORS_DIR, "seed.mjs"));
+const { STEPS } = await import(join(ROOT, EMULATORS_DIR, "steps.mjs"));
+
+const RESERVED = /(^|\.)(example\.com|example\.org|example\.net|[a-z0-9-]+\.invalid|[a-z0-9-]+\.test|invalid|test)$/i;
+
+test("the seed and people files carry only reserved addresses, and one named university one", async () => {
+  const people = await import(join(ROOT, EMULATORS_DIR, "people.mjs"));
+  const files = ["seed.mjs", "people.mjs", "config.mjs"].map((name) => `${EMULATORS_DIR}/${name}`);
+  const found = [];
+  for (const file of files) {
+    for (const match of read(file).matchAll(/[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
+      // A template such as `${uid}@example.com` is read by its domain.
+      // The one named exception is checked on its own, below.
+      if (match[0] !== people.CONFIRMABLE_ADDRESS) found.push([file, match[0], match[1]]);
+    }
+  }
+  assert.ok(found.length >= 2, "no address was found to check: the pattern has stopped matching");
+  for (const [file, address, domain] of found) {
+    assert.match(domain, RESERVED, `${file} carries ${address}, which is not on a reserved domain`);
+    assert.ok(!/nottingham\.ac\.uk/i.test(domain), `${file} carries a university address`);
+  }
+  // The one exception, named: a made-up university subdomain address for the person who presses "Confirm it now".
+  const withUniversity = Object.values(people.PEOPLE).filter((who) => /nottingham\.ac\.uk$/i.test(who.universityEmail ?? ""));
+  assert.deepEqual(withUniversity.map((who) => who.universityEmail), [people.CONFIRMABLE_ADDRESS]);
+  assert.match(people.CONFIRMABLE_ADDRESS, /^[a-z.]+@browser-spec\.nottingham\.ac\.uk$/);
+});
+
+test("no file in the folder names a real project, a key or a service account", () => {
+  for (const name of readdirSync(join(ROOT, EMULATORS_DIR))) {
+    const text = read(`${EMULATORS_DIR}/${name}`);
+    for (const word of ["naisi-uk", "naisi-website", "iam.gserviceaccount.com", "BEGIN PRIVATE KEY"]) {
+      assert.ok(!text.includes(word), `${name} names ${word}`);
+    }
+  }
+});
+
+test("the project id is a demo- one and every host is loopback, matching the emulator config", () => {
+  assert.ok(config.PROJECT_ID.startsWith("demo-"));
+  for (const host of [config.FIRESTORE_EMULATOR_HOST, config.AUTH_EMULATOR_HOST, config.STORAGE_EMULATOR_HOST]) {
+    assert.match(host, /^127\.0\.0\.1:\d{4,5}$/);
+  }
+  const emulators = JSON.parse(read("firebase.browser-spec.json")).emulators;
+  assert.equal(emulators.auth.port, config.PORTS.auth);
+  assert.equal(emulators.firestore.port, config.PORTS.firestore);
+  assert.equal(emulators.storage.port, config.PORTS.storage);
+  assert.equal(emulators.hub.port, config.PORTS.hub);
+  for (const name of ["auth", "firestore", "storage", "hub"]) assert.equal(emulators[name].host, "127.0.0.1");
+  assert.equal(emulators.ui.enabled, false);
+  // None of this mode's ports is a default another job on the machine uses.
+  for (const taken of [3000, 3100, 3101, 3102, 8080, 8025, 1025, 9099, 9199, 4400, 4000]) {
+    assert.ok(!Object.values(config.PORTS).includes(taken), `port ${taken} is a default`);
+  }
+});
+
+test("the seed refuses unless every fact says emulators only", () => {
+  const good = {
+    GCLOUD_PROJECT: config.PROJECT_ID,
+    FIRESTORE_EMULATOR_HOST: config.FIRESTORE_EMULATOR_HOST,
+    FIREBASE_AUTH_EMULATOR_HOST: config.AUTH_EMULATOR_HOST,
+  };
+  assert.doesNotThrow(() => seed.assertEmulatorsOnly(good));
+  const refused = [
+    { ...good, GCLOUD_PROJECT: undefined },
+    { ...good, GCLOUD_PROJECT: "some-real-project" },
+    { ...good, GCLOUD_PROJECT: "demo-other" },
+    { ...good, FIRESTORE_EMULATOR_HOST: undefined },
+    { ...good, FIRESTORE_EMULATOR_HOST: "firestore.googleapis.com:443" },
+    { ...good, FIRESTORE_EMULATOR_HOST: "10.0.0.5:8086" },
+    { ...good, FIREBASE_AUTH_EMULATOR_HOST: undefined },
+    { ...good, FIREBASE_AUTH_EMULATOR_HOST: "example.com:9096" },
+    { ...good, GOOGLE_APPLICATION_CREDENTIALS: "/somewhere/key.json" },
+  ];
+  for (const env of refused) assert.throws(() => seed.assertEmulatorsOnly(env), /REFUSING/, JSON.stringify(env));
+});
+
+test("the seed's term is of the per-course kind and its documents carry no real person", () => {
+  const docs = seed.termDocuments(new Date("2026-12-10T12:00:00Z"));
+  const term = docs[`admissionRounds/${"spring-2027__bspec001"}`];
+  assert.equal(term.formVersion, 3);
+  assert.equal(seed.autumnDocuments()[`admissionRounds/autumn-2026__bspec000`].formVersion, 2);
+  assert.ok(term.programmeIds.length >= 3);
+});
+
+test("the runner starts every child from a short list of names, refuses beside a .env file, and stops only what it started", () => {
+  const runner = read("scripts/run-e2e-emulators.mjs");
+  assert.match(runner, /const INHERITED = \[/);
+  for (const dangerous of ["GOOGLE_APPLICATION_CREDENTIALS", "FIREBASE_ADMIN_PRIVATE_KEY", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"]) {
+    const list = /const INHERITED = \[([^\]]*)\]/.exec(runner)[1];
+    assert.ok(!list.includes(dangerous), `${dangerous} is inherited`);
+  }
+  assert.ok(!/\.\.\.process\.env/.test(runner), "the runner spreads process.env into a child");
+  assert.match(runner, /\\\.env/);
+  assert.ok(!/\bpkill\b|\bkillall\b/.test(runner));
+  assert.match(runner, /lsof/);
+});
+
+test("every spec file runs its steps by the registry's names, and the registry knows every spec", () => {
+  const dir = join(ROOT, "tests", "e2e-emulators");
+  const specs = readdirSync(dir).filter((n) => n.endsWith(".spec.mjs")).map((n) => n.replace(/\.spec\.mjs$/, ""));
+  assert.ok(specs.length >= 1);
+  for (const name of specs) {
+    assert.ok(STEPS[name], `${name}.spec.mjs has no entry in steps.mjs`);
+    const text = readFileSync(join(dir, `${name}.spec.mjs`), "utf8");
+    assert.ok(text.includes(`recorderFor("${name}"`), `${name}.spec.mjs does not record under its own name`);
+    STEPS[name].forEach((_, index) => assert.ok(text.includes(`STEPS.${name}[${index}]`), `${name}.spec.mjs never runs step ${index}`));
+  }
+  for (const name of Object.keys(STEPS)) assert.ok(specs.includes(name), `steps.mjs lists ${name}, which has no spec`);
+  for (const [name, list] of Object.entries(STEPS)) assert.equal(new Set(list).size, list.length, `${name} repeats a step name`);
+});
+
+test("the old suite does not pick this folder up", () => {
+  const old = read("scripts/run-e2e.mjs");
+  assert.ok(!old.includes("e2e-emulators"), "the old runner names the emulator folder");
+  assert.ok(!read("scripts/e2e/lib/shard.mjs").includes("e2e-emulators"));
+});
+
+test("everything but the browser runs in a scratch home with no credential to find", async () => {
+  const runner = await import(join(ROOT, "scripts", "run-e2e-emulators.mjs"));
+  const scratch = "/tmp/a-scratch-home";
+  const env = runner.homeEnv(scratch);
+  assert.equal(env.HOME, scratch);
+  assert.equal(env.XDG_CONFIG_HOME.startsWith(scratch), true);
+  assert.equal(env.XDG_CACHE_HOME.startsWith(scratch), true);
+  assert.equal(env.CLOUDSDK_CONFIG.startsWith(scratch), true);
+  assert.ok(!("GOOGLE_APPLICATION_CREDENTIALS" in env));
+  const source = read("scripts/run-e2e-emulators.mjs");
+  const inherited = /const INHERITED = \[([^\]]*)\]/.exec(source)[1];
+  for (const name of ["HOME", "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "XDG_CONFIG_HOME"]) assert.ok(!inherited.includes(`"${name}"`), `${name} is inherited`);
+  // Only the specs' own process, which holds the browser, is given the real home.
+  assert.equal([...source.matchAll(/baseEnv\(\{ realHome: true \}\)/g)].length, 1);
+  assert.match(source, /rmSync\(scratchHome, \{ recursive: true, force: true \}\)/, "the scratch home is not removed");
+  assert.match(source, /--test-timeout=/, "a spec file has no time limit");
+});
+
+test("the run fails on anything that tried to leave this machine, and the server's blocker is loaded", () => {
+  const source = read("scripts/run-e2e-emulators.mjs");
+  assert.match(source, /export function outsideProblems\(\)/);
+  assert.match(source, /\.\.\.outsideProblems\(\)/, "the run does not read the record at the end");
+  assert.match(source, /BROWSER_SPEC_OUTBOUND_LOG: OUTBOUND_LOG/);
+  assert.match(source, /BROWSER_SPEC_STAND_INS: STAND_INS_URL/);
+  assert.match(source, /NODE_OPTIONS: `--require \$\{PRELOAD\}`/);
+  const support = read("scripts/e2e/emulators/support.mjs");
+  assert.match(support, /context\.route\(/, "a browser context does not refuse requests to another host");
+  // Every spec makes its contexts through the guarded helpers.
+  for (const name of readdirSync(join(ROOT, "tests", "e2e-emulators")).filter((n) => n.endsWith(".spec.mjs"))) {
+    const text = read(`tests/e2e-emulators/${name}`);
+    assert.ok(!/newIdentityPage|chromium\.launch|openBrowser\(/.test(text), `${name} makes a browser context without the guard`);
+  }
+});

@@ -13,6 +13,7 @@
     "e2e:local": "node scripts/e2e/run.mjs",
     "e2e:funnel": "node scripts/run-e2e.mjs --spec applicant-funnel",
     "e2e:browser": "node scripts/run-e2e.mjs",
+    "e2e:emulators": "node scripts/run-e2e-emulators.mjs",
     "brand": "node scripts/generate-brand-assets.mjs"
   },
   "dependencies": {
