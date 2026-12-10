@@ -60,6 +60,19 @@ test("the seed and people files carry only reserved addresses", async () => {
   assert.match(people.CONFIRMABLE_ADDRESS, /^[a-z.]+@university\.example$/);
 });
 
+test("no file of the suite builds or names an address on the university's own domain, template or literal", () => {
+  const files = [];
+  for (const dir of [EMULATORS_DIR, "tests/e2e-emulators"]) {
+    for (const name of readdirSync(join(ROOT, dir))) if (/\.(mjs|cjs|js|ts)$/.test(name)) files.push(`${dir}/${name}`);
+  }
+  assert.ok(files.length >= 10, "the suite's files were not found");
+  for (const file of files) {
+    const text = read(file);
+    // Any mention of the domain in the suite: `${local}@nottingham.ac.uk` and the like, not only a literal address.
+    assert.ok(!/nottingham\.ac\.uk/i.test(text.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "")), `${file} names the university's own domain in code`);
+  }
+});
+
 test("no file in the folder names a real project, a key or a service account", () => {
   for (const name of readdirSync(join(ROOT, EMULATORS_DIR))) {
     const text = read(`${EMULATORS_DIR}/${name}`);

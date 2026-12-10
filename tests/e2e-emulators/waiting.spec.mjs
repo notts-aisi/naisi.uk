@@ -43,6 +43,13 @@ const APPLY = `/apply/${TERM}/${INTAKE.foundations}`;
 const BLOCK_HEADING = /Sent, waiting for a check · (\d+) \((\d+) ready to let through\)/;
 const sentToday = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
 
+/** Presses the named button once it is ENABLED: the page's buttons are disabled until React has taken the page over, and a press before that reaches nothing. */
+async function pressEnabled(page, name) {
+  const button = page.locator("button:not([disabled])").filter({ hasText: name }).first();
+  await button.waitFor({ timeout: WAIT });
+  await button.click();
+}
+
 /** Signs `who` in as a second identity and hands the page to `work`. */
 async function as(browser, who, work) {
   const { context, page } = await newSitePage(browser);
@@ -150,7 +157,7 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       const before = (await mailbox()).length;
       assert.ok(before > 0, "the mail catcher holds nothing this run sent, so there is no proof the server's mail goes to it");
       await page.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: W.CONFIRM_NOW }).click();
+      await pressEnabled(page, W.CONFIRM_NOW);
       const [summary] = await waitForMessagesTo(una.universityEmail, { count: 1, timeoutMs: WAIT });
       assert.equal((await mailbox()).length, before + 1, "pressing the button sent something other than one email");
       const message = await getMessage(summary.ID);

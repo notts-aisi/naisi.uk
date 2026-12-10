@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { sendConfirmationLink, saveAndConfirmAddress } from "./confirmClient";
 import type { ConfirmTarget } from "@/lib/applications/intakes/apply/confirmTarget";
 import { FIELD_LIMITS } from "@/lib/firestore/users";
@@ -27,6 +28,11 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
   const [typed, setTyped] = useState(target.address ?? "");
   const [editing, setEditing] = useState(false);
   const fieldId = useId();
+  // The box is uncontrolled and read when the button is pressed, so what was typed before the page was live is not lost.
+  const box = useRef<HTMLInputElement>(null);
+  // Every button here is disabled in the server markup and until React has taken the page over: a press before that
+  // would reach nothing (no request, no message), which is the honest description of a page nothing is listening to yet.
+  const hydrated = useHydrated();
 
   async function press() {
     setBusy(true);
@@ -39,7 +45,7 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
   async function saveTyped() {
     setBusy(true);
     setNote(null);
-    const done = await saveAndConfirmAddress(typed, target.back);
+    const done = await saveAndConfirmAddress(box.current?.value ?? typed, target.back);
     setBusy(false);
     if (done.ok) {
       setAddress(done.address);
@@ -69,6 +75,7 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
           </label>
           <input
             id={fieldId}
+            ref={box}
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -78,13 +85,13 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
             onChange={(event) => setTyped(event.currentTarget.value)}
           />
         </div>
-        <button type="button" className={form.textLink} disabled={busy || !typed.trim()} onClick={() => void saveTyped()}>
+        <button type="button" className={form.textLink} disabled={!hydrated || busy} onClick={() => void saveTyped()}>
           {busy ? W.SENDING : W.CONFIRM_NOW}
         </button>
         {address ? (
           <>
             {" "}
-            <button type="button" className={form.textLink} disabled={busy} onClick={() => { setEditing(false); setTyped(address); }}>
+            <button type="button" className={form.textLink} disabled={!hydrated || busy} onClick={() => { setEditing(false); setTyped(address); }}>
               {CANCEL_DIFFERENT_ADDRESS}
             </button>
           </>
@@ -95,10 +102,10 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
   }
   return (
     <span>
-      <button type="button" className={form.textLink} disabled={busy} onClick={() => void press()}>
+      <button type="button" className={form.textLink} disabled={!hydrated || busy} onClick={() => void press()}>
         {busy ? W.SENDING : W.CONFIRM_NOW}
       </button>{" "}
-      <button type="button" className={form.textLink} disabled={busy} onClick={() => { setEditing(true); setNote(null); }}>
+      <button type="button" className={form.textLink} disabled={!hydrated || busy} onClick={() => { setEditing(true); setNote(null); }}>
         {USE_DIFFERENT_ADDRESS}
       </button>
       {noteLine}

@@ -37,6 +37,13 @@ const READ = `/applications/${TERM}/${INTAKE.foundations}`;
 const READ_POLICY = `/applications/${TERM}/${INTAKE.policy}`;
 const sentToday = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
 
+/** Presses the named button once it is ENABLED: the page's buttons are disabled until React has taken the page over, and a press before that reaches nothing. */
+async function pressEnabled(page, name) {
+  const button = page.locator("button:not([disabled])").filter({ hasText: name }).first();
+  await button.waitFor({ timeout: WAIT });
+  await button.click();
+}
+
 /** Signs `who` in as a second identity and hands the page to `work`. */
 async function as(browser, who, work) {
   const { context, page } = await newSitePage(browser);
@@ -113,7 +120,7 @@ test("waiting, the second round: a form for an address, a count of those still w
         const before = (await mailbox()).length;
         assert.ok(before > 0, "the mailbox is empty, so counting it proves nothing");
         await own.getByLabel(A.ADDRESS_LABEL, { exact: true }).fill(ADDED_ADDRESS);
-        await own.getByRole("button", { name: W.CONFIRM_NOW }).click();
+        await pressEnabled(own, W.CONFIRM_NOW);
         const [summary] = await waitForMessagesTo(ADDED_ADDRESS, { count: 1, timeoutMs: WAIT });
         assert.equal((await mailbox()).length, before + 1, "pressing the button sent something other than one email");
         const stored = await account(addie);
@@ -139,26 +146,26 @@ test("waiting, the second round: a form for an address, a count of those still w
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
         await own.getByText(W.keptBackSent(sentToday)).first().waitFor({ timeout: WAIT });
         // The mistyped address is the one pressed first, as the plain button does.
-        await own.getByRole("button", { name: W.CONFIRM_NOW }).click();
+        await pressEnabled(own, W.CONFIRM_NOW);
         const [wrong] = await waitForMessagesTo(MISTYPED_ADDRESS, { count: 1, timeoutMs: WAIT });
         const oldLink = await linkOf(wrong);
         await own.getByText(W.confirmEmailed(MISTYPED_ADDRESS, true)).waitFor({ timeout: WAIT });
         // A different address: the field opens filled with what is stored, and the correction is stored and emailed.
-        await own.getByRole("button", { name: A.USE_DIFFERENT_ADDRESS }).click();
+        await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
         const field = own.getByLabel(A.ADDRESS_LABEL, { exact: true });
         assert.equal(await field.inputValue(), MISTYPED_ADDRESS);
         const beforeCorrection = (await mailbox()).length;
         await field.fill(CORRECTED_ADDRESS);
-        await own.getByRole("button", { name: W.CONFIRM_NOW }).click();
+        await pressEnabled(own, W.CONFIRM_NOW);
         const [right] = await waitForMessagesTo(CORRECTED_ADDRESS, { count: 1, timeoutMs: WAIT });
         assert.equal((await mailbox()).length, beforeCorrection + 1, "the correction sent something other than one email");
         assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS);
         // An address another account has confirmed is refused in the site's words, never says whose, and sends nothing.
         await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).waitFor({ timeout: WAIT });
-        await own.getByRole("button", { name: A.USE_DIFFERENT_ADDRESS }).click();
+        await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
         const beforeTaken = (await mailbox()).length;
         await own.getByLabel(A.ADDRESS_LABEL, { exact: true }).fill(CONFIRMABLE_ADDRESS);
-        await own.getByRole("button", { name: W.CONFIRM_NOW }).click();
+        await pressEnabled(own, W.CONFIRM_NOW);
         await own.getByText(A.UNI_EMAIL_TAKEN).waitFor({ timeout: WAIT });
         assert.equal(await own.getByText(PEOPLE.unconfirmed.displayName).count(), 0, "the refusal says whose address it is");
         assert.equal((await mailbox()).length, beforeTaken, "a taken address was sent a link");
