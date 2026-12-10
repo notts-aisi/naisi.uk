@@ -243,7 +243,19 @@ export const POLICIES: Record<
     // v22's, v21's, v20's, v19's, v18's and v17's lines under v23's, each
     // with its date. It changes how information is used, so it is told on
     // Home (`toldOnHome`). Told, not asked: `LAST_PRIVACY_VERSION_ASKED`
-    // stays 15. Its date is the day it reaches the site.
+    // stays 15. Its date was the day it reached the site.
+    //
+    // v24 is applying to each course on its own, from Spring 2027: the new
+    // part at the end of "Applying to a programme" says what an application
+    // keeps (the saved answers, the order of a person's courses, when they
+    // are free), who reads it, how a decision is sent and answered, which
+    // emails are about an application and that a course's page may show
+    // words from past fellows with their agreement; four other places gain a
+    // sentence or a line. "What's changed" says so, and keeps v23's, v22's,
+    // v21's, v20's, v19's, v18's and v17's lines under v24's, each with its
+    // date. It changes how information is used, so it is told on Home
+    // (`toldOnHome`). Told, not asked: `LAST_PRIVACY_VERSION_ASKED` stays 15.
+    // Its date is the day it reaches the site.
     //
     // Keep this comment ABOVE `versions:`, never between the `[` and the first
     // `{`: tests/funnel-harness-guards.test.mjs reads the current version out
@@ -251,6 +263,7 @@ export const POLICIES: Record<
     // so a comment sitting there leaves the guard unable to read the very
     // number it exists to pin. Anywhere else in the file is fine.
     versions: [
+      { version: 24, lastUpdated: "10 December 2026", toldOnHome: true },
       { version: 23, lastUpdated: "29 November 2026", toldOnHome: true },
       { version: 22, lastUpdated: "22 November 2026", toldOnHome: true },
       { version: 21, lastUpdated: "22 November 2026", toldOnHome: true },

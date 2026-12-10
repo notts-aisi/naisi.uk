@@ -24,6 +24,7 @@ import PrivacyContentV20 from "./privacy/v20";
 import PrivacyContentV21 from "./privacy/v21";
 import PrivacyContentV22 from "./privacy/v22";
 import PrivacyContentV23 from "./privacy/v23";
+import PrivacyContentV24 from "./privacy/v24";
 
 /** A version's self-contained content component, with header slots. */
 export type LegalContent = (props: {
@@ -61,5 +62,6 @@ export const LEGAL_CONTENT: Record<PolicyKey, Record<number, LegalContent>> = {
     21: PrivacyContentV21,
     22: PrivacyContentV22,
     23: PrivacyContentV23,
+    24: PrivacyContentV24,
   },
 };
