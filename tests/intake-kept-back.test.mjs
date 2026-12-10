@@ -544,10 +544,10 @@ describe("3b. confirming the email, and what letting through keeps", () => {
 
   test("the Confirm it now button: starts the existing flow for an address, or goes to add one, with a way back on this site only", async () => {
     const target = await lib("applications", "intakes", "apply", "confirmTarget.ts");
-    const about = (over) => ({ universityEmail: "wen@nottingham.ac.uk", universityEmailVerified: false, preferredName: "Wen", ...over });
+    const about = (over) => ({ universityEmail: "wen@students.example.com", universityEmailVerified: false, preferredName: "Wen", ...over });
     const path = `/applications/${TERM}/${INTAKE}`;
     const back = `/apply/${TERM}/${INTAKE}`;
-    assert.deepEqual(target.confirmTargetOf(about({}), back), { address: "wen@nottingham.ac.uk", preferredName: "Wen", addHref: `/register?next=${encodeURIComponent(back)}` });
+    assert.deepEqual(target.confirmTargetOf(about({}), back), { address: "wen@students.example.com", preferredName: "Wen", addHref: `/register?next=${encodeURIComponent(back)}` });
     assert.equal(target.confirmTargetOf(about({ universityEmailVerified: true }), back), null);
     const none = target.confirmTargetOf(about({ universityEmail: "  " }), back);
     assert.equal(none.address, null);
