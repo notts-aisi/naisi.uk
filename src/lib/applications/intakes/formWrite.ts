@@ -12,6 +12,7 @@ import {
   INTAKE_LOCKED,
   INTAKE_SETTINGS_UNREADABLE,
   NEVER_SCORED,
+  GOOGLE_ONLY_IS_LINKS,
   NOT_YOUR_COURSE,
   NO_INTAKE_HERE,
   NO_SECTION,
@@ -272,6 +273,7 @@ export async function changeFormSet(
 
     if (change.questions !== undefined) {
       if (change.questions.some((q) => q.scored && !WRITTEN_TYPES.includes(q.type))) return refuse(400, NEVER_SCORED);
+      if (change.questions.some((q) => q.googleOnly === true && q.type !== "link")) return refuse(400, GOOGLE_ONLY_IS_LINKS);
       const grids = change.questions.filter((q) => q.type === "grid").length;
       // The grid is the term's, and it is placed in a shared section: a
       // course's own section never holds it.

@@ -1274,6 +1274,27 @@ export const ROUTES = {
         "A reviewer's own review: view-as refused first, then the session (401). An empty review is a valid one to parse, so the first refusal is the term's: no per-course term at the battery's address, so \"Not found\" for every signed-in persona. The real answers are executed by tests/intake-review.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements": {
+    POST: {
+      expect: adminOnly(404),
+      why:
+        "An admin opens one applicant's access requirements on a per-course term: a view-as session is refused first, then the session (401). Everybody but an admin is refused in the same words before anything is read, whatever was asked about, so the battery's non-admin personas are all told 403. The real answers (an admin's opening, recorded in the same log with the same fields as Autumn's; the lead, a reviewer, the lead of another intake, a member and a stranger refused) are executed by tests/intake-access-requirements.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers": {
+    GET: {
+      expect: adminOnly(404),
+      why:
+        "Where an applicant has written something under access requirements, for an admin alone: a view-as session is refused first, then the session (401). Everybody but an admin is refused before anything is read and is sent no marker. The real answers are executed by tests/intake-access-requirements.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Letting one application through from \"Sent, waiting for a check\": a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (an admin lets it through; the lead is told it is an admin's; a reviewer, the lead of another intake, a member, a stranger and the applicant are told \"Not found\") are executed by tests/intake-kept-back.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
     GET: {
       expect: signedIn(404),
@@ -7076,6 +7097,13 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": { GET: noIntakeHere("An intake's list of applications") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": { GET: noIntakeHere("One application of an intake") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": { PUT: noIntakeHere("A reviewer's own review") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements": {
+    POST: adminAlone("Opening an applicant's access requirements on a per-course term", c(404, "An admin is told \"Not found\" for what is not there: the battery's ids name no per-course term. The real answers are executed by tests/intake-access-requirements.test.mjs.")),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers": {
+    GET: adminAlone("Where an applicant has written something under access requirements", c(404, "An admin is told \"Not found\" for what is not there: the battery's ids name no per-course term. The real answers are executed by tests/intake-access-requirements.test.mjs.")),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": { POST: noIntakeHere("Letting an application through from the waiting block") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
     GET: noIntakeHere("Who reviews what"),
     PUT: bodyFirst("Then the intake's deciders alone, from the term."),

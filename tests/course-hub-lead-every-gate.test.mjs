@@ -145,6 +145,8 @@ const ASKS_THE_LEAD_BAR = {
     "who a message may be for: the programmes the caller leads on the term's form, for that programme's tags, and each programme's lead, held to the bar, for the Leading and everyone tags; it says nothing about any run",
   "lib/events/eventProgramme.ts":
     "which of the term's programmes the caller may make an event for chosen people part of: those they lead on the term's form, held to the bar, or any for an admin; it says nothing about any run",
+  "lib/applications/intakes/accountApproval.ts":
+    "inviterStillMay: whether the person who sent an invitation to an intake still leads THAT intake with the standing the lead's appointment needs, read from the intake the caller hands it, before an accepted invitation approves a waiting account in their name; it says nothing about any run",
   "lib/applications/intakes/access.ts":
     "roleOnIntake: an intake's lead deciding that intake's applications, read from the intake the caller hands it; it says nothing about any run",
 };

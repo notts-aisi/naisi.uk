@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isId, own } from "../../keys";
 import { QUESTION_SETS_SUBCOLLECTION } from "../../model";
@@ -93,7 +94,7 @@ export async function saveMyReview(
     if (closed) return refuse(409, closed);
     const application = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
     // Only a sent application is reviewed.
-    if (!application || application.stage !== "sent") return refuse(404, NOT_FOUND_ERROR);
+    if (!application || !isReviewable(application)) return refuse(404, NOT_FOUND_ERROR);
     if (decisionSnap.exists) {
       const decision = normaliseIntakeDecision(decisionSnap.id, decisionSnap.data());
       if (!decision || decision.wasSent) return refuse(409, DECISION_SENT_REVIEW);

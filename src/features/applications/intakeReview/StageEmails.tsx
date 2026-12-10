@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { NOTICE_USE_NOTE, STAGE_EMAIL_LIMITS, fillInNote, heldWords, type StageGroup } from "@/lib/applications/intakes/stageEmail/model";
+import TestToChoice from "@/features/applications/kit/TestToChoice";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import type { StageView } from "@/lib/applications/intakes/stageEmail/view";
 import type { ReviewPaths } from "./IntakeReviewScreen";
 import { StageEmailError, loadStageView, mayHavePartlyGone, sendStageEmail, testStageEmail } from "./stageEmailClient";
@@ -34,6 +36,8 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 export default function StageEmails({ paths, initial = null }: { paths: ReviewPaths; initial?: StageView | null }) {
   const [view, setView] = useState<StageView | null>(initial);
   const [group, setGroup] = useState<StageGroup>("started");
+  // Where a test goes: "me" until the person chooses the shared inbox.
+  const [testTo, setTestTo] = useState<TestTo>("me");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -141,6 +145,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
           <textarea className={styles.textarea} rows={6} value={message} placeholder={MESSAGE_EXAMPLE} maxLength={STAGE_EMAIL_LIMITS.body} onChange={(event) => setMessage(event.target.value)} />
         </label>
         <span className={styles.note}>{fillInNote(view.replyTo)}</span>
+        <TestToChoice id="stage-test-to" value={testTo} onChange={setTestTo} sharedInbox={view.sharedInbox} disabled={busy} />
         <div className={own.send}>
           <button
             type="button"
@@ -148,7 +153,7 @@ export default function StageEmails({ paths, initial = null }: { paths: ReviewPa
             disabled={busy || !hasWords || count === 0}
             onClick={() =>
               act(async () => {
-                const done = await testStageEmail(paths.api, { group, subject, body: message, draftId });
+                const done = await testStageEmail(paths.api, { group, subject, body: message, draftId, to: testTo });
                 setDraftId(done.recordId);
                 setTested({ group, subject: subject.trim(), body: message.trim(), recordId: done.recordId });
                 return `The test went to ${done.sentTo}.`;

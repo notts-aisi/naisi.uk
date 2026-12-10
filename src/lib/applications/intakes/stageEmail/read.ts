@@ -104,6 +104,7 @@ export async function readPeople(db: Firestore, reader: Reader, open: StageOpen,
       fact: {
         uid: read.uid,
         stage: read.stage,
+        keptBack: read.keptBack !== null,
         wasSent: read.wasSent,
         resultOutcome: read.result?.outcome ?? null,
         resultWasSent: read.resultWasSent,

@@ -3,13 +3,25 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Select from "@/components/ui/Select";
-import type { StageName } from "@/lib/applications/intakes/review/model";
-import { STAGE_LABEL, STAGE_NAMES, LEANS, LEAN_LABEL } from "@/lib/applications/intakes/review/model";
+import type { ListedStage } from "@/lib/applications/intakes/review/model";
+import {
+  ADMIN_LETS_THROUGH,
+  LET_THROUGH,
+  NOT_CONFIRMED_YET,
+  STAGE_LABEL,
+  STAGE_NAMES,
+  LEANS,
+  LEAN_LABEL,
+  WAITING_LEDE,
+  waitingHeading,
+} from "@/lib/applications/intakes/review/model";
+import { own } from "@/lib/applications/keys";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { AllRow, AllView } from "@/lib/applications/intakes/review/project";
 import type { ReviewPaths } from "./IntakeReviewScreen";
 import { type FilterState, queryOf } from "./filterState";
-import { loadAll } from "./reviewClient";
+import { useAccessMarkers } from "./useAccessMarkers";
+import { letThrough, loadAll } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
 /**
@@ -20,7 +32,7 @@ import styles from "./intakeReview.module.css";
  * inside its own box.
  */
 
-function RowView({ row, base }: { row: AllRow; base: string }) {
+function RowView({ row, base, marker }: { row: AllRow; base: string; marker: string | null }) {
   return (
     <tr>
       <td>
@@ -28,6 +40,7 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
           {row.name || "No name"}
         </Link>
         <span className={styles.sub}>{row.sentLine}</span>
+        {marker ? <span className={styles.sub}>{marker}</span> : null}
       </td>
       <td>{row.stageLabel}</td>
       <td>{row.stage === "invited" ? <span className={styles.muted}>Awaiting their answer</span> : row.stage === "started" ? <span className={styles.muted}>Not sent</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
@@ -55,13 +68,63 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
   );
 }
 
+/**
+ * "Sent, waiting for a check": applications kept out of review until an admin lets them through. Drawn for the
+ * deciders only (an admin and the course's lead); only an admin gets the button, and a lead is told who does.
+ */
+function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]; api: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  if (waiting.count === 0) return null;
+  async function let_(uid: string) {
+    setBusy(uid);
+    setNote(null);
+    try {
+      await letThrough(api, uid);
+      onChanged();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "That did not work.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <section className={styles.waiting} aria-labelledby="waiting-title">
+      <h2 id="waiting-title" className={styles.waitingTitle}>
+        {waitingHeading(waiting.count, waiting.ready)}
+      </h2>
+      <p className={styles.note}>{WAITING_LEDE}</p>
+      {waiting.canLetThrough ? null : <p className={styles.note}>{ADMIN_LETS_THROUGH}</p>}
+      {note ? <p className={styles.error} role="alert">{note}</p> : null}
+      <ul className={styles.waitingList}>
+        {waiting.rows.map((row) => (
+          <li key={row.uid} className={styles.waitingRow}>
+            <span className={styles.applicant}>{row.name || "No name"}</span>
+            <span className={styles.sub}>{row.sentLine}</span>
+            <span className={styles.sub}>{row.why}</span>
+            {row.confirmedSince ? null : <span className={styles.sub}>{NOT_CONFIRMED_YET}</span>}
+            {waiting.canLetThrough ? (
+              <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid)}>
+                {busy === row.uid ? "Letting it through…" : LET_THROUGH}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function AllApplications({
   paths,
   initial,
   filters,
   onFilters,
+  admin = false,
 }: {
   paths: ReviewPaths;
+  /** The caller is an admin: they are shown where there is an access-requirements answer to open. */
+  admin?: boolean;
   initial: AllView | null;
   filters: FilterState;
   onFilters: (next: FilterState) => void;
@@ -93,13 +156,15 @@ export default function AllApplications({
     return () => clearTimeout(wait);
   }, [filters, fetchNow, initial]);
 
+  const markers = useAccessMarkers(paths.api, admin);
   const set = (patch: Partial<FilterState>) => onFilters({ ...filters, ...patch });
   const counts = view?.counts;
 
   return (
     <>
+      {view ? <WaitingBlock waiting={view.waiting} api={paths.api} onChanged={() => void fetchNow(filters)} /> : null}
       <div className={styles.tiles}>
-        {STAGE_NAMES.map((stage: StageName) => (
+        {STAGE_NAMES.map((stage: ListedStage) => (
           <button
             key={stage}
             type="button"
@@ -196,7 +261,7 @@ export default function AllApplications({
           </thead>
           <tbody>
             {(view?.rows ?? []).map((row) => (
-              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} />
+              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} marker={own(markers, row.uid) ?? null} />
             ))}
             {view && view.rows.length === 0 ? (
               <tr>

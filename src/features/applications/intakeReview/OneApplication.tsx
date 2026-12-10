@@ -10,7 +10,9 @@ import { FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, type FlagKind, type Lean 
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { DeciderApplicationView, QuestionView, ReviewerApplicationView, SectionView } from "@/lib/applications/intakes/review/project";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
+import AccessRequirementsBlock from "@/features/applications/review/AccessRequirementsBlock";
 import DecidePanelSlot from "./DecidePanelSlot";
+import { useAccessMarkers } from "./useAccessMarkers";
 import { saveReview, ReviewError } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
@@ -32,6 +34,8 @@ type Props = {
   api: string;
   /** The Review tab's address. */
   back: string;
+  /** The caller is an admin: the one role that is shown where there is an access-requirements answer, and may open it. */
+  admin?: boolean;
 };
 
 const isDecider = (a: ReviewerApplicationView | DeciderApplicationView): a is DeciderApplicationView => "others" in a;
@@ -40,7 +44,7 @@ function Answer({ question }: { question: QuestionView }) {
   const answer = question.answer;
   if (answer === null) return <span className={styles.muted}>No answer.</span>;
   if (Array.isArray(answer)) return <AnswerText text={answer.map((line) => `- ${line}`).join("\n")} />;
-  return question.type === "link" ? <AnswerLink text={answer} /> : <AnswerText text={answer} />;
+  return question.type === "link" ? <AnswerLink text={answer} httpsOnly /> : <AnswerText text={answer} />;
 }
 
 /** A question's words with no maths drawn, for the name a screen reader gives its controls. */
@@ -53,7 +57,9 @@ function mean(values: number[]): string | null {
   return (Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10).toFixed(1);
 }
 
-export default function OneApplication({ application, api, back }: Props) {
+export default function OneApplication({ application, api, back, admin = false }: Props) {
+  const markers = useAccessMarkers(api, admin);
+  const marker = own(markers, application.uid) ?? null;
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(application.sections.flatMap((s) => s.questions.filter((q) => q.myScore !== null).map((q) => [q.key, q.myScore as number]))),
   );
@@ -115,6 +121,12 @@ export default function OneApplication({ application, api, back }: Props) {
 
       <div className={styles.split}>
         <main className={styles.main}>
+          {admin && application.sent ? (
+            <>
+              {marker ? <p className={styles.note}>{marker}</p> : null}
+              <AccessRequirementsBlock apiBase={api} applicantUid={application.uid} firstName={application.name.split(/\s+/)[0] || "They"} />
+            </>
+          ) : null}
           {started ? <p className={styles.note}>This application has not been sent yet, so its answers are not shown for review.</p> : null}
           {application.about ? (
             <section className={styles.section}>

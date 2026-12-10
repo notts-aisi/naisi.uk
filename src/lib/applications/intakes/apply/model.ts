@@ -61,6 +61,22 @@ export type SharedSnapshot = {
   takenAt: Date | null;
 };
 
+/**
+ * An application that was sent and is KEPT BACK: nobody on the committee reads it until an admin lets it through.
+ * Written by the send, for an account still waiting for approval whose university email was absent or not
+ * confirmed at that moment. Cleared (the field deleted) by the admin who lets it through, which cannot be undone.
+ *
+ * `reason` is `unconfirmed-email` for what a send writes, and `unreadable` for a stored value that is there and
+ * cannot be read: it FAILS CLOSED, so it is kept out of review and for nothing else.
+ */
+export type KeptBack = {
+  reason: "unconfirmed-email" | "unreadable";
+  /** What the account's university email was when it sent: absent (`none`) or there and not confirmed. Null when unreadable. */
+  email: "none" | "unconfirmed" | null;
+  /** When it was sent kept back. Null when unreadable. */
+  at: Date | null;
+};
+
 /** `intakeApplications/{termId}__{intakeId}__{uid}`, as this system reads it. */
 export type IntakeApplicationDoc = {
   id: string;
@@ -101,7 +117,17 @@ export type IntakeApplicationDoc = {
    * accepted beside a place already held. Null for everything else, and for a value that cannot be read as an id.
    */
   secondPlaceByUid: string | null;
+  /** Null for an application that is not kept back. See {@link KeptBack}. */
+  keptBack: KeptBack | null;
 };
+
+/**
+ * Whether the committee reads this application: it is sent, and it is not kept back. EVERY staff reader and writer
+ * asks this where it used to ask whether the stage is `sent`, so an application kept back for a check is in no queue,
+ * batch, count, group or decision until an admin lets it through.
+ */
+export const isReviewable = (application: Pick<IntakeApplicationDoc, "stage" | "keptBack">): boolean =>
+  application.stage === "sent" && application.keptBack === null;
 
 /** One saved answer to a shared question. */
 export type SavedAnswer = { value: AnswerValue; updatedAt: Date | null };
@@ -137,6 +163,11 @@ export const NOTHING_TO_SAVE = "There was nothing to save. Reload the page and t
 export const NO_SUCH_SECTION = "That section isn’t part of this application.";
 export const SETTINGS_UNREADABLE = "This course’s settings could not be read, so the application cannot be sent.";
 export const TERM_UNREADABLE = "This term’s settings could not be read, so the application cannot be sent.";
+export const FINISH_JOINING_FIRST = "Finish setting up your account first, then start your application.";
+export const KEPT_BACK_ALREADY_THROUGH = "That application is not waiting for a check.";
+export const KEPT_BACK_ONLY_ADMINS = "Only an admin can let an application through.";
+export const KEPT_BACK_NO_LONGER_FITS =
+  "The questions changed after this was sent, so its answers no longer fit them. It stays waiting for a check.";
 export const NEEDS_SIGN_IN = "Sign in to apply.";
 export const COULD_NOT_SAVE = "We could not save that. Try again in a moment.";
 export const COULD_NOT_SEND = "We could not send your application. Try again in a moment.";

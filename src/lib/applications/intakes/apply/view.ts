@@ -4,13 +4,13 @@ import type { Firestore } from "firebase-admin/firestore";
 import { formatRoundDeadline } from "@/lib/admissions/window";
 import { questionSegments } from "@/lib/answers/questionMaths";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
-import { sendHoldFor } from "../../applicant/join";
 import type { FormQuestion, FormSet } from "../formModel";
 import { loadApplyContext, readerOf, type ApplyContext } from "./context";
 import type { AnswerValue } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
-import { needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
+import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
+import { keptBackFor, needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
 
@@ -37,6 +37,7 @@ function questionProps(question: FormQuestion): QuestionProps {
     minWords: question.minWords,
     maxWords: question.maxWords,
     required: question.required,
+    ...(question.googleOnly === true ? { googleOnly: true } : {}),
   };
 }
 
@@ -54,7 +55,7 @@ export type ApplyPage =
   | { state: "missing" }
   /** Signed in, but the account has no profile yet: it finishes that first. */
   | { state: "no-profile"; course: string; term: string }
-  | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean }
+  | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean; keptBack: boolean; confirm: ConfirmTarget | null }
   | { state: "form"; props: ApplyProps };
 
 /**
@@ -69,6 +70,7 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
   const { context: ctx } = loaded;
   const [state, account] = await Promise.all([readOwnState(db, reader, ctx, user.uid), readAccount(reader, db, user.uid)]);
   const taking = intakeTaking(ctx.view, now);
+  const applyPath = `/apply/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`;
   // An intake that was never switched on is not named to somebody with no application to it.
   if (ctx.entry.applications === "draft" && !state.application) return { state: "missing" };
   // One rule for a term that takes nothing: archived, or being destroyed.
@@ -83,6 +85,8 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       opensLabel: ctx.view.opensAt ? formatRoundDeadline(ctx.view.opensAt) : null,
       started: state.application !== null,
       sent: state.application?.wasSent === true,
+      keptBack: state.application?.keptBack != null,
+      confirm: state.application?.keptBack != null ? confirmTargetOf(account.about, applyPath) : null,
     };
   }
   if (state.application?.wasSent) {
@@ -95,9 +99,12 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       opensLabel: null,
       started: true,
       sent: true,
+      keptBack: state.application.keptBack !== null,
+      confirm: state.application.keptBack !== null ? confirmTargetOf(account.about, applyPath) : null,
     };
   }
-  if (!account.joined) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
+  // The card is for somebody with no profile AND no application of their own here; one who has one sees it as before.
+  if (!account.joined && !state.application) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
   return { state: "form", props: formProps(ctx, state, account, user, taking.late) };
 }
 
@@ -160,7 +167,10 @@ function formProps(
     applyBy: ctx.view.applyBy ? formatRoundDeadline(ctx.view.applyBy) : null,
     late,
     about: account.about,
-    hold: sendHoldFor({ joined: account.joined, role: user.role, about: account.about })?.message ?? null,
+    keptBack:
+      keptBackFor({ role: account.role, about: account.about }) !== null
+        ? confirmTargetOf(account.about, `/apply/${encodeURIComponent(ctx.termId)}/${encodeURIComponent(ctx.intakeId)}`)
+        : null,
     shared: sections.shared.map((set) => sectionProps(set, "shared")),
     own: sections.own.map((set) => sectionProps(set, "own")),
     timeSection: sections.timeSet ? sectionProps(sections.timeSet, "time") : null,

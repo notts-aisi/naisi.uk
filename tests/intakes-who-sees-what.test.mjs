@@ -492,6 +492,10 @@ const USES_THE_ROLE = new Map([
     "asks roleOnIntake what the caller is on the intake (nobody, an admin, the lead or a reviewer) to choose which view to build; every application it then shows is asked of canReadIntakeApplication, canSeeApplicantEmail and canReadOtherReviews (all of which refuse the caller's own), and the lists it hands a batch writer pass through withoutOwnApplication",
   ],
   [
+    "src/lib/applications/intakes/review/letThrough.ts",
+    "asks roleOnIntake whether the caller is an admin, to hold the letting through of an application kept back for a check to an admin alone (and to tell a lead so); who may act on THIS application at all is asked first of canDecide, which refuses the caller's own",
+  ],
+  [
     "src/lib/applications/intakes/decide/outcomeRecord.ts",
     "asks isDecider whether the caller may send an intake's outcome email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up message addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],

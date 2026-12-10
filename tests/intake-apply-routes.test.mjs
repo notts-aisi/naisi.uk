@@ -146,17 +146,14 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal(world.mail.length, 1);
   });
 
-  test("a pending account applies, and is held at the send until its address is checked", async () => {
+  test("a pending account applies, and what it sends is kept back until an admin lets it through (never held at the send)", async () => {
     fresh();
     await fillIn("wen");
-    const held = await send("wen");
-    assert.equal(held.status, 409);
-    assert.match(held.body.error, /Check your university email/);
-    assert.equal(world.mail.length, 0);
-    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
-    assert.equal((await send("wen")).status, 200);
-    assert.equal(world.mail.length, 1);
-    assert.equal(world.mail[0].to, "wen@example.com");
+    const sent = await send("wen");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(sent.body.keptBack, true);
+    assert.equal(world.db.read(appPath("wen")).stage, "sent");
+    assert.equal(world.mail.length, 0, "no receipt goes while it is kept back: the address is unproved");
   });
 
   test("with no address for the site the receipt is not sent without its link, and the send stands", async () => {
@@ -193,7 +190,11 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal(world.db.read(accessPath("bea")), undefined);
     await put("bea", { kind: "start" });
     assert.equal((await access("bea", "  step-free rooms  ")).status, 200);
-    assert.deepEqual(world.db.read(accessPath("bea")), { accessRequirements: "step-free rooms" });
+    // The answer, and the time it last changed (which only an admin's marker reads, `intake-access-requirements.test.mjs`).
+    const row = world.db.read(accessPath("bea"));
+    assert.deepEqual(Object.keys(row).sort(), ["accessRequirements", "accessRequirementsUpdatedAt"]);
+    assert.equal(row.accessRequirements, "step-free rooms");
+    assert.ok(row.accessRequirementsUpdatedAt instanceof Date);
     assert.equal((await call("bea", accessRoute.GET, P())).body.accessRequirements, "step-free rooms");
     // The second application reads the same one, and the first holds no copy.
     await put("bea", { kind: "start" }, {}, INTAKE_TWO);

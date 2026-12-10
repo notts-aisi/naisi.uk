@@ -197,6 +197,8 @@ describe("where the collection is addressed", () => {
  *  - `deletes`: it removes rows with the applications they sit beside and
  *    returns counts.
  *  - `counts`: it counts rows and changes nothing.
+ *  - `marker`: it tells an admin alone WHERE an answer has words in it, and whether they changed after the person
+ *    sent, and says nothing of the words; anybody else is refused with no marker in the answer.
  *
  * A NEW ENTRY IS A DECISION. A route that shows an answer to anybody but its
  * author is an `admin-reader` and has to record the read.
@@ -221,6 +223,20 @@ const REACHES_THE_ANSWERS = new Map([
     {
       kind: "admin-reader",
       why: "an admin opens one applicant's answer; the read and its log line are one transaction",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements/route.ts",
+    {
+      kind: "admin-reader",
+      why: "a per-course term's own door for an admin to open one applicant's answer; the read and its log line are one transaction, in the same log and the same fields as the one above",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers/route.ts",
+    {
+      kind: "marker",
+      why: "tells an admin alone where a per-course term's applicants have written something in the box and whether they changed it after sending; it says nothing of the content, and for anybody else it is a refusal with no key",
     },
   ],
   [
@@ -320,7 +336,7 @@ describe("every route and page that can reach an answer", () => {
         "reach the collection is removed.",
     );
     for (const [file, entry] of REACHES_THE_ANSWERS) {
-      assert.ok(["owner", "admin-reader", "deletes", "counts"].includes(entry.kind), `${file} has no kind`);
+      assert.ok(["owner", "admin-reader", "deletes", "counts", "marker"].includes(entry.kind), `${file} has no kind`);
       assert.ok(entry.why.length > 30, `${file} needs a written reason`);
     }
   });
@@ -355,10 +371,30 @@ describe("every route and page that can reach an answer", () => {
 
   test("the one reader for an admin names the record it makes, and makes it with the read", () => {
     const readers = [...REACHES_THE_ANSWERS].filter(([, entry]) => entry.kind === "admin-reader");
-    assert.equal(readers.length, 1, "there is one way for anybody but its author to read an answer");
+    assert.equal(readers.length, 2, "there are two ways for anybody but its author to read an answer: an application form's and a per-course term's");
     const route = codeOf(abs(readers[0][0]));
     assert.match(route, /openAccessRequirements\(db, user, roundId, uid, "access-requirements-read"\)/);
     assert.doesNotMatch(route, /export\s+async\s+function\s+GET\b/, "a read that is recorded writes, so it is not a GET");
+    // The per-course term's own: the same record, made the same way.
+    const termRoute = codeOf(abs(readers[1][0]));
+    assert.match(termRoute, /openIntakeAccessRequirements\(db, user, roundId, programmeId, uid, "access-requirements-read"\)/);
+    assert.doesNotMatch(termRoute, /export\s+async\s+function\s+GET\b/, "a read that is recorded writes, so it is not a GET");
+    const termReader = codeOf(abs("src/lib/applications/intakes/review/accessRequirements.ts"));
+    assert.ok(
+      termReader.indexOf("if (!canRunTerm(user))") !== -1 && termReader.indexOf("if (!canRunTerm(user))") < termReader.indexOf("db.runTransaction("),
+      "the per-course reader no longer refuses everybody but an admin before it reads",
+    );
+    const termInside = termReader.slice(termReader.indexOf("db.runTransaction("));
+    const termLogged = termInside.indexOf("tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), {");
+    const termAnswered = termInside.indexOf("return { ok: true, accessRequirements: accessRequirementsIn(ownSnap) };");
+    assert.ok(termLogged !== -1 && termAnswered !== -1 && termLogged < termAnswered, "a per-course read is no longer recorded in the transaction that makes it");
+    assert.match(termInside, /kind: recordAs,/);
+    assert.match(termInside, /subjectUid: applicantUid,/);
+    // The marker: an admin's alone, asked before anything is read, and it never returns the words.
+    const marker = codeOf(abs("src/lib/applications/intakes/review/accessRequirements.ts"));
+    const markerFn = marker.slice(marker.indexOf("export async function accessMarkersFor"));
+    assert.ok(markerFn.indexOf("if (!canRunTerm(user))") !== -1 && markerFn.indexOf("if (!canRunTerm(user))") < markerFn.indexOf("db.collection("), "the marker no longer refuses everybody but an admin before it reads");
+    assert.doesNotMatch(markerFn, /accessRequirements:\s*accessRequirementsIn|markers\[[^\]]+\]\s*=\s*\{\s*(?:text|accessRequirements)/, "the marker returns the words");
 
     const reader = codeOf(abs("src/lib/applications/review/accessRequirements.ts"));
     // Only an admin, asked before anything is read.
@@ -399,14 +435,23 @@ describe("on an application form the way to an answer is three links long", () =
   const OPEN = "src/lib/applications/review/accessRequirements.ts";
 /** A per-course term's own door to its author's answer: one per person per term, never read for anybody else. */
 const OWN_TERM = "src/lib/applications/intakes/apply/accessRequirements.ts";
+/** A per-course term's admin reader and its marker: admins only, every opening recorded, the marker says nothing of the words. */
+const OPEN_TERM = "src/lib/applications/intakes/review/accessRequirements.ts";
 
-  test("one module addresses the collection, and three import it", () => {
-    assert.deepEqual(importersOf(DOC), [OWN, OWN_TERM, OPEN].sort());
+  test("one module addresses the collection, and four import it", () => {
+    assert.deepEqual(importersOf(DOC), [OWN, OWN_TERM, OPEN, OPEN_TERM].sort());
   });
 
   test("the applicant's module is imported by the applicant's route and nothing else", () => {
     assert.deepEqual(importersOf(OWN), [
       "src/app/api/admissions/forms/[roundId]/application/access-requirements/route.ts",
+    ]);
+  });
+
+  test("the per-course term's reader is imported by its two routes and nothing else", () => {
+    assert.deepEqual(importersOf(OPEN_TERM), [
+      "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers/route.ts",
+      "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements/route.ts",
     ]);
   });
 
@@ -422,7 +467,7 @@ const OWN_TERM = "src/lib/applications/intakes/apply/accessRequirements.ts";
     // modules that write the record the committee keeps.
     const roots = ALL.filter((file) => {
       const path = rel(file);
-      if ([DOC, OWN, OWN_TERM, OPEN].includes(path) || REACHES_THE_ANSWERS.has(path)) return false;
+      if ([DOC, OWN, OWN_TERM, OPEN, OPEN_TERM].includes(path) || REACHES_THE_ANSWERS.has(path)) return false;
       return (
         path.startsWith("src/app/api/admissions/forms/") ||
         path.startsWith("src/app/(app)/admin/admissions/") ||

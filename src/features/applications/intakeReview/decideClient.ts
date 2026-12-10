@@ -1,6 +1,7 @@
 "use client";
 
 import type { PanelView, PreviewView, ReadyView } from "@/lib/applications/intakes/decide/read";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 
 /** The deciding screens' one door to their routes. A refusal is thrown carrying the server's own sentence. */
@@ -37,11 +38,12 @@ export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
-export type Told = { ok: true; emailed: boolean; why: string | null };
+export type Told = { ok: true; emailed: boolean; why: string | null; accountStillWaiting?: true };
 export const sendOne = (api: string, uid: string, message = "") => call<Told>(`${decideApiOf(api)}/send`, "POST", { uid, message });
 export const sendAll = (api: string, uids: string[] | null) => call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", uids === null ? {} : { uids });
 export const resendEmail = (api: string, uid: string) => call<Told>(`${decideApiOf(api)}/resend`, "POST", { uid });
-export const sendTest = (api: string, kind: string) => call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind });
+export const sendTest = (api: string, kind: string, to: TestTo = "me") =>
+  call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind, to });
 export const reverseDecision = (api: string, uid: string, reason: string, message: string) =>
   call<Told & { placeGivenBack: boolean | null; invitation: { state: "withdrawn" | "accepted"; course: string; person: string } | null }>(`${decideApiOf(api)}/reverse`, "POST", { uid, reason, message });
 export const runAssessment = (api: string, uid: string, part: "claude" | "pangram") =>

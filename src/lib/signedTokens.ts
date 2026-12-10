@@ -48,6 +48,12 @@ type VerifyPayload = PayloadBase & {
   s: "verify-uni-email";
   /** Firestore doc id in `emailVerifications`. */
   v: string;
+  /**
+   * Where the landing page offers to go back to once the address is confirmed: a path of this site, already held to
+   * the funnel allowlist (`safeFunnelReturn`) when it was put here and held to it again when it is read. Optional: a
+   * link that carries none (the joining flow's) lands as it always did.
+   */
+  n?: string;
 };
 
 type VerifyLoginPayload = PayloadBase & {

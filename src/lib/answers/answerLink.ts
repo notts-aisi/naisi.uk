@@ -67,6 +67,16 @@ const HIDDEN_OR_SPACE = /[\s\p{Cc}\p{Cf}\p{Z}]/u;
 
 const SCHEME = /^https?:\/\//i;
 
+/** The scheme a reader that asks for `httpsOnly` accepts. */
+const SECURE_SCHEME = /^https:\/\//i;
+
+/**
+ * Options for a reader that holds a link to more than the shared default.
+ * `httpsOnly` is for the per-course applications: an address that does not start `https://` is the text alone,
+ * with no button. Left off, every behaviour here is exactly what it was.
+ */
+export type AnswerLinkOptions = { httpsOnly?: boolean };
+
 /** The site as typed, straight after the scheme, with at most a port, then the path or the end. */
 const TYPED_SITE = /^https?:\/\/([A-Za-z0-9.-]+)(?::[0-9]{1,5})?(?=[/?#]|$)/i;
 
@@ -98,9 +108,10 @@ function isLocal(host: string): boolean {
 export type AnswerLinkTarget = { href: string; host: string };
 
 /** Where the Open button beside one address goes, or null when it gets no button. */
-export function answerLinkTarget(text: string): AnswerLinkTarget | null {
+export function answerLinkTarget(text: string, options: AnswerLinkOptions = {}): AnswerLinkTarget | null {
   const typed = text.trim();
   if (typed.length === 0 || typed.length > MAX_ANSWER_LINK) return null;
+  if (options.httpsOnly === true && !SECURE_SCHEME.test(typed)) return null;
   if (!SCHEME.test(typed) || HIDDEN_OR_SPACE.test(typed) || typed.includes("\\")) return null;
   const site = TYPED_SITE.exec(typed);
   if (!site) return null;
@@ -137,7 +148,8 @@ function withoutTrailingSeparators(piece: string): string {
 }
 
 /** An answer to a question that asks for a link, as it is drawn. */
-export function answerLinks(text: string): AnswerLinks {
+export function answerLinks(text: string, options: AnswerLinkOptions = {}): AnswerLinks {
+  const scheme = options.httpsOnly === true ? SECURE_SCHEME : SCHEME;
   const pieces = text
     .split(/\s+/)
     .filter((piece) => piece !== "")
@@ -145,12 +157,12 @@ export function answerLinks(text: string): AnswerLinks {
   if (
     pieces.length === 0 ||
     pieces.length > MAX_ANSWER_LINKS ||
-    !pieces.every(({ address }) => address !== "" && SCHEME.test(address))
+    !pieces.every(({ address }) => address !== "" && scheme.test(address))
   ) {
     return { kind: "text", text };
   }
   return {
     kind: "links",
-    lines: pieces.map(({ typed, address }) => ({ text: typed, target: answerLinkTarget(address) })),
+    lines: pieces.map(({ typed, address }) => ({ text: typed, target: answerLinkTarget(address, options) })),
   };
 }

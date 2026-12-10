@@ -69,12 +69,16 @@ export async function saveOwnTermAccessRequirements(
     const reader = readerOf(db, tx);
     const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(ctx.termId, ctx.intakeId, user.uid));
-    const snap = await reader.doc(appRef);
+    const ownRef = accessRequirementsRef(db, termId, user.uid);
+    const [snap, row] = await Promise.all([reader.doc(appRef), reader.doc(ownRef)]);
     if (!snap.exists) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });
     const application = normaliseIntakeApplication(snap.id, snap.data());
     if (!application) throw new ApplyRefusal(409, NO_SUCH_FORM);
     if (application.wasSent) throw new ApplyRefusal(409, ALREADY_SENT);
-    tx.set(accessRequirementsRef(db, termId, user.uid), { accessRequirements: value }, { merge: true });
+    // When the answer CHANGED is kept on the row beside it, so an admin can be told it was changed after the
+    // person sent (`../review/accessRequirements.ts`). A save that changes nothing keeps the time it had.
+    const changed = accessRequirementsIn(row) !== value;
+    tx.set(ownRef, changed ? { accessRequirements: value, accessRequirementsUpdatedAt: now } : { accessRequirements: value }, { merge: true });
     return value;
   });
 }

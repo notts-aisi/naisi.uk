@@ -547,8 +547,11 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts#sendIntakeConfirmation": T(
     "The call site of that receipt: once, after the send's transaction has committed, to the address on the applicant's own session. A second press is refused before this point.",
   ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts#sendIntakeConfirmation": T(
+    "The call site of the same receipt for an application that was kept back for a check: once, after the transaction that lets it through has committed (and cleared the mark, so a second press is refused before this point), to the address stored on the application at the send.",
+  ),
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test/route.ts#sendIntakeConfirmationTest": T(
-    "The call site of the test: an admin or the intake's lead presses \"Send me a test\", and it goes to the address on their own session and nobody else.",
+    "The call site of the test: an admin or the intake's lead presses \"Send me a test\", and it goes to the address on their own session, or to the society's shared inbox when they choose it by the word `shared`, and nobody else.",
   ),
   "src/lib/email/intakeOutcome.ts#sendEmail": T(
     "The seven emails a decision sends (a place, an invitation to talk, another course, an invitation, a kind no, a reversal, a second place) to the person it is about, and the same email marked as a test to the decider who asked, at the address on their own session. Each answers a decision somebody pressed send on and consults no notification preference. A hold and a decline have no email kind and send nothing. The same second-place email also goes, once, to the person on Autumn's combined form when an admin gives them a second place, with the admin's own message.",

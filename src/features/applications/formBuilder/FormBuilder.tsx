@@ -13,6 +13,8 @@ import {
   FORM_LIMITS,
   FORM_QUESTION_LABEL,
   FORM_QUESTION_TYPES,
+  GOOGLE_ONLY_HINT,
+  GOOGLE_ONLY_LABEL,
   WRITTEN_TYPES,
   type FormQuestionType,
 } from "@/lib/applications/intakes/formModel";
@@ -717,7 +719,9 @@ function QuestionFields({
         <div className={styles.ticks}>
           <Tick label="Required" checked={question.required} disabled={readOnly} onChange={(required) => onChange({ required })} />
           {canBeScored(question.type) && <Tick label="Scored, 1 to 5" checked={question.scored} disabled={readOnly} onChange={(scored) => onChange({ scored })} />}
+          {question.type === "link" && <Tick label={GOOGLE_ONLY_LABEL} checked={question.googleOnly === true} disabled={readOnly} onChange={(googleOnly) => onChange({ googleOnly })} />}
         </div>
+        {question.type === "link" && <p className={shared.hint}>{GOOGLE_ONLY_HINT}</p>}
       </div>
 
       <div className={shared.field}>

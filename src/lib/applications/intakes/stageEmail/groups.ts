@@ -26,6 +26,8 @@ export type StageFact = {
   resultOutcome: string | null;
   /** The stored `result` says something was sent, readable or not. */
   resultWasSent: boolean;
+  /** Sent and kept back for a check: in none of the five groups. Absent reads as not kept back. */
+  keptBack?: boolean;
   /** A decider invited them to an invitation-only course and they have applied for nothing (`via` an invitation, with an invitation sent). */
   invited: boolean;
   /** The stored `reply` says the person answered, readable or not. */
@@ -36,6 +38,8 @@ export type StageFact = {
 
 /** Whether this person is in this group. `taking` is whether the intake takes applications right now. */
 export function inGroup(group: StageGroup, fact: StageFact, taking: boolean): boolean {
+  // An application kept back for a check is in NO group: nobody is emailed about an application nobody has read.
+  if (fact.keptBack === true) return false;
   const sent = fact.stage === "sent";
   switch (group) {
     case "started":

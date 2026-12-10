@@ -1,6 +1,7 @@
 import { isId } from "../../keys";
 import { bookingLinkTarget } from "../apply/outcome";
 import { isIdPart } from "../collections";
+import { parseTestTo, type TestTo } from "../testDestination";
 import {
   BODY_NOT_READ,
   BOOKING_LINK_NOT_OPENABLE,
@@ -96,6 +97,11 @@ export function parseReversal(body: unknown): Parsed<{ uid: string; reason: stri
 export function parseTestKind(body: unknown, kinds: readonly string[]): Parsed<string> {
   if (!isRecord(body) || typeof body.kind !== "string" || !kinds.includes(body.kind)) return bad("Say which email to test.");
   return { ok: true, value: body.kind };
+}
+
+/** Where a test goes: one of two words (`me`, `shared`), never an address. Absent means `me`. */
+export function parseTestWhere(body: unknown): Parsed<TestTo> {
+  return parseTestTo(isRecord(body) ? body.to : undefined);
 }
 
 export const isUid = (v: unknown): v is string => isIdPart(v) && isId(v);

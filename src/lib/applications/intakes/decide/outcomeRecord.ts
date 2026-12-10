@@ -9,6 +9,7 @@ import type { IntakeSettingsDoc } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import { readTerm } from "../view";
 import { termRefusesWrites } from "../writable";
+import type { TestTo } from "../testDestination";
 import { WORDS_MOVED_OUTCOME } from "./model";
 import { outcomeWordingFingerprint } from "./outcomeTest";
 import type { OutcomeEmailKind } from "./words";
@@ -26,7 +27,9 @@ import type { OutcomeEmailKind } from "./words";
  * fingerprint of the wording the email was SENT with, so a test overtaken by
  * an edit is refused instead of recorded against words nobody read).
  *
- * It sends to the caller's own address from their session and nowhere else.
+ * It sends to the caller's own address from their session, or, when they ask
+ * for it by the word `shared`, to the society's shared inbox
+ * (`../testDestination.ts`), and nowhere else.
  */
 
 /** The one answer for no term, no intake and anybody who is not a decider of it. */
@@ -74,6 +77,8 @@ export async function recordOutcomeTest(
   intakeId: string,
   kind: OutcomeEmailKind,
   sentWith: string,
+  /** Where the test went, as the word it was asked for with. */
+  to: TestTo = "me",
 ): Promise<RecordedOutcome> {
   return db.runTransaction(async (tx: Transaction): Promise<RecordedOutcome> => {
     const found = await read(db, tx, termId, intakeId);
@@ -85,7 +90,7 @@ export async function recordOutcomeTest(
     const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());
     if (outcomeWordingFingerprint(kind, settings) !== sentWith) return { ok: false, status: 409, error: WORDS_MOVED_OUTCOME };
     tx.update(found.settingsRef, {
-      [`emailTests.${kind}`]: { byUid: user.uid, at: FieldValue.serverTimestamp(), wording: sentWith },
+      [`emailTests.${kind}`]: { byUid: user.uid, at: FieldValue.serverTimestamp(), wording: sentWith, to },
       updatedAt: FieldValue.serverTimestamp(),
     });
     return { ok: true };

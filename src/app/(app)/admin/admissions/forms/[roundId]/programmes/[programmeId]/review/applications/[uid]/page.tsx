@@ -47,6 +47,7 @@ export default async function IntakeApplicationPage({
       application={result.value.application}
       api={`/api/admissions/${base}`}
       back={`/admin/admissions/${base}`}
+      admin={result.value.role === "admin"}
     />
   );
 }

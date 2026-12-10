@@ -72,7 +72,7 @@ export default function IntakeReviewScreen({
           ))}
         </div>
       ) : null}
-      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} filters={filters} onFilters={setFilters} /> : null}
+      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} filters={filters} onFilters={setFilters} admin={role === "admin"} /> : null}
       {view === "mine" ? <MyQueue paths={paths} initial={initialQueue} /> : null}
       {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={initialSetup} filters={filters} /> : null}
       {view === "emails" && decider ? <StageEmails paths={paths} /> : null}

@@ -17,6 +17,7 @@ import {
   type StageGroup,
 } from "./model";
 import { openStage, peopleIn, readPeople } from "./read";
+import { sharedInboxAddress } from "../testDestination";
 import { claimIsDone, normaliseStageEmail, tallyOf } from "./record";
 
 /**
@@ -41,6 +42,8 @@ export type StageView = {
   termLabel: string;
   /** The address replies go to, read where the email door reads it, or null when the site is set to none. */
   replyTo: string | null;
+  /** The society's shared inbox, which a test can be sent to beside the decider's own address, or null when none is set. */
+  sharedInbox: string | null;
   groups: { id: StageGroup; label: string; count: number; note: string | null }[];
   sent: {
     id: string;
@@ -82,6 +85,7 @@ export async function readStageView(db: Firestore, actor: SessionUser, termId: s
       courseName: open.context.entry.name,
       termLabel: open.context.term.round.label,
       replyTo: (process.env.EMAIL_DEFAULT_REPLY_TO ?? "").trim() || null,
+      sharedInbox: sharedInboxAddress(),
       groups: STAGE_GROUPS.map((id) => ({
         id,
         label: STAGE_GROUP_LABEL[id],

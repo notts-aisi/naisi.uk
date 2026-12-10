@@ -262,6 +262,10 @@ describe("the shared loader reads JSX", () => {
  */
 const USERS = new Map([
   [
+    "intake-link-answers.test.mjs",
+    "renders the link an applicant gave to HTML, a .tsx component, to show a stored http address gets no button on a per-course screen",
+  ],
+  [
     "answers-plain-text.test.mjs",
     "renders the answer renderer, the link an applicant gave and the format hint, .tsx components, to HTML over " +
       "tables of hostile answers, with their stylesheets stubbed",

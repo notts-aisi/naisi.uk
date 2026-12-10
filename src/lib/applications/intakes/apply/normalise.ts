@@ -8,6 +8,7 @@ import { isIdPart, storedApplicationWasSent, parseIntakeApplicationId, parseTerm
 import {
   APPLY_LIMITS,
   type AnswerValue,
+  type KeptBack,
   type IntakeApplicationDoc,
   type SavedAnswer,
   type SavedAnswersDoc,
@@ -111,6 +112,21 @@ function readSnapshot(v: unknown): SharedSnapshot | null {
   };
 }
 
+/**
+ * The mark of an application kept back, as stored. FAILS CLOSED: absent and `null` are not kept back (a cleared
+ * mark is a deleted field), and ANYTHING ELSE that is there is, whether or not its parts can be read.
+ */
+export function readKeptBack(v: unknown): KeptBack | null {
+  if (v === undefined || v === null) return null;
+  const raw = asRecord(v);
+  if (raw.reason !== "unconfirmed-email") return { reason: "unreadable", email: null, at: null };
+  return {
+    reason: "unconfirmed-email",
+    email: raw.email === "none" ? "none" : raw.email === "unconfirmed" ? "unconfirmed" : null,
+    at: tsToDate(raw.at),
+  };
+}
+
 /** `intakeApplications/{id}`, or null when the id is not an application's. */
 export function normaliseIntakeApplication(id: string, data: unknown): IntakeApplicationDoc | null {
   const key = parseIntakeApplicationId(id);
@@ -148,6 +164,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     resultWasSent: storedResultSaysSent(raw.result),
     reply: readReply(raw.reply),
     secondPlaceByUid: isIdPart(raw.secondPlaceByUid) ? raw.secondPlaceByUid : null,
+    keptBack: readKeptBack(raw.keptBack),
   };
 }
 

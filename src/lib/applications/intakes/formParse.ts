@@ -5,6 +5,7 @@ import {
   FORM_LIMITS,
   FORM_QUESTION_TYPES,
   NEVER_SCORED,
+  GOOGLE_ONLY_IS_LINKS,
   WRITTEN_TYPES,
   type FormQuestionInput,
   type FormQuestionType,
@@ -88,7 +89,12 @@ export function parseFormQuestion(raw: unknown, at: number): Parsed<FormQuestion
   const required = body.required === true;
   const scored = body.scored === true;
   if (scored && !WRITTEN_TYPES.includes(type)) return fail(NEVER_SCORED);
-  return { ok: true, value: { id, text: text.value, help: help.value, type, options, minWords, maxWords, required, scored } };
+  const googleOnly = body.googleOnly === true;
+  if (googleOnly && type !== "link") return fail(GOOGLE_ONLY_IS_LINKS);
+  return {
+    ok: true,
+    value: { id, text: text.value, help: help.value, type, options, minWords, maxWords, required, scored, ...(googleOnly ? { googleOnly: true } : {}) },
+  };
 }
 
 export type NewFormSet = { label: string; intakeId: string | null };

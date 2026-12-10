@@ -1,10 +1,12 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
+import { approveWaiting, readAccountToApprove } from "../accountApproval";
 import { canDecide, roleOnIntake } from "../access";
 import { accessOfIntake } from "../review/world";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -83,6 +85,8 @@ export type SentDecision = {
   marker: string;
   markerOn?: "application";
   handedOver: boolean;
+  /** An accept went out and the account is still waiting, because its university email is not confirmed: approve it from Approvals. */
+  accountStillWaiting?: true;
   /** The intake whose application page the email links to, when it is not this one (an invitation made by a suggestion). */
   linkIntakeId?: string;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
@@ -146,7 +150,7 @@ export async function sendDecision(
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
-    if (!app || app.stage !== "sent") return refuse(409, NOT_SENT_APPLICATION);
+    if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
     if (!decision) return refuse(409, NOTHING_DECIDED);
     if (decision.unreadable) return refuse(409, DECIDED_OFFLINE);
     const pending = pendingOutcome(decision);
@@ -191,6 +195,10 @@ export async function sendDecision(
     // The Invitation's test was asked of the invited course's own settings, by the plan.
     if (kind && !invitation && (!settings || !outcomeTestIsCurrent(kind, settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
 
+    // A place approves an account that is still waiting. Read here, before the first write; approved below, in this
+    // transaction and in the name of the decider who sent it (an admin, or this intake's lead: `canDecide` said so).
+    const account = outcome === "accept" ? await readAccountToApprove(tx, db.collection("users").doc(uid)) : null;
+
     const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
@@ -218,6 +226,7 @@ export async function sendDecision(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
+    const approval = account ? approveWaiting(tx, account, actor.uid) : "left";
     let handedOver = false;
     if (plan && plan.ok) {
       handedOver = applyHandOver(tx, db, plan, {
@@ -247,6 +256,7 @@ export async function sendDecision(
         wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
         marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
         handedOver,
+        ...(approval === "unconfirmed" ? { accountStillWaiting: true as const } : {}),
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
       },
     };

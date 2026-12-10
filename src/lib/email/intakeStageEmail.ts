@@ -46,6 +46,9 @@ export type StageEmailArgs = {
   actorUid: string;
 };
 
+/** The mark on a test that went to the shared inbox, which names nobody: the first name in it is made up. */
+export const SHARED_TEST_SUBJECT_MARK = "[Test, made-up first name] ";
+
 export const NO_SITE_ADDRESS_FOR_STAGE = "The site's own address is not set, so the email cannot carry its link and was not sent.";
 
 /** The email as one person gets it: their words, with their name and their own link put in. Never the request's address. */
@@ -73,9 +76,11 @@ export async function sendIntakeStageEmail(args: StageEmailArgs) {
 }
 
 /** The same email as the first person of the group would get it, its subject marked, to the decider's own address. */
-export async function sendIntakeStageTest(args: StageEmailArgs) {
+export async function sendIntakeStageTest(args: StageEmailArgs & { madeUpName?: boolean }) {
   const drawn = drawStageEmail(args);
-  const subject = `${TEST_SUBJECT_MARK}${drawn.subject}`;
+  // A test to the shared inbox carries a made-up first name, never the first person's, and the subject says so.
+  const mark = args.madeUpName ? SHARED_TEST_SUBJECT_MARK : TEST_SUBJECT_MARK;
+  const subject = `${mark}${drawn.subject}`;
   return sendEmail({
     to: args.to,
     subject,

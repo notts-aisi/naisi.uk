@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sharedInboxAddress } from "@/lib/applications/intakes/testDestination";
 import AddToTermDialog from "@/features/courses/AddToTermDialog";
 import CourseEditor from "@/features/courses/CourseEditor";
 import IntakeTab from "@/features/courses/IntakeTab";
@@ -89,6 +90,7 @@ export default async function AdminCourseEditorPage({
         panel={showingIntake}
         leads={leads}
         unsaved={query.unsaved === "1"}
+        sharedInbox={sharedInboxAddress()}
       />
     ) : null,
     testimonialsPanel: testimonials ? (

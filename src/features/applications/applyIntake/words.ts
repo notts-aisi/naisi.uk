@@ -98,8 +98,22 @@ export const KEPT_ON_SCREEN = "What you wrote is kept on this screen.";
 
 export const NOT_SAVED_KEEP = "What you’ve typed is still on this screen, and we’ll keep trying.";
 export const NOT_SAVED_FINAL = "What you’ve typed is still on this screen.";
-export const HOLD_TITLE = "Check your university email before you send.";
-export const holdBody = (message: string) => message;
+/**
+ * An account that is waiting for approval, whose university email is absent or not confirmed, can send. What it sends
+ * is read once the email is confirmed and the account has been checked. Said on Check and send before sending, and
+ * on the application's page and the list while it is waiting (`keptBackSent`).
+ */
+export const KEPT_BACK_BEFORE_SENDING =
+  "You can send this now. We’ll read it once your university email is confirmed and we’ve checked your account.";
+export const CONFIRM_NOW = "Confirm it now";
+export const confirmEmailed = (address: string, sent: boolean) =>
+  sent ? `We’ve emailed a link to ${address}. Open it, then come back to this page.` : `A link went to ${address} a moment ago. Open it, then come back to this page.`;
+export const KEPT_BACK_READ_LATER = "We’ll read it once your university email is confirmed and we’ve checked your account.";
+/** For an account with no university email at all: nothing to confirm, so the sentences say only what is true of it. */
+export const KEPT_BACK_BEFORE_SENDING_NO_ADDRESS = "You can send this now. We’ll read it once we’ve checked your account.";
+export const KEPT_BACK_READ_LATER_NO_ADDRESS = "We’ll read it once we’ve checked your account.";
+export const keptBackReadLater = (noAddress: boolean) => (noAddress ? KEPT_BACK_READ_LATER_NO_ADDRESS : KEPT_BACK_READ_LATER);
+export const keptBackSent = (label: string | null, noAddress = false) => `${label ? `Sent ${label}.` : "Sent."} ${keptBackReadLater(noAddress)}`;
 export const CHANGE = "Change";
 
 export function savedAgo(seconds: number): string {
@@ -139,7 +153,7 @@ export const READ_WHAT_YOU_WROTE = "Read what you wrote";
 export const SENT_ALREADY = "You’ve sent this application.";
 export const SEE_YOUR_APPLICATION = "See your application";
 
-export const sentOn = (label: string | null) => (label ? `Sent ${label}. ${WHILE_WE_READ}` : `Sent. ${WHILE_WE_READ}`);
+export const sentOn = (label: string | null, keptBack = false, noAddress = false) => keptBack ? keptBackSent(label, noAddress) :  (label ? `Sent ${label}. ${WHILE_WE_READ}` : `Sent. ${WHILE_WE_READ}`);
 export const YOUR_ANSWERS = "Your answers";
 export const NOT_STARTED_TITLE = "You haven’t started this one";
 export const NOT_STARTED_BODY = "There is nothing to show yet.";

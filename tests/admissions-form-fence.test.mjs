@@ -1534,6 +1534,30 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to a reviewer's own review. It reaches the round only through saveMyReview, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an admin's opening of one applicant's access requirements, through openIntakeAccessRequirements, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an admin's opening of an access-requirements answer. It reaches the round only through openIntakeAccessRequirements, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "where an applicant has written something under access requirements, through accessMarkersFor, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own marker of where an answer has words in it, for an admin. It reaches the round only through accessMarkersFor, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "letting an application kept back for a check through, via letKeptBackThrough, which reads the round through the per-course term's own readers and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an admin's letting one application through. It reaches the round only through letKeptBackThrough, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
     kind: "form",
     perCourse: "serves",
@@ -2921,6 +2945,36 @@ const ROUND_READERS = new Map([
       proof: ['if (!term || term.kind !== "per-course") return null;'],
       why:
         "reads a round only to test one intake's outcome emails: it asks readTerm what the round is and answers a combined form and a round of the older kind as no intake, and it writes only the intake's side document",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/review/accessRequirements.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "opens one applicant's access requirements, and says where there are some, on an intake of a per-course term, reading the term and asking what it is before it reads anything else",
+      asks: 2,
+      asksPerCourse: 2,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return NOT_FOUND;"],
+      why:
+        "reads a round only to open or mark an access-requirements answer on one intake of a per-course term: it answers a combined form and a round of the older kind as the one \"Not found\" before anything is read or recorded",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/review/letThrough.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "lets one application kept back for a check into review, reading the term in its transaction " +
+        "and asking what it is before it writes",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return refuse(404, NOT_FOUND_ERROR);"],
+      why:
+        "reads a round only to let one application through on an intake of a per-course term: it answers a combined form and " +
+        "a round of the older kind as the one \"Not found\" before anything is written",
     },
   ],
   [
@@ -5144,6 +5198,26 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine/route.ts",
     { doors: [], why: "a reviewer's request to save or submit their own review, through saveMyReview" },
+  ],
+  [
+    "src/lib/applications/intakes/review/letThrough.ts",
+    { doors: ["letKeptBackThrough"], why: "an admin's letting one application through from the waiting block" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts",
+    { doors: [], why: "an admin's request to let one application through, through letKeptBackThrough" },
+  ],
+  [
+    "src/lib/applications/intakes/review/accessRequirements.ts",
+    { doors: ["openIntakeAccessRequirements", "accessMarkersFor"], why: "an admin's opening of one applicant's access requirements on a per-course term, and the marker that says where there are some" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements/route.ts",
+    { doors: [], why: "an admin's request to open one applicant's access requirements, through openIntakeAccessRequirements" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers/route.ts",
+    { doors: [], why: "an admin's request for where applicants have written something under access requirements, through accessMarkersFor" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers/route.ts",

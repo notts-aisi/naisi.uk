@@ -5,6 +5,8 @@ type Props = {
   /** The answer as the applicant typed it. */
   text: string;
   className?: string;
+  /** Per-course applications: an address that does not start `https://` is drawn as text, with no button. */
+  httpsOnly?: boolean;
 };
 
 /**
@@ -21,8 +23,8 @@ type Props = {
  * opened it (`noopener`), is sent no address of the page (`noreferrer`), and
  * earns the address nothing from being linked from here (`nofollow`).
  */
-export default function AnswerLink({ text, className }: Props) {
-  const read = answerLinks(text);
+export default function AnswerLink({ text, className, httpsOnly = false }: Props) {
+  const read = answerLinks(text, { httpsOnly });
   const lines: AnswerLinkLine[] = read.kind === "text" ? [{ text: read.text, target: null }] : read.lines;
   return (
     <div className={className ? `${styles.links} ${className}` : styles.links}>

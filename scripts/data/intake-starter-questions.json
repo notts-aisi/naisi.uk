@@ -8,13 +8,14 @@
       "questions": [
         {
           "text": "A link to your CV (Google Drive or similar).",
-          "help": "",
+          "help": "Upload your CV to Google Drive and share a link set to 'Anyone with the link can view'.",
           "type": "link",
           "options": [],
           "minWords": null,
           "maxWords": null,
           "required": false,
-          "scored": false
+          "scored": false,
+          "googleOnly": true
         },
         {
           "text": "A link to your LinkedIn and/or GitHub.",

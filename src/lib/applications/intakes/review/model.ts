@@ -97,19 +97,26 @@ export type ReviewInput = {
  *
  *  - `started`: made and not sent;
  *  - `invited`: a decider invited them to an invitation-only course; they have applied for nothing;
+ *  - `kept-back`: sent by a waiting account whose university email was absent or not confirmed, and not yet let
+ *    through by an admin. In no list, count, tile, filter, batch or email group of the Review tab; the deciders see
+ *    it in a block of its own ("Sent, waiting for a check");
  *  - `sent`: sent, with no review submitted yet and no decision;
  *  - `in-review`: at least one review submitted, no decision;
  *  - `on-hold`: a decider has parked it;
  *  - `ready-to-send`: decided and not yet sent to the applicant;
  *  - `decision-sent`: the applicant has been told.
  */
-export type StageName = "started" | "invited" | "sent" | "in-review" | "on-hold" | "ready-to-send" | "decision-sent";
+export type StageName = "started" | "invited" | "kept-back" | "sent" | "in-review" | "on-hold" | "ready-to-send" | "decision-sent";
 
-export const STAGE_NAMES: readonly StageName[] = ["started", "invited", "sent", "in-review", "on-hold", "ready-to-send", "decision-sent"];
+/** The stages a tile, a count and a filter exist for: every stage but `kept-back`, which is in none of them. */
+export type ListedStage = Exclude<StageName, "kept-back">;
+
+export const STAGE_NAMES: readonly ListedStage[] = ["started", "invited", "sent", "in-review", "on-hold", "ready-to-send", "decision-sent"];
 
 export const STAGE_LABEL: Record<StageName, string> = {
   started: "Started, not sent",
   invited: "Invited",
+  "kept-back": "Sent, waiting for a check",
   sent: "Sent",
   "in-review": "In review",
   "on-hold": "On hold",
@@ -121,6 +128,7 @@ export const STAGE_LABEL: Record<StageName, string> = {
 export const STAGE_ROW_LABEL: Record<StageName, string> = {
   started: "Started",
   invited: "Invited",
+  "kept-back": "Waiting for a check",
   sent: "Sent",
   "in-review": "In review",
   "on-hold": "On hold",
@@ -133,6 +141,18 @@ export const STAGE_ROW_LABEL: Record<StageName, string> = {
 // ---------------------------------------------------------------------------
 
 export const NOT_FOUND_ERROR = "Not found";
+/** The deciders' block of applications kept back for a check (`KeptBack`). Staff words, never an applicant's. */
+export const WAITING_TITLE = "Sent, waiting for a check";
+export const WAITING_LEDE =
+  "These were sent by accounts that are still waiting for approval and have no confirmed university email. Nobody reads them until an admin lets them through.";
+export const ADMIN_LETS_THROUGH = "An admin lets these through.";
+export const LET_THROUGH = "Let it into review";
+export const NOT_CONFIRMED_YET = "Not confirmed yet";
+/** A waiting row whose person has confirmed their university email since they sent: ready for an admin to let through. */
+export const READY_TO_LET_THROUGH = "Email confirmed, ready to let through";
+/** The block's heading: how many wait, and how many of them are ready to let through. */
+export const waitingHeading = (count: number, ready: number) => `${WAITING_TITLE} · ${count} (${ready} ready to let through)`;
+export const COULD_NOT_LET_THROUGH = "That did not work. Try again in a moment.";
 export const DECISION_SENT_REVIEW =
   "A decision on this application has been sent, so reviews of it can no longer change.";
 export const NEEDS_A_LEAN = "Pick your lean before you submit your review.";

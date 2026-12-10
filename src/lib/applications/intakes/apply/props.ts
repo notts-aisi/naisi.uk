@@ -1,4 +1,5 @@
 import type { QuestionSegment } from "@/lib/answers/questionMaths";
+import type { ConfirmTarget } from "./confirmTarget";
 import type { AboutYou } from "../../model";
 import type { FormQuestionType } from "../formModel";
 import type { AnswerValue } from "./model";
@@ -21,6 +22,8 @@ export type QuestionProps = {
   minWords: number | null;
   maxWords: number | null;
   required: boolean;
+  /** A link question that accepts Google Drive and Docs addresses only. Present only when on. */
+  googleOnly?: boolean;
 };
 
 export type SectionProps = {
@@ -53,8 +56,11 @@ export type ApplyProps = {
   late: boolean;
   /** The account's own About you, shown and never edited here. */
   about: AboutYou;
-  /** What holds a send for this account, or null. */
-  hold: string | null;
+  /**
+   * This account is waiting for approval and its university email is absent or not confirmed: it can send, and
+   * what it sends is kept back for a check. Said on Check and send, before sending.
+   */
+  keptBack: ConfirmTarget | null;
   shared: SectionProps[];
   own: SectionProps[];
   timeSection: SectionProps | null;

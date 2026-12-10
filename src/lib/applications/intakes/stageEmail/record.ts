@@ -81,7 +81,7 @@ export function normaliseStageEmail(id: string, data: unknown): IntakeStageEmail
     group: groupOf(raw.group),
     subject: str(raw.subject, STAGE_EMAIL_LIMITS.subject),
     body: str(raw.body, STAGE_EMAIL_LIMITS.body),
-    test: fingerprint ? { byUid: isIdPart(testRaw.byUid) ? testRaw.byUid : null, at: tsToDate(testRaw.at), fingerprint } : null,
+    test: fingerprint ? { byUid: isIdPart(testRaw.byUid) ? testRaw.byUid : null, at: tsToDate(testRaw.at), fingerprint, to: testRaw.to === "shared" ? "shared" : "me" } : null,
     sentByUid,
     sentAt,
     wasSent: saysSent,

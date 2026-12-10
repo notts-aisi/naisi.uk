@@ -2581,12 +2581,14 @@ and never an application already sent: the send copies the shared answers into t
 
 **Send** (`sendIntakeApplication`, one transaction, everything decided from what it read): the
 term takes writes, the intake is taking applications now, the application is the caller's and not
-sent, a held account (pending, address unchecked) is refused, every required answer is there and
-inside its word range, the order is given where one is owed, and both locks read. It writes the
-stage, the time, `afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt`
-and the term's `sharedLockedAt` when they read open. A lock whose document or field is missing
-or unreadable refuses the send; a send never creates either document. After the transaction, one
-confirmation email goes to the address on the session.
+sent, the account has finished joining, every required answer is there and inside its word range,
+the order is given where one is owed, and both locks read. It writes the stage, the time,
+`afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt` and the term's
+`sharedLockedAt` when they read open. A lock whose document or field is missing or unreadable
+refuses the send; a send never creates either document. After the transaction, one confirmation
+email goes to the address on the session. A waiting account (`pending`) whose university email is
+absent or not confirmed is NOT refused: its send goes through and is kept back (see "Kept back"
+below), which stamps neither lock and sends no receipt until an admin lets it through.
 
 **The order of a person's courses** is held to the live check over every course it spans: it may change while at least one of the person's applications on the term (sent or not) is on an intake that still takes applications, and never on a term that is archived or being destroyed. **A link answer** passes the rule the reader's screen draws an Open button by (`isLinkAnswer`). **The send** rebuilds what it sends from the questions as they are stored now: an answer to a question no longer asked is dropped, and one that no longer fits its question refuses the send at that question. An intake that was never switched on is not named, on either page, to somebody with no application to it.
 
@@ -2924,6 +2926,107 @@ which, with a `Retry-After`; nothing is sent and the record stays unsent. Reply-
 whoever sent it (read from their account, "A former member" when it is gone), when, and how many it reached,
 was held back or missed. It carries no recipient and no address. Deleting an account takes its uid off every
 record's `recipientUids`, `claims`, `sentByUid` and `test.byUid`; destroying a term deletes its records.
+
+### Kept back, access requirements, links, a place that approves, and tests to the shared inbox
+
+Nine decisions on the audit of a per-course term, in one place. None of them changes Autumn's combined form: its
+behaviour, its fixtures and its stored shapes are as they were.
+
+**An application sent by an account that is not checked yet is KEPT BACK until an admin lets it through.** An
+account still waiting for approval (`pending`, read from the account in the send's own transaction) whose
+university email is absent or not confirmed CAN send. The application is sent and locked like any other, with one
+more stored fact, `keptBack: { reason: "unconfirmed-email", email: "none" | "unconfirmed", at }`
+(`apply/model.ts`, read fail-closed by `readKeptBack`: anything there that cannot be read counts as kept back, for
+the review queue and for nothing else). A send that is kept back stamps NEITHER question lock (a throwaway
+account must not freeze a form) and sends NO receipt (the address is unproved). The one function that works out a
+stage (`review/stage.ts`) gives it a stage of its own, `kept-back`, which is first in the order and is in no
+tile, count, filter, list, batch ("split evenly" never assigns it), queue, email-by-stage group, decision or
+"Ready to send" (`isReviewable` in `apply/model.ts` is asked wherever a staff reader or writer used to ask
+whether an application was sent). Nobody can open it, a lead and an admin included. The deciders' view of the
+Review tab lists these in a block of their own, "Sent, waiting for a check", with the person's name, when they
+sent, why ("University email not confirmed" or "No university email") and whether the address has been confirmed
+since (read live from the account). A reviewer's payloads have no such key. Only an admin lets one through
+(`POST …/review/applications/[uid]/let-through`, `review/letThrough.ts`): one transaction that asks the role from
+the term it read, whether the term takes writes and whether the application is still kept back, clears the mark
+(it cannot be put back), records `letThrough: { byUid, at }`, stamps the two question locks as a send does and
+refuses, in a sentence that says so, when the questions changed so that the stored answers no longer fit. The
+usual receipt goes then, once; the mark is cleared in the same transaction, so a second press is refused before
+any email. A lead sees the block without the button and a sentence ("An admin lets these through."). The words
+applicants read say "We’ll read it once your university email is confirmed and we’ve checked your account" (for an
+account with no university address at all, which has nothing to confirm and no button, "We’ll read it once we’ve
+checked your account"), and never "held", "flagged", "on hold" or "review queue" (`tests/intake-apply-words.test.mjs`). "Confirm it now" starts the existing emailed-link flow and
+asks the landing page to offer the way back: the send route holds `next` to the funnel allowlist
+(`src/lib/authReturn.ts`, which gained the one prefix `/applications/`), carries it inside the signed link as `n`
+(never stored), and the landing page holds it to the list again before it shows "Back to where you were". A link
+with none lands as it always did. The code and the
+screens call it "kept back" and "waiting for a check", never a hold: "on hold" is a different thing, a decider's
+parking spot.
+
+**An account that has not finished joining cannot START an application.** The first save, answer or week of
+somebody with no `users` document is refused (`FINISH_JOINING_FIRST`) and nothing is created; the apply page
+already sends them to finish joining with a way back (`/register?next=/apply/<term>/<intake>`, held to the
+funnel allowlist in `src/lib/authReturn.ts`). Somebody who already has an application is not locked out of it.
+
+**Access requirements, for an admin.** The box is one row per person per term
+(`admissionApplicationPrivate/{termId}__{uid}`), as Autumn's is. The per-course term has its own door beside
+Autumn's (`intakes/review/accessRequirements.ts`, which Autumn's reader does not share and which does not loosen
+it): `POST …/review/applications/[uid]/access-requirements` opens one person's answer for an admin ALONE (the
+lead, a reviewer and everybody else are refused before anything is read, in the same words) and records the
+opening in the same log with the same fields as Autumn's (`courseAudit`, kind `access-requirements-read`), in
+the transaction that reads, for an empty box as for a full one. `GET …/review/access-markers` tells an admin
+alone where a person has written something (blank, or only spaces, is none), as "Access requirements", and
+when the answer was last changed after the person's earliest sent application of the term, as "Access
+requirements · updated after sending, 5 Feb 2027". It says nothing of the content and is not itself an opening.
+The time the answer last CHANGED is kept on the row as `accessRequirementsUpdatedAt` by the applicant's own save
+(a save that changes nothing keeps the time it had); a row from before it was kept makes no claim. For a lead
+and a reviewer there is no key anywhere: the marker is fetched from a route that refuses them, so it is absent
+from every payload they get. `tests/applications-d2-zeta-access-requirements-boundary.test.mjs` walks the import
+graph and names this door and the marker's route as the only ways in beside Autumn's.
+
+**Link answers.** Every link answer on a per-course application starts `https://`: `linkProblem` in
+`apply/answers.ts` refuses `http://` at save and at send in the sentence that already says so, and a stored
+answer that does not start so is drawn as plain text with no button (`AnswerLink`'s `httpsOnly`, passed by the
+per-course screens; the shared default `answerLinkTarget` is unchanged and still opens `http://`). A link
+question can be set to "Google Drive or Docs links only" (`googleOnly`, stored only when on, read as off when
+absent or unreadable): the answer is accepted only when it is `https://` and its site is exactly
+`drive.google.com` or `docs.google.com`, with no other subdomain, no look-alike, no userinfo and no port (any port
+typed, the default one included), held on the server at save and at send. The CV question of the starter questions carries it, as data
+(`scripts/data/intake-starter-questions.json`). The reader's Open button opens a new tab with
+`rel="noopener noreferrer nofollow"` and names the site before the press ("Open drive.google.com").
+
+**"Send n now" stops in time.** As email by stage does, it takes new applications until the same time budget
+(`STAGE_SEND_BUDGET_MS`) is spent, the route sets `maxDuration` as its neighbours do, and the answer says how
+many were sent and how many are `left` (a key present only when something was left): "Sent [n]. [m] are left:
+press Send again." Those stay ready to send.
+
+**A place approves a waiting account whose university email is confirmed.** When a place is SENT on a per-course
+application (an accept, by the course's lead or by an admin), and when an invitation is ACCEPTED, an account that is
+still `pending` AND whose university email is confirmed becomes a member (the emailed link is the only check that a
+waiting account is at the university, and a place does not stand in for it: an unconfirmed account stays waiting, the
+place is sent or the invitation accepted exactly as before, and the sender is told on the screen to approve them from
+Approvals once it is), in the same transaction that writes the place or the reply (`intakes/accountApproval.ts`), recorded where
+the combined form records it (`users/{uid}`: `role`, `approvedAt`, `approvedBy`, and no `rejectedAt` or
+`rejectedBy`). The account's own role is the marker that makes a retry safe: only `pending` is approved, and a
+rejected account and an approved one are left exactly as they are. One difference from Autumn, decided by the
+owner: the approval may be in the name of the course's LEAD when the lead sent the place (Autumn's
+`accounts/approve.ts` allows an admin's name alone, and still does). For an accepted invitation it is in the
+name of whoever sent the invitation, while they may still stand behind it (an admin now, or this course's lead
+with the standing the lead's appointment needs).
+
+**Tests may go to the society's shared inbox.** The confirmation test, an outcome email's test and a stage
+email's test each take `to`, one of two WORDS, `me` (the default) or `shared`, and never an address
+(`intakes/testDestination.ts`): anything else is a 400 before anything is read. The server reads the shared
+address from where the site's default reply-to is configured (`EMAIL_DEFAULT_REPLY_TO`); unset, `shared` is
+refused in a sentence. A stage email's test to the shared inbox is drawn with a made-up first name ("Alex") in place of the first
+person's, and its subject says so. A test to the shared inbox counts as a test exactly as one to yourself does (same
+fingerprint, same unlocking), and its record says where it went (`to: "shared"`). `src/lib/email/audience.ts`
+is not touched: on a copy of the site that only emails its own testers, a test to the shared inbox is held as any
+other address is, nothing is recorded, and the screen says so. The test rule, as it really is: a send is
+unlocked when somebody has sent a test of exactly these words for this course; it need not be the person who
+then sends.
+
+**The order of a person's courses** stays changeable after a send, with no marker: the order is a preference;
+placement is decided by people.
 
 ## What deletes what
 

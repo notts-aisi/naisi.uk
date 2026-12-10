@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
+import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
 import { DECIDE_LIMITS } from "./model";
 import { readReadyToSend } from "./read";
 import { deliverSentDecision, sendDecision } from "./sendOne";
@@ -13,6 +14,14 @@ import type { Refusal } from "./store";
  * moment ago is skipped, not overridden. A second place is never in it: that
  * is an admin's own press, with the admin's own message. Counts only: nobody
  * is named in the answer.
+ *
+ * A PRESS THAT CANNOT FINISH IN THE REQUEST SAYS SO, as email by stage does
+ * (`../stageEmail/press.ts`): the loop stops taking new applications at
+ * `STAGE_SEND_BUDGET_MS` (the same constant's value; the clock is passed in so
+ * a test can move it) and answers how many are LEFT, which stay exactly where
+ * they were, ready to send, for the next press. An ordinary batch finishes
+ * inside the budget and its answer is unchanged: `left` is only there when
+ * something was left.
  */
 
 export type SendAllReceipt = {
@@ -24,6 +33,8 @@ export type SendAllReceipt = {
   untested: number;
   /** The first sentence a skipped one was refused with, so the screen can say why. Null when nothing was refused. */
   firstRefusal: string | null;
+  /** How many that would have gone were not reached before the press ran out of time: press Send again. Absent when none. */
+  left?: number;
 };
 
 export async function sendAllReady(
@@ -34,11 +45,20 @@ export async function sendAllReady(
   /** Only these, when given (the rows ticked on the screen); each is still asked of the server again. */
   only: readonly string[] | null = null,
   now: Date = new Date(),
+  clock: () => number = () => Date.now(),
 ): Promise<{ ok: true; value: SendAllReceipt } | Refusal> {
   const view = await readReadyToSend(db, actor, termId, intakeId);
   if (!view.ok) return { ok: false, status: 404, error: view.error };
   const receipt: SendAllReceipt = { sent: 0, emailed: 0, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null };
-  for (const row of view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll)) {
+  const rows = view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll);
+  const startedAt = clock();
+  for (const [at, row] of rows.entries()) {
+    // Out of time: stop taking new ones, and say how many that would have gone are still waiting.
+    if (clock() - startedAt >= STAGE_SEND_BUDGET_MS) {
+      const left = rows.slice(at).filter((each) => each.tested && !each.secondPlace && each.mayPress).length;
+      if (left > 0) receipt.left = left;
+      break;
+    }
     if (!row.tested) {
       receipt.untested += 1;
       continue;

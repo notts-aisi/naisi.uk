@@ -340,6 +340,11 @@ export type DecisionEmailTest = {
   at: Date | null;
   /** `wordingFingerprint(form)` at the moment the test went. */
   wording: string;
+  /**
+   * A per-course intake's test only: where it went, as the word it was asked for with (`me` or `shared`, never an
+   * address). Absent on a test of the combined form's, which only ever goes to its sender.
+   */
+  to?: "me" | "shared";
 };
 
 /**

@@ -199,7 +199,7 @@ describe("what a decider reads", () => {
     const text = JSON.stringify(view.body);
     for (const name of Object.values(NAMES)) for (const word of name.split(" ")) assert.ok(!text.includes(word), word);
     assert.ok(!text.includes("@"), "no address");
-    assert.deepEqual(Object.keys(view.body).sort(), ["courseName", "groups", "replyTo", "sent", "termLabel"]);
+    assert.deepEqual(Object.keys(view.body).sort(), ["courseName", "groups", "replyTo", "sent", "sharedInbox", "termLabel"]);
   });
 
   test("Started, not sent is empty while the intake takes no applications, and a send to it is refused", async () => {

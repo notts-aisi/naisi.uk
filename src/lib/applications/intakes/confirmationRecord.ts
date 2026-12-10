@@ -7,6 +7,7 @@ import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collec
 import { isDecider } from "./access";
 import { confirmationWordingFingerprint } from "./confirmationTest";
 import { normaliseIntakeSettings } from "./normalise";
+import type { TestTo } from "./testDestination";
 import type { IntakeSettingsDoc } from "./model";
 import { readTerm } from "./view";
 import { termRefusesWrites } from "./writable";
@@ -24,8 +25,10 @@ import { termRefusesWrites } from "./writable";
  * test that was overtaken by an edit is refused instead of recorded against
  * words nobody read).
  *
- * It sends to the caller's own address from their session and nowhere else,
- * and writes nothing else of the intake: no switch moves.
+ * It sends to the caller's own address from their session, or, when they ask
+ * for it by the word `shared`, to the society's shared inbox
+ * (`./testDestination.ts`), and nowhere else. The record says where it went, and
+ * writes nothing else of the intake: no switch moves.
  */
 
 export const ONLY_DECIDERS_TEST = "Only an admin or this course’s lead can send a test of the confirmation email.";
@@ -75,6 +78,8 @@ export async function recordConfirmationTest(
   termId: string,
   intakeId: string,
   sentWith: string,
+  /** Where the test went, as the word it was asked for with. */
+  to: TestTo = "me",
 ): Promise<Recorded> {
   return db.runTransaction(async (tx: Transaction): Promise<Recorded> => {
     const found = await read(db, tx, termId, intakeId);
@@ -86,7 +91,7 @@ export async function recordConfirmationTest(
     const settings = normaliseIntakeSettings(found.settingsSnap.id, found.settingsSnap.data());
     if (confirmationWordingFingerprint(settings) !== sentWith) return { ok: false, status: 409, error: WORDS_MOVED };
     tx.update(found.settingsRef, {
-      "emailTests.confirmation": { byUid: user.uid, at: FieldValue.serverTimestamp(), wording: sentWith },
+      "emailTests.confirmation": { byUid: user.uid, at: FieldValue.serverTimestamp(), wording: sentWith, to },
       updatedAt: FieldValue.serverTimestamp(),
     });
     return { ok: true };

@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import { bookingLinkTarget } from "../apply/outcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
@@ -71,7 +72,7 @@ export async function changeDecision(
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    if (!facts.app || facts.app.stage !== "sent") return refuse(409, NOT_SENT_APPLICATION);
+    if (!facts.app || !isReviewable(facts.app)) return refuse(409, NOT_SENT_APPLICATION);
     const { decision } = facts;
     if (decision?.unreadable) return refuse(409, DECIDED_OFFLINE);
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);

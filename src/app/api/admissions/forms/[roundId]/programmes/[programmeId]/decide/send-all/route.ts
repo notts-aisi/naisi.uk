@@ -9,6 +9,9 @@ import { NOT_KEPT, idsOk, notConfigured, notFound, notSignedIn } from "@/lib/app
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
+/** One press sends as many as fit in the request (`STAGE_SEND_BUDGET_MS`) and says how many are left. */
+export const maxDuration = 290;
+
 /**
  * "Send n now": every waiting decision whose kind of email is tested for this
  * intake, one at a time, each its own transaction that asks everything again.

@@ -8,6 +8,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { isId, own } from "../../keys";
 import { canEmailByStage } from "../access";
 import { readerOf } from "../apply/context";
+import { MADE_UP_FIRST_NAME, NOT_DELIVERED_SHARED, testAddressFor, type TestTo } from "../testDestination";
 import { isIdPart } from "../collections";
 import { claimEmail, finishAfterSend } from "../decide/emailMarker";
 import { INTAKE_STAGE_EMAILS_COLLECTION } from "../staffCollections";
@@ -90,7 +91,7 @@ const recordsOf = (db: Firestore) => db.collection(INTAKE_STAGE_EMAILS_COLLECTIO
 // The test
 // ---------------------------------------------------------------------------
 
-export type TestInput = { group: StageGroup; words: StageWords; draftId: string | null };
+export type TestInput = { group: StageGroup; words: StageWords; draftId: string | null; to?: TestTo };
 
 export async function pressStageTest(
   db: Firestore,
@@ -102,7 +103,8 @@ export async function pressStageTest(
 ): Promise<Done<{ recordId: string; sentTo: string }> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(actor.uid)) return refuse(404, NOT_FOUND_ERROR);
   if (!intakeApplicationUrl(termId, intakeId)) return refuse(409, NO_SITE_ADDRESS_STAGE);
-  const to = (actor.email ?? "").trim();
+  // Where it goes: the decider's own address, or the society's shared inbox when they asked for it by the word.
+  const where = testAddressFor(input.to ?? "me", actor.email, NO_ADDRESS_FOR_TEST);
 
   // Who may, whether the term takes writes, who is in the group and which draft is reused, read together BEFORE
   // the test goes, so a decider is not sent a test that the record would then refuse.
@@ -114,11 +116,12 @@ export async function pressStageTest(
     const stored = open.context.stored;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    if (!to) return refuse(409, NO_ADDRESS_FOR_TEST);
+    if (!where.ok) return refuse(where.status, where.error);
     const people = await readPeople(db, reader, open, actor);
     return { ok: true as const, open, first: peopleIn(people, input.group)[0], draft };
   });
   if (!ahead.ok) return ahead;
+  if (!where.ok) return refuse(where.status, where.error);
   const { open, first, draft } = ahead;
   if (!first) return refuse(409, NOBODY_TO_TEST_AS);
 
@@ -128,18 +131,20 @@ export async function pressStageTest(
   if (read && read.termId === termId && read.intakeId === intakeId && !read.wasSent) recordRef = recordsOf(db).doc(read.id);
 
   const sent = await sendIntakeStageTest({
-    to,
+    to: where.address,
     termId,
     intakeId,
     courseName: open.context.entry.name,
     termLabel: open.context.term.round.label,
     subject: input.words.subject,
     body: input.words.body,
-    firstName: first.firstName,
+    // To the shared inbox the test names nobody: a made-up first name stands in for the first person's.
+    firstName: (input.to ?? "me") === "shared" ? MADE_UP_FIRST_NAME : first.firstName,
+    madeUpName: (input.to ?? "me") === "shared",
     recordId: recordRef.id,
     actorUid: actor.uid,
   });
-  if (sent.delivered.length === 0) return refuse(409, TEST_NOT_DELIVERED);
+  if (sent.delivered.length === 0) return refuse(409, (input.to ?? "me") === "shared" ? NOT_DELIVERED_SHARED : TEST_NOT_DELIVERED);
 
   return db.runTransaction(async (tx): Promise<Done<{ recordId: string; sentTo: string }> | Refusal> => {
     const again = await openStage(db, readerOf(db, tx), termId, intakeId, now);
@@ -152,7 +157,7 @@ export async function pressStageTest(
     if (snap.exists && (!existing || existing.termId !== termId || existing.intakeId !== intakeId || existing.wasSent)) {
       return refuse(409, NO_SUCH_RECORD);
     }
-    const test = { byUid: actor.uid, at: now, fingerprint: wordsFingerprint(input.words, input.group) };
+    const test = { byUid: actor.uid, at: now, fingerprint: wordsFingerprint(input.words, input.group), to: input.to ?? "me" };
     if (existing) {
       tx.update(recordRef, { group: input.group, subject: input.words.subject, body: input.words.body, test, updatedAt: FieldValue.serverTimestamp() });
     } else {
@@ -172,7 +177,7 @@ export async function pressStageTest(
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
-    return { ok: true, value: { recordId: recordRef.id, sentTo: to } };
+    return { ok: true, value: { recordId: recordRef.id, sentTo: where.address } };
   });
 }
 

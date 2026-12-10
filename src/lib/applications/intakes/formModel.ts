@@ -81,6 +81,12 @@ export type FormQuestion = {
   required: boolean;
   /** Short and long answers only: reviewers give it 1 to 5. */
   scored: boolean;
+  /**
+   * A link question only: accepts only `https://drive.google.com` and `https://docs.google.com` addresses. Present
+   * (as `true`) only when on, so a question that never had it reads and stores exactly as it did; absent, or
+   * anything that is not `true`, is off.
+   */
+  googleOnly?: boolean;
 };
 
 /** Whose a section is. */
@@ -122,6 +128,9 @@ export const INTAKE_LOCKED = "An application to this course has been sent, so it
 export const ONE_GRID = "A term has one availability grid, and it is already in a section.";
 export const ONE_TIME_QUESTION = "A course has one time question, and another section is marked as it already.";
 export const TIME_QUESTION_IS_COURSES = "Only a course’s own section can be its time question.";
+export const GOOGLE_ONLY_HINT = "Accepts only drive.google.com and docs.google.com links.";
+export const GOOGLE_ONLY_LABEL = "Google Drive or Docs links only";
+export const GOOGLE_ONLY_IS_LINKS = "Only a link question can accept Google Drive and Docs links alone.";
 export const NEVER_SCORED = "A choice, a link and the availability grid are not scored.";
 export const GRID_BELONGS_IN_SHARED = "The availability grid belongs in a shared section.";
 export const TERM_SETTINGS_UNREADABLE = "This term's settings could not be read, so its questions cannot change.";

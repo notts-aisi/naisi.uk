@@ -7,6 +7,8 @@ import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read
 import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, TEST_FIRST_RULE } from "@/lib/applications/intakes/decide/model";
 import { secondPlaceTemplate } from "@/lib/applications/intakes/decide/words";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
+import TestToChoice from "@/features/applications/kit/TestToChoice";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, sendAll, sendOne, sendTest, type Told } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
@@ -34,8 +36,11 @@ import review from "./intakeReview.module.css";
  */
 
 /** What a send said, in words: the email's fate is always told. */
-const toldOf = (done: Told, what: string): string =>
-  done.emailed ? `${what}, and emailed.` : done.why ? `${what}. ${NOT_DELIVERED_PREFIX}: ${done.why}.` : `${what}.`;
+const toldOf = (done: Told, what: string, name = ""): string => {
+  const told = done.emailed ? `${what}, and emailed.` : done.why ? `${what}. ${NOT_DELIVERED_PREFIX}: ${done.why}.` : `${what}.`;
+  // A place was sent and the account is still waiting: the sender is told why, in one sentence.
+  return done.accountStillWaiting ? `${told} ${name || "Their"}${name ? "’s" : ""} account is still waiting, because their university email isn’t confirmed. Approve them from Approvals once it is.` : told;
+};
 
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
   const [view, setView] = useState<ReadyView>(initial);
@@ -46,6 +51,8 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [second, setSecond] = useState<{ uid: string; message: string } | null>(null);
   // The rows the admin has unticked: a row that arrives is ticked until they say otherwise.
   const [off, setOff] = useState<string[]>([]);
+  // Where a test goes: "me" until the person chooses the shared inbox.
+  const [testTo, setTestTo] = useState<TestTo>("me");
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(initial.interviews.map((row) => [row.uid, row.notes])));
 
   async function act(run: () => Promise<string | void>) {
@@ -129,7 +136,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
                     disabled={busy || !row.tested}
-                    onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent"))}
+                    onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name))}
                   >
                     Send
                   </button>
@@ -163,7 +170,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 type="button"
                 className={styles.confirm}
                 disabled={busy || !second.message.trim()}
-                onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent"); setSecond(null); return told; })}
+                onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent", view.ready.find((each) => each.uid === second.uid)?.name ?? ""); setSecond(null); return told; })}
               >
                 Send the second place and my message
               </button>
@@ -177,8 +184,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 ? `Tested: ${view.tests.filter((test) => test.state === "fresh").map((test) => test.label).join(", ")}.`
                 : "None is tested yet."}
             </span>
+            <TestToChoice id="ready-test-to" value={testTo} onChange={setTestTo} sharedInbox={view.sharedInbox} disabled={busy} />
             {untested.map((test) => (
-              <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind)).sentTo}.`)}>
+              <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                 Send me the {test.label} test
               </button>
             ))}
@@ -190,7 +198,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 void act(async () => {
                   const done = await sendAll(paths.api, ticked.map((row) => row.uid));
                   return [
-                    `${done.sent} sent, ${done.emailed} emailed.`,
+                    done.left ? `Sent ${done.sent}. ${done.left} are left: press Send again.` : `${done.sent} sent, ${done.emailed} emailed.`,
                     done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
                     done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
                     done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
@@ -208,7 +216,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               <summary>Other emails to test</summary>
               <div className={review.buttons}>
                 {others.map((test) => (
-                  <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind)).sentTo}.`)}>
+                  <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                     Send me the {test.label} test
                   </button>
                 ))}

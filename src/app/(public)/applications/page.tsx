@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ConfirmEmailButton from "@/features/applications/applyIntake/ConfirmEmailButton";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import Badge from "@/components/ui/Badge";
@@ -212,10 +213,13 @@ export default async function ApplicationsPage() {
                       <p className={styles.rowYear}>
                         {line.news
                           ? NEWS_LINE
-                          : line.state === "sent"
+                          : line.state === "sent" && line.keptBack
+                            ? W.keptBackSent(line.sentLabel, line.confirm !== null && line.confirm.address === null)
+                            : line.state === "sent"
                             ? W.sentLine(line.sentLabel)
                             : W.startedLine(line.done, line.total)}
                       </p>
+                      {line.confirm ? <ConfirmEmailButton target={line.confirm} /> : null}
                     </div>
                   </div>
                   <div className={styles.rowActions}>

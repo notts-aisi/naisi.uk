@@ -9,7 +9,8 @@ import type { AnswerValue, IntakeApplicationDoc } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
 import { applySections, askedQuestions } from "./progress";
 import { readOutcomeCard, type OutcomeCard } from "./ownOutcome";
-import { progressOf, readOwnState, type Applicant } from "./store";
+import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
+import { progressOf, readAccount, readOwnState, type Applicant } from "./store";
 import { sentLabelOf } from "./view";
 import { intakeTaking } from "./window";
 import { HAVE_CLOSED } from "./model";
@@ -41,6 +42,10 @@ export type MyApplicationLine = {
   toAnswer: { course: string; term: string } | null;
   /** "5 Feb 2027" when sent. */
   sentLabel: string | null;
+  /** Sent and waiting for a check (`KeptBack`): the person's own line says so, never why it is not read. */
+  keptBack: boolean;
+  /** The "Confirm it now" button's target while it is kept back and the address is not confirmed yet; null otherwise. */
+  confirm: ConfirmTarget | null;
   done: number;
   total: number;
   href: string;
@@ -59,6 +64,7 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
   found.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
   const reader = readerOf(db);
   const lines: MyApplicationLine[] = [];
+  const account = found.some((each) => each.keptBack !== null) ? await readAccount(reader, db, uid) : null;
   for (const application of found) {
     const loaded = await loadApplyContext(db, reader, application.termId, application.intakeId, now);
     if (!loaded.ok) continue;
@@ -76,6 +82,11 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
       news: (sent || invited) && application.result !== null,
       toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
+      keptBack: sent && application.keptBack !== null,
+      confirm:
+        sent && application.keptBack !== null && account
+          ? confirmTargetOf(account.about, `/applications/${encodeURIComponent(application.termId)}/${encodeURIComponent(application.intakeId)}`)
+          : null,
       done: progress.doneCount,
       total: progress.totalCount,
       href: `/applications/${encodeURIComponent(application.termId)}/${encodeURIComponent(application.intakeId)}`,
@@ -132,6 +143,10 @@ export type OwnApplicationPage =
       course: string;
       term: string;
       sentLabel: string | null;
+      /** Sent and waiting for a check: the page says so in place of the usual line. */
+      keptBack: boolean;
+      /** The "Confirm it now" button's target while it is kept back and the address is not confirmed yet; null otherwise. */
+      confirm: ConfirmTarget | null;
       about: AboutLine[];
       sections: ReadOnlySection[];
       /** Whether a week was sent with it. */
@@ -215,6 +230,11 @@ export async function loadOwnApplicationPage(
       course: ctx.entry.name,
       term: ctx.term.round.label,
       sentLabel: application.sentAt ? sentLabelOf(application.sentAt) : null,
+      keptBack: application.keptBack !== null,
+      confirm:
+        application.keptBack !== null
+          ? confirmTargetOf((await readAccount(reader, db, user.uid)).about, `/applications/${encodeURIComponent(termId)}/${encodeURIComponent(intakeId)}`)
+          : null,
       about: aboutLines(snapshot),
       sections: read.filter((section) => section.questions.length > 0),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
