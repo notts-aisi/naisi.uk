@@ -106,7 +106,6 @@ export const NOT_SAVED_FINAL = "What you’ve typed is still on this screen.";
 export const KEPT_BACK_BEFORE_SENDING =
   "You can send this now. We’ll read it once your university email is confirmed and we’ve checked your account.";
 export const CONFIRM_EMAIL_LINK = "Confirm your university email";
-export const CONFIRM_EMAIL_HREF = "/pending-approval";
 export const KEPT_BACK_READ_LATER = "We’ll read it once your university email is confirmed and we’ve checked your account.";
 export const keptBackSent = (label: string | null) => (label ? `Sent ${label}. ${KEPT_BACK_READ_LATER}` : `Sent. ${KEPT_BACK_READ_LATER}`);
 export const CHANGE = "Change";

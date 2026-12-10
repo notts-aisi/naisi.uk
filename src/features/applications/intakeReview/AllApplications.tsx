@@ -16,6 +16,7 @@ import {
   WAITING_LEDE,
   WAITING_TITLE,
 } from "@/lib/applications/intakes/review/model";
+import { own } from "@/lib/applications/keys";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { AllRow, AllView } from "@/lib/applications/intakes/review/project";
 import type { ReviewPaths } from "./IntakeReviewScreen";
@@ -261,7 +262,7 @@ export default function AllApplications({
           </thead>
           <tbody>
             {(view?.rows ?? []).map((row) => (
-              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} marker={markers?.[row.uid] ?? null} />
+              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} marker={own(markers, row.uid) ?? null} />
             ))}
             {view && view.rows.length === 0 ? (
               <tr>

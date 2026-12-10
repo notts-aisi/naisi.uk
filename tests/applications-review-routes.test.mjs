@@ -2344,13 +2344,17 @@ describe("the route files", () => {
     };
     roots.forEach(walk);
     assert.ok(files.length >= 15, `only ${files.length} files found: the walk has stopped seeing the lane`);
-    // Two route files under the forms' routes are not the review lane and send mail on purpose, and only they
+    // Four route files under the forms' routes are not the review lane and send mail on purpose, and only they
     // are let past the mail check, each by its full path and for its reason. Any other file in either folder is
     // scanned like the rest. Each is held to its class in notification-classification, and neither reads a review.
     const MAY_SEND_MAIL = new Map([
       [
         "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send/route.ts",
         "sends an applicant the receipt for their own application, once, to the address on their own session",
+      ],
+      [
+        "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts",
+        "sends an applicant the receipt held back at their send, once, when an admin lets their application through, to the address stored on it at the send",
       ],
       [
         "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts",

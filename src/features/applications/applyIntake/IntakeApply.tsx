@@ -451,7 +451,7 @@ export default function IntakeApply(props: ApplyProps) {
         {props.keptBack ? (
           <div className={form.notice} data-tone="warn">
             <p>{W.KEPT_BACK_BEFORE_SENDING}</p>
-            <p><Link href={W.CONFIRM_EMAIL_HREF} className={form.textLink}>{W.CONFIRM_EMAIL_LINK}</Link></p>
+            <p><Link href="/pending-approval" className={form.textLink}>{W.CONFIRM_EMAIL_LINK}</Link></p>
           </div>
         ) : null}
         <ul className={styles.checkList}>
