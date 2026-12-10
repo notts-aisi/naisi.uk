@@ -236,6 +236,13 @@ const fileName = (domain) => /\.(?:png|jpe?g|gif|svg|webp|avif|css|js|mjs|ts|tsx
 const KNOWN_ADDRESSES = [
   {
     why:
+      "The one made-up university address the emulator browser suite's seed gives the person who presses " +
+      "\"Confirm it now\" (the site only sends a confirmation to a university address): it belongs to nobody, and the " +
+      "mail goes only to the catcher on this machine, whose blocker refuses every other connection.",
+    addresses: ["una.fenwick@browser-spec.nottingham.ac.uk"],
+  },
+  {
+    why:
       "Fixtures for the AI at Nottingham survey's address rule, which reduces a plus tag to one address and " +
       "refuses a subdomain, another campus's domain and a malformed name. Made up, and nothing is sent to any.",
     addresses: [
