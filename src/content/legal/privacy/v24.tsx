@@ -278,8 +278,9 @@ export default function PrivacyContentV24({
                 changed it, and admins can see that. We may also ask for your
                 full name as well as the name you go by. Only the committee
                 sees your full name; everyone else sees the name you go by.
-                When you are free, if you have told us, and your saved answers
-                to the questions every course asks.
+                Your profile also keeps your availability, if you’ve given it,
+                and your saved answers to the questions every course asks, so
+                you don’t have to fill them in again.
               </p>
               <p>
                 <strong>Membership.</strong> We keep your membership tier for

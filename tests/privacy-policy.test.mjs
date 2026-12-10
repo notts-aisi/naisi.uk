@@ -13053,7 +13053,7 @@ describe("v24 says what applying to each course keeps, who reads it, how a decis
   const ACCOUNT_BEFORE = "university address is confirmed. A place on a programme approves your request, and we record when and which admin approved it. </p>";
   const ACCOUNT_AFTER = "university address is confirmed. Being offered a place also approves your account if your university email is confirmed. Otherwise an admin approves it. We record when, and who approved it. </p>";
   /** The four single sentences elsewhere, word for word. */
-  const PROFILE_24 = "When you are free, if you have told us, and your saved answers to the questions every course asks.";
+  const PROFILE_24 = "Your profile also keeps your availability, if you’ve given it, and your saved answers to the questions every course asks, so you don’t have to fill them in again.";
   const AI_24 = "On applications to a single course, from Spring 2027, each of these runs only when an admin asks for it on that application.";
   const FELLOWS_24 =
     "<p> <strong>Words from past fellows.</strong> A course’s page may show a few sentences from somebody who took it, with their agreement. Their name, school, year, course and term, and any link are each shown only if they chose to show them. We keep a note of when and how they agreed, and we take any of it down when they ask. </p>";
