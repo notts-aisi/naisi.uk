@@ -255,6 +255,20 @@ async function seed() {
   });
 }
 
+/** The applications, sent through the site's own routes as the people who apply. Needs the site up. */
+async function seedApplications() {
+  log("Sending the seeded applications through the site's routes...");
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(ROOT, "scripts", "e2e", "emulators", "seedApplications.mjs")], {
+      cwd: ROOT,
+      env: { ...baseEnv(), ...emulatorEnv() },
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`the application seed exited ${code}`))));
+  });
+}
+
 async function startMailpit() {
   log("Starting the mail catcher on loopback...");
   const child = spawn(
@@ -367,6 +381,7 @@ async function main() {
     await startMailpit();
     fakeClaude = await startFakeClaude({ port: PORTS.fakeClaude, log });
     await startServer();
+    await seedApplications();
     await clearMailbox();
     lap("start", t);
     if (flag("--serve")) {

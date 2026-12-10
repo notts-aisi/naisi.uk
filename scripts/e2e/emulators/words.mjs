@@ -1,0 +1,12 @@
+/**
+ * The site's own sentences, loaded from the files that hold them, so a change
+ * of wording is one edit and never two. Nothing here is copied from them.
+ */
+import { createLoader } from "../../../tests/lib/tsLoader.mjs";
+
+const { loadTs } = createLoader({ stubs: [["server-only", "export {};"]] });
+
+/** The apply screens' words (src/features/applications/applyIntake/words.ts). */
+export const applyWords = () => loadTs("features/applications/applyIntake/words.ts");
+/** The confirmation email's lines (src/lib/applications/intakes/confirmationWords.ts). */
+export const confirmationWords = () => loadTs("lib/applications/intakes/confirmationWords.ts");

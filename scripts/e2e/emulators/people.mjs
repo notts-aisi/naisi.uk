@@ -34,6 +34,9 @@ export const PEOPLE = {
   carl: person("spec-carl", "Carl Ashdown", "member"),
   dara: person("spec-dara", "Dara Wintergreen", "member"),
   elio: person("spec-elio", "Elio Brackenridge", "member"),
+  finn: person("spec-finn", "Finn Hawthorne", "member"),
+  /** Started an application and never sent it. */
+  gus: person("spec-gus", "Gus Mortimer", "member"),
   /** A member who has applied to nothing and holds no role. */
   nobody: person("spec-nobody", "Nell Cartwright", "member"),
   /** Applied on Autumn's combined form, one sent application, as the older form stores it. */

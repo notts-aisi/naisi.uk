@@ -1,0 +1,218 @@
+/**
+ * THE APPLICANT'S JOURNEY, in a real browser against the emulators: making an
+ * account through the site's own pages, the first application to a course of
+ * the per-course term, leaving and coming back, sending, the lock, and a second
+ * application.
+ *
+ * Nothing about the applicant is seeded: the account is the site's to make, so
+ * every leg of joining is driven (the Auth emulator holds the account, and the
+ * two confirmation emails are read from the mail catcher). That mail goes to
+ * the catcher the runner starts and nowhere else: the server's mail settings
+ * are forced to it, the server's outgoing requests are fenced to loopback
+ * (scripts/e2e/emulators/preload.cjs), and the first thing the spec does with
+ * the one real-domain address it types is prove that a message reached the
+ * catcher, as the older suite does.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { getMessage, hrefUrls, messagesTo, proveSmtpReachesMailpit, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
+import { pauseTracingFor, waitForRecaptchaWidget } from "../../scripts/e2e/lib/browser.mjs";
+import { INTAKE, TERM, WORDS } from "../../scripts/e2e/emulators/people.mjs";
+import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
+import { applyWords, confirmationWords } from "../../scripts/e2e/emulators/words.mjs";
+import { openSiteBrowser, recorderFor, requestAs, target } from "../../scripts/e2e/emulators/support.mjs";
+
+const { origin } = target();
+const W = await applyWords();
+const C = await confirmationWords();
+const WAIT = 30_000;
+const RUN = Date.now().toString(36);
+const LOGIN_EMAIL = `applicant-${RUN}@example.com`;
+// The one address on a real domain: the site only takes a university address
+// there, and the message goes to the local catcher (see the header).
+const UNI_EMAIL = `applicant${RUN}@nottingham.ac.uk`;
+// Never a secret: it opens an account in an emulator that goes with the run.
+const PASSWORD = `Emulator-${RUN}-only`;
+const FULL_NAME = "Perrin Applewick";
+const FIRST = `/apply/${TERM}/${INTAKE.foundations}`;
+const SECOND = `/apply/${TERM}/${INTAKE.policy}`;
+const READ_FIRST = `/applications/${TERM}/${INTAKE.foundations}`;
+const API_FIRST = `/api/admissions/forms/${TERM}/intakes/${INTAKE.foundations}/application`;
+
+function verificationLink(message) {
+  const links = [...new Set(hrefUrls(message.HTML).filter((l) => l.startsWith(`${origin}/verify-email/`)))];
+  assert.equal(links.length, 1, `expected exactly one ${origin}/verify-email/ link in the email, found ${links.length}`);
+  return links[0];
+}
+
+/** Presses the primary button of the screen that is showing. */
+const carryOn = (page) => page.getByRole("button", { name: W.SAVE_AND_CONTINUE }).click();
+
+test("applicant: joins through the site, applies, is locked after sending, and makes a second application", async (t) => {
+  const { browser, context, page } = await openSiteBrowser();
+  const recorder = recorderFor("applicant", t, page);
+  const step = (name, fn) => recorder.step(name, fn);
+  try {
+    await step(STEPS.applicant[0], async () => {
+      await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: W.GATE_TITLE }).waitFor({ timeout: WAIT });
+      assert.equal(await page.getByRole("button", { name: W.SEND }).count(), 0, "the gate drew the form for a signed-out visitor");
+      await page.getByRole("link", { name: W.GATE_SIGN_IN }).click();
+      await page.waitForURL((url) => url.pathname === "/login", { timeout: WAIT });
+      assert.equal(new URL(page.url()).searchParams.get("next"), FIRST, "the gate did not carry the apply page as the return address");
+    });
+
+    await step(STEPS.applicant[1], async () => {
+      await page.getByTestId("auth-mode-toggle").getByRole("radio", { name: "Create account" }).click();
+      await page.locator("#auth-email").fill(LOGIN_EMAIL);
+      await waitForRecaptchaWidget(page, { timeout: WAIT });
+      await page.getByTestId("auth-submit").click();
+      await page.getByRole("heading", { name: "Check your inbox" }).waitFor({ timeout: WAIT });
+      const [summary] = await waitForMessagesTo(LOGIN_EMAIL, { count: 1, timeoutMs: WAIT });
+      const message = await getMessage(summary.ID);
+      assert.equal(message.Subject, "Confirm your email to finish joining NAISI");
+    });
+
+    await step(STEPS.applicant[2], async () => {
+      const [summary] = await messagesTo(LOGIN_EMAIL);
+      const message = await getMessage(summary.ID);
+      await page.evaluate(() => {
+        document.cookie = "__auth_next=; path=/; max-age=0; samesite=lax";
+      });
+      await page.goto(verificationLink(message), { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Set your password" }).waitFor({ timeout: WAIT });
+      await pauseTracingFor(page.context(), async () => {
+        await page.locator("#set-password").fill(PASSWORD);
+        await page.getByRole("button", { name: "Set password & continue" }).click();
+        await page.waitForURL((url) => url.pathname === "/register", { timeout: WAIT });
+      });
+      assert.equal(new URL(page.url()).searchParams.get("next"), FIRST, "the return address did not ride the verification link");
+      await page.locator("#preferredName").waitFor({ timeout: WAIT });
+    });
+
+    await step(STEPS.applicant[3], async () => {
+      const smtpSkip = await proveSmtpReachesMailpit(LOGIN_EMAIL, async () => {});
+      assert.equal(smtpSkip, null, `refusing to address ${UNI_EMAIL}: ${smtpSkip}`);
+      await page.locator("#fullName").fill(FULL_NAME);
+      await page.locator("#preferredName").fill("Perrin");
+      await page.locator("#universityEmail").fill(UNI_EMAIL);
+      await page.getByTestId("register-uni-send").click();
+      const [summary] = await waitForMessagesTo(UNI_EMAIL, { count: 1, timeoutMs: WAIT });
+      const message = await getMessage(summary.ID);
+      assert.equal(message.Subject, "Verify your university email for NAISI");
+      const inbox = await context.newPage();
+      try {
+        await inbox.goto(verificationLink(message), { waitUntil: "domcontentloaded" });
+        await inbox.getByRole("heading", { name: "University email verified" }).waitFor({ timeout: WAIT });
+      } finally {
+        await inbox.close();
+      }
+      await page.getByTestId("register-uni-verified").waitFor({ timeout: WAIT });
+      await page.locator("select[aria-label='Status']").selectOption("undergraduate");
+      await page.locator("select[aria-label='Month']").selectOption("06");
+      await page.locator("select[aria-label='Year']").selectOption(String(new Date().getFullYear() + 2));
+      await page.locator("#subject").fill("BSc Mathematics");
+      await page.locator("#motivation").fill("Written by an automated run against the emulators.");
+      await page.locator("#member-consent").check();
+      await page.getByTestId("register-submit").click();
+      await page.waitForURL((url) => url.pathname === FIRST, { timeout: WAIT });
+    });
+
+    await step(STEPS.applicant[4], async () => {
+      await page.getByRole("heading", { name: "AI and AI safety" }).waitFor({ timeout: WAIT });
+      assert.ok(await page.getByText(W.applyingFor("Foundations Fellowship", "Spring 2027")).first().isVisible());
+      assert.equal(await page.getByRole("heading", { name: W.GATE_TITLE }).count(), 0);
+    });
+
+    await step(STEPS.applicant[5], async () => {
+      // The first shared section: a required answer held to a word range.
+      const hope = page.getByLabel("What do you hope to get out of this?");
+      await hope.fill("Too few words.");
+      await carryOn(page);
+      await page.getByRole("heading", { name: "Your week" }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: W.BACK, exact: true }).first().click();
+      await page.getByLabel("What do you hope to get out of this?").fill(WORDS.hope);
+      await carryOn(page);
+      // Your week: one choice, and the grid belongs to the time step.
+      await page.getByRole("heading", { name: "Your week" }).waitFor({ timeout: WAIT });
+      await page.getByText("A little", { exact: true }).click();
+      await carryOn(page);
+      // The course's own section.
+      await page.getByRole("heading", { name: "The reading" }).waitFor({ timeout: WAIT });
+      await page.getByLabel("Explain what the first reading argues.").fill(WORDS.explain);
+      await carryOn(page);
+      // The time step: the week by typing, then the course's time question.
+      await page.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: "Add times by typing instead" }).click();
+      await page.getByLabel("From", { exact: true }).fill("6pm");
+      await page.getByLabel("To", { exact: true }).fill("9pm");
+      await page.getByRole("button", { name: "Add time", exact: true }).click();
+      await page.getByRole("list", { name: "Your times" }).waitFor({ timeout: WAIT });
+      await page.getByLabel("Which evenings suit you best?").fill("Tuesday and Thursday");
+      await carryOn(page);
+      await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
+      await page.getByText(W.SAVE_WORDS.saving).waitFor({ state: "detached", timeout: WAIT }).catch(() => {});
+    });
+
+    await step(STEPS.applicant[6], async () => {
+      await page.goto(`${origin}/profile`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "The reading", exact: false }).first().click();
+      assert.equal(await page.getByLabel("Explain what the first reading argues.").inputValue(), WORDS.explain);
+      await page.getByRole("button", { name: "AI and AI safety", exact: false }).first().click();
+      assert.equal(await page.getByLabel("What do you hope to get out of this?").inputValue(), WORDS.hope);
+      await page.getByRole("button", { name: W.STEP_NAMES.time, exact: false }).first().click();
+      assert.equal(await page.getByLabel("Which evenings suit you best?").inputValue(), "Tuesday and Thursday");
+    });
+
+    await step(STEPS.applicant[7], async () => {
+      await page.getByRole("button", { name: W.STEP_NAMES.check, exact: false }).first().click();
+      await page.getByRole("button", { name: W.SEND }).click();
+      await page.waitForURL((url) => url.pathname === READ_FIRST, { timeout: WAIT });
+      await page.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+      const [summary] = await waitForMessagesTo(LOGIN_EMAIL, { count: 2, timeoutMs: WAIT }).then((all) => all.filter((m) => /We have your application/.test(m.Subject)));
+      const message = await getMessage(summary.ID);
+      const lines = C.confirmationLines({ course: "Foundations Fellowship", term: "Spring 2027", applicationUrl: `${origin}${READ_FIRST}` });
+      assert.equal(message.Subject, lines.subject);
+      assert.ok(message.Text.includes(lines.received));
+      assert.ok(message.Text.includes(lines.reading));
+    });
+
+    await step(STEPS.applicant[8], async () => {
+      await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: W.SENT_ALREADY }).waitFor({ timeout: WAIT });
+      assert.equal(await page.getByRole("button", { name: W.SEND }).count(), 0);
+      const save = await requestAs(page, "PUT", API_FIRST, { kind: "answers", setId: "fd-reading", answers: { explain: "Changed after sending, as a direct request." } });
+      assert.ok(save.status >= 400 && save.status < 500, `a direct save after sending answered ${save.status}`);
+      const week = await requestAs(page, "PUT", API_FIRST, { kind: "week", days: ["", "", "", "", "", "", ""] });
+      assert.ok(week.status >= 400 && week.status < 500, `a direct week save after sending answered ${week.status}`);
+      const again = await requestAs(page, "POST", `${API_FIRST}/send`, {});
+      assert.ok(again.status >= 400 && again.status < 500, `a second send answered ${again.status}`);
+      await page.goto(`${origin}${READ_FIRST}`, { waitUntil: "domcontentloaded" });
+      await page.getByText(WORDS.explain).first().waitFor({ timeout: WAIT });
+      assert.equal(await page.getByText("Changed after sending").count(), 0, "a refused change is on the page");
+    });
+
+    await step(STEPS.applicant[9], async () => {
+      await page.goto(`${origin}${SECOND}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: W.secondTitle(2) }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: W.SECOND_GO }).click();
+      await page.getByRole("heading", { name: "Why policy" }).waitFor({ timeout: WAIT });
+      await page.getByLabel("Why this course?").fill(WORDS.policyOther);
+      await carryOn(page);
+      await page.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+      await carryOn(page);
+      await page.getByRole("heading", { name: W.RANK_TITLE }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: "Move Policy up" }).click();
+      await page.getByText(W.RANK_KEPT).waitFor({ timeout: WAIT });
+      await carryOn(page);
+      await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: W.SEND }).click();
+      await page.waitForURL((url) => url.pathname === `/applications/${TERM}/${INTAKE.policy}`, { timeout: WAIT });
+    });
+  } finally {
+    recorder.writeMarker();
+    await context.close();
+    await browser.close();
+  }
+});
