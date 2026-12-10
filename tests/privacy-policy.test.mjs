@@ -4,13 +4,23 @@
  *
  * Run with `npm test`.
  *
- * The current version is v23: v22 with one sentence at the end of
+ * The current version is v24: v23 with a new part, "From Spring 2027:
+ * applying to a course", at the end of "Applying to a programme"; the end of
+ * "Your account while you apply." rewritten; a sentence or a line in "Your
+ * account", "AI-assisted review", "Services we use, and sharing" and "How
+ * long we keep it"; and "What's changed in version 24" at the top with
+ * version 23's, 22's, 21's, 20's, 19's, 18's and 17's lines kept under it,
+ * dated. Told on Home, not asked. Every other word is v23's, so the sections
+ * below that name v15 to v23 hold v24's text, and the describe for version 24
+ * holds its changes to the code, sentence by sentence.
+ *
+ * v23 is v22 with one sentence at the end of
  * "Leaving." saying that if we take somebody off a programme, we record who
  * did it and when, and may email them and their group's facilitators to say
  * their place has ended; and "What's changed in version 23" at the top with
  * version 22's, 21's, 20's, 19's, 18's and 17's lines kept under it, dated.
  * Told on Home, not asked. Every other word is v22's, so the sections below
- * that name v15 to v22 hold v23's text, and the describe for version 23
+ * that named v15 to v22 held v23's text, and the describe for version 23
  * holds its change to the code.
  *
  * v22 is v21 with one sentence after "apart from
@@ -234,17 +244,22 @@ const { CURRENT_POLICY_VERSION, POLICIES, currentPolicy } =
 const notificationPrefs = await loadTs("lib/firestore/notifications.ts");
 
 const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
-const CURRENT = read("src/content/legal/privacy/v23.tsx");
+const CURRENT = read("src/content/legal/privacy/v24.tsx");
 /**
  * The current policy with every run of whitespace collapsed to one space. The
  * copy is JSX, so a sentence is wrapped and indented across several lines and
  * no pattern written as a sentence would ever match the raw source. Every
- * content check below runs against this, because v23 is the text the site
+ * content check below runs against this, because v24 is the text the site
  * serves at /privacy.
  */
 const CURRENT_FLAT = CURRENT.replace(/\s+/g, " ");
 /** v22, frozen: read by the version 22 describe, which proves v22 is v21 with its changes, and by the version 23 describe, which proves v23 is v22 with its one. */
 const V22_FLAT = read("src/content/legal/privacy/v22.tsx").replace(/\s+/g, " ");
+/** v23, frozen: read by the version 23 describe, which proves v23 is v22 with its one change, and by the version 24 describe, which proves v24 is v23 with its changes. */
+const V23_FLAT = read("src/content/legal/privacy/v23.tsx").replace(/\s+/g, " ");
+/** "What's changed in version 24", as the page carries it (the apostrophes are the policy's own curly ones). */
+const CHANGED_24 =
+  "From Spring 2027 you apply to each course on its own. We now say what that keeps about you: your saved answers, the order you put your courses in and when you are free; who reads an application; how you hear a decision and how you answer it; and that past fellows’ words can appear on a course’s page with their agreement.";
 /** "What's changed in version 23", as the page carries it (an apostrophe is `&apos;` in the source). */
 const CHANGED_23 =
   "We now say that if we take you off a programme, we record who did it and when, and may email you and your group&apos;s facilitators to say your place has ended.";
@@ -315,13 +330,16 @@ const componentPrefix = (key) => `${key[0].toUpperCase()}${key.slice(1)}Content`
 const POLICY_KEYS = Object.keys(POLICIES);
 
 describe("policy versions", () => {
-  test("privacy v23 is current, and the combined version string moved with it", () => {
-    assert.equal(currentPolicy("privacy").version, 23);
-    assert.equal(CURRENT_POLICY_VERSION, "terms.1+privacy.23");
+  test("privacy v24 is current, and the combined version string moved with it", () => {
+    assert.equal(currentPolicy("privacy").version, 24);
+    assert.equal(CURRENT_POLICY_VERSION, "terms.1+privacy.24");
   });
 
-  test("privacy v23 is dated the day its words last changed", () => {
-    // The day v23 reaches the site, as v22's, v21's, v20's, v19's, v18's, v17's, v16's and v15's were dated.
+  test("privacy v24 is dated the day its words last changed", () => {
+    // The day v24 reaches the site, as v23's, v22's, v21's, v20's, v19's, v18's, v17's, v16's and v15's were dated.
+    const twentyFour = POLICIES.privacy.versions.find((v) => v.version === 24);
+    assert.equal(twentyFour?.lastUpdated, "10 December 2026");
+    assert.equal(POLICIES.privacy.versions.filter((v) => v.version === 24).length, 1);
     const twentyThree = POLICIES.privacy.versions.find((v) => v.version === 23);
     assert.equal(twentyThree?.lastUpdated, "29 November 2026");
     assert.equal(POLICIES.privacy.versions.filter((v) => v.version === 23).length, 1);
@@ -493,6 +511,13 @@ describe("policy versions", () => {
  * identical. Anything that changes a word needs a new version instead.
  */
 const FROZEN_VERSIONS = new Map([
+  [
+    "privacy/v23",
+    {
+      sha256: "2081d4a08907ce9a188252d0609c9685f91d3b1b0427f453817e309587e9c641",
+      why: "who took somebody off a programme, and who may be emailed when we do, current from 29 November 2026 until v24 replaced it; told on Home, not asked, and the wording that did not say what an application to a single course keeps, frozen when v24 said it rather than editing it in place.",
+    },
+  ],
   [
     "privacy/v22",
     {
@@ -977,7 +1002,7 @@ const MUST_NAME = [
   ["the decision-day email", /On the day an admin sends every outcome together: it is shown on your application page and emailed to your account&apos;s address whatever your notification settings, because it answers your application\./],
   ["the daily invitation reminder", /If you are invited, or hold a place, we may ask you to reply or confirm by a day, and email you a reminder once a day until you do\./],
   ["replies are recorded", /When you reply \(you are coming, you can&apos;t make it, you accept an invitation, or no thanks\), we record your answer, when you gave it and any reason\./],
-  ["a place approves a join request that was waiting", /A place on a programme approves your request, and we record when and which admin approved it\./],
+  ["an offered place or an admin approves the account, and who and when is recorded", /Being offered a place also approves your account if your university email is confirmed\. Otherwise an admin approves it\. We record when, and who approved it\./],
   ["what an applicant's own page does not show", /Not the scores, the comments, each programme&apos;s decision or your earlier versions:/],
   // A programme while it runs and when it ends. One entry per thing a
   // person taking part would not guess at; §2g holds each to the code.
@@ -3434,12 +3459,27 @@ const assertHubSays = (...sentences) => {
  * sentence pinned inside its passage moves with the passage, and a check that
  * a passage names nothing more reads only that passage.
  */
-const hubPassageOf = (leadIn) => {
-  const from = PAGE_FLAT.indexOf(leadIn);
+const hubPassageOf = (leadIn) => passageIn(PAGE_WITHOUT_SPRING_PART, leadIn);
+
+/**
+ * v24's new part, "From Spring 2027: applying to a course", from its heading
+ * to the end of its section. Several of its bold lead-ins ("Who reads it.",
+ * "Your answer.", "Links.") are also lead-ins elsewhere in the policy, so the
+ * passages the checks above and below read are found outside it, and the
+ * part's own are found by \`springPassageOf\`.
+ */
+const SPRING_PART_START = PAGE_FLAT.indexOf("<h3>From Spring 2027: applying to a course</h3>");
+const SPRING_PART_END = PAGE_FLAT.indexOf("</section>", SPRING_PART_START);
+const SPRING_PART = SPRING_PART_START === -1 ? "" : PAGE_FLAT.slice(SPRING_PART_START, SPRING_PART_END);
+const PAGE_WITHOUT_SPRING_PART = SPRING_PART_START === -1 ? PAGE_FLAT : PAGE_FLAT.slice(0, SPRING_PART_START) + PAGE_FLAT.slice(SPRING_PART_END);
+function passageIn(text, leadIn) {
+  const from = text.indexOf(leadIn);
   if (from === -1) return "";
-  const ends = ["</p>", "</li>"].map((tag) => PAGE_FLAT.indexOf(tag, from)).filter((at) => at !== -1);
-  return ends.length === 0 ? "" : PAGE_FLAT.slice(from, Math.min(...ends));
-};
+  const ends = ["</p>", "</li>"].map((tag) => text.indexOf(tag, from)).filter((at) => at !== -1);
+  return ends.length === 0 ? "" : text.slice(from, Math.min(...ends));
+}
+/** The paragraph of v24's new part that starts with \`leadIn\`, or "" when the part has none. */
+const springPassageOf = (leadIn) => passageIn(SPRING_PART, leadIn);
 
 const finishingWords = await loadTs("lib/courses/finishing/words.ts");
 const freedPlaceRules = await loadTs("lib/applications/freedPlaces/rules.ts");
@@ -9719,10 +9759,10 @@ describe("the re-consent gate", () => {
     // A line on the accept page is for a version that changed how
     // information is used: 15 to 18, 20 and 21, oldest first. Version 19
     // names one more small preference kept in the browser, and its own first
-    // paragraph on the policy said so; versions 20, 21, 22 and 23 keep that line, dated.
+    // paragraph on the policy said so; versions 20, 21, 22, 23 and 24 keep that line, dated.
     const accept = ACCEPT_PAGE.replace(/\s+/g, " ");
     const lines = [...accept.matchAll(/What changed in version (\d+)\.<\/strong>/g)].map((match) => Number(match[1]));
-    assert.deepEqual(lines, [15, 16, 17, 18, 20, 21, 22, 23]);
+    assert.deepEqual(lines, [15, 16, 17, 18, 20, 21, 22, 23, 24]);
     const NINETEEN = "the site keeps one more small preference in your browser: that you dismissed the line saying this policy changed. Nothing about how we use your information has changed.";
     assert.ok(V19_FLAT.includes(`<strong>What&apos;s changed in version 19:</strong> ${NINETEEN}`));
     assert.ok(PAGE_FLAT.includes(`<strong>What changed in version 19, on 13 November 2026:</strong> ${NINETEEN}`));
@@ -9782,19 +9822,38 @@ describe("the re-consent gate", () => {
     assert.ok(!V21_FLAT.includes("What&apos;s changed in version 22"));
   });
 
-  test("the accept page says what version 23 changes, last, after version 22's line, in version 23's own words", () => {
+  test("the accept page says what version 23 changes, after version 22's line, in version 23's own words", () => {
     // Version 23 records who took somebody off a programme and may email them
     // and their group's facilitators, a change to how information is used,
-    // so the accept page says it last, before the links. Its line is version
+    // so the accept page says it after version 22's line. Its line is version
     // 23's own "What's changed in version 23".
     const accept = ACCEPT_PAGE.replace(/\s+/g, " ");
     const twentyTwo = accept.indexOf("What changed in version 22.</strong>");
     const twentyThree = accept.indexOf("What changed in version 23.</strong>");
-    assert.ok(twentyTwo !== -1 && twentyThree > twentyTwo && accept.indexOf("Read the full", twentyThree) > twentyThree, "the accept page no longer says what version 23 changed, after version 22");
-    const said = accept.slice(twentyThree, accept.indexOf("Read the full", twentyThree));
+    const twentyFour = accept.indexOf("What changed in version 24.</strong>");
+    assert.ok(twentyTwo !== -1 && twentyThree > twentyTwo && twentyFour > twentyThree, "the accept page no longer says what version 23 changed, after version 22 and before version 24");
+    const said = accept.slice(twentyThree, twentyFour);
     assert.ok(said.includes(CHANGED_23), "the accept page's line for version 23 is no longer the policy's own words");
-    assert.ok(PAGE_FLAT.includes(`<p id="whats-changed"> <strong>What&apos;s changed in version 23:</strong> ${CHANGED_23} </p>`), "the policy no longer says what changed in version 23, in those words");
+    // Version 23's own "What's changed", and version 24 keeping it under its own, dated.
+    assert.ok(V23_FLAT.includes(`<p id="whats-changed"> <strong>What&apos;s changed in version 23:</strong> ${CHANGED_23} </p>`), "v23 no longer says what changed in version 23, in those words");
+    assert.ok(PAGE_FLAT.includes(`<strong>What changed in version 23, on 29 November 2026:</strong> ${CHANGED_23}`), "the policy no longer keeps what changed in version 23, with its date, in those words");
     assert.ok(!V22_FLAT.includes("What&apos;s changed in version 23"));
+  });
+
+  test("the accept page says what version 24 changes, last, after version 23's line, in version 24's own words", () => {
+    // Version 24 says what applying to each course on its own keeps, who
+    // reads it and how a decision is heard, a change to how information is
+    // used, so the accept page says it last, before the links. Its line is
+    // version 24's own "What's changed in version 24", with the policy's
+    // own curly apostrophes.
+    const accept = ACCEPT_PAGE.replace(/\s+/g, " ");
+    const twentyThree = accept.indexOf("What changed in version 23.</strong>");
+    const twentyFour = accept.indexOf("What changed in version 24.</strong>");
+    assert.ok(twentyThree !== -1 && twentyFour > twentyThree && accept.indexOf("Read the full", twentyFour) > twentyFour, "the accept page no longer says what version 24 changed, after version 23");
+    const said = accept.slice(twentyFour, accept.indexOf("Read the full", twentyFour));
+    assert.ok(said.includes(CHANGED_24), "the accept page's line for version 24 is no longer the policy's own words");
+    assert.ok(PAGE_FLAT.includes(`<p id="whats-changed"> <strong>What&apos;s changed in version 24:</strong> ${CHANGED_24} </p>`), "the policy no longer says what changed in version 24, in those words");
+    assert.ok(!V23_FLAT.includes("What&apos;s changed in version 24"));
   });
 
   test("is not left behind on the dashboard layout alone", () => {
@@ -12844,6 +12903,8 @@ describe("v22 says who opens a message about access needs and that a host group'
 });
 
 describe("v23 says what we record and who may be emailed when we take somebody off a programme, and keeps v22's, v21's, v20's, v19's, v18's and v17's What's changed under its own; every other word is v22's", () => {
+  // Read from frozen v23 since v24 replaced it; v24 is v23 with its own
+  // changes, held by the version 24 describe.
   /**
    * A version's file from the end of its notes on: its imports, its contents
    * list, the address of the services page and its words as served. The
@@ -12880,10 +12941,10 @@ describe("v23 says what we record and who may be emailed when we take somebody o
     let text = bodyOf(V22_FLAT);
     for (const [what, before, after] of V23_CHANGES) {
       assert.equal(text.split(before).length, 2, `v22 does not say, exactly once, what v23 changes (${what}): ${before}`);
-      assert.ok(!bodyOf(CURRENT_FLAT).includes(before) || after.includes(before), `v23 still says what it was meant to replace (${what})`);
+      assert.ok(!bodyOf(V23_FLAT).includes(before) || after.includes(before), `v23 still says what it was meant to replace (${what})`);
       text = text.replace(before, after);
     }
-    assert.equal(text, bodyOf(CURRENT_FLAT), "v23 differs from v22 somewhere outside the changes listed here");
+    assert.equal(text, bodyOf(V23_FLAT), "v23 differs from v22 somewhere outside the changes listed here");
   });
 
   test("the new sentence, word for word, last in Leaving, and not in v22", () => {
@@ -12927,14 +12988,14 @@ describe("v23 says what we record and who may be emailed when we take somebody o
   });
 
   test("what changed is at the top, newest first, each earlier version's line under it with its date", () => {
-    const twentyThree = PAGE_FLAT.indexOf(`<p id="whats-changed"> <strong>What&apos;s changed in version 23:</strong> ${CHANGED_23} </p>`);
-    const twentyTwo = PAGE_FLAT.indexOf(`<strong>What changed in version 22, on 22 November 2026:</strong> ${CHANGED_22}`);
-    const twentyOne = PAGE_FLAT.indexOf(`<strong>What changed in version 21, on 22 November 2026:</strong> ${CHANGED_21}`);
-    const twenty = PAGE_FLAT.indexOf("<strong>What changed in version 20, on 17 November 2026:</strong>");
-    const nineteen = PAGE_FLAT.indexOf("<strong>What changed in version 19, on 13 November 2026:</strong>");
-    const eighteen = PAGE_FLAT.indexOf("<strong>What changed in version 18, on 13 November 2026:</strong>");
-    const seventeen = PAGE_FLAT.indexOf("<strong>What changed in version 17, on 12 November 2026:</strong>");
-    assert.ok(twentyThree !== -1 && twentyThree < twentyTwo && twentyTwo < twentyOne && twentyOne < twenty && twenty < nineteen && nineteen < eighteen && eighteen < seventeen && seventeen < PAGE_FLAT.indexOf('<h2 id="in-short">'));
+    const twentyThree = V23_FLAT.indexOf(`<p id="whats-changed"> <strong>What&apos;s changed in version 23:</strong> ${CHANGED_23} </p>`);
+    const twentyTwo = V23_FLAT.indexOf(`<strong>What changed in version 22, on 22 November 2026:</strong> ${CHANGED_22}`);
+    const twentyOne = V23_FLAT.indexOf(`<strong>What changed in version 21, on 22 November 2026:</strong> ${CHANGED_21}`);
+    const twenty = V23_FLAT.indexOf("<strong>What changed in version 20, on 17 November 2026:</strong>");
+    const nineteen = V23_FLAT.indexOf("<strong>What changed in version 19, on 13 November 2026:</strong>");
+    const eighteen = V23_FLAT.indexOf("<strong>What changed in version 18, on 13 November 2026:</strong>");
+    const seventeen = V23_FLAT.indexOf("<strong>What changed in version 17, on 12 November 2026:</strong>");
+    assert.ok(twentyThree !== -1 && twentyThree < twentyTwo && twentyTwo < twentyOne && twentyOne < twenty && twenty < nineteen && nineteen < eighteen && eighteen < seventeen && seventeen < V23_FLAT.indexOf('<h2 id="in-short">'));
     // Each date is the day that version went live, as the policy list has it.
     assert.equal(POLICIES.privacy.versions.find((v) => v.version === 22)?.lastUpdated, "22 November 2026");
     assert.ok(!V22_FLAT.includes("What&apos;s changed in version 23"));
@@ -12950,6 +13011,167 @@ describe("v23 says what we record and who may be emailed when we take somebody o
     assert.deepEqual(POLICIES.privacy.versions.find((v) => v.version === 23), { version: 23, lastUpdated: "29 November 2026", toldOnHome: true });
     // The week, the words and the dismissal are run in tests/policy-update-line.test.mjs.
     assert.ok(existsSync(join(REPO_ROOT, "tests", "policy-update-line.test.mjs")));
+  });
+});
+
+describe("v24 says what applying to each course keeps, who reads it, how a decision is heard and which emails are about it, and keeps v23's, v22's, v21's, v20's, v19's, v18's and v17's What's changed under its own; every other word is v23's", () => {
+  /**
+   * A version's file from the end of its notes on: its imports, its contents
+   * list, the address of the services page and its words as served. The
+   * header comment is notes, not policy.
+   */
+  const FIRST_IMPORT = 'import type { ReactNode } from "react";';
+  const bodyOf = (flat) => {
+    assert.equal(flat.split(FIRST_IMPORT).length, 2, "a version file does not open, after its notes, with the import this check starts from");
+    return flat.slice(flat.indexOf(FIRST_IMPORT));
+  };
+
+  /** The heading of the new part. */
+  const SPRING_HEADING = "From Spring 2027: applying to a course";
+  /**
+   * The new part's paragraphs, in order, word for word as the owner approved
+   * them (the apostrophes and quotes are the owner's curly ones, which the
+   * policy writes as they are), as the flattened source has them.
+   */
+  const SPRING_PARAGRAPHS = [
+    ["opening", "<p> From Spring 2027 each course takes its own applications. What the rest of this section says still applies unless this part says otherwise. </p>"],
+    ["What we keep.", "<p> <strong>What we keep.</strong> Your answers to the questions every course asks are saved on your account and filled in the next time you apply, so you answer them once. You can change them until you send an application; the copy in an application you have sent stays as you sent it. If you apply to more than one course in a term, we keep the order you put them in. When you are free is kept on your profile, as a usual week with any changes you make week by week, and you can change it at any time. What you tell us about access is kept apart, once a term, exactly as described above. </p>"],
+    ["Access requirements.", "<p> <strong>Access requirements.</strong> As described above, only admins can open what you write in that box, one person at a time, and each opening is recorded. Admins also see a marker on your application when the box has something in it, and when you changed it after sending, with the date. The marker shows nothing of what you wrote. A course’s lead and reviewers see neither the marker nor the answer. </p>"],
+    ["Once you send an application", "<p> <strong>Once you send an application, it cannot be changed.</strong> Until then your answers are saved as drafts as you write them. </p>"],
+    ["Before your account is approved.", "<p> <strong>Before your account is approved.</strong> If your account is still waiting for approval and has no confirmed university email, you can still send an application. We’ll read it once an admin has checked your account. Admins and the course’s lead can see that it’s waiting. </p>"],
+    ["Links.", "<p> <strong>Links.</strong> Where a question asks for a link, it must be an https address, and some questions accept only a Google Drive or Google Docs link. We don’t host files for applications: you share them with us by link. </p>"],
+    ["Who reads it.", "<p> <strong>Who reads it.</strong> Admins and the lead of the course you applied to read everything you sent, with your email addresses. Reviewers they choose (admins and committee members the Students’ Union recognises) read your name and what you sent, without your email addresses. Before you send, admins and the course’s lead can see that you have started, with your name and address, and not what you have written. When you are free is read by the admins and the course’s lead who place people into groups. Nobody reads or decides their own application. </p>"],
+    ["Reviews and decisions.", "<p> <strong>Reviews and decisions.</strong> Reviewers may score your answers, write notes, suggest an outcome and mark an application as standing out or as a worry, with a reason. The decision is made by the course’s lead or an admin and recorded beside your application, with who made it and when. </p>"],
+    ["How you hear.", "<p> <strong>How you hear.</strong> Decisions are sent as they are made, not all on one day. You may be offered a place, asked to meet us (the message may link to a booking page on another company’s site, which the button names), pointed to another course we think suits you better, invited to a course that takes people by invitation, or told there is no place this time. What we send is shown on your application’s page and emailed to your account’s address whatever your notification settings, because it answers your application. You hold one place a term unless an admin offers you a second. An admin can change a decision that has been sent, and writes to you when they do. </p>"],
+    ["Your answer.", "<p> <strong>Your answer.</strong> When you tell us you are coming, that you can’t make it, or that you accept or decline an invitation, we record your answer and when you gave it. If you tell us why you can’t make it, that is kept with your application, for admins and the course’s lead. </p>"],
+    ["Emails about your application.", "<p> <strong>Emails about your application.</strong> We email you when your application is sent, or, if your account is still being checked, once it’s let into review. An admin or the course’s lead may also email everybody at the same point (for example everybody who has started and not sent). These reach you whatever your notification settings, because they are about your own application, and they are never marketing. </p>"],
+    ["Claude and Pangram.", "<p> <strong>Claude and Pangram.</strong> On these applications each tool is used only when an admin asks for it on one application. What is sent and what comes back is as{\" \"} <a href=\"#ai-review\">“AI-assisted review”</a> describes. </p>"],
+  ];
+  const SPRING_PART_WORDS = `<h3>${SPRING_HEADING}</h3> ${SPRING_PARAGRAPHS.map(([, words]) => words).join(" ")} `;
+
+  /** "Your account while you apply.", v23's last two clauses and v24's three sentences. */
+  const ACCOUNT_BEFORE = "university address is confirmed. A place on a programme approves your request, and we record when and which admin approved it. </p>";
+  const ACCOUNT_AFTER = "university address is confirmed. Being offered a place also approves your account if your university email is confirmed. Otherwise an admin approves it. We record when, and who approved it. </p>";
+  /** The four single sentences elsewhere, word for word. */
+  const PROFILE_24 = "Your profile also keeps your availability, if you’ve given it, and your saved answers to the questions every course asks, so you don’t have to fill them in again.";
+  const AI_24 = "On applications to a single course, from Spring 2027, each of these runs only when an admin asks for it on that application.";
+  const FELLOWS_24 =
+    "<p> <strong>Words from past fellows.</strong> A course’s page may show a few sentences from somebody who took it, with their agreement. Their name, school, year, course and term, and any link are each shown only if they chose to show them. We keep a note of when and how they agreed, and we take any of it down when they ask. </p>";
+  const KEPT_24 = "<li> <strong>Your saved answers and when you are free:</strong>{\" \"} while your account exists; you can change them at any time. </li>";
+
+  /**
+   * EVERY CHANGE v24 MAKES TO v23, as [what, v23's words, v24's words], each
+   * a run of the flattened text. Applied to frozen v23 in turn, each found
+   * exactly once, they give v24 exactly: so nothing else in v23 changed.
+   */
+  const V24_CHANGES = [
+    ["the component's name", "export default function PrivacyContentV23(", "export default function PrivacyContentV24("],
+    [
+      "what changed, at the top, with version 23's line kept under it and dated",
+      `<p id="whats-changed"> <strong>What&apos;s changed in version 23:</strong> ${CHANGED_23} </p>`,
+      `<p id="whats-changed"> <strong>What&apos;s changed in version 24:</strong> ${CHANGED_24} </p> <p> <strong>What changed in version 23, on 29 November 2026:</strong> ${CHANGED_23} </p>`,
+    ],
+    ["the end of Your account while you apply.", ACCOUNT_BEFORE, ACCOUNT_AFTER],
+    ["when you are free and the saved answers, in Your account", "everyone else sees the name you go by. </p>", `everyone else sees the name you go by. ${PROFILE_24} </p>`],
+    ["the new part, last in Applying to a programme", "</p> </section> <section id=\"taking-part\"", `</p> ${SPRING_PART_WORDS}</section> <section id="taking-part"`],
+    ["each AI tool runs only when asked on a single course's application", "never the times you marked. </p>", `never the times you marked. ${AI_24} </p>`],
+    ["words from past fellows, in Services we use, and sharing", "<p> <strong>The Students&apos; Union and the law.</strong>", `${FELLOWS_24} <p> <strong>The Students&apos; Union and the law.</strong>`],
+    ["how long we keep the saved answers and when you are free", "<li> <strong>Applications</strong>, with", `${KEPT_24} <li> <strong>Applications</strong>, with`],
+  ];
+
+  test("v24 is v23 with these changes and no others", () => {
+    let text = bodyOf(V23_FLAT);
+    for (const [what, before, after] of V24_CHANGES) {
+      assert.equal(text.split(before).length, 2, `v23 does not say, exactly once, what v24 changes (${what}): ${before}`);
+      assert.ok(!bodyOf(CURRENT_FLAT).includes(before) || after.includes(before), `v24 still says what it was meant to replace (${what})`);
+      text = text.replace(before, after);
+    }
+    assert.equal(text, bodyOf(CURRENT_FLAT), "v24 differs from v23 somewhere outside the changes listed here");
+  });
+
+  test("the new part is the last thing in Applying to a programme, with its own heading, and says each paragraph once, in order, word for word", () => {
+    const applying = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>Applying to a programme</h2>"), PAGE_FLAT.indexOf('<section id="taking-part"'));
+    assert.ok(applying.endsWith(SPRING_PART_WORDS + "</section> "), "the new part is not the last thing in Applying to a programme");
+    assert.equal(PAGE_FLAT.split(`<h3>${SPRING_HEADING}</h3>`).length, 2, "the new part's heading is not on the page exactly once");
+    let at = SPRING_PART_START;
+    for (const [lead, words] of SPRING_PARAGRAPHS) {
+      const found = SPRING_PART.indexOf(words);
+      assert.ok(found !== -1 && SPRING_PART_START + found >= at, `the new part no longer says, in this order, in those words: ${lead}`);
+      assert.equal(PAGE_FLAT.split(words).length, 2, `a paragraph of the new part is on the page more than once: ${lead}`);
+      assert.ok(!V23_FLAT.includes(words), `v23 already says: ${lead}`);
+      at = SPRING_PART_START + found;
+    }
+    // Its heading is the owner's, a subsection, and in the contents of nothing.
+    assert.ok(SPRING_PART.startsWith(`<h3>${SPRING_HEADING}</h3>`));
+  });
+
+  test("the owner's last two changes are in: Links names applications, and Emails about your application opens with the sent or let-into-review sentence; nothing is left marked open", () => {
+    assert.ok(springPassageOf("<strong>Links.</strong>").endsWith("We don’t host files for applications: you share them with us by link. "));
+    assert.ok(springPassageOf("<strong>Emails about your application.</strong>").startsWith("<strong>Emails about your application.</strong> We email you when your application is sent, or, if your account is still being checked, once it’s let into review. "));
+    assert.ok(!/WP30-OPEN/.test(CURRENT), "a note that a sentence is awaiting the owner is left in the policy");
+    assert.ok(!/PLACEHOLDER/i.test(CURRENT), "a placeholder is left in the policy");
+  });
+
+  test("the rewritten end of Your account while you apply: the sentence before it unchanged, the three new ones word for word, and v23's two clauses gone", () => {
+    const passage = hubPassageOf("<strong>Your account while you apply.</strong>");
+    assert.equal(
+      passage,
+      "<strong>Your account while you apply.</strong> You can apply while your request to join is waiting, and send once your university address is confirmed. Being offered a place also approves your account if your university email is confirmed. Otherwise an admin approves it. We record when, and who approved it. ",
+    );
+    assert.ok(V23_FLAT.includes("A place on a programme approves your request, and we record when and which admin approved it."));
+    assert.ok(!CURRENT_FLAT.includes("A place on a programme approves your request"));
+  });
+
+  test("the four single sentences, each in its place, word for word, and none in v23", () => {
+    assert.ok(hubPassageOf("<strong>Joining.</strong>").endsWith(` everyone else sees the name you go by. ${PROFILE_24} `), "the sentence about when you are free is not the end of Joining., in Your account");
+    assert.ok(hubPassageOf("<strong>Applications, and placing people.</strong>").endsWith(` never the times you marked. ${AI_24} `), "the sentence about a single course's applications is not the end of Applications, and placing people.");
+    const sharing = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>Services we use, and sharing</h2>"), PAGE_FLAT.indexOf('<section id="legal-bases"'));
+    assert.ok(sharing.includes(FELLOWS_24), "Words from past fellows is not in Services we use, and sharing, in those words");
+    const retention = PAGE_FLAT.slice(PAGE_FLAT.indexOf("<h2>How long we keep it</h2>"), PAGE_FLAT.indexOf('<h2>Your rights</h2>'));
+    assert.ok(retention.includes(KEPT_24), "How long we keep it no longer says how long the saved answers and when you are free are kept, in those words");
+    for (const words of [PROFILE_24, AI_24, FELLOWS_24, KEPT_24]) {
+      assert.ok(!V23_FLAT.includes(words), `v23 already says: ${words}`);
+      assert.equal(PAGE_FLAT.split(words).length, 2, `on the page more than once: ${words}`);
+    }
+  });
+
+  test("no sentence of the new words changes who reads access requirements, and the page uses no dash", () => {
+    // "A course's lead and reviewers see neither the marker nor the answer", as the older words keep saying the answer is for admins alone.
+    assert.ok(PAGE_FLAT.includes("only admins can open what somebody tells us about the access they need") || PAGE_FLAT.includes("only admins can open it, one message at a time"));
+    const added = [SPRING_PART_WORDS, PROFILE_24, AI_24, FELLOWS_24, KEPT_24, CHANGED_24, ACCOUNT_AFTER].join(" ");
+    assert.ok(!/[\u2013\u2014]/.test(added), "an em or en dash is in the new words");
+  });
+
+  test("what changed is at the top, newest first, each earlier version's line under it with its date", () => {
+    const twentyFour = PAGE_FLAT.indexOf(`<p id="whats-changed"> <strong>What&apos;s changed in version 24:</strong> ${CHANGED_24} </p>`);
+    const twentyThree = PAGE_FLAT.indexOf(`<strong>What changed in version 23, on 29 November 2026:</strong> ${CHANGED_23}`);
+    const twentyTwo = PAGE_FLAT.indexOf(`<strong>What changed in version 22, on 22 November 2026:</strong> ${CHANGED_22}`);
+    const twentyOne = PAGE_FLAT.indexOf(`<strong>What changed in version 21, on 22 November 2026:</strong> ${CHANGED_21}`);
+    const twenty = PAGE_FLAT.indexOf("<strong>What changed in version 20, on 17 November 2026:</strong>");
+    const nineteen = PAGE_FLAT.indexOf("<strong>What changed in version 19, on 13 November 2026:</strong>");
+    const eighteen = PAGE_FLAT.indexOf("<strong>What changed in version 18, on 13 November 2026:</strong>");
+    const seventeen = PAGE_FLAT.indexOf("<strong>What changed in version 17, on 12 November 2026:</strong>");
+    assert.ok(twentyFour !== -1 && twentyFour < twentyThree && twentyThree < twentyTwo && twentyTwo < twentyOne && twentyOne < twenty && twenty < nineteen && nineteen < eighteen && eighteen < seventeen && seventeen < PAGE_FLAT.indexOf('<h2 id="in-short">'));
+    // Each date is the day that version went live, as the policy list has it.
+    assert.equal(POLICIES.privacy.versions.find((v) => v.version === 23)?.lastUpdated, "29 November 2026");
+    assert.ok(!V23_FLAT.includes("What&apos;s changed in version 24"));
+  });
+
+  test("told on Home, not asked: nobody is asked to accept it", async () => {
+    const acceptance = await loadTs("lib/legal/acceptance.ts");
+    assert.equal(acceptance.LAST_PRIVACY_VERSION_ASKED, 15);
+    for (const stored of ["terms.1+privacy.15", "terms.1+privacy.16", "terms.1+privacy.17", "terms.1+privacy.18", "terms.1+privacy.19", "terms.1+privacy.20", "terms.1+privacy.21", "terms.1+privacy.22", "terms.1+privacy.23", "terms.1+privacy.24"]) {
+      assert.equal(acceptance.needsPolicyAcceptance(stored), false, stored);
+    }
+    // It changes how information is used, so Home's one short line says the policy changed, for a week from its date.
+    assert.deepEqual(POLICIES.privacy.versions.find((v) => v.version === 24), { version: 24, lastUpdated: "10 December 2026", toldOnHome: true });
+    // The week, the words and the dismissal are run in tests/policy-update-line.test.mjs.
+    assert.ok(existsSync(join(REPO_ROOT, "tests", "policy-update-line.test.mjs")));
+  });
+
+  test("the notice on the application itself still says only what this part says: its lead and reviewers never see the access answer", () => {
+    const notice = read("src/features/admissions/ApplicationPrivacyNotice.tsx");
+    assert.match(notice, /privacy\/v24\.tsx\)/, "the notice's pointer is not aimed at the current policy");
   });
 });
 

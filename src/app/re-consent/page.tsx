@@ -114,8 +114,9 @@ export default async function ReConsentPage() {
             so it adds a line, and version 21 emails everybody a reminder
             before each of their sessions, so it adds one too, as does
             version 22, which says who opens a message about access needs,
-            and version 23, which says what we record and who is told when
-            we take somebody off a programme.
+            version 23, which says what we record and who is told when we
+            take somebody off a programme, and version 24, which says what
+            applying to each course on its own keeps about you.
             Each clause is held to the current policy's own sentence by
             tests/privacy-policy.test.mjs. */}
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
@@ -215,6 +216,16 @@ export default async function ReConsentPage() {
           We now say that if we take you off a programme, we record who did it
           and when, and may email you and your group&apos;s facilitators to say
           your place has ended.
+        </p>
+        {/* Version 24's line is the policy's own "What's changed in version
+            24", word for word. */}
+        <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
+          <strong style={{ color: "var(--color-text)" }}>What changed in version 24.</strong>{" "}
+          From Spring 2027 you apply to each course on its own. We now say what
+          that keeps about you: your saved answers, the order you put your
+          courses in and when you are free; who reads an application; how you
+          hear a decision and how you answer it; and that past fellows’ words
+          can appear on a course’s page with their agreement.
         </p>
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
           Read the full{" "}
