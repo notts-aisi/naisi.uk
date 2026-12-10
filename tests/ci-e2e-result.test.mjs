@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { decide, MUST_RUN_BASES } from "../scripts/ci/e2e-result.mjs";
+import { decide, MUST_RUN_BASES, UNREAD_BRANCH_PREFIXES } from "../scripts/ci/e2e-result.mjs";
 import { BRANCH_RULES } from "../scripts/check-branch-rules.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -68,6 +68,34 @@ describe("what the required check answers", () => {
     const verdict = decide(run({ localResult: "skipped", actor: "dependabot[bot]", baseRef: "dev" }));
     assert.equal(verdict.ok, true);
     assert.match(verdict.message, /did not run/);
+  });
+
+  test("skipped for the weekly dependency update's branch: pass with a notice into dev, held for production, and the way to run it is another branch", () => {
+    for (const prefix of UNREAD_BRANCH_PREFIXES) {
+      const headRef = `${prefix}2026-12-16`;
+      const intoDev = decide(run({ localResult: "skipped", actor: "a-maintainer", headRef, baseRef: "dev" }));
+      assert.equal(intoDev.ok, true);
+      assert.match(intoDev.message, /did not run/);
+      assert.match(intoDev.message, /nobody has read yet/);
+      for (const baseRef of MUST_RUN_BASES) {
+        const held = decide(run({ localResult: "skipped", actor: "a-maintainer", headRef, baseRef }));
+        assert.equal(held.ok, false, baseRef);
+        assert.match(held.message, /has not run/);
+        assert.match(held.message, /a branch of their own/, "a hold has to say how it is lifted");
+        assert.doesNotMatch(held.message, /allow-empty/, "a new commit on that branch does not run the suite, so the message must not say it does");
+      }
+    }
+  });
+
+  test("the branch's name is read from its start, and a name that only contains the words is a person's", () => {
+    for (const headRef of ["feat/chore/dependency-updates-x", "chore/dependency-update", "chore/dependencies", "", undefined]) {
+      const verdict = decide(run({ localResult: "skipped", actor: "a-maintainer", headRef, baseRef: "dev" }));
+      assert.equal(verdict.ok, false, String(headRef));
+      assert.match(verdict.message, /not for a reason this check recognises/);
+    }
+    // And a suite that RAN on such a branch is read for what it did, like any other.
+    assert.equal(decide(run({ localResult: "success", headRef: `${UNREAD_BRANCH_PREFIXES[0]}x` })).ok, true);
+    assert.equal(decide(run({ localResult: "failure", headRef: `${UNREAD_BRANCH_PREFIXES[0]}x` })).ok, false);
   });
 
   test("skipped for Dependabot, into a branch that deploys to production: held", () => {
@@ -157,6 +185,7 @@ describe("the workflow consults it", () => {
       LOCAL_RESULT: "${{ needs.local.result }}",
       BASE_REF: "${{ github.base_ref }}",
       ACTOR: "${{ github.actor }}",
+      HEAD_REF: "${{ github.head_ref }}",
       HEAD_REPO: "${{ github.event.pull_request.head.repo.full_name }}",
       REPO: "${{ github.repository }}",
       IDENTITY_CONFIGURED: "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}",
@@ -175,7 +204,9 @@ describe("the workflow consults it", () => {
       "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''",
       "github.event.pull_request.head.repo.full_name == github.repository",
       "github.actor != 'dependabot[bot]'",
+      ...UNREAD_BRANCH_PREFIXES.map((prefix) => `!startsWith(github.head_ref, '${prefix}')`),
     ]);
+    assert.ok(UNREAD_BRANCH_PREFIXES.length > 0);
   });
 
   test("neither of the two jobs that drive nothing is given the cloud identity", () => {

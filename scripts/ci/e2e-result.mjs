@@ -8,7 +8,9 @@
  * skips in three situations, and they are not the same situation:
  *
  *  - the run was started by Dependabot, or comes from a fork, so it is given
- *    none of the repository's secrets and the suite could not sign in;
+ *    none of the repository's secrets and the suite could not sign in; or it
+ *    is the weekly dependency update's own branch, which is kept away from
+ *    them for the same reason Dependabot is (UNREAD_BRANCH_PREFIXES);
  *  - the repository has no test identity configured at all;
  *  - something else nobody has thought of yet.
  *
@@ -20,12 +22,15 @@
  *   skipped: no test identity               fail. A suite that cannot run has
  *                                           not passed, and a quiet skip is how
  *                                           a broken setup goes unnoticed.
- *   skipped: Dependabot or a fork
+ *   skipped: Dependabot, a fork, or the
+ *     weekly dependency update's branch
  *     into a branch that deploys to
  *     production (MUST_RUN_BASES)           fail, as a HOLD: a maintainer runs
  *                                           the suite by pushing a commit to
  *                                           the branch, which makes the next
- *                                           run theirs.
+ *                                           run theirs (for the weekly
+ *                                           update: opens the pull request
+ *                                           again from a branch of their own).
  *     into any other branch                 pass, with a notice. The nightly
  *                                           run against the deployed dev site
  *                                           and the promotion pull request
@@ -49,18 +54,33 @@ export const MUST_RUN_BASES = ["main"];
 
 const DEPENDABOT = "dependabot[bot]";
 
+/**
+ * Branches whose pull requests carry dependency updates nobody has read yet,
+ * by the start of the branch's name. The weekly dependency update opens its
+ * pull request under a maintainer's account, so the actor cannot tell it from
+ * a person's: the name it gives its branch is the mark. The suite's own `if:`
+ * in e2e.yml names the same prefix (tests/ci-e2e-result.test.mjs).
+ */
+export const UNREAD_BRANCH_PREFIXES = ["chore/dependency-updates-"];
+
 const RUN_IT =
   "To run it, a maintainer pushes a commit to this branch (an empty one is enough): " +
   '`git commit --allow-empty -m "ci: run the end-to-end suite" && git push`. ' +
   "That makes the next run theirs, with the access the suite needs.";
 
+const RUN_IT_FROM_ANOTHER_BRANCH =
+  "To run it, a maintainer who has read the updates pushes the same commits to a branch of their own, " +
+  "under a name that does not start this way, and opens the pull request from that: the name is what " +
+  "marks the updates as unread, so a new commit on this branch changes nothing.";
+
 /**
- * @param {{ localResult: string, baseRef: string, actor: string, headRepo: string,
- *           repo: string, identityConfigured: boolean }} run
+ * @param {{ localResult: string, baseRef: string, actor: string, headRef?: string,
+ *           headRepo: string, repo: string, identityConfigured: boolean }} run
  * @returns {{ ok: boolean, message: string }}
  */
 export function decide(run) {
   const { localResult, baseRef, actor, headRepo, repo, identityConfigured } = run;
+  const headRef = typeof run.headRef === "string" ? run.headRef : "";
 
   if (localResult === "success") {
     return { ok: true, message: "The end-to-end suite ran against this pull request and passed." };
@@ -95,30 +115,34 @@ export function decide(run) {
 
   const fromFork = headRepo !== repo;
   const byDependabot = actor === DEPENDABOT;
-  if (!fromFork && !byDependabot) {
+  const unreadBranch = UNREAD_BRANCH_PREFIXES.some((prefix) => headRef.startsWith(prefix));
+  if (!fromFork && !byDependabot && !unreadBranch) {
     return {
       ok: false,
       message:
         "The end-to-end job was skipped, and not for a reason this check recognises " +
-        "(not Dependabot, not a fork, and the test identity is configured). Read the job's `if:`.",
+        "(not Dependabot, not a fork, not the weekly dependency update's branch, and the test identity is configured). Read the job's `if:`.",
     };
   }
 
-  const who = byDependabot ? "a run started by Dependabot" : "a run from a fork";
+  // A fork and Dependabot are GIVEN nothing; the weekly update's branch is KEPT from it, by its name.
+  const who = fromFork ? "a run from a fork" : byDependabot ? "a run started by Dependabot" : "a pull request from the weekly dependency update's branch";
+  const why = fromFork || byDependabot ? "is not given the repository's secrets" : "carries updates nobody has read yet, and is kept away from the repository's secrets";
+  const how = fromFork || byDependabot ? RUN_IT : RUN_IT_FROM_ANOTHER_BRANCH;
   if (MUST_RUN_BASES.includes(baseRef)) {
     return {
       ok: false,
       message:
-        `The end-to-end suite has not run on this pull request: ${who} is not given the ` +
-        `repository's secrets. Nothing merges into ${baseRef} on the other checks alone. ${RUN_IT}`,
+        `The end-to-end suite has not run on this pull request: ${who} ${why}. ` +
+        `Nothing merges into ${baseRef} on the other checks alone. ${how}`,
     };
   }
   return {
     ok: true,
     message:
-      `The end-to-end suite did not run here: ${who} is not given the repository's secrets. ` +
+      `The end-to-end suite did not run here: ${who} ${why}. ` +
       `It is not held for ${baseRef || "this branch"}: the nightly run against the deployed dev site and ` +
-      `the promotion pull request both run the suite before the change can reach production. ${RUN_IT}`,
+      `the promotion pull request both run the suite before the change can reach production. ${how}`,
   };
 }
 
@@ -128,6 +152,7 @@ function main() {
     localResult: env.LOCAL_RESULT ?? "",
     baseRef: env.BASE_REF ?? "",
     actor: env.ACTOR ?? "",
+    headRef: env.HEAD_REF ?? "",
     headRepo: env.HEAD_REPO ?? "",
     repo: env.REPO ?? "",
     identityConfigured: env.IDENTITY_CONFIGURED === "true",
