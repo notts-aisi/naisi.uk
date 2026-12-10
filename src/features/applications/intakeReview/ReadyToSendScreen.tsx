@@ -190,7 +190,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 void act(async () => {
                   const done = await sendAll(paths.api, ticked.map((row) => row.uid));
                   return [
-                    `${done.sent} sent, ${done.emailed} emailed.`,
+                    done.left ? `Sent ${done.sent}. ${done.left} are left: press Send again.` : `${done.sent} sent, ${done.emailed} emailed.`,
                     done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
                     done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
                     done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
