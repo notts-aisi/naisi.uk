@@ -798,6 +798,7 @@ const offAProfile = (read) => /profile/i.test(read.off);
  */
 const READS_A_PROPERTY_CALLED_COURSE = new Map([
   [DEGREE_MODULE, { of: "a profile", why: "`degreeOf`, the one reading of what somebody's degree is" }],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts", { of: "a course", why: "what the receipt names: the course it is for" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/route.ts", { of: "a course", why: "what Ready to send names: the course it is for" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", { of: "a course", why: "what a test of an outcome email names: the course it is for" }],
   ["src/features/applications/intakeReview/DecidePanel.tsx", { of: "a course", why: "the decide panel's templates: the course the application is for" }],

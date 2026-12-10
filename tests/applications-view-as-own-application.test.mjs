@@ -381,6 +381,7 @@ const STUBS = new Map([
   // The view-as module's own import of the session, by the name it writes.
   ["./session", "export async function getCurrentUser() {\n  return globalThis.__viewAsOwn.user;\n}"],
   ["./form.module.css", STYLES],
+  ["@/features/applications/apply/form.module.css", STYLES],
   ["./status.module.css", STYLES],
   ["./applications.module.css", STYLES],
   ["@/features/applications/kit/kit.module.css", STYLES],
