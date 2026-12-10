@@ -329,6 +329,7 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/course-sets/route.ts", "adds a section to a per-course term's questions"],
   ["src/app/api/admissions/forms/[roundId]/course-sets/[setId]/route.ts", "writes, moves and deletes a section of a per-course term's questions"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine/route.ts", "saves or submits a review in its reviewer's own name, which a view-as session would write as the member"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements/route.ts", "opens an applicant's access requirements and records it in the opener's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts", "lets an application kept back for a check into review, in an admin's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/route.ts", "changes who reviews which applications of an intake: its mode, reviews needed and batches"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers/route.ts", "names an intake's reviewers, which grants access to applications"],

@@ -20,6 +20,7 @@ import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { AllRow, AllView } from "@/lib/applications/intakes/review/project";
 import type { ReviewPaths } from "./IntakeReviewScreen";
 import { type FilterState, queryOf } from "./filterState";
+import { useAccessMarkers } from "./useAccessMarkers";
 import { letThrough, loadAll } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
@@ -31,7 +32,7 @@ import styles from "./intakeReview.module.css";
  * inside its own box.
  */
 
-function RowView({ row, base }: { row: AllRow; base: string }) {
+function RowView({ row, base, marker }: { row: AllRow; base: string; marker: string | null }) {
   return (
     <tr>
       <td>
@@ -39,6 +40,7 @@ function RowView({ row, base }: { row: AllRow; base: string }) {
           {row.name || "No name"}
         </Link>
         <span className={styles.sub}>{row.sentLine}</span>
+        {marker ? <span className={styles.sub}>{marker}</span> : null}
       </td>
       <td>{row.stageLabel}</td>
       <td>{row.stage === "invited" ? <span className={styles.muted}>Awaiting their answer</span> : row.stage === "started" ? <span className={styles.muted}>Not sent</span> : `${row.reviews.done} of ${row.reviews.needed}`}</td>
@@ -118,8 +120,11 @@ export default function AllApplications({
   initial,
   filters,
   onFilters,
+  admin = false,
 }: {
   paths: ReviewPaths;
+  /** The caller is an admin: they are shown where there is an access-requirements answer to open. */
+  admin?: boolean;
   initial: AllView | null;
   filters: FilterState;
   onFilters: (next: FilterState) => void;
@@ -151,6 +156,7 @@ export default function AllApplications({
     return () => clearTimeout(wait);
   }, [filters, fetchNow, initial]);
 
+  const markers = useAccessMarkers(paths.api, admin);
   const set = (patch: Partial<FilterState>) => onFilters({ ...filters, ...patch });
   const counts = view?.counts;
 
@@ -255,7 +261,7 @@ export default function AllApplications({
           </thead>
           <tbody>
             {(view?.rows ?? []).map((row) => (
-              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} />
+              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} marker={markers?.[row.uid] ?? null} />
             ))}
             {view && view.rows.length === 0 ? (
               <tr>

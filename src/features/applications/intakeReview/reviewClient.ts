@@ -50,3 +50,9 @@ export const saveReviewers = (api: string, reviewerUids: string[]) =>
 /** Let one application through from "Sent, waiting for a check": an admin's alone, and the server asks again. */
 export const letThrough = (api: string, uid: string) =>
   call<{ ok: true }>(`${api}/applications/${encodeURIComponent(uid)}/let-through`, "POST");
+
+/** Where there is an access-requirements answer to open, for an admin: the marker's words by applicant. Says nothing of the content. */
+export const loadAccessMarkers = async (api: string): Promise<Record<string, string>> => {
+  const found = await call<{ markers: Record<string, { label: string }> }>(`${api}/access-markers`, "GET");
+  return Object.fromEntries(Object.entries(found.markers).map(([uid, marker]) => [uid, marker.label]));
+};

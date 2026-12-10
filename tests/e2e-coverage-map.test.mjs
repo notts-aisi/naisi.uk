@@ -2120,6 +2120,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements": {
+    reason:
+      "An admin opens one applicant's access requirements on a per-course term: executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, signed out and a view-as session by tests/intake-access-requirements.test.mjs, with the log line it writes read back.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers, sent applications and a written access-requirements answer, ahead of the first term whose applicants write one.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers": {
+    reason:
+      "Where an applicant has written something under access requirements, for an admin: executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, signed out and a view-as session by tests/intake-access-requirements.test.mjs.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers, sent applications and a written access-requirements answer, ahead of the first term whose applicants write one.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
     reason:
       "Letting one application through from \"Sent, waiting for a check\": executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, the applicant, signed out and a view-as session by tests/intake-kept-back.test.mjs.",
