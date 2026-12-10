@@ -69,6 +69,7 @@ test("every question set reads whole, with every question as written", () => {
         assert.deepEqual(read.questions[at][key], question[key], `${path} question ${question.id}.${key}`);
       }
       assert.deepEqual(read.questions[at].options, question.options, `${path} question ${question.id}.options`);
+      assert.equal(read.questions[at].googleOnly === true, question.googleOnly === true, `${path} question ${question.id}.googleOnly`);
     });
   }
   const stored = docs[`admissionRounds/${TERM}`];
@@ -118,7 +119,7 @@ test("every person reads whole, with the role they are seeded in", () => {
     // The policy version is read by the session builder and the consent gate, not by this reader: the smoke spec proves the gate lets a seeded person through.
     assert.equal(typeof raw.policyVersion, "string", who.uid);
     assert.equal(read.profile?.preferredName, raw.profile.preferredName, who.uid);
-    assert.equal(Boolean(read.profile?.uniEmailVerifiedAt), Boolean(who.universityEmail), `${who.uid}: the university email's state is not read back`);
+    assert.equal(Boolean(read.profile?.uniEmailVerifiedAt), Boolean(who.universityEmail) && who.uniConfirmed !== false, `${who.uid}: the university email's state is not read back`);
   }
 });
 

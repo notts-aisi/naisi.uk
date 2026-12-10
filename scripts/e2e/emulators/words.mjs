@@ -14,3 +14,9 @@ export const confirmationWords = () => loadTs("lib/applications/intakes/confirma
 export const applyModel = () => loadTs("lib/applications/intakes/apply/model.ts");
 /** The deciders' own sentences (src/lib/applications/intakes/decide/model.ts). */
 export const decideModel = () => loadTs("lib/applications/intakes/decide/model.ts");
+/** The apply answers' own sentences (src/lib/applications/intakes/apply/answers.ts). */
+export const applyAnswers = () => loadTs("lib/applications/intakes/apply/answers.ts");
+/** The site's date format for "Sent 10 Dec 2026" (src/lib/datetime/siteTime.ts). */
+export const siteTime = () => loadTs("lib/datetime/siteTime.ts");
+/** Where a test email may go (src/lib/applications/intakes/testDestination.ts). */
+export const testDestination = () => loadTs("lib/applications/intakes/testDestination.ts");

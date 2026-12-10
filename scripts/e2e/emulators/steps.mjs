@@ -10,6 +10,7 @@ export const STEPS = {
     "a signed-out visitor to an apply page is offered sign-in and a way to make an account",
     "an account is made with an email address and the confirmation is read from the mail catcher",
     "the emailed link confirms the address and a password is set",
+    "an account with no profile is shown the finish-joining card and cannot start an application",
     "the university email is confirmed through its own emailed link and the profile is completed",
     "the apply page opens for the new account at the first section not yet done",
     "the shared sections, the course's own and the time step are answered",
@@ -18,22 +19,21 @@ export const STEPS = {
     "a sent application is refused every change by a direct request, in the site's own sentence, and its answers are unchanged",
     "a second application has the shared sections done, asks for an order and is sent",
   ],
-  /**
-   * Written against behaviour that is not in this build yet, so the runner
-   * leaves the file out unless it is asked for (`--arriving`). The table in
-   * tests/e2e-emulators/AUDIT-CHECKS.md marks each of these rows pending.
-   */
-  arriving: [
-    "an application from a waiting account is sent, kept out of the reviewer's queue, shown apart to the lead and the admin, and let into review by the admin",
-    "no receipt is emailed for an application that is kept back, and one is emailed when it is let through",
-    "an admin opens one person's access requirements and a lead and a reviewer see no marker",
-    "a link answer must start https:// and a Drive-only question takes only Drive and Docs links",
-    "somebody with no profile is sent to finish joining, then brought back to the application",
-    "a place sent to a waiting account approves it, recorded with who and when",
-    "a test email goes to the sender or the shared inbox and nowhere else",
-    "a kept-back applicant is offered Confirm it now beside the sentence about their university email, on Check and send and on their application's page",
-    "once the university email is confirmed the staff block says it is ready to let through and counts it, and only an admin lets it through",
-    "an application let through after the apply-by date keeps its original sent date and is not late",
+  waiting: [
+    "a waiting applicant with an unconfirmed university email is told on Check and send that the application will be read later, is offered Confirm it now beside it, and sends",
+    "after sending, the page says the sent date and the same promise with Confirm it now, and the mailbox holds no email for that person",
+    "nobody who reads applications is shown it: the reviewer's list and a direct request, the counts, the lead's block with no button, and a direct request from the lead",
+    "Confirm it now sends the confirmation to the university address, its link confirms it and offers the way back, and the staff block then says it is ready to let through and counts it",
+    "only an admin lets it through, and then the reviewer's list has it and exactly one receipt has arrived",
+    "an account with no university address reads the shorter sentence with no button, and a place sent to it leaves it waiting, in the site's sentence",
+    "a place sent to a waiting account with a confirmed university email approves it, with who and when, and the person can open their course pages",
+  ],
+  details: [
+    "an admin sees the access-requirements marker where something was written and none where the box is empty, opening shows the text, and each opening is recorded",
+    "an answer changed after sending is marked as updated after sending, with the date",
+    "a lead and a reviewer see no marker and no text, in the page or in any response, and a direct request answers as not found",
+    "a link question takes only https addresses, and a Google-only one takes only a real Drive or Docs address and refuses look-alikes and a typed port",
+    "a test email goes to the sender or to the shared inbox and nowhere else, and the mailbox grows by exactly one each time",
   ],
   negative: [
     "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",

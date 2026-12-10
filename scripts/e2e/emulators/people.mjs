@@ -11,12 +11,26 @@
  * and mail in this mode goes only to the catcher the runner starts.
  */
 
+/**
+ * THE ONE ADDRESS IN THE SEED NOT ON A RESERVED DOMAIN. "Confirm it now" sends a
+ * confirmation to the university address on the account, and the site only
+ * sends one to a university address (a subdomain of the university's own
+ * domain is accepted), so the person who presses it has to have one. It is
+ * made up, belongs to nobody, and the mail goes only to the catcher on
+ * loopback (the server's SMTP is forced to it, and its blocker refuses every
+ * other connection: tests/e2e-emulators-blocker.test.mjs). The harness guard
+ * allows this one address, for this one person, and nothing else.
+ */
+export const CONFIRMABLE_ADDRESS = "una.fenwick@browser-spec.nottingham.ac.uk";
+
 const person = (uid, displayName, role, over = {}) => ({
   uid,
   displayName,
   role,
   email: `${uid}@example.com`,
-  /** The university address on the account: reserved domain, already confirmed. */
+  /** False for an address on the account that has not been confirmed. */
+  uniConfirmed: true,
+  /** The university address on the account: reserved domain, confirmed unless `uniConfirmed` says not. */
   universityEmail: `${uid}@students.example.com`,
   suRecognised: false,
   ...over,
@@ -45,8 +59,12 @@ export const PEOPLE = {
   nobody: person("spec-nobody", "Nell Cartwright", "member"),
   /** Applied on Autumn's combined form, one sent application, as the older form stores it. */
   autumn: person("spec-autumn", "Aubrey Cobbleford", "member"),
-  /** An account still waiting: no confirmed university email. */
+  /** An account still waiting, with NO university address at all: it can send, is kept back, and has no button. */
   waiting: person("spec-waiting", "Wren Dunmore", "pending", { universityEmail: null }),
+  /** Waiting, with a university address it has not confirmed: kept back, and offered "Confirm it now". */
+  unconfirmed: person("spec-unconfirmed", "Una Fenwick", "pending", { uniConfirmed: false, universityEmail: CONFIRMABLE_ADDRESS }),
+  /** Waiting, with a CONFIRMED university address: not kept back, and a place approves the account. */
+  confirmedWaiting: person("spec-confirmed-waiting", "Corin Halloway", "pending"),
 };
 
 export const ALL_PEOPLE = Object.values(PEOPLE);
@@ -118,5 +136,7 @@ export const WORDS = {
   link: "https://docs.google.com/document/d/browser-spec-example/edit",
   /** About fifty-five words, so a check that reads only long answers has enough to read. */
   long: "I have spent the year reading about how AI systems fail and how people try to make them safer, and what I keep coming back to is how little anybody can say with confidence about systems that are still changing. I would like to learn with other people who are willing to disagree politely and to change their minds when the evidence moves.",
+  /** What Bea writes in the access-requirements box: a made-up need, found nowhere else. */
+  access: "I would like the printed material in a larger type, and a seat near the door (browser-spec access sentence).",
   policyOther: "I want to understand how rules for AI get written and enforced.",
 };

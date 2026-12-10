@@ -31,7 +31,6 @@
  *   npm run e2e:emulators                       build, run every spec
  *   npm run e2e:emulators -- --skip-build       reuse this mode's last build
  *   npm run e2e:emulators -- --spec applicant   only specs whose name contains it
- *   npm run e2e:emulators -- --arriving         also run arriving.spec.mjs
  *   npm run e2e:emulators -- --seed-only        start the emulators, seed, stop
  *   npm run e2e:emulators -- --serve            everything but the specs, left running until stopped
  */
@@ -377,16 +376,19 @@ async function startServer() {
  * application BEFORE the reviewer's search for them (a search that finds
  * nothing proves nothing unless there was something to find; the reviewer spec
  * checks the results are there), the reviewer counts the queue before the
- * applicant adds to it, and the lead decides last, because a decision that has
- * been sent changes what an applicant's page says. A spec not listed runs after these.
+ * applicant adds to it, and the lead decides before the waiting accounts are
+ * sent a place (the lead's spec tests each kind of email once, and the place
+ * needs the test), because a decision that has been sent changes what an
+ * applicant's page says. The waiting accounts' spec then lets applications
+ * into review, which changes every count, so the details come last. A spec not
+ * listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details"];
 
 /** The spec files to run, by the filters given. */
-export function specFiles({ only = null, arriving = false } = {}) {
+export function specFiles({ only = null } = {}) {
   return readdirSync(SPEC_DIR)
     .filter((name) => name.endsWith(".spec.mjs"))
-    .filter((name) => arriving || name !== "arriving.spec.mjs")
     .filter((name) => !only || name.includes(only))
     .sort((a, b) => {
       const at = (name) => {
@@ -526,7 +528,7 @@ async function main() {
       log(`Everything is up for exploring at ${ORIGIN} (mail at ${MAILPIT_URL}). Stop it with SIGTERM.`);
       await new Promise(() => {});
     }
-    const files = specFiles({ only, arriving: flag("--arriving") });
+    const files = specFiles({ only });
     if (!files.length) fail("No spec file matches.");
     t = Date.now();
     const code = await runSpecs(files);

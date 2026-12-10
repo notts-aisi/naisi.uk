@@ -79,6 +79,12 @@ export async function seedApplications(origin = ORIGIN) {
   ];
   for (const [who, saying] of senders) {
     const cookie = await sessionCookieFor(who);
+    // Bea writes something in the access-requirements box before she sends (one box for the term), so an
+    // admin is shown the marker on her application and none on the others.
+    if (who === PEOPLE.bea) {
+      await call(cookie, "PUT", api(INTAKE.foundations), { kind: "start" });
+      await call(cookie, "PUT", `${api(INTAKE.foundations)}/access-requirements`, { accessRequirements: WORDS.access });
+    }
     await fillFoundations(cookie, saying, who === PEOPLE.finn ? WORDS.link : null);
     await call(cookie, "POST", `${api(INTAKE.foundations)}/send`, {});
   }

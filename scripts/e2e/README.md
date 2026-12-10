@@ -1074,7 +1074,7 @@ the site and starts it with `next start`; sends the seeded applications through
 the site's own routes as the people who apply (`seedApplications.mjs`); starts
 a mail catcher and the stand-ins; runs the specs in a fixed order; and stops
 everything it started, by process id. Flags: `--skip-build`, `--spec <name>`,
-`--arriving` (also run `arriving.spec.mjs`), `--seed-only`, `--serve` (leave it
+`--seed-only`, `--serve` (leave it
 all running to look at).
 
 **Ports**, none of them a default another job uses: the site 3106, Firestore
@@ -1128,8 +1128,6 @@ each writes a marker of the steps it finished; the run passes only if every
 marker names every step of `scripts/e2e/emulators/steps.mjs` and none was
 skipped. `tests/e2e-emulators/AUDIT-CHECKS.md` says which step (or unit test)
 holds each audit finding, checked by `tests/e2e-emulators-audit-checks.test.mjs`.
-`arriving.spec.mjs` is written against behaviour that is not in the build yet and
-is left out of the run until it is.
 
 **Traces.** The job in `.github/workflows/browser-spec.yml` records traces
 (`E2E_TRACE=1`): the one place the harness allows it in CI, because the run is

@@ -93,7 +93,7 @@ export const userDocument = (who) => ({
   createdAt: new Date(Date.now() - 60 * DAY),
   profile: {
     preferredName: who.displayName.split(" ")[0],
-    ...(who.universityEmail ? { universityEmail: who.universityEmail, uniEmailVerifiedAt: new Date(Date.now() - 50 * DAY) } : {}),
+    ...(who.universityEmail ? { universityEmail: who.universityEmail, ...(who.uniConfirmed === false ? {} : { uniEmailVerifiedAt: new Date(Date.now() - 50 * DAY) }) } : {}),
     status: "undergraduate",
     subject: "BA Philosophy",
     expectedGraduation: "2028-07",
@@ -269,6 +269,7 @@ export function termDocuments(now = new Date()) {
   set(SETS.foundationsOwn, { type: "programme", programmeId: INTAKE.foundations }, "The reading", [
     q("explain", "Explain what the first reading argues.", { minWords: 3, maxWords: 80, scored: true }),
     q("link", "A link to something you have written.", { type: "link", required: false }),
+    q("cv", "A link to your CV, on Google Drive or Google Docs.", { type: "link", required: false, googleOnly: true }),
   ]);
   set(
     SETS.foundationsTime,

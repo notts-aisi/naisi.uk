@@ -37,13 +37,15 @@ const { STEPS } = await import(join(ROOT, EMULATORS_DIR, "steps.mjs"));
 
 const RESERVED = /(^|\.)(example\.com|example\.org|example\.net|[a-z0-9-]+\.invalid|[a-z0-9-]+\.test|invalid|test)$/i;
 
-test("the seed and people files carry only reserved addresses", () => {
+test("the seed and people files carry only reserved addresses, and one named university one", async () => {
+  const people = await import(join(ROOT, EMULATORS_DIR, "people.mjs"));
   const files = ["seed.mjs", "people.mjs", "config.mjs"].map((name) => `${EMULATORS_DIR}/${name}`);
   const found = [];
   for (const file of files) {
     for (const match of read(file).matchAll(/[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
       // A template such as `${uid}@example.com` is read by its domain.
-      found.push([file, match[0], match[1]]);
+      // The one named exception is checked on its own, below.
+      if (match[0] !== people.CONFIRMABLE_ADDRESS) found.push([file, match[0], match[1]]);
     }
   }
   assert.ok(found.length >= 2, "no address was found to check: the pattern has stopped matching");
@@ -51,6 +53,10 @@ test("the seed and people files carry only reserved addresses", () => {
     assert.match(domain, RESERVED, `${file} carries ${address}, which is not on a reserved domain`);
     assert.ok(!/nottingham\.ac\.uk/i.test(domain), `${file} carries a university address`);
   }
+  // The one exception, named: a made-up university subdomain address for the person who presses "Confirm it now".
+  const withUniversity = Object.values(people.PEOPLE).filter((who) => /nottingham\.ac\.uk$/i.test(who.universityEmail ?? ""));
+  assert.deepEqual(withUniversity.map((who) => who.universityEmail), [people.CONFIRMABLE_ADDRESS]);
+  assert.match(people.CONFIRMABLE_ADDRESS, /^[a-z.]+@browser-spec\.nottingham\.ac\.uk$/);
 });
 
 test("no file in the folder names a real project, a key or a service account", () => {

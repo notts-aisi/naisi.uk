@@ -104,6 +104,20 @@ test("applicant: joins through the site, applies, is locked after sending, and m
     });
 
     await step(STEPS.applicant[3], async () => {
+      // Signed in, with an account and no profile yet: the apply page asks them to finish joining first, and a direct
+      // request to start is refused in the site's sentence and creates nothing.
+      await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: W.NO_PROFILE_TITLE }).waitFor({ timeout: WAIT });
+      assert.equal(await page.getByRole("button", { name: W.SEND }).count(), 0, "the form is drawn for somebody with no profile");
+      const refused = await requestAs(page, "PUT", API_FIRST, { kind: "start" });
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json?.error, M.FINISH_JOINING_FIRST);
+      await page.getByRole("link", { name: W.NO_PROFILE_GO }).click();
+      await page.waitForURL((url) => url.pathname === "/register" && url.searchParams.get("next") === FIRST, { timeout: WAIT });
+      await page.locator("#preferredName").waitFor({ timeout: WAIT });
+    });
+
+    await step(STEPS.applicant[4], async () => {
       const smtpSkip = await proveSmtpReachesMailpit(LOGIN_EMAIL, async () => {});
       assert.equal(smtpSkip, null, `refusing to address ${UNI_EMAIL}: ${smtpSkip}`);
       await page.locator("#fullName").fill(FULL_NAME);
@@ -131,13 +145,13 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.waitForURL((url) => url.pathname === FIRST, { timeout: WAIT });
     });
 
-    await step(STEPS.applicant[4], async () => {
+    await step(STEPS.applicant[5], async () => {
       await page.getByRole("heading", { name: "AI and AI safety" }).waitFor({ timeout: WAIT });
       assert.ok(await page.getByText(W.applyingFor("Foundations Fellowship", "Spring 2027")).first().isVisible());
       assert.equal(await page.getByRole("heading", { name: W.GATE_TITLE }).count(), 0);
     });
 
-    await step(STEPS.applicant[5], async () => {
+    await step(STEPS.applicant[6], async () => {
       // The first shared section: a required answer held to a word range.
       const hope = page.getByLabel("What do you hope to get out of this?");
       await hope.fill("Too few words.");
@@ -166,7 +180,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
     });
 
-    await step(STEPS.applicant[6], async () => {
+    await step(STEPS.applicant[7], async () => {
       await page.goto(`${origin}/profile`, { waitUntil: "domcontentloaded" });
       await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
       await live(page);
@@ -178,7 +192,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       assert.equal(await page.getByLabel("Which evenings suit you best?").inputValue(), "Tuesday and Thursday");
     });
 
-    await step(STEPS.applicant[7], async () => {
+    await step(STEPS.applicant[8], async () => {
       await page.getByRole("button", { name: W.STEP_NAMES.check, exact: false }).first().click();
       await live(page);
       await page.getByRole("button", { name: W.SEND }).click();
@@ -192,7 +206,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       assert.ok(message.Text.includes(lines.reading));
     });
 
-    await step(STEPS.applicant[8], async () => {
+    await step(STEPS.applicant[9], async () => {
       await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: W.SENT_ALREADY }).waitFor({ timeout: WAIT });
       assert.equal(await page.getByRole("button", { name: W.SEND }).count(), 0);
@@ -211,7 +225,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       assert.ok((await page.locator("body").innerText()).includes(WORDS.hope), "the shared answer is not on the page as it was sent");
     });
 
-    await step(STEPS.applicant[9], async () => {
+    await step(STEPS.applicant[10], async () => {
       await page.goto(`${origin}${SECOND}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: W.secondTitle(2) }).waitFor({ timeout: WAIT });
       await live(page);

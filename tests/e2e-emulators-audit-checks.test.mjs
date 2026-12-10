@@ -11,9 +11,7 @@
  *  - a quoted step is not one the spec runs (steps.mjs) and the spec file
  *    does not run it by its registry name;
  *  - a row names no check at all;
- *  - a row marked `held` names a step of `arriving.spec.mjs` (which the job's
- *    run leaves out), or a row marked `pending` names a check that is held;
- *  - a finding listed here as arriving has lost its row.
+ *  - a row is not `held`: every row is held by a step that runs, or by a unit test.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +35,7 @@ const rows = table
 test("the table has its rows, each with a finding, a check and a state", () => {
   assert.ok(rows.length >= 30, `only ${rows.length} rows were read`);
   for (const row of rows) {
-    assert.ok(row.finding && row.checks && ["held", "pending"].includes(row.state), `a row is malformed: ${JSON.stringify(row)}`);
+    assert.ok(row.finding && row.checks && row.state === "held", `a row is malformed: ${JSON.stringify(row)}`);
   }
 });
 
@@ -48,10 +46,7 @@ test("every spec step and unit test a row names exists", () => {
     const named = [...row.checks.matchAll(/`([a-z]+)\.spec\.mjs`(?: "([^"]+)")?/g)];
     for (const [, spec, step] of named) {
       assert.ok(existsSync(join(SPECS, `${spec}.spec.mjs`)), `${spec}.spec.mjs does not exist (row: ${row.finding})`);
-      if (!step) {
-        assert.ok(/is not used/.test(row.checks) && row.state === "pending", `${spec}.spec.mjs is named with no step (row: ${row.finding})`);
-        continue;
-      }
+      assert.ok(step, `${spec}.spec.mjs is named with no step (row: ${row.finding})`);
       assert.ok(STEPS[spec]?.includes(step), `${spec}.spec.mjs has no step ${JSON.stringify(step)} (row: ${row.finding})`);
       assert.ok(readFileSync(join(SPECS, `${spec}.spec.mjs`), "utf8").includes(`STEPS.${spec}[${STEPS[spec].indexOf(step)}]`), `${spec}.spec.mjs never runs ${JSON.stringify(step)}`);
       steps += 1;
@@ -64,15 +59,6 @@ test("every spec step and unit test a row names exists", () => {
     assert.ok(names > 0, `a row names no check: ${row.finding}`);
   }
   assert.ok(steps >= 15 && files >= 8, `the table names ${steps} steps and ${files} test files, which is too few to be the whole table`);
-});
-
-test("a held row never rests on an arriving step, and a pending row only on one", () => {
-  for (const row of rows) {
-    const arriving = /`arriving\.spec\.mjs`/.test(row.checks);
-    const held = /`(?!arriving)[a-z]+\.spec\.mjs`|`tests\//.test(row.checks);
-    if (row.state === "held") assert.ok(!arriving, `a held row names an arriving step: ${row.finding}`);
-    if (row.state === "pending") assert.ok(arriving && !held, `a pending row is not only on an arriving step: ${row.finding}`);
-  }
 });
 
 test("every step of every spec that runs is named by at least one row, so no step is idle", () => {
@@ -98,7 +84,6 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "smoke:a seeded member signs in through the login form and reaches the member area",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
-    if (spec === "arriving") continue;
     for (const step of list) {
       assert.ok(named.has(`${spec}:${step}`) || OWN_JOURNEY.has(`${spec}:${step}`), `${spec}.spec.mjs step ${JSON.stringify(step)} answers no row and is not listed as the journey's own`);
     }

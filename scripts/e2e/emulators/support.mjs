@@ -174,7 +174,8 @@ export async function mailbox() {
   const res = await fetch(`${process.env.MAILPIT_URL}/api/v1/messages?limit=1000`);
   if (!res.ok) throw new Error(`the mail catcher answered ${res.status}`);
   const body = await res.json();
-  return (body.messages ?? []).map((m) => ({ id: m.ID, subject: m.Subject, to: (m.To ?? []).map((t) => String(t.Address).toLowerCase()) }));
+  // The catcher lists the newest first; this is oldest first, so what a step added is `all.slice(before)`.
+  return (body.messages ?? []).map((m) => ({ id: m.ID, subject: m.Subject, to: (m.To ?? []).map((t) => String(t.Address).toLowerCase()) })).reverse();
 }
 
 /** Waits (polling the catcher, up to `timeoutMs`) until the mailbox holds exactly `count` messages, and returns them. */
