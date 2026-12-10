@@ -239,7 +239,7 @@ test("the reserved domain is named in the rule and in the emulator suite's seed,
       if (readFileSync(file, "utf8").includes("university.example")) found.push(relative(ROOT, file));
     }
   }
-  const allowed = new Set(["src/lib/firebase/emulatorWiring.ts", "src/lib/firestore/users.ts", "scripts/e2e/emulators/people.mjs", "tests/firebase-emulator-wiring.test.mjs", "tests/e2e-emulators-harness.test.mjs", "tests/public-tree.test.mjs"]);
+  const allowed = new Set(["src/lib/firebase/emulatorWiring.ts", "src/lib/firestore/users.ts", "scripts/e2e/emulators/people.mjs", "tests/firebase-emulator-wiring.test.mjs", "tests/e2e-emulators-harness.test.mjs", "tests/e2e-emulators/applicant.spec.mjs", "tests/public-tree.test.mjs"]);
   assert.deepEqual(found.filter((file) => !allowed.has(file)), [], "a file names the reserved domain and is not on the list");
   assert.ok(found.includes("src/lib/firestore/users.ts"));
   // The flag is already held out of every apphosting file, example env file, workflow and config by the tests above, and

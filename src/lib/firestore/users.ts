@@ -1,5 +1,5 @@
 import type { Role } from "@/lib/firebase/session";
-import { emulatorModeNow } from "@/lib/firebase/emulatorWiring";
+import { emulatorModeNow } from "../firebase/emulatorWiring";
 import type { NotificationPrefs } from "./notifications";
 
 export type AffiliationStatus =
