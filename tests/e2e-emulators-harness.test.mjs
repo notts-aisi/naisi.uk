@@ -141,3 +141,37 @@ test("the old suite does not pick this folder up", () => {
   assert.ok(!old.includes("e2e-emulators"), "the old runner names the emulator folder");
   assert.ok(!read("scripts/e2e/lib/shard.mjs").includes("e2e-emulators"));
 });
+
+test("everything but the browser runs in a scratch home with no credential to find", async () => {
+  const runner = await import(join(ROOT, "scripts", "run-e2e-emulators.mjs"));
+  const scratch = "/tmp/a-scratch-home";
+  const env = runner.homeEnv(scratch);
+  assert.equal(env.HOME, scratch);
+  assert.equal(env.XDG_CONFIG_HOME.startsWith(scratch), true);
+  assert.equal(env.XDG_CACHE_HOME.startsWith(scratch), true);
+  assert.equal(env.CLOUDSDK_CONFIG.startsWith(scratch), true);
+  assert.ok(!("GOOGLE_APPLICATION_CREDENTIALS" in env));
+  const source = read("scripts/run-e2e-emulators.mjs");
+  const inherited = /const INHERITED = \[([^\]]*)\]/.exec(source)[1];
+  for (const name of ["HOME", "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "XDG_CONFIG_HOME"]) assert.ok(!inherited.includes(`"${name}"`), `${name} is inherited`);
+  // Only the specs' own process, which holds the browser, is given the real home.
+  assert.equal([...source.matchAll(/baseEnv\(\{ realHome: true \}\)/g)].length, 1);
+  assert.match(source, /rmSync\(scratchHome, \{ recursive: true, force: true \}\)/, "the scratch home is not removed");
+  assert.match(source, /--test-timeout=/, "a spec file has no time limit");
+});
+
+test("the run fails on anything that tried to leave this machine, and the server's blocker is loaded", () => {
+  const source = read("scripts/run-e2e-emulators.mjs");
+  assert.match(source, /export function outsideProblems\(\)/);
+  assert.match(source, /\.\.\.outsideProblems\(\)/, "the run does not read the record at the end");
+  assert.match(source, /BROWSER_SPEC_OUTBOUND_LOG: OUTBOUND_LOG/);
+  assert.match(source, /BROWSER_SPEC_STAND_INS: STAND_INS_URL/);
+  assert.match(source, /NODE_OPTIONS: `--require \$\{PRELOAD\}`/);
+  const support = read("scripts/e2e/emulators/support.mjs");
+  assert.match(support, /context\.route\(/, "a browser context does not refuse requests to another host");
+  // Every spec makes its contexts through the guarded helpers.
+  for (const name of readdirSync(join(ROOT, "tests", "e2e-emulators")).filter((n) => n.endsWith(".spec.mjs"))) {
+    const text = read(`tests/e2e-emulators/${name}`);
+    assert.ok(!/newIdentityPage|chromium\.launch|openBrowser\(/.test(text), `${name} makes a browser context without the guard`);
+  }
+});

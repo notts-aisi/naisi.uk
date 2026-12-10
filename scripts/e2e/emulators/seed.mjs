@@ -80,7 +80,7 @@ const setDoc = (roundId, scope, label, questions, over = {}) => ({
 
 const GRID = { version: 1, startMinute: 540, endMinute: 1260, slotMinutes: 15 };
 
-const userDoc = (who) => ({
+export const userDocument = (who) => ({
   uid: who.uid,
   email: who.email,
   displayName: who.displayName,
@@ -190,13 +190,27 @@ export function termDocuments(now = new Date()) {
       opensAt: null,
       applyBy: null,
     }),
+    // Open while the seeded applications are sent, and switched closed after them (`closeTheClosedIntake`):
+    // somebody who sent to it then holds applications on no course that still takes one.
     [INTAKE.closed]: intakeEntry({
       name: "Closed Fellowship",
       shortName: "Closed",
       leadUid: lead,
       runId: RUN.closed,
       courseId: COURSE.closed,
-      applications: "closed",
+      applications: "open",
+      opensAt: new Date(now.getTime() - 20 * DAY),
+      applyBy: new Date(now.getTime() + 5 * DAY),
+    }),
+    // Switched open, and its apply-by day has passed: it takes an application and marks it late.
+    [INTAKE.late]: intakeEntry({
+      name: "Late Fellowship",
+      shortName: "Late",
+      leadUid: lead,
+      reviewerUids: reviewers,
+      runId: RUN.late,
+      courseId: COURSE.late,
+      applications: "open",
       opensAt: new Date(now.getTime() - 20 * DAY),
       applyBy: new Date(now.getTime() - 2 * DAY),
     }),
@@ -266,6 +280,7 @@ export function termDocuments(now = new Date()) {
   set(SETS.policyOwn, { type: "programme", programmeId: INTAKE.policy }, "Why policy", [q("why", "Why this course?", { type: "short" })]);
   set(SETS.incubatorOwn, { type: "programme", programmeId: INTAKE.incubator }, "Your project", [q("idea", "What would you work on?", { type: "short" })]);
   set(SETS.closedOwn, { type: "programme", programmeId: INTAKE.closed }, "Closed course", [q("why", "Why this course?", { type: "short" })]);
+  set(SETS.lateOwn, { type: "programme", programmeId: INTAKE.late }, "Late course", [q("why", "Why this course?", { type: "short" })]);
   set(SETS.draftOwn, { type: "programme", programmeId: INTAKE.draft }, "Draft course", [q("why", "Why this course?", { type: "short" })]);
 
   const meta = [
@@ -274,6 +289,7 @@ export function termDocuments(now = new Date()) {
     [INTAKE.policy, COURSE.policy, RUN.policy, "Policy Fellowship", "fellowship", "technical-ai-safety", "draft"],
     [INTAKE.incubator, COURSE.incubator, RUN.incubator, "Research Incubator", "incubator", "alignment", "draft"],
     [INTAKE.closed, COURSE.closed, RUN.closed, "Closed Fellowship", "fellowship", "agi-strategy", "draft"],
+    [INTAKE.late, COURSE.late, RUN.late, "Late Fellowship", "fellowship", "agi-strategy", "applications-open"],
     [INTAKE.draft, COURSE.draft, RUN.draft, "Draft Fellowship", "fellowship", "agi-strategy", "draft"],
   ];
   for (const [intakeId, courseId, runId, title, kind, colour, status] of meta) {
@@ -291,6 +307,17 @@ export function termDocuments(now = new Date()) {
     };
   }
   return docs;
+}
+
+/** Switches the closed intake closed, after the applications to it have been sent. */
+export async function closeTheClosedIntake() {
+  const past = new Date(Date.now() - 2 * DAY);
+  await seedDb()
+    .doc(`admissionRounds/${TERM}`)
+    .update({
+      [`programmes.${INTAKE.closed}.applications`]: "closed",
+      [`programmes.${INTAKE.closed}.applyBy`]: past,
+    });
 }
 
 /** The Autumn-style combined form with one sent application, as the older form stores it. */
@@ -411,7 +438,7 @@ export async function seedPeople() {
       displayName: who.displayName,
       emailVerified: true,
     });
-    await db.doc(`users/${who.uid}`).set(userDoc(who));
+    await db.doc(`users/${who.uid}`).set(userDocument(who));
   }
 }
 

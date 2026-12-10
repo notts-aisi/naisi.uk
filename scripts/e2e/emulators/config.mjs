@@ -23,10 +23,13 @@ export const PORTS = {
   mailHttp: 8026,
   /** The fake Claude, beside the site's server. */
   fakeClaude: 3107,
+  /** The stand-ins for the AI-writing detector and the reCAPTCHA check. */
+  standIns: 3108,
 };
 
 export const ORIGIN = `http://${HOST}:${PORTS.server}`;
 export const MAILPIT_URL = `http://${HOST}:${PORTS.mailHttp}`;
+export const STAND_INS_URL = `http://${HOST}:${PORTS.standIns}`;
 export const FAKE_CLAUDE_URL = `http://${HOST}:${PORTS.fakeClaude}`;
 export const FIRESTORE_EMULATOR_HOST = `${HOST}:${PORTS.firestore}`;
 export const AUTH_EMULATOR_HOST = `${HOST}:${PORTS.auth}`;

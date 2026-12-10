@@ -66,9 +66,9 @@ test("without the flag, or with a project id that is not a demo- one, nothing is
     { ...ON, projectId: "Demo-browser-spec" },
     { ...ON, projectId: " demo-browser-spec" },
     { ...ON, projectId: "my-demo-project" },
-    { ...ON, projectId: "naisi-uk-dev" },
-    { ...ON, projectId: "naisi-uk" },
-    { ...ON, projectId: "naisi-website" },
+    { ...ON, projectId: "some-staging-project" },
+    { ...ON, projectId: "some-production-project" },
+    { ...ON, projectId: "demo" },
   ];
   for (const input of refused) assert.equal(emulatorWiring(input), null, JSON.stringify(input));
 });
@@ -113,7 +113,10 @@ function filesUnder(dir, skip = new Set(["node_modules", ".next", ".git"])) {
 }
 
 test("nothing that ships, and no workflow, sets the flag", () => {
-  const names = readdirSync(ROOT).filter((n) => /^apphosting.*\.ya?ml$/.test(n) || /^\.env.*example/.test(n));
+  // The apphosting files, the tracked .env examples, and every other place a build setting can be written:
+  // the Next config's `env` block, the package scripts and the Firebase configs.
+  const names = readdirSync(ROOT).filter((n) => /^apphosting.*\.ya?ml$/.test(n) || /^\.env.*example/.test(n) || /^firebase.*\.json$/.test(n) || n === "next.config.ts" || n === "package.json");
+  for (const needed of ["next.config.ts", "package.json", "firebase.json", "firebase.browser-spec.json"]) assert.ok(names.includes(needed), `${needed} is not scanned`);
   assert.ok(names.includes("apphosting.yaml"), "the apphosting files were not found");
   for (const name of names) assert.ok(!read(name).includes(FLAG), `${name} sets ${FLAG}`);
   for (const name of readdirSync(join(ROOT, ".github", "workflows"))) {

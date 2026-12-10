@@ -318,7 +318,7 @@ system prompt, with an answer built to pass that caller's own checker:
 
 The explainers (`.../weeks/[weekId]/explainers`, `.../explainers/[explainerId]`)
 send nothing to Claude, so they need no answer. Every other caller (the
-applications' reads, intake, arrangements, invitation notes, placement notes,
+applications' reads after the first one (the second pass, with a committee), intake, arrangements, invitation notes, placement notes,
 a facilitator's case, a week's best answers) has none yet: the fake answers it
 400, which the site says as "Claude couldn't answer just now. Try again.", and
 prints a loud block in the run's output naming the schema and the start of the
@@ -1079,7 +1079,7 @@ all running to look at).
 
 **Ports**, none of them a default another job uses: the site 3106, Firestore
 8086, Auth 9096, Storage 9196, the emulator hub 4406, the mail catcher 1026
-(SMTP) and 8026 (web), the fake Claude 3107. It refuses to start while one is
+(SMTP) and 8026 (web), the fake Claude 3107, the stand-ins 3108. It refuses to start while one is
 held.
 
 **Why nothing in this mode can send real mail or reach a real service**:
@@ -1090,12 +1090,23 @@ held.
  - Every child process gets an environment built from a short list of names
    (`INHERITED` in the runner), never `process.env` as it stands, so a cloud
    login, a key or a service account on the machine is not passed on.
- - The server's outgoing `fetch` is fenced to this machine
-   (`scripts/e2e/emulators/preload.cjs`, loaded with `NODE_OPTIONS=--require`):
-   a request to any other host is refused. The fence also stands in for the
-   three services the site calls by an address written in its code: the
-   AI-writing detector and the reCAPTCHA check (answered with fixed made-up
-   answers), and Claude, which is the fake Claude the older suite uses.
+ - NOTHING LEAVES FOR AN OUTSIDE SERVICE, checked two ways, and the run FAILS
+   if either finds a host. The server's blocker
+   (`scripts/e2e/emulators/preload.cjs`, loaded with `NODE_OPTIONS=--require`)
+   patches `fetch`, `http`/`https`, `http2` and every socket, so a connection to
+   any host that is not this machine throws and has its host (never a path or a
+   body) appended to a file the runner reads at the end. Every browser context
+   the specs make refuses and records each request to another host
+   (`support.mjs`); the one script a page asks an outside host for (Google's
+   sign-in script) is answered in the browser, empty, and the allowlist in
+   `outside.mjs` is empty. The site's two service addresses that are written
+   into its code, the AI-writing detector's and the reCAPTCHA check's, are
+   pointed by the blocker at stand-ins on loopback (`standIns.mjs`), and Claude
+   is the fake Claude, so the buttons for both outside checks answer here and
+   nowhere else. `tests/e2e-emulators-blocker.test.mjs` tests the blocker itself.
+ - Everything but the browser runs in a scratch home the runner makes and
+   removes (`HOME`, the config folders and the cloud tools' folder), with no
+   credential variable passed, so no login on the machine can be found.
  - The university address typed into the sign-up form is the one address on a
    real domain, because the site takes no other; the spec first proves a
    message reached the catcher (`proveSmtpReachesMailpit`), as the older suite does.

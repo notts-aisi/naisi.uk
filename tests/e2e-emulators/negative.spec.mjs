@@ -10,18 +10,18 @@
  *
  * Not covered, because this build has no such thing: an intake that refuses a
  * late application. An intake past its apply-by date that is still switched
- * open takes the application and marks it late.
+ * open takes the application and marks it late, which the late step shows.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTUMN, INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
+import { AUTUMN, INTAKE, PEOPLE, TERM, WORDS } from "../../scripts/e2e/emulators/people.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords } from "../../scripts/e2e/emulators/words.mjs";
-import { newIdentityPage } from "../../scripts/e2e/lib/browser.mjs";
-import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
+import { applyModel, applyWords } from "../../scripts/e2e/emulators/words.mjs";
+import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
+const M = await applyModel();
 const WAIT = 30_000;
 const NO_SUCH_ID = "spec-nobody-has-this-id";
 const staffPage = (uid) => `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/review/applications/${uid}`;
@@ -51,7 +51,7 @@ test("negative: what the site refuses", async (t) => {
     });
 
     await step(STEPS.negative[1], async () => {
-      const { context, page: bea } = await newIdentityPage(browser);
+      const { context, page: bea } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(bea, origin);
         await signInAs(bea, PEOPLE.bea);
@@ -74,7 +74,7 @@ test("negative: what the site refuses", async (t) => {
         await context.close();
       }
       // Somebody on the staff, but not on this intake: told the same, whether the application is there or not.
-      const { context: staffContext, page: staff } = await newIdentityPage(browser);
+      const { context: staffContext, page: staff } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(staff, origin);
         await signInAs(staff, PEOPLE.otherLead);
@@ -96,28 +96,60 @@ test("negative: what the site refuses", async (t) => {
     });
 
     await step(STEPS.negative[2], async () => {
-      // Elio sent an application and has been told nothing, so his page says it is being read.
-      const { context, page: bea } = await newIdentityPage(browser);
+      // Elio sent an application and has been told nothing, so his page says it is being read. His application is on
+      // a course that still takes applications; Ivy's are all on a course that has closed.
+      const { context, page: elio } = await newSitePage(browser);
       try {
-        await stubRecaptchaOnLoopback(bea, origin);
-        await signInAs(bea, PEOPLE.elio);
-        await bea.goto(`${origin}/apply/${TERM}/${INTAKE.foundations}`, { waitUntil: "domcontentloaded" });
-        await bea.getByRole("heading", { name: W.SENT_ALREADY }).waitFor({ timeout: WAIT });
-        assert.equal(await bea.getByRole("button", { name: W.SEND }).count(), 0);
-        const save = await requestAs(bea, "PUT", applyApi(INTAKE.foundations), { kind: "answers", setId: "fd-reading", answers: { explain: "Changed after sending." } });
-        assert.ok(save.status >= 400 && save.status < 500, `a save after sending answered ${save.status}`);
-        const send = await requestAs(bea, "POST", `${applyApi(INTAKE.foundations)}/send`, {});
-        assert.ok(send.status >= 400 && send.status < 500, `a second send answered ${send.status}`);
-        await bea.goto(`${origin}/applications/${TERM}/${INTAKE.foundations}`, { waitUntil: "domcontentloaded" });
-        await bea.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
-        assert.equal(await bea.getByText("Changed after sending.").count(), 0);
+        await stubRecaptchaOnLoopback(elio, origin);
+        await signInAs(elio, PEOPLE.elio);
+        await elio.goto(`${origin}/apply/${TERM}/${INTAKE.foundations}`, { waitUntil: "domcontentloaded" });
+        await elio.getByRole("heading", { name: W.SENT_ALREADY }).waitFor({ timeout: WAIT });
+        assert.equal(await elio.getByRole("button", { name: W.SEND }).count(), 0);
+        const readAt = `${origin}/applications/${TERM}/${INTAKE.foundations}`;
+        await elio.goto(readAt, { waitUntil: "domcontentloaded" });
+        await elio.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+        const before = await wordsOf(elio);
+        assert.ok(before.includes("Elio writes:"), "his own answers are not on his page, so the comparison below would prove nothing");
+
+        const url = applyApi(INTAKE.foundations);
+        const refused = async (what, method, path, body) => {
+          const answer = await requestAs(elio, method, path, body);
+          assert.equal(answer.status, 409, `${what} answered ${answer.status}, not the 409 the site gives for a sent application`);
+          assert.equal(answer.json?.error, M.ALREADY_SENT, `${what} was not refused in the site's sentence for a sent application`);
+        };
+        await refused("a save of the course's own answers", "PUT", url, { kind: "answers", setId: "fd-reading", answers: { explain: "Changed after sending." } });
+        await refused("a save of a shared section's answers", "PUT", url, { kind: "answers", setId: "sh-about-ai", answers: { hope: "Changed after sending, a shared answer." } });
+        await refused("a save of the usual week", "PUT", url, { kind: "week", days: ["", "000000000fff", "", "", "", "", ""] });
+        await refused("a start", "PUT", url, { kind: "start" });
+        await refused("a second send", "POST", `${url}/send`, {});
+        await refused("the access requirements", "PUT", `${url}/access-requirements`, { accessRequirements: "Changed after sending." });
+
+        // The order may change while one of the person's applications is on a course still taking them: Elio's is.
+        const order = await requestAs(elio, "PUT", `${url}/ranking`, { order: [INTAKE.foundations] });
+        assert.equal(order.status, 200, `the order of somebody with an application on an open course answered ${order.status}`);
+
+        await elio.goto(readAt, { waitUntil: "domcontentloaded" });
+        await elio.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+        assert.equal(await wordsOf(elio), before, "the stored application changed after a refused change");
+        assert.ok(!(await wordsOf(elio)).includes("Changed after sending"));
       } finally {
         await context.close();
+      }
+      // ...and may not once none of them is: Ivy's only application is on the intake that has closed.
+      const { context: ivyContext, page: ivy } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(ivy, origin);
+        await signInAs(ivy, PEOPLE.ivy);
+        const order = await requestAs(ivy, "PUT", `${applyApi(INTAKE.closed)}/ranking`, { order: [INTAKE.closed] });
+        assert.equal(order.status, 403, `the order of somebody whose every course has closed answered ${order.status}`);
+        assert.equal(order.json?.error, M.ORDER_CLOSED);
+      } finally {
+        await ivyContext.close();
       }
     });
 
     await step(STEPS.negative[3], async () => {
-      const { context, page: nobody } = await newIdentityPage(browser);
+      const { context, page: nobody } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(nobody, origin);
         await signInAs(nobody, PEOPLE.nobody);
@@ -125,8 +157,8 @@ test("negative: what the site refuses", async (t) => {
         await nobody.getByRole("heading", { name: W.CLOSED_TITLE }).waitFor({ timeout: WAIT });
         assert.equal(await nobody.getByRole("button", { name: W.SEND }).count(), 0);
         const closed = await requestAs(nobody, "PUT", applyApi(INTAKE.closed), { kind: "start" });
-        assert.ok(closed.status >= 400 && closed.status < 500, `starting on a closed intake answered ${closed.status}`);
-        assert.match(closed.text, /have closed/);
+                assert.equal(closed.status, 403);
+        assert.equal(closed.json?.error, M.HAVE_CLOSED);
 
         // A draft and one that was never an intake answer alike, on the page and to a request.
         await nobody.goto(`${origin}/apply/${TERM}/${INTAKE.draft}`, { waitUntil: "domcontentloaded" });
@@ -134,7 +166,7 @@ test("negative: what the site refuses", async (t) => {
         const draftWords = await wordsOf(nobody);
         await nobody.goto(`${origin}/apply/${TERM}/no-such-intake-sp27`, { waitUntil: "domcontentloaded" });
         await nobody.getByRole("heading", { name: W.NOT_HERE_TITLE }).waitFor({ timeout: WAIT });
-        assert.equal(draftWords.replace(/Foundations|Draft/g, ""), (await wordsOf(nobody)).replace(/Foundations|Draft/g, ""), "a draft intake is drawn differently from one that is not there");
+        assert.equal(draftWords, await wordsOf(nobody), "a draft intake is drawn differently from one that is not there");
         const draft = await requestAs(nobody, "PUT", applyApi(INTAKE.draft), { kind: "start" });
         const missing = await requestAs(nobody, "PUT", applyApi("no-such-intake-sp27"), { kind: "start" });
         assert.equal(draft.status, missing.status);
@@ -147,25 +179,87 @@ test("negative: what the site refuses", async (t) => {
     });
 
     await step(STEPS.negative[4], async () => {
-      const { context, page: autumn } = await newIdentityPage(browser);
+      // What the person sees of an Autumn application: its order, the day decisions are promised by and the first week,
+      // each fixed by the seed.
+      const { context, page: autumn } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(autumn, origin);
         await signInAs(autumn, PEOPLE.autumn);
         await autumn.goto(`${origin}/applications/${AUTUMN.round}`, { waitUntil: "domcontentloaded" });
         await autumn.getByText("Your application").first().waitFor({ timeout: WAIT });
         const text = (await wordsOf(autumn)).toLowerCase();
-        // Fixed from the seed: the form's label, the programme's name, the day decisions are promised by and the first week.
-        for (const expected of ["autumn 2026", "your order", "autumn", "hear back", "fri 23 oct", "meet your group", "w/c 26 oct", "sent"]) {
+        for (const expected of ["autumn 2026", "your order", "1 autumn", "hear back", "fri 23 oct", "meet your group", "w/c 26 oct"]) {
           assert.ok(text.includes(expected), `the Autumn application page does not say ${JSON.stringify(expected)}`);
         }
         assert.equal(await autumn.getByRole("button", { name: W.SEND }).count(), 0);
+        // The apply address says it has closed and that the application was received.
+        await autumn.goto(`${origin}/apply/${AUTUMN.round}`, { waitUntil: "domcontentloaded" });
+        await autumn.getByRole("heading", { name: "Applications have closed" }).waitFor({ timeout: WAIT });
+        await autumn.getByText("We have your application", { exact: false }).first().waitFor({ timeout: WAIT });
+        await autumn.getByText("Everyone hears on Fri 23 Oct.").first().waitFor({ timeout: WAIT });
       } finally {
         await context.close();
+      }
+      // What the committee sees of it: the stored answer and the stored motivation, word for word.
+      const { context: adminContext, page: admin } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(admin, origin);
+        await signInAs(admin, PEOPLE.admin);
+        await admin.goto(`${origin}/admin/admissions/forms/${AUTUMN.round}/programmes/${AUTUMN.programme}/applications/${PEOPLE.autumn.uid}`, { waitUntil: "domcontentloaded" });
+        await admin.getByRole("heading", { name: PEOPLE.autumn.displayName }).first().waitFor({ timeout: WAIT });
+        const body = await admin.locator("body").innerText();
+        assert.ok(body.includes(AUTUMN.answer), "the stored answer is not on Autumn's application page");
+        assert.ok(body.includes(AUTUMN.motivation), "the stored motivation is not on Autumn's application page");
+      } finally {
+        await adminContext.close();
       }
     });
 
     await step(STEPS.negative[5], async () => {
-      const { context, page: visitor } = await newIdentityPage(browser);
+      const { context, page: nobody } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(nobody, origin);
+        await signInAs(nobody, PEOPLE.nobody);
+        await nobody.goto(`${origin}/apply/${TERM}/${INTAKE.late}`, { waitUntil: "domcontentloaded" });
+        await nobody.getByText(W.LATE_LINE).first().waitFor({ timeout: WAIT });
+        await nobody.getByText(/We read late applications when we can\./).first().waitFor({ timeout: WAIT });
+        const carryOn = () => nobody.getByRole("button", { name: W.SAVE_AND_CONTINUE }).click();
+        // The boxes keep what is typed before the page is live but do not report it: wait for the main button to be live first.
+        await nobody.locator("button:not([disabled])").filter({ hasText: W.SAVE_AND_CONTINUE }).first().waitFor({ timeout: WAIT });
+        await nobody.getByRole("heading", { name: "AI and AI safety" }).waitFor({ timeout: WAIT });
+        await nobody.getByLabel("What do you hope to get out of this?").fill(WORDS.hope);
+        await carryOn();
+        await nobody.getByRole("heading", { name: "Your week" }).waitFor({ timeout: WAIT });
+        await carryOn();
+        await nobody.getByRole("heading", { name: "Late course" }).waitFor({ timeout: WAIT });
+        await nobody.getByLabel("Why this course?").fill("Applying after the day, as the page allows.");
+        await carryOn();
+        await nobody.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+        await carryOn();
+        await nobody.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
+        await nobody.getByRole("button", { name: W.SEND }).click();
+        await nobody.waitForURL((url) => url.pathname === `/applications/${TERM}/${INTAKE.late}`, { timeout: WAIT });
+        await nobody.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+      } finally {
+        await context.close();
+      }
+      // The deciders' list shows it, and only it, under "Only after the deadline".
+      const { context: leadContext, page: lead } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(lead, origin);
+        await signInAs(lead, PEOPLE.lead);
+        await lead.goto(`${origin}/admin/admissions/forms/${TERM}/programmes/${INTAKE.late}/review`, { waitUntil: "domcontentloaded" });
+        await lead.getByRole("link", { name: PEOPLE.nobody.displayName }).first().waitFor({ timeout: WAIT });
+        await lead.locator("tr").filter({ hasText: PEOPLE.nobody.displayName }).filter({ hasText: "After the deadline" }).first().waitFor({ timeout: WAIT });
+        await lead.locator("select").filter({ has: lead.locator("option", { hasText: "Only after the deadline" }) }).first().selectOption({ label: "Only after the deadline" });
+        await lead.getByRole("link", { name: PEOPLE.nobody.displayName }).first().waitFor({ timeout: WAIT });
+      } finally {
+        await leadContext.close();
+      }
+    });
+
+    await step(STEPS.negative[6], async () => {
+      const { context, page: visitor } = await newSitePage(browser);
       try {
         const seen = [];
         visitor.on("response", (response) => {

@@ -11,12 +11,12 @@ import assert from "node:assert/strict";
 import { getMessage, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
 import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords } from "../../scripts/e2e/emulators/words.mjs";
-import { newIdentityPage } from "../../scripts/e2e/lib/browser.mjs";
-import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
+import { applyWords, decideModel } from "../../scripts/e2e/emulators/words.mjs";
+import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
+const D = await decideModel();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
@@ -91,7 +91,10 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         await page.getByLabel("Booking link (optional)").fill("http://booking.example.com/plain");
       });
       await addToReady(page).click();
-      await page.getByRole("alert").first().waitFor({ timeout: WAIT });
+      // (The page also carries an empty alert of its own, for route changes: pick the one with words.)
+      const refusal = page.getByRole("alert").filter({ hasText: /\S/ }).first();
+      await refusal.waitFor({ timeout: WAIT });
+      assert.equal(await refusal.innerText(), D.BOOKING_LINK_NOT_OPENABLE, "the refusal is not the site's sentence for a booking link that is not https");
       assert.equal(await page.getByText(/Waiting in Ready to send/).count(), 0, "a plain http booking link was taken");
     });
 
@@ -148,7 +151,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
 
     await step(STEPS.lead[7], async () => {
       assert.equal((await settleMessagesTo(PEOPLE.dara.email, { settleMs: 3000 })).length, 0, "the person on hold was sent an email");
-      const { context, page: dara } = await newIdentityPage(browser);
+      const { context, page: dara } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(dara, origin);
         await signInAs(dara, PEOPLE.dara);
@@ -164,7 +167,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
     });
 
     await step(STEPS.lead[8], async () => {
-      const { context, page: carl } = await newIdentityPage(browser);
+      const { context, page: carl } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(carl, origin);
         await signInAs(carl, PEOPLE.carl);

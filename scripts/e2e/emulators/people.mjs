@@ -37,6 +37,8 @@ export const PEOPLE = {
   finn: person("spec-finn", "Finn Hawthorne", "member"),
   /** Started an application and never sent it. */
   gus: person("spec-gus", "Gus Mortimer", "member"),
+  /** Sent to the closed intake while it was open, so every application of hers is on a course that no longer takes them. */
+  ivy: person("spec-ivy", "Ivy Rosewood", "member"),
   /** Started an application and never sent it, as Gus did. */
   hal: person("spec-hal", "Hal Pennington", "member"),
   /** A member who has applied to nothing and holds no role. */
@@ -62,6 +64,8 @@ export const INTAKE = {
   closed: "closed-fellowship-sp27",
   /** Never opened: a draft. */
   draft: "draft-fellowship-sp27",
+  /** Still switched open after its apply-by day, so it takes an application and marks it late. */
+  late: "late-fellowship-sp27",
 };
 
 export const COURSE = {
@@ -70,6 +74,7 @@ export const COURSE = {
   incubator: "research-incubator__bsc0003",
   closed: "closed-fellowship__bsc0004",
   draft: "draft-fellowship__bsc0005",
+  late: "late-fellowship__bsc0007",
   autumn: "autumn-fellowship__bsc0006",
 };
 
@@ -79,6 +84,7 @@ export const RUN = {
   incubator: "incubator-spring-2027__bsr00003",
   closed: "closed-spring-2027__bsr00004",
   draft: "draft-spring-2027__bsr00005",
+  late: "late-spring-2027__bsr00007",
   autumn: "autumn-fellowship-autumn-2026__bsr00006",
 };
 
@@ -92,6 +98,7 @@ export const SETS = {
   incubatorOwn: "ri-own",
   closedOwn: "cl-own",
   draftOwn: "dr-own",
+  lateOwn: "lt-own",
 };
 
 /** Autumn's combined form. */

@@ -59,6 +59,9 @@ export const FAKE_CLAUDE_WORDS = {
   themeTitle: "Moving from the reading to their own view",
   themeDetail: "Several people summarised the reading well but found it hard to say what they think themselves.",
   handWhy: "Their answer stops short of the question this week, so a quiet word may help.",
+  /** The read of one application: the summary an admin is shown. */
+  readSummary: "An applicant who wants to learn how safety claims are judged, and says why.",
+  readStrength: "Says plainly what they hope to get from the course.",
 };
 
 /** Every id in a message that sits at the start of a heading line, in order, once each. */
@@ -131,6 +134,28 @@ export const CANNED = [
       const fellow = rows[0][2];
       const answers = rows.filter((row) => row[2] === fellow).map((row) => row[1]);
       return { hands: [{ fellow, why: FAKE_CLAUDE_WORDS.handWhy, answers, reports: [] }] };
+    },
+  },
+  {
+    caller: "application-read",
+    source: "src/lib/applications/assessment/claudeRead.ts (askForClaudeRead, the first read, which is the whole read when nobody on the committee has reviewed)",
+    required: ["summary", "strengths", "concerns", "programmes", "toWeigh", "thinAnswers"],
+    system: "This is your FIRST read",
+    routes: ["/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess"],
+    // The message opens "Application to <programme's name>, <term>." but the checker matches the programme's SHORT
+    // name, which the fake is not told. So it answers under the name and under the name without its last word (a
+    // "Foundations Fellowship" is a "Foundations"); the checker drops what was not listed and keeps the one that was.
+    answer: (message) => {
+      const name = /^Application to (.+), [^,\n]+\.$/m.exec(message)?.[1] ?? "";
+      const names = [name, name.split(" ").slice(0, -1).join(" ")].filter(Boolean);
+      return {
+        summary: FAKE_CLAUDE_WORDS.readSummary,
+        strengths: [FAKE_CLAUDE_WORDS.readStrength],
+        concerns: [],
+        programmes: names.map((programme) => ({ programme, lean: "borderline", leanReason: "Could go either way on this evidence.", fit: "A reasonable fit." })),
+        toWeigh: [],
+        thinAnswers: [],
+      };
     },
   },
 ];

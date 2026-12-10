@@ -142,5 +142,8 @@ jobs:
           path: |
             node_modules/.cache/browser-spec/artifacts
             node_modules/.cache/browser-spec/*.log
-          if-no-files-found: ignore
+          # The paths are under dot folders, which the upload skips unless told otherwise: without this line
+          # a failing run would report success and carry nothing (as in the end-to-end workflow).
+          include-hidden-files: true
+          if-no-files-found: warn
           retention-days: 3

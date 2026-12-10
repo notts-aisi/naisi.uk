@@ -10,18 +10,24 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newIdentityPage } from "../../scripts/e2e/lib/browser.mjs";
+import { FAKE_CLAUDE_WORDS } from "../../scripts/e2e/lib/fakeClaude.mjs";
+import { STAND_IN_READING } from "../../scripts/e2e/emulators/standIns.mjs";
 import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { openSiteBrowser, recordEverythingReceived, recorderFor, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
+import { openSiteBrowser, recordEverythingReceived, recorderFor, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const WAIT = 30_000;
 const REVIEW = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/review`;
 const applicationPage = (uid) => `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/review/applications/${uid}`;
 
-/** What an outside check leaves on a page or in a response. */
+/**
+ * What an outside check leaves on a page or in a response: the names of its fields, and the words of the two
+ * stand-ins' answers, which the admin spec has put on Bea's application before this spec runs (the order of the
+ * specs is load-bearing here, and the step checks the results are there).
+ */
 const OUTSIDE_CHECK_KEYS = ["pangram", "Pangram", "fraction_ai", "fractionAi", "claudeRead", "ClaudeRead", "assessment"];
+const OUTSIDE_CHECK_WORDS = [STAND_IN_READING.headline, FAKE_CLAUDE_WORDS.readSummary, FAKE_CLAUDE_WORDS.readStrength];
 
 test("reviewer: queue, a review submitted, nothing private received", async (t) => {
   const { browser, page } = await openSiteBrowser();
@@ -62,7 +68,7 @@ test("reviewer: queue, a review submitted, nothing private received", async (t) 
       await page.goto(`${origin}${REVIEW}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: /My queue · 4 left of 5/ }).waitFor({ timeout: WAIT });
       assert.ok(await page.getByText("Submitted", { exact: true }).first().isVisible());
-      const { context, page: other } = await newIdentityPage(browser);
+      const { context, page: other } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(other, origin);
         await signInAs(other, PEOPLE.reviewerTwo);
@@ -90,19 +96,43 @@ test("reviewer: queue, a review submitted, nothing private received", async (t) 
     });
 
     await step(STEPS.reviewer[4], async () => {
-      // One more page, so the search covers the queue, an application and the reader.
+      // A search that finds nothing proves nothing unless there was something to find: an admin's page for Bea shows
+      // both results (the admin spec presses both buttons on her application, and runs before this one).
+      const { context: adminContext, page: admin } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(admin, origin);
+        await signInAs(admin, PEOPLE.admin);
+        await admin.goto(`${origin}${applicationPage(PEOPLE.bea.uid)}`, { waitUntil: "domcontentloaded" });
+        await admin.getByText(STAND_IN_READING.headline).first().waitFor({ timeout: WAIT });
+        await admin.getByText(FAKE_CLAUDE_WORDS.readSummary).first().waitFor({ timeout: WAIT });
+      } finally {
+        await adminContext.close();
+      }
+      // Two more pages, loaded whole (a page loaded by a click arrives as a stream the recorder cannot always read
+      // back), so the search covers the queue, the application the results sit on, and another.
+      await page.goto(`${origin}${applicationPage(PEOPLE.bea.uid)}`, { waitUntil: "domcontentloaded" });
+      await page.getByText("Bea writes:").first().waitFor({ timeout: WAIT });
       await page.goto(`${origin}${applicationPage(PEOPLE.carl.uid)}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: PEOPLE.carl.displayName }).waitFor({ timeout: WAIT });
       const everything = await received.all();
       assert.ok(everything.length >= 4, "the recorder saw almost nothing, so the search below would prove nothing");
+      for (const who of [PEOPLE.bea, PEOPLE.carl]) {
+        assert.ok(everything.some((r) => r.url.includes(who.uid)), `the search never saw a response about ${who.displayName}'s application`);
+      }
+      // Where the results would be: a response that carries Bea's answers themselves, which is the application as the reviewer is sent it.
+      assert.ok(
+        everything.some((r) => r.url.endsWith(PEOPLE.bea.uid) && r.text.includes("Bea writes:")),
+        `the search saw no response carrying Bea's answers, where the results would be (${everything.length} responses: ${everything.map((r) => `${r.url} ${r.text.length}`).slice(0, 14).join("; ")})`,
+      );
       const applicants = [PEOPLE.bea, PEOPLE.carl, PEOPLE.dara, PEOPLE.elio, PEOPLE.finn, PEOPLE.gus];
       const addresses = applicants.flatMap((p) => [p.email, p.universityEmail]);
       for (const { url, text } of everything) {
         for (const address of addresses) assert.ok(!text.includes(address), `${url} carried ${address}`);
-        for (const key of OUTSIDE_CHECK_KEYS) assert.ok(!text.includes(key), `${url} carried ${JSON.stringify(key)}`);
+        for (const key of [...OUTSIDE_CHECK_KEYS, ...OUTSIDE_CHECK_WORDS]) assert.ok(!text.includes(key), `${url} carried ${JSON.stringify(key)}`);
       }
       const rendered = await page.content();
       for (const address of addresses) assert.ok(!rendered.includes(address), `the page carried ${address}`);
+      for (const word of OUTSIDE_CHECK_WORDS) assert.ok(!rendered.includes(word), `the page carried ${JSON.stringify(word)}`);
     });
   } finally {
     received.stop();

@@ -15,7 +15,7 @@ export const STEPS = {
     "the shared sections, the course's own and the time step are answered",
     "leaving and coming back keeps every answer",
     "the application is sent and the receipt is in the mail catcher",
-    "a sent application cannot be changed, by the page or by a direct request",
+    "a sent application is refused every change by a direct request, in the site's own sentence, and its answers are unchanged",
     "a second application has the shared sections done, asks for an order and is sent",
   ],
   /**
@@ -38,16 +38,17 @@ export const STEPS = {
   negative: [
     "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "another person's application, by its id, is answered exactly as one that does not exist, as a page and as a request",
-    "a member whose application was sent can neither save nor send it again, by the page or by a direct request",
+    "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them",
     "applying to a closed intake is refused in the site's words, and a draft or invitation intake answers as one that is not there",
     "an Autumn application still opens and draws what its record holds",
+    "an intake still switched open after its apply-by day takes an application, says it is late, and the deciders' list shows it after the deadline",
     "a signed-out visitor to an apply page is drawn the sign-in card, and every response asks crawlers not to list it",
   ],
   admin: [
-    "a testimonial is added with each line's own switch, and only the published one on the lines switched on is on the public course page",
-    "the outside check on one application runs on the admin's press and is answered by the stand-in",
-    "email by stage is tested to the admin and then sent once to each person who started and did not send, and to nobody else",
-    "pressing send again sends nothing",
+    "testimonials are added with each line's own switch, and only a published one, on the lines switched on, is on the public course page",
+    "the two outside checks on one application run on the admin's press and are answered by the stand-ins",
+    "email by stage is tested to the admin and then sent once to each person who started and did not send, and the mailbox grows by exactly those",
+    "a second attempt to send it, by the button and by a direct request, sends nothing",
   ],
   lead: [
     "a lead sees an application with the address and the whole of what reviewers wrote, and no block for the outside checks",

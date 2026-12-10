@@ -191,3 +191,24 @@ test("the emulator browser spec's job holds no real sign-in, so it may trace and
   assert.match(uploads[0].text, /retention-days:\s*3\b/);
   assert.ok(uploadPaths(uploads[0].text).length > 0);
 });
+
+test("an upload whose path crosses a dot folder carries `include-hidden-files: true`, or it uploads nothing", () => {
+  let checked = 0;
+  for (const file of workflows()) {
+    for (const job of jobsOf(file.text)) {
+      for (const step of job.steps) {
+        if (!/uses:\s*actions\/upload-artifact@/.test(step.text)) continue;
+        const paths = uploadPaths(step.text).filter((p) => !p.startsWith("!"));
+        const hidden = paths.filter((p) => p.split("/").some((part) => part.startsWith(".") && part !== "." && part !== ".."));
+        if (hidden.length === 0) continue;
+        checked += 1;
+        assert.match(
+          step.text.replace(/^\s*#.*$/gm, ""),
+          /include-hidden-files:\s*true/,
+          `${file.name}: job "${job.name}", step "${step.title}" uploads ${JSON.stringify(hidden)}, under a dot folder, with no include-hidden-files: true: the upload would report success and carry nothing`,
+        );
+      }
+    }
+  }
+  assert.ok(checked >= 2, "the walk found too few uploads under a dot folder to be reading the workflows");
+});

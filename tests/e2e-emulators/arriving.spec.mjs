@@ -15,11 +15,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { messagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
-import { newIdentityPage } from "../../scripts/e2e/lib/browser.mjs";
 import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
 import { sendAsSeeded } from "../../scripts/e2e/emulators/seedApplications.mjs";
-import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
+import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const WAIT = 30_000;
@@ -28,7 +27,7 @@ const application = (who) => `${READ}/applications/${who.uid}`;
 
 /** Opens a second identity, signed in as `who`, and hands it to `work`. */
 async function as(browser, who, work) {
-  const { context, page } = await newIdentityPage(browser);
+  const { context, page } = await newSitePage(browser);
   try {
     await stubRecaptchaOnLoopback(page, origin);
     await signInAs(page, who);

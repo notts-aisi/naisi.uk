@@ -293,11 +293,11 @@ test("every upload step uploads the state directory or the artifact directory an
   const EMULATOR_SUITE = ["node_modules/.cache/browser-spec/artifacts", "node_modules/.cache/browser-spec/*.log"];
   const isAllowed = (path) =>
     allowed.has(path.replace(/\/$/, "")) ||
-    EMULATOR_SUITE.includes(path) ||
     path === `${artifactsDir}/*.png` ||
     path === `${artifactsDir}/*.txt` ||
     path === "!**/*.trace.zip";
-  const offenders = uploads.filter((u) => !isAllowed(u.path)).map((u) => `${u.where} uploads ${u.path}`);
+  // The emulator suite's paths are allowed in ITS workflow and nowhere else.
+  const offenders = uploads.filter((u) => !(isAllowed(u.path) || (u.where.startsWith(".github/workflows/browser-spec.yml:") && EMULATOR_SUITE.includes(u.path)))).map((u) => `${u.where} uploads ${u.path}`);
   assert.deepEqual(
     offenders,
     [],

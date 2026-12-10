@@ -19,11 +19,12 @@ import { getMessage, hrefUrls, messagesTo, proveSmtpReachesMailpit, waitForMessa
 import { pauseTracingFor, waitForRecaptchaWidget } from "../../scripts/e2e/lib/browser.mjs";
 import { INTAKE, TERM, WORDS } from "../../scripts/e2e/emulators/people.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, confirmationWords } from "../../scripts/e2e/emulators/words.mjs";
+import { applyModel, applyWords, confirmationWords } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, target } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
+const M = await applyModel();
 const C = await confirmationWords();
 const WAIT = 30_000;
 const RUN = Date.now().toString(36);
@@ -163,7 +164,6 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByLabel("Which evenings suit you best?").fill("Tuesday and Thursday");
       await carryOn(page);
       await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
-      await page.getByText(W.SAVE_WORDS.saving).waitFor({ state: "detached", timeout: WAIT }).catch(() => {});
     });
 
     await step(STEPS.applicant[6], async () => {
@@ -196,15 +196,19 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: W.SENT_ALREADY }).waitFor({ timeout: WAIT });
       assert.equal(await page.getByRole("button", { name: W.SEND }).count(), 0);
-      const save = await requestAs(page, "PUT", API_FIRST, { kind: "answers", setId: "fd-reading", answers: { explain: "Changed after sending, as a direct request." } });
-      assert.ok(save.status >= 400 && save.status < 500, `a direct save after sending answered ${save.status}`);
-      const week = await requestAs(page, "PUT", API_FIRST, { kind: "week", days: ["", "", "", "", "", "", ""] });
-      assert.ok(week.status >= 400 && week.status < 500, `a direct week save after sending answered ${week.status}`);
-      const again = await requestAs(page, "POST", `${API_FIRST}/send`, {});
-      assert.ok(again.status >= 400 && again.status < 500, `a second send answered ${again.status}`);
+      const refused = async (what, method, path, body) => {
+        const answer = await requestAs(page, method, path, body);
+        assert.equal(answer.status, 409, `${what} answered ${answer.status}, not the 409 the site gives for a sent application`);
+        assert.equal(answer.json?.error, M.ALREADY_SENT, `${what} was not refused in the site's sentence for a sent application`);
+      };
+      await refused("a save of the course's own answers", "PUT", API_FIRST, { kind: "answers", setId: "fd-reading", answers: { explain: "Changed after sending, as a direct request." } });
+      await refused("a save of a shared section's answers", "PUT", API_FIRST, { kind: "answers", setId: "sh-about-ai", answers: { hope: "Changed after sending, a shared answer, as a direct request." } });
+      await refused("a save of the usual week", "PUT", API_FIRST, { kind: "week", days: ["", "", "", "", "", "", ""] });
+      await refused("a second send", "POST", `${API_FIRST}/send`, {});
       await page.goto(`${origin}${READ_FIRST}`, { waitUntil: "domcontentloaded" });
       await page.getByText(WORDS.explain).first().waitFor({ timeout: WAIT });
       assert.equal(await page.getByText("Changed after sending").count(), 0, "a refused change is on the page");
+      assert.ok((await page.locator("body").innerText()).includes(WORDS.hope), "the shared answer is not on the page as it was sent");
     });
 
     await step(STEPS.applicant[9], async () => {

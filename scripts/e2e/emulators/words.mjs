@@ -10,3 +10,7 @@ const { loadTs } = createLoader({ stubs: [["server-only", "export {};"]] });
 export const applyWords = () => loadTs("features/applications/applyIntake/words.ts");
 /** The confirmation email's lines (src/lib/applications/intakes/confirmationWords.ts). */
 export const confirmationWords = () => loadTs("lib/applications/intakes/confirmationWords.ts");
+/** The apply routes' own sentences and limits (src/lib/applications/intakes/apply/model.ts). */
+export const applyModel = () => loadTs("lib/applications/intakes/apply/model.ts");
+/** The deciders' own sentences (src/lib/applications/intakes/decide/model.ts). */
+export const decideModel = () => loadTs("lib/applications/intakes/decide/model.ts");

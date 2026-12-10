@@ -19,6 +19,7 @@
  */
 import { AUTH_EMULATOR_HOST, EMULATOR_WEB_API_KEY, ORIGIN, SEEDED_PASSWORD } from "./config.mjs";
 import { INTAKE, PEOPLE, SETS, TERM, WORDS } from "./people.mjs";
+import { closeTheClosedIntake } from "./seed.mjs";
 
 const api = (intake) => `${ORIGIN}/api/admissions/forms/${TERM}/intakes/${intake}/application`;
 
@@ -81,6 +82,14 @@ export async function seedApplications(origin = ORIGIN) {
     await fillFoundations(cookie, saying, who === PEOPLE.finn ? WORDS.link : null);
     await call(cookie, "POST", `${api(INTAKE.foundations)}/send`, {});
   }
+  // Ivy sends to the closed intake while it is still open, and then it is switched closed.
+  const ivy = await sessionCookieFor(PEOPLE.ivy);
+  const closedUrl = api(INTAKE.closed);
+  await call(ivy, "PUT", closedUrl, { kind: "start" });
+  await call(ivy, "PUT", closedUrl, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `Ivy writes: ${WORDS.long}` } });
+  await call(ivy, "PUT", closedUrl, { kind: "answers", setId: SETS.closedOwn, answers: { why: "Ivy wanted this course." } });
+  await call(ivy, "POST", `${closedUrl}/send`, {});
+  await closeTheClosedIntake();
   for (const who of [PEOPLE.gus, PEOPLE.hal]) {
     const cookie = await sessionCookieFor(who);
     await call(cookie, "PUT", api(INTAKE.policy), { kind: "start" });

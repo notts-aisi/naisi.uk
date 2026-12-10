@@ -35,10 +35,14 @@
  *   npm run e2e:emulators -- --seed-only        start the emulators, seed, stop
  *   npm run e2e:emulators -- --serve            everything but the specs, left running until stopped
  */
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { OUTSIDE_ALLOWLIST, unallowedHosts } from "./e2e/emulators/outside.mjs";
+import { startStandIns } from "./e2e/emulators/standIns.mjs";
 import { STEPS } from "./e2e/emulators/steps.mjs";
 import { FAKE_CLAUDE_KEY, startFakeClaude } from "./e2e/lib/fakeClaude.mjs";
 import { clearMailbox, mailpitAvailable } from "./e2e/lib/mailpit.mjs";
@@ -52,6 +56,7 @@ import {
   ORIGIN,
   PORTS,
   PROJECT_ID as CONFIGURED_PROJECT_ID,
+  STAND_INS_URL,
   STORAGE_EMULATOR_HOST,
 } from "./e2e/emulators/config.mjs";
 
@@ -66,15 +71,47 @@ const BUILD_MARKER = join(WORK, "build.json");
 export const MARKER_DIR = join(WORK, "markers");
 export const ARTIFACTS_DIR = join(WORK, "artifacts");
 const SPEC_DIR = join(ROOT, "tests", "e2e-emulators");
+const OUTBOUND_LOG = join(WORK, "outbound.log");
+/** No spec file may run longer than this: a hung step ends the file, not the job. */
+const SPEC_TIMEOUT_MS = 8 * 60 * 1000;
 
 const log = (line) => console.log(`[e2e:emulators] ${line}`);
 
 /** Names a child may inherit from this process: nothing that carries a credential. */
-const INHERITED = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TERM", "CI", "GITHUB_ACTIONS", "JAVA_HOME", "SHELL", "USER", "TZ", "PLAYWRIGHT_BROWSERS_PATH", "E2E_TRACE", "ImageOS", "ImageVersion"];
+const INHERITED = ["PATH", "TMPDIR", "LANG", "LC_ALL", "TERM", "CI", "GITHUB_ACTIONS", "JAVA_HOME", "SHELL", "USER", "TZ", "PLAYWRIGHT_BROWSERS_PATH", "E2E_TRACE", "ImageOS", "ImageVersion"];
 
-function baseEnv() {
+/**
+ * A scratch home for everything that is not the browser: the emulators, the
+ * seed, the build, the site and the mail catcher run with `HOME`, the config
+ * folders and the cloud-tools folder pointed at a folder this run makes and
+ * removes, and with no credential variable at all, so no login or key on a
+ * developer's machine can be found by any library. Only the browser child
+ * keeps the real home (Playwright's browser is cached under it), and it holds
+ * no library that reads a credential.
+ */
+const REAL_HOME = homedir();
+let scratchHome = null;
+
+/** The variables that put a process's home somewhere, for a given folder. Pure. */
+export function homeEnv(dir) {
+  return {
+    HOME: dir,
+    XDG_CONFIG_HOME: join(dir, ".config"),
+    XDG_CACHE_HOME: join(dir, ".cache"),
+    CLOUDSDK_CONFIG: join(dir, ".gcloud"),
+    // The emulator jars are cached under the real home, and are only read.
+    FIREBASE_EMULATORS_PATH: join(REAL_HOME, ".cache", "firebase", "emulators"),
+  };
+}
+
+function baseEnv({ realHome = false } = {}) {
   const env = {};
   for (const name of INHERITED) if (process.env[name] !== undefined) env[name] = process.env[name];
+  if (realHome) env.HOME = REAL_HOME;
+  else {
+    if (!scratchHome) scratchHome = mkdtempSync(join(WORK, "home-"));
+    Object.assign(env, homeEnv(scratchHome));
+  }
   // Never consulted, and no update check or login prompt on a machine with one.
   env.FIREBASE_CLI_DISABLE_UPDATE_CHECK = "true";
   env.NO_UPDATE_NOTIFIER = "1";
@@ -129,6 +166,12 @@ function siteEnv() {
     ANTHROPIC_API_KEY: FAKE_CLAUDE_KEY,
     ANTHROPIC_BASE_URL: FAKE_CLAUDE_URL,
     PANGRAM_API_KEY: "browser-spec-stand-in-not-a-key",
+    // The blocker (preload.cjs): refuses and records every connection to another host, and points the
+    // detector's and the reCAPTCHA check's addresses at the stand-ins on loopback.
+    BROWSER_SPEC_OUTBOUND_LOG: OUTBOUND_LOG,
+    BROWSER_SPEC_STAND_INS: STAND_INS_URL,
+    // The Admin SDK's credential lookup asks the cloud metadata address who it is; with emulators it needs no answer.
+    METADATA_SERVER_DETECTION: "none",
     NODE_OPTIONS: `--require ${PRELOAD}`,
   };
 }
@@ -136,6 +179,7 @@ function siteEnv() {
 /** Children this run started, with the name each is stopped by. */
 const CHILDREN = [];
 let fakeClaude = null;
+let standIns = null;
 let tearingDown = false;
 
 function portInUse(port) {
@@ -163,6 +207,8 @@ async function teardown() {
   tearingDown = true;
   for (const { child } of [...CHILDREN].reverse()) await killAndWait(child);
   if (fakeClaude) await fakeClaude.close();
+  if (standIns) await standIns.close();
+  if (scratchHome) rmSync(scratchHome, { recursive: true, force: true });
 }
 
 function killNow() {
@@ -283,8 +329,18 @@ async function startMailpit() {
   await waitFor("The mail catcher", () => mailpitAvailable(), { timeoutMs: 15_000, child, logFile: "(no log)" });
 }
 
+/** The checked-out commit and a hash of what is changed on top of it, so a reused build is of THIS source. */
+function sourceRevision() {
+  try {
+    const git = (args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    return `${git(["rev-parse", "HEAD"]).trim()}+${createHash("sha1").update(git(["diff", "HEAD", "--", "src", "public", "next.config.ts", "package.json"])).digest("hex")}`;
+  } catch {
+    return "unknown";
+  }
+}
+
 async function ensureBuild(skipBuild) {
-  const wanted = { project: PROJECT_ID, origin: ORIGIN, authPort: PORTS.auth, firestorePort: PORTS.firestore, storagePort: PORTS.storage };
+  const wanted = { project: PROJECT_ID, origin: ORIGIN, authPort: PORTS.auth, firestorePort: PORTS.firestore, storagePort: PORTS.storage, source: sourceRevision() };
   if (skipBuild) {
     try {
       const marker = JSON.parse(readFileSync(BUILD_MARKER, "utf8"));
@@ -317,11 +373,14 @@ async function startServer() {
 
 /**
  * The order the specs run in. They share one seeded world, so the order is part
- * of what each assumes: the reviewer counts the queue before the applicant adds
- * to it, and the lead decides last, because a decision that has been sent
- * changes what an applicant's page says. A spec not listed runs after these.
+ * of what each assumes: the admin presses both outside checks on Bea's
+ * application BEFORE the reviewer's search for them (a search that finds
+ * nothing proves nothing unless there was something to find; the reviewer spec
+ * checks the results are there), the reviewer counts the queue before the
+ * applicant adds to it, and the lead decides last, because a decision that has
+ * been sent changes what an applicant's page says. A spec not listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "reviewer", "negative", "admin", "applicant", "lead"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead"];
 
 /** The spec files to run, by the filters given. */
 export function specFiles({ only = null, arriving = false } = {}) {
@@ -363,6 +422,34 @@ export function markerProblems(files) {
 }
 
 /**
+ * NOTHING LEAVES FOR AN OUTSIDE SERVICE. The server's blocker records the host
+ * of every connection it refused, and every browser context records the host of
+ * every request it refused (`outside-<spec>.json` in the marker folder). The
+ * run fails if either holds a host that is not on the allowlist.
+ */
+export function outsideProblems() {
+  const seen = [];
+  const where = [];
+  try {
+    for (const host of readFileSync(OUTBOUND_LOG, "utf8").split("\n").filter(Boolean)) {
+      seen.push(host);
+      where.push(`the server tried ${host}`);
+    }
+  } catch {
+    /* no record: nothing was refused */
+  }
+  for (const name of existsSync(MARKER_DIR) ? readdirSync(MARKER_DIR) : []) {
+    if (!/^outside-.*\.json$/.test(name)) continue;
+    for (const host of JSON.parse(readFileSync(join(MARKER_DIR, name), "utf8"))) {
+      seen.push(host);
+      where.push(`a browser in ${name.replace(/^outside-|\.json$/g, "")} tried ${host}`);
+    }
+  }
+  const bad = unallowedHosts(seen, OUTSIDE_ALLOWLIST);
+  return bad.length ? [`Something tried to leave this machine for: ${bad.join(", ")} (${[...new Set(where)].join("; ")}).`] : [];
+}
+
+/**
  * Runs the specs one file at a time, in the order given (Node's runner takes a
  * list of files in an order of its own), and says what happened to each. The
  * code is 0 only when every file passed.
@@ -371,11 +458,11 @@ async function runSpecs(files) {
   let worst = 0;
   for (const file of files) {
     const code = await new Promise((resolve) => {
-      const child = spawn(process.execPath, ["--test", file], {
+      const child = spawn(process.execPath, ["--test", `--test-timeout=${SPEC_TIMEOUT_MS}`, file], {
         cwd: ROOT,
         stdio: "inherit",
         env: {
-          ...baseEnv(),
+          ...baseEnv({ realHome: true }),
           ...emulatorEnv(),
           E2E_EMULATORS: "1",
           E2E_EMULATORS_ORIGIN: ORIGIN,
@@ -409,6 +496,7 @@ async function main() {
 
   preflight();
   mkdirSync(WORK, { recursive: true });
+  rmSync(OUTBOUND_LOG, { force: true });
   mkdirSync(MARKER_DIR, { recursive: true });
   mkdirSync(ARTIFACTS_DIR, { recursive: true });
   rmSync(MARKER_DIR, { recursive: true, force: true });
@@ -429,6 +517,7 @@ async function main() {
     t = Date.now();
     await startMailpit();
     fakeClaude = await startFakeClaude({ port: PORTS.fakeClaude, log });
+    standIns = await startStandIns({ port: PORTS.standIns, log });
     await startServer();
     await seedApplications();
     await clearMailbox();
@@ -442,7 +531,7 @@ async function main() {
     t = Date.now();
     const code = await runSpecs(files);
     lap("specs", t);
-    const problems = code === 0 ? markerProblems(files) : [];
+    const problems = [...(code === 0 ? markerProblems(files) : []), ...outsideProblems()];
     for (const problem of problems) console.error(`[e2e:emulators] ${problem}`);
     await teardown();
     const ok = code === 0 && problems.length === 0;
@@ -455,4 +544,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

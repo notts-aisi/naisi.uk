@@ -16,7 +16,7 @@ test("smoke: a seeded member signs in and the member area opens", async (t) => {
     await recorder.step(STEPS.smoke[0], async () => {
       await signInAs(page, PEOPLE.bea);
       await page.goto(`${origin}/profile`, { waitUntil: "domcontentloaded" });
-      await page.getByText(PEOPLE.bea.email, { exact: false }).first().waitFor({ timeout: 30_000 }).catch(() => {});
+      await page.getByText(PEOPLE.bea.email, { exact: false }).first().waitFor({ timeout: 30_000 });
       assert.ok(!new URL(page.url()).pathname.startsWith("/login"), `still on ${page.url()}`);
     });
   } finally {
