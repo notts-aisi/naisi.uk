@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import Button from "@/components/ui/Button";
 import { useHydrated } from "@/hooks/useHydrated";
 
@@ -14,7 +14,7 @@ import { useHydrated } from "@/hooks/useHydrated";
  * included. `tests/hydrated-buttons.test.mjs` walks the application, course and testimonial screens and fails one
  * that draws a pressable button that is neither of these nor gated by `useHydrated` itself.
  */
-export function HydratedButton({ disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function HydratedButton({ disabled, ...rest }: ComponentProps<"button">) {
   const hydrated = useHydrated();
   return <button {...rest} disabled={!hydrated || disabled} />;
 }
