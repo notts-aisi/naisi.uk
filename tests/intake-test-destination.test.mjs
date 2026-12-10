@@ -64,7 +64,7 @@ describe("1. the request names a word", () => {
     assert.deepEqual(destination.parseTestTo(undefined), { ok: true, value: "me" });
     assert.deepEqual(destination.parseTestTo("me"), { ok: true, value: "me" });
     assert.deepEqual(destination.parseTestTo("shared"), { ok: true, value: "shared" });
-    for (const bad of ["zach@example.com", "ME", "Shared", "", null, 1, true, ["shared"], { to: "shared" }, "shared ", "me@x.org"]) {
+    for (const bad of ["zach@example.com", "ME", "Shared", "", null, 1, true, ["shared"], { to: "shared" }, "shared ", "me\u0040x.example.org"]) {
       assert.equal(destination.parseTestTo(bad).ok, false, JSON.stringify(bad));
     }
   });
