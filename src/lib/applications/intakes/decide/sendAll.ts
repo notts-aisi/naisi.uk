@@ -35,6 +35,8 @@ export type SendAllReceipt = {
   firstRefusal: string | null;
   /** How many that would have gone were not reached before the press ran out of time: press Send again. Absent when none. */
   left?: number;
+  /** Sent, and the account stays waiting because its university email is not confirmed: an admin approves it from Approvals. Absent when none. */
+  stayedWaiting?: number;
 };
 
 export async function sendAllReady(
@@ -74,6 +76,7 @@ export async function sendAllReady(
       continue;
     }
     receipt.sent += 1;
+    if (sent.value.accountStillWaiting) receipt.stayedWaiting = (receipt.stayedWaiting ?? 0) + 1;
     const delivery = await deliverSentDecision(db, actor, termId, intakeId, row.uid, sent.value);
     if (delivery.emailed) receipt.emailed += 1;
     else if (sent.value.kind) receipt.notEmailed += 1;

@@ -202,6 +202,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
                     done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
                     done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
+                    done.stayedWaiting ? `${done.stayedWaiting} stayed waiting, see Approvals.` : "",
                   ]
                     .filter(Boolean)
                     .join(" ");
