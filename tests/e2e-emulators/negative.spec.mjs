@@ -64,13 +64,25 @@ test("negative: what the site refuses", async (t) => {
         // A member has no business in the staff pages at all: both addresses send them home, the same way.
         await bea.goto(`${origin}${staffPage(PEOPLE.carl.uid)}`, { waitUntil: "domcontentloaded" });
         await bea.waitForURL((url) => !url.pathname.startsWith("/admin"), { timeout: WAIT });
+        // The page they land on is their OWN home, whose parts load in the browser after it arrives, so its words
+        // at any one moment depend on how far that loading has got (seen once in CI on 10 Dec 2026: one reading
+        // still said "Loading…"). What says "the same, whether the application is there or not" is WHERE they are
+        // sent, and that nothing of the other person reaches them on either page, read once each page has drawn
+        // its own greeting.
         const realAt = new URL(bea.url()).pathname;
+        const greeted = () => bea.locator("main").getByText(/^Hi /).first().waitFor({ timeout: WAIT });
+        await greeted();
         const real = await wordsOf(bea);
         await bea.goto(`${origin}${staffPage(NO_SUCH_ID)}`, { waitUntil: "domcontentloaded" });
         await bea.waitForURL((url) => !url.pathname.startsWith("/admin"), { timeout: WAIT });
-        assert.equal(realAt, new URL(bea.url()).pathname);
-        assert.equal(real, await wordsOf(bea), "another person's application is drawn differently from one that does not exist");
-        assert.ok(!real.includes(PEOPLE.carl.displayName), "the page names the other person");
+        assert.equal(realAt, new URL(bea.url()).pathname, "another person's application sends a member somewhere else than one that does not exist");
+        await greeted();
+        const nowhere = await wordsOf(bea);
+        for (const [which, words] of [["another person's application", real], ["one that does not exist", nowhere]]) {
+          assert.ok(words.includes(`Hi ${PEOPLE.bea.displayName.split(" ")[0]}`), `the page for ${which} is not the member's own home`);
+          assert.ok(!words.includes(PEOPLE.carl.displayName), `the page for ${which} names the other person`);
+          assert.ok(!words.includes(PEOPLE.carl.uid), `the page for ${which} carries the other person's id`);
+        }
         const other = await requestAs(bea, "GET", staffApi(PEOPLE.carl.uid));
         const none = await requestAs(bea, "GET", staffApi(NO_SUCH_ID));
         assert.equal(other.status, none.status);
