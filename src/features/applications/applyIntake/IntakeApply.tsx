@@ -21,6 +21,7 @@ import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { base, rankRequest, sendRequest } from "./client";
+import ConfirmEmailButton from "./ConfirmEmailButton";
 import QuestionField from "./QuestionField";
 import { useApplySaver, type SaverState } from "./useApplySaver";
 import * as W from "./words";
@@ -451,7 +452,7 @@ export default function IntakeApply(props: ApplyProps) {
         {props.keptBack ? (
           <div className={form.notice} data-tone="warn">
             <p>{W.KEPT_BACK_BEFORE_SENDING}</p>
-            <p><Link href="/pending-approval" className={form.textLink}>{W.CONFIRM_EMAIL_LINK}</Link></p>
+            <p><ConfirmEmailButton target={props.keptBack} /></p>
           </div>
         ) : null}
         <ul className={styles.checkList}>

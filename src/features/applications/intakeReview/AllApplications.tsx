@@ -6,7 +6,6 @@ import Select from "@/components/ui/Select";
 import type { ListedStage } from "@/lib/applications/intakes/review/model";
 import {
   ADMIN_LETS_THROUGH,
-  CONFIRMED_SINCE,
   LET_THROUGH,
   NOT_CONFIRMED_YET,
   STAGE_LABEL,
@@ -14,7 +13,7 @@ import {
   LEANS,
   LEAN_LABEL,
   WAITING_LEDE,
-  WAITING_TITLE,
+  waitingHeading,
 } from "@/lib/applications/intakes/review/model";
 import { own } from "@/lib/applications/keys";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
@@ -92,7 +91,7 @@ function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]
   return (
     <section className={styles.waiting} aria-labelledby="waiting-title">
       <h2 id="waiting-title" className={styles.waitingTitle}>
-        {WAITING_TITLE} · {waiting.count}
+        {waitingHeading(waiting.count, waiting.ready)}
       </h2>
       <p className={styles.note}>{WAITING_LEDE}</p>
       {waiting.canLetThrough ? null : <p className={styles.note}>{ADMIN_LETS_THROUGH}</p>}
@@ -103,7 +102,7 @@ function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]
             <span className={styles.applicant}>{row.name || "No name"}</span>
             <span className={styles.sub}>{row.sentLine}</span>
             <span className={styles.sub}>{row.why}</span>
-            <span className={styles.sub}>{row.confirmedSince ? CONFIRMED_SINCE : NOT_CONFIRMED_YET}</span>
+            {row.confirmedSince ? null : <span className={styles.sub}>{NOT_CONFIRMED_YET}</span>}
             {waiting.canLetThrough ? (
               <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid)}>
                 {busy === row.uid ? "Letting it through…" : LET_THROUGH}

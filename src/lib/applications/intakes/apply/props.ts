@@ -1,4 +1,5 @@
 import type { QuestionSegment } from "@/lib/answers/questionMaths";
+import type { ConfirmTarget } from "./confirmTarget";
 import type { AboutYou } from "../../model";
 import type { FormQuestionType } from "../formModel";
 import type { AnswerValue } from "./model";
@@ -59,7 +60,7 @@ export type ApplyProps = {
    * This account is waiting for approval and its university email is absent or not confirmed: it can send, and
    * what it sends is kept back for a check. Said on Check and send, before sending.
    */
-  keptBack: boolean;
+  keptBack: ConfirmTarget | null;
   shared: SectionProps[];
   own: SectionProps[];
   timeSection: SectionProps | null;

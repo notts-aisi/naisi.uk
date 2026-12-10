@@ -311,8 +311,10 @@ describe("3. the deciders' block", () => {
       const wen = waiting.rows.find((row) => row.uid === "wen");
       const pia = waiting.rows.find((row) => row.uid === "pia");
       assert.equal(wen.name, "Wen Zhao");
-      assert.equal(wen.why, "University email not confirmed");
-      assert.equal(wen.confirmedSince, true, "read live from the account");
+      assert.equal(wen.why, "Email confirmed, ready to let through", "confirmed since, read live from the account");
+      assert.equal(wen.confirmedSince, true);
+      assert.equal(waiting.ready, 1);
+      assert.equal(waiting.rows[0].uid, "wen", "ready rows are listed first");
       assert.match(wen.sentLine, /^Sent /);
       assert.equal(pia.why, "No university email");
       assert.equal(pia.confirmedSince, false);
@@ -469,7 +471,8 @@ describe("5. the mark reads fail-closed, and the stage is one function", () => {
     const view = (await list("zach", "?view=all")).body.view;
     assert.equal(view.total, 0);
     assert.equal(view.waiting.count, 1);
-    assert.equal(view.waiting.rows[0].why, "University email not confirmed");
+    // Bea's account has a confirmed address, so the unreadable mark reads as ready for an admin to look at.
+    assert.equal(view.waiting.rows[0].why, "Email confirmed, ready to let through");
   });
 
   test("the stage function gives kept-back first, and no filter, tile or count matches it", () => {
@@ -497,6 +500,83 @@ async function callAsNobodyStored(handler, params, body) {
   return { status: response.status, body: structuredClone(response.body) };
 }
 
+describe("3b. confirming the email, and what letting through keeps", () => {
+  test("a ready row is first, the heading counts them, and confirming lets nothing through by itself", async () => {
+    await everybodySends();
+    // Pia sent first; Wen later: before confirming, the oldest is first.
+    world.db.poke(appPath("pia"), { sentAt: new Date("2027-01-02T10:00:00Z") });
+    world.db.poke(appPath("wen"), { sentAt: new Date("2027-01-05T10:00:00Z") });
+    let waiting = (await list("zach", "?view=all")).body.view.waiting;
+    assert.deepEqual(waiting.rows.map((row) => row.uid), ["pia", "wen"]);
+    assert.equal(waiting.ready, 0);
+    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
+    waiting = (await list("zach", "?view=all")).body.view.waiting;
+    assert.deepEqual(waiting.rows.map((row) => row.uid), ["wen", "pia"]);
+    assert.equal(waiting.ready, 1);
+    const model = await lib("applications", "intakes", "review", "model.ts");
+    assert.equal(model.waitingHeading(waiting.count, waiting.ready), "Sent, waiting for a check · 2 (1 ready to let through)");
+    assert.equal(model.READY_TO_LET_THROUGH, "Email confirmed, ready to let through");
+    assert.ok(world.db.read(appPath("wen")).keptBack, "confirming does not let it through");
+    assert.deepEqual((await list("lloyd")).body.view.rows.map((row) => row.uid), ["bea"]);
+  });
+
+  test("letting through keeps the ORIGINAL send: sent before the apply-by date and let through after it is not late", async () => {
+    fresh();
+    await fillIn("wen");
+    await send("wen");
+    const sentAt = world.db.read(appPath("wen")).sentAt;
+    assert.equal(world.db.read(appPath("wen")).afterDeadline, false);
+    // Time passes: the apply-by date goes by before an admin lets it through.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applyBy`]: new Date(Date.now() - 86_400_000) });
+    assert.equal((await through("zach", "wen")).status, 200);
+    const after = world.db.read(appPath("wen"));
+    assert.equal(after.afterDeadline, false);
+    assert.equal(after.sentAt.getTime(), sentAt.getTime());
+    assert.equal(after.letThrough.byUid, "zach");
+    assert.ok(after.letThrough.at instanceof Date);
+    const row = (await list("zach", "?view=all")).body.view.rows.find((each) => each.uid === "wen");
+    assert.equal(row.afterDeadline, false);
+    assert.ok(!/after the deadline/.test(row.sentLine));
+    const mine = await lib("applications", "intakes", "apply", "mine.ts");
+    const page = await mine.loadOwnApplicationPage(world.db, user("wen"), TERM, INTAKE, new Date(Date.now() - 3_600_000));
+    assert.ok(page.sentLabel);
+  });
+
+  test("the Confirm it now button: starts the existing flow for an address, or goes to add one, with a way back on this site only", async () => {
+    const target = await lib("applications", "intakes", "apply", "confirmTarget.ts");
+    const about = (over) => ({ universityEmail: "wen@nottingham.ac.uk", universityEmailVerified: false, preferredName: "Wen", ...over });
+    const path = `/applications/${TERM}/${INTAKE}`;
+    const back = `/apply/${TERM}/${INTAKE}`;
+    assert.deepEqual(target.confirmTargetOf(about({}), back), { address: "wen@nottingham.ac.uk", preferredName: "Wen", addHref: `/register?next=${encodeURIComponent(back)}` });
+    assert.equal(target.confirmTargetOf(about({ universityEmailVerified: true }), back), null);
+    const none = target.confirmTargetOf(about({ universityEmail: "  " }), back);
+    assert.equal(none.address, null);
+    assert.equal(none.addHref, `/register?next=${encodeURIComponent(back)}`);
+    // A way back that is not a path of this site's own is dropped.
+    for (const bad of ["https://evil.example/x", "//evil.example", "/admin"]) assert.equal(target.confirmTargetOf(about({ universityEmail: "" }), bad).addHref, "/register", bad);
+    void path;
+    const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
+    assert.equal(W.CONFIRM_NOW, "Confirm it now");
+    // It is the one existing mechanism: the button calls the verify-email route and builds no second one.
+    const button = (await import("node:fs")).readFileSync(join(process.cwd(), "src/features/applications/applyIntake/ConfirmEmailButton.tsx"), "utf8");
+    assert.match(button, /sendUniversityCheck/);
+  });
+
+  test("the list and the page carry the button's target while kept back, and none once the address is confirmed", async () => {
+    const mine = await lib("applications", "intakes", "apply", "mine.ts");
+    fresh();
+    await fillIn("wen");
+    await send("wen");
+    let lines = await mine.listOwnIntakeApplications(world.db, "wen", NOW());
+    assert.equal(lines[0].confirm.address, "wen@students.example.com");
+    assert.equal((await mine.loadOwnApplicationPage(world.db, user("wen"), TERM, INTAKE, NOW())).confirm.address, "wen@students.example.com");
+    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
+    lines = await mine.listOwnIntakeApplications(world.db, "wen", NOW());
+    assert.equal(lines[0].confirm, null);
+    assert.equal(lines[0].keptBack, true, "still waiting for a check: confirming lets nothing through");
+  });
+});
+
 describe("7. what the person reads", () => {
   test("the three sentences, as the owner wrote them, and none of the words an applicant never sees", async () => {
     const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
@@ -504,7 +584,7 @@ describe("7. what the person reads", () => {
     assert.equal(W.keptBackSent("5 Feb 2027"), "Sent 5 Feb 2027. We’ll read it once your university email is confirmed and we’ve checked your account.");
     assert.equal(W.sentOn("5 Feb 2027", true), W.keptBackSent("5 Feb 2027"));
     assert.match(W.sentOn("5 Feb 2027"), /We’re reading applications as they come in/);
-    for (const sentence of [W.KEPT_BACK_BEFORE_SENDING, W.keptBackSent("5 Feb 2027"), W.CONFIRM_EMAIL_LINK]) {
+    for (const sentence of [W.KEPT_BACK_BEFORE_SENDING, W.keptBackSent("5 Feb 2027"), W.CONFIRM_NOW]) {
       assert.ok(!/\b(?:held|on hold|flagged|review queue|waitlist|rejected|pool|scores?|leans?)\b/i.test(sentence), sentence);
     }
   });

@@ -147,8 +147,11 @@ export const WAITING_LEDE =
   "These were sent by accounts that are still waiting for approval and have no confirmed university email. Nobody reads them until an admin lets them through.";
 export const ADMIN_LETS_THROUGH = "An admin lets these through.";
 export const LET_THROUGH = "Let it into review";
-export const CONFIRMED_SINCE = "The address has been confirmed since";
 export const NOT_CONFIRMED_YET = "Not confirmed yet";
+/** A waiting row whose person has confirmed their university email since they sent: ready for an admin to let through. */
+export const READY_TO_LET_THROUGH = "Email confirmed, ready to let through";
+/** The block's heading: how many wait, and how many of them are ready to let through. */
+export const waitingHeading = (count: number, ready: number) => `${WAITING_TITLE} · ${count} (${ready} ready to let through)`;
 export const COULD_NOT_LET_THROUGH = "That did not work. Try again in a moment.";
 export const DECISION_SENT_REVIEW =
   "A decision on this application has been sent, so reviews of it can no longer change.";

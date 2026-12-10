@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ConfirmEmailButton from "@/features/applications/applyIntake/ConfirmEmailButton";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import ApplyCard, { Body } from "@/features/applications/applyIntake/ApplyCard";
 import IntakeApply from "@/features/applications/applyIntake/IntakeApply";
@@ -121,6 +122,7 @@ export default async function ApplyIntakePage({ params }: Params) {
       return (
         <ApplyCard title={W.SENT_ALREADY} actions={[{ href: there, label: W.SEE_YOUR_APPLICATION }]}>
           <Body>{page.keptBack ? W.KEPT_BACK_READ_LATER : W.WHILE_WE_READ}</Body>
+          {page.confirm ? <Body><ConfirmEmailButton target={page.confirm} /></Body> : null}
         </ApplyCard>
       );
     }

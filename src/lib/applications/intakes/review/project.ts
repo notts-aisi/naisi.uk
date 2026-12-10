@@ -8,6 +8,7 @@ import {
   FLAG_LABEL,
   LEANS,
   LEAN_LABEL,
+  READY_TO_LET_THROUGH,
   STAGE_NAMES,
   STAGE_ROW_LABEL,
   type FlagKind,
@@ -260,7 +261,7 @@ export type WaitingRow = {
   email: string;
   sentAt: string | null;
   sentLine: string;
-  /** "University email not confirmed" or "No university email". */
+  /** "Email confirmed, ready to let through" once the address is confirmed; else "University email not confirmed" or "No university email". */
   why: string;
   /** Whether the account's university email has been confirmed SINCE it sent, read live from the account. */
   confirmedSince: boolean;
@@ -268,6 +269,8 @@ export type WaitingRow = {
 
 export type WaitingBlock = {
   count: number;
+  /** How many of them have confirmed their university email since they sent: ready for an admin to let through. */
+  ready: number;
   /** Whether the caller may let one through: an admin alone. A lead sees the rows without the button. */
   canLetThrough: boolean;
   rows: WaitingRow[];
@@ -422,16 +425,28 @@ export function allFor(
     maxPlace: Math.max(3, ...entries.map((entry) => entry.row.place ?? 0)),
     waiting: {
       count: held.length,
+      ready: held.filter((entry) => waiting.confirmed.get(entry.row.uid) === true).length,
       canLetThrough: waiting.canLetThrough,
       rows: held
-        .sort((a, b) => (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") || a.row.uid.localeCompare(b.row.uid))
+        // Ready to let through first, then the oldest send.
+        .sort(
+          (a, b) =>
+            Number(waiting.confirmed.get(b.row.uid) === true) - Number(waiting.confirmed.get(a.row.uid) === true) ||
+            (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") ||
+            a.row.uid.localeCompare(b.row.uid),
+        )
         .map((entry) => ({
           uid: entry.row.uid,
           name: entry.row.name,
           email: gate.email(entry.row.uid) ? entry.row.email : "",
           sentAt: entry.row.sentAt,
           sentLine: sentLine(entry.fact.application),
-          why: entry.fact.application.keptBack?.email === "none" ? WHY_NONE : WHY_UNCONFIRMED,
+          why:
+            waiting.confirmed.get(entry.row.uid) === true
+              ? READY_TO_LET_THROUGH
+              : entry.fact.application.keptBack?.email === "none"
+                ? WHY_NONE
+                : WHY_UNCONFIRMED,
           confirmedSince: waiting.confirmed.get(entry.row.uid) === true,
         })),
     },

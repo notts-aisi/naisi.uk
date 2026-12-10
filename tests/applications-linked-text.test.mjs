@@ -815,6 +815,13 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/features/applications/applyIntake/ConfirmEmailButton.tsx",
+    {
+      built: ["target.addHref"],
+      from: "the register page's profile step with the application's own page as the way back, built on the server (`confirmTargetOf`) from the term and course ids and held to the funnel allowlist, never from stored text",
+    },
+  ],
+  [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     {
       built: ["page.applyHref", "page.carryOnHref"],
