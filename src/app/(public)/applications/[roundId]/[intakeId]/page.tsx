@@ -117,7 +117,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
     <>
       <Card padding="lg" className={styles.empty}>
         <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack, page.confirm !== null && page.confirm.address === null)}</p>
-        {page.confirm ? <p className={styles.emptyBody}><ConfirmEmailButton target={page.confirm} /></p> : null}
+        {page.confirm ? <div className={styles.emptyBody}><ConfirmEmailButton target={page.confirm} /></div> : null}
       </Card>
       <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>

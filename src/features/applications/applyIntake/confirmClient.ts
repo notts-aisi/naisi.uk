@@ -23,3 +23,29 @@ export async function sendConfirmationLink(
     return failed;
   }
 }
+
+/**
+ * The one request "Confirm it now" makes with a TYPED address, from a waiting account that has none or mistyped it:
+ * it stores the address on the account (unconfirmed) and sends the confirmation, in one go, and answers the words
+ * to show when it refuses. `address` comes back when the address was stored but the email did not go, so the plain
+ * button can send it again.
+ */
+export async function saveAndConfirmAddress(
+  email: string,
+  next: string | null,
+): Promise<{ ok: true; address: string; sent: boolean } | { ok: false; error: string; address?: string }> {
+  const failed = { ok: false as const, error: "We could not send the link. Try again in a moment." };
+  try {
+    const response = await fetch("/api/admissions/applications/me/university-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), ...(next ? { next } : {}) }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { address?: unknown; sent?: unknown; error?: unknown };
+    const address = typeof body.address === "string" ? body.address : undefined;
+    if (!response.ok) return { ok: false, error: typeof body.error === "string" ? body.error : failed.error, ...(address ? { address } : {}) };
+    return address ? { ok: true, address, sent: body.sent !== false } : failed;
+  } catch {
+    return failed;
+  }
+}

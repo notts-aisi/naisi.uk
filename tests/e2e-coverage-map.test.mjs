@@ -2563,6 +2563,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
   },
+  "/api/admissions/applications/me/university-email": {
+    reason:
+      "A waiting account adds or corrects its university address from Confirm it now. Executed by tests/intake-waiting-address.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a waiting account with and without an address, one whose address is confirmed, a member), against the real handler; the emulator browser spec drives it as a person.",
+    coverWhen:
+      "When the emulator browser spec's steps for it are listed in a spec's covers.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
     reason:
       "A decider's test of an intake's confirmation email, to their own address. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",

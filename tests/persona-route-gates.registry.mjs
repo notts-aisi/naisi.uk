@@ -877,6 +877,17 @@ export const ROUTES = {
         "a rejected one is refused, and every approved account sees its own.",
     },
   },
+  "/api/admissions/applications/me/university-email": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane (requireIntakeApplicant), the view-as refusal first: a signed-out caller is 401 and a " +
+        "rejected account 403. The address is checked before any document is read, so an empty body is a 400 for " +
+        "every session that gets past the gate; who may then change an address (a waiting account whose address is " +
+        "not confirmed) is decided from the account's own record inside a transaction, and an approved account is " +
+        "told to use its profile.",
+    },
+  },
   "/api/admissions/programmes/menu": {
     GET: {
       expect: adminOnly(200, { lead: 200 }),

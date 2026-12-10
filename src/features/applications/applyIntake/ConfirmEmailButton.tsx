@@ -1,23 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { sendConfirmationLink } from "./confirmClient";
+import { sendConfirmationLink, saveAndConfirmAddress } from "./confirmClient";
 import type { ConfirmTarget } from "@/lib/applications/intakes/apply/confirmTarget";
+import { TextField } from "@/features/applications/apply/fields";
+import { FIELD_LIMITS } from "@/lib/firestore/users";
+import { ADD_ADDRESS_LINE, ADDRESS_LABEL, CANCEL_DIFFERENT_ADDRESS, USE_DIFFERENT_ADDRESS } from "@/lib/applications/applicant/uniEmailWords";
 import form from "@/features/applications/apply/form.module.css";
 import * as W from "./words";
 
 /**
- * "Confirm it now": the one button beside "once your university email is confirmed". It starts the site's own
- * confirmation (the link emailed to the address on the account, the same request the form and the profile make) and
- * asks the page the link lands on to offer the way back to where the person started. It builds no flow of its own.
+ * "Confirm it now": the one button beside "once your university email is confirmed". With an address on the account
+ * it starts the site's own confirmation (the link emailed to that address, the same request the form and the profile
+ * make) and asks the page the link lands on to offer the way back to where the person started. Beside it, "Use a
+ * different address" opens one field, filled with the address on the account, for somebody who mistyped it.
  *
- * An account with no university address has nothing to confirm, so it draws nothing.
+ * An account with NO address has nothing to confirm yet and nowhere on the site to add one (the profile page is
+ * behind approval), so it is given a small form: a line, the field, and "Confirm it now". What is typed goes to
+ * `POST /api/admissions/applications/me/university-email`, which holds it to every rule the profile holds an address
+ * to, stores it unconfirmed and sends the same email.
  */
 export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const address = target.address;
-  if (!address) return null;
+  // The address the account holds as far as this page knows: it follows a successful save, so the next press is for it.
+  const [address, setAddress] = useState<string | null>(target.address);
+  const [typed, setTyped] = useState(target.address ?? "");
+  const [editing, setEditing] = useState(false);
+
   async function press() {
     setBusy(true);
     setNote(null);
@@ -25,12 +35,59 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
     setBusy(false);
     setNote(done.ok ? W.confirmEmailed(address as string, done.sent) : done.error);
   }
+
+  async function saveTyped() {
+    setBusy(true);
+    setNote(null);
+    const done = await saveAndConfirmAddress(typed, target.back);
+    setBusy(false);
+    if (done.ok) {
+      setAddress(done.address);
+      setTyped(done.address);
+      setEditing(false);
+      setNote(W.confirmEmailed(done.address, done.sent));
+      return;
+    }
+    if (done.address) {
+      // Stored, and only the email did not go: the plain button can send it again.
+      setAddress(done.address);
+      setTyped(done.address);
+      setEditing(false);
+    }
+    setNote(done.error);
+  }
+
+  const noteLine = note ? <span role="status"> {note}</span> : null;
+
+  if (!address || editing) {
+    return (
+      <span>
+        {!target.address && !address ? <span className={form.help}>{ADD_ADDRESS_LINE}</span> : null}
+        <TextField label={ADDRESS_LABEL} type="email" inputMode="email" autoComplete="email" maxLength={FIELD_LIMITS.universityEmail} first={typed} onChange={setTyped} />
+        <button type="button" className={form.textLink} disabled={busy || !typed.trim()} onClick={() => void saveTyped()}>
+          {busy ? W.SENDING : W.CONFIRM_NOW}
+        </button>
+        {address ? (
+          <>
+            {" "}
+            <button type="button" className={form.textLink} disabled={busy} onClick={() => { setEditing(false); setTyped(address); }}>
+              {CANCEL_DIFFERENT_ADDRESS}
+            </button>
+          </>
+        ) : null}
+        {noteLine}
+      </span>
+    );
+  }
   return (
     <span>
       <button type="button" className={form.textLink} disabled={busy} onClick={() => void press()}>
         {busy ? W.SENDING : W.CONFIRM_NOW}
+      </button>{" "}
+      <button type="button" className={form.textLink} disabled={busy} onClick={() => { setEditing(true); setNote(null); }}>
+        {USE_DIFFERENT_ADDRESS}
       </button>
-      {note ? <span role="status"> {note}</span> : null}
+      {noteLine}
     </span>
   );
 }
