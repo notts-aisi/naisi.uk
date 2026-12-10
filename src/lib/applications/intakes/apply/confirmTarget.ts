@@ -8,9 +8,9 @@ import type { AboutYou } from "../../model";
  *
  *  - The account HAS a university email that is not confirmed: the button starts that flow for `address`
  *    (`preferredName` greets them in the email), and asks the landing page to offer the way back, `back`.
- *  - The account has NONE: there is nothing to confirm and, for a waiting account, nowhere on the site to add one, so
- *    there is NO button (`address` is null) and the two sentences say only what is true of it ("once we’ve checked
- *    your account").
+ *  - The account has NONE: there is nothing to confirm yet, so `address` is null, the two sentences say only what is
+ *    true of it ("once we’ve checked your account"), and the button draws a small form that adds an address
+ *    (`POST /api/admissions/applications/me/university-email`, `applicant/uniEmailChange.ts`).
  *
  * `back` is a path on this site, held to the funnel allowlist (`safeFunnelReturn`), or null. The route that sends the
  * link and the page it lands on hold it to the same list again.

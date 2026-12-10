@@ -29,9 +29,9 @@ const C = await confirmationWords();
 const WAIT = 30_000;
 const RUN = Date.now().toString(36);
 const LOGIN_EMAIL = `applicant-${RUN}@example.com`;
-// The one address on a real domain: the site only takes a university address
-// there, and the message goes to the local catcher (see the header).
-const UNI_EMAIL = `applicant${RUN}@nottingham.ac.uk`;
+// A university address on the reserved domain the site's rule takes in emulator mode only (src/lib/firebase/emulatorWiring.ts);
+// the message goes to the local catcher (see the header).
+const UNI_EMAIL = `applicant${RUN}@university.example`;
 // Never a secret: it opens an account in an emulator that goes with the run.
 const PASSWORD = `Emulator-${RUN}-only`;
 const FULL_NAME = "Perrin Applewick";

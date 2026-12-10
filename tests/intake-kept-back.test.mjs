@@ -617,10 +617,11 @@ describe("3b. confirming the email, and what letting through keeps", () => {
     assert.match(button, /sendConfirmationLink/);
     const client = (await import("node:fs")).readFileSync(join(process.cwd(), "src/features/applications/applyIntake/confirmClient.ts"), "utf8");
     assert.match(client, /\/api\/verify-email\/send/);
-    assert.match(button, /if \(!address\) return null;/);
+    // No address: the button draws the small form that adds one (tests/intake-waiting-address.test.mjs), not a button for nothing.
+    assert.match(button, /if \(!address \|\| editing\)/);
   });
 
-  test("an account with no university address reads only what is true of it, and has no button", async () => {
+  test("an account with no university address reads only what is true of it, and has no address to send a link to", async () => {
     const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
     assert.equal(W.KEPT_BACK_BEFORE_SENDING_NO_ADDRESS, "You can send this now. We’ll read it once we’ve checked your account.");
     assert.equal(W.keptBackSent("5 Feb 2027", true), "Sent 5 Feb 2027. We’ll read it once we’ve checked your account.");

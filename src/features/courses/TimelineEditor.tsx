@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Button from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
 import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/ResponsiveSelect";
 import { INTAKE_LIMITS, type PhaseColour, type TimelinePhase, type TimelineWeek } from "@/lib/applications/intakes/model";
 import styles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * THE TIMELINE AN INTAKE'S PAGE SHOWS: phases (each a name and one of two
@@ -122,7 +122,7 @@ export default function TimelineEditor({
               disabled={saving}
             />
           </Field>
-          <Button
+          <HydratedUiButton
             variant="ghost"
             onClick={() => {
               setPhases((now) => now.filter((each) => each.id !== phase.id));
@@ -131,17 +131,17 @@ export default function TimelineEditor({
             disabled={saving}
           >
             Remove phase
-          </Button>
+          </HydratedUiButton>
         </div>
       ))}
       <div className={styles.actions}>
-        <Button
+        <HydratedUiButton
           variant="secondary"
           onClick={() => setPhases((now) => [...now, { id: freshPhaseId(now), name: "", colour: "programme" }])}
           disabled={saving || phases.length >= INTAKE_LIMITS.maxPhases}
         >
           Add a phase
-        </Button>
+        </HydratedUiButton>
       </div>
 
       <div className={styles.scrollX}>
@@ -193,24 +193,24 @@ export default function TimelineEditor({
                 />
               </Field>
             </div>
-            <Button variant="ghost" onClick={() => setWeeks((now) => now.filter((_, at) => at !== index))} disabled={saving}>
+            <HydratedUiButton variant="ghost" onClick={() => setWeeks((now) => now.filter((_, at) => at !== index))} disabled={saving}>
               Remove row {index + 1}
-            </Button>
+            </HydratedUiButton>
           </div>
         ))}
       </div>
 
       <div className={styles.actions}>
-        <Button
+        <HydratedUiButton
           variant="secondary"
           onClick={() => setWeeks((now) => [...now, { key: newKey(), numberText: String(nextNumber), title: "", phaseId: null, summary: "" }])}
           disabled={saving || weeks.length >= INTAKE_LIMITS.maxTimelineWeeks}
         >
           Add a week
-        </Button>
-        <Button onClick={save} disabled={saving}>
+        </HydratedUiButton>
+        <HydratedUiButton onClick={save} disabled={saving}>
           {saving ? "Saving…" : "Save the timeline"}
-        </Button>
+        </HydratedUiButton>
       </div>
       {error && (
         <p role="alert" className={styles.error}>

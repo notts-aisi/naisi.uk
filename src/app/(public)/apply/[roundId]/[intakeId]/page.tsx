@@ -122,7 +122,7 @@ export default async function ApplyIntakePage({ params }: Params) {
       return (
         <ApplyCard title={W.SENT_ALREADY} actions={[{ href: there, label: W.SEE_YOUR_APPLICATION }]}>
           <Body>{page.keptBack ? W.keptBackReadLater(page.confirm !== null && page.confirm.address === null) : W.WHILE_WE_READ}</Body>
-          {page.confirm ? <Body><ConfirmEmailButton target={page.confirm} /></Body> : null}
+          {page.confirm ? <div className={form.stateBody}><ConfirmEmailButton target={page.confirm} /></div> : null}
         </ApplyCard>
       );
     }

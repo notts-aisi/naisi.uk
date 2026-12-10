@@ -11,6 +11,7 @@ import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admiss
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import { FREE_WORDS } from "./words";
 import styles from "./availability.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 const USUAL = "usual";
 /** How many weeks the tabs show at once, before the arrow. */
@@ -198,9 +199,9 @@ export default function WhenYoureFreePage({
       weekLine = (
         <div className={styles.notice}>
           <p>{weekView?.changed || dirty ? FREE_WORDS.weekChangedNotRight : FREE_WORDS.weekNotRight}</p>
-          <button type="button" className={styles.primary} onClick={() => void markRight()} disabled={busy}>
+          <HydratedButton type="button" className={styles.primary} onClick={() => void markRight()} disabled={busy}>
             {FREE_WORDS.weekRightButton}
-          </button>
+          </HydratedButton>
         </div>
       );
     }
@@ -227,21 +228,21 @@ export default function WhenYoureFreePage({
       ) : null}
 
       <div className={styles.tabs} role="group" aria-label="Week">
-        <button type="button" className={styles.tab} aria-pressed={tab === USUAL} onClick={() => choose(USUAL)}>
+        <HydratedButton type="button" className={styles.tab} aria-pressed={tab === USUAL} onClick={() => choose(USUAL)}>
           {named(USUAL, FREE_WORDS.usualTab)}
-        </button>
+        </HydratedButton>
         {first > 0 ? (
-          <button
+          <HydratedButton
             type="button"
             className={styles.tab}
             aria-label={FREE_WORDS.earlierWeeks}
             onClick={() => setFirst(Math.max(0, first - TABS_SHOWN))}
           >
             ←
-          </button>
+          </HydratedButton>
         ) : null}
         {shown.map((w) => (
-          <button
+          <HydratedButton
             key={w.week}
             type="button"
             className={`${styles.tab} ${styles.weekMono}`}
@@ -249,17 +250,17 @@ export default function WhenYoureFreePage({
             onClick={() => choose(w.week)}
           >
             {named(w.week, tabLabel(w.week))}
-          </button>
+          </HydratedButton>
         ))}
         {first + TABS_SHOWN < view.weeks.length ? (
-          <button
+          <HydratedButton
             type="button"
             className={styles.tab}
             aria-label={FREE_WORDS.nextWeeks}
             onClick={() => setFirst(first + TABS_SHOWN)}
           >
             →
-          </button>
+          </HydratedButton>
         ) : null}
       </div>
 
@@ -294,9 +295,9 @@ export default function WhenYoureFreePage({
       <p className={styles.hint}>{FREE_WORDS.hint}</p>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={() => void save()} disabled={busy || !dirty}>
+        <HydratedButton type="button" className={styles.primary} onClick={() => void save()} disabled={busy || !dirty}>
           {busy ? FREE_WORDS.saving : tab === USUAL ? FREE_WORDS.saveUsual : FREE_WORDS.saveWeek}
-        </button>
+        </HydratedButton>
         <p className={styles.status} role="status" data-ok={said ? String(said.ok) : "true"}>
           {said ? said.text : dirty ? FREE_WORDS.unsaved : ""}
         </p>
@@ -308,10 +309,10 @@ export default function WhenYoureFreePage({
             <h2 className={styles.leaveTitle}>{FREE_WORDS.leaveTitle}</h2>
             <p>{FREE_WORDS.leaveBody}</p>
             <div className={styles.actions}>
-              <button type="button" className={styles.primary} onClick={dismiss}>
+              <HydratedButton type="button" className={styles.primary} onClick={dismiss}>
                 {FREE_WORDS.leaveStay}
-              </button>
-              <button
+              </HydratedButton>
+              <HydratedButton
                 type="button"
                 className={styles.secondary}
                 onClick={() => {
@@ -320,7 +321,7 @@ export default function WhenYoureFreePage({
                 }}
               >
                 {FREE_WORDS.leaveGo}
-              </button>
+              </HydratedButton>
             </div>
           </div>
         )}

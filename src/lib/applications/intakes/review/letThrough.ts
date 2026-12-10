@@ -40,7 +40,8 @@ import { accessOfIntake } from "./world";
  * STAFF ONLY: nothing an applicant's request loads reaches this file.
  */
 
-export type Refusal = { ok: false; status: 403 | 404 | 409; error: string };
+/** `noLongerFits` is on the refusal that says the questions changed, so the screen can offer the second step. */
+export type Refusal = { ok: false; status: 403 | 404 | 409; error: string; noLongerFits?: true };
 export type Done<T> = { ok: true; value: T };
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
@@ -60,6 +61,11 @@ export async function letKeptBackThrough(
   intakeId: string,
   applicantUid: string,
   now: Date,
+  /**
+   * The admin's second press, after being told the questions changed: let it through although some answers no longer
+   * fit. The same transaction and checks as any let-through; it records that it was let through that way.
+   */
+  anyway = false,
 ): Promise<Done<LetThrough> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(applicantUid) || !isIdPart(actor.uid)) return refuse(404, NOT_FOUND_ERROR);
   const termRef = formRef(db, termId);
@@ -107,7 +113,8 @@ export async function letKeptBackThrough(
     if (termLock === "unreadable") return refuse(409, TERM_UNREADABLE);
 
     // The questions as they are stored NOW, against what was sent: if they changed so that an answer no longer fits,
-    // it stays waiting.
+    // it stays waiting, unless the admin presses again to let it through anyway (`anyway`), when it is let through as any other is
+    // and the record says so (`letThrough.withAnswersThatDidNotFit`). Whoever reads it is shown what no longer fits, marked.
     const sets: FormSet[] = [];
     for (const doc of setsSnap.docs) {
       const set = normaliseFormSet(doc.id, termId, doc.data());
@@ -120,11 +127,11 @@ export async function letKeptBackThrough(
     for (const set of [...sections.own, ...(sections.timeSet ? [sections.timeSet] : [])]) {
       problems.push(...sectionProblems(set, (id) => own(own(application.answers, set.id), id)));
     }
-    if (problems.length > 0) return refuse(409, KEPT_BACK_NO_LONGER_FITS);
+    if (problems.length > 0 && !anyway) return { ...refuse(409, KEPT_BACK_NO_LONGER_FITS), noLongerFits: true };
 
     tx.update(appRef, {
       keptBack: FieldValue.delete(),
-      letThrough: { byUid: actor.uid, at: now },
+      letThrough: { byUid: actor.uid, at: now, ...(problems.length > 0 ? { withAnswersThatDidNotFit: true } : {}) },
       updatedAt: FieldValue.serverTimestamp(),
     });
     // Letting it through stamps the locks, as the send would have.

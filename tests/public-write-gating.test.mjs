@@ -725,6 +725,16 @@ const PUBLIC_HANDLERS = new Map([
     },
   ],
   [
+    "src/app/api/admissions/applications/me/university-email/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Stores a university address on the signed-in person's own account, unconfirmed, and sends the confirmation. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
     "src/app/api/availability/route.ts#GET",
     {
       anonymous: false,

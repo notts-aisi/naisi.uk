@@ -9,6 +9,7 @@ import AssessmentBlock from "./AssessmentBlock";
 import { DecideError, loadPanel, reverseDecision, saveDecision } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * The Decide panel on one application, for a decider (an admin, or this
@@ -157,7 +158,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                   <span className={review.note}>They will read this. Nothing is emailed until you press the button. The person’s page goes back to saying their application is being read, and a place they held is given back.</span>
                 </>
               )}
-              <button
+              <HydratedButton
                 type="button"
                 className={styles.confirm}
                 disabled={busy || !reverseReason.trim() || (!wasDecline && !reverseMessage.trim())}
@@ -177,7 +178,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                 }
               >
                 {wasDecline ? "Reverse this decision" : "Reverse and send my message"}
-              </button>
+              </HydratedButton>
             </div>
           ) : (
             <p className={review.note}>Only an admin can reverse a sent decision.</p>
@@ -197,9 +198,9 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                 <textarea className={review.textarea} rows={3} value={notes} maxLength={DECIDE_LIMITS.interviewNotes} onChange={(event) => setNotes(event.target.value)} />
               </label>
               {met ? (
-                <button type="button" className={styles.outcome} disabled={busy} onClick={() => void act(() => saveDecision(api, uid, { kind: "met", notes }).then(() => undefined), "Notes saved.")}>
+                <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => void act(() => saveDecision(api, uid, { kind: "met", notes }).then(() => undefined), "Notes saved.")}>
                   Save notes
-                </button>
+                </HydratedButton>
               ) : null}
             </div>
           ) : null}
@@ -218,7 +219,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
 
           <div className={styles.outcomes}>
             {choices.map((outcome) => (
-              <button
+              <HydratedButton
                 key={outcome}
                 type="button"
                 className={`${styles.outcome} ${picked === outcome ? styles.outcomeOn : ""}`}
@@ -227,17 +228,17 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
                 onClick={() => setPicked(outcome)}
               >
                 {OUTCOME_LABEL[outcome]}
-              </button>
+              </HydratedButton>
             ))}
           </div>
           {panel.state === "open" ? (
             <div className={review.buttons}>
-              <button type="button" className={`${styles.outcome} ${styles.hold} ${picked === "hold" ? styles.outcomeOn : ""}`} aria-pressed={picked === "hold"} disabled={busy} onClick={() => setPicked("hold")}>
+              <HydratedButton type="button" className={`${styles.outcome} ${styles.hold} ${picked === "hold" ? styles.outcomeOn : ""}`} aria-pressed={picked === "hold"} disabled={busy} onClick={() => setPicked("hold")}>
                 Put on hold
-              </button>
-              <button type="button" className={`${styles.outcome} ${styles.quiet} ${picked === "decline" ? styles.outcomeOn : ""}`} aria-pressed={picked === "decline"} disabled={busy} onClick={() => setPicked("decline")}>
+              </HydratedButton>
+              <HydratedButton type="button" className={`${styles.outcome} ${styles.quiet} ${picked === "decline" ? styles.outcomeOn : ""}`} aria-pressed={picked === "decline"} disabled={busy} onClick={() => setPicked("decline")}>
                 {OUTCOME_LABEL.decline}
-              </button>
+              </HydratedButton>
             </div>
           ) : null}
           {panel.state === "interview-sent" && !met ? <span className={review.note}>Mark them as met first.</span> : null}
@@ -292,18 +293,18 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           ) : null}
           {picked === "decline" ? <span className={review.note}>No email goes to them, ever. Their page will just say the application is closed.</span> : null}
 
-          <button
+          <HydratedButton
             type="button"
             className={styles.confirm}
             disabled={busy || picked === null || (picked === "hold" && !reason.trim()) || (picked === "interview" && !message.trim()) || (picked === "suggest" && !suggest)}
             onClick={() => void confirm()}
           >
             {picked === "hold" ? "Put on hold" : "Add to Ready to send"}
-          </button>
+          </HydratedButton>
           {panel.waiting || panel.hold ? (
-            <button type="button" className={styles.outcome} disabled={busy} onClick={() => void act(() => saveDecision(api, uid, { kind: "clear" }).then(() => undefined), "Cleared.")}>
+            <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => void act(() => saveDecision(api, uid, { kind: "clear" }).then(() => undefined), "Cleared.")}>
               Clear this decision
-            </button>
+            </HydratedButton>
           ) : null}
           <span className={review.note}>Nothing sends from here. It waits in Ready to send until you send it.</span>
         </>

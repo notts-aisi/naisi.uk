@@ -5,6 +5,7 @@ import { useState } from "react";
 import AnswerLink from "@/components/answers/AnswerLink";
 import AnswerText from "@/components/answers/AnswerText";
 import QuestionText from "@/components/answers/QuestionText";
+import { CHANGED_AFTER_SENDING } from "@/lib/applications/intakes/apply/answerFit";
 import { own } from "@/lib/applications/keys";
 import { FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, type FlagKind, type Lean } from "@/lib/applications/intakes/review/model";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
@@ -15,6 +16,7 @@ import DecidePanelSlot from "./DecidePanelSlot";
 import { useAccessMarkers } from "./useAccessMarkers";
 import { saveReview, ReviewError } from "./reviewClient";
 import styles from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * One application, for somebody who may read it: the head, each section with
@@ -42,6 +44,15 @@ const isDecider = (a: ReviewerApplicationView | DeciderApplicationView): a is De
 
 function Answer({ question }: { question: QuestionView }) {
   const answer = question.answer;
+  // A question that changed after the answer was sent: the marker, and what was written as plain text, never as a choice or a link.
+  if (question.changed) {
+    return (
+      <>
+        <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+        {answer === null || Array.isArray(answer) ? <span className={styles.muted}>No answer.</span> : <AnswerText text={answer} />}
+      </>
+    );
+  }
   if (answer === null) return <span className={styles.muted}>No answer.</span>;
   if (Array.isArray(answer)) return <AnswerText text={answer.map((line) => `- ${line}`).join("\n")} />;
   return question.type === "link" ? <AnswerLink text={answer} httpsOnly /> : <AnswerText text={answer} />;
@@ -158,7 +169,7 @@ export default function OneApplication({ application, api, back, admin = false }
                       <>
                         <span className={styles.note}>Your score</span>
                         {Array.from({ length: REVIEW_LIMITS.maxScore }, (_, at) => at + 1).map((value) => (
-                          <button
+                          <HydratedButton
                             key={value}
                             type="button"
                             className={`${styles.scoreButton} ${own(scores, question.key) === value ? styles.scoreOn : ""}`}
@@ -174,7 +185,7 @@ export default function OneApplication({ application, api, back, admin = false }
                             }
                           >
                             {value}
-                          </button>
+                          </HydratedButton>
                         ))}
                       </>
                     ) : null}
@@ -190,6 +201,14 @@ export default function OneApplication({ application, api, back, admin = false }
                   </div>
                 </div>
               ))}
+              {section.unmatched?.map((text, at) => (
+                <div key={`unmatched-${at}`} className={styles.question}>
+                  <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+                  <div className={styles.answer}>
+                    <AnswerText text={text} />
+                  </div>
+                </div>
+              ))}
               <input
                 className={styles.noteInput}
                 placeholder="Note on this section (optional)"
@@ -201,6 +220,18 @@ export default function OneApplication({ application, api, back, admin = false }
               />
             </section>
           ))}
+          {application.strayAnswers && application.strayAnswers.length > 0 ? (
+            <section className={styles.section}>
+              {application.strayAnswers.map((text, at) => (
+                <div key={`stray-${at}`} className={styles.question}>
+                  <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+                  <div className={styles.answer}>
+                    <AnswerText text={text} />
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
         </main>
 
         <aside className={styles.aside}>
@@ -224,7 +255,7 @@ export default function OneApplication({ application, api, back, admin = false }
               Flag for a decider
               <div className={styles.flagRow}>
                 {(["standout", "worrying"] as const).map((kind) => (
-                  <button
+                  <HydratedButton
                     key={kind}
                     type="button"
                     className={`${styles.view} ${flag.kind === kind ? styles.flagOn : ""}`}
@@ -233,7 +264,7 @@ export default function OneApplication({ application, api, back, admin = false }
                     onClick={() => setFlag((current) => (current.kind === kind ? { kind: null, reason: "" } : { ...current, kind }))}
                   >
                     {FLAG_LABEL[kind]}
-                  </button>
+                  </HydratedButton>
                 ))}
               </div>
               {flag.kind ? (
@@ -242,12 +273,12 @@ export default function OneApplication({ application, api, back, admin = false }
               <span className={styles.note}>A flag needs a one-line reason, and puts it at the top of the deciders’ list.</span>
             </div>
             <div className={styles.buttons}>
-              <button type="button" className={`${styles.view} ${styles.viewOn}`} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(true)}>
+              <HydratedButton type="button" className={`${styles.view} ${styles.viewOn}`} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(true)}>
                 Submit my review
-              </button>
-              <button type="button" className={styles.view} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(false)}>
+              </HydratedButton>
+              <HydratedButton type="button" className={styles.view} style={{ minHeight: 48 }} disabled={busy || locked} onClick={() => void save(false)}>
                 Save for later
-              </button>
+              </HydratedButton>
             </div>
             {application.decisionSent ? <p className={styles.note}>A decision on this application has been sent, so reviews of it can no longer change.</p> : null}
             <span className={styles.note}>You can change it until a decision is sent. Other reviewers never see your scores, lean or flag.</span>

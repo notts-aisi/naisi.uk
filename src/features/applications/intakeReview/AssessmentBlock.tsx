@@ -6,6 +6,7 @@ import type { PanelView } from "@/lib/applications/intakes/decide/read";
 import { DecideError, runAssessment } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * Pangram's check and Claude's read, for an ADMIN: the block is only ever
@@ -40,9 +41,9 @@ export default function AssessmentBlock({ api, uid, initial }: { api: string; ui
       <div className={styles.stack}>
         <div className={styles.row}>
           <strong className={styles.rowName}>Pangram check</strong>
-          <button type="button" className={styles.outcome} disabled={busy !== null || !block.pangramConfigured} onClick={() => void run("pangram")}>
+          <HydratedButton type="button" className={styles.outcome} disabled={busy !== null || !block.pangramConfigured} onClick={() => void run("pangram")}>
             {busy === "pangram" ? "Checking…" : block.pangram ? "Check again" : "Run the Pangram check"}
-          </button>
+          </HydratedButton>
         </div>
         {!block.pangramConfigured ? <span className={review.note}>Pangram isn’t set up on this site yet.</span> : null}
         {block.pangram ? (
@@ -70,9 +71,9 @@ export default function AssessmentBlock({ api, uid, initial }: { api: string; ui
 
         <div className={styles.row}>
           <strong className={styles.rowName}>Claude read</strong>
-          <button type="button" className={styles.outcome} disabled={busy !== null || !block.claudeConfigured} onClick={() => void run("claude")}>
+          <HydratedButton type="button" className={styles.outcome} disabled={busy !== null || !block.claudeConfigured} onClick={() => void run("claude")}>
             {busy === "claude" ? "Reading…" : block.claude ? "Read again" : "Ask Claude for a read"}
-          </button>
+          </HydratedButton>
         </div>
         {!block.claudeConfigured ? <span className={review.note}>Claude isn’t set up on this site yet.</span> : null}
         {block.claude ? (

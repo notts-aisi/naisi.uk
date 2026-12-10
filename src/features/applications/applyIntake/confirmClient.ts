@@ -23,3 +23,27 @@ export async function sendConfirmationLink(
     return failed;
   }
 }
+
+/**
+ * The one request "Confirm it now" makes with a TYPED address, from a waiting account that has none or mistyped it:
+ * it stores the address on the account (unconfirmed) and sends the confirmation, in one go, and answers the words
+ * to show when it refuses. It answers the same whether the address is free or held by another account.
+ */
+export async function saveAndConfirmAddress(
+  email: string,
+  next: string | null,
+): Promise<{ ok: true; sent: boolean } | { ok: false; error: string }> {
+  const failed = { ok: false as const, error: "We could not send the link. Try again in a moment." };
+  try {
+    const response = await fetch("/api/admissions/applications/me/university-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), ...(next ? { next } : {}) }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { sent?: unknown; error?: unknown };
+    if (!response.ok) return { ok: false, error: typeof body.error === "string" ? body.error : failed.error };
+    return { ok: true, sent: body.sent !== false };
+  } catch {
+    return failed;
+  }
+}

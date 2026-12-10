@@ -156,6 +156,11 @@ const STAMP_SITES = {
     reason:
       "stampVerifiedUniEmailForUser, the reconcile path. Binds the stamp to a VERIFIED emailVerifications token for (uid, uniEmail) and re-checks no other account owns the address before writing.",
   },
+  "src/lib/applications/applicant/uniEmailChange.ts": {
+    kind: "clear",
+    reason:
+      "A waiting account's own change of its university address, from the server: it only ever CLEARS the stamp (FieldValue.delete()), in the same write that changes the address, and refuses an account whose address is already confirmed, so it can never credit an address nobody proved.",
+  },
   "src/features/profile/ProfileForm.tsx": {
     kind: "clear",
     reason:
@@ -207,8 +212,8 @@ describe("the tree: every writer of profile.uniEmailVerifiedAt", () => {
       if (kind === "clear") {
         assert.match(
           src,
-          /deleteField\(\)/,
-          `${file} is registered as a CLEAR but does not call deleteField().`,
+          /deleteField\(\)|FieldValue\.delete\(\)/,
+          `${file} is registered as a CLEAR but does not clear with deleteField() or FieldValue.delete().`,
         );
       } else {
         assert.match(

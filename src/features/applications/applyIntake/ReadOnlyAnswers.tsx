@@ -2,6 +2,7 @@ import AnswerLink from "@/components/answers/AnswerLink";
 import AnswerText from "@/components/answers/AnswerText";
 import QuestionText from "@/components/answers/QuestionText";
 import type { AboutLine, ReadOnlySection } from "@/lib/applications/intakes/apply/mine";
+import { CHANGED_AFTER_SENDING } from "@/lib/applications/intakes/apply/answerFit";
 import * as W from "./words";
 import styles from "./readOnly.module.css";
 
@@ -12,7 +13,7 @@ import styles from "./readOnly.module.css";
  * is ever set as HTML or drawn as maths. Question text arrives as segments
  * made on the server. A Server Component with no state.
  */
-export default function ReadOnlyAnswers({ about, sections }: { about?: AboutLine[]; sections: ReadOnlySection[] }) {
+export default function ReadOnlyAnswers({ about, sections, strays }: { about?: AboutLine[]; sections: ReadOnlySection[]; strays?: string[] }) {
   return (
     <div className={styles.answers}>
       {about && about.length > 0 ? (
@@ -36,7 +37,15 @@ export default function ReadOnlyAnswers({ about, sections }: { about?: AboutLine
               <p className={styles.prompt}>
                 <QuestionText segments={question.segments} />
               </p>
-              {question.value === null ? (
+              {question.changed ? <p className={styles.changed}>{CHANGED_AFTER_SENDING}</p> : null}
+              {question.changed ? (
+                // The question is not what it was: what was written is shown as plain text, never as a choice or a link.
+                question.value === null || Array.isArray(question.value) ? (
+                  <p className={styles.none}>{W.NO_ANSWER}</p>
+                ) : (
+                  <AnswerText text={question.value} />
+                )
+              ) : question.value === null ? (
                 <p className={styles.none}>{W.NO_ANSWER}</p>
               ) : Array.isArray(question.value) ? (
                 <ul className={styles.chosen}>
@@ -53,8 +62,24 @@ export default function ReadOnlyAnswers({ about, sections }: { about?: AboutLine
               )}
             </div>
           ))}
+          {section.unmatched?.map((text, at) => (
+            <div key={`unmatched-${at}`} className={styles.question}>
+              <p className={styles.changed}>{CHANGED_AFTER_SENDING}</p>
+              <AnswerText text={text} />
+            </div>
+          ))}
         </section>
       ))}
+      {strays && strays.length > 0 ? (
+        <section className={styles.section}>
+          {strays.map((text, at) => (
+            <div key={`stray-${at}`} className={styles.question}>
+              <p className={styles.changed}>{CHANGED_AFTER_SENDING}</p>
+              <AnswerText text={text} />
+            </div>
+          ))}
+        </section>
+      ) : null}
     </div>
   );
 }

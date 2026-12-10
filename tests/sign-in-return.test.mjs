@@ -776,6 +776,13 @@ describe("every reader of a return address, and every document load, is one some
         "The send route for the university-email link: reads `next` from the body so the landing page can offer the way back after \"Confirm it now\". Accepts only a path on the funnel's own list (`/courses/`, `/apply/`, `/applications/`), held to it here when it is sent and again where the link lands (`confirmUniEmailVerification`); anything else is left out and the link lands as it always did. It is carried inside the signed link and never stored.",
       ],
     ],
+    [
+      "app/api/admissions/applications/me/university-email/route.ts",
+      [
+        "safeFunnelReturn(",
+        "A waiting account's typed address, from \"Confirm it now\": reads `next` from the body and holds it to the funnel's own list before handing it to the send route, which holds it again.",
+      ],
+    ],
     ["app/api/register/route.ts", ["safeFunnelReturn(", "The register route: the return address the emailed link will carry. The same narrower list."]],
   ]);
   const READS = /\.get\(\s*"next"\s*\)|\bbody\.next\b|__auth_next/;

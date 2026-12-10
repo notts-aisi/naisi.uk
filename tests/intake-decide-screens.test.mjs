@@ -17,7 +17,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;

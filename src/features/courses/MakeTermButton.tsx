@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Button from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
 import { makeTerm } from "./intakeMutations";
 import styles from "./courseAdmin.module.css";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * MAKE A TERM, on the Programmes page, for an admin: a name ("Spring 2027")
@@ -51,7 +51,7 @@ export default function MakeTermButton() {
 
   return (
     <>
-      <Button onClick={openDialog}>Make a term</Button>
+      <HydratedUiButton onClick={openDialog}>Make a term</HydratedUiButton>
       <Modal open={open} onClose={() => (saving ? undefined : setOpen(false))} ariaLabel="Make a term" width="sm">
         <div className={styles.dialog}>
           <h2 className={styles.dialogTitle}>Make a term</h2>
@@ -106,12 +106,12 @@ export default function MakeTermButton() {
             </p>
           )}
           <div className={styles.dialogActions}>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+            <HydratedUiButton variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
-            </Button>
-            <Button onClick={submit} disabled={saving}>
+            </HydratedUiButton>
+            <HydratedUiButton onClick={submit} disabled={saving}>
               {saving ? "Making…" : "Make the term"}
-            </Button>
+            </HydratedUiButton>
           </div>
         </div>
       </Modal>

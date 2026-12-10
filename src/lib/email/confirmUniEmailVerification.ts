@@ -7,7 +7,10 @@ import { findVerifiedUniEmailOwner } from "@/lib/firestore/uniEmailOwnership";
 
 export type ConfirmUniEmailResult =
   | { ok: true; email: string; /** A path on this site the link carried, held to the funnel allowlist again here, or null. */ next: string | null }
-  | { ok: false; error: string; status: number };
+  | { ok: false; error: string; status: number; /** The link was for an address that is no longer on the account: the landing page says so in its own words. */ stale?: true };
+
+/** Said where "University email verified" would have been, for a link made for an address the account no longer holds. */
+export const STALE_LINK = "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.";
 
 /**
  * Shared confirmation logic for the uni-email magic link. Called both by the
@@ -81,6 +84,16 @@ export async function confirmUniEmailVerification(
   }
 
   const verifiedEmail = (data.email as string | undefined)?.trim().toLowerCase() ?? "";
+
+  // A link made for an address the account no longer holds (it was replaced, on the profile or from "Confirm it now"):
+  // confirm NOTHING, and do not mark the token used, so the old click cannot later stand as proof of that address. An
+  // account with no profile yet, or no address on it (the joining flow), is as it always was.
+  if (verifiedEmail && authUid) {
+    const userSnap = await db.collection("users").doc(authUid).get();
+    const profile = userSnap.exists ? (userSnap.data()?.profile as Record<string, unknown> | undefined) : undefined;
+    const current = typeof profile?.universityEmail === "string" ? profile.universityEmail.trim().toLowerCase() : "";
+    if (current && current !== verifiedEmail) return { ok: false, error: STALE_LINK, status: 409, stale: true };
+  }
 
   // A uni email belongs to at most one NAISI account. The send route
   // already branches duplicates to the "already registered" email, but

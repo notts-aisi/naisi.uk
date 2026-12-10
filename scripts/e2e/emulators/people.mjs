@@ -12,16 +12,19 @@
  */
 
 /**
- * THE ONE ADDRESS IN THE SEED NOT ON A RESERVED DOMAIN. "Confirm it now" sends a
- * confirmation to the university address on the account, and the site only
- * sends one to a university address (a subdomain of the university's own
- * domain is accepted), so the person who presses it has to have one. It is
- * made up, belongs to nobody, and the mail goes only to the catcher on
- * loopback (the server's SMTP is forced to it, and its blocker refuses every
- * other connection: tests/e2e-emulators-blocker.test.mjs). The harness guard
- * allows this one address, for this one person, and nothing else.
+ * THE ONE UNIVERSITY ADDRESS IN THE SEED. "Confirm it now" sends a confirmation to the university address on the
+ * account, and the site only sends one to a university address, so the person who presses it has to have one. It is on
+ * the reserved domain `university.example`, which the site's university-email rule accepts ONLY in emulator mode (the
+ * emulator build flag and a reserved project id: `src/lib/firebase/emulatorWiring.ts`), so nothing here is on the
+ * university's own domain. The address belongs to nobody, and the mail goes only to the catcher on loopback (the
+ * server's SMTP is forced to it, and its blocker refuses every other connection: tests/e2e-emulators-blocker.test.mjs).
  */
-export const CONFIRMABLE_ADDRESS = "una.fenwick@browser-spec.nottingham.ac.uk";
+export const CONFIRMABLE_ADDRESS = "una.fenwick@university.example";
+/** A mistyped university address, on the same reserved domain, for the person who corrects it. */
+export const MISTYPED_ADDRESS = "tamsin.oldcastel@university.example";
+export const CORRECTED_ADDRESS = "tamsin.oldcastle@university.example";
+/** The address the person with none adds from the form. */
+export const ADDED_ADDRESS = "addie.brightwater@university.example";
 
 const person = (uid, displayName, role, over = {}) => ({
   uid,
@@ -63,6 +66,16 @@ export const PEOPLE = {
   waiting: person("spec-waiting", "Wren Dunmore", "pending", { universityEmail: null }),
   /** Waiting, with a university address it has not confirmed: kept back, and offered "Confirm it now". */
   unconfirmed: person("spec-unconfirmed", "Una Fenwick", "pending", { uniConfirmed: false, universityEmail: CONFIRMABLE_ADDRESS }),
+  /** Waiting with NO university address, who adds one from "Confirm it now" (the second waiting spec). */
+  adder: person("spec-adder", "Addie Brightwater", "pending", { universityEmail: null }),
+  /** Waiting, with a mistyped university address not confirmed, who uses a different one. */
+  typo: person("spec-typo", "Tamsin Oldcastle", "pending", { uniConfirmed: false, universityEmail: MISTYPED_ADDRESS }),
+  /** Waiting, address not confirmed: sent a place in a batch beside a member, and stays waiting. */
+  batchWaiting: person("spec-batch-waiting", "Bryn Ellerby", "pending", { uniConfirmed: false }),
+  /** A member given a place in the same batch. */
+  batchMember: person("spec-batch-member", "Mira Holloway", "member"),
+  /** Waiting, address not confirmed, whose application's questions change after it was sent. */
+  drift: person("spec-drift", "Dale Wyndham", "pending", { uniConfirmed: false }),
   /** Waiting, with a CONFIRMED university address: not kept back, and a place approves the account. */
   confirmedWaiting: person("spec-confirmed-waiting", "Corin Halloway", "pending"),
 };

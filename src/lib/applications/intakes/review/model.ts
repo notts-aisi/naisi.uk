@@ -147,6 +147,9 @@ export const WAITING_LEDE =
   "These were sent by accounts that are still waiting for approval and have no confirmed university email. Nobody reads them until an admin lets them through.";
 export const ADMIN_LETS_THROUGH = "An admin lets these through.";
 export const LET_THROUGH = "Let it into review";
+/** The admin's second step, after being told the questions changed: the sentence and the button. */
+export const LET_THROUGH_ANYWAY = "Let it into review anyway";
+export const LET_THROUGH_ANYWAY_NOTE = "The questions changed after this was sent, so some answers no longer match. Whoever reads it will see those marked ‘question changed after sending’.";
 export const NOT_CONFIRMED_YET = "Not confirmed yet";
 /** A waiting row whose person has confirmed their university email since they sent: ready for an admin to let through. */
 export const READY_TO_LET_THROUGH = "Email confirmed, ready to let through";

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ActionToast, { useActionToast } from "@/components/ui/ActionToast";
-import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
@@ -38,6 +37,7 @@ import {
   type ThemeGenerationReceipt,
 } from "./useCoursePage";
 import styles from "./CoursePageEditor.module.css";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * THE PUBLIC PAGE EDITOR: `/admin/courses/[courseId]/page`.
@@ -536,9 +536,9 @@ export default function CoursePageEditor({ courseId }: Props) {
       <AdminPage>
         <Card padding="lg">
           <p className={styles.error}>Couldn&apos;t load the page: {error.message}</p>
-          <Button variant="secondary" onClick={reload}>
+          <HydratedUiButton variant="secondary" onClick={reload}>
             Try again
-          </Button>
+          </HydratedUiButton>
         </Card>
       </AdminPage>
     );
@@ -739,14 +739,14 @@ export default function CoursePageEditor({ courseId }: Props) {
         <section className={styles.section}>
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>Week by week</h2>
-            <Button
+            <HydratedUiButton
               variant="secondary"
               size="sm"
               onClick={addTheme}
               disabled={saving || page.themes.length >= COURSE_PAGE_LIMITS.maxWeeklyThemes}
             >
               Add a week
-            </Button>
+            </HydratedUiButton>
           </div>
           <p className={styles.hint}>
             One line per week, written for someone deciding whether to apply.
@@ -784,7 +784,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                       />
                     </div>
                     <div className={styles.controls}>
-                      <button
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => moveTheme(i, -1)}
@@ -793,8 +793,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move earlier"
                       >
                         ▲
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => moveTheme(i, 1)}
@@ -803,8 +803,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move later"
                       >
                         ▼
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                         onClick={() =>
@@ -815,7 +815,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Remove"
                       >
                         ✕
-                      </button>
+                      </HydratedButton>
                     </div>
                   </div>
 
@@ -888,13 +888,13 @@ export default function CoursePageEditor({ courseId }: Props) {
                 label="Replace"
                 description="overwrite blurbs you have edited, and drop weeks the source does not have"
               />
-              <Button
+              <HydratedUiButton
                 variant="secondary"
                 onClick={handleGenerate}
                 disabled={saving || !sourceId}
               >
                 Generate themes
-              </Button>
+              </HydratedUiButton>
             </div>
 
             {receipt && (
@@ -1002,7 +1002,7 @@ export default function CoursePageEditor({ courseId }: Props) {
         <section className={styles.section}>
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>How the term goes</h2>
-            <Button
+            <HydratedUiButton
               variant="secondary"
               size="sm"
               onClick={() =>
@@ -1016,7 +1016,7 @@ export default function CoursePageEditor({ courseId }: Props) {
               disabled={saving || page.journey.length >= COURSE_PAGE_LIMITS.maxJourney}
             >
               Add a step
-            </Button>
+            </HydratedUiButton>
           </div>
           <p className={styles.hint}>
             Applications open, applications close, decisions, first session, last
@@ -1031,7 +1031,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                   <div className={styles.rowHead}>
                     <span className={styles.rowIndex}>{i + 1}</span>
                     <div className={styles.controls}>
-                      <button
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => patch({ journey: moveRow(page.journey, i, -1) })}
@@ -1040,8 +1040,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move earlier"
                       >
                         ▲
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => patch({ journey: moveRow(page.journey, i, 1) })}
@@ -1050,8 +1050,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move later"
                       >
                         ▼
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                         onClick={() =>
@@ -1062,7 +1062,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Remove"
                       >
                         ✕
-                      </button>
+                      </HydratedButton>
                     </div>
                   </div>
                   <div className={styles.grid}>
@@ -1124,7 +1124,7 @@ export default function CoursePageEditor({ courseId }: Props) {
         <section className={styles.section}>
           <div className={styles.sectionHead}>
             <h2 className={styles.sectionTitle}>Questions people ask</h2>
-            <Button
+            <HydratedUiButton
               variant="secondary"
               size="sm"
               onClick={() =>
@@ -1133,7 +1133,7 @@ export default function CoursePageEditor({ courseId }: Props) {
               disabled={saving || page.faq.length >= COURSE_PAGE_LIMITS.maxFaq}
             >
               Add a question
-            </Button>
+            </HydratedUiButton>
           </div>
 
           <ol className={styles.rows}>
@@ -1143,7 +1143,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                   <div className={styles.rowHead}>
                     <span className={styles.rowIndex}>{i + 1}</span>
                     <div className={styles.controls}>
-                      <button
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => patch({ faq: moveRow(page.faq, i, -1) })}
@@ -1152,8 +1152,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move earlier"
                       >
                         ▲
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => patch({ faq: moveRow(page.faq, i, 1) })}
@@ -1162,8 +1162,8 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Move later"
                       >
                         ▼
-                      </button>
-                      <button
+                      </HydratedButton>
+                      <HydratedButton
                         type="button"
                         className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                         onClick={() =>
@@ -1174,7 +1174,7 @@ export default function CoursePageEditor({ courseId }: Props) {
                         title="Remove"
                       >
                         ✕
-                      </button>
+                      </HydratedButton>
                     </div>
                   </div>
                   <Field id={`faq-q-${row.key}`} label="Question">
@@ -1237,14 +1237,14 @@ export default function CoursePageEditor({ courseId }: Props) {
               />
             </Field>
             <div className={styles.rerollCell}>
-              <Button
+              <HydratedUiButton
                 variant="ghost"
                 size="sm"
                 onClick={() => patch({ visualSeed: rollSeed() })}
                 disabled={saving}
               >
                 Reroll
-              </Button>
+              </HydratedUiButton>
             </div>
           </div>
 
@@ -1281,10 +1281,10 @@ export default function CoursePageEditor({ courseId }: Props) {
       {formError && <p className={styles.error}>{formError}</p>}
 
       <div className={styles.actions}>
-        <Button onClick={handleSave} disabled={saving || !dirty}>
+        <HydratedUiButton onClick={handleSave} disabled={saving || !dirty}>
           {saving ? "Saving…" : "Save page"}
-        </Button>
-        <Button
+        </HydratedUiButton>
+        <HydratedUiButton
           variant="ghost"
           onClick={() => {
             setDraft(null);
@@ -1293,7 +1293,7 @@ export default function CoursePageEditor({ courseId }: Props) {
           disabled={saving || !dirty}
         >
           Revert
-        </Button>
+        </HydratedUiButton>
         {dirty ? (
           <span className={styles.dirty}>Unsaved changes.</span>
         ) : (

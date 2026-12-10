@@ -6,7 +6,10 @@ import type { ReviewInput } from "@/lib/applications/intakes/review/model";
 
 /** The review screens' one door to their routes. A refusal is thrown carrying the server's own sentence. */
 
-export class ReviewError extends Error {}
+export class ReviewError extends Error {
+  /** On a refusal of a let-through that says the questions changed: the screen then offers the second step. */
+  noLongerFits = false;
+}
 
 async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -21,7 +24,9 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
     /* an empty body, or a proxy's error page */
   }
   if (!res.ok) {
-    throw new ReviewError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+    const failure = new ReviewError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+    failure.noLongerFits = payload.noLongerFits === true;
+    throw failure;
   }
   return payload as T;
 }
@@ -48,8 +53,8 @@ export const saveReviewers = (api: string, reviewerUids: string[]) =>
   call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", { reviewerUids });
 
 /** Let one application through from "Sent, waiting for a check": an admin's alone, and the server asks again. */
-export const letThrough = (api: string, uid: string) =>
-  call<{ ok: true }>(`${api}/applications/${encodeURIComponent(uid)}/let-through`, "POST");
+export const letThrough = (api: string, uid: string, anyway = false) =>
+  call<{ ok: true }>(`${api}/applications/${encodeURIComponent(uid)}/let-through`, "POST", anyway ? { anyway: true } : undefined);
 
 /** Where there is an access-requirements answer to open, for an admin: the marker's words by applicant. Says nothing of the content. */
 export const loadAccessMarkers = async (api: string): Promise<Record<string, string>> => {

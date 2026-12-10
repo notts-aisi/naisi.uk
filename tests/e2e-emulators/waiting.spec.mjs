@@ -26,11 +26,12 @@ import { INTAKE, PEOPLE, TERM, WORDS } from "../../scripts/e2e/emulators/people.
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
 import { sendAsSeeded } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { seedDb } from "../../scripts/e2e/emulators/seed.mjs";
-import { applyModel, applyWords, confirmationWords, siteTime } from "../../scripts/e2e/emulators/words.mjs";
+import { addressWords, applyModel, applyWords, confirmationWords, siteTime } from "../../scripts/e2e/emulators/words.mjs";
 import { mailbox, newSitePage, openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
+const A = await addressWords();
 const M = await applyModel();
 const C = await confirmationWords();
 const S = await siteTime();
@@ -41,6 +42,13 @@ const READ = `/applications/${TERM}/${INTAKE.foundations}`;
 const APPLY = `/apply/${TERM}/${INTAKE.foundations}`;
 const BLOCK_HEADING = /Sent, waiting for a check · (\d+) \((\d+) ready to let through\)/;
 const sentToday = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
+
+/** Presses the named button once it is ENABLED: the page's buttons are disabled until React has taken the page over, and a press before that reaches nothing. */
+async function pressEnabled(page, name) {
+  const button = page.locator("button:not([disabled])").filter({ hasText: name }).first();
+  await button.waitFor({ timeout: WAIT });
+  await button.click();
+}
 
 /** Signs `who` in as a second identity and hands the page to `work`. */
 async function as(browser, who, work) {
@@ -149,7 +157,7 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       const before = (await mailbox()).length;
       assert.ok(before > 0, "the mail catcher holds nothing this run sent, so there is no proof the server's mail goes to it");
       await page.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: W.CONFIRM_NOW }).click();
+      await pressEnabled(page, W.CONFIRM_NOW);
       const [summary] = await waitForMessagesTo(una.universityEmail, { count: 1, timeoutMs: WAIT });
       assert.equal((await mailbox()).length, before + 1, "pressing the button sent something other than one email");
       const message = await getMessage(summary.ID);
@@ -204,7 +212,9 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       await as(browser, wren, async (own) => {
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
         await own.getByText(W.keptBackSent(sentToday, true)).first().waitFor({ timeout: WAIT });
-        assert.equal(await own.getByRole("button", { name: W.CONFIRM_NOW }).count(), 0, "an account with no address is offered a button");
+        // A form to add an address sits under the sentence (the second waiting spec drives it): not a button for an address there is none of.
+        await own.getByText(A.ADD_ADDRESS_LINE).waitFor({ timeout: WAIT });
+        assert.equal(await own.getByText(A.USE_DIFFERENT_ADDRESS).count(), 0, "an account with no address is offered a different one");
         assert.equal(await own.getByText("your university email is confirmed").count(), 0, "an account with no address is told to confirm one");
       });
       await as(browser, PEOPLE.admin, async (admin) => {

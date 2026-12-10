@@ -25,6 +25,7 @@ import {
 } from "./availabilityText";
 import form from "./form.module.css";
 import styles from "./availability.module.css";
+import { HydratedButton } from "@/components/ui/Hydrated";
 
 /**
  * Availability: the times somebody is free, painted on a week of quarter
@@ -339,7 +340,7 @@ export default function AvailabilityStep({
       <span aria-hidden="true" className={styles.saidText}>
         {said}
       </span>
-      <button
+      <HydratedButton
         type="button"
         className={`${form.textLink} ${styles.undo}`}
         onClick={() => {
@@ -349,7 +350,7 @@ export default function AvailabilityStep({
         }}
       >
         Undo
-      </button>
+      </HydratedButton>
     </>
   ) : null;
 
@@ -368,7 +369,7 @@ export default function AvailabilityStep({
 
         <div role="group" aria-label="Day" className={styles.days}>
           {DISPLAY_DAYS.map((day) => (
-            <button
+            <HydratedButton
               key={day}
               type="button"
               className={styles.day}
@@ -381,12 +382,12 @@ export default function AvailabilityStep({
             >
               <span>{DAY_SHORT[day]}</span>
               <span aria-hidden="true" className={styles.dot} data-on={paintedSlots(columns[day]) > 0 ? "true" : "false"} />
-            </button>
+            </HydratedButton>
           ))}
         </div>
 
         <div className={styles.actions}>
-          <button
+          <HydratedButton
             type="button"
             className={form.secondary}
             onClick={() =>
@@ -394,14 +395,14 @@ export default function AvailabilityStep({
             }
           >
             Copy to every weekday
-          </button>
-          <button
+          </HydratedButton>
+          <HydratedButton
             type="button"
             className={form.ghost}
             onClick={() => apply(clearDay(columns, activeDay), `Cleared ${DAY_LONG[activeDay]}.`)}
           >
             Clear this day
-          </button>
+          </HydratedButton>
         </div>
 
         <div className={styles.said}>{undoInPanel ? null : saidLine}</div>
@@ -443,7 +444,7 @@ export default function AvailabilityStep({
                 ? runsAgainst(columns[day], usual[day])
                 : runsOf(columns[day]).map((run) => ({ run, changed: false }))
               ).map(({ run, changed }) => (
-                <button
+                <HydratedButton
                   key={`${run.from}-${run.to}-${changed ? "c" : "u"}`}
                   type="button"
                   className={styles.block}
@@ -463,7 +464,7 @@ export default function AvailabilityStep({
                   }}
                 >
                   {runLabel(run, grid)}
-                </button>
+                </HydratedButton>
               ))}
               {live ? (
                 <div
@@ -497,7 +498,7 @@ export default function AvailabilityStep({
       </p>
 
       <div className={styles.typing}>
-        <button
+        <HydratedButton
           type="button"
           className={`${form.textLink} ${styles.typeLink}`}
           aria-expanded={typing}
@@ -510,7 +511,7 @@ export default function AvailabilityStep({
           }}
         >
           Add times by typing instead
-        </button>
+        </HydratedButton>
         {typing ? (
           <div id={panelId} ref={panelRef} className={styles.typed} role="group" aria-label="Add times by typing">
             <div className={styles.typedRow}>
@@ -571,9 +572,9 @@ export default function AvailabilityStep({
                   aria-describedby={typedError ? `${panelId}-e` : undefined}
                 />
               </div>
-              <button type="button" className={`${form.secondary} ${styles.typedAdd}`} onClick={addTyped}>
+              <HydratedButton type="button" className={`${form.secondary} ${styles.typedAdd}`} onClick={addTyped}>
                 Add time
-              </button>
+              </HydratedButton>
             </div>
             {typedError ? (
               <p id={`${panelId}-e`} className={form.error} role="alert">
@@ -589,7 +590,7 @@ export default function AvailabilityStep({
                       {DAY_SHORT[day]} {runLabel(run, grid)}
                       {usual ? `, ${changed ? FREE_STATE_WORDS.changed : FREE_STATE_WORDS.usual}` : ""}
                     </span>
-                    <button
+                    <HydratedButton
                       type="button"
                       className={`${form.ghost} ${styles.remove}`}
                       data-run={runKey(day, run)}
@@ -599,7 +600,7 @@ export default function AvailabilityStep({
                       }
                     >
                       Remove
-                    </button>
+                    </HydratedButton>
                   </li>
                 ))}
               </ul>

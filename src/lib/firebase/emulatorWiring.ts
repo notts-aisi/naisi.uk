@@ -17,8 +17,15 @@
  *  3. LOOPBACK ONLY. The host is fixed to 127.0.0.1; only the ports come from
  *     the environment, and each must be a plain port number.
  *
- * Pure: it reads nothing but what it is handed, so the rules are tested by
- * execution with both conditions, and the client module only calls it.
+ * Pure: `emulatorWiring` and `isEmulatorMode` read nothing but what they are handed, so the rules are tested by
+ * execution with both conditions, and the client module only calls them.
+ *
+ * ONE PREDICATE, TWO USES. `isEmulatorMode` is the two build-time facts (the flag AND a `demo-` project id) and nothing
+ * else. The wiring applies it, and so does the one other thing that is allowed to differ in emulator mode: the
+ * university-email rule accepts the reserved domain `university.example` (`validateUniversityEmail`), so the emulator
+ * suite's seeded person need not carry an address on the university's own domain. With either fact missing, which is
+ * every real build, that rule is what it always was. `emulatorModeNow` reads the two facts as literal
+ * `process.env.NEXT_PUBLIC_*` (the only form Next inlines at build) for callers that have no input of their own.
  */
 
 export const EMULATOR_HOST = "127.0.0.1";
@@ -44,10 +51,22 @@ function port(value: string | undefined): number | null {
   return n >= 1024 && n <= 65535 ? n : null;
 }
 
+/** Whether this build is an emulator build: the flag is exactly "on" AND the project id is a reserved `demo-` one. */
+export function isEmulatorMode(input: Pick<EmulatorWiringInput, "flag" | "projectId">): boolean {
+  return input.flag === "on" && typeof input.projectId === "string" && input.projectId.startsWith("demo-");
+}
+
+/** {@link isEmulatorMode} for the two facts this build was made with, each read as a literal so Next inlines it. */
+export function emulatorModeNow(): boolean {
+  return isEmulatorMode({
+    flag: process.env.NEXT_PUBLIC_FIREBASE_EMULATORS,
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  });
+}
+
 /** The wiring to apply, or null when the client must talk to the real services. */
 export function emulatorWiring(input: EmulatorWiringInput): EmulatorWiring | null {
-  if (input.flag !== "on") return null;
-  if (typeof input.projectId !== "string" || !input.projectId.startsWith("demo-")) return null;
+  if (!isEmulatorMode(input)) return null;
   const authPort = port(input.authPort);
   const firestorePort = port(input.firestorePort);
   const storagePort = port(input.storagePort);

@@ -4,6 +4,7 @@ import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMa
 import { own } from "../../keys";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import type { FormSet } from "../formModel";
+import { fitSentAnswers, type SetFit } from "./answerFit";
 import { loadApplyContext, readerOf, type ApplyContext } from "./context";
 import type { AnswerValue, IntakeApplicationDoc } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
@@ -118,9 +119,21 @@ export type ReadOnlyQuestion = {
   segments: QuestionSegment[];
   type: "short" | "long" | "choice" | "multi" | "link";
   value: AnswerValue | null;
+  /**
+   * Present, and true, only on a SENT application whose question changed after it was sent so that the answer (or the
+   * lack of one) no longer fits. Then `value` is what was stored as plain text, or null for "No answer".
+   */
+  changed?: true;
 };
 
-export type ReadOnlySection = { id: string; label: string; kind: "about" | "shared" | "own" | "time"; questions: ReadOnlyQuestion[] };
+export type ReadOnlySection = {
+  id: string;
+  label: string;
+  kind: "about" | "shared" | "own" | "time";
+  questions: ReadOnlyQuestion[];
+  /** Answers stored under a question this section no longer has, as text. Absent when there are none. */
+  unmatched?: string[];
+};
 
 export type AboutLine = { label: string; value: string };
 
@@ -149,6 +162,8 @@ export type OwnApplicationPage =
       confirm: ConfirmTarget | null;
       about: AboutLine[];
       sections: ReadOnlySection[];
+      /** Answers whose section is gone, as text. Absent when there are none. */
+      strayAnswers?: string[];
       /** Whether a week was sent with it. */
       hadWeek: boolean;
       /** What a send said to this person, or null while we are reading (and for a result nobody can read). */
@@ -162,17 +177,22 @@ export type OwnApplicationPage =
       outcome: OutcomeCard;
     };
 
-function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined): ReadOnlySection {
+function readOnly(set: FormSet, kind: ReadOnlySection["kind"], valueOf: (id: string) => AnswerValue | undefined, fit?: SetFit): ReadOnlySection {
   return {
     id: set.id,
     label: set.label,
     kind,
-    questions: askedQuestions(set).map((question) => ({
-      id: question.id,
-      segments: questionSegments(question.text),
-      type: question.type as ReadOnlyQuestion["type"],
-      value: valueOf(question.id) ?? null,
-    })),
+    questions: askedQuestions(set).map((question) => {
+      const row = fit?.rows.get(question.id);
+      return {
+        id: question.id,
+        segments: questionSegments(question.text),
+        type: question.type as ReadOnlyQuestion["type"],
+        value: row ? row.text : (valueOf(question.id) ?? null),
+        ...(row ? { changed: true as const } : {}),
+      };
+    }),
+    ...(fit && fit.unmatched.length > 0 ? { unmatched: fit.unmatched } : {}),
   };
 }
 
@@ -220,10 +240,12 @@ export async function loadOwnApplicationPage(
     const snapshot = application.sharedSnapshot;
     const shared = snapshot?.answers ?? {};
     const ownOf = (setId: string) => (id: string) => own(own(application.answers, setId), id);
+    // The answers as the questions stand now: what no longer fits is marked, and nothing that was sent is dropped.
+    const fit = fitSentAnswers(application, sections);
     const read: ReadOnlySection[] = [
-      ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(shared, id))),
-      ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id))),
-      ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id))] : []),
+      ...sections.shared.map((set) => readOnly(set, "shared", (id) => own(shared, id), fit.shared.get(set.id))),
+      ...sections.own.map((set) => readOnly(set, "own", ownOf(set.id), fit.own.get(set.id))),
+      ...(sections.timeSet ? [readOnly(sections.timeSet, "time", ownOf(sections.timeSet.id), fit.own.get(sections.timeSet.id))] : []),
     ];
     return {
       state: "sent",
@@ -237,6 +259,7 @@ export async function loadOwnApplicationPage(
           : null,
       about: aboutLines(snapshot),
       sections: read.filter((section) => section.questions.length > 0),
+      ...(fit.strays.length > 0 ? { strayAnswers: fit.strays } : {}),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
       outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now),
     };

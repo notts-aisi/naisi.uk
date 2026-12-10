@@ -6,13 +6,15 @@ import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeConfirmation } from "@/lib/email/intakeConfirmation";
 import { letKeptBackThrough } from "@/lib/applications/intakes/review/letThrough";
 import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
+import { readJsonBody } from "@/lib/applications/applicant/requests";
 import { idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 
 /**
  * Let one application through from "Sent, waiting for a check". An admin's
  * alone: a lead of the intake is told so, anybody else is told "Not found".
  *
- *   POST - no body. It takes NOTHING from the request but the ids in the address.
+ *   POST - an optional body, `{ anyway: true }`: the admin's second press, after being told the questions changed
+ *          so that some answers no longer match. It takes nothing else from the request but the ids in the address.
  *
  * In order: a view-as session is refused; the session (401); the ids; then ONE
  * transaction (`letKeptBackThrough`) that asks again who the caller is, whether
@@ -20,7 +22,7 @@ import { idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/app
  * one receipt email, which was held back at the send, goes after it commits,
  * once: a second press finds nothing kept back and is refused first.
  */
-export async function POST(_req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string; uid: string }> }) {
+export async function POST(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string; uid: string }> }) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
   const user = await getCurrentUser();
@@ -29,14 +31,16 @@ export async function POST(_req: Request, ctx: { params: Promise<{ roundId: stri
   if (!idsOk(roundId, programmeId)) return notFound();
   const db = getAdminDb();
   if (!db) return notConfigured();
+  // Only a strict `true` is the second press; no body, or any other, is the first.
+  const anyway = (await readJsonBody(req))?.anyway === true;
   let through: Awaited<ReturnType<typeof letKeptBackThrough>>;
   try {
-    through = await letKeptBackThrough(db, user, roundId, programmeId, uid, new Date());
+    through = await letKeptBackThrough(db, user, roundId, programmeId, uid, new Date(), anyway);
   } catch (err) {
     console.error("[intake-review] could not let an application through", roundId, programmeId, err);
     return NextResponse.json({ error: COULD_NOT_SAVE_REVIEW }, { status: 500, headers: NOT_KEPT });
   }
-  if (!through.ok) return NextResponse.json({ error: through.error }, { status: through.status, headers: NOT_KEPT });
+  if (!through.ok) return NextResponse.json({ error: through.error, ...(through.noLongerFits ? { noLongerFits: true } : {}) }, { status: through.status, headers: NOT_KEPT });
   const { to, course, term, wording } = through.value;
   if (to) {
     try {

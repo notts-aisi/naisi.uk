@@ -67,6 +67,16 @@ export async function sendAsSeeded(who, intake, saying) {
   await call(cookie, "POST", `${url}/send`, {});
 }
 
+/** One person's whole application to the Policy Fellowship (a shared answer and its own one question), sent through the site's routes. */
+export async function sendAsSeededPolicy(who, saying) {
+  const cookie = await sessionCookieFor(who);
+  const url = api(INTAKE.policy);
+  await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.policyOwn, answers: { why: saying } });
+  await call(cookie, "POST", `${url}/send`, {});
+}
+
 /** Sends the applications described above. Needs the site up and the people seeded. */
 export async function seedApplications(origin = ORIGIN) {
   void origin;

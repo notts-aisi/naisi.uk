@@ -43,6 +43,7 @@ const { world, reset, call, formRoute, lib } = made;
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const sendAllLib = await lib("applications", "intakes", "decide", "sendAll.ts");
 const replyRoute = await formRoute("intakes", "[intakeId]", "application", "reply");
 
 for (const [uid, role, name] of [
@@ -173,6 +174,33 @@ describe("1. a place sent approves a waiting account", () => {
     assert.equal(again.ok, false);
     assert.equal(account("wen").approvedBy, "tess");
     assert.equal(account("wen").approvedAt, approvedAt);
+  });
+});
+
+describe("1b. \"Send n now\" counts the accounts that stayed waiting", () => {
+  test("a batch of a confirmed and an unconfirmed waiting account and an approved member says one stayed waiting", async () => {
+    fresh();
+    for (const uid of ["wen", "wen2", "bea"]) {
+      const decided = await storeLib.changeDecision(world.db, CAST.tess, TERM, INTAKE, uid, accept, AT);
+      assert.equal(decided.ok, true, JSON.stringify(decided));
+    }
+    const done = await sendAllLib.sendAllReady(world.db, CAST.tess, TERM, INTAKE, null, AT);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(done.value.sent, 3);
+    assert.equal(done.value.stayedWaiting, 1);
+    assert.equal(account("wen").role, "member");
+    assert.equal(account("wen2").role, "pending");
+    assert.equal(account("bea").role, "member");
+  });
+
+  test("a batch with none waiting carries no such key, and the screen says the sentence the owner chose", async () => {
+    fresh();
+    for (const uid of ["wen", "bea"]) assert.equal((await storeLib.changeDecision(world.db, CAST.tess, TERM, INTAKE, uid, accept, AT)).ok, true);
+    const done = await sendAllLib.sendAllReady(world.db, CAST.tess, TERM, INTAKE, null, AT);
+    assert.equal(done.value.sent, 2);
+    assert.ok(!("stayedWaiting" in done.value));
+    const screen = readFileSync(join(ROOT, "src/features/applications/intakeReview/ReadyToSendScreen.tsx"), "utf8");
+    assert.match(screen, /`\$\{done\.stayedWaiting\} stayed waiting, see Approvals\.`/);
   });
 });
 

@@ -3,7 +3,7 @@ import BrandMark from "@/components/BrandMark";
 import Card from "@/components/ui/Card";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getSessionUid } from "@/lib/firebase/session";
-import { confirmUniEmailVerification } from "@/lib/email/confirmUniEmailVerification";
+import { STALE_LINK, confirmUniEmailVerification } from "@/lib/email/confirmUniEmailVerification";
 import { confirmLoginEmailVerification } from "@/lib/email/confirmLoginEmailVerification";
 import { verifyToken } from "@/lib/signedTokens";
 import LoginEmailVerified from "./LoginEmailVerified";
@@ -19,6 +19,7 @@ type Result =
       audience: "member" | "collaborator";
       next: string | null;
     }
+  | { status: "stale" }
   | { status: "error"; message: string };
 
 /**
@@ -72,7 +73,9 @@ export default async function VerifyEmailLandingPage({
       const r = await confirmUniEmailVerification(db, signed, session?.uid ?? null);
       result = r.ok
         ? { status: "ok", email: r.email, next: r.next }
-        : { status: "error", message: r.error };
+        : r.stale
+          ? { status: "stale" }
+          : { status: "error", message: r.error };
     }
   }
 
@@ -109,6 +112,11 @@ export default async function VerifyEmailLandingPage({
                   <Link href={result.next}>Back to where you were</Link>
                 </p>
               ) : null}
+            </>
+          ) : result.status === "stale" ? (
+            <>
+              <h1>This link is out of date</h1>
+              <p>{STALE_LINK}</p>
             </>
           ) : (
             <>
