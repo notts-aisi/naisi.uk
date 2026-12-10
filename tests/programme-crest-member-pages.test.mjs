@@ -17,14 +17,19 @@
  * settings would have left it, and read back as a member taking part and as
  * the group's facilitator see it.
  */
-import { describe, test, beforeEach } from "node:test";
+import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { makeMemberPagesWorld, memberSeed, RUN } from "./lib/memberPagesWorld.mjs";
+import { makeMemberPagesWorld, memberSeed, NOW, RUN } from "./lib/memberPagesWorld.mjs";
 import { AGI, COURSE, ROUND } from "./lib/hubAttendanceWorld.mjs";
 
+// The world is dated: Tue 17 Nov 2026, the run's third week. Without the
+// clock pinned there, these pages are drawn for whatever day the suite runs
+// on, and from the day after the run's last session the head they are asked
+// about is a different one (tests/dated-worlds-pin-the-clock.test.mjs).
+mock.timers.enable({ apis: ["Date"], now: NOW });
 const pages = await makeMemberPagesWorld("__crestMemberPages");
 const { call, loadTs } = pages;
 const RunCard = (await loadTs(join("features", "courses", "RunCard.tsx"))).default;
