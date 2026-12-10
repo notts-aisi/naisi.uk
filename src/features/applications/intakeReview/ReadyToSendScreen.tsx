@@ -7,6 +7,8 @@ import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read
 import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, TEST_FIRST_RULE } from "@/lib/applications/intakes/decide/model";
 import { secondPlaceTemplate } from "@/lib/applications/intakes/decide/words";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
+import TestToChoice from "@/features/applications/kit/TestToChoice";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, sendAll, sendOne, sendTest, type Told } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
@@ -46,6 +48,8 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [second, setSecond] = useState<{ uid: string; message: string } | null>(null);
   // The rows the admin has unticked: a row that arrives is ticked until they say otherwise.
   const [off, setOff] = useState<string[]>([]);
+  // Where a test goes: "me" until the person chooses the shared inbox.
+  const [testTo, setTestTo] = useState<TestTo>("me");
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(initial.interviews.map((row) => [row.uid, row.notes])));
 
   async function act(run: () => Promise<string | void>) {
@@ -177,8 +181,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 ? `Tested: ${view.tests.filter((test) => test.state === "fresh").map((test) => test.label).join(", ")}.`
                 : "None is tested yet."}
             </span>
+            <TestToChoice id="ready-test-to" value={testTo} onChange={setTestTo} sharedInbox={view.sharedInbox} disabled={busy} />
             {untested.map((test) => (
-              <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind)).sentTo}.`)}>
+              <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                 Send me the {test.label} test
               </button>
             ))}
@@ -208,7 +213,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               <summary>Other emails to test</summary>
               <div className={review.buttons}>
                 {others.map((test) => (
-                  <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind)).sentTo}.`)}>
+                  <button key={test.kind} type="button" className={styles.outcome} disabled={busy} onClick={() => void act(async () => `The ${test.label} test went to ${(await sendTest(paths.api, test.kind, testTo)).sentTo}.`)}>
                     Send me the {test.label} test
                   </button>
                 ))}

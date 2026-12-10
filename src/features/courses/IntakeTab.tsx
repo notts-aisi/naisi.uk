@@ -1,5 +1,7 @@
 "use client";
 
+import TestToChoice from "@/features/applications/kit/TestToChoice";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -62,13 +64,18 @@ export default function IntakeTab({
   panel,
   leads,
   unsaved,
+  sharedInbox = null,
 }: {
   panel: IntakePanel;
   leads: LeadChoice[];
   unsaved?: boolean;
+  /** The society's shared inbox, which the test can go to beside the caller's own address; null when none is set. */
+  sharedInbox?: string | null;
 }) {
   const router = useRouter();
   const [current, setCurrent] = useState(panel);
+  // Where the test goes: "me" until the person chooses the shared inbox.
+  const [testTo, setTestTo] = useState<TestTo>("me");
   const [base, setBase] = useState<IntakeFormState>(() => formStateOf(panel));
   const [state, setState] = useState<IntakeFormState>(base);
   const [busy, setBusy] = useState<"details" | "timeline" | "switch" | null>(null);
@@ -108,7 +115,7 @@ export default function IntakeTab({
     setTesting(true);
     setTestNote(null);
     try {
-      const { sentTo } = await sendConfirmationTestRequest(current.termId, current.intakeId);
+      const { sentTo } = await sendConfirmationTestRequest(current.termId, current.intakeId, testTo);
       setCurrent((now) => ({ ...now, confirmation: "fresh" }));
       setTestNote({ ok: true, text: `Test sent to ${sentTo}. Nobody else was emailed.` });
       router.refresh();
@@ -203,6 +210,7 @@ export default function IntakeTab({
               </p>
               {blockedSentence && <p className={styles.sentence}>{blockedSentence}</p>}
               <div className={styles.actions}>
+                <TestToChoice id="confirmation-test-to" value={testTo} onChange={setTestTo} sharedInbox={sharedInbox} disabled={testing || busy !== null} />
                 <Button variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
                   {testing ? "Sending…" : "Send me a test"}
                 </Button>

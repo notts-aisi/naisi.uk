@@ -10,6 +10,7 @@ import { assessmentBlockOf, currentFingerprint, type AssessmentBlock } from "./a
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId } from "../collections";
 import { isIdPart } from "../collections";
+import { sharedInboxAddress } from "../testDestination";
 import { NO_NAME } from "../review/project";
 import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
 import { normaliseIntakeSettings } from "../normalise";
@@ -100,6 +101,8 @@ export type ReadyView = {
   emailNotSent: EmailNotSentRow[];
   /** How many of the listed rows "Send n now" would send. */
   sendable: number;
+  /** The society's shared inbox, which a test can be sent to beside the decider's own address, or null when none is set. */
+  sharedInbox: string | null;
 };
 
 /** Who holds a place on another intake of the term, from every application of the term. */
@@ -230,6 +233,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       tests,
       emailNotSent,
       sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace).length,
+      sharedInbox: sharedInboxAddress(),
     },
   };
 }

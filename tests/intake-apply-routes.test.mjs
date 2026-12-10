@@ -190,7 +190,11 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal(world.db.read(accessPath("bea")), undefined);
     await put("bea", { kind: "start" });
     assert.equal((await access("bea", "  step-free rooms  ")).status, 200);
-    assert.deepEqual(world.db.read(accessPath("bea")), { accessRequirements: "step-free rooms" });
+    // The answer, and the time it last changed (which only an admin's marker reads, `intake-access-requirements.test.mjs`).
+    const row = world.db.read(accessPath("bea"));
+    assert.deepEqual(Object.keys(row).sort(), ["accessRequirements", "accessRequirementsUpdatedAt"]);
+    assert.equal(row.accessRequirements, "step-free rooms");
+    assert.ok(row.accessRequirementsUpdatedAt instanceof Date);
     assert.equal((await call("bea", accessRoute.GET, P())).body.accessRequirements, "step-free rooms");
     // The second application reads the same one, and the first holds no copy.
     await put("bea", { kind: "start" }, {}, INTAKE_TWO);

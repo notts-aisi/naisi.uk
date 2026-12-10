@@ -328,7 +328,8 @@ function asEmailTest(v: unknown): DecisionEmailTest | null {
   const raw = asRecord(v);
   if (typeof raw.byUid !== "string" || !raw.byUid) return null;
   if (typeof raw.wording !== "string" || !raw.wording) return null;
-  return { byUid: str(raw.byUid, 128), at: tsToDate(raw.at), wording: str(raw.wording, 128) };
+  // Where the test went, as a word. A record from before there was a choice went to its sender.
+  return { byUid: str(raw.byUid, 128), at: tsToDate(raw.at), wording: str(raw.wording, 128), to: raw.to === "shared" ? "shared" : "me" };
 }
 
 /** An email kind's map, read by the kind's OWN key: anything else stored is dropped. */

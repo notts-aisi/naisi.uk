@@ -5,6 +5,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { prepareConfirmationTest, recordConfirmationTest } from "@/lib/applications/intakes/confirmationRecord";
 import { sendIntakeConfirmationTest } from "@/lib/email/intakeConfirmation";
+import { NOT_DELIVERED_ME, NOT_DELIVERED_SHARED, parseTestTo, testAddressFor } from "@/lib/applications/intakes/testDestination";
 import { rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
@@ -12,7 +13,8 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * Send the caller the confirmation email of one intake as a test, and record
  * that they did.
  *
- *   POST - `{ kind: "confirmation" }`: which email to test. The body is checked before any
+ *   POST - `{ kind: "confirmation", to? }`: which email to test, and where it goes: the word `me` (the default) or
+ *          `shared` (the society's shared inbox), never an address. The body is checked before any
  *          document is read, as the combined form's own test route does, so a request that says
  *          nothing is a 400 for every session and sends nothing.
  *
@@ -43,10 +45,13 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const body = (await readJsonBody(req)) as { kind?: unknown } | null;
+  const body = (await readJsonBody(req)) as { kind?: unknown; to?: unknown } | null;
   if (!body || body.kind !== "confirmation") {
     return NextResponse.json({ error: "Say which email to test." }, { status: 400 });
   }
+  // Where it goes is one of two words, never an address: anything else is a 400 before anything is read.
+  const to = parseTestTo(body.to);
+  if (!to.ok) return NextResponse.json({ error: to.error }, { status: 400 });
 
   const hit = rateLimit(`intake-confirmation-test:${user.uid}`, 10, 10 * 60 * 1000);
   if (!hit.ok) {
@@ -56,11 +61,11 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     const prepared = await prepareConfirmationTest(db, user, roundId, programmeId);
     if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: prepared.status });
-    const to = (user.email ?? "").trim();
-    if (!to) return NextResponse.json({ error: "Your account has no email address to send a test to." }, { status: 409 });
+    const where = testAddressFor(to.value, user.email, "Your account has no email address to send a test to.");
+    if (!where.ok) return NextResponse.json({ error: where.error }, { status: where.status });
 
     const sent = await sendIntakeConfirmationTest({
-      to,
+      to: where.address,
       byUid: user.uid,
       termId: roundId,
       intakeId: programmeId,
@@ -70,13 +75,13 @@ export async function POST(req: Request, ctx: Ctx) {
     });
     if (sent.delivered.length === 0) {
       return NextResponse.json(
-        { error: "The test was not delivered to your address, so nothing was recorded." },
+        { error: to.value === "shared" ? NOT_DELIVERED_SHARED : NOT_DELIVERED_ME },
         { status: 409 },
       );
     }
-    const recorded = await recordConfirmationTest(db, user, roundId, programmeId, prepared.fingerprint);
+    const recorded = await recordConfirmationTest(db, user, roundId, programmeId, prepared.fingerprint, to.value);
     if (!recorded.ok) return NextResponse.json({ error: recorded.error }, { status: recorded.status });
-    return NextResponse.json({ ok: true, sentTo: to, standing: "fresh" });
+    return NextResponse.json({ ok: true, sentTo: where.address, to: to.value, standing: "fresh" });
   } catch (err) {
     console.error("[intake] the confirmation test did not go", roundId, programmeId, mailFailureCodes(err));
     return NextResponse.json({ error: "Could not send the test. Try again." }, { status: 500 });

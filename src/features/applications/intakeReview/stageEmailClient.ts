@@ -1,5 +1,6 @@
 "use client";
 
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import type { SendReceipt } from "@/lib/applications/intakes/stageEmail/press";
 import type { StageView } from "@/lib/applications/intakes/stageEmail/view";
 
@@ -44,7 +45,7 @@ export const stageApiOf = (api: string) => api.replace(/\/(review|decide|stage-e
 export type StageWordsBody = { group: string; subject: string; body: string };
 
 export const loadStageView = (api: string) => call<StageView>(stageApiOf(api), "GET");
-export const testStageEmail = (api: string, words: StageWordsBody & { draftId: string | null }) =>
+export const testStageEmail = (api: string, words: StageWordsBody & { draftId: string | null; to?: TestTo }) =>
   call<{ ok: true; recordId: string; sentTo: string }>(`${stageApiOf(api)}/test`, "POST", words);
 export const sendStageEmail = (api: string, words: StageWordsBody & { recordId: string; only?: "missed" }) =>
   call<{ ok: true } & SendReceipt>(`${stageApiOf(api)}/send`, "POST", words);

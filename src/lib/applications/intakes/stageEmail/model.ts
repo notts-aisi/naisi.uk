@@ -73,7 +73,7 @@ export type StageClaim = {
   outcome: "held" | "went" | null;
 };
 
-export type StageTest = { byUid: string | null; at: Date | null; fingerprint: string };
+export type StageTest = { byUid: string | null; at: Date | null; fingerprint: string; /** Where the test went, as a word. */ to: "me" | "shared" };
 
 /** `intakeStageEmails/{id}`, as this system reads it. */
 export type IntakeStageEmailDoc = {
