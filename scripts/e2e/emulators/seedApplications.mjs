@@ -14,7 +14,7 @@
  * the specs start.
  *
  * Who applies: Bea, Carl, Dara, Elio and Finn have SENT an application to the
- * Foundations Fellowship; Gus has STARTED one to the Policy Fellowship and
+ * Foundations Fellowship; Gus and Hal have STARTED one to the Policy Fellowship and
  * never sent it.
  */
 import { AUTH_EMULATOR_HOST, EMULATOR_WEB_API_KEY, ORIGIN, SEEDED_PASSWORD } from "./config.mjs";
@@ -56,6 +56,16 @@ async function fillFoundations(cookie, saying, link = null) {
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.long}`, ...(link ? { link } : {}) } });
 }
 
+/** One person's whole application to an intake of the Foundations kind, sent through the site's routes. For a spec that needs one made on the spot. */
+export async function sendAsSeeded(who, intake, saying) {
+  const cookie = await sessionCookieFor(who);
+  const url = api(intake);
+  await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.long}` } });
+  await call(cookie, "POST", `${url}/send`, {});
+}
+
 /** Sends the applications described above. Needs the site up and the people seeded. */
 export async function seedApplications(origin = ORIGIN) {
   void origin;
@@ -71,9 +81,11 @@ export async function seedApplications(origin = ORIGIN) {
     await fillFoundations(cookie, saying, who === PEOPLE.finn ? WORDS.link : null);
     await call(cookie, "POST", `${api(INTAKE.foundations)}/send`, {});
   }
-  const gus = await sessionCookieFor(PEOPLE.gus);
-  await call(gus, "PUT", api(INTAKE.policy), { kind: "start" });
-  await call(gus, "PUT", api(INTAKE.policy), { kind: "answers", setId: SETS.policyOwn, answers: { why: "Gus started this and has not sent it." } });
+  for (const who of [PEOPLE.gus, PEOPLE.hal]) {
+    const cookie = await sessionCookieFor(who);
+    await call(cookie, "PUT", api(INTAKE.policy), { kind: "start" });
+    await call(cookie, "PUT", api(INTAKE.policy), { kind: "answers", setId: SETS.policyOwn, answers: { why: `${who.displayName} started this and has not sent it.` } });
+  }
 }
 
 // Run directly by the runner once the site is up.

@@ -64,7 +64,7 @@ function triggersOf(text) {
 }
 
 test("the workflow list is the whole directory", () => {
-  assert.deepEqual(files, ["checks.yml", "codeql.yml", "config-drift.yml", "e2e.yml"]);
+  assert.deepEqual(files, ["browser-spec.yml", "checks.yml", "codeql.yml", "config-drift.yml", "e2e.yml"]);
 });
 
 test("every workflow's default token reads contents and nothing else", () => {
@@ -198,31 +198,39 @@ test("every job runs on an explicit, versioned runner image, never a *-latest la
 });
 
 test("the Playwright install is cached on the pinned version, bounded and retried", () => {
-  const text = readFileSync(join(WORKFLOW_DIR, "e2e.yml"), "utf8");
-  const pins = [...text.matchAll(/npm install --no-save playwright@(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-  const installs = pins.length;
-  assert.ok(installs >= 2, "expected the install in both browser jobs");
-  const keys = [...text.matchAll(/key: playwright-\$\{\{ runner\.os \}\}-(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-  assert.equal(keys.length, installs, "every install has a cache before it");
-  for (const pin of pins) assert.ok(keys.every((k) => k === pin), `a cache key names a different Playwright than the pinned ${pin}`);
+  // The end-to-end workflow has two browser jobs; the browser spec's workflow has one.
+  const pinsSeen = new Set();
+  for (const [file, expected] of [["e2e.yml", 2], ["browser-spec.yml", 1]]) {
+    const text = readFileSync(join(WORKFLOW_DIR, file), "utf8");
+    const pins = [...text.matchAll(/npm install --no-save playwright@(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    const installs = pins.length;
+    assert.ok(installs >= expected, `${file}: expected ${expected} install(s) of the browser`);
+    const keys = [...text.matchAll(/key: playwright-\$\{\{ runner\.os \}\}-(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    assert.equal(keys.length, installs, `${file}: every install has a cache before it`);
+    for (const pin of pins) {
+      pinsSeen.add(pin);
+      assert.ok(keys.every((k) => k === pin), `${file}: a cache key names a different Playwright than the pinned ${pin}`);
+    }
 
-  for (const job of jobsOf(text).filter((j) => /npx playwright install/.test(j.code))) {
-    const cacheAt = job.code.indexOf("path: ~/.cache/ms-playwright");
-    const installAt = job.code.indexOf("npx playwright install");
-    assert.ok(cacheAt > 0 && cacheAt < installAt, `${job.id}: the cache is not restored before the install`);
-    const from = job.code.lastIndexOf("- name: Install Playwright", installAt);
-    const step = job.code.slice(from, from + 2200);
-    assert.match(step, /timeout-minutes: \d+/, `${job.id}: the install step has no time limit`);
-    assert.ok(!/\bwhile\b|\buntil\b/.test(step), `${job.id}: the install has a loop that may not end`);
-    const tries = [...step.matchAll(/^\s*(?:if )?(timeout \d+ )?npx playwright install\b.*$/gm)];
-    assert.ok(tries.length >= 3 && tries.every((m) => m[1]), `${job.id}: every try must be bounded and there must be three`);
-    assert.equal(tries.filter((m) => /--with-deps/.test(m[0])).length, 2, `${job.id}: two tries with system packages`);
-    assert.match(tries[tries.length - 1][0], /npx playwright install chromium$/, `${job.id}: the last try is not the browser alone`);
-    assert.match(step, /sudo add-apt-repository -y universe/, `${job.id}: no universe step`);
-    assert.match(step, /sudo apt-get update/, `${job.id}: no apt update`);
-    assert.ok(step.indexOf("add-apt-repository") > step.indexOf("--with-deps") && step.indexOf("add-apt-repository") < step.lastIndexOf("--with-deps"), `${job.id}: the universe step is not between the two tries`);
-    assert.match(step, /::warning::[^\n]*\$\{ImageOS[^\n]*\$\{ImageVersion/, `${job.id}: the fallback does not name the image`);
+    for (const job of jobsOf(text).filter((j) => /npx playwright install/.test(j.code))) {
+      const cacheAt = job.code.indexOf("path: ~/.cache/ms-playwright");
+      const installAt = job.code.indexOf("npx playwright install");
+      assert.ok(cacheAt > 0 && cacheAt < installAt, `${job.id}: the cache is not restored before the install`);
+      const from = job.code.lastIndexOf("- name: Install Playwright", installAt);
+      const step = job.code.slice(from, from + 2200);
+      assert.match(step, /timeout-minutes: \d+/, `${job.id}: the install step has no time limit`);
+      assert.ok(!/\bwhile\b|\buntil\b/.test(step), `${job.id}: the install has a loop that may not end`);
+      const tries = [...step.matchAll(/^\s*(?:if )?(timeout \d+ )?npx playwright install\b.*$/gm)];
+      assert.ok(tries.length >= 3 && tries.every((m) => m[1]), `${job.id}: every try must be bounded and there must be three`);
+      assert.equal(tries.filter((m) => /--with-deps/.test(m[0])).length, 2, `${job.id}: two tries with system packages`);
+      assert.match(tries[tries.length - 1][0], /npx playwright install chromium$/, `${job.id}: the last try is not the browser alone`);
+      assert.match(step, /sudo add-apt-repository -y universe/, `${job.id}: no universe step`);
+      assert.match(step, /sudo apt-get update/, `${job.id}: no apt update`);
+      assert.ok(step.indexOf("add-apt-repository") > step.indexOf("--with-deps") && step.indexOf("add-apt-repository") < step.lastIndexOf("--with-deps"), `${job.id}: the universe step is not between the two tries`);
+      assert.match(step, /::warning::[^\n]*\$\{ImageOS[^\n]*\$\{ImageVersion/, `${job.id}: the fallback does not name the image`);
+    }
   }
+  assert.equal(pinsSeen.size, 1, "the two workflows pin different Playwright releases");
 });
 
 test("every job that runs npm ci caches npm through setup-node", () => {

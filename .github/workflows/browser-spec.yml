@@ -1,0 +1,146 @@
+# The browser spec against the Firebase emulators.
+#
+# Playwright drives the per-course applications journey (an applicant, a
+# reviewer, a course lead, an admin, and what the site refuses) against the
+# Firebase emulators with seeded, made-up people, under a reserved `demo-`
+# project id. `npm run e2e:emulators` starts everything, runs the specs and
+# stops what it started; scripts/e2e/README.md, "The emulator browser spec",
+# says what it holds.
+#
+# IT HOLDS NO CREDENTIAL, so it is safe on a pull request from a fork:
+#  - no secret, no id-token, no cloud identity and no project of the
+#    repository's own appears in this file;
+#  - the token is read-only (`contents: read`);
+#  - the site is built with its browser client pointed at the emulators
+#    (src/lib/firebase/emulatorWiring.ts allows that only for a `demo-` id),
+#    and its mail goes to a catcher on the runner, so nothing leaves the machine;
+#  - `pull_request`, never `pull_request_target`, so a fork's code runs with
+#    nothing of the repository's to hand.
+#
+# BECAUSE IT HOLDS NO REAL SIGN-IN IT MAY RECORD TRACES, and does:
+# the one place the harness lets a CI run trace (scripts/e2e/lib/trace.mjs, the
+# "emulator-only run" rule, and tests/e2e-trace-workflows.test.mjs). A failing
+# run uploads the failing steps' screenshots, page text and traces, kept for
+# three days.
+#
+# A NEWER PUSH CANCELS THE OLDER RUN. Nothing outside the runner is written, so
+# a cancelled run leaves nothing behind.
+#
+# THE RUNNER IMAGE IS PINNED, as in every workflow here (tests/workflow-hardening.test.mjs).
+#
+# NOT A REQUIRED CHECK: scripts/check-branch-rules.mjs does not name it.
+name: Browser spec
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-spec-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulators:
+    name: Browser spec (emulators)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+          cache: npm
+          # Two lockfiles are installed here, so both key the one npm cache.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/rules-tests/package-lock.json
+
+      # The emulators are Java processes that firebase-tools downloads and runs.
+      # firebase-tools is a dependency of the rules-test package, not the root
+      # one, for the reason the end-to-end workflow gives for Playwright. 21,
+      # because firebase-tools 15 refuses anything older.
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - run: npm ci
+      - run: npm ci
+        working-directory: scripts/rules-tests
+
+      # The emulator jars firebase-tools downloads on first use, kept between runs.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('scripts/rules-tests/package-lock.json') }}
+
+      # Not a dependency of the repository, for the reason the end-to-end
+      # workflow gives. Cached on the pinned version, restored before the
+      # install (which finds the browser in place and installs the system
+      # libraries), each try cut off at four minutes, in the same three stages
+      # (tests/workflow-hardening.test.mjs holds the shape).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.64.1
+      - name: Install Playwright
+        timeout-minutes: 12
+        run: |
+          npm install --no-save playwright@1.64.1
+          # 1. As it has always been run.
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::Playwright install with system packages failed or timed out; making the universe component visible to apt and trying again"
+          # 2. Make sure apt can see the font packages, then the same install.
+          sudo add-apt-repository -y universe || echo "::warning::add-apt-repository universe failed"
+          sudo apt-get update || echo "::warning::apt-get update failed"
+          if timeout 240 npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          # 3. The browser alone. The system packages are optional fonts.
+          echo "::warning::The optional system packages (fonts) could not be installed on runner image ${ImageOS:-unknown} version ${ImageVersion:-unknown}; installing the browser without them"
+          timeout 240 npx playwright install chromium
+
+      # The mail catcher every message of the run goes to. Pinned to a release
+      # and checked against its published SHA256, as in the end-to-end workflow.
+      - name: Install Mailpit
+        env:
+          MAILPIT_VERSION: v1.31.1
+          MAILPIT_SHA256: 87d2652abd7c17dc99029147ff62ac671afdf7fd76630f7faf5b14125211c709
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --retry-max-time 180 \
+            -o mailpit.tar.gz \
+            "https://github.com/axllent/mailpit/releases/download/${MAILPIT_VERSION}/mailpit-linux-amd64.tar.gz"
+          echo "${MAILPIT_SHA256}  mailpit.tar.gz" | sha256sum -c -
+          tar -xzf mailpit.tar.gz mailpit
+          sudo install -m 0755 mailpit /usr/local/bin/mailpit
+          rm -f mailpit.tar.gz mailpit
+          mailpit --help >/dev/null
+          echo "mailpit ${MAILPIT_VERSION} installed"
+
+      # Starts the emulators, seeds, builds the site for them, starts it with
+      # the mail catcher and the stand-ins for the two outside checks, runs the
+      # specs in tests/e2e-emulators/ and stops what it started. It builds from
+      # nothing here, so it takes the runner's own build time.
+      - name: Run the browser spec
+        env:
+          E2E_TRACE: "1"
+        run: npm run e2e:emulators
+
+      - name: Keep the failing steps' screenshots, page text and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-spec-failures
+          path: |
+            node_modules/.cache/browser-spec/artifacts
+            node_modules/.cache/browser-spec/*.log
+          if-no-files-found: ignore
+          retention-days: 3

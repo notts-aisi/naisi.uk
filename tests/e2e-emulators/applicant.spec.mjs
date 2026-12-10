@@ -45,6 +45,18 @@ function verificationLink(message) {
   return links[0];
 }
 
+/**
+ * Waits until the apply screen is live: its main button is disabled in the
+ * server's markup and enabled once React has taken over, which is the page's
+ * own statement that a press will be heard.
+ */
+const live = (page) =>
+  page
+    .locator("button:not([disabled])")
+    .filter({ hasText: new RegExp(`${W.SAVE_AND_CONTINUE}|${W.SEND}|${W.SECOND_GO}`) })
+    .first()
+    .waitFor({ timeout: WAIT });
+
 /** Presses the primary button of the screen that is showing. */
 const carryOn = (page) => page.getByRole("button", { name: W.SAVE_AND_CONTINUE }).click();
 
@@ -157,6 +169,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
     await step(STEPS.applicant[6], async () => {
       await page.goto(`${origin}/profile`, { waitUntil: "domcontentloaded" });
       await page.goto(`${origin}${FIRST}`, { waitUntil: "domcontentloaded" });
+      await live(page);
       await page.getByRole("button", { name: "The reading", exact: false }).first().click();
       assert.equal(await page.getByLabel("Explain what the first reading argues.").inputValue(), WORDS.explain);
       await page.getByRole("button", { name: "AI and AI safety", exact: false }).first().click();
@@ -167,6 +180,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
 
     await step(STEPS.applicant[7], async () => {
       await page.getByRole("button", { name: W.STEP_NAMES.check, exact: false }).first().click();
+      await live(page);
       await page.getByRole("button", { name: W.SEND }).click();
       await page.waitForURL((url) => url.pathname === READ_FIRST, { timeout: WAIT });
       await page.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
@@ -196,6 +210,7 @@ test("applicant: joins through the site, applies, is locked after sending, and m
     await step(STEPS.applicant[9], async () => {
       await page.goto(`${origin}${SECOND}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: W.secondTitle(2) }).waitFor({ timeout: WAIT });
+      await live(page);
       await page.getByRole("button", { name: W.SECOND_GO }).click();
       await page.getByRole("heading", { name: "Why policy" }).waitFor({ timeout: WAIT });
       await page.getByLabel("Why this course?").fill(WORDS.policyOther);

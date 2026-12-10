@@ -37,6 +37,8 @@ export const PEOPLE = {
   finn: person("spec-finn", "Finn Hawthorne", "member"),
   /** Started an application and never sent it. */
   gus: person("spec-gus", "Gus Mortimer", "member"),
+  /** Started an application and never sent it, as Gus did. */
+  hal: person("spec-hal", "Hal Pennington", "member"),
   /** A member who has applied to nothing and holds no role. */
   nobody: person("spec-nobody", "Nell Cartwright", "member"),
   /** Applied on Autumn's combined form, one sent application, as the older form stores it. */

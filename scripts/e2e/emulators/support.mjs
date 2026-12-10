@@ -93,6 +93,8 @@ export { PEOPLE };
  * that must never have been sent. Install it BEFORE the navigations to
  * be covered. `all()` waits for every body still being read.
  */
+const BODY_WAIT_MS = 10_000;
+
 export function recordEverythingReceived(page) {
   const { origin } = target();
   const reads = [];
@@ -101,10 +103,11 @@ export function recordEverythingReceived(page) {
     const type = response.request().resourceType();
     if (type !== "document" && type !== "fetch" && type !== "xhr") return;
     reads.push(
-      response
-        .text()
-        .then((text) => ({ url: new URL(response.url()).pathname, text }))
-        .catch(() => null),
+      // A body that does not finish (a stream, or a page that navigated away) is not waited for for ever.
+      Promise.race([
+        response.text().then((text) => ({ url: new URL(response.url()).pathname, text })),
+        new Promise((resolve) => setTimeout(() => resolve(null), BODY_WAIT_MS)),
+      ]).catch(() => null),
     );
   };
   page.on("response", onResponse);

@@ -39,6 +39,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STEPS } from "./e2e/emulators/steps.mjs";
 import { FAKE_CLAUDE_KEY, startFakeClaude } from "./e2e/lib/fakeClaude.mjs";
 import { clearMailbox, mailpitAvailable } from "./e2e/lib/mailpit.mjs";
 import {
@@ -314,34 +315,82 @@ async function startServer() {
   log("The site is up.");
 }
 
+/**
+ * The order the specs run in. They share one seeded world, so the order is part
+ * of what each assumes: the reviewer counts the queue before the applicant adds
+ * to it, and the lead decides last, because a decision that has been sent
+ * changes what an applicant's page says. A spec not listed runs after these.
+ */
+export const SPEC_ORDER = ["smoke", "reviewer", "negative", "admin", "applicant", "lead"];
+
 /** The spec files to run, by the filters given. */
 export function specFiles({ only = null, arriving = false } = {}) {
   return readdirSync(SPEC_DIR)
     .filter((name) => name.endsWith(".spec.mjs"))
     .filter((name) => arriving || name !== "arriving.spec.mjs")
     .filter((name) => !only || name.includes(only))
-    .sort()
+    .sort((a, b) => {
+      const at = (name) => {
+        const index = SPEC_ORDER.indexOf(name.replace(/\.spec\.mjs$/, ""));
+        return index === -1 ? SPEC_ORDER.length : index;
+      };
+      return at(a) - at(b) || a.localeCompare(b);
+    })
     .map((name) => join("tests", "e2e-emulators", name));
 }
 
-function runSpecs(files) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["--test", "--test-concurrency=1", ...files], {
-      cwd: ROOT,
-      stdio: "inherit",
-      env: {
-        ...baseEnv(),
-        ...emulatorEnv(),
-        E2E_EMULATORS: "1",
-        E2E_EMULATORS_ORIGIN: ORIGIN,
-        E2E_EMULATORS_MARKER_DIR: MARKER_DIR,
-        E2E_EMULATORS_ARTIFACTS_DIR: ARTIFACTS_DIR,
-        MAILPIT_URL,
-        E2E_FAKE_CLAUDE_URL: FAKE_CLAUDE_URL,
-      },
+/**
+ * A spec that declines to run still exits 0, so each spec writes a marker of the
+ * steps it finished. A run passes only if every marker names every step the
+ * registry lists for that spec and none was skipped.
+ */
+export function markerProblems(files) {
+  const problems = [];
+  for (const file of files) {
+    const name = file.split("/").pop().replace(/\.spec\.mjs$/, "");
+    let marker;
+    try {
+      marker = JSON.parse(readFileSync(join(MARKER_DIR, `${name}.json`), "utf8"));
+    } catch {
+      problems.push(`${name}: no completion marker was written`);
+      continue;
+    }
+    const missing = (STEPS[name] ?? []).filter((step) => !marker.steps.includes(step));
+    if (missing.length) problems.push(`${name}: did not finish ${missing.length} step(s): ${missing.join("; ")}`);
+    if (marker.skipped.length) problems.push(`${name}: skipped ${marker.skipped.length} step(s)`);
+  }
+  return problems;
+}
+
+/**
+ * Runs the specs one file at a time, in the order given (Node's runner takes a
+ * list of files in an order of its own), and says what happened to each. The
+ * code is 0 only when every file passed.
+ */
+async function runSpecs(files) {
+  let worst = 0;
+  for (const file of files) {
+    const code = await new Promise((resolve) => {
+      const child = spawn(process.execPath, ["--test", file], {
+        cwd: ROOT,
+        stdio: "inherit",
+        env: {
+          ...baseEnv(),
+          ...emulatorEnv(),
+          E2E_EMULATORS: "1",
+          E2E_EMULATORS_ORIGIN: ORIGIN,
+          E2E_EMULATORS_MARKER_DIR: MARKER_DIR,
+          E2E_EMULATORS_ARTIFACTS_DIR: ARTIFACTS_DIR,
+          MAILPIT_URL,
+          E2E_FAKE_CLAUDE_URL: FAKE_CLAUDE_URL,
+        },
+      });
+      child.on("exit", (exit) => resolve(exit ?? 1));
     });
-    child.on("exit", (code) => resolve(code ?? 1));
-  });
+    log(`${file}: ${code === 0 ? "passed" : "FAILED"}`);
+    if (code !== 0) worst = code;
+  }
+  return worst;
 }
 
 async function main() {
@@ -393,9 +442,12 @@ async function main() {
     t = Date.now();
     const code = await runSpecs(files);
     lap("specs", t);
+    const problems = code === 0 ? markerProblems(files) : [];
+    for (const problem of problems) console.error(`[e2e:emulators] ${problem}`);
     await teardown();
-    log(`${code === 0 ? "Passed" : "FAILED"}. ${times.join("; ")}`);
-    process.exit(code);
+    const ok = code === 0 && problems.length === 0;
+    log(`${ok ? "Passed" : "FAILED"}. ${times.join("; ")}`);
+    process.exit(ok ? 0 : code || 1);
   } catch (err) {
     console.error(err);
     await teardown();

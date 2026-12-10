@@ -177,3 +177,17 @@ test("both of the end-to-end workflow's screenshot uploads exclude traces explic
     assert.match(step.title, /screenshots and page text/, `job "${step.job}": the step is not named for what it uploads`);
   }
 });
+
+test("the emulator browser spec's job holds no real sign-in, so it may trace and may upload traces", () => {
+  const file = workflows().find((f) => f.name === "browser-spec.yml");
+  assert.ok(file, "the emulator browser spec's workflow is gone");
+  const code = file.text.replace(/^\s*#.*$/gm, "");
+  for (const [re, why] of REAL) assert.doesNotMatch(code, re, `browser-spec.yml ${why}, which a job that may trace must not`);
+  assert.match(code, /E2E_TRACE:\s*"1"/, "the job does not trace");
+  assert.doesNotMatch(code, /pull_request_target/);
+  const uploads = jobsOf(file.text).flatMap((job) => job.steps).filter((step) => /upload-artifact@/.test(step.text));
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0].text, /if:\s*failure\(\)/, "the upload is not for a failure only");
+  assert.match(uploads[0].text, /retention-days:\s*3\b/);
+  assert.ok(uploadPaths(uploads[0].text).length > 0);
+});

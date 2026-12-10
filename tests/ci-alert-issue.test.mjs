@@ -221,7 +221,7 @@ describe("every scheduled workflow reports its result", () => {
     const { readdirSync } = await import("node:fs");
     assert.deepEqual(
       readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort(),
-      ["checks.yml", "codeql.yml", "config-drift.yml", "e2e.yml"],
+      ["browser-spec.yml", "checks.yml", "codeql.yml", "config-drift.yml", "e2e.yml"],
       "a workflow was added or removed: update the list in this test so the walk below covers it",
     );
   });
