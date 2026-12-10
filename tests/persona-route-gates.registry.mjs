@@ -1274,6 +1274,13 @@ export const ROUTES = {
         "A reviewer's own review: view-as refused first, then the session (401). An empty review is a valid one to parse, so the first refusal is the term's: no per-course term at the battery's address, so \"Not found\" for every signed-in persona. The real answers are executed by tests/intake-review.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Letting one application through from \"Sent, waiting for a check\": a view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (an admin lets it through; the lead is told it is an admin's; a reviewer, the lead of another intake, a member, a stranger and the applicant are told \"Not found\") are executed by tests/intake-kept-back.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
     GET: {
       expect: signedIn(404),
@@ -7076,6 +7083,7 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": { GET: noIntakeHere("An intake's list of applications") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": { GET: noIntakeHere("One application of an intake") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": { PUT: noIntakeHere("A reviewer's own review") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": { POST: noIntakeHere("Letting an application through from the waiting block") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
     GET: noIntakeHere("Who reviews what"),
     PUT: bodyFirst("Then the intake's deciders alone, from the term."),

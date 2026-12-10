@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { SessionUser } from "@/lib/firebase/session";
 import { namesFor } from "../../editor/people";
@@ -139,7 +140,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   const rawDecisions = await rawDecisionDocs(db, termId, intakeId);
   for (const app of world.applications) {
     const decision = world.decisions.get(app.uid);
-    if (!decision || app.stage !== "sent" || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
+    if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
     const by = (uid: string | null) => (uid ? (names.get(uid) ?? NO_NAME) : NO_NAME);
     if (decision.unreadable) continue;
     if (decision.hold && !decision.wasSent) {
@@ -376,7 +377,7 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   const role = roleOnIntake(user, world.access);
   if ((role !== "admin" && role !== "lead") || !canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
   const app = world.applications.find((each) => each.uid === uid);
-  if (!app || app.stage !== "sent") return notFound();
+  if (!app || !isReviewable(app)) return notFound();
   const decision = world.decisions.get(uid) ?? null;
   const held = await placeHolders(db, termId, intakeId);
   const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;

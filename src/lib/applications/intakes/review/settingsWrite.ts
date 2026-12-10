@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
+import { readKeptBack } from "../apply/normalise";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isId, own } from "../../keys";
 import { isApplicationForm, isPerCourseTerm } from "../../normalise";
@@ -199,7 +200,7 @@ export async function changeReviewSettings(
       } else {
         // Each applicant is read again here: it has to be a sent application.
         const apps = wanted.length === 0 ? [] : await tx.getAll(...wanted.map((uid) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid))));
-        const sent = wanted.filter((_, at) => apps[at]?.exists && apps[at].data()?.stage === "sent" && apps[at].data()?.sentAt != null);
+        const sent = wanted.filter((_, at) => apps[at]?.exists && apps[at].data()?.stage === "sent" && apps[at].data()?.sentAt != null && readKeptBack(apps[at].data()?.keptBack) === null);
         if (change.kind === "split") {
           if (entry.reviewerUids.length === 0) return refuse(409, NO_REVIEWERS_TO_SPLIT);
           if (sent.length === 0) return refuse(409, NOTHING_TO_SPLIT);

@@ -146,17 +146,14 @@ describe("a member starts, leaves, comes back and sends", () => {
     assert.equal(world.mail.length, 1);
   });
 
-  test("a pending account applies, and is held at the send until its address is checked", async () => {
+  test("a pending account applies, and what it sends is kept back until an admin lets it through (never held at the send)", async () => {
     fresh();
     await fillIn("wen");
-    const held = await send("wen");
-    assert.equal(held.status, 409);
-    assert.match(held.body.error, /Check your university email/);
-    assert.equal(world.mail.length, 0);
-    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
-    assert.equal((await send("wen")).status, 200);
-    assert.equal(world.mail.length, 1);
-    assert.equal(world.mail[0].to, "wen@example.com");
+    const sent = await send("wen");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(sent.body.keptBack, true);
+    assert.equal(world.db.read(appPath("wen")).stage, "sent");
+    assert.equal(world.mail.length, 0, "no receipt goes while it is kept back: the address is unproved");
   });
 
   test("with no address for the site the receipt is not sent without its link, and the send stands", async () => {

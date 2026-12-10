@@ -5,7 +5,7 @@ import { AvailabilityError, saveUsualWeek } from "../../availability/store";
 import { AVAILABILITY_GRID, normaliseAvailability } from "../../availability/model";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../collections";
 import { aboutYouFromAccount } from "../../applicant/account";
-import { sendHoldFor } from "../../applicant/join";
+import { JOIN_FIRST } from "../../applicant/join";
 import { isId, own } from "../../keys";
 import type { AboutYou } from "../../model";
 import {
@@ -29,6 +29,7 @@ import { loadApplyContext, readerOf, type ApplyContext, type Reader } from "./co
 import {
   ALREADY_SENT,
   APPLY_LIMITS,
+  FINISH_JOINING_FIRST,
   NOT_STARTED,
   NO_SUCH_FORM,
   NOT_YOUR_ORDER,
@@ -90,13 +91,13 @@ export class ApplyRefusal extends Error {
 /** The caller, as the session says: the uid, the address and the name never come from a request. */
 export type Applicant = { uid: string; email: string | null; role: string; displayName: string | null };
 
-export type Account = { about: AboutYou; joined: boolean; displayName: string };
+export type Account = { about: AboutYou; joined: boolean; displayName: string; role: string };
 
 export async function readAccount(reader: Reader, db: Firestore, uid: string): Promise<Account> {
   const snap = await reader.doc(db.collection("users").doc(uid));
   const data = snap.exists ? snap.data() : null;
   const displayName = typeof data?.displayName === "string" ? data.displayName.trim() : "";
-  return { about: aboutYouFromAccount(data), joined: snap.exists, displayName };
+  return { about: aboutYouFromAccount(data), joined: snap.exists, displayName, role: typeof data?.role === "string" ? data.role : "" };
 }
 
 // ---------------------------------------------------------------------------
@@ -312,6 +313,9 @@ export async function saveIntakeApplication(
     ]);
     const existing = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
     if (appSnap.exists && (!existing || existing.wasSent)) throw new ApplyRefusal(409, ALREADY_SENT);
+    // An account that has not finished joining cannot START an application. Somebody who already has one is not
+    // locked out of it: only the first create is refused.
+    if (!appSnap.exists && !accountRead.joined) throw new ApplyRefusal(409, FINISH_JOINING_FIRST);
 
     let toSaved: Record<string, { value: AnswerValue; updatedAt: Date }> | null = null;
     let toApplication: { setId: string; answers: Record<string, AnswerValue> } | null = null;
@@ -459,7 +463,24 @@ export type Sent = {
   to: string;
   /** The intake's own wording for the confirmation, as stored. */
   wording: { subject: string; body: string } | null;
+  /**
+   * The application was sent and is kept back for a check (`KeptBack`). The caller sends NO receipt: the address is
+   * unproved. The receipt goes when an admin lets it through.
+   */
+  keptBack: boolean;
 };
+
+/**
+ * Whether a send is kept back, and why, from the account as the send's own transaction read it.
+ *
+ * Only an account still WAITING FOR APPROVAL (`pending`) whose university email is absent or not confirmed. An
+ * approved account (member, committee, admin, an approved collaborator) is never kept back.
+ */
+export function keptBackFor(account: Pick<Account, "role" | "about">): "none" | "unconfirmed" | null {
+  if (account.role !== "pending") return null;
+  if (!account.about.universityEmail.trim()) return "none";
+  return account.about.universityEmailVerified ? null : "unconfirmed";
+}
 
 export const SOME_NEED_ATTENTION = "Some answers still need attention before you send.";
 
@@ -502,8 +523,10 @@ export async function sendIntakeApplication(
     const termLock = lockStateOf(ctx.stored, "sharedLockedAt");
     if (termLock === "unreadable") throw new ApplyRefusal(409, TERM_UNREADABLE);
 
-    const hold = sendHoldFor({ joined: account.joined, role: user.role, about: account.about });
-    if (hold) throw new ApplyRefusal(409, hold.message);
+    // Somebody who has not finished joining cannot send. A waiting account whose university email is absent or
+    // not confirmed CAN: it is sent and locked like any other, and kept back from review (`keptBackFor`).
+    if (!account.joined) throw new ApplyRefusal(409, JOIN_FIRST);
+    const keptBack = keptBackFor(account);
 
     const progress = progressOf(ctx, state);
     if (progress.blockers.length > 0) {
@@ -554,12 +577,15 @@ export async function sendIntakeApplication(
       afterDeadline: applyBy !== null && now.getTime() > applyBy.getTime(),
       answers: ownAnswers,
       sharedSnapshot: snapshot,
+      ...(keptBack ? { keptBack: { reason: "unconfirmed-email", email: keptBack, at: now } } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (intakeLock === "open") {
+    // A send that is kept back stamps NEITHER lock: somebody with a throwaway account must not be able to freeze a
+    // form. Letting it through stamps them (`letThrough.ts`).
+    if (intakeLock === "open" && !keptBack) {
       tx.update(settingsRef, { questionsLockedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     }
-    if (termLock === "open") {
+    if (termLock === "open" && !keptBack) {
       tx.update(formRef(db, termId), { sharedLockedAt: FieldValue.serverTimestamp() });
     }
     const settings = normaliseIntakeSettings(settingsSnap.id, settingsSnap.data());
@@ -571,6 +597,7 @@ export async function sendIntakeApplication(
       term: ctx.term.round.label,
       to: (user.email ?? "").trim(),
       wording: wording ? { subject: wording.subject, body: wording.body } : null,
+      keptBack: keptBack !== null,
     };
   });
 }

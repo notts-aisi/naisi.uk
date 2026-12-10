@@ -55,8 +55,11 @@ export type ApplyProps = {
   late: boolean;
   /** The account's own About you, shown and never edited here. */
   about: AboutYou;
-  /** What holds a send for this account, or null. */
-  hold: string | null;
+  /**
+   * This account is waiting for approval and its university email is absent or not confirmed: it can send, and
+   * what it sends is kept back for a check. Said on Check and send, before sending.
+   */
+  keptBack: boolean;
   shared: SectionProps[];
   own: SectionProps[];
   timeSection: SectionProps | null;

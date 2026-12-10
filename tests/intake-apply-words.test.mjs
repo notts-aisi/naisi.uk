@@ -45,7 +45,7 @@ const FILES = [
   "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
 ];
 
-const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|rejected|rejection|pool(?:ed|s)?|on hold|scores?|scored|scoring|leans?|leaning)\b/i;
+const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;
 
 function withoutComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");

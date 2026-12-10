@@ -199,18 +199,24 @@ describe("a person starts, leaves, comes back and sends", () => {
     assert.ok(world.db.read(`admissionRounds/${TERM}`).sharedLockedAt instanceof Date);
   });
 
-  test("a pending account applies, and is held at the send until its address is checked", async () => {
+  test("a pending account applies, and its send goes through, kept back until its address is checked and an admin lets it through", async () => {
     fresh();
     await fillIn("wen");
-    await refused(send("wen"), 409, /Check your university email/);
-    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
-    await send("wen");
+    const sent = await send("wen");
+    assert.equal(sent.keptBack, true);
     assert.equal(world.db.read(appPath("wen")).stage, "sent");
+    assert.equal(world.db.read(appPath("wen")).keptBack.reason, "unconfirmed-email");
+    assert.equal(world.db.read(settingsPath(INTAKE)).questionsLockedAt, null, "the intake's question lock is not stamped by a send that is kept back");
   });
 
-  test("an account that never joined can save and cannot send", async () => {
+  test("an account that never joined cannot start an application, and one that had started cannot send it", async () => {
     const seed = applySeed();
     delete seed["users/bea"];
+    reset(seed);
+    await refused(answer(OWN_A, { explain: words(5) }), 409, /Finish setting up your account/);
+    assert.equal(world.db.read(appPath("bea")), undefined, "nothing is created");
+    // One that had started before (so it has an application) is not locked out of it, and still cannot send.
+    seed[appPath("bea")] = { termId: TERM, intakeId: INTAKE, uid: "bea", courseId: null, email: "bea@example.com", displayName: "Bea Lindqvist", via: "form", stage: "started", answers: {}, sharedSnapshot: null, sentAt: null, afterDeadline: false };
     reset(seed);
     await fillIn();
     await refused(send(), 409, /join request first/);

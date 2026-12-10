@@ -1,4 +1,4 @@
-import { STAGE_NAMES, type StageName } from "./model";
+import { STAGE_NAMES, type ListedStage, type StageName } from "./model";
 
 /**
  * WHERE ONE APPLICATION STANDS, as one value. The only place a stage is
@@ -11,6 +11,11 @@ import { STAGE_NAMES, type StageName } from "./model";
 export type StageInput = {
   /** The application's stage as it is READ for showing: `sent` only when stored exactly so. */
   applicationStage: "started" | "sent";
+  /**
+   * The application was sent and is kept back for a check (`KeptBack`): it is not in review. Fails closed: anything
+   * but `false` or absent counts, so an application whose mark cannot be read is held out of every count.
+   */
+  keptBack?: boolean;
   /** A decider invited them to an invitation-only course: they have started and sent nothing, and are not "Started". */
   invited?: boolean;
   /** How many reviews of it have been submitted. */
@@ -20,6 +25,8 @@ export type StageInput = {
 };
 
 export function stageOf(input: StageInput): StageName {
+  // First of all: nothing else about an application kept back (a review, a decision) is read as a stage.
+  if (input.applicationStage === "sent" && input.keptBack === true) return "kept-back";
   if (input.applicationStage !== "sent") return input.invited ? "invited" : "started";
   const decision = input.decision;
   // A decision that cannot be read shows nothing: the stage falls through to
@@ -40,13 +47,13 @@ export function stageOf(input: StageInput): StageName {
  * filter of that name mean the same, and the others are exact.
  */
 export function stageMatches(filter: StageName, stage: StageName): boolean {
-  if (filter === "sent") return stage !== "started" && stage !== "invited";
+  if (filter === "sent") return stage !== "started" && stage !== "invited" && stage !== "kept-back";
   return filter === stage;
 }
 
 /** One count for each stage, by the same rule the filter uses. */
-export function stageCounts(stages: readonly StageName[]): Record<StageName, number> {
-  const out = {} as Record<StageName, number>;
+export function stageCounts(stages: readonly StageName[]): Record<ListedStage, number> {
+  const out = {} as Record<ListedStage, number>;
   for (const name of STAGE_NAMES) out[name] = stages.filter((stage) => stageMatches(name, stage)).length;
   return out;
 }

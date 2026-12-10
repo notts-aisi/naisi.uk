@@ -120,7 +120,7 @@ export default async function ApplyIntakePage({ params }: Params) {
     if (page.sent) {
       return (
         <ApplyCard title={W.SENT_ALREADY} actions={[{ href: there, label: W.SEE_YOUR_APPLICATION }]}>
-          <Body>{W.WHILE_WE_READ}</Body>
+          <Body>{page.keptBack ? W.KEPT_BACK_READ_LATER : W.WHILE_WE_READ}</Body>
         </ApplyCard>
       );
     }

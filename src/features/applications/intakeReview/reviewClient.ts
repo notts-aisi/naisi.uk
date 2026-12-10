@@ -46,3 +46,7 @@ export const changeSetup = (api: string, change: Record<string, unknown>) =>
 
 export const saveReviewers = (api: string, reviewerUids: string[]) =>
   call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", { reviewerUids });
+
+/** Let one application through from "Sent, waiting for a check": an admin's alone, and the server asks again. */
+export const letThrough = (api: string, uid: string) =>
+  call<{ ok: true }>(`${api}/applications/${encodeURIComponent(uid)}/let-through`, "POST");

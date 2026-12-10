@@ -41,6 +41,8 @@ export type MyApplicationLine = {
   toAnswer: { course: string; term: string } | null;
   /** "5 Feb 2027" when sent. */
   sentLabel: string | null;
+  /** Sent and waiting for a check (`KeptBack`): the person's own line says so, never why it is not read. */
+  keptBack: boolean;
   done: number;
   total: number;
   href: string;
@@ -76,6 +78,7 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
       news: (sent || invited) && application.result !== null,
       toAnswer: invited && application.reply === null ? { course: context.entry.name, term: context.term.round.label } : null,
       sentLabel: application.stage === "sent" && application.sentAt ? sentLabelOf(application.sentAt) : null,
+      keptBack: sent && application.keptBack !== null,
       done: progress.doneCount,
       total: progress.totalCount,
       href: `/applications/${encodeURIComponent(application.termId)}/${encodeURIComponent(application.intakeId)}`,
@@ -132,6 +135,8 @@ export type OwnApplicationPage =
       course: string;
       term: string;
       sentLabel: string | null;
+      /** Sent and waiting for a check: the page says so in place of the usual line. */
+      keptBack: boolean;
       about: AboutLine[];
       sections: ReadOnlySection[];
       /** Whether a week was sent with it. */
@@ -215,6 +220,7 @@ export async function loadOwnApplicationPage(
       course: ctx.entry.name,
       term: ctx.term.round.label,
       sentLabel: application.sentAt ? sentLabelOf(application.sentAt) : null,
+      keptBack: application.keptBack !== null,
       about: aboutLines(snapshot),
       sections: read.filter((section) => section.questions.length > 0),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,

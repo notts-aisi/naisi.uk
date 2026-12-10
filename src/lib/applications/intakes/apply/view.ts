@@ -4,13 +4,12 @@ import type { Firestore } from "firebase-admin/firestore";
 import { formatRoundDeadline } from "@/lib/admissions/window";
 import { questionSegments } from "@/lib/answers/questionMaths";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
-import { sendHoldFor } from "../../applicant/join";
 import type { FormQuestion, FormSet } from "../formModel";
 import { loadApplyContext, readerOf, type ApplyContext } from "./context";
 import type { AnswerValue } from "./model";
 import type { ApplyProps, QuestionProps, RankItemProps, SectionProps } from "./props";
 import { applySections, askedQuestions, computeProgress } from "./progress";
-import { needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
+import { keptBackFor, needsRanking, rankedIntakes, rankingCovers, readAccount, readOwnState, type Applicant, type OwnState } from "./store";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking, type WhyNot } from "./window";
 
@@ -55,7 +54,7 @@ export type ApplyPage =
   | { state: "missing" }
   /** Signed in, but the account has no profile yet: it finishes that first. */
   | { state: "no-profile"; course: string; term: string }
-  | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean }
+  | { state: "unavailable"; course: string; term: string; sentence: string; why: WhyNot | "closed"; opensLabel: string | null; started: boolean; sent: boolean; keptBack: boolean }
   | { state: "form"; props: ApplyProps };
 
 /**
@@ -84,6 +83,7 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       opensLabel: ctx.view.opensAt ? formatRoundDeadline(ctx.view.opensAt) : null,
       started: state.application !== null,
       sent: state.application?.wasSent === true,
+      keptBack: state.application?.keptBack != null,
     };
   }
   if (state.application?.wasSent) {
@@ -96,6 +96,7 @@ export async function loadApplyPage(db: Firestore, user: Applicant, termId: stri
       opensLabel: null,
       started: true,
       sent: true,
+      keptBack: state.application.keptBack !== null,
     };
   }
   if (!account.joined) return { state: "no-profile", course: ctx.entry.name, term: ctx.term.round.label };
@@ -161,7 +162,7 @@ function formProps(
     applyBy: ctx.view.applyBy ? formatRoundDeadline(ctx.view.applyBy) : null,
     late,
     about: account.about,
-    hold: sendHoldFor({ joined: account.joined, role: user.role, about: account.about })?.message ?? null,
+    keptBack: keptBackFor({ role: account.role, about: account.about }) !== null,
     shared: sections.shared.map((set) => sectionProps(set, "shared")),
     own: sections.own.map((set) => sectionProps(set, "own")),
     timeSection: sections.timeSet ? sectionProps(sections.timeSet, "time") : null,

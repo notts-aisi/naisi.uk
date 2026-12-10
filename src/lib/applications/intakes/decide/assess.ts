@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { isReviewable } from "../apply/model";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { claudeConfigured } from "@/lib/ai/claude";
 import { checkWriting, pangramConfigured, PANGRAM_MIN_WORDS, readingsForParts, wordCount, worthALook } from "@/lib/ai/pangram";
@@ -155,7 +156,7 @@ async function claim(db: Firestore, actor: SessionUser, termId: string, intakeId
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    if (!facts.app || facts.app.stage !== "sent") return refuse(409, "That application has not been sent.");
+    if (!facts.app || !isReviewable(facts.app)) return refuse(409, "That application has not been sent.");
     const record = asRecord(asRecord((await tx.get(facts.decisionRef)).data()).assessment);
     const last = timeOf(asRecord(record[part]).at);
     if (last !== null && now.getTime() - last < RUN_AGAIN_AFTER_MS) return refuse(429, RAN_LATELY);

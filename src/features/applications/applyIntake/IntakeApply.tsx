@@ -448,10 +448,10 @@ export default function IntakeApply(props: ApplyProps) {
     lede = W.CHECK_LEDE;
     body = (
       <div className={form.body}>
-        {props.hold ? (
+        {props.keptBack ? (
           <div className={form.notice} data-tone="warn">
-            <p><strong>{W.HOLD_TITLE}</strong></p>
-            <p>{W.holdBody(props.hold)}</p>
+            <p>{W.KEPT_BACK_BEFORE_SENDING}</p>
+            <p><Link href={W.CONFIRM_EMAIL_HREF} className={form.textLink}>{W.CONFIRM_EMAIL_LINK}</Link></p>
           </div>
         ) : null}
         <ul className={styles.checkList}>

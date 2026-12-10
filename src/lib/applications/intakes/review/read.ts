@@ -1,9 +1,11 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isId } from "../../keys";
 import { eligibleReviewers, namesFor } from "../../editor/people";
 import type { CandidateView } from "../../editor/views";
+import { aboutYouFromAccount } from "../../applicant/account";
 import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
 import { isIdPart } from "../collections";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
@@ -44,6 +46,17 @@ async function namesForDecider(db: Firestore, world: World): Promise<Map<string,
   return namesFor(db, [...world.access.reviewerUids, ...world.reviews.map((review) => review.reviewerUid), ...(world.access.leadUid ? [world.access.leadUid] : [])]);
 }
 
+/** Whether each of these accounts' university email is confirmed NOW, read from the account. Only the ones that are not kept back for want of it read as false. */
+async function confirmedNow(db: Firestore, uids: readonly string[]): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  if (uids.length === 0) return out;
+  const docs = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)));
+  docs.forEach((doc, at) => {
+    out.set(uids[at], doc.exists ? aboutYouFromAccount(doc.data()).universityEmailVerified === true : false);
+  });
+  return out;
+}
+
 export type ListView = { role: IntakeRole; view: QueueView | AllView };
 
 /** "queue" for any reviewer (a decider too), "all" for a decider alone. */
@@ -62,7 +75,10 @@ export async function readIntakeList(
   if (which === "all") {
     if (!isDeciderRole(role)) return { ok: false, status: 403, error: ONLY_DECIDERS };
     const context = contextOfWorld(world, await namesForDecider(db, world));
-    return { ok: true, value: { role, view: allFor(factsOf(world), context, gate, filters) } };
+    const facts = factsOf(world);
+    const waitingUids = facts.filter((fact) => fact.application.keptBack !== null && gate.read(fact.application.uid)).map((fact) => fact.application.uid);
+    const waiting = { confirmed: await confirmedNow(db, waitingUids), canLetThrough: role === "admin" };
+    return { ok: true, value: { role, view: allFor(facts, context, gate, filters, waiting) } };
   }
   const context = contextOfWorld(world, new Map());
   return { ok: true, value: { role, view: queueFor(user.uid, factsOf(world), context, gate, filters.search) } };
@@ -109,7 +125,7 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
   // Nobody counts their own application towards what the intake has covered.
   const sentUids = withoutOwnApplication(
     user,
-    world.applications.filter((application) => application.stage === "sent").map((application) => application.uid),
+    world.applications.filter((application) => isReviewable(application)).map((application) => application.uid),
   );
   const submittedBy = (uid: string) => world.reviews.filter((review) => review.applicantUid === uid && review.submittedAt !== null).length;
   const batches = settings?.batches ?? [];
@@ -176,11 +192,11 @@ export async function readApplicantUids(
   const facts = factsOf(world);
   const picked =
     filters === null
-      ? facts.filter((fact) => fact.application.stage === "sent" && gate.read(fact.application.uid)).map((fact) => fact.application.uid)
+      ? facts.filter((fact) => isReviewable(fact.application) && gate.read(fact.application.uid)).map((fact) => fact.application.uid)
       : uidsMatching(facts, contextOfWorld(world, new Map()), gate, filters);
   const sentAt = new Map(world.applications.map((application) => [application.uid, application.sentAt?.getTime() ?? 0]));
   // For a split of every sent application, the caller's own is named in the list when they sent one, so the
   // writer can say it was left out (it takes it out itself, whoever passes it).
-  const own = filters === null && world.applications.some((application) => application.uid === user.uid && application.stage === "sent");
+  const own = filters === null && world.applications.some((application) => application.uid === user.uid && isReviewable(application));
   return [...picked, ...(own ? [user.uid] : [])].sort((a, b) => (sentAt.get(a) ?? 0) - (sentAt.get(b) ?? 0) || a.localeCompare(b));
 }

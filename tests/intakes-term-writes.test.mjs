@@ -182,6 +182,10 @@ const WRITERS = {
     asks: false,
     why: "finishes that marker once the email has gone; it changes nothing else, and a term closing after a send does not unsend the email",
   },
+  "src/lib/applications/intakes/review/letThrough.ts#letKeptBackThrough": {
+    asks: "in-transaction",
+    why: "clears the mark of an application kept back for a check and stamps the two question locks a send would have stamped, for an admin alone; it asks who the caller is on the intake before the term",
+  },
   "src/lib/applications/intakes/review/store.ts#saveMyReview": {
     asks: "in-transaction",
     why: "saves or submits one reviewer's own review of one sent application of an intake, refused once a decision on it has been sent",

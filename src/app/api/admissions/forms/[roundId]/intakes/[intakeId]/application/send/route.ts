@@ -22,6 +22,11 @@ import { sendIntakeConfirmation } from "@/lib/email/intakeConfirmation";
  * shared answers, the About you fields and the usual week, and stamps the
  * intake's and the term's question locks.
  *
+ * ## An account that is waiting to be approved and has no confirmed university email
+ *
+ * It is sent and locked like any other, and kept back (`keptBackFor`): no receipt goes now, and neither question
+ * lock is stamped.
+ *
  * ## The confirmation email
  *
  * After the transaction has committed, and only then, one email goes to the
@@ -51,7 +56,9 @@ export async function POST(req: Request, ctx: Ctx) {
       intakeId,
       new Date(),
     );
-    if (sent.to) {
+    // A send that is kept back for a check emails nobody: the address is unproved. The receipt goes, once, when an admin
+    // lets the application through.
+    if (sent.to && !sent.keptBack) {
       try {
         await sendIntakeConfirmation({
           to: sent.to,
@@ -71,6 +78,7 @@ export async function POST(req: Request, ctx: Ctx) {
         ok: true,
         sentLabel: sentLabelOf(sent.sentAt),
         href: `/applications/${encodeURIComponent(roundId)}/${encodeURIComponent(intakeId)}`,
+        ...(sent.keptBack ? { keptBack: true } : {}),
       },
       { headers: NOT_KEPT },
     );

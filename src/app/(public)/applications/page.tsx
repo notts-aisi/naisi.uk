@@ -212,7 +212,9 @@ export default async function ApplicationsPage() {
                       <p className={styles.rowYear}>
                         {line.news
                           ? NEWS_LINE
-                          : line.state === "sent"
+                          : line.state === "sent" && line.keptBack
+                            ? W.keptBackSent(line.sentLabel)
+                            : line.state === "sent"
                             ? W.sentLine(line.sentLabel)
                             : W.startedLine(line.done, line.total)}
                       </p>

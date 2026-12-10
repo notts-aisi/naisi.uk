@@ -115,7 +115,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
   return shell(
     <>
       <Card padding="lg" className={styles.empty}>
-        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel)}</p>
+        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack)}</p>
       </Card>
       <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>

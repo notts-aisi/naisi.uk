@@ -2,7 +2,7 @@ import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMa
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import { own } from "../../keys";
 import { questionKey } from "../../model";
-import type { AnswerValue, IntakeApplicationDoc } from "../apply/model";
+import { isReviewable, type AnswerValue, type IntakeApplicationDoc } from "../apply/model";
 import type { FormQuestionType, FormSet } from "../formModel";
 import {
   FLAG_LABEL,
@@ -13,6 +13,7 @@ import {
   type FlagKind,
   type IntakeReviewDoc,
   type Lean,
+  type ListedStage,
   type StageName,
 } from "./model";
 import {
@@ -160,7 +161,7 @@ export function queueFor(reviewerUid: string, facts: readonly Facts[], context: 
   for (const fact of facts) {
     const app = fact.application;
     // Only sent applications, and only ones the caller may read.
-    if (app.stage !== "sent" || !gate.read(app.uid)) continue;
+    if (!isReviewable(app) || !gate.read(app.uid)) continue;
     const searched = matchesSearch(search, { name: app.displayName, email: null, answers: everyAnswer(app, sections) });
     const mineReview = fact.reviews.find((review) => review.reviewerUid === reviewerUid) ?? null;
     rows.push({
@@ -237,16 +238,52 @@ export const NO_FILTERS: Filters = { stage: null, batch: null, lean: null, score
 
 export type AllView = {
   kind: "all";
-  counts: Record<StageName, number>;
+  counts: Record<ListedStage, number>;
   flaggedCount: number;
   total: number;
   rows: AllRow[];
   batches: { id: string; label: string }[];
   /** The highest place any applicant gave this course (at least 3), for the Ranked filter. */
   maxPlace: number;
+  /**
+   * "Sent, waiting for a check": applications sent by a waiting account whose university email was absent or not
+   * confirmed, kept out of every list, count and tile above. A decider's view carries it; a reviewer's payloads have
+   * no such key.
+   */
+  waiting: WaitingBlock;
 };
 
-type Internal = { row: AllRow; haystack: { name: string; email: string; answers: string[] } };
+/** One application waiting for a check, for a decider. */
+export type WaitingRow = {
+  uid: string;
+  name: string;
+  email: string;
+  sentAt: string | null;
+  sentLine: string;
+  /** "University email not confirmed" or "No university email". */
+  why: string;
+  /** Whether the account's university email has been confirmed SINCE it sent, read live from the account. */
+  confirmedSince: boolean;
+};
+
+export type WaitingBlock = {
+  count: number;
+  /** Whether the caller may let one through: an admin alone. A lead sees the rows without the button. */
+  canLetThrough: boolean;
+  rows: WaitingRow[];
+};
+
+export const WHY_UNCONFIRMED = "University email not confirmed";
+export const WHY_NONE = "No university email";
+
+/** What the deciders' view of the waiting block is told, read from the accounts by the caller. */
+export type WaitingInput = {
+  /** Whether each waiting person's university email is confirmed NOW, by uid. A person not in it reads as not confirmed. */
+  confirmed: ReadonlyMap<string, boolean>;
+  canLetThrough: boolean;
+};
+
+type Internal = { row: AllRow; fact: Facts; haystack: { name: string; email: string; answers: string[] } };
 
 function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["decision"] {
   if (!decision || decision.unreadable) return null;
@@ -267,7 +304,13 @@ function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["deci
 function internalRow(fact: Facts, context: Context, sections: readonly ReviewSection[]): Internal {
   const app = fact.application;
   const subs = submitted(fact.reviews);
-  const stage = stageOf({ applicationStage: app.stage, invited: isInvited(app), reviewsSubmitted: subs.length, decision: fact.decision });
+  const stage = stageOf({
+    applicationStage: app.stage,
+    invited: isInvited(app),
+    keptBack: app.keptBack !== null,
+    reviewsSubmitted: subs.length,
+    decision: fact.decision,
+  });
   const score = applicationScoreOf(subs, sections);
   const leanCount = new Map<Lean, number>();
   for (const review of subs) if (review.lean) leanCount.set(review.lean, (leanCount.get(review.lean) ?? 0) + 1);
@@ -298,6 +341,7 @@ function internalRow(fact: Facts, context: Context, sections: readonly ReviewSec
     tags.push(`${filled} of ${sections.length} sections`);
   }
   return {
+    fact,
     // Only a SENT application's answers are searched: a started application's are drafts, never shown, so never a haystack.
     haystack: { name: app.displayName, email: app.email, answers: app.stage === "sent" ? everyAnswer(app, sections) : [] },
     row: {
@@ -347,9 +391,18 @@ function passes(entry: Internal, f: Filters, allowEmail: boolean): boolean {
  * included. The tiles count the whole intake, whatever the filters say, by
  * the rule the stage filter uses.
  */
-export function allFor(facts: readonly Facts[], context: Context, gate: Gate, filters: Filters): AllView {
+export function allFor(
+  facts: readonly Facts[],
+  context: Context,
+  gate: Gate,
+  filters: Filters,
+  waiting: WaitingInput = { confirmed: new Map(), canLetThrough: false },
+): AllView {
   const sections = reviewSections(context.sets, context.intakeId);
-  const entries = facts.filter((fact) => gate.read(fact.application.uid)).map((fact) => internalRow(fact, context, sections));
+  const readable = facts.filter((fact) => gate.read(fact.application.uid)).map((fact) => internalRow(fact, context, sections));
+  // The ONE function that works out a stage says which are kept back: they are in no row, count or tile below.
+  const entries = readable.filter((entry) => entry.row.stage !== "kept-back");
+  const held = readable.filter((entry) => entry.row.stage === "kept-back");
   const counts = stageCounts(entries.map((entry) => entry.row.stage));
   const shown = entries
     .filter((entry) => passes(entry, filters, gate.email(entry.row.uid)))
@@ -367,6 +420,21 @@ export function allFor(facts: readonly Facts[], context: Context, gate: Gate, fi
     rows: shown.map((entry) => entry.row),
     batches: context.batches.map((batch) => ({ id: batch.id, label: batch.label })),
     maxPlace: Math.max(3, ...entries.map((entry) => entry.row.place ?? 0)),
+    waiting: {
+      count: held.length,
+      canLetThrough: waiting.canLetThrough,
+      rows: held
+        .sort((a, b) => (a.row.sentAt ?? "9").localeCompare(b.row.sentAt ?? "9") || a.row.uid.localeCompare(b.row.uid))
+        .map((entry) => ({
+          uid: entry.row.uid,
+          name: entry.row.name,
+          email: gate.email(entry.row.uid) ? entry.row.email : "",
+          sentAt: entry.row.sentAt,
+          sentLine: sentLine(entry.fact.application),
+          why: entry.fact.application.keptBack?.email === "none" ? WHY_NONE : WHY_UNCONFIRMED,
+          confirmedSince: waiting.confirmed.get(entry.row.uid) === true,
+        })),
+    },
   };
 }
 
@@ -374,7 +442,7 @@ export function allFor(facts: readonly Facts[], context: Context, gate: Gate, fi
 export function uidsMatching(facts: readonly Facts[], context: Context, gate: Gate, filters: Filters): string[] {
   const sections = reviewSections(context.sets, context.intakeId);
   return facts
-    .filter((fact) => fact.application.stage === "sent" && gate.read(fact.application.uid))
+    .filter((fact) => isReviewable(fact.application) && gate.read(fact.application.uid))
     .map((fact) => internalRow(fact, context, sections))
     .filter((entry) => passes(entry, filters, gate.email(entry.row.uid)))
     .map((entry) => entry.row.uid);
@@ -481,6 +549,9 @@ export function oneFor(
   gate: Gate,
 ): ReviewerApplicationView | DeciderApplicationView | null {
   const app = fact.application;
+  // An application kept back for a check is opened by nobody: not a reviewer, and not a decider either (the
+  // deciders see it as a row of the waiting block, which says why).
+  if (app.keptBack !== null) return null;
   if (app.stage !== "sent" && !gate.others(app.uid)) return null;
   if (!gate.read(app.uid)) return null;
   const sections = reviewSections(context.sets, context.intakeId);
@@ -537,7 +608,7 @@ export function oneFor(
   };
   if (!gate.others(app.uid)) return base;
   const subs = submitted(fact.reviews);
-  const stage = stageOf({ applicationStage: app.stage, invited: isInvited(app), reviewsSubmitted: subs.length, decision: fact.decision });
+  const stage = stageOf({ applicationStage: app.stage, invited: isInvited(app), keptBack: false, reviewsSubmitted: subs.length, decision: fact.decision });
   return {
     ...base,
     email: app.email,

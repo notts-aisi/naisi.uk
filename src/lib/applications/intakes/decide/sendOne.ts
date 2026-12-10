@@ -1,5 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { isReviewable } from "../apply/model";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -146,7 +147,7 @@ export async function sendDecision(
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
-    if (!app || app.stage !== "sent") return refuse(409, NOT_SENT_APPLICATION);
+    if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
     if (!decision) return refuse(409, NOTHING_DECIDED);
     if (decision.unreadable) return refuse(409, DECIDED_OFFLINE);
     const pending = pendingOutcome(decision);
