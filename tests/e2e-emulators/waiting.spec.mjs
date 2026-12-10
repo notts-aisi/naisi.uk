@@ -26,11 +26,12 @@ import { INTAKE, PEOPLE, TERM, WORDS } from "../../scripts/e2e/emulators/people.
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
 import { sendAsSeeded } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { seedDb } from "../../scripts/e2e/emulators/seed.mjs";
-import { applyModel, applyWords, confirmationWords, siteTime } from "../../scripts/e2e/emulators/words.mjs";
+import { addressWords, applyModel, applyWords, confirmationWords, siteTime } from "../../scripts/e2e/emulators/words.mjs";
 import { mailbox, newSitePage, openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
+const A = await addressWords();
 const M = await applyModel();
 const C = await confirmationWords();
 const S = await siteTime();
@@ -204,7 +205,9 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       await as(browser, wren, async (own) => {
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
         await own.getByText(W.keptBackSent(sentToday, true)).first().waitFor({ timeout: WAIT });
-        assert.equal(await own.getByRole("button", { name: W.CONFIRM_NOW }).count(), 0, "an account with no address is offered a button");
+        // A form to add an address sits under the sentence (the second waiting spec drives it): not a button for an address there is none of.
+        await own.getByText(A.ADD_ADDRESS_LINE).waitFor({ timeout: WAIT });
+        assert.equal(await own.getByText(A.USE_DIFFERENT_ADDRESS).count(), 0, "an account with no address is offered a different one");
         assert.equal(await own.getByText("your university email is confirmed").count(), 0, "an account with no address is told to confirm one");
       });
       await as(browser, PEOPLE.admin, async (admin) => {

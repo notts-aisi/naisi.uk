@@ -56,7 +56,7 @@ test("the seed and people files carry only reserved addresses", async () => {
   // in emulator mode only (tests/firebase-emulator-wiring.test.mjs): no address in the seed is on a real domain.
   const withUniversity = Object.values(people.PEOPLE).filter((who) => /university\.example$/i.test(who.universityEmail ?? ""));
   assert.ok(!Object.values(people.PEOPLE).some((who) => /nottingham\.ac\.uk$/i.test(who.universityEmail ?? "")));
-  assert.deepEqual(withUniversity.map((who) => who.universityEmail), [people.CONFIRMABLE_ADDRESS]);
+  assert.deepEqual(withUniversity.map((who) => who.universityEmail), [people.CONFIRMABLE_ADDRESS, people.MISTYPED_ADDRESS]);
   assert.match(people.CONFIRMABLE_ADDRESS, /^[a-z.]+@university\.example$/);
 });
 

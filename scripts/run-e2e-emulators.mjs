@@ -395,10 +395,11 @@ async function startServer() {
  * sent a place (the lead's spec tests each kind of email once, and the place
  * needs the test), because a decision that has been sent changes what an
  * applicant's page says. The waiting accounts' spec then lets applications
- * into review, which changes every count, so the details come last. A spec not
- * listed runs after these.
+ * into review, which changes every count, so the details come last. The second
+ * waiting spec runs after them: it adds applications of its own and changes a course's
+ * questions, which no earlier spec may meet. A spec not listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "approvals"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals"];
 
 /**
  * Specs that own people the seed does not write: a module that, run on its own,

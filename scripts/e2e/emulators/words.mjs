@@ -16,6 +16,12 @@ export const applyModel = () => loadTs("lib/applications/intakes/apply/model.ts"
 export const decideModel = () => loadTs("lib/applications/intakes/decide/model.ts");
 /** The apply answers' own sentences (src/lib/applications/intakes/apply/answers.ts). */
 export const applyAnswers = () => loadTs("lib/applications/intakes/apply/answers.ts");
+/** What a waiting account is told and asked when it adds an address (src/lib/applications/applicant/uniEmailWords.ts). */
+export const addressWords = () => loadTs("lib/applications/applicant/uniEmailWords.ts");
+/** The deciders' review sentences, including the second step of a let-through (src/lib/applications/intakes/review/model.ts). */
+export const reviewModel = () => loadTs("lib/applications/intakes/review/model.ts");
+/** The marker on an answer whose question changed after sending (src/lib/applications/intakes/apply/answerFit.ts). */
+export const answerFitWords = () => loadTs("lib/applications/intakes/apply/answerFit.ts");
 /** The site's date format for "Sent 10 Dec 2026" (src/lib/datetime/siteTime.ts). */
 export const siteTime = () => loadTs("lib/datetime/siteTime.ts");
 /** Where a test email may go (src/lib/applications/intakes/testDestination.ts). */

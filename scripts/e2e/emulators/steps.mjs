@@ -25,8 +25,14 @@ export const STEPS = {
     "nobody who reads applications is shown it: the reviewer's list and a direct request, the counts, the lead's block with no button, and a direct request from the lead",
     "Confirm it now sends the confirmation to the university address, its link confirms it and offers the way back, and the staff block then says it is ready to let through and counts it",
     "only an admin lets it through, and then the reviewer's list has it and exactly one receipt has arrived",
-    "an account with no university address reads the shorter sentence with no button, and a place sent to it leaves it waiting, in the site's sentence",
+    "an account with no university address reads the shorter sentence and a form to add one, and a place sent to it leaves it waiting, in the site's sentence",
     "a place sent to a waiting account with a confirmed university email approves it, with who and when, and the person can open their course pages",
+  ],
+  waitingtwo: [
+    "an account with no university address adds one from the form, one email arrives, its link confirms it, and the staff row then reads ready",
+    "an account with a mistyped address uses a different one: the old link confirms nothing, the new link does, and a taken address is refused in the site's words with nothing sent",
+    "a batch sent with Send n now says how many accounts stayed waiting",
+    "a kept-back application whose question changed is refused, then let through anyway by an admin, and the reviewer and the applicant both read the answer under Question changed after sending",
   ],
   details: [
     "an admin sees the access-requirements marker where something was written and none where the box is empty, opening shows the text, and each opening is recorded",
