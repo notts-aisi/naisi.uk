@@ -28,9 +28,15 @@ const staffPage = (uid) => `/admin/admissions/forms/${TERM}/programmes/${INTAKE.
 const staffApi = (uid) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/review/applications/${uid}`;
 const applyApi = (intake) => `/api/admissions/forms/${TERM}/intakes/${intake}/application`;
 
-/** The words a page shows, with the browser's own navigation left out. */
+/**
+ * The words of the page's own content: its one `<main>`, so the site's header and footer, which draw a second copy of
+ * the navigation once the page's scripts have run, are not part of what is compared (a whole-page reading taken
+ * before that moment and one taken after differ in the header alone: seen once in CI on 10 Dec 2026).
+ */
 async function wordsOf(page) {
-  return (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
+  const main = page.locator("main");
+  assert.equal(await main.count(), 1, "the page has not exactly one <main>, so what is compared is not its content");
+  return (await main.innerText()).replace(/\s+/g, " ").trim();
 }
 
 test("negative: what the site refuses", async (t) => {
