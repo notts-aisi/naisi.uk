@@ -245,7 +245,7 @@ export function termDocuments(now = new Date()) {
     docs[`admissionRounds/${TERM}/questionSets/${id}`] = setDoc(TERM, scope, label, questions, over);
   };
   set(SETS.sharedAbout, { type: "everybody" }, "AI and AI safety", [
-    q("hope", "What do you hope to get out of this?", { minWords: 5, maxWords: 60 }),
+    q("hope", "What do you hope to get out of this?", { minWords: 5, maxWords: 80, scored: true }),
     q("note", "Anything else you would like us to know?", { type: "short", required: false }),
   ]);
   set(SETS.sharedWeek, { type: "everybody" }, "Your week", [
@@ -253,7 +253,7 @@ export function termDocuments(now = new Date()) {
     q("how", "How much have you looked into AI safety?", { type: "choice", options: ["Not at all", "A little", "A lot"], required: false }),
   ]);
   set(SETS.foundationsOwn, { type: "programme", programmeId: INTAKE.foundations }, "The reading", [
-    q("explain", "Explain what the first reading argues.", { minWords: 3, maxWords: 40 }),
+    q("explain", "Explain what the first reading argues.", { minWords: 3, maxWords: 80, scored: true }),
     q("link", "A link to something you have written.", { type: "link", required: false }),
   ]);
   set(

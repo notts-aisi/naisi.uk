@@ -86,3 +86,32 @@ export async function requestAs(page, method, path, body) {
 }
 
 export { PEOPLE };
+
+/**
+ * Keeps the text of every answer the browser receives from this site (pages,
+ * data requests and API calls), so a spec can search all of it for something
+ * that must never have been sent. Install it BEFORE the navigations to
+ * be covered. `all()` waits for every body still being read.
+ */
+export function recordEverythingReceived(page) {
+  const { origin } = target();
+  const reads = [];
+  const onResponse = (response) => {
+    if (!response.url().startsWith(origin)) return;
+    const type = response.request().resourceType();
+    if (type !== "document" && type !== "fetch" && type !== "xhr") return;
+    reads.push(
+      response
+        .text()
+        .then((text) => ({ url: new URL(response.url()).pathname, text }))
+        .catch(() => null),
+    );
+  };
+  page.on("response", onResponse);
+  return {
+    async all() {
+      return (await Promise.all(reads)).filter(Boolean);
+    },
+    stop: () => page.off("response", onResponse),
+  };
+}

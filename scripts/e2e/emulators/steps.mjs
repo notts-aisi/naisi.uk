@@ -18,5 +18,23 @@ export const STEPS = {
     "a sent application cannot be changed, by the page or by a direct request",
     "a second application has the shared sections done, asks for an order and is sent",
   ],
+  lead: [
+    "a lead sees an application with the address and the whole of what reviewers wrote, and no block for the outside checks",
+    "a direct request for an outside check as the lead is answered as if there were no such page",
+    "four decisions are added to Ready to send: accept, let's talk with an https booking link, another course and not this time",
+    "a booking link that is not https is refused",
+    "one person is put on hold with a reason",
+    "sending is locked until a test of that kind has been sent, and each test arrives in the catcher addressed to the lead",
+    "sending sends one email to each person decided on, with the booking link's site named",
+    "the person on hold is sent nothing, and their page says nothing of a hold",
+    "an applicant's page shows their own outcome and nothing of the committee's words",
+  ],
+  reviewer: [
+    "a reviewer's queue lists every sent application by name, with no address",
+    "a reviewer reads an application, scores it, notes it, leans, flags it and submits",
+    "the queue shows it submitted, and another reviewer sees none of those scores, leans or flags",
+    "a link answer is shown as text with a button that opens a new tab and names the site first",
+    "no page or response a reviewer received carries an applicant's email address or anything of the two outside checks",
+  ],
   smoke: ["a seeded member signs in through the login form and reaches the member area"],
 };

@@ -49,11 +49,11 @@ async function call(cookie, method, url, body) {
   return text;
 }
 
-async function fillFoundations(cookie, saying) {
+async function fillFoundations(cookie, saying, link = null) {
   const url = api(INTAKE.foundations);
   await call(cookie, "PUT", url, { kind: "start" });
-  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.hope}` } });
-  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.explain}` } });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.long}`, ...(link ? { link } : {}) } });
 }
 
 /** Sends the applications described above. Needs the site up and the people seeded. */
@@ -68,7 +68,7 @@ export async function seedApplications(origin = ORIGIN) {
   ];
   for (const [who, saying] of senders) {
     const cookie = await sessionCookieFor(who);
-    await fillFoundations(cookie, saying);
+    await fillFoundations(cookie, saying, who === PEOPLE.finn ? WORDS.link : null);
     await call(cookie, "POST", `${api(INTAKE.foundations)}/send`, {});
   }
   const gus = await sessionCookieFor(PEOPLE.gus);

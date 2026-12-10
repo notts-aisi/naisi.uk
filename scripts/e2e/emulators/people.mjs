@@ -107,5 +107,7 @@ export const WORDS = {
   hope: "I hope to learn how to judge which safety claims hold up under pressure.",
   explain: "The reading argues that oversight gets harder as systems get more capable.",
   link: "https://docs.google.com/document/d/browser-spec-example/edit",
+  /** About fifty-five words, so a check that reads only long answers has enough to read. */
+  long: "I have spent the year reading about how AI systems fail and how people try to make them safer, and what I keep coming back to is how little anybody can say with confidence about systems that are still changing. I would like to learn with other people who are willing to disagree politely and to change their minds when the evidence moves.",
   policyOther: "I want to understand how rules for AI get written and enforced.",
 };
