@@ -2,6 +2,8 @@ import { questionSegments, type QuestionSegment } from "@/lib/answers/questionMa
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import { own } from "../../keys";
 import { questionKey } from "../../model";
+import { fitSentAnswers } from "../apply/answerFit";
+import { applySections } from "../apply/progress";
 import { isReviewable, type AnswerValue, type IntakeApplicationDoc } from "../apply/model";
 import type { FormQuestionType, FormSet } from "../formModel";
 import {
@@ -478,6 +480,11 @@ export type QuestionView = {
   options: string[];
   scored: boolean;
   answer: AnswerValue | null;
+  /**
+   * Present, and true, only when the question changed after the application was sent so that its answer (or its lack
+   * of one) no longer fits. Then `answer` is what was stored, as plain text, or null for "No answer". Absent otherwise.
+   */
+  changed?: true;
   myScore: number | null;
   myNote: string;
 };
@@ -491,6 +498,8 @@ export type SectionView = {
   score: string | null;
   myNote: string;
   questions: QuestionView[];
+  /** Answers stored under a question this section no longer has, as text. Absent when there are none. */
+  unmatched?: string[];
 };
 
 export type MyReviewView = {
@@ -514,6 +523,8 @@ export type ReviewerApplicationView = {
   term: string;
   about: AboutView | null;
   sections: SectionView[];
+  /** Answers whose section is gone, as text. Absent when there are none. */
+  strayAnswers?: string[];
   mine: MyReviewView;
   /** The application has been sent. A started one shows no answers and takes no review. */
   sent: boolean;
@@ -573,9 +584,12 @@ export function oneFor(
   if (!gate.read(app.uid)) return null;
   const sections = reviewSections(context.sets, context.intakeId);
   const mine = fact.reviews.find((review) => review.reviewerUid === viewerUid) ?? null;
+  // The answers as the questions stand now: what no longer fits is marked, and nothing that was sent is dropped.
+  const fit = app.stage === "sent" ? fitSentAnswers(app, applySections(context.sets, context.intakeId)) : null;
   // A started application's answers are not shown for review until it is sent.
   const sectionViews: SectionView[] = (app.stage === "sent" ? sections : []).map((section) => {
     const score = sectionScoreOf(mine, section);
+    const setFit = fit ? (section.shared ? fit.shared : fit.own).get(section.id) : undefined;
     return {
       id: section.id,
       label: section.label,
@@ -583,8 +597,10 @@ export function oneFor(
       shared: section.shared,
       score: score === null ? null : formatScore(score),
       myNote: own(mine?.sectionNotes, section.id) ?? "",
+      ...(setFit && setFit.unmatched.length > 0 ? { unmatched: setFit.unmatched } : {}),
       questions: section.questions.map((question) => {
         const key = questionKey(section.id, question.id);
+        const row = setFit?.rows.get(question.id);
         return {
           id: question.id,
           key,
@@ -593,7 +609,8 @@ export function oneFor(
           type: question.type,
           options: [...question.options],
           scored: question.scored,
-          answer: answerOf(app, section, question),
+          answer: row ? row.text : answerOf(app, section, question),
+          ...(row ? { changed: true as const } : {}),
           myScore: own(mine?.scores, key) ?? null,
           myNote: own(mine?.notes, key) ?? "",
         };
@@ -612,6 +629,7 @@ export function oneFor(
     term: context.termLabel,
     about: aboutOf(app),
     sections: sectionViews,
+    ...(fit && fit.strays.length > 0 ? { strayAnswers: fit.strays } : {}),
     mine: {
       lean: mine?.lean ?? null,
       candidateNote: mine?.candidateNote ?? "",

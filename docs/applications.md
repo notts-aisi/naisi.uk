@@ -2952,8 +2952,10 @@ the term it read and whether the caller's own record is still an admin's, whethe
 the application is still kept back and whether the account has been turned down in Approvals since (one that has
 is in nobody's block and is refused here, in a sentence that says so), clears the mark
 (it cannot be put back), records `letThrough: { byUid, at }`, stamps the two question locks as a send does and
-refuses, in a sentence that says so, when the questions changed so that the stored answers no longer fit. The
-usual receipt goes then, once; the mark is cleared in the same transaction, so a second press is refused before
+refuses, in a sentence that says so, when the questions changed so that the stored answers no longer fit (the answer
+carries `noLongerFits: true`, and the admin is then offered "Let it into review anyway": the same route with the body
+`{ anyway: true }`, an admin's alone, which lets it through as any other is and records
+`letThrough.withAnswersThatDidNotFit`). The usual receipt goes then, once; the mark is cleared in the same transaction, so a second press is refused before
 any email. A lead sees the block without the button and a sentence ("An admin lets these through."). The words
 applicants read say "We’ll read it once your university email is confirmed and we’ve checked your account" (for an
 account with no university address at all, which has nothing to confirm and no button, "We’ll read it once we’ve
@@ -2964,6 +2966,22 @@ asks the landing page to offer the way back: the send route holds `next` to the 
 with none lands as it always did. The code and the
 screens call it "kept back" and "waiting for a check", never a hold: "on hold" is a different thing, a decider's
 parking spot.
+
+**A sent application's answers are never dropped.** One function matches a sent per-course application's answers to the
+questions as they stand now (`intakes/apply/answerFit.ts`), for the reviewer's and the decider's read of one application
+and for the applicant's own read-only page. An answer that no longer fits is SHOWN, marked "Question changed after
+sending", as plain text: one under a question that is gone (after its section's questions, or in a last group when its
+section is gone: the question's words are not stored, so the marker stands alone), one whose question is still there
+but which no longer fits it (another kind, a choice that no longer exists, over the limit), and a question new or newly
+required with no answer ("No answer"). "Fits" is the rule a send holds an answer to (`questionProblem`). An application
+whose answers all fit has no such key in any payload. The staff search reads what it read before.
+
+**A waiting account adds or corrects its university address.** On the two places the kept-back sentence shows, an account
+with no address is given a small form and one with an unconfirmed address a "Use a different address" button. They
+post to `POST /api/admissions/applications/me/university-email`, which holds the address to the profile form's own
+rules from the server (the same validator, one university address per account, the lock after a bounce, an old stamp
+dropped on a change), stores it unconfirmed and sends the confirmation through the send route, so its limits apply. Only
+a waiting account whose address is not confirmed may use it. `tests/intake-waiting-address.test.mjs`.
 
 **An account that has not finished joining cannot START an application.** The first save, answer or week of
 somebody with no `users` document is refused (`FINISH_JOINING_FIRST`) and nothing is created; the apply page

@@ -7,6 +7,8 @@ import type { ListedStage } from "@/lib/applications/intakes/review/model";
 import {
   ADMIN_LETS_THROUGH,
   LET_THROUGH,
+  LET_THROUGH_ANYWAY,
+  LET_THROUGH_ANYWAY_NOTE,
   NOT_CONFIRMED_YET,
   STAGE_LABEL,
   STAGE_NAMES,
@@ -21,7 +23,7 @@ import type { AllRow, AllView } from "@/lib/applications/intakes/review/project"
 import type { ReviewPaths } from "./IntakeReviewScreen";
 import { type FilterState, queryOf } from "./filterState";
 import { useAccessMarkers } from "./useAccessMarkers";
-import { letThrough, loadAll } from "./reviewClient";
+import { ReviewError, letThrough, loadAll } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 
 /**
@@ -75,15 +77,19 @@ function RowView({ row, base, marker }: { row: AllRow; base: string; marker: str
 function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]; api: string; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // The row whose questions changed since it was sent: its second step is offered under it.
+  const [changedUid, setChangedUid] = useState<string | null>(null);
   if (waiting.count === 0) return null;
-  async function let_(uid: string) {
+  async function let_(uid: string, anyway = false) {
     setBusy(uid);
     setNote(null);
     try {
-      await letThrough(api, uid);
+      await letThrough(api, uid, anyway);
+      setChangedUid(null);
       onChanged();
     } catch (err) {
       setNote(err instanceof Error ? err.message : "That did not work.");
+      setChangedUid(err instanceof ReviewError && err.noLongerFits ? uid : null);
     } finally {
       setBusy(null);
     }
@@ -107,6 +113,14 @@ function WaitingBlock({ waiting, api, onChanged }: { waiting: AllView["waiting"]
               <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid)}>
                 {busy === row.uid ? "Letting it through…" : LET_THROUGH}
               </button>
+            ) : null}
+            {waiting.canLetThrough && changedUid === row.uid ? (
+              <span className={styles.sub}>
+                {LET_THROUGH_ANYWAY_NOTE}{" "}
+                <button type="button" className={styles.tile} disabled={busy !== null} onClick={() => void let_(row.uid, true)}>
+                  {LET_THROUGH_ANYWAY}
+                </button>
+              </span>
             ) : null}
           </li>
         ))}

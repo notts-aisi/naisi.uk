@@ -5,6 +5,7 @@ import { useState } from "react";
 import AnswerLink from "@/components/answers/AnswerLink";
 import AnswerText from "@/components/answers/AnswerText";
 import QuestionText from "@/components/answers/QuestionText";
+import { CHANGED_AFTER_SENDING } from "@/lib/applications/intakes/apply/answerFit";
 import { own } from "@/lib/applications/keys";
 import { FLAG_LABEL, LEANS, LEAN_LABEL, REVIEW_LIMITS, type FlagKind, type Lean } from "@/lib/applications/intakes/review/model";
 import { ordinal } from "@/lib/applications/intakes/review/ordinal";
@@ -42,6 +43,15 @@ const isDecider = (a: ReviewerApplicationView | DeciderApplicationView): a is De
 
 function Answer({ question }: { question: QuestionView }) {
   const answer = question.answer;
+  // A question that changed after the answer was sent: the marker, and what was written as plain text, never as a choice or a link.
+  if (question.changed) {
+    return (
+      <>
+        <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+        {answer === null || Array.isArray(answer) ? <span className={styles.muted}>No answer.</span> : <AnswerText text={answer} />}
+      </>
+    );
+  }
   if (answer === null) return <span className={styles.muted}>No answer.</span>;
   if (Array.isArray(answer)) return <AnswerText text={answer.map((line) => `- ${line}`).join("\n")} />;
   return question.type === "link" ? <AnswerLink text={answer} httpsOnly /> : <AnswerText text={answer} />;
@@ -190,6 +200,14 @@ export default function OneApplication({ application, api, back, admin = false }
                   </div>
                 </div>
               ))}
+              {section.unmatched?.map((text, at) => (
+                <div key={`unmatched-${at}`} className={styles.question}>
+                  <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+                  <div className={styles.answer}>
+                    <AnswerText text={text} />
+                  </div>
+                </div>
+              ))}
               <input
                 className={styles.noteInput}
                 placeholder="Note on this section (optional)"
@@ -201,6 +219,18 @@ export default function OneApplication({ application, api, back, admin = false }
               />
             </section>
           ))}
+          {application.strayAnswers && application.strayAnswers.length > 0 ? (
+            <section className={styles.section}>
+              {application.strayAnswers.map((text, at) => (
+                <div key={`stray-${at}`} className={styles.question}>
+                  <span className={styles.muted}>{CHANGED_AFTER_SENDING}</span>
+                  <div className={styles.answer}>
+                    <AnswerText text={text} />
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
         </main>
 
         <aside className={styles.aside}>

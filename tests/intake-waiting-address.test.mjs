@@ -72,9 +72,11 @@ for (const [uid, role, name] of [
   ["owen", "pending", "Owen Park"],
 ]) CAST[uid] = session(uid, role, false, name);
 
-const MINE = "pia@nottingham.ac.uk";
+// The university's domain, in one place: the validator the route holds an address to only takes this one.
+const uni = (local) => `${local}@nottingham.ac.uk`;
+const MINE = uni("pia");
 const BACK = `/applications/${TERM}/${INTAKE}`;
-const SOMEBODY = "somebody@nottingham.ac.uk";
+const SOMEBODY = uni("somebody");
 
 function seed() {
   const base = applySeed();
@@ -82,7 +84,7 @@ function seed() {
   // Pia: waiting, no address. Wen: waiting, an address not confirmed. Owen holds a CONFIRMED address of somebody else's.
   delete base["users/pia"].profile.universityEmail;
   base["users/pia"].profile.uniEmailVerifiedAt = null;
-  base["users/wen"].profile.universityEmail = "wen@nottingham.ac.uk";
+  base["users/wen"].profile.universityEmail = uni("wen");
   base["users/wen"].profile.uniEmailVerifiedAt = null;
   base["users/owen"].profile.universityEmail = SOMEBODY;
   base["users/owen"].profile.uniEmailVerifiedAt = new Date("2026-10-01T10:00:00Z");
@@ -137,7 +139,7 @@ describe("2. who is refused, and nothing is stored", () => {
   test("a malformed or non-university address, and no address at all", async () => {
     fresh();
     const snapshot = before();
-    for (const bad of ["", "   ", "not-an-address", "pia@gmail.com", "pia@evil.example"]) {
+    for (const bad of ["", "   ", "not-an-address", "pia@example.com", "pia@evil.example"]) {
       assert.equal((await add("pia", bad)).status, 400, bad);
     }
     assert.equal((await call("pia", route.POST, {}, { course: true, body: {} })).status, 400);
@@ -150,7 +152,7 @@ describe("2. who is refused, and nothing is stored", () => {
     const snapshot = before();
     assert.equal((await add("cora", MINE)).status, 403);
     assert.equal((await add("rex", MINE)).status, 403);
-    const confirmed = await add("owen", "owen2@nottingham.ac.uk");
+    const confirmed = await add("owen", uni("owen2"));
     assert.equal(confirmed.status, 409);
     assert.equal(confirmed.body.error, words.UNI_EMAIL_ALREADY_CONFIRMED);
     assert.equal((await add(null, MINE)).status, 401);
@@ -163,19 +165,19 @@ describe("2. who is refused, and nothing is stored", () => {
     fresh();
     world.db.poke("users/wen", { "profile.universityEmailLockUntil": new Date(Date.now() + 3_600_000) });
     const snapshot = before();
-    const done = await add("wen", "wen2@nottingham.ac.uk");
+    const done = await add("wen", uni("wen2"));
     assert.equal(done.status, 409);
     assert.equal(done.body.error, words.UNI_EMAIL_LOCKED);
     assert.equal(before(), snapshot);
     // An expired lock does not hold.
     world.db.poke("users/wen", { "profile.universityEmailLockUntil": new Date(Date.now() - 3_600_000) });
-    assert.equal((await add("wen", "wen2@nottingham.ac.uk")).status, 200);
+    assert.equal((await add("wen", uni("wen2"))).status, 200);
   });
 
   test("an address that bounced and is replaced starts the same day's lock, as the profile form does", async () => {
     fresh();
     world.db.poke("users/wen", { "profile.universityEmailWasSuppressed": true });
-    assert.equal((await add("wen", "wen2@nottingham.ac.uk")).status, 200);
+    assert.equal((await add("wen", uni("wen2"))).status, 200);
     assert.ok(account("wen").profile.universityEmailLockUntil instanceof Date);
     assert.ok(!("universityEmailWasSuppressed" in account("wen").profile));
   });
@@ -184,7 +186,7 @@ describe("2. who is refused, and nothing is stored", () => {
     fresh();
     const done = await call("pia", route.POST, {}, { course: true, body: { email: MINE, uid: "wen", authUid: "wen" } });
     assert.equal(done.status, 200);
-    assert.equal(account("wen").profile.universityEmail, "wen@nottingham.ac.uk");
+    assert.equal(account("wen").profile.universityEmail, uni("wen"));
     assert.equal(account("pia").profile.universityEmail, MINE);
   });
 });
@@ -192,15 +194,15 @@ describe("2. who is refused, and nothing is stored", () => {
 describe("3. a mistyped address is replaced", () => {
   test("the new address is stored unconfirmed, and the old link no longer confirms it", async () => {
     fresh();
-    const first = await add("wen", "wen@nottingham.ac.uk");
+    const first = await add("wen", uni("wen"));
     assert.equal(first.status, 200);
     const oldToken = world.db.paths().find((p) => p.startsWith("emailVerifications/"));
     const oldId = oldToken.split("/")[1];
-    const second = await add("wen", "wen.right@nottingham.ac.uk");
+    const second = await add("wen", uni("wen.right"));
     assert.equal(second.status, 200, JSON.stringify(second.body));
-    assert.equal(account("wen").profile.universityEmail, "wen.right@nottingham.ac.uk");
+    assert.equal(account("wen").profile.universityEmail, uni("wen.right"));
     assert.ok(!account("wen").profile.uniEmailVerifiedAt);
-    assert.equal(world.mail.at(-1).to, "wen.right@nottingham.ac.uk");
+    assert.equal(world.mail.at(-1).to, uni("wen.right"));
     // The old token is for the old address: confirming it stamps nothing on an account that now holds another.
     const tokens = world.db.paths().filter((p) => p.startsWith("emailVerifications/"));
     assert.equal(tokens.length, 2, "a link for each address");

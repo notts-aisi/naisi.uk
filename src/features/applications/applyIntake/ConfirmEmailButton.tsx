@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { sendConfirmationLink, saveAndConfirmAddress } from "./confirmClient";
 import type { ConfirmTarget } from "@/lib/applications/intakes/apply/confirmTarget";
-import { TextField } from "@/features/applications/apply/fields";
 import { FIELD_LIMITS } from "@/lib/firestore/users";
 import { ADD_ADDRESS_LINE, ADDRESS_LABEL, CANCEL_DIFFERENT_ADDRESS, USE_DIFFERENT_ADDRESS } from "@/lib/applications/applicant/uniEmailWords";
 import form from "@/features/applications/apply/form.module.css";
@@ -27,6 +26,7 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
   const [address, setAddress] = useState<string | null>(target.address);
   const [typed, setTyped] = useState(target.address ?? "");
   const [editing, setEditing] = useState(false);
+  const fieldId = useId();
 
   async function press() {
     setBusy(true);
@@ -63,7 +63,21 @@ export default function ConfirmEmailButton({ target }: { target: ConfirmTarget }
     return (
       <span>
         {!target.address && !address ? <span className={form.help}>{ADD_ADDRESS_LINE}</span> : null}
-        <TextField label={ADDRESS_LABEL} type="email" inputMode="email" autoComplete="email" maxLength={FIELD_LIMITS.universityEmail} first={typed} onChange={setTyped} />
+        <div className={form.field}>
+          <label htmlFor={fieldId} className={form.label}>
+            {ADDRESS_LABEL}
+          </label>
+          <input
+            id={fieldId}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            className={form.input}
+            maxLength={FIELD_LIMITS.universityEmail}
+            defaultValue={typed}
+            onChange={(event) => setTyped(event.currentTarget.value)}
+          />
+        </div>
         <button type="button" className={form.textLink} disabled={busy || !typed.trim()} onClick={() => void saveTyped()}>
           {busy ? W.SENDING : W.CONFIRM_NOW}
         </button>

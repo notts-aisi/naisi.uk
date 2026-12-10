@@ -122,7 +122,7 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>
       <p className={styles.rowBlurb}>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
-      <ReadOnlyAnswers about={page.about} sections={page.sections} />
+      <ReadOnlyAnswers about={page.about} sections={page.sections} strays={page.strayAnswers} />
     </>,
     title,
   );
