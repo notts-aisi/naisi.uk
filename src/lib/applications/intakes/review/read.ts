@@ -7,6 +7,7 @@ import { eligibleReviewers, namesFor } from "../../editor/people";
 import type { CandidateView } from "../../editor/views";
 import { aboutYouFromAccount } from "../../applicant/account";
 import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
+import { accountIsRefused } from "../accountApproval";
 import { isIdPart } from "../collections";
 import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
 import { NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
@@ -46,15 +47,21 @@ async function namesForDecider(db: Firestore, world: World): Promise<Map<string,
   return namesFor(db, [...world.access.reviewerUids, ...world.reviews.map((review) => review.reviewerUid), ...(world.access.leadUid ? [world.access.leadUid] : [])]);
 }
 
-/** Whether each of these accounts' university email is confirmed NOW, read from the account. Only the ones that are not kept back for want of it read as false. */
-async function confirmedNow(db: Firestore, uids: readonly string[]): Promise<Map<string, boolean>> {
-  const out = new Map<string, boolean>();
-  if (uids.length === 0) return out;
+/**
+ * Each of these accounts as it stands NOW, read from the account: whether its university email is confirmed (only the
+ * ones that are not kept back for want of it read as false), and which have been turned down in Approvals or are
+ * gone. A turned-down account's application is in nobody's waiting block and cannot be let through.
+ */
+async function accountsNow(db: Firestore, uids: readonly string[]): Promise<{ confirmed: Map<string, boolean>; refused: Set<string> }> {
+  const confirmed = new Map<string, boolean>();
+  const refused = new Set<string>();
+  if (uids.length === 0) return { confirmed, refused };
   const docs = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)));
   docs.forEach((doc, at) => {
-    out.set(uids[at], doc.exists ? aboutYouFromAccount(doc.data()).universityEmailVerified === true : false);
+    confirmed.set(uids[at], doc.exists ? aboutYouFromAccount(doc.data()).universityEmailVerified === true : false);
+    if (accountIsRefused(doc)) refused.add(uids[at]);
   });
-  return out;
+  return { confirmed, refused };
 }
 
 export type ListView = { role: IntakeRole; view: QueueView | AllView };
@@ -77,7 +84,7 @@ export async function readIntakeList(
     const context = contextOfWorld(world, await namesForDecider(db, world));
     const facts = factsOf(world);
     const waitingUids = facts.filter((fact) => fact.application.keptBack !== null && gate.read(fact.application.uid)).map((fact) => fact.application.uid);
-    const waiting = { confirmed: await confirmedNow(db, waitingUids), canLetThrough: role === "admin" };
+    const waiting = { ...(await accountsNow(db, waitingUids)), canLetThrough: role === "admin" };
     return { ok: true, value: { role, view: allFor(facts, context, gate, filters, waiting) } };
   }
   const context = contextOfWorld(world, new Map());

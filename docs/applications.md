@@ -2933,7 +2933,8 @@ Nine decisions on the audit of a per-course term, in one place. None of them cha
 behaviour, its fixtures and its stored shapes are as they were.
 
 **An application sent by an account that is not checked yet is KEPT BACK until an admin lets it through.** An
-account still waiting for approval (`pending`, read from the account in the send's own transaction) whose
+account still waiting for approval (read from the account in the send's own transaction: every role that is not
+member, committee or admin counts as waiting, a record with no role included) whose
 university email is absent or not confirmed CAN send. The application is sent and locked like any other, with one
 more stored fact, `keptBack: { reason: "unconfirmed-email", email: "none" | "unconfirmed", at }`
 (`apply/model.ts`, read fail-closed by `readKeptBack`: anything there that cannot be read counts as kept back, for
@@ -2947,7 +2948,9 @@ Review tab lists these in a block of their own, "Sent, waiting for a check", wit
 sent, why ("University email not confirmed" or "No university email") and whether the address has been confirmed
 since (read live from the account). A reviewer's payloads have no such key. Only an admin lets one through
 (`POST …/review/applications/[uid]/let-through`, `review/letThrough.ts`): one transaction that asks the role from
-the term it read, whether the term takes writes and whether the application is still kept back, clears the mark
+the term it read and whether the caller's own record is still an admin's, whether the term takes writes, whether
+the application is still kept back and whether the account has been turned down in Approvals since (one that has
+is in nobody's block and is refused here, in a sentence that says so), clears the mark
 (it cannot be put back), records `letThrough: { byUid, at }`, stamps the two question locks as a send does and
 refuses, in a sentence that says so, when the questions changed so that the stored answers no longer fit. The
 usual receipt goes then, once; the mark is cleared in the same transaction, so a second press is refused before
@@ -3011,7 +3014,9 @@ rejected account and an approved one are left exactly as they are. One differenc
 owner: the approval may be in the name of the course's LEAD when the lead sent the place (Autumn's
 `accounts/approve.ts` allows an admin's name alone, and still does). For an accepted invitation it is in the
 name of whoever sent the invitation, while they may still stand behind it (an admin now, or this course's lead
-with the standing the lead's appointment needs).
+with the standing the lead's appointment needs). The same question is asked of whoever SENDS a place, of their own
+record as that transaction read it and not of the session the request began with: somebody who has lost the
+standing since approves nobody, and the place still goes.
 
 **Tests may go to the society's shared inbox.** The confirmation test, an outcome email's test and a stage
 email's test each take `to`, one of two WORDS, `me` (the default) or `shared`, and never an address

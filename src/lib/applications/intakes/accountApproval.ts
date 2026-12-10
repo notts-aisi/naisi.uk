@@ -49,6 +49,16 @@ export function isWaiting(account: DocumentSnapshot): boolean {
   return account.exists && (account.data() ?? {}).role === "pending";
 }
 
+/** Whether this stored account has been turned down in Approvals, or is gone: nothing of its is let into review. */
+export function accountIsRefused(account: DocumentSnapshot): boolean {
+  return !account.exists || (account.data() ?? {}).role === "rejected";
+}
+
+/** Whether this stored account is an admin's NOW, from the record a transaction read and not from a session made before it. */
+export function isAdminNow(account: DocumentSnapshot): boolean {
+  return account.exists && (account.data() ?? {}).role === "admin";
+}
+
 /**
  * Approve a waiting account whose university email is CONFIRMED, in the name of `approvedByUid`, inside `tx`. Writes nothing
  * and answers `left` for an account that is not waiting and `unconfirmed` for one that is waiting with its address not

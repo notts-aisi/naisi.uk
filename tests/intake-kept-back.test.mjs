@@ -66,6 +66,7 @@ const groupsLib = await lib("applications", "intakes", "stageEmail", "groups.ts"
 const storeLib = await lib("applications", "intakes", "decide", "store.ts");
 const applyStore = await lib("applications", "intakes", "apply", "store.ts");
 const applyModel = await lib("applications", "intakes", "apply", "model.ts");
+const letThroughLib = await lib("applications", "intakes", "review", "letThrough.ts");
 
 // The view-as guard answers with a real `NextResponse`, as the site's does.
 {
@@ -190,6 +191,23 @@ describe("1. the send", () => {
     }
     assert.equal(applyStore.keptBackFor({ role: "pending", about: { universityEmail: "x@nottingham.ac.uk", universityEmailVerified: false } }), "unconfirmed");
     assert.equal(applyStore.keptBackFor({ role: "pending", about: { universityEmail: "  ", universityEmailVerified: true } }), "none");
+  });
+
+  test("an account record with no role, or a word that is not an approved one, is judged as a waiting one", async () => {
+    for (const role of ["", "rejected", "Member", "owner"]) {
+      assert.equal(applyStore.keptBackFor({ role, about: { universityEmail: "", universityEmailVerified: false } }), "none", JSON.stringify(role));
+      assert.equal(applyStore.keptBackFor({ role, about: { universityEmail: "x@nottingham.ac.uk", universityEmailVerified: false } }), "unconfirmed", JSON.stringify(role));
+      assert.equal(applyStore.keptBackFor({ role, about: { universityEmail: "x@nottingham.ac.uk", universityEmailVerified: true } }), null, JSON.stringify(role));
+    }
+    // Through the send itself: the record's role is not a string at all, and the session says member.
+    fresh();
+    world.db.poke("users/wen", { role: null });
+    await fillIn("wen");
+    world.mail.length = 0;
+    await applyStore.sendIntakeApplication(world.db, { ...user("wen"), role: "member" }, TERM, INTAKE, NOW());
+    assert.ok(world.db.read(appPath("wen")).keptBack, "a record with no role sent straight into review");
+    assert.equal(world.db.read(settingsPath(INTAKE)).questionsLockedAt ?? null, null);
+    assert.equal(world.mail.length, 0);
   });
 
   test("the role is read from the account in the send's transaction, not from the session", async () => {
@@ -382,6 +400,45 @@ describe("4. letting one through", () => {
     assert.equal(again.status, 409);
     assert.equal(again.body.error, applyModel.KEPT_BACK_ALREADY_THROUGH);
     assert.equal(world.mail.length, 1);
+  });
+
+  test("an account turned down in Approvals since it sent is in nobody's block and cannot be let through, confirmed address or not", async () => {
+    await everybodySends();
+    world.db.poke("users/wen", { role: "rejected", "profile.uniEmailVerifiedAt": new Date() });
+    for (const who of ["zach", "tess"]) {
+      const waiting = (await list(who, "?view=all")).body.view.waiting;
+      assert.deepEqual(waiting.rows.map((row) => row.uid), ["pia"], who);
+      assert.equal(waiting.count, 1);
+      assert.equal(waiting.ready, 0);
+    }
+    const before = everything();
+    world.mail.length = 0;
+    const refused = await through("zach", "wen");
+    assert.equal(refused.status, 409, text(refused));
+    assert.equal(refused.body.error, applyModel.KEPT_BACK_ACCOUNT_REFUSED);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    assert.deepEqual((await list("lloyd")).body.view.rows.map((row) => row.uid), ["bea"]);
+    // Taken back in Approvals, it is in the block again and can be let through.
+    world.db.poke("users/wen", { role: "pending" });
+    assert.deepEqual((await list("zach", "?view=all")).body.view.waiting.rows.map((row) => row.uid).sort(), ["pia", "wen"]);
+    assert.equal((await through("zach", "wen")).status, 200);
+  });
+
+  test("an admin whose own record is no longer an admin's lets nothing through, whatever their session says", async () => {
+    await everybodySends();
+    // The session was made while Zach was an admin; the record has changed since. The writer is called as the route
+    // calls it, with that session.
+    const session = user("zach");
+    assert.equal(session.role, "admin");
+    world.db.poke("users/zach", { role: "committee" });
+    const before = everything();
+    const refused = await letThroughLib.letKeptBackThrough(world.db, session, TERM, INTAKE, "wen", NOW());
+    assert.deepEqual({ ok: refused.ok, status: refused.status, error: refused.error }, { ok: false, status: 403, error: applyModel.KEPT_BACK_ONLY_ADMINS });
+    assert.equal(everything(), before);
+    // The same press with the record an admin's goes through, so it is the record that refused.
+    world.db.poke("users/zach", { role: "admin" });
+    assert.equal((await letThroughLib.letKeptBackThrough(world.db, session, TERM, INTAKE, "wen", NOW())).ok, true);
   });
 
   test("the lead is told it is an admin's, and nothing changes", async () => {

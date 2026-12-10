@@ -6,7 +6,7 @@ import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
-import { approveWaiting, readAccountToApprove } from "../accountApproval";
+import { approveWaiting, inviterStillMay, isWaiting, readAccountToApprove } from "../accountApproval";
 import { canDecide, roleOnIntake } from "../access";
 import { accessOfIntake } from "../review/world";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -198,6 +198,10 @@ export async function sendDecision(
     // A place approves an account that is still waiting. Read here, before the first write; approved below, in this
     // transaction and in the name of the decider who sent it (an admin, or this intake's lead: `canDecide` said so).
     const account = outcome === "accept" ? await readAccountToApprove(tx, db.collection("users").doc(uid)) : null;
+    // The decider's own record too, when there is an account to approve: approving is the one write here that changes
+    // what somebody may do on the whole site, so who may is asked of the record this transaction read, as the
+    // Approvals page's own writer asks it, and not of a session made before a change of role.
+    const approver = account && isWaiting(account) ? await tx.get(db.collection("users").doc(actor.uid)) : null;
 
     const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
@@ -226,7 +230,7 @@ export async function sendDecision(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
-    const approval = account ? approveWaiting(tx, account, actor.uid) : "left";
+    const approval = account && approver && inviterStillMay(approver, entry) ? approveWaiting(tx, account, actor.uid) : "left";
     let handedOver = false;
     if (plan && plan.ok) {
       handedOver = applyHandOver(tx, db, plan, {

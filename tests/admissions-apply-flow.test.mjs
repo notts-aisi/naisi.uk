@@ -1405,6 +1405,35 @@ describe("the funnel return allowlist", () => {
     assert.equal(authReturn.safeFunnelReturn(withNewline), null);
   });
 
+  test("a dot written as %2e is read as the browser reads it: a traversal in any spelling is refused, by what it resolves to", () => {
+    const origin = "https://naisi.uk";
+    for (const bad of [
+      "/apply/%2e%2e/admin",
+      "/apply/%2E%2E/admin",
+      "/apply/.%2e/admin",
+      "/apply/%2e./admin",
+      "/applications/.%2E/q/x",
+      "/courses/%2e%2e/%2e%2e/admin",
+      "/apply/x/%2e%2e/%2e%2e/dashboard",
+    ]) {
+      // The premise: a browser really does leave the allowed prefixes on each of these.
+      const lands = new URL(bad, origin).pathname;
+      assert.ok(!authReturn.FUNNEL_RETURN_PREFIXES.some((prefix) => lands.startsWith(prefix)), `${bad} stays inside the allowed pages (${lands}), so it proves nothing`);
+      assert.equal(authReturn.safeFunnelReturn(bad), null, `${bad} was accepted and lands on ${lands}`);
+    }
+    // An encoded dot that is not a traversal segment is an ordinary character of an id.
+    assert.equal(authReturn.safeFunnelReturn("/apply/round%2e1"), "/apply/round%2e1");
+    assert.equal(authReturn.safeFunnelReturn("/apply/round?from=%2e%2e"), "/apply/round?from=%2e%2e");
+  });
+
+  test("a return address longer than any this site makes is refused", () => {
+    const longest = `/apply/${"a".repeat(authReturn.MAX_RETURN_LENGTH - "/apply/".length)}`;
+    assert.equal(longest.length, authReturn.MAX_RETURN_LENGTH);
+    assert.equal(authReturn.safeFunnelReturn(longest), longest);
+    assert.equal(authReturn.safeFunnelReturn(`${longest}a`), null);
+    assert.equal(authReturn.safeFunnelReturn(`/apply/x?pad=${"a".repeat(5000)}`), null);
+  });
+
   test("a query string containing dots is not a traversal", () => {
     assert.equal(
       authReturn.safeFunnelReturn("/apply/round?from=.."),

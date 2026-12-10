@@ -473,11 +473,16 @@ export type Sent = {
 /**
  * Whether a send is kept back, and why, from the account as the send's own transaction read it.
  *
- * Only an account still WAITING FOR APPROVAL (`pending`) whose university email is absent or not confirmed. An
- * approved account (member, committee, admin, an approved collaborator) is never kept back.
+ * Only an account still WAITING FOR APPROVAL whose university email is absent or not confirmed. An approved account
+ * (member, committee, admin, an approved collaborator) is never kept back.
+ *
+ * WAITING IS EVERYTHING THAT IS NOT APPROVED, not the one word `pending`: an account record with no role, or with a
+ * word this does not know, is judged as a waiting one, so a record that cannot be read never sends straight into review.
  */
+const APPROVED_ROLES: readonly string[] = ["member", "committee", "admin"];
+
 export function keptBackFor(account: Pick<Account, "role" | "about">): "none" | "unconfirmed" | null {
-  if (account.role !== "pending") return null;
+  if (APPROVED_ROLES.includes(account.role)) return null;
   if (!account.about.universityEmail.trim()) return "none";
   return account.about.universityEmailVerified ? null : "unconfirmed";
 }

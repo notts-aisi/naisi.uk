@@ -101,6 +101,19 @@ describe("1. a place sent approves a waiting account", () => {
     assert.equal(world.mail.length, 0, "the approval emails nobody; the place's own email is sent after, by the route");
   });
 
+  test("who may approve is asked of the sender's own record in the transaction: a lead who has lost the standing approves nobody, and the place still goes", async () => {
+    for (const lost of [{ role: "member" }, { suRecognised: false }]) {
+      fresh();
+      // The session still says what it said when the request began.
+      world.db.poke("users/tess", lost);
+      const sent = await decideAndSend("tess", "wen");
+      assert.equal(sent.ok, true, JSON.stringify(sent));
+      assert.equal(account("wen").role, "pending", JSON.stringify(lost));
+      assert.ok(!("approvedBy" in account("wen")));
+      assert.equal(world.db.read(appPath("wen")).result.outcome, "accept");
+    }
+  });
+
   test("an admin sends it, and it is approved in the admin's name", async () => {
     fresh();
     const sent = await decideAndSend("zach", "pia");

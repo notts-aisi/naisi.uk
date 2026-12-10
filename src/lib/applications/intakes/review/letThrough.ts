@@ -6,7 +6,8 @@ import { QUESTION_SETS_SUBCOLLECTION } from "../../model";
 import { isApplicationForm, isPerCourseTerm } from "../../normalise";
 import { formRef } from "../../repo";
 import { canDecide, roleOnIntake } from "../access";
-import { KEPT_BACK_ALREADY_THROUGH, KEPT_BACK_NO_LONGER_FITS, KEPT_BACK_ONLY_ADMINS, SETTINGS_UNREADABLE, TERM_UNREADABLE } from "../apply/model";
+import { accountIsRefused, isAdminNow } from "../accountApproval";
+import { KEPT_BACK_ACCOUNT_REFUSED, KEPT_BACK_ALREADY_THROUGH, KEPT_BACK_NO_LONGER_FITS, KEPT_BACK_ONLY_ADMINS, SETTINGS_UNREADABLE, TERM_UNREADABLE } from "../apply/model";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { applySections, sectionProblems, type Problem } from "../apply/progress";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
@@ -73,19 +74,31 @@ export async function letKeptBackThrough(
     const term = normalisePerCourseTerm(termSnap.id, stored);
     const entry = own(term.programmes, intakeId);
     if (!entry) return refuse(404, NOT_FOUND_ERROR);
-    const [settingsSnap, appSnap, setsSnap] = await Promise.all([tx.get(settingsRef), tx.get(appRef), tx.get(termRef.collection(QUESTION_SETS_SUBCOLLECTION))]);
+    const users = db.collection("users");
+    const [settingsSnap, appSnap, setsSnap, actorSnap, accountSnap] = await Promise.all([
+      tx.get(settingsRef),
+      tx.get(appRef),
+      tx.get(termRef.collection(QUESTION_SETS_SUBCOLLECTION)),
+      tx.get(users.doc(actor.uid)),
+      tx.get(users.doc(applicantUid)),
+    ]);
 
     // WHO MAY, from the entry THIS transaction read. A decider of the intake sees the row, so a lead is told what
     // this is; anybody else, and the applicant's own application, is "Not found".
     const access = accessOfIntake(termId, intakeId, entry);
     if (!canDecide(actor, access, { termId, intakeId, uid: applicantUid })) return refuse(404, NOT_FOUND_ERROR);
     if (roleOnIntake(actor, access) !== "admin") return refuse(403, KEPT_BACK_ONLY_ADMINS);
+    // And an admin NOW, from the caller's own record as this transaction read it: a session made before a change of
+    // role does not let anything through.
+    if (!isAdminNow(actorSnap)) return refuse(403, KEPT_BACK_ONLY_ADMINS);
     // Asked after who the caller is, so a stranger is never told what state a term is in.
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
 
     const application = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
     if (!application || application.stage !== "sent" || application.keptBack === null) return refuse(409, KEPT_BACK_ALREADY_THROUGH);
+    // The account as it stands now: one turned down in Approvals (or deleted) since it sent is not put in front of reviewers.
+    if (accountIsRefused(accountSnap)) return refuse(409, KEPT_BACK_ACCOUNT_REFUSED);
 
     // The locks, read as a send reads them: one that cannot be read refuses, and nothing is created.
     const intakeLock = settingsSnap.exists ? lockStateOf(settingsSnap.data(), "questionsLockedAt") : "unreadable";
