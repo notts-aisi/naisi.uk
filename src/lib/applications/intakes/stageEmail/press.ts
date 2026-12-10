@@ -121,6 +121,7 @@ export async function pressStageTest(
     return { ok: true as const, open, first: peopleIn(people, input.group)[0], draft };
   });
   if (!ahead.ok) return ahead;
+  if (!where.ok) return refuse(where.status, where.error);
   const { open, first, draft } = ahead;
   if (!first) return refuse(409, NOBODY_TO_TEST_AS);
 

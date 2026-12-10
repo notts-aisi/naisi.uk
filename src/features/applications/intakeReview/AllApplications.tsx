@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Select from "@/components/ui/Select";
-import type { StageName } from "@/lib/applications/intakes/review/model";
+import type { ListedStage } from "@/lib/applications/intakes/review/model";
 import {
   ADMIN_LETS_THROUGH,
   CONFIRMED_SINCE,
@@ -164,7 +164,7 @@ export default function AllApplications({
     <>
       {view ? <WaitingBlock waiting={view.waiting} api={paths.api} onChanged={() => void fetchNow(filters)} /> : null}
       <div className={styles.tiles}>
-        {STAGE_NAMES.map((stage: StageName) => (
+        {STAGE_NAMES.map((stage: ListedStage) => (
           <button
             key={stage}
             type="button"
