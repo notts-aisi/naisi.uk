@@ -39,7 +39,7 @@ const RESERVED = /(^|\.)(example\.com|example\.org|example\.net|[a-z0-9-]+\.inva
 
 test("the seed and people files carry only reserved addresses, and one named university one", async () => {
   const people = await import(join(ROOT, EMULATORS_DIR, "people.mjs"));
-  const files = ["seed.mjs", "people.mjs", "config.mjs"].map((name) => `${EMULATORS_DIR}/${name}`);
+  const files = ["seed.mjs", "people.mjs", "config.mjs", "approvalsPeople.mjs"].map((name) => `${EMULATORS_DIR}/${name}`);
   const found = [];
   for (const file of files) {
     for (const match of read(file).matchAll(/[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
@@ -180,4 +180,24 @@ test("the run fails on anything that tried to leave this machine, and the server
     const text = read(`tests/e2e-emulators/${name}`);
     assert.ok(!/newIdentityPage|chromium\.launch|openBrowser\(/.test(text), `${name} makes a browser context without the guard`);
   }
+});
+
+test("--repeat repeats only specs whose people are put back, needs --spec, keeps each repeat's artefacts apart, and fails on any failed repeat", async () => {
+  const runner = await import(join(ROOT, "scripts", "run-e2e-emulators.mjs"));
+  const files = (name) => [`tests/e2e-emulators/${name}.spec.mjs`];
+  assert.equal(runner.repeatProblem({ repeat: 3, only: "approvals", files: files("approvals") }), null);
+  assert.match(runner.repeatProblem({ repeat: 3, only: null, files: [] }), /needs --spec/);
+  assert.match(runner.repeatProblem({ repeat: 0, only: "approvals", files: files("approvals") }), /whole number/);
+  assert.match(runner.repeatProblem({ repeat: 2, only: "lead", files: files("lead") }), /cannot repeat lead/);
+  // Every spec with a reset names a file that exists and exports `reset`.
+  for (const [name, file] of Object.entries(runner.SPEC_RESETS)) {
+    assert.ok(runner.SPEC_ORDER.includes(name), `${name} has a reset but no place in the run order`);
+    assert.match(read(`${EMULATORS_DIR}/${file}`), /export async function reset\(/, `${file} exports no reset`);
+  }
+  const source = read("scripts/run-e2e-emulators.mjs");
+  assert.match(source, /repeat-\$\{run\}/, "a repeat's artefacts are not in a folder of their own");
+  assert.match(source, /passedCount === repeat/, "the exit code does not depend on every repeat passing");
+  assert.match(source, /\$\{passedCount\} of \$\{repeat\} passed/);
+  // The CI job runs every spec once, without the flag.
+  assert.ok(!read(".github/workflows/browser-spec.yml").includes("--repeat"));
 });

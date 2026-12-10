@@ -68,5 +68,9 @@ export const STEPS = {
     "a link answer is shown as text with a button that opens a new tab and names the site first",
     "no page or response a reviewer received carries an applicant's email address or anything of the two outside checks",
   ],
+  approvals: [
+    "one admin approves several waiting accounts one after another, reloading between them, and each card leaves the queue and each stored account is a member, approved by that admin just now",
+    "an approval made while a second admin session has the queue open leaves no card for that account on the second session after its own refresh, and leaves the other waiting account there",
+  ],
   smoke: ["a seeded member signs in through the login form and reaches the member area"],
 };
