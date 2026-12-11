@@ -205,6 +205,30 @@ test("details: access requirements, links and where a test goes", async (t) => {
       }
       assert.equal((await mailbox()).length, fixed, "a refused destination sent something");
     });
+
+    await step(STEPS.details[5], async () => {
+      // One person, one application, already sent: the box is on its own page and still changes what the term holds.
+      const ownPage = `/applications/${TERM}/${INTAKE.foundations}`;
+      const typed = "browser-spec: a quiet room, please (written after sending)";
+      await as(browser, PEOPLE.carl, async (carl) => {
+        await carl.goto(`${origin}${ownPage}`, { waitUntil: "domcontentloaded" });
+        const box = carl.getByLabel(/Access requirements/);
+        await box.waitFor({ timeout: WAIT });
+        await carl.getByText("You can still change this after sending.").waitFor({ timeout: WAIT });
+        await carl.waitForFunction(() => !document.querySelector("textarea[disabled]"), null, { timeout: WAIT });
+        await box.fill(typed);
+        await box.blur();
+        await carl.getByText("Saved", { exact: true }).waitFor({ timeout: WAIT });
+        // Back again: what was written is in the box.
+        await carl.reload({ waitUntil: "domcontentloaded" });
+        const again = carl.getByLabel(/Access requirements/);
+        await again.waitFor({ timeout: WAIT });
+        await carl.waitForFunction((words) => document.querySelector("textarea")?.value === words, typed, { timeout: WAIT });
+      });
+      await page.goto(`${origin}${REVIEW}`, { waitUntil: "domcontentloaded" });
+      const carlRow = page.locator("tr").filter({ hasText: PEOPLE.carl.displayName });
+      await carlRow.getByText(`Access requirements · updated after sending, ${today}`).waitFor({ timeout: WAIT });
+    });
   } finally {
     recorder.writeMarker();
     await browser.close();

@@ -265,12 +265,56 @@ describe("after sending, every route that writes changes nothing", () => {
       () => put("bea", { kind: "week", days: Array.from({ length: 7 }, () => "0".repeat(12)) }),
       () => put("bea", { kind: "start" }),
       () => send("bea"),
-      () => access("bea", "changed"),
     ];
     for (const attempt of tries) assert.equal((await attempt()).status, 409);
     assert.equal(JSON.stringify(world.db.read(appPath("bea"))), application);
     assert.equal(everything(), everythingBefore, "no record of any kind moved");
     assert.equal(world.mail.length, mailBefore);
+  });
+
+  test("the access-requirements box stays editable: a save through the sent application writes the row and nothing else", async () => {
+    fresh();
+    await fillIn("ines");
+    assert.equal((await access("ines", "step-free rooms")).status, 200);
+    assert.equal((await send("ines")).status, 200);
+    const application = JSON.stringify(world.db.read(appPath("ines")));
+    const otherApplications = JSON.stringify(world.db.paths().filter((path) => path !== accessPath("ines") && path !== appPath("ines")).map((path) => [path, world.db.read(path)]));
+    const mailBefore = world.mail.length;
+    assert.equal((await access("ines", "step-free rooms and a quiet room")).status, 200);
+    assert.equal(world.db.read(accessPath("ines")).accessRequirements, "step-free rooms and a quiet room");
+    assert.ok(world.db.read(accessPath("ines")).accessRequirementsUpdatedAt instanceof Date);
+    assert.equal(JSON.stringify(world.db.read(appPath("ines"))), application, "the application is byte for byte what it was");
+    assert.equal(JSON.stringify(world.db.paths().filter((path) => path !== accessPath("ines") && path !== appPath("ines")).map((path) => [path, world.db.read(path)])), otherApplications, "no other record moved");
+    assert.equal(world.mail.length, mailBefore);
+    assert.equal((await call("ines", accessRoute.GET, P())).body.accessRequirements, "step-free rooms and a quiet room");
+  });
+
+  test("a sent application's save needs no open intake, but still a term that takes writes, an intake that is shown and an application of the caller's own", async () => {
+    fresh();
+    await fillIn("ines");
+    await send("ines");
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    assert.equal((await access("ines", "still tell us")).status, 200, "a closed intake's applicant can still tell us");
+    // Somebody with no application on the intake is not let in by anybody else's.
+    assert.equal((await access("bea", "no application here")).status, 409);
+    assert.equal(world.db.read(accessPath("bea")), undefined);
+    // A started application on a closed intake still needs it taking.
+    fresh();
+    await put("ines", { kind: "start" });
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    assert.equal((await access("ines", "too late")).status, 403);
+    assert.equal(world.db.read(accessPath("ines")), undefined);
+    // An intake that does not exist, and an id that is not one.
+    fresh();
+    await fillIn("bea");
+    await send("bea");
+    assert.equal((await call("bea", accessRoute.PUT, P("nope"), { body: { accessRequirements: "x" } })).status, 404);
+    assert.equal((await access("bea", "x".repeat(1501))).status, 400);
+    // A term that no longer takes writes refuses it.
+    world.db.poke(`admissionRounds/${TERM}`, { archived: true });
+    const archived = await access("bea", "after archiving");
+    assert.equal(archived.status, 409, JSON.stringify(archived.body));
+    assert.notEqual(world.db.read(accessPath("bea"))?.accessRequirements, "after archiving");
   });
 
   test("a changed saved answer, made from a second application, leaves the sent one as sent", async () => {

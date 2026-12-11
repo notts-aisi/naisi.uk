@@ -39,7 +39,10 @@ export const ACCESS_REQUIREMENTS_WHO_READS =
 
 const MAX = ADMISSION_PRIVATE_FIELD_LIMITS.accessRequirements;
 
-export default function AccessRequirementsBox({ access }: { access: AccessRequirements }) {
+/** Said on a sent application's own page, where the box stays open. */
+export const ACCESS_REQUIREMENTS_STILL_EDITABLE = "You can still change this after sending.";
+
+export default function AccessRequirementsBox({ access, afterSending = false }: { access: AccessRequirements; afterSending?: boolean }) {
   const id = useId();
   const { status } = access;
   // Counted from what is typed. Until something is, the count is of what loaded.
@@ -57,6 +60,7 @@ export default function AccessRequirementsBox({ access }: { access: AccessRequir
       <p id={`${id}-w`} className={`${form.help} ${styles.who}`}>
         {ACCESS_REQUIREMENTS_WHO_READS}
       </p>
+      {afterSending ? <p className={`${form.help} ${styles.who}`}>{ACCESS_REQUIREMENTS_STILL_EDITABLE}</p> : null}
 
       {status.kind === "off" ? (
         <p className={styles.note}>
