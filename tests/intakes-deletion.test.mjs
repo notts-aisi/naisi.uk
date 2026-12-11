@@ -118,7 +118,7 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
     [`intakeSettings/${TERM}__${INTAKE_TWO}`]: { reviewMode: "everyone", batches: [] },
     [`intakeApplications/${TERM}__${INTAKE}__amara`]: application(TERM, INTAKE, "amara"),
     [`intakeApplications/${TERM}__${INTAKE_TWO}__dev`]: application(TERM, INTAKE_TWO, "dev"),
-    [`intakeDecisions/${TERM}__${INTAKE}__amara`]: { termId: TERM, intakeId: INTAKE, uid: "amara", outcome: "accept" },
+    [`intakeDecisions/${TERM}__${INTAKE}__amara`]: { termId: TERM, intakeId: INTAKE, uid: "amara", outcome: "accept", reversals: [{ byUid: "zach", reason: "a reason", message: "zq-kept-reversal-message" }] },
     // Names no term: taken at its application's id, in the application's batch.
     [`intakeDecisions/${TERM}__${INTAKE_TWO}__dev`]: { uid: "dev", outcome: "not-this-time" },
     [`intakeReviews/${TERM}__${INTAKE}__amara__lloyd`]: {
@@ -460,6 +460,7 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     const { db, summary } = await deleteAmara(seeded);
     assertOnly(db, seeded, { gone: AMARAS_OWN, changed: namesCleared(seeded) });
     assert.equal(summary.warning, undefined, "a clean teardown carries no warning");
+    assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("zq-kept-reversal-message"), "the message kept on a reversal goes with the decision document");
   });
 
   test("and says how many of each went", async () => {

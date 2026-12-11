@@ -146,6 +146,17 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
     const by = (uid: string | null) => (uid ? (names.get(uid) ?? NO_NAME) : NO_NAME);
     if (decision.unreadable) continue;
+    // A reversal's email that did not go is offered again too, with the message the admin wrote kept on its entry.
+    // A reversal of a decline sent nothing and keeps no message, so it is never listed.
+    if (decision.sent.length === 0 && decision.reversals.length > 0) {
+      const n = decision.reversals.length;
+      const raw = own(rawDecisions, app.uid);
+      const marks = raw ? own(raw, "emails") : undefined;
+      const mark = marks && typeof marks === "object" ? (own(marks as Record<string, unknown>, `r${n}`) as Record<string, unknown> | undefined) : undefined;
+      if (decision.reversals[n - 1].message && !(mark && typeof mark === "object" && (mark.doneAt || mark.outcome === "went"))) {
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL.reversal });
+      }
+    }
     if (decision.hold && !decision.wasSent) {
       const score = applicationScoreOf(world.reviews.filter((review) => review.applicantUid === app.uid), sections);
       onHold.push({

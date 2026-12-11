@@ -46,8 +46,13 @@ export type DecisionInterview = { invitedAt: Date | null; metAt: Date | null; no
 /** One send of the decision to the applicant: when, by whom, and what it was. */
 export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null };
 
-/** One reversal of a sent decision: when, by whom, and why. */
-export type DecisionReversal = { at: Date | null; byUid: string; reason: string };
+/**
+ * One reversal of a sent decision: when, by whom, and why, and the message to
+ * the person the admin wrote (staff only; "" for a decline, which sends
+ * nothing, and for a reversal made before the message was kept). It is kept so
+ * a reversal email that did not go can be sent again.
+ */
+export type DecisionReversal = { at: Date | null; byUid: string; reason: string; message: string };
 
 export type IntakeDecisionDoc = {
   id: string;
@@ -119,7 +124,7 @@ function readReversals(v: unknown): DecisionReversal[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, DECISION_LIMITS.maxReversals).map((entry) => {
     const raw = asRecord(entry);
-    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", reason: str(raw.reason, DECISION_LIMITS.reversalReason) };
+    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", reason: str(raw.reason, DECISION_LIMITS.reversalReason), message: str(raw.message, DECISION_LIMITS.message) };
   });
 }
 

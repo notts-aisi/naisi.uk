@@ -53,6 +53,32 @@ export async function resendDecisionEmail(
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
+    if (app && decision && !decision.unreadable && decision.sent.length === 0 && decision.reversals.length > 0) {
+      // Nothing else is waiting, so the thing that may not have gone is the latest reversal's email.
+      const n = decision.reversals.length;
+      const message = decision.reversals[n - 1].message;
+      const marks = own(facts.decisionRaw, "emails");
+      const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `r${n}`) : undefined;
+      const record = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+      if (!message || (record && (record.doneAt || record.outcome === "went"))) return refuse(409, NOTHING_TO_SEND_AGAIN);
+      return {
+        ok: true,
+        value: {
+          outcome: null,
+          kind: "reversal",
+          secondPlace: false,
+          to: app.email,
+          course: entry.name,
+          term: facts.term.round.label,
+          message,
+          bookingLink: "",
+          otherCourse: "",
+          wording: settings ? (settings.outcomeWording.reversal ?? null) : null,
+          marker: `emails.r${n}`,
+          handedOver: false,
+        },
+      };
+    }
     if (!app || !decision || decision.unreadable || decision.sent.length === 0 || !app.result) return refuse(409, NOTHING_TO_SEND_AGAIN);
     const at = decision.sent.length - 1;
     const last = decision.sent[at];
