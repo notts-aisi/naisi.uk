@@ -130,7 +130,8 @@ export class SaveQueue {
     for (const [setId, held] of taken.sections) bodies.push({ kind: "answers", setId, answers: Object.fromEntries(held) });
     if (taken.week) bodies.push({ kind: "week", days: taken.week });
     if (bodies.length === 0) bodies.push({ kind: "start" });
-    for (const body of bodies) {
+    for (let at = 0; at < bodies.length; at += 1) {
+      const body = bodies[at];
       const result = await this.send(body, leaving);
       if (result.ok) {
         this.began = true;
@@ -141,11 +142,15 @@ export class SaveQueue {
       if (stops) this.stopped = true;
       // Put back what was not saved when a later try can save it; a request the server would not take is dropped.
       if (retries || stops) this.restore(taken);
+      else this.restoreAfterRefusal(bodies.slice(at + 1), body, result.questionId);
       this.last = { kind: "failed", message: result.error, final: stops, status: result.status };
       this.onState(this.last);
       if (retries && !stops) {
         this.schedule(this.retryMs);
         this.retryMs = Math.min(RETRY_MAX_MS, this.retryMs * 2);
+      } else if (!stops && this.dirty) {
+        // What was put back after a refused request goes on its way too.
+        this.schedule(SETTLE_MS);
       }
       return false;
     }
@@ -163,6 +168,27 @@ export class SaveQueue {
       this.pending.sections.set(setId, now);
     }
     if (taken.week && this.pending.week === null) this.pending.week = taken.week;
+  }
+
+  /**
+   * One request was refused as it stands: only what the server would not take
+   * is dropped. Every request after it, and every other answer of the refused
+   * section, goes back to be sent; when the server did not say which question
+   * it refused, the whole refused section is dropped, for sending it again
+   * would be refused again.
+   */
+  private restoreAfterRefusal(later: SaveBody[], refused: SaveBody, questionId: string | undefined) {
+    const back: Pending = { sections: new Map(), week: null };
+    if (refused.kind === "answers" && questionId !== undefined) {
+      const rest = new Map(Object.entries(refused.answers));
+      rest.delete(questionId);
+      if (rest.size > 0) back.sections.set(refused.setId, rest);
+    }
+    for (const body of later) {
+      if (body.kind === "answers") back.sections.set(body.setId, new Map(Object.entries(body.answers)));
+      else if (body.kind === "week") back.week = body.days;
+    }
+    this.restore(back);
   }
 
   /** The screen is being put away: send what is waiting now, and stop the timer. */

@@ -134,6 +134,37 @@ describe("a refusal says why, and only stops what it must", () => {
     assert.equal(states.at(-1).kind, "saved");
   });
 
+  test("one refusal loses nothing else: every later request and the rest of the refused section go on, and saved is not said before then", async () => {
+    const first = queue({ answers: [{ ...refusal(400, "Pick one of the choices."), questionId: "hope" }] });
+    first.q.changed("set-a", "hope", "refused");
+    first.q.changed("set-a", "note", "kept from the refused section");
+    first.q.changed("set-b", "why", "kept from the next section");
+    assert.equal(await first.q.flush(), false);
+    assert.equal(first.sent.length, 1, "the first request is the refused one");
+    assert.equal(first.q.dirty, true, "the other two answers wait to be sent");
+    assert.ok(!first.states.some((state) => state.kind === "saved"), "saved is not said while something typed is unsaved");
+    assert.equal(first.q.failure().message, "Pick one of the choices.");
+    assert.equal(await first.q.flush(), true);
+    const later = first.sent.slice(1).map((each) => each.body);
+    assert.deepEqual(later, [
+      { kind: "answers", setId: "set-a", answers: { note: "kept from the refused section" } },
+      { kind: "answers", setId: "set-b", answers: { why: "kept from the next section" } },
+    ]);
+    assert.equal(first.q.dirty, false);
+    assert.equal(first.states.at(-1).kind, "saved");
+    await first.q.dispose();
+  });
+
+  test("a refusal that does not name the question drops that section and still sends the later ones", async () => {
+    const { q, sent } = queue({ answers: [refusal(400, "No.")] });
+    q.changed("set-a", "hope", "x");
+    q.changed("set-a", "note", "y");
+    q.changed("set-b", "why", "z");
+    assert.equal(await q.flush(), false);
+    assert.equal(await q.flush(), true);
+    assert.deepEqual(sent.slice(1).map((each) => each.body), [{ kind: "answers", setId: "set-b", answers: { why: "z" } }]);
+  });
+
   test("a lost connection and a fault at our end keep what is waiting, to be tried again", async () => {
     for (const status of [0, 500, 429]) {
       const { q, sent } = queue({ answers: [refusal(status, "We could not reach the site.", true)] });
@@ -174,6 +205,25 @@ describe("the screen keeps the promises a browser would test", () => {
     assert.match(screen, /aria-describedby=\{progress\.blockers\.length > 0 \? "still-needed" : undefined\}/);
     assert.match(screen, /id="still-needed"/);
     assert.match(screen, /goTo\(stepOfProblem\(problem\) \?\? each\.id\)/);
+  });
+
+  test("Send waits for the access-requirements box after the answers are saved, and says Autumn's sentence when it cannot", () => {
+    assert.match(screen, /await access\.settle\(\)/);
+    assert.match(screen, /setSendError\(ACCESS_NOT_SAVED_SO_NOT_SENT\)/);
+    const send = screen.slice(screen.indexOf("async function send()"));
+    assert.ok(send.indexOf("saver.flush") < send.indexOf("access.settle()"), "after the answers' flush");
+    assert.ok(send.indexOf("access.settle()") < send.indexOf("sendRequest("), "before the send request");
+    const hookSource = read("src/features/applications/apply/useAccessRequirements.ts");
+    assert.match(hookSource, /export const ACCESS_NOT_SAVED_SO_NOT_SENT\s*=\s*"We could not save what you wrote under Access requirements, so nothing has been sent\. Try again in a moment\."/);
+    const autumn = read("src/features/applications/apply/ApplicationForm.tsx");
+    assert.match(autumn, /setSendError\(ACCESS_NOT_SAVED_SO_NOT_SENT\)/);
+    assert.doesNotMatch(screen, /We could not save what you wrote under Access/, "one copy of the sentence");
+  });
+
+  test("the box is saved when the screen is put away with a change waiting", () => {
+    const hookSource = read("src/features/applications/apply/useAccessRequirements.ts");
+    assert.match(hookSource, /flushOnLeave/);
+    assert.match(hookSource, /void flush\(true\)/);
   });
 
   test("the order is saved on leaving its step, and no button asks for it", () => {

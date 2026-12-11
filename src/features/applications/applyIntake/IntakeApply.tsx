@@ -8,7 +8,7 @@ import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admiss
 import AccessRequirementsBox from "@/features/applications/apply/AccessRequirementsBox";
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import RankList from "@/features/applications/apply/RankList";
-import { useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
+import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
 import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications/apply/icons";
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
@@ -282,6 +282,12 @@ export default function IntakeApply(props: ApplyProps) {
           ? `${refused.message} ${W.KEPT_ON_SCREEN}`
           : "We could not save your latest changes, so nothing was sent. Try again in a moment.",
       );
+      return;
+    }
+    // What is in the access-requirements box is saved before a send, too.
+    if (!(await access.settle())) {
+      setSending(false);
+      setSendError(ACCESS_NOT_SAVED_SO_NOT_SENT);
       return;
     }
     const result = await sendRequest(props.termId, props.intakeId);

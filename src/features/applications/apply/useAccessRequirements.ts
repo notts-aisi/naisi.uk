@@ -80,6 +80,9 @@ const RETRY_MAX_MS = 30_000;
 const OFFLINE = "We could not reach the site. Check your connection.";
 const NOT_LOADED = "We could not load what you wrote here before.";
 const NOT_SAVED = "We could not save what you wrote here.";
+/** What is said when Send is pressed and the access-requirements box could not be saved first. */
+export const ACCESS_NOT_SAVED_SO_NOT_SENT =
+  "We could not save what you wrote under Access requirements, so nothing has been sent. Try again in a moment.";
 const DRAFT_NOT_SAVED = "We could not save your application yet, so this is not saved either.";
 
 function url(roundId: string): string {
@@ -269,6 +272,19 @@ export function useAccessRequirements({
   useEffect(() => {
     flushLater.current = () => void flush(false, true);
   }, [flush]);
+
+  // Put away with a change still waiting (the browser's Back, a link out):
+  // save it as the page goes, the way a hidden page does.
+  const flushOnLeave = useRef<() => void>(() => {});
+  useEffect(() => {
+    flushOnLeave.current = () => {
+      if (timer.current !== null && value.current.trim() !== stored.current) void flush(true);
+    };
+  }, [flush]);
+  useEffect(() => {
+    const leave = flushOnLeave;
+    return () => leave.current();
+  }, []);
 
   const typed = useCallback(
     (next: string) => {
