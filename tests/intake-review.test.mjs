@@ -582,12 +582,23 @@ describe("8b. a batch from the list's filter", () => {
     const asked = await filterBatch("tess", { stage: "sent" }, { dryRun: true });
     assert.equal(asked.status, 200, JSON.stringify(asked.body));
     assert.equal(everything(), before, "a dry run writes nothing");
-    assert.deepEqual(asked.body.preview, { picked: 4, leftOut: 0, moving: [{ label: "Batch A", count: 2 }] });
+    assert.deepEqual(asked.body.preview, { picked: 4, leftOut: 0, moving: [{ label: "Batch A", count: 2 }], leaving: [] });
     const done = await filterBatch("tess", { stage: "sent" });
     assert.match(done.body.sentence, /4 applications are now in Picked\. 2 applications moved out of Batch A\./);
     const batches = world.db.read(settingsPath(INTAKE)).batches;
     assert.deepEqual(batches[0].applicantUids, []);
     assert.deepEqual(batches.at(-1).reviewerUids.sort(), ["lloyd", "rhea"]);
+  });
+
+  test("the preview says when a reviewer leaving a batch leaves it with nobody to read it, and not when somebody stays", async () => {
+    reset(seed({ over: { ...stages(), [settingsPath(INTAKE)]: settingsDoc({ reviewMode: "batches", batches: [{ id: "batch-1", label: "Batch A", reviewerUids: ["lloyd"], applicantUids: ["cora"] }, { id: "batch-2", label: "Batch B", reviewerUids: ["rhea", "rowan"], applicantUids: ["ines"] }] }) } }));
+    const before = everything();
+    const asked = await filterBatch("tess", { stage: "sent" }, { dryRun: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.preview.leaving, [{ reviewerUid: "lloyd", batchLabel: "Batch A" }]);
+    assert.equal(everything(), before);
+    const { readFileSync } = await import("node:fs");
+    assert.match(readFileSync("src/features/applications/intakeReview/ReviewersAndBatches.tsx", "utf8"), /leaves \{each\.batchLabel\}, which will then have no reviewer\./);
   });
 
   test("a reviewer reads one batch: naming them in a new one takes them out of the old", async () => {
@@ -717,10 +728,11 @@ describe("9. who may name reviewers, and whom", () => {
   });
   test("adding somebody already named, or removing somebody not named, is ok and changes nothing", async () => {
     fresh();
-    const before = everything();
+    const held = () => JSON.stringify([world.db.read(`admissionRounds/${TERM}`), world.db.read(settingsPath(INTAKE))]);
+    const before = held();
     assert.equal((await name("tess", { add: "lloyd" })).status, 200);
     assert.equal((await name("tess", { remove: "sana" })).status, 200);
-    assert.equal(everything(), before);
+    assert.equal(held(), before, "the term and the intake's settings are untouched");
   });
   test("the whole-list form is gone, and a body that names both or neither is refused", async () => {
     fresh();
@@ -749,6 +761,18 @@ describe("9. who may name reviewers, and whom", () => {
     assert.ok(!response.body.setup.candidates.some((person) => person.uid === "cora"));
     assert.equal(response.body.setup.reviewers.find((person) => person.uid === "lloyd").done, 1);
   });
+  test("a decider who applied is not told whether a reviewer has read their own application: done and batch counts leave it out", async () => {
+    const own = { id: "a", label: "A", reviewerUids: ["lloyd"], applicantUids: ["tess", "bea"] };
+    fresh({ settings: { reviewMode: "batches", batches: [own] }, over: { [appPath("tess")]: sentApp("tess", "Tess Okoro"), [reviewPath("tess", "lloyd")]: { termId: TERM, intakeId: INTAKE, applicantUid: "tess", reviewerUid: "lloyd", submittedAt: t(5), scores: {}, notes: {}, sectionNotes: {}, candidateNote: "", lean: "accept", flag: null } } });
+    await mine("lloyd", "bea", review());
+    const asLead = (await setup("tess")).body.setup;
+    assert.equal(asLead.reviewers.find((person) => person.uid === "lloyd").done, 1, "bea only: the review of tess's own application is not counted");
+    assert.equal(asLead.batches[0].applications, 1);
+    assert.equal(asLead.reviewers.find((person) => person.uid === "lloyd").batchSize, 1);
+    const asAdmin = (await setup("zach")).body.setup;
+    assert.equal(asAdmin.reviewers.find((person) => person.uid === "lloyd").done, 2, "another decider sees both");
+    assert.equal(asAdmin.batches[0].applications, 2);
+  });
   test("reviews needed is a whole number, in range", async () => {
     fresh();
     assert.equal((await change("tess", { kind: "needed", reviewsNeeded: 3 })).status, 200);
@@ -766,6 +790,32 @@ describe("9. who may name reviewers, and whom", () => {
     assert.equal(everything(), before);
     // Taking the lapsed person off is allowed.
     assert.equal((await name("tess", { remove: "lloyd" })).status, 200);
+  });
+  test("everybody named has the console flag after a save, so a retry mends one that failed to write", async () => {
+    fresh();
+    assert.equal((await name("tess", { add: "sana" })).status, 200);
+    assert.equal(world.db.read("users/sana").admissionsReviewer, true);
+    // The flag write failed once: the person is named and the flag is off. The retry finds them already named.
+    world.db.poke("users/sana", { admissionsReviewer: false });
+    world.db.poke("users/lloyd", { admissionsReviewer: false });
+    assert.equal((await name("tess", { add: "sana" })).status, 200);
+    assert.equal(world.db.read("users/sana").admissionsReviewer, true, "mended by the retry");
+    assert.equal(world.db.read("users/lloyd").admissionsReviewer, true, "and for everybody else named, not only the difference");
+    // A removal does not turn a flag on for somebody it takes off.
+    assert.equal((await name("tess", { remove: "sana" })).status, 200);
+    assert.notEqual(world.db.read("users/sana").admissionsReviewer, true);
+  });
+  test("the three staff changes that are not a review say so when they cannot save", async () => {
+    const { readFileSync } = await import("node:fs");
+    const base = "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/";
+    for (const file of ["setup/route.ts", "setup/reviewers/route.ts", "applications/[uid]/let-through/route.ts"]) {
+      const source = readFileSync(`${base}${file}`, "utf8");
+      assert.match(source, /COULD_NOT_SAVE_THAT/, file);
+      assert.ok(!/COULD_NOT_SAVE_REVIEW/.test(source), file);
+    }
+    assert.match(readFileSync(`${base}applications/[uid]/mine/route.ts`, "utf8"), /COULD_NOT_SAVE_REVIEW/);
+    const model = await lib("applications", "intakes", "review", "model.ts");
+    assert.equal(model.COULD_NOT_SAVE_THAT, "We could not save that. Try again in a moment.");
   });
   test("a stranger is never told a term is closed", async () => {
     const closed = seed();

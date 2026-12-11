@@ -87,7 +87,10 @@ export function dealTheRest(batches: readonly ReviewBatch[], applicantUids: read
 
 export type BatchMove = { label: string; count: number };
 
-export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[] } | { ok: false; error: string };
+/** A reviewer who leaves a batch that has nobody left to read it. */
+export type BatchEmptied = { reviewerUid: string; batchLabel: string };
+
+export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[]; emptied: BatchEmptied[] } | { ok: false; error: string };
 
 /**
  * The applicants a batch with these reviewers can really be read by: an
@@ -119,14 +122,21 @@ export function addBatch(
   const movedApplicants = new Set(make.applicantUids);
   const movedReviewers = new Set(make.reviewerUids);
   const moved: BatchMove[] = [];
+  const emptied: BatchEmptied[] = [];
   const kept = batches.map((batch) => {
     const applicantUids = batch.applicantUids.filter((uid) => !movedApplicants.has(uid));
     if (applicantUids.length < batch.applicantUids.length) moved.push({ label: batch.label, count: batch.applicantUids.length - applicantUids.length });
-    return { ...batch, reviewerUids: batch.reviewerUids.filter((uid) => !movedReviewers.has(uid)), applicantUids };
+    const reviewerUids = batch.reviewerUids.filter((uid) => !movedReviewers.has(uid));
+    // A batch that had readers and will have none: said before it is done.
+    if (batch.reviewerUids.length > 0 && reviewerUids.length === 0) {
+      for (const reviewerUid of batch.reviewerUids) emptied.push({ reviewerUid, batchLabel: batch.label });
+    }
+    return { ...batch, reviewerUids, applicantUids };
   });
   return {
     ok: true,
     moved,
+    emptied,
     batches: [...kept, { id: `batch-${at}`, label: make.label, reviewerUids: [...make.reviewerUids], applicantUids: [...make.applicantUids] }],
   };
 }

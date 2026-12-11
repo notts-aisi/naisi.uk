@@ -162,6 +162,8 @@ export const NEEDS_A_LEAN = "Pick your lean before you submit your review.";
 export const FLAG_NEEDS_REASON = "A flag needs a one-line reason.";
 export const BODY_NOT_READ = "That could not be read. Reload the page and try again.";
 export const COULD_NOT_SAVE_REVIEW = "We could not save your review. Try again in a moment.";
+/** A staff change that is not a review (a let-through, the setup, the reviewers): said when it throws. */
+export const COULD_NOT_SAVE_THAT = "We could not save that. Try again in a moment.";
 export const NO_INTAKE_HERE = "There is no course here.";
 export const ONLY_DECIDERS = "Only admins and this course’s lead can do that.";
 export const REVIEWERS_FULL = "A course takes at most 12 reviewers.";

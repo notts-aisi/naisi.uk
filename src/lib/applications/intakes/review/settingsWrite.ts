@@ -5,13 +5,13 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { isId, own } from "../../keys";
 import { isApplicationForm, isPerCourseTerm } from "../../normalise";
 import { formRef } from "../../repo";
-import { cannotBeNamed, everyoneNamedOn, syncReviewerFlags } from "../../roles";
+import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../../roles";
 import { canManageReviewers, withoutOwnApplication } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { INTAKE_LIMITS } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
-import { addBatch, dealTheRest, readableBy, reassign, splitEvenly, withoutReviewers, type BatchMove } from "./batches";
+import { addBatch, dealTheRest, readableBy, reassign, splitEvenly, withoutReviewers, type BatchEmptied, type BatchMove } from "./batches";
 import {
   addedToBatchesSentence,
   ALL_IN_BATCHES,
@@ -73,7 +73,7 @@ export async function setIntakeReviewers(
   termId: string,
   intakeId: string,
   change: ReviewerChange,
-): Promise<Done<{ added: string[]; removed: string[] }> | Refusal> {
+): Promise<Done<{ added: string[]; removed: string[]; named: string[] }> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
   const adding = "add" in change ? change.add : null;
   const removing = "remove" in change ? change.remove : null;
@@ -82,7 +82,7 @@ export async function setIntakeReviewers(
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
 
-  const outcome = await db.runTransaction(async (tx): Promise<Done<{ added: string[]; removed: string[] }> | Refusal> => {
+  const outcome = await db.runTransaction(async (tx): Promise<Done<{ added: string[]; removed: string[]; named: string[] }> | Refusal> => {
     const termSnap = await tx.get(termRef);
     if (!termSnap.exists) return refuse(404, NOT_FOUND_ERROR);
     const stored = termSnap.data();
@@ -107,10 +107,11 @@ export async function setIntakeReviewers(
       const unnameable = cannotBeNamed(await tx.getAll(...reviewers.map((uid) => db.collection("users").doc(uid))));
       if (unnameable) return refuse(400, unnameable.error);
     }
-    if (reviewers.length === current.length && reviewers.every((uid, at) => uid === current[at])) {
-      return { ok: true, value: { added: [], removed: [] } };
-    }
     const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
+    if (reviewers.length === current.length && reviewers.every((uid, at) => uid === current[at])) {
+      // Nothing changes, but everybody named still has their flag checked: a retry after a failed flag write mends it.
+      return { ok: true, value: { added: [], removed: [], named: [...new Set([...everyoneNamedOn(term), ...finalDecider])] } };
+    }
     const namedBefore = new Set([...term.round.reviewerUids, ...everyoneNamedOn(term), ...finalDecider]);
     const union = everyoneNamedOn({
       programmeIds: term.programmeIds,
@@ -132,16 +133,18 @@ export async function setIntakeReviewers(
       value: {
         added: [...namedAfter].filter((uid) => !namedBefore.has(uid)),
         removed: [...namedBefore].filter((uid) => !namedAfter.has(uid)),
+        named: [...namedAfter],
       },
     };
   });
   if (!outcome.ok) return outcome;
   await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
+  await ensureReviewerFlags(db, outcome.value.named);
   return outcome;
 }
 
 /** What "Make a batch from the filter" would do, said before it is done. */
-export type BatchPreview = { picked: number; leftOut: number; moving: BatchMove[] };
+export type BatchPreview = { picked: number; leftOut: number; moving: BatchMove[]; leaving: BatchEmptied[] };
 
 export type Changed = { sentence: string | null; preview: BatchPreview | null };
 
@@ -243,7 +246,7 @@ export async function changeReviewSettings(
           if (kept.length === 0) return refuse(409, BATCH_NEEDS_PEOPLE);
           const added = addBatch(settings.batches, { label: change.label, reviewerUids: change.reviewerUids, applicantUids: kept });
           if (!added.ok) return refuse(409, added.error);
-          preview = { picked: kept.length, leftOut, moving: added.moved };
+          preview = { picked: kept.length, leftOut, moving: added.moved, leaving: added.emptied };
           if (change.dryRun) return { ok: true, value: { sentence: null, preview } };
           patch.batches = added.batches;
           sentence = [

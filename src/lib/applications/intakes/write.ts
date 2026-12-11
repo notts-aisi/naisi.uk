@@ -18,7 +18,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
 import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
-import { cannotBeNamed, everyoneNamedOn, syncReviewerFlags } from "../roles";
+import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
 import { own } from "../keys";
@@ -559,7 +559,7 @@ export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by da
 export const UNOPENED_CLOSE = "Open applications before closing them.";
 
 /** What an intake's configuration saved, and who it newly names or no longer names. */
-export type Configured = { runId: string | null; added: string[]; removed: string[] };
+export type Configured = { runId: string | null; added: string[]; removed: string[]; named: string[] };
 
 /**
  * CONFIGURE ONE INTAKE OF A PER-COURSE TERM. Admin only. In one transaction,
@@ -735,10 +735,13 @@ export async function updateIntake(
         runId: entry.runId,
         added: leadChanges ? [...namedAfter].filter((uid) => !namedBefore.has(uid)) : [],
         removed: leadChanges ? [...namedBefore].filter((uid) => !namedAfter.has(uid)) : [],
+        // A save that names a lead checks the flag of everybody named, so a retry after a failed flag write mends it.
+        named: change.leadUid !== undefined ? [...namedAfter] : [],
       },
     };
   });
   if (!outcome.ok) return outcome;
   await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
+  await ensureReviewerFlags(db, outcome.value.named);
   return outcome;
 }

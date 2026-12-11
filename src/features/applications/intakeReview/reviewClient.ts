@@ -44,7 +44,7 @@ export const saveReview = (api: string, uid: string, input: ReviewInput) =>
 
 export const loadSetup = (api: string) => call<{ setup: SetupView }>(`${api}/setup`, "GET");
 
-export type BatchPreview = { picked: number; leftOut: number; moving: { label: string; count: number }[] };
+export type BatchPreview = { picked: number; leftOut: number; moving: { label: string; count: number }[]; leaving: { reviewerUid: string; batchLabel: string }[] };
 
 export const changeSetup = (api: string, change: Record<string, unknown>) =>
   call<{ ok: true; sentence: string | null; preview: BatchPreview | null }>(`${api}/setup`, "PUT", change);

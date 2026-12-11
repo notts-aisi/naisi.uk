@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeConfirmation } from "@/lib/email/intakeConfirmation";
 import { letKeptBackThrough } from "@/lib/applications/intakes/review/letThrough";
-import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
+import { COULD_NOT_SAVE_THAT } from "@/lib/applications/intakes/review/model";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 import { idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn } from "@/lib/applications/intakes/review/routeKit";
 
@@ -38,7 +38,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
     through = await letKeptBackThrough(db, user, roundId, programmeId, uid, new Date(), anyway);
   } catch (err) {
     console.error("[intake-review] could not let an application through", roundId, programmeId, err);
-    return NextResponse.json({ error: COULD_NOT_SAVE_REVIEW }, { status: 500, headers: NOT_KEPT });
+    return NextResponse.json({ error: COULD_NOT_SAVE_THAT }, { status: 500, headers: NOT_KEPT });
   }
   if (!through.ok) return NextResponse.json({ error: through.error, ...(through.noLongerFits ? { noLongerFits: true } : {}) }, { status: through.status, headers: NOT_KEPT });
   const { to, course, term, wording } = through.value;

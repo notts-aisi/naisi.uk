@@ -148,7 +148,8 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
       batches: batches.map((batch) => ({
         id: batch.id,
         label: batch.label,
-        applications: batch.applicantUids.length,
+        // Never the caller's own application, as everywhere else on this screen.
+        applications: withoutOwnApplication(user, batch.applicantUids).length,
         reviewers: batch.reviewerUids.map((uid) => names.get(uid) ?? NO_NAME),
       })),
       reviewers: reviewerUids.map((uid) => {
@@ -158,8 +159,9 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
           name: names.get(uid) ?? NO_NAME,
           batchId: batch?.id ?? null,
           batchLabel: batch?.label ?? null,
-          batchSize: batch?.applicantUids.length ?? 0,
-          done: world.reviews.filter((review) => review.reviewerUid === uid && review.submittedAt !== null).length,
+          batchSize: batch ? withoutOwnApplication(user, batch.applicantUids).length : 0,
+          // Reviews of the caller's own application are left out, so the count cannot say who has read it.
+          done: world.reviews.filter((review) => review.reviewerUid === uid && review.submittedAt !== null && review.applicantUid !== user.uid).length,
         };
       }),
       candidates,

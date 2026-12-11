@@ -199,6 +199,24 @@ export async function syncReviewerFlags(
   }
 }
 
+/**
+ * The console flag for EVERYBODY a writer has just left named, not only the
+ * difference its own change made: a person whose flag is not on gets it. A
+ * retry after a flag write failed once finds the person already named, so
+ * only this mends it. Never turns a flag off (that is `syncReviewerFlags`),
+ * and passes over an account that no longer has a document.
+ */
+export async function ensureReviewerFlags(db: Firestore, named: readonly string[]): Promise<void> {
+  const uids = [...new Set(named)];
+  if (uids.length === 0) return;
+  const docs = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)));
+  const behind = docs.filter((doc) => doc.exists && (doc.data() ?? {}).admissionsReviewer !== true);
+  if (behind.length === 0) return;
+  const batch = db.batch();
+  for (const doc of behind) batch.update(doc.ref, { admissionsReviewer: true });
+  await batch.commit();
+}
+
 export async function setProgrammeRoles(
   db: Firestore,
   actor: SessionUser,

@@ -164,6 +164,11 @@ export default function ReviewersAndBatches({
                   {each.count} of these {each.count === 1 ? "is" : "are"} in {each.label} and will move here.
                 </p>
               ))}
+              {preview.leaving.map((each) => (
+                <p key={`${each.reviewerUid}:${each.batchLabel}`} className={styles.note}>
+                  {setup.reviewers.find((person) => person.uid === each.reviewerUid)?.name ?? "A reviewer"} leaves {each.batchLabel}, which will then have no reviewer.
+                </p>
+              ))}
               {preview.leftOut > 0 ? (
                 <p className={styles.note}>
                   {preview.leftOut} {preview.leftOut === 1 ? "application will be" : "applications will be"} left out because {preview.leftOut === 1 ? "it is" : "they are"} a reviewer’s own.
