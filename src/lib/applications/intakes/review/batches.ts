@@ -60,6 +60,31 @@ export function splitEvenly(input: { reviewerUids: readonly string[]; applicantU
   return { ok: true, batches, fewer, sentence };
 }
 
+export type DealRestResult = { ok: true; batches: ReviewBatch[]; added: number } | { ok: false; error: string };
+
+/**
+ * Deal ONLY the applications that are in no batch into the batches that
+ * already exist, fewest first, and move nothing. An application goes to a
+ * batch that has a reader other than the applicant when there is one. No
+ * batch is deleted, renamed or given other readers, hand-made ones included.
+ */
+export function dealTheRest(batches: readonly ReviewBatch[], applicantUids: readonly string[]): DealRestResult {
+  const inBatch = new Set(batches.flatMap((batch) => batch.applicantUids));
+  const rest = applicantUids.filter((uid) => !inBatch.has(uid));
+  const next: ReviewBatch[] = batches.map((batch) => ({ ...batch, reviewerUids: [...batch.reviewerUids], applicantUids: [...batch.applicantUids] }));
+  if (next.length === 0) return { ok: true, batches: next, added: 0 };
+  for (const uid of rest) {
+    const read = next.filter((batch) => batch.reviewerUids.some((reviewer) => reviewer !== uid));
+    const pool = read.length > 0 ? read : next;
+    const target = pool.reduce((best, batch) => (batch.applicantUids.length < best.applicantUids.length ? batch : best), pool[0]);
+    target.applicantUids.push(uid);
+  }
+  if (next.some((batch) => batch.applicantUids.length > INTAKE_LIMITS.maxBatchApplicants)) {
+    return { ok: false, error: `A batch takes at most ${INTAKE_LIMITS.maxBatchApplicants} applications.` };
+  }
+  return { ok: true, batches: next, added: rest.length };
+}
+
 export type BatchMove = { label: string; count: number };
 
 export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[] } | { ok: false; error: string };

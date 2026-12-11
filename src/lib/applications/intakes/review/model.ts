@@ -167,6 +167,8 @@ export const ONLY_DECIDERS = "Only admins and this course’s lead can do that."
 export const REVIEWERS_FULL = "A course takes at most 12 reviewers.";
 export const NO_REVIEWERS_TO_SPLIT = "Add at least one reviewer to this course before splitting applications between them.";
 export const NOTHING_TO_SPLIT = "There are no sent applications to split yet.";
+export const ALL_IN_BATCHES = "Every application is already in a batch.";
+export const addedToBatchesSentence = (n: number) => `${n} added to the batches. Nothing already in a batch moved.`;
 export const BATCH_NEEDS_PEOPLE = "No sent application matches that filter, so there is nothing to put in a batch.";
 export const BATCH_NEEDS_REVIEWERS = "Choose at least one reviewer for the batch.";
 export const BATCH_LABEL_NEEDED = "Give the batch a name.";

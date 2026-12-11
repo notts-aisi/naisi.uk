@@ -454,6 +454,64 @@ describe("8. split evenly", () => {
     const mineBatch = settings.batches.find((batch) => batch.reviewerUids.includes("lloyd"));
     assert.deepEqual(rows(await list("lloyd")).sort(), [...mineBatch.applicantUids].sort().filter((uid) => uid !== "lloyd"));
   });
+  describe("pressed again, with batches already made", () => {
+    const assignment = () => JSON.stringify(world.db.read(settingsPath(INTAKE)).batches.map((batch) => [batch.id, batch.label, batch.reviewerUids, [...batch.applicantUids].sort()]));
+    const split = async (who = "tess") => change(who, { kind: "split" });
+    const four = () => ({ ...manyApps(), ...Object.fromEntries(["a7", "a8"].map((uid, at) => [appPath(uid), sentApp(uid, `Later ${at}`, { sentAt: t(9 + at) })])) });
+
+    test("an application let through with an EARLIER send date, a reviewer added and a different decider pressing: every earlier assignment is unchanged, only the rest is dealt", async () => {
+      fresh({ reviewers: ["lloyd", "rhea", "rowan", "sana"], settings: { reviewsNeeded: 2 }, over: manyApps() });
+      assert.equal((await split()).status, 200);
+      const before = world.db.read(settingsPath(INTAKE)).batches;
+      const heldBefore = new Map(before.flatMap((batch) => batch.applicantUids.map((uid) => [uid, batch.id])));
+      // Three things change between the presses: a new application with an earlier send date, a new reviewer, and another decider presses.
+      world.db.seed(appPath("a9"), sentApp("a9", "Early", { sentAt: t(-5) }));
+      assert.equal((await name("zach", { add: "sana" })).status, 200);
+      const again = await split("zach");
+      assert.equal(again.status, 200, JSON.stringify(again.body));
+      assert.equal(again.body.sentence, "1 added to the batches. Nothing already in a batch moved.");
+      const after = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(after.map((batch) => [batch.id, batch.label, batch.reviewerUids]), before.map((batch) => [batch.id, batch.label, batch.reviewerUids]));
+      for (const batch of after) for (const uid of batch.applicantUids) if (heldBefore.has(uid)) assert.equal(heldBefore.get(uid), batch.id, `${uid} stayed where it was`);
+      assert.ok(after.some((batch) => batch.applicantUids.includes("a9")), "the new one is in a batch");
+    });
+
+    test("a hand-made batch is kept, nothing is deleted, and the rest go to the least loaded", async () => {
+      const hand = [
+        { id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1", "a2", "a3"] },
+        { id: "batch-2", label: "Yours", reviewerUids: ["rhea"], applicantUids: ["a4"] },
+      ];
+      fresh({ reviewers: ["lloyd", "rhea"], settings: { reviewMode: "batches", batches: hand }, over: four() });
+      const response = await split();
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      const batches = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(batches.map((batch) => [batch.id, batch.label, batch.reviewerUids]), [["batch-1", "Mine", ["lloyd"]], ["batch-2", "Yours", ["rhea"]]]);
+      assert.deepEqual(batches[0].applicantUids.slice(0, 3), ["a1", "a2", "a3"]);
+      assert.equal(batches[1].applicantUids[0], "a4");
+      assert.ok(batches[1].applicantUids.length > batches[0].applicantUids.length - 3, "the lighter batch is dealt to first");
+      assert.equal(new Set(batches.flatMap((batch) => batch.applicantUids)).size, batches.flatMap((batch) => batch.applicantUids).length);
+    });
+
+    test("with nothing left to deal it refuses, and writes nothing", async () => {
+      fresh({ reviewers: ["lloyd", "rhea", "rowan", "sana"], settings: { reviewsNeeded: 2 }, over: manyApps() });
+      assert.equal((await split()).status, 200);
+      const before = everything();
+      const refused = await split("zach");
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.error, "Every application is already in a batch.");
+      assert.equal(everything(), before);
+      assert.ok(assignment().length > 0);
+    });
+
+    test("the presser's own application is still left out of what is dealt", async () => {
+      const hand = [{ id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1"] }];
+      fresh({ reviewers: ["lloyd"], settings: { reviewMode: "batches", batches: hand }, over: { ...manyApps(), [appPath("tess")]: sentApp("tess", "Tess Okoro") } });
+      const response = await split();
+      assert.equal(response.status, 200);
+      assert.ok(!world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids).includes("tess"));
+      assert.match(response.body.sentence, /Your own application is left out/);
+    });
+  });
   test("with fewer reviewers than reviews needed it says so", async () => {
     fresh({ reviewers: ["lloyd"], settings: { reviewsNeeded: 2 } });
     const response = await change("tess", { kind: "split" });

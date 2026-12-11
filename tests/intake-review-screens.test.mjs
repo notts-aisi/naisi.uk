@@ -246,6 +246,7 @@ describe("4. a view opened again shows what the server holds now", () => {
     const reviewers = readFileSync(join(REPO, "src", "features", "applications", "intakeReview", "ReviewersAndBatches.tsx"), "utf8");
     assert.match(reviewers, /if \(initial\) return;\s*\n\s*\/\/ eslint-disable-next-line react-hooks\/set-state-in-effect\s*\n\s*void refresh\(\);/);
     assert.ok(!/saveReviewers|reviewerUids\.filter\(\(uid\) => uid !== person\.uid\)/.test(reviewers), "no whole list is sent from the screen");
+    assert.match(reviewers, /setup\.batches\.length > 0 \? "Split the rest evenly" : "Split evenly"/);
     assert.match(reviewers, /changeReviewer\(paths\.api, \{ remove: person\.uid \}\)/);
     assert.match(reviewers, /changeReviewer\(paths\.api, \{ add: pick \}\)/);
   });

@@ -11,8 +11,10 @@ import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeAppli
 import { INTAKE_LIMITS } from "../model";
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
-import { addBatch, readableBy, reassign, splitEvenly, withoutReviewers, type BatchMove } from "./batches";
+import { addBatch, dealTheRest, readableBy, reassign, splitEvenly, withoutReviewers, type BatchMove } from "./batches";
 import {
+  addedToBatchesSentence,
+  ALL_IN_BATCHES,
   BATCH_LABEL_NEEDED,
   BATCH_NEEDS_PEOPLE,
   BATCH_NEEDS_REVIEWERS,
@@ -218,11 +220,22 @@ export async function changeReviewSettings(
         if (change.kind === "split") {
           if (entry.reviewerUids.length === 0) return refuse(409, NO_REVIEWERS_TO_SPLIT);
           if (sent.length === 0) return refuse(409, NOTHING_TO_SPLIT);
-          const split = splitEvenly({ reviewerUids: entry.reviewerUids, applicantUids: sent, reviewsNeeded: settings.reviewsNeeded });
-          if (!split.ok) return refuse(409, split.error);
-          patch.batches = split.batches;
-          patch.reviewMode = "batches";
-          sentence = ownLeft ? `${split.sentence} ${OWN_LEFT_OUT}` : split.sentence;
+          if (settings.batches.length > 0) {
+            // Batches exist: nothing already in one moves. Only what is in none is dealt, into the ones there are.
+            const rest = dealTheRest(settings.batches, sent);
+            if (!rest.ok) return refuse(409, rest.error);
+            if (rest.added === 0) return refuse(409, ALL_IN_BATCHES);
+            patch.batches = rest.batches;
+            patch.reviewMode = "batches";
+            const said = addedToBatchesSentence(rest.added);
+            sentence = ownLeft ? `${said} ${OWN_LEFT_OUT}` : said;
+          } else {
+            const split = splitEvenly({ reviewerUids: entry.reviewerUids, applicantUids: sent, reviewsNeeded: settings.reviewsNeeded });
+            if (!split.ok) return refuse(409, split.error);
+            patch.batches = split.batches;
+            patch.reviewMode = "batches";
+            sentence = ownLeft ? `${split.sentence} ${OWN_LEFT_OUT}` : split.sentence;
+          }
         } else {
           if (!change.label) return refuse(400, BATCH_LABEL_NEEDED);
           if (change.reviewerUids.length === 0) return refuse(400, BATCH_NEEDS_REVIEWERS);

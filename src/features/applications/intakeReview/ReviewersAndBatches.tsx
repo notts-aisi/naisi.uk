@@ -110,7 +110,7 @@ export default function ReviewersAndBatches({
             Save
           </HydratedButton>
           <HydratedButton type="button" className={`${styles.view} ${styles.viewOn}`} disabled={busy || reviewerUids.length === 0} onClick={() => run(async () => (await changeSetup(paths.api, { kind: "split" })).sentence)}>
-            Split evenly
+            {setup.batches.length > 0 ? "Split the rest evenly" : "Split evenly"}
           </HydratedButton>
         </div>
 
