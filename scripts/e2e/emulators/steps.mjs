@@ -30,7 +30,7 @@ export const STEPS = {
   ],
   waitingtwo: [
     "an account with no university address adds one from the form, one email arrives, its link confirms it, and the staff row then reads ready",
-    "an account with a mistyped address uses a different one: the old link confirms nothing, the new link does, and a taken address is answered as a free one, stored nowhere, with only the email the send route sends for it",
+    "an account with a mistyped address uses a different one: the old link confirms nothing, the new link does, and a taken address is answered and stored as a free one is, with only the email the send route sends for it",
     "a batch sent with Send n now says how many accounts stayed waiting",
     "a kept-back application whose question changed is refused, then let through anyway by an admin, and the reviewer and the applicant both read the answer under Question changed after sending",
   ],
@@ -40,6 +40,7 @@ export const STEPS = {
     "a lead and a reviewer see no marker and no text, in the page or in any response, and a direct request answers as not found",
     "a link question takes only https addresses, and a Google-only one takes only a real Drive or Docs address and refuses look-alikes and a typed port",
     "a test email goes to the sender or to the shared inbox and nowhere else, and the mailbox grows by exactly one each time",
+    "the access-requirements box on a sent application's own page is filled in again after sending, saves, is held on reload, and the admin's marker reads updated after sending",
   ],
   negative: [
     "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
