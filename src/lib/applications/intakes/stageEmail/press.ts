@@ -10,7 +10,7 @@ import { canEmailByStage } from "../access";
 import { readerOf } from "../apply/context";
 import { MADE_UP_FIRST_NAME, NOT_DELIVERED_SHARED, testAddressFor, type TestTo } from "../testDestination";
 import { isIdPart } from "../collections";
-import { claimEmail, finishAfterSend } from "../decide/emailMarker";
+import { claimEmail, finishAfterSend, type StillStands } from "../decide/emailMarker";
 import { INTAKE_STAGE_EMAILS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
 import type { StageWords } from "./message";
@@ -316,7 +316,10 @@ export async function pressStageSend(
     }
     const path = `claims.${person.uid}`;
     try {
-      if (!(await claimEmail(db, recordRef, path))) {
+      // The claim asks, inside its own transaction, that the person is still on the record's recipients: an account
+      // deleted since the plan was made has been taken off it, and is neither emailed nor written back onto it.
+      const stillThere: StillStands = async (_tx, data) => Array.isArray(data.recipientUids) && data.recipientUids.includes(person.uid);
+      if (!(await claimEmail(db, recordRef, path, new Date(), stillThere))) {
         tally.skipped += 1;
         continue;
       }
