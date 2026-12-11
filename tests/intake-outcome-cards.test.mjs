@@ -39,6 +39,8 @@ const CSS = [
   "./Card.module.css",
   "./Modal.module.css",
   "./Input.module.css",
+  "./form.module.css",
+  "./accessRequirements.module.css",
   "@/features/applications/apply/form.module.css",
 ];
 const HANDLE = `globalThis["__intakeOutcomeCards"]`;

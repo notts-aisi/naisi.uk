@@ -1136,14 +1136,14 @@ describe("the mailing list records which course it was for", () => {
     assert.equal(f({ source: "homepage", search: "?course=abc123" }), "homepage:course:abc123");
     assert.equal(f({ source: "homepage", search: "?q=flyer&course=abc123" }), "qr:flyer:course:abc123");
     assert.equal(f({ source: "links", search: "?course=abc123", interest: "fellowship" }), "links:course:abc123:fellowship");
-    for (const search of ["?course=", "?course=a b", "?course=a:b", "?course=<script>", `?course=${"x".repeat(41)}`, "?course=a/b"]) {
+    for (const search of ["?course=", "?course=a b", "?course=a:b", "?course=<script>", `?course=${"x".repeat(51)}`, "?course=a/b"]) {
       assert.equal(f({ source: "homepage", search }), "homepage", search);
     }
     assert.equal(f({ source: "homepage", search: "" }), "homepage");
   });
 
   test("the longest it can be fits the 80 characters the route allows", () => {
-    const longest = attribution.attributedSource({ source: "homepage", search: `?q=${"a".repeat(16)}&course=${"x".repeat(40)}`, interest: "incubator" });
+    const longest = attribution.attributedSource({ source: "homepage", search: `?q=${"a".repeat(16)}&course=${"x".repeat(50)}`, interest: "incubator" });
     assert.ok(longest.length <= 80, `${longest.length} characters`);
   });
 
