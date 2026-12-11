@@ -199,7 +199,16 @@ export type Added = {
   /** How many of the last intake's question sets were copied. Nought when none was asked for or found. */
   copiedSets: number;
   copiedFrom: CopiedFrom | null;
+  /**
+   * Sentences for the questions of a combined form's section that a per-course
+   * form cannot hold, and so were left out of the copy. Empty when nothing was.
+   */
+  notCopied: string[];
 };
+
+/** A question of a combined form's section that this form has no type for. */
+export const notCopiedSentence = (n: number, type: string) =>
+  `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no ${type} question.`;
 
 /** An intake's own fields as a new one stores them: a draft that takes applications by its form. */
 const NEW_INTAKE: IntakeEntryFields = {
@@ -477,6 +486,7 @@ export async function addCourseToTerm(
     };
 
     const newSets: { id: string; data: DocumentData }[] = [];
+    let leftOutRanking = 0;
     for (const set of copied?.sets ?? []) {
       const id = mintId(set.label || "Questions", [...takenSetIds, ...newSets.map((each) => each.id)]);
       // A copy from a per-course term keeps what the per-course reader reads
@@ -495,7 +505,16 @@ export async function addCourseToTerm(
           applicantLine: set.applicantLine,
           // The same questions, under the same ids: an answer given to the
           // last intake's question is an answer to this one's.
-          questions: set.questions.map((question) => ({ ...question, options: [...question.options] })),
+          // A combined form's section can hold two types a per-course form has none of: a scale (its labelled points
+          // are options, so it is the nearest, a choice) and a ranking (an order has no counterpart, so it is left
+          // out and counted).
+          questions: set.questions.flatMap((question) => {
+            if (question.type === "rank") {
+              leftOutRanking += 1;
+              return [];
+            }
+            return [{ ...question, type: question.type === "scale" ? "choice" : question.type, options: [...question.options] }];
+          }),
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         },
@@ -533,6 +552,7 @@ export async function addCourseToTerm(
         runId: runRef.id,
         copiedSets: newSets.length,
         copiedFrom: copied ? copied.from : null,
+        notCopied: leftOutRanking > 0 ? [notCopiedSentence(leftOutRanking, "ranking")] : [],
       },
     };
   });

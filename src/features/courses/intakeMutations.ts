@@ -24,7 +24,7 @@ export function makeTerm(input: { label: string; startsOn: string; endsOn: strin
 export function addCourseToTermRequest(
   termId: string,
   input: { courseId: string; startFromLastIntake: boolean },
-): Promise<{ intakeId: string; runId: string; copiedSets: number }> {
+): Promise<{ intakeId: string; runId: string; copiedSets: number; notCopied: string[] }> {
   return send(`/api/admissions/forms/${encodeURIComponent(termId)}/courses`, "POST", input, "That did not save. Try again.");
 }
 
