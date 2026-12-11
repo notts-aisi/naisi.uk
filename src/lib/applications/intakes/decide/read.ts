@@ -58,6 +58,10 @@ export type ReadyRow = {
   secondPlace: boolean;
   /** The caller may send it: false for a lead on a second place. */
   mayPress: boolean;
+  /** The course a second place's email is about: the invited course for an invitation, else this one. */
+  secondPlaceCourse: string;
+  /** The second place is an INVITATION to an invitation-only course, to be accepted on its page. */
+  secondPlaceInvitation: boolean;
   /** After an interview: the notes of the meeting. */
   afterInterview: boolean;
   /** The pill's words, as the board draws them: "Accepted", "Let’s talk", "Another course: [name]", "Not this time", "Declined". */
@@ -217,6 +221,8 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       decidedOn: day(decision.decidedAt),
       tested,
       secondPlace: second,
+      secondPlaceCourse: target ? target.name : world.context.entry.name,
+      secondPlaceInvitation: target !== null,
       mayPress: !second || role === "admin",
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),

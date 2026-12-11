@@ -180,3 +180,16 @@ export function reversalTemplate(input: { firstName: string; course: string; ter
 export function secondPlaceTemplate(input: { firstName: string; course: string; term: string }): string {
   return secondPlaceMessageTemplate({ firstName: input.firstName, programme: input.course, term: input.term });
 }
+
+/** The message box of a second place that is an INVITATION to an invitation-only course: it says the place waits to be accepted on the site. */
+export function secondPlaceInvitationTemplate(input: { firstName: string; course: string; term: string }): string {
+  return [
+    `Hello ${input.firstName},`,
+    `We’d like to invite you to ${input.course}, ${input.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on the course’s page.`,
+  ].join("\n\n");
+}
+
+/** What the second-place box is filled with for a row: the course the email is about, and the invitation's words when the place is one. */
+export function secondPlaceBoxTemplate(input: { firstName: string; course: string; term: string; invitation: boolean }): string {
+  return input.invitation ? secondPlaceInvitationTemplate(input) : secondPlaceTemplate(input);
+}

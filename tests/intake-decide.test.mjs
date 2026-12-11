@@ -35,6 +35,7 @@ const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
 const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
 const readLib = await lib("applications", "intakes", "decide", "read.ts");
 const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const wordsLib = await lib("applications", "intakes", "decide", "words.ts");
 const stageLib = await lib("applications", "intakes", "review", "stage.ts");
 const listRoute = await formRoute("programmes", "[programmeId]", "review");
 
@@ -843,5 +844,29 @@ describe("send the email again with no marker, and an invitation made again afte
     assert.deepEqual([asLead.secondPlace, asLead.mayPress, asLead.kind], [true, false, "second-place"]);
     const asAdmin = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.ready[0];
     assert.deepEqual([asAdmin.secondPlace, asAdmin.mayPress, asAdmin.kind], [true, true, "second-place"]);
+    // The box is filled with the course the email is about: the one invited to, never the one steered away from.
+    const view = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value;
+    const target = world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE_TWO].name;
+    assert.notEqual(target, view.course);
+    const filled = wordsLib.secondPlaceBoxTemplate({ firstName: asAdmin.firstName, course: asAdmin.secondPlaceCourse, term: view.term, invitation: asAdmin.secondPlaceInvitation }).split("\n\n");
+    assert.deepEqual(filled, [
+      "Hello Bea,",
+      `We’d like to invite you to ${target}, ${view.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on the course’s page.`,
+    ]);
+    assert.ok(!filled.join(" ").includes(view.course));
+  });
+
+  test("a second place by accept is pre-filled with this course, in the second-place words", async () => {
+    const held = { ...sentApp("bea", INTAKE_TWO), result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } };
+    reset(seed({ over: { [appPath("bea", INTAKE_TWO)]: held } }));
+    await decide("tess", "bea", accept);
+    const view = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value;
+    const row = view.ready[0];
+    assert.deepEqual([row.secondPlace, row.secondPlaceInvitation, row.secondPlaceCourse], [true, false, view.course]);
+    assert.deepEqual(wordsLib.secondPlaceBoxTemplate({ firstName: row.firstName, course: row.secondPlaceCourse, term: view.term, invitation: row.secondPlaceInvitation }).split("\n\n"), [
+      "Hello Bea,",
+      `We’d like to offer you a place on ${view.course}, ${view.term}. This is a second place this term, beside the one you already hold.`,
+      "Your application on the site has the details.",
+    ]);
   });
 });
