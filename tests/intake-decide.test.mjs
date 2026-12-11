@@ -35,6 +35,7 @@ const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
 const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
 const readLib = await lib("applications", "intakes", "decide", "read.ts");
 const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const sendAllLib = await lib("applications", "intakes", "decide", "sendAll.ts");
 const wordsLib = await lib("applications", "intakes", "decide", "words.ts");
 const stageLib = await lib("applications", "intakes", "review", "stage.ts");
 const listRoute = await formRoute("programmes", "[programmeId]", "review");
@@ -868,5 +869,77 @@ describe("send the email again with no marker, and an invitation made again afte
       `We’d like to offer you a place on ${view.course}, ${view.term}. This is a second place this term, beside the one you already hold.`,
       "Your application on the site has the details.",
     ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("two presses at the same moment email a person once", () => {
+  // The in-memory store runs a transaction again when a document it read has moved, as Firestore does, so two
+  // calls started together meet each other in the same way: the second reads what the first committed.
+  const sendAndDeliver = async (actor, uid = "bea") => {
+    const sent = await send(actor, uid);
+    if (!sent.ok) return { sent, emailed: null };
+    return { sent, emailed: (await sendLib.deliverSentDecision(world.db, as(actor), TERM, INTAKE, uid, sent.value)).emailed };
+  };
+  const wentMarks = (uid = "bea") => Object.values(world.db.read(decisionPath(uid)).emails ?? {}).filter((mark) => mark.outcome === "went" || mark.doneAt);
+
+  test("send: two presses, one send, one email, one went", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const [a, b] = await Promise.all([sendAndDeliver("tess"), sendAndDeliver("zach")]);
+    assert.deepEqual([a.sent.ok, b.sent.ok].sort(), [false, true]);
+    assert.equal(world.mail.filter((mail) => mail.to === "bea@example.com").length, 1, "exactly one email");
+    assert.equal(wentMarks().length, 1, "exactly one went");
+    assert.equal(world.db.read(decisionPath("bea")).sent.length, 1);
+  });
+
+  test("send all: two presses over the same rows email each person once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await decide("tess", "ines", { kind: "decide", outcome: "not-this-time" });
+    const both = ["bea", "ines"];
+    const [a, b] = await Promise.all([
+      sendAllLib.sendAllReady(world.db, as("tess"), TERM, INTAKE, both),
+      sendAllLib.sendAllReady(world.db, as("zach"), TERM, INTAKE, both),
+    ]);
+    assert.equal(a.ok && b.ok, true);
+    assert.equal(a.value.sent + b.value.sent, 2, "each decision is sent by one press only");
+    assert.equal(world.mail.filter((mail) => mail.to === "bea@example.com").length, 1);
+    assert.equal(world.mail.filter((mail) => mail.to === "ines@example.com").length, 1);
+    assert.equal(wentMarks("bea").length + wentMarks("ines").length, 2);
+  });
+
+  test("send again: two presses on an email that did not go send it once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    world.mailFate = () => "suppressed";
+    const sent = await send("tess", "bea");
+    await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", sent.value);
+    world.mailFate = null;
+    world.mail.length = 0;
+    const [a, b] = await Promise.all([resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea"), resendLib.resendDecisionEmail(world.db, as("zach"), TERM, INTAKE, "bea")]);
+    const emailed = [a, b].filter((each) => each.ok && each.value.emailed);
+    assert.equal(emailed.length, 1, "one press sent it");
+    assert.equal(world.mail.length, 1, "exactly one email");
+    assert.equal(wentMarks().length, 1, "exactly one went");
+  });
+
+  test("reverse: two presses, one reversal, one email, one went", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    world.mail.length = 0;
+    const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+    const press = async () => {
+      const done = await reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, "bea", GOOD, t(8));
+      if (!done.ok) return { done, emailed: null };
+      return { done, emailed: (await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", done.value)).emailed };
+    };
+    const [a, b] = await Promise.all([press(), press()]);
+    assert.deepEqual([a.done.ok, b.done.ok].sort(), [false, true]);
+    assert.equal(world.db.read(decisionPath("bea")).reversals.length, 1);
+    assert.equal(world.mail.length, 1, "exactly one email");
+    assert.equal(wentMarks().filter((mark) => mark).length >= 1, true);
+    assert.equal(Object.entries(world.db.read(decisionPath("bea")).emails).filter(([key, mark]) => key.startsWith("r") && (mark.outcome === "went" || mark.doneAt)).length, 1, "exactly one reversal went");
   });
 });
