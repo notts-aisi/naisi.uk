@@ -24,6 +24,8 @@ import { RATINGS_COLLECTION } from "@/lib/ratings/model";
 import { TEAM_ENTRIES_COLLECTION } from "@/lib/courses/teamPage/model";
 import { TEAMS_COLLECTION } from "@/lib/courses/teams/model";
 import { COURSE_AUDIT_COLLECTION } from "./courseAudit";
+import { ROUNDS_COLLECTION } from "./admissionRounds";
+import { PER_COURSE_FORM_VERSION } from "@/lib/applications/model";
 import { COURSE_PAGES_COLLECTION } from "./coursePages";
 import { countCourseGuide, courseGuideRefs } from "@/lib/courses/facilitatorGuide/store";
 import { COURSE_TESTIMONIALS_COLLECTION } from "@/lib/applications/intakes/collections";
@@ -1609,6 +1611,22 @@ export async function runDestroyBlockers(
     blockers.push(
       "Applications for this run are currently open — close applications before destroying it.",
     );
+  }
+
+  // A run an intake of a per-course term leads to. Destroying it would leave that intake with nowhere to place anybody
+  // it accepts, and nothing can name another run, so it waits for the term to be gone. One equality on a field every
+  // such term carries (no index of its own), and a handful of terms.
+  const terms = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+  for (const doc of terms.docs) {
+    const data = doc.data() ?? {};
+    const programmes = data.programmes && typeof data.programmes === "object" && !Array.isArray(data.programmes) ? (data.programmes as Record<string, unknown>) : {};
+    const leads = Object.values(programmes).some(
+      (entry) => entry !== null && typeof entry === "object" && (entry as { runId?: unknown }).runId === run.id,
+    );
+    if (leads) {
+      const label = typeof data.label === "string" && data.label.trim() ? data.label.trim() : doc.id;
+      blockers.push(`${label}’s applications to this course lead to this run.`);
+    }
   }
 
   return blockers;
