@@ -179,6 +179,39 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         await context.close();
       }
     });
+
+    // WP34b: a reopened view shows what the server holds now, and a reviewer is added or removed on its own.
+    await step(STEPS.lead[9], async () => {
+      const review = `${origin}/admin/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review`;
+      const setupApi = `/api/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review/setup`;
+      const named = async () => (await requestAs(page, "GET", setupApi)).json.setup.reviewers.map((person) => person.uid);
+      // Start from nobody named, whatever an earlier run left (one removal at a time, as the screens do it).
+      for (const uid of await named()) assert.equal((await requestAs(page, "PUT", `${setupApi}/reviewers`, { remove: uid })).status, 200);
+      assert.deepEqual(await named(), [], "the intake starts with nobody named");
+      await page.goto(review, { waitUntil: "domcontentloaded" });
+      const add = async (who) => {
+        await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
+        await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).waitFor({ timeout: WAIT });
+        if (await page.getByLabel("Add a reviewer").count() === 0) await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).click();
+        await page.getByLabel("Add a reviewer").selectOption({ label: who.displayName });
+        await page.getByRole("button", { name: "Add", exact: true }).click();
+        await page.getByText(who.displayName, { exact: true }).first().waitFor({ timeout: WAIT });
+      };
+      await add(PEOPLE.reviewerOne);
+      // Another view, and back: the screen shows who is named on the server now, never the page's first load.
+      await page.getByRole("button", { name: "All applications", exact: true }).click();
+      await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
+      await page.getByText(PEOPLE.reviewerOne.displayName, { exact: true }).first().waitFor({ timeout: WAIT });
+      await add(PEOPLE.reviewerTwo);
+      assert.deepEqual((await named()).sort(), [PEOPLE.reviewerOne.uid, PEOPLE.reviewerTwo.uid].sort(), "an earlier add was lost");
+      // A request from a screen that never saw the second add takes back nothing but its own change.
+      const removed = await requestAs(page, "PUT", `${setupApi}/reviewers`, { remove: PEOPLE.reviewerOne.uid });
+      assert.equal(removed.status, 200);
+      assert.deepEqual(await named(), [PEOPLE.reviewerTwo.uid]);
+      const whole = await requestAs(page, "PUT", `${setupApi}/reviewers`, { reviewerUids: [PEOPLE.reviewerOne.uid] });
+      assert.equal(whole.status, 400, "a whole list is no longer taken");
+      assert.deepEqual(await named(), [PEOPLE.reviewerTwo.uid]);
+    });
   } finally {
     recorder.writeMarker();
     await browser.close();
