@@ -5,7 +5,7 @@ import Select from "@/components/ui/Select";
 import type { SetupView } from "@/lib/applications/intakes/review/read";
 import { describeFilter, filterBody, type FilterState } from "./filterState";
 import type { ReviewPaths } from "./IntakeReviewScreen";
-import { changeSetup, loadSetup, saveReviewers, type BatchPreview } from "./reviewClient";
+import { changeSetup, loadSetup, changeReviewer, type BatchPreview } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 import { HydratedButton } from "@/components/ui/Hydrated";
 
@@ -257,7 +257,7 @@ export default function ReviewersAndBatches({
                 </HydratedButton>
               )
             ) : null}
-            <HydratedButton type="button" className={styles.view} disabled={busy} onClick={() => run(async () => void (await saveReviewers(paths.api, reviewerUids.filter((uid) => uid !== person.uid))))}>
+            <HydratedButton type="button" className={styles.view} disabled={busy} onClick={() => run(async () => void (await changeReviewer(paths.api, { remove: person.uid })))}>
               Remove
             </HydratedButton>
           </div>
@@ -278,7 +278,7 @@ export default function ReviewersAndBatches({
               disabled={busy || !pick}
               onClick={() =>
                 run(async () => {
-                  await saveReviewers(paths.api, [...reviewerUids, pick]);
+                  await changeReviewer(paths.api, { add: pick });
                   setPick("");
                   setAdding(false);
                 })

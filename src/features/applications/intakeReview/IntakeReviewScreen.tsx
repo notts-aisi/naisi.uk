@@ -7,6 +7,7 @@ import type { SetupView } from "@/lib/applications/intakes/review/read";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import AllApplications from "./AllApplications";
 import MyQueue from "./MyQueue";
+import { leftFirstView, usesServedCopy } from "./servedViews";
 import { NO_FILTER, type FilterState } from "./filterState";
 import ReviewersAndBatches from "./ReviewersAndBatches";
 import StageEmails from "./StageEmails";
@@ -19,9 +20,11 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * for everybody who reviews, a decider included. A reviewer is shown "My queue"
  * alone.
  *
- * The first view is drawn from what the page read on the server; the rest
- * are fetched as they are opened. Every one is chosen for the caller's role
- * on the server, so nothing here decides who may see what.
+ * The FIRST view is drawn from what the page read on the server, and only
+ * until the caller leaves it. Every view opened after that, the first one
+ * opened again included, is fetched, so it shows what the server holds now
+ * and never what the page first loaded. Every one is chosen for the caller's
+ * role on the server, so nothing here decides who may see what.
  */
 
 export type ReviewPaths = {
@@ -48,6 +51,13 @@ export default function IntakeReviewScreen({
 }) {
   const decider = role === "admin" || role === "lead";
   const [view, setView] = useState<View>(decider ? "all" : "mine");
+  // The server-drawn copies are the first paint of the first view alone.
+  const [left, setLeft] = useState(false);
+  const show = (next: View) => {
+    setLeft(leftFirstView(left, view, next));
+    setView(next);
+  };
+  const served = <T,>(shown: T | null, own: View): T | null => (usesServedCopy(own, view, left) ? shown : null);
   // The list's filter lives here, so "Make a batch from the filter" is made from what the list shows.
   const [filters, setFilters] = useState<FilterState>(NO_FILTER);
   const tabs: { id: View; label: string }[] = [
@@ -66,16 +76,16 @@ export default function IntakeReviewScreen({
               type="button"
               className={`${styles.view} ${view === tab.id ? styles.viewOn : ""}`}
               aria-pressed={view === tab.id}
-              onClick={() => setView(tab.id)}
+              onClick={() => show(tab.id)}
             >
               {tab.label}
             </HydratedButton>
           ))}
         </div>
       ) : null}
-      {view === "all" && decider ? <AllApplications paths={paths} initial={initialAll} filters={filters} onFilters={setFilters} admin={role === "admin"} /> : null}
-      {view === "mine" ? <MyQueue paths={paths} initial={initialQueue} /> : null}
-      {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={initialSetup} filters={filters} /> : null}
+      {view === "all" && decider ? <AllApplications paths={paths} initial={served(initialAll, "all")} filters={filters} onFilters={setFilters} admin={role === "admin"} /> : null}
+      {view === "mine" ? <MyQueue paths={paths} initial={served(initialQueue, "mine")} /> : null}
+      {view === "batches" && decider ? <ReviewersAndBatches paths={paths} initial={served(initialSetup, "batches")} filters={filters} /> : null}
       {view === "emails" && decider ? <StageEmails paths={paths} /> : null}
     </ApplicationsRoot>
   );

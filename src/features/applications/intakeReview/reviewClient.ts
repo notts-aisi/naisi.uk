@@ -49,8 +49,9 @@ export type BatchPreview = { picked: number; leftOut: number; moving: { label: s
 export const changeSetup = (api: string, change: Record<string, unknown>) =>
   call<{ ok: true; sentence: string | null; preview: BatchPreview | null }>(`${api}/setup`, "PUT", change);
 
-export const saveReviewers = (api: string, reviewerUids: string[]) =>
-  call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", { reviewerUids });
+/** One change at a time, applied by the server to the list it holds now. */
+export const changeReviewer = (api: string, change: { add: string } | { remove: string }) =>
+  call<{ ok: true }>(`${api}/setup/reviewers`, "PUT", change);
 
 /** Let one application through from "Sent, waiting for a check": an admin's alone, and the server asks again. */
 export const letThrough = (api: string, uid: string, anyway = false) =>

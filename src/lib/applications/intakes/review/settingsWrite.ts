@@ -23,7 +23,7 @@ import {
   NO_SUCH_BATCH,
   REVIEWERS_FULL,
 } from "./model";
-import type { SettingsChange } from "./parse";
+import type { ReviewerChange, SettingsChange } from "./parse";
 import type { Done, Refusal } from "./store";
 import { accessOfIntake } from "./world";
 
@@ -58,18 +58,25 @@ const DEFAULT_SETTINGS = {
   questionsLockedAt: null,
 };
 
-/** Reviewers, whole list: who the intake names, in the term's own entry and in its union. */
+/**
+ * Reviewers, ONE change at a time: one person added or one taken off, applied
+ * to the list THIS transaction reads, so a screen that is out of date can
+ * never write back a list somebody else has since changed. Adding somebody
+ * already named, or removing somebody not named, is "ok" and changes nothing.
+ * The term's own entry and its union follow.
+ */
 export async function setIntakeReviewers(
   db: Firestore,
   actor: SessionUser,
   termId: string,
   intakeId: string,
-  wanted: readonly string[],
+  change: ReviewerChange,
 ): Promise<Done<{ added: string[]; removed: string[] }> | Refusal> {
   if (!isId(termId) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
-  const reviewers = [...new Set(wanted)];
-  if (reviewers.length > INTAKE_LIMITS.maxBatchReviewers) return refuse(400, REVIEWERS_FULL);
-  if (!reviewers.every(isIdPart)) return refuse(400, NOT_A_REVIEWER);
+  const adding = "add" in change ? change.add : null;
+  const removing = "remove" in change ? change.remove : null;
+  const person = adding ?? removing;
+  if (person === null || !isIdPart(person)) return refuse(400, NOT_A_REVIEWER);
   const termRef = formRef(db, termId);
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
 
@@ -87,12 +94,19 @@ export async function setIntakeReviewers(
     if (!canManageReviewers(actor, accessOfIntake(termId, intakeId, entry))) return refuse(404, NOT_FOUND_ERROR);
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
-    // WHO MAY BE NAMED, against their live documents: EVERYBODY in the list
-    // that is kept, as `setProgrammeRoles` checks them. Somebody who has lost
-    // standing is taken off by leaving them out of the list.
+    // The list THIS transaction read, with the one change applied to it.
+    const current = entry.reviewerUids;
+    const reviewers = adding !== null ? (current.includes(adding) ? [...current] : [...current, adding]) : current.filter((uid) => uid !== removing);
+    if (reviewers.length > INTAKE_LIMITS.maxBatchReviewers) return refuse(400, REVIEWERS_FULL);
+    // WHO MAY BE NAMED, against their live documents: EVERYBODY the list
+    // keeps, as `setProgrammeRoles` checks them. Somebody who has lost
+    // standing is taken off by removing them, which keeps nobody to check.
     if (reviewers.length > 0) {
       const unnameable = cannotBeNamed(await tx.getAll(...reviewers.map((uid) => db.collection("users").doc(uid))));
       if (unnameable) return refuse(400, unnameable.error);
+    }
+    if (reviewers.length === current.length && reviewers.every((uid, at) => uid === current[at])) {
+      return { ok: true, value: { added: [], removed: [] } };
     }
     const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
     const namedBefore = new Set([...term.round.reviewerUids, ...everyoneNamedOn(term), ...finalDecider]);
