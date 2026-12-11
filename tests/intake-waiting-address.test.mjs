@@ -262,7 +262,9 @@ describe("3. a mistyped address is replaced", () => {
     assert.equal((await confirmViaToken(token)).ok, true);
     const page = readFileSync(join(process.cwd(), "src/app/verify-email/[tokenId]/page.tsx"), "utf8");
     assert.match(page, /status: "stale"/);
-    assert.match(page, /<p>\{STALE_LINK\}<\/p>/);
+    assert.match(page, /<p>\{STALE_LINK\} \{STALE_LINK_PROFILE_HINT\}<\/p>/);
+    assert.equal(confirmLib.STALE_LINK_PROFILE_HINT, "If you have just changed it on your profile, save your profile and open this link again.");
+    assert.equal(confirmLib.STALE_LINK, "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.", "the error sentence is unchanged");
     // The profile page's own change of address goes through this same function (the link it sends is confirmed here).
     assert.match(readFileSync(join(process.cwd(), "src/app/api/verify-email/confirm/route.ts"), "utf8"), /confirmUniEmailVerification/);
   });

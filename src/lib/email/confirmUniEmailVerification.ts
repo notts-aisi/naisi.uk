@@ -11,6 +11,8 @@ export type ConfirmUniEmailResult =
 
 /** Said where "University email verified" would have been, for a link made for an address the account no longer holds. */
 export const STALE_LINK = "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.";
+/** Said after the stale-link sentence on the landing page: a link sent before the profile was saved is for an address the account does not hold yet. */
+export const STALE_LINK_PROFILE_HINT = "If you have just changed it on your profile, save your profile and open this link again.";
 
 /**
  * Shared confirmation logic for the uni-email magic link. Called both by the

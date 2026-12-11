@@ -681,6 +681,46 @@ describe("7. what the person reads", () => {
     }
   });
 
+  test("once the address is confirmed and the account still waits, the page and the list stop saying it waits for the email", async () => {
+    const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
+    const mine = await lib("applications", "intakes", "apply", "mine.ts");
+    fresh();
+    await fillIn("wen");
+    await send("wen");
+    const read = async () => ({
+      line: (await mine.listOwnIntakeApplications(world.db, "wen", NOW()))[0],
+      page: await mine.loadOwnApplicationPage(world.db, user("wen"), TERM, INTAKE, NOW()),
+    });
+    // An address still to confirm: the sentence waits for the email.
+    let { line, page } = await read();
+    for (const [confirm, keptBack] of [[line.confirm, line.keptBack], [page.confirm, page.keptBack]]) {
+      assert.equal(W.onlyTheCheckLeft(confirm), false);
+      assert.match(W.keptBackSent("5 Feb 2027", W.onlyTheCheckLeft(confirm)), /once your university email is confirmed and we’ve checked your account/);
+      assert.equal(keptBack, true);
+    }
+    // The address is confirmed and the account still waits: only the check is left, said once, for both the page and the list.
+    world.db.poke("users/wen", { "profile.uniEmailVerifiedAt": new Date() });
+    ({ line, page } = await read());
+    assert.equal(line.keptBack, true);
+    assert.equal(page.keptBack, true);
+    for (const confirm of [line.confirm, page.confirm]) {
+      assert.equal(W.onlyTheCheckLeft(confirm), true);
+      assert.equal(W.keptBackSent("5 Feb 2027", W.onlyTheCheckLeft(confirm)), "Sent 5 Feb 2027. We’ll read it once we’ve checked your account.");
+      assert.equal(W.sentOn("5 Feb 2027", true, W.onlyTheCheckLeft(confirm)), "Sent 5 Feb 2027. We’ll read it once we’ve checked your account.");
+    }
+    // The three screens ask the one helper.
+    const { readFileSync } = await import("node:fs");
+    for (const file of ["src/app/(public)/applications/[roundId]/[intakeId]/page.tsx", "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx", "src/app/(public)/applications/page.tsx"]) {
+      assert.match(readFileSync(join(process.cwd(), file), "utf8"), /W\.onlyTheCheckLeft\(/, file);
+    }
+  });
+
+  test("the pending account's line promises a place approves it only when its university email is confirmed", async () => {
+    const W = await loadTs(join("features", "applications", "applyIntake", "words.ts"));
+    assert.match(W.ABOUT_PENDING, /If you get a place and your university email is confirmed, that approves your account\.$/);
+    assert.doesNotMatch(W.ABOUT_PENDING, /If you get a place, that approves/);
+  });
+
   test("the person's own page and list say it in place of the usual line, and say nothing of why", async () => {
     const mine = await lib("applications", "intakes", "apply", "mine.ts");
     fresh();

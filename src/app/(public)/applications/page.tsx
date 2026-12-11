@@ -214,7 +214,7 @@ export default async function ApplicationsPage() {
                         {line.news
                           ? NEWS_LINE
                           : line.state === "sent" && line.keptBack
-                            ? W.keptBackSent(line.sentLabel, line.confirm !== null && line.confirm.address === null)
+                            ? W.keptBackSent(line.sentLabel, W.onlyTheCheckLeft(line.confirm))
                             : line.state === "sent"
                             ? W.sentLine(line.sentLabel)
                             : W.startedLine(line.done, line.total)}
