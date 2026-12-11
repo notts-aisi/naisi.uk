@@ -154,7 +154,6 @@ export default function TestimonialsTab({ courseId, courseTitle, initial }: Prop
         <Editor
           key={open.slot}
           courseId={courseId}
-          courseTitle={courseTitle}
           saved={openDoc}
           onDirty={setDirty}
           onList={(next, id) => {
@@ -219,7 +218,6 @@ function draftOf(saved: AdminTestimonial | null): Draft {
 
 function Editor({
   courseId,
-  courseTitle,
   saved,
   onDirty,
   onList,
@@ -227,7 +225,6 @@ function Editor({
   onDeleted,
 }: {
   courseId: string;
-  courseTitle: string;
   saved: AdminTestimonial | null;
   onDirty: (dirty: boolean) => void;
   onList: (next: AdminTestimonial[], id?: string) => void;
@@ -333,7 +330,6 @@ function Editor({
     : saved.fields.name.value
       ? `${saved.fields.name.value}${SCREEN.editTitleSuffix}`
       : SCREEN.editTitleAnonymous;
-  const term = draft.intakeLabel || "…";
 
   return (
     <section className={styles.editor} aria-labelledby="testimonial-editor-title">
@@ -351,7 +347,7 @@ function Editor({
 
       <div className={styles.shows}>
         <strong>{SCREEN.showsHeading}</strong>
-        <span className={styles.note}>{SCREEN.showsNote(courseTitle || "this course", term)}</span>
+        <span className={styles.note}>{SCREEN.showsNote()}</span>
       </div>
       <div className={styles.fieldRows}>
         {FIELD_KEYS.map((key) => (

@@ -24,6 +24,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { makeWorld } from "./lib/handoverWorld.mjs";
@@ -51,6 +52,7 @@ const intakeRoute = await formRoute("programmes", "[programmeId]", "intake");
 const confirmationTest = await lib("applications", "intakes", "confirmationTest.ts");
 const confirmationWords = await lib("applications", "intakes", "confirmationWords.ts");
 const normalise = await lib("applications", "intakes", "normalise.ts");
+const mine = await lib("applications", "intakes", "apply", "mine.ts");
 
 // The class `NextResponse` is, taken from a response a route gives a signed-out caller.
 {
@@ -325,6 +327,49 @@ describe("after sending, every route that writes changes nothing", () => {
     assert.equal((await put("bea", answers(SHARED_A, { hope: `${words(9)} more` }), {}, INTAKE_TWO)).status, 200);
     assert.equal(world.db.read("savedAnswers/bea").answers.hope.value, `${words(9)} more`);
     assert.equal(JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot), snapshot);
+  });
+});
+
+describe("an invitation that was declined or withdrawn is no application in the order or the lists", () => {
+  const invitationDoc = (uid, extra) => ({
+    termId: TERM, intakeId: INTAKE_TWO, courseId: null, uid, email: `${uid}@example.com`, displayName: "Ines", via: "invitation",
+    stage: "started", answers: {}, sharedSnapshot: null, sentAt: new Date("2027-01-10T10:00:00Z"), afterDeadline: false,
+    createdAt: new Date("2027-01-10T10:00:00Z"), updatedAt: new Date("2027-01-10T10:00:00Z"), ...extra,
+  });
+  const live = { outcome: "invitation", sentAt: new Date("2027-01-10T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null };
+  const lineIds = async () => (await mine.listOwnIntakeApplications(world.db, "ines", new Date())).map((line) => line.intakeId);
+
+  test("a declined one and a withdrawn one are left out, and a live or accepted one stays", async () => {
+    for (const [name, extra, stays] of [
+      ["declined", { result: live, reply: { answer: "declined", at: new Date(), reason: "" } }, false],
+      ["withdrawn (no result)", {}, false],
+      ["unanswered", { result: live }, true],
+      ["accepted", { result: live, reply: { answer: "accepted", at: new Date(), reason: "" } }, true],
+    ]) {
+      fresh();
+      await fillIn("ines");
+      world.db.seed(appPath("ines", INTAKE_TWO), invitationDoc("ines", extra));
+      const before = await lineIds();
+      assert.equal(before.includes(INTAKE_TWO), stays, `${name}: the list`);
+      // The order a person must put their courses in: only a live record counts as another application.
+      const answer = await send("ines");
+      if (stays) assert.equal(answer.status, 400, `${name}: an order is owed beside a live invitation`);
+      else assert.equal(answer.status, 200, `${name}: ${JSON.stringify(answer.body)}`);
+    }
+  });
+});
+
+describe("the access-requirements read costs little and is throttled per person", () => {
+  test("it reads no question set, and a person who loops it is slowed after the allowance", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(join(process.cwd(), "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts"), "utf8");
+    assert.match(source, /loadApplyContext\(db, readerOf\(db\), roundId, intakeId, new Date\(\), \{ withSets: false \}\)/);
+    fresh();
+    const limit = 300;
+    let last = 0;
+    for (let at = 0; at < limit + 1; at += 1) last = (await call("ines", accessRoute.GET, P())).status;
+    assert.equal(last, 429, "the 301st read in the window is refused");
+    assert.equal((await call("bea", accessRoute.GET, P())).status, 200, "another person is not slowed by it");
   });
 });
 

@@ -340,10 +340,10 @@ describe("the public reader returns only what is switched on", () => {
     });
   }
 
-  test("with every line hidden: the quote and Fellow, course and term, nothing else", async () => {
+  test("with every line hidden: the quote and Fellow alone, neither the course nor the term, nothing else", async () => {
     plant();
     const out = await reader.readPublishedTestimonials(COURSE);
-    assert.deepEqual(out, [{ quote: "Only the quote is public.", who: "Fellow", meta: "Technical AI Safety · Autumn 2026", links: [] }]);
+    assert.deepEqual(out, [{ quote: "Only the quote is public.", who: "Fellow", meta: "", links: [] }]);
     const text = JSON.stringify(out);
     for (const secret of SECRETS.concat(["planted-id-1", "courseId", "consent", "history", "byUid"])) {
       assert.equal(text.includes(secret), false, secret);
@@ -367,15 +367,18 @@ describe("the public reader returns only what is switched on", () => {
     });
     const [one] = await reader.readPublishedTestimonials(COURSE);
     assert.equal(one.who, "Ines C.");
-    assert.equal(one.meta, "Maths · Autumn 2026");
+    assert.equal(one.meta, "Maths", "the term is not on: it is not shown");
     assert.deepEqual(one.links, [{ label: "LinkedIn", href: "https://www.linkedin.com/in/shown-example" }]);
     assert.equal(JSON.stringify(one).includes("not-https"), false);
   });
 
-  test("name alone is followed by the term", () => {
+  test("name alone shows no term: the course and term follow their own switch", () => {
     const doc = { quote: "q", intakeLabel: "Autumn 2026", published: true, order: 0, id: "x",
       fields: { name: { value: "Ines C.", shown: true }, school: { value: "", shown: false }, year: { value: "", shown: false }, courseTerm: { value: "", shown: false }, linkedin: { value: "", shown: false }, website: { value: "", shown: false } } };
-    assert.equal(project.projectTestimonial(doc, "Technical AI Safety").meta, "Autumn 2026");
+    assert.equal(project.projectTestimonial(doc, "Technical AI Safety").meta, "");
+    // Switched on with no words of its own, it is the term the testimonial is labelled with.
+    const on = { ...doc, fields: { ...doc.fields, courseTerm: { value: "", shown: true } } };
+    assert.equal(project.projectTestimonial(on, "Technical AI Safety").meta, "Autumn 2026");
   });
 
   test("in order, and an unreadable store answers nothing", async () => {
@@ -630,7 +633,7 @@ describe("the public reader does not throw", () => {
 // 7. The attribution line and the row's loop
 // ---------------------------------------------------------------------------
 
-describe("the attribution line ends with the term", () => {
+describe("the attribution line follows its switches", () => {
   const base = (shownKeys, over = {}) => {
     const fields = {};
     for (const key of ["name", "school", "year", "courseTerm", "linkedin", "website"]) fields[key] = { value: `${key}-value`, shown: shownKeys.includes(key) };
@@ -638,16 +641,27 @@ describe("the attribution line ends with the term", () => {
   };
   const meta = (doc) => project.projectTestimonial(doc, "Technical AI Safety").meta;
 
-  test("school, year and term; school and term; the term alone; the course and term when nothing shows", () => {
-    assert.equal(meta(base(["name", "school", "year"])), "school-value · year-value · Autumn 2026");
-    assert.equal(meta(base(["name", "school"])), "school-value · Autumn 2026");
-    assert.equal(meta(base(["name"])), "Autumn 2026");
-    assert.equal(meta(base([])), "Technical AI Safety · Autumn 2026");
-    assert.equal(meta(base(["school"])), "school-value · Autumn 2026");
+  test("each part only when its own switch is on; with the course and term off, neither the course nor the term is shown", () => {
+    assert.equal(meta(base(["name", "school", "year"])), "school-value · year-value");
+    assert.equal(meta(base(["name", "school"])), "school-value");
+    assert.equal(meta(base(["name"])), "");
+    assert.equal(meta(base([])), "");
+    assert.ok(!/Autumn|Technical/.test(meta(base(["school", "year", "name", "linkedin", "website"]))));
   });
 
-  test("a shown course-and-term line is the term", () => {
+  test("a shown course-and-term line is its own words; shown with none, the term the testimonial is labelled with", () => {
     assert.equal(meta(base(["name", "school", "courseTerm"])), "school-value · courseTerm-value");
+    const empty = base(["courseTerm"]);
+    empty.fields.courseTerm.value = "";
+    assert.equal(meta(empty), "Autumn 2026");
+  });
+
+  test("the admin screen's note says the same: with every line off it says just Fellow", () => {
+    const words = readFileSync(join(SRC, "lib", "testimonials", "words.ts"), "utf8");
+    assert.match(words, /with all off it says just “Fellow”\./);
+    assert.equal(/Fellow, \$\{course\}/.test(words), false);
+    const tab = readFileSync(join(SRC, "features", "testimonials", "TestimonialsTab.tsx"), "utf8");
+    assert.match(tab, /SCREEN\.showsNote\(\)/);
   });
 });
 

@@ -29,7 +29,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NOW = 1_800_000_000_000;
 
 // ---------------------------------------------------------------------------
-// Fake Firestore: collection().doc().get(), and a batch with update()/commit().
+// Fake Firestore: collection().doc().get(), a batch with update()/commit(), and a transaction with get()/update().
 // ---------------------------------------------------------------------------
 function makeDb(store) {
   const data = store;
@@ -52,6 +52,15 @@ function makeDb(store) {
         get: async () => snapOf(name, id),
       }),
     }),
+    runTransaction: async (work) => {
+      const ops = [];
+      const result = await work({
+        get: async (ref) => snapOf(ref.__collection, ref.__id),
+        update: (ref, patch) => ops.push(() => write(ref, patch)),
+      });
+      ops.forEach((op) => op());
+      return result;
+    },
     batch() {
       const ops = [];
       return {
@@ -72,7 +81,7 @@ const { loadTs } = createLoader({
     ["@/lib/signedTokens", "export const verifyToken = () => ({ s: 'verify-uni-email', v: 'tok1' });"],
     [
       "@/lib/firestore/uniEmailOwnership",
-      "export const findVerifiedUniEmailOwner = async () => globalThis.__owner ?? null;",
+      "export const findVerifiedUniEmailOwner = async () => { globalThis.__between?.(); return globalThis.__owner ?? null; };",
     ],
   ]),
 });
@@ -132,6 +141,62 @@ describe("confirmUniEmailVerification ownership binding", () => {
     assert.equal(res.status, 401, JSON.stringify(res));
     assert.equal(tokenVerifiedAt(db), null);
     assert.equal(userStamp(db), undefined);
+  });
+});
+
+describe("an address swapped in between the check and the stamp is never stamped", () => {
+  const OTHER = "replacement@nottingham.ac.uk";
+
+  test("the confirmation: the account changes its address after the early check, so the old link stamps nothing and is not marked used", async (t) => {
+    t.mock.method(console, "log", () => {});
+    t.mock.method(console, "warn", () => {});
+    globalThis.__owner = null;
+    const db = makeDb(seed());
+    // The lookup between the early stale check and the write is where a replacement lands.
+    globalThis.__between = () => {
+      db.data.users[AUTH_UID].profile = { universityEmail: OTHER };
+    };
+    try {
+      const res = await confirmUniEmailVerification(db, "signed", AUTH_UID);
+      assert.equal(res.ok, false, JSON.stringify(res));
+      assert.equal(res.stale, true);
+      assert.equal(tokenVerifiedAt(db), null, "the old link was marked used");
+      assert.equal(userStamp(db), undefined, "the replacement address was stamped on the old link's proof");
+      assert.equal(db.data.users[AUTH_UID].profile.uniEmailVerifiedAt, undefined);
+    } finally {
+      globalThis.__between = undefined;
+    }
+  });
+
+  test("the reconcile stamp: the account holds a different address by the time it writes, so nothing is stamped", async () => {
+    const stampLoader = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
+    const { stampVerifiedUniEmailForUser } = await stampLoader.loadTs("lib/firestore/uniEmailOwnership.ts");
+    const verifiedAt = { toMillis: () => NOW };
+    const mk = (swapAfterQuery) => {
+      const users = { [AUTH_UID]: { profile: { universityEmail: UNI } }, "someone-else": { profile: {} } };
+      const writes = [];
+      const snapOf = (id) => ({ id, exists: id in users, data: () => users[id] });
+      const db = {
+        collection: () => ({
+          doc: (id) => ({ __id: id, get: async () => snapOf(id) }),
+          where: () => ({
+            get: async () => {
+              if (swapAfterQuery) users[AUTH_UID].profile = { universityEmail: OTHER };
+              return { docs: [{ data: () => ({ email: UNI, verifiedAt }) }] };
+            },
+          }),
+          get: async () => ({ docs: Object.entries(users).map(([id, data]) => ({ id, data: () => data })) }),
+        }),
+        runTransaction: async (work) => work({ get: async (ref) => snapOf(ref.__id), update: (ref, patch) => writes.push([ref.__id, patch]) }),
+      };
+      return { db, writes };
+    };
+    const swapped = mk(true);
+    assert.deepEqual(await stampVerifiedUniEmailForUser(swapped.db, AUTH_UID), { stamped: false });
+    assert.deepEqual(swapped.writes, [], "the replacement address was stamped with the old address's proof");
+    const steady = mk(false);
+    assert.deepEqual(await stampVerifiedUniEmailForUser(steady.db, AUTH_UID), { stamped: true });
+    assert.equal(steady.writes.length, 1);
   });
 });
 

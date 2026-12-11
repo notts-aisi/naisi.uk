@@ -11,7 +11,7 @@ import { normaliseIntakeApplication } from "./normalise";
 import { applySections, askedQuestions } from "./progress";
 import { readOutcomeCard, type OutcomeCard } from "./ownOutcome";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
-import { progressOf, readAccount, readOwnState, type Applicant } from "./store";
+import { isDeadInvitation, progressOf, readAccount, readOwnState, type Applicant } from "./store";
 import { sentLabelOf } from "./view";
 import { intakeTaking } from "./window";
 import { HAVE_CLOSED } from "./model";
@@ -60,7 +60,7 @@ export async function listOwnIntakeApplications(db: Firestore, uid: string, now:
   for (const doc of snap.docs) {
     const read = normaliseIntakeApplication(doc.id, doc.data());
     // Another person's document under this uid's field would be a stored bug: never listed.
-    if (read && read.uid === uid) found.push(read);
+    if (read && read.uid === uid && !isDeadInvitation(read)) found.push(read);
   }
   found.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
   const reader = readerOf(db);

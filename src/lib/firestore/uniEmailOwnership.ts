@@ -115,6 +115,14 @@ export async function stampVerifiedUniEmailForUser(
   const otherOwner = await findVerifiedUniEmailOwner(db, uniEmail, uid);
   if (otherOwner) return { stamped: false };
 
-  await userRef.update({ "profile.uniEmailVerifiedAt": verifiedAt });
-  return { stamped: true };
+  // The account must still hold this address, and still be unstamped, at the moment of the write: read again and write in
+  // one transaction, so an address swapped in since the read above is never stamped with the old address's proof.
+  return db.runTransaction(async (tx) => {
+    const fresh = await tx.get(userRef);
+    const now = (fresh.data()?.profile ?? {}) as Record<string, unknown>;
+    const held = (now.universityEmail as string | undefined)?.trim().toLowerCase() ?? "";
+    if (!fresh.exists || now.uniEmailVerifiedAt || held !== uniEmail) return { stamped: false };
+    tx.update(userRef, { "profile.uniEmailVerifiedAt": verifiedAt });
+    return { stamped: true };
+  });
 }

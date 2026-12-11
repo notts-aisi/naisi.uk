@@ -94,10 +94,28 @@ export const LAYOUT_COMMANDS = Object.freeze([
   "phantom",
   "hphantom",
   "vphantom",
+  // KaTeX macros that expand to a kern or a skip with a NEGATIVE amount: the source never says `\kern`, so the
+  // list has to name them. (`!` is the one that is not a word.)
+  "tmspace",
+  "!",
+  "negthinspace",
+  "negmedspace",
+  "negthickspace",
 ] as const);
 
-/** One of `LAYOUT_COMMANDS`, as a command: the backslash, the name, and no letter after it. */
-const LAYOUT_COMMAND = new RegExp(`\\\\(?:${LAYOUT_COMMANDS.join("|")})(?![A-Za-z])`);
+/**
+ * One of `LAYOUT_COMMANDS`, as a command: the backslash and the name, with no letter after a name made of letters. A
+ * name that is not a word (`!`) is a command wherever it stands: after `\!` an x is an x.
+ */
+const LAYOUT_COMMAND = new RegExp(
+  `\\\\(?:(?:${LAYOUT_COMMANDS.filter((name) => /^[A-Za-z]+$/.test(name)).join("|")})(?![A-Za-z])|!)`,
+);
+
+/**
+ * Whether KaTeX's own markup carries a negative width: a space that pulls the rest of the line back over what is
+ * already drawn. A backstop for a macro nobody listed above, checked on what was DRAWN, not on what was typed.
+ */
+export const movesBackwards = (markup: string): boolean => markup.includes('width="-');
 
 /**
  * Commands that DEFINE a macro or change how later commands read. Maths that
@@ -220,7 +238,9 @@ export function questionSegments(text: string): QuestionSegment[] {
         ? null
         : renderMaths(source);
     // A backstop: whatever the maths is, it draws a bounded amount of markup.
-    const html = rendered !== null && rendered.length > MAX_MATHS_MARKUP ? null : rendered;
+    const bounded = rendered !== null && rendered.length > MAX_MATHS_MARKUP ? null : rendered;
+    // A second backstop: maths that draws a space running backwards is drawn as its source text.
+    const html = bounded !== null && movesBackwards(bounded) ? null : bounded;
     if (html === null) {
       plain += text.slice(at, close + 1);
     } else {
