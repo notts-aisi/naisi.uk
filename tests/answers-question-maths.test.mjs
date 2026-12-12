@@ -22,11 +22,16 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import katex from "katex";
 import { createLoader } from "./lib/tsLoader.mjs";
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { loadTs } = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
 
-const { questionSegments, KATEX_OPTIONS, MAX_MATHS, LAYOUT_COMMANDS, MACRO_COMMANDS, MAX_MATHS_MARKUP } = await loadTs("lib/answers/questionMaths.ts");
+const { questionSegments, KATEX_OPTIONS, MAX_MATHS, LAYOUT_COMMANDS, MACRO_COMMANDS, MAX_MATHS_MARKUP, movesBackwards } = await loadTs("lib/answers/questionMaths.ts");
 const { default: QuestionText } = await loadTs("components/answers/QuestionText.tsx");
 const hints = await loadTs("lib/answers/hints.ts");
 
@@ -127,6 +132,24 @@ describe("where maths starts and stops", () => {
       const text = `$\\${name}{x}$`;
       assert.deepEqual(shape(questionSegments(text)), [T(text)], name);
     }
+  });
+
+  test("the macros that expand to a negative space are refused by name, wherever they stand", () => {
+    for (const source of ["\\tmspace-{9999mu}{9999em} x", "\\!\\!\\!x", "a\\!b", "a\\negthinspace b", "a\\negmedspace b", "a\\negthickspace b"]) {
+      const text = `$${source}$`;
+      assert.deepEqual(shape(questionSegments(text)), [T(text)], source);
+    }
+    assert.ok(LAYOUT_COMMANDS.includes("tmspace") && LAYOUT_COMMANDS.includes("!"));
+  });
+
+  test("whatever else draws a negative width is refused on what was DRAWN, so a macro nobody listed cannot do it either", () => {
+    assert.equal(movesBackwards('<mrow><mi>a</mi><mspace width="-555.5em"/><mi>b</mi></mrow>'), true);
+    assert.equal(movesBackwards('<mspace width="1em"/>'), false);
+    // Real KaTeX output for a negative space, to show the check reads what the renderer writes.
+    assert.equal(movesBackwards(katex.renderToString("a\\hspace{-1em}b", KATEX_OPTIONS)), true);
+    assert.equal(movesBackwards(katex.renderToString("a\\hspace{1em}b", KATEX_OPTIONS)), false);
+    const source = readFileSync(join(ROOT, "src/lib/answers/questionMaths.ts"), "utf8");
+    assert.match(source, /movesBackwards\(bounded\)/, "the draw path asks it");
   });
 
   test("maths is drawn up to its longest length, and as text beyond it", () => {

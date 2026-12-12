@@ -9,7 +9,8 @@ import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/con
 import { NO_SUCH_FORM } from "@/lib/applications/intakes/apply/model";
 import { NOT_KEPT, answerRefusal, throttle } from "@/lib/applications/intakes/apply/routeKit";
 import { draftIsHiddenFrom } from "@/lib/applications/intakes/apply/store";
-import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/requests";
+import { APPLICANT_RATE_LIMITS, applicationsPaused, readJsonBody, tooManyAttempts } from "@/lib/applications/applicant/requests";
+import { rateLimit } from "@/lib/rateLimit";
 
 /**
  * One person's own access-requirements answer for a term whose courses each
@@ -27,8 +28,10 @@ import { applicationsPaused, readJsonBody } from "@/lib/applications/applicant/r
  * so no read is logged here, and a view-as session is refused first (by the
  * applicant gate), the read included.
  *
- * A save is made only beside this application, while it is started and not
- * sent, and while the intake is taking applications.
+ * A save is made only beside an application of the caller's own on this
+ * intake. Beside one not yet sent it needs the intake to be taking
+ * applications; beside a SENT one it writes the row alone and the application
+ * stays exactly as it was (the box stays editable after sending).
  */
 
 type Ctx = { params: Promise<{ roundId: string; intakeId: string }> };
@@ -38,8 +41,12 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (caller instanceof NextResponse) return caller;
   const { user, db } = caller;
   const { roundId, intakeId } = await ctx.params;
+  // The same per-person read allowance the availability read takes.
+  const hit = rateLimit(`intake-apply:access:read:${user.uid}`, APPLICANT_RATE_LIMITS.saveUidMax, APPLICANT_RATE_LIMITS.windowMs);
+  if (!hit.ok) return tooManyAttempts(hit.retryAfterSeconds);
   try {
-    const here = await loadApplyContext(db, readerOf(db), roundId, intakeId, new Date());
+    // Nothing here reads a question: the term and the run are enough.
+    const here = await loadApplyContext(db, readerOf(db), roundId, intakeId, new Date(), { withSets: false });
     if (!here.ok || (await draftIsHiddenFrom(db, readerOf(db), here.context, user.uid))) {
       return NextResponse.json({ error: NO_SUCH_FORM }, { status: 404, headers: NOT_KEPT });
     }

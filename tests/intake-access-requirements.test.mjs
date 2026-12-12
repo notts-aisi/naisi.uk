@@ -231,6 +231,23 @@ describe("2. the marker", () => {
   });
 });
 
+describe("2b. a change made through the sent application's own box", () => {
+  const putAccess = (who, value) => call(who, ownAccessRoute.PUT, { roundId: TERM, intakeId: INTAKE }, { body: { accessRequirements: value } });
+  const longAgo = new Date("2026-01-05T10:00:00Z");
+
+  test("the admin's marker reads 'updated after sending', and the application did not move", async () => {
+    fresh({
+      [appPath("cora")]: sentApp("cora", INTAKE, { sentAt: longAgo }),
+      [accessPath("cora")]: { accessRequirements: "before sending", accessRequirementsUpdatedAt: longAgo },
+    });
+    assert.equal((await markers("zach")).body.markers.cora.label, "Access requirements");
+    const application = JSON.stringify(world.db.read(appPath("cora")));
+    assert.equal((await putAccess("cora", "changed after sending")).status, 200);
+    assert.equal(JSON.stringify(world.db.read(appPath("cora"))), application);
+    assert.match((await markers("zach")).body.markers.cora.label, /^Access requirements · updated after sending, \d{1,2} \w{3} \d{4}$/);
+  });
+});
+
 describe("3. nothing of it travels with a list or an application", () => {
   test("no payload of the lead or a reviewer carries a marker, a field for the answer or the answer", async () => {
     fresh();

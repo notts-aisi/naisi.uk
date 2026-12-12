@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import Card from "@/components/ui/Card";
 import OutcomeSlot from "@/features/applications/applyIntake/OutcomeSlot";
+import SentAccessRequirements from "@/features/applications/applyIntake/SentAccessRequirements";
 import ReadOnlyAnswers from "@/features/applications/applyIntake/ReadOnlyAnswers";
 import * as W from "@/features/applications/applyIntake/words";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
@@ -116,10 +117,15 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
   return shell(
     <>
       <Card padding="lg" className={styles.empty}>
-        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack, page.confirm !== null && page.confirm.address === null)}</p>
+        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack, W.onlyTheCheckLeft(page.confirm))}</p>
         {page.confirm ? <div className={styles.emptyBody}><ConfirmEmailButton target={page.confirm} /></div> : null}
       </Card>
       <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
+      {page.acceptsAccess ? (
+        <Card padding="lg" className={styles.empty}>
+          <SentAccessRequirements termId={roundId} intakeId={intakeId} />
+        </Card>
+      ) : null}
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>
       <p className={styles.rowBlurb}>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
       <ReadOnlyAnswers about={page.about} sections={page.sections} strays={page.strayAnswers} />

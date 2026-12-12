@@ -17,7 +17,7 @@ export type PublicTestimonial = {
   quote: string;
   /** The name when it is shown, otherwise "Fellow". */
   who: string;
-  /** School, year and course and term as far as they are shown; else the course and term. */
+  /** School, year and course and term as far as they are shown; empty when none is. */
   meta: string;
   links: PublicTestimonialLink[];
 };
@@ -28,21 +28,19 @@ function shownValue(doc: TestimonialDoc, key: FieldKey): string {
 }
 
 /**
- * The second line. It always ENDS with the term: "[School] · [Year] · [term]",
- * "[School] · [term]", "[term]" alone. The term is the shown "Course and term"
- * line when there is one, otherwise the term the testimonial is labelled with.
- * With nothing at all shown (not even the name) it is the course and the term.
+ * The second line: "[School] · [Year] · [course and term]", each part only when its own switch is on. The course and
+ * term follow THEIR switch like every other line (the privacy policy says they are shown only if the person chose):
+ * switched on, it is the words typed for it, or the term the testimonial is labelled with when there are none;
+ * switched off, neither the course nor the term is shown. With every line off the line is empty, and the quote
+ * stands under "Fellow" alone.
  */
-function attribution(doc: TestimonialDoc, courseTitle: string, nameShown: boolean): string {
+function attribution(doc: TestimonialDoc): string {
   const front = (["school", "year"] as const).map((key) => shownValue(doc, key)).filter(Boolean);
-  const courseTerm = shownValue(doc, "courseTerm");
-  if (!nameShown && front.length === 0 && courseTerm === "") {
-    return [courseTitle, doc.intakeLabel].filter((part) => part !== "").join(" · ");
-  }
-  return [...front, courseTerm || doc.intakeLabel].filter((part) => part !== "").join(" · ");
+  const termLine = doc.fields.courseTerm.shown ? doc.fields.courseTerm.value || doc.intakeLabel : "";
+  return [...front, termLine].filter((part) => part !== "").join(" · ");
 }
 
-export function projectTestimonial(doc: TestimonialDoc, courseTitle: string): PublicTestimonial {
+export function projectTestimonial(doc: TestimonialDoc, _courseTitle?: string): PublicTestimonial {
   const name = shownValue(doc, "name");
   const links: PublicTestimonialLink[] = [];
   for (const [key, label] of [["linkedin", LINKEDIN_LINK], ["website", WEBSITE_LINK]] as const) {
@@ -53,7 +51,7 @@ export function projectTestimonial(doc: TestimonialDoc, courseTitle: string): Pu
   return {
     quote: doc.quote,
     who: name || PUBLIC_WHO_FALLBACK,
-    meta: attribution(doc, courseTitle, name !== ""),
+    meta: attribution(doc),
     links,
   };
 }

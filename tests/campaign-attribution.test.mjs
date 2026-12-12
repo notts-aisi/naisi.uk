@@ -30,9 +30,30 @@ import { createLoader } from "./lib/tsLoader.mjs";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const { loadTs } = createLoader();
-const { attributedSource, campaignSlugFromSearch, isLinkInterest, LINK_INTERESTS } = await loadTs(
+const { attributedSource, campaignSlugFromSearch, courseFromSearch, isLinkInterest, LINK_INTERESTS, MAX_SOURCE } = await loadTs(
   "lib/campaign/attribution.ts",
 );
+
+test("a course id as long as the site makes them (fifty characters) is kept, and the source stays within what the route keeps", () => {
+  // A real id: a forty-character slug, two underscores, eight characters of suffix.
+  const id = `${"governance-and-macrostrategy-fellowshi".padEnd(40, "x")}__a1b2c3d4`;
+  assert.equal(id.length, 50);
+  assert.equal(courseFromSearch(`?course=${id}`), id);
+  assert.equal(courseFromSearch(`?course=${id}x`), null, "fifty-one is more than the site makes");
+  // Alone, and on a page's own label.
+  assert.equal(attributedSource({ source: "homepage", search: `?course=${id}` }), `homepage:course:${id}`);
+  // With a code: the longest slug and the longest id still fit.
+  const withCode = attributedSource({ source: "homepage", search: `?q=sixteen-chars-xx&course=${id}` });
+  assert.equal(withCode, `qr:sixteen-chars-xx:course:${id}`);
+  assert.ok(withCode.length <= MAX_SOURCE);
+  // With a code and an interest it would pass 80, so the interest is the part dropped, and the course stays.
+  const all = attributedSource({ source: "homepage", search: `?q=sixteen-chars-xx&course=${id}`, interest: "facilitator" });
+  assert.equal(all, withCode);
+  assert.ok(all.length <= MAX_SOURCE);
+  // A shorter whole keeps its interest.
+  assert.equal(attributedSource({ source: "links", search: "?course=short-id", interest: "fellowship" }), "links:course:short-id:fellowship");
+  assert.equal(MAX_SOURCE, 80);
+});
 
 test("a scanned code's slug is read from the query string", () => {
   assert.equal(campaignSlugFromSearch("?q=flyer"), "flyer");

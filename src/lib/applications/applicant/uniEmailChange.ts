@@ -1,6 +1,5 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { findVerifiedUniEmailOwner } from "@/lib/firestore/uniEmailOwnership";
 import { validateUniversityEmail } from "@/lib/firestore/users";
 import { aboutYouFromAccount } from "./account";
 import {
@@ -18,8 +17,11 @@ import {
  * holds it to every rule that form's own path holds an address to:
  *
  *  - the same validator (`validateUniversityEmail`), on the server;
- *  - one university address per account across the site (`findVerifiedUniEmailOwner`, the lookup the confirmation
- *    itself uses), answered in the confirmation's own sentence, which never says whose the address is;
+ *  - one university address per account across the site, held where it matters: the confirmation link refuses an
+ *    address another account has confirmed, in its own sentence, which never says whose the address is, and the
+ *    send route sends that address's inbox its "you already have an account" email instead of a link. THE ADDRESS
+ *    IS STORED, UNCONFIRMED, WHETHER OR NOT ANOTHER ACCOUNT HOLDS IT: the answer, the stored account and the reads
+ *    afterwards are the same for a free address and a taken one, so nothing here tells anybody which it was;
  *  - the lock after a bounce (`profile.universityEmailLockUntil`), and the same hand-off to it when the address
  *    that bounced is replaced: `universityEmailWasSuppressed` is cleared and a lock of a day is set;
  *  - a changed address drops any confirmation stamp, as the profile form does (`profile.uniEmailVerifiedAt`).
@@ -55,12 +57,6 @@ export async function setWaitingAccountUniversityEmail(db: Firestore, uid: strin
   const invalid = validateUniversityEmail(address);
   if (invalid) return refuse(400, invalid);
 
-  // Another account holds it? A lookup over the accounts, as the confirmation's own is; asked again at the link. It is NOT
-  // said: the answer is the same whether the address is free or taken (an oracle for "has a confirmed account" would
-  // be a new disclosure), nothing is stored for a taken one, and the send route tells only the inbox's owner (its "you
-  // already have an account" email). Every other check below runs the same for both.
-  const taken = (await findVerifiedUniEmailOwner(db, address, uid)) !== null;
-
   const ref = db.collection("users").doc(uid);
   return db.runTransaction(async (tx): Promise<UniEmailChange> => {
     const snap = await tx.get(ref);
@@ -93,7 +89,7 @@ export async function setWaitingAccountUniversityEmail(db: Firestore, uid: strin
     } else {
       patch["profile.universityEmailLockUntil"] = FieldValue.delete();
     }
-    if (!taken) tx.update(ref, patch);
-    return { ok: true, address, changed: !taken, preferredName };
+    tx.update(ref, patch);
+    return { ok: true, address, changed: true, preferredName };
   });
 }

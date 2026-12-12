@@ -5,7 +5,7 @@
  * honestly whether something was saved.
  */
 
-export type Done<T> = { ok: true; body: T } | { ok: false; status: number; error: string; retry: boolean; issues?: Issue[] };
+export type Done<T> = { ok: true; body: T } | { ok: false; status: number; error: string; retry: boolean; issues?: Issue[]; questionId?: string };
 export type Issue = { setId: string | null; questionId: string | null; message: string };
 
 const OFFLINE = "We could not reach the site. Check your connection.";
@@ -34,6 +34,7 @@ async function call<T>(url: string, method: "PUT" | "POST", body: unknown, keepa
       error: typeof parsed.error === "string" && parsed.error ? parsed.error : "We could not save that. Try again in a moment.",
       retry: response.status === 429 || response.status >= 500 || parsed.retry === true,
       issues: Array.isArray(parsed.issues) ? (parsed.issues as Issue[]) : undefined,
+      questionId: typeof parsed.questionId === "string" ? parsed.questionId : undefined,
     };
   } catch {
     return { ok: false, status: 0, error: OFFLINE, retry: true };

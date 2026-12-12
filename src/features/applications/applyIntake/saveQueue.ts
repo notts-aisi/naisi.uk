@@ -51,6 +51,10 @@ export class SaveQueue {
   private since: number | null = null;
   private retryMs = RETRY_FIRST_MS;
   private stopped = false;
+  /** What the server refused as it stands and the person has not changed since: never "Saved" while this holds anything. */
+  private refused = new Set<string>();
+  /** Set when the screen is put away: the save made then is the last try, and no retry outlives the screen. */
+  private gone = false;
   private last: Extract<SaverState, { kind: "failed" }> | null = null;
   private readonly send: Sender;
   private readonly onState: (state: SaverState) => void;
@@ -93,12 +97,21 @@ export class SaveQueue {
     const held = this.pending.sections.get(setId) ?? new Map<string, unknown>();
     held.set(questionId, value);
     this.pending.sections.set(setId, held);
+    this.answered(`${setId}\u0000${questionId}`, `${setId}\u0000*`);
     this.touch();
   }
 
   weekChanged(days: string[]) {
     this.pending.week = days;
+    this.answered("week");
     this.touch();
+  }
+
+  /** Changing a refused answer takes it out of the refused set; once it is empty the refusal no longer stands. */
+  private answered(...keys: string[]) {
+    let removed = false;
+    for (const key of keys) removed = this.refused.delete(key) || removed;
+    if (removed && this.refused.size === 0 && !this.stopped) this.last = null;
   }
 
   /** Save what is waiting. `confirm` starts the application even when nothing is waiting. */
@@ -108,6 +121,8 @@ export class SaveQueue {
     while (this.flight) await this.flight;
     if (!this.dirty && (this.began || !confirm)) {
       this.since = null;
+      // An answer the server refused is on the screen and not saved: not saved, whatever else is.
+      if (this.refused.size > 0) return false;
       if (this.last === null) this.onState({ kind: "saved", at: Date.now() });
       return true;
     }
@@ -119,8 +134,9 @@ export class SaveQueue {
     const ok = await attempt;
     this.flight = null;
     if (ok) {
+      if (this.refused.size > 0) return false;
       if (!this.dirty) this.onState({ kind: "saved", at: Date.now() });
-      else this.schedule(SETTLE_MS);
+      else if (!this.gone) this.schedule(SETTLE_MS);
     }
     return ok;
   }
@@ -130,7 +146,8 @@ export class SaveQueue {
     for (const [setId, held] of taken.sections) bodies.push({ kind: "answers", setId, answers: Object.fromEntries(held) });
     if (taken.week) bodies.push({ kind: "week", days: taken.week });
     if (bodies.length === 0) bodies.push({ kind: "start" });
-    for (const body of bodies) {
+    for (let at = 0; at < bodies.length; at += 1) {
+      const body = bodies[at];
       const result = await this.send(body, leaving);
       if (result.ok) {
         this.began = true;
@@ -141,16 +158,21 @@ export class SaveQueue {
       if (stops) this.stopped = true;
       // Put back what was not saved when a later try can save it; a request the server would not take is dropped.
       if (retries || stops) this.restore(taken);
-      this.last = { kind: "failed", message: result.error, final: stops, status: result.status };
+      else this.restoreAfterRefusal(bodies.slice(at + 1), body, result.questionId);
+      // A refusal the server will not take as it stands is for good until that answer is changed.
+      this.last = { kind: "failed", message: result.error, final: stops || !retries, status: result.status };
       this.onState(this.last);
       if (retries && !stops) {
-        this.schedule(this.retryMs);
+        if (!this.gone) this.schedule(this.retryMs);
         this.retryMs = Math.min(RETRY_MAX_MS, this.retryMs * 2);
+      } else if (!stops && this.dirty) {
+        // What was put back after a refused request goes on its way too.
+        if (!this.gone) this.schedule(SETTLE_MS);
       }
       return false;
     }
     this.since = null;
-    this.last = null;
+    if (this.refused.size === 0) this.last = null;
     this.retryMs = RETRY_FIRST_MS;
     return true;
   }
@@ -165,9 +187,33 @@ export class SaveQueue {
     if (taken.week && this.pending.week === null) this.pending.week = taken.week;
   }
 
+  /**
+   * One request was refused as it stands: only what the server would not take
+   * is dropped. Every request after it, and every other answer of the refused
+   * section, goes back to be sent; when the server did not say which question
+   * it refused, the whole refused section is dropped, for sending it again
+   * would be refused again.
+   */
+  private restoreAfterRefusal(later: SaveBody[], refused: SaveBody, questionId: string | undefined) {
+    const back: Pending = { sections: new Map(), week: null };
+    if (refused.kind === "answers") this.refused.add(questionId !== undefined ? `${refused.setId}\u0000${questionId}` : `${refused.setId}\u0000*`);
+    if (refused.kind === "week") this.refused.add("week");
+    if (refused.kind === "answers" && questionId !== undefined) {
+      const rest = new Map(Object.entries(refused.answers));
+      rest.delete(questionId);
+      if (rest.size > 0) back.sections.set(refused.setId, rest);
+    }
+    for (const body of later) {
+      if (body.kind === "answers") back.sections.set(body.setId, new Map(Object.entries(body.answers)));
+      else if (body.kind === "week") back.week = body.days;
+    }
+    this.restore(back);
+  }
+
   /** The screen is being put away: send what is waiting now, and stop the timer. */
   dispose(): Promise<boolean> {
     this.clear();
+    this.gone = true;
     return this.dirty && !this.stopped ? this.flush(true) : Promise.resolve(true);
   }
 }

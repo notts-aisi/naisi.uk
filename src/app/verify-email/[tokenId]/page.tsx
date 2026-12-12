@@ -3,7 +3,7 @@ import BrandMark from "@/components/BrandMark";
 import Card from "@/components/ui/Card";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getSessionUid } from "@/lib/firebase/session";
-import { STALE_LINK, confirmUniEmailVerification } from "@/lib/email/confirmUniEmailVerification";
+import { STALE_LINK, STALE_LINK_PROFILE_HINT, confirmUniEmailVerification } from "@/lib/email/confirmUniEmailVerification";
 import { confirmLoginEmailVerification } from "@/lib/email/confirmLoginEmailVerification";
 import { verifyToken } from "@/lib/signedTokens";
 import LoginEmailVerified from "./LoginEmailVerified";
@@ -116,7 +116,7 @@ export default async function VerifyEmailLandingPage({
           ) : result.status === "stale" ? (
             <>
               <h1>This link is out of date</h1>
-              <p>{STALE_LINK}</p>
+              <p>{STALE_LINK} {STALE_LINK_PROFILE_HINT}</p>
             </>
           ) : (
             <>

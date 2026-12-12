@@ -29,6 +29,7 @@ import { makeWorld } from "./lib/handoverWorld.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 const loader = createLoader({ stubs: new Map([["server-only", "export {};"]]) });
+const { whatStopsASend } = await loader.loadTs("features/applications/applyIntake/sendGate.ts");
 const { SaveQueue, SETTLE_MS } = await loader.loadTs("features/applications/applyIntake/saveQueue.ts");
 
 /** A queue over a network that answers what the test says, and keeps what it was sent. */
@@ -124,7 +125,7 @@ describe("a refusal says why, and only stops what it must", () => {
     const { q, sent, states } = queue({ answers: [refusal(400, "That answer is too long to keep.")] });
     q.changed("set-a", "hope", "x".repeat(10));
     assert.equal(await q.flush(), false);
-    assert.equal(q.failure().final, false);
+    assert.equal(q.failure().final, true, "the server will not take it as it stands: it is not tried again, and the notice says so");
     assert.equal(q.failure().message, "That answer is too long to keep.");
     assert.equal(q.dirty, false, "the refused answer is not sent again for ever");
     q.changed("set-a", "note", "next");
@@ -132,6 +133,61 @@ describe("a refusal says why, and only stops what it must", () => {
     assert.equal(sent.length, 2);
     assert.deepEqual(sent[1].body.answers, { note: "next" });
     assert.equal(states.at(-1).kind, "saved");
+  });
+
+  test("one refusal loses nothing else: every later request and the rest of the refused section go on, and saved is not said before then", async () => {
+    const first = queue({ answers: [{ ...refusal(400, "Pick one of the choices."), questionId: "hope" }] });
+    first.q.changed("set-a", "hope", "refused");
+    first.q.changed("set-a", "note", "kept from the refused section");
+    first.q.changed("set-b", "why", "kept from the next section");
+    assert.equal(await first.q.flush(), false);
+    assert.equal(first.sent.length, 1, "the first request is the refused one");
+    assert.equal(first.q.dirty, true, "the other two answers wait to be sent");
+    assert.ok(!first.states.some((state) => state.kind === "saved"), "saved is not said while something typed is unsaved");
+    assert.equal(first.q.failure().message, "Pick one of the choices.");
+    // The put-back answers go out, but the refused one is on the screen and not saved: never saved, and Send is held back.
+    assert.equal(await first.q.flush(), false);
+    const later = first.sent.slice(1).map((each) => each.body);
+    assert.deepEqual(later, [
+      { kind: "answers", setId: "set-a", answers: { note: "kept from the refused section" } },
+      { kind: "answers", setId: "set-b", answers: { why: "kept from the next section" } },
+    ]);
+    assert.equal(first.q.dirty, false);
+    assert.ok(!first.states.some((state) => state.kind === "saved"), "saved is never said while the refused answer stands");
+    assert.equal(first.q.failure().message, "Pick one of the choices.", "the server's sentence stays");
+    assert.equal(first.q.failure().final, true);
+    const sentBefore = first.sent.length;
+    assert.equal(await first.q.flush(false, true), false, "a flush asked for by Send answers false while the refusal stands");
+    assert.equal(first.sent.length, sentBefore, "and sends nothing");
+    // Changing the refused answer clears it: everything saves and Send goes.
+    first.q.changed("set-a", "hope", "a choice that is offered");
+    assert.equal(first.q.failure(), null);
+    assert.equal(await first.q.flush(false, true), true);
+    assert.deepEqual(first.sent.at(-1).body, { kind: "answers", setId: "set-a", answers: { hope: "a choice that is offered" } });
+    assert.equal(first.states.at(-1).kind, "saved");
+    await first.q.dispose();
+  });
+
+  test("no retry outlives the screen: once disposed, a failed save schedules nothing", async () => {
+    const { q, sent } = queue({ answers: [refusal(500, "A fault."), refusal(500, "A fault.")] });
+    q.changed("set-a", "hope", "typed just before leaving");
+    assert.equal(await q.dispose(), false, "the save made on leaving fails");
+    assert.equal(q.dirty, true, "what was typed is still held");
+    const count = sent.length;
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+    assert.equal(sent.length, count, "no timer sent anything after the screen went");
+  });
+
+  test("a refusal that does not name the question drops that section and still sends the later ones", async () => {
+    const { q, sent } = queue({ answers: [refusal(400, "No.")] });
+    q.changed("set-a", "hope", "x");
+    q.changed("set-a", "note", "y");
+    q.changed("set-b", "why", "z");
+    assert.equal(await q.flush(), false);
+    assert.equal(await q.flush(), false, "the later section goes, but the whole refused section stands until one of its answers changes");
+    assert.deepEqual(sent.slice(1).map((each) => each.body), [{ kind: "answers", setId: "set-b", answers: { why: "z" } }]);
+    q.changed("set-a", "note", "y again");
+    assert.equal(await q.flush(), true);
   });
 
   test("a lost connection and a fault at our end keep what is waiting, to be tried again", async () => {
@@ -176,13 +232,65 @@ describe("the screen keeps the promises a browser would test", () => {
     assert.match(screen, /goTo\(stepOfProblem\(problem\) \?\? each\.id\)/);
   });
 
+  test("Send asks the one gate, with Autumn's sentence for the box, before any send request", () => {
+    assert.match(screen, /whatStopsASend\(\{/);
+    assert.match(screen, /settleAccess: \(\) => access\.settle\(\)/);
+    assert.match(screen, /accessNotSaved: ACCESS_NOT_SAVED_SO_NOT_SENT/);
+    const send = screen.slice(screen.indexOf("async function send()"));
+    assert.ok(send.indexOf("whatStopsASend") < send.indexOf("sendRequest("), "the gate is before the send request");
+    const hookSource = read("src/features/applications/apply/useAccessRequirements.ts");
+    assert.match(hookSource, /export const ACCESS_NOT_SAVED_SO_NOT_SENT\s*=\s*"We could not save what you wrote under Access requirements, so nothing has been sent\. Try again in a moment\."/);
+    const autumn = read("src/features/applications/apply/ApplicationForm.tsx");
+    assert.match(autumn, /setSendError\(ACCESS_NOT_SAVED_SO_NOT_SENT\)/);
+    assert.doesNotMatch(screen, /We could not save what you wrote under Access/, "one copy of the sentence");
+  });
+
+  test("send is run for real: a box that cannot be saved stops it, and so does a refusal still standing", async () => {
+    const ACCESS = "We could not save what you wrote under Access requirements, so nothing has been sent. Try again in a moment.";
+    let sends = 0;
+    const attempt = async (parts) => {
+      const stopped = await whatStopsASend({ failure: () => null, accessNotSaved: ACCESS, ...parts });
+      if (stopped === null) sends += 1;
+      return stopped;
+    };
+    assert.equal(await attempt({ flush: async () => true, settleAccess: async () => false }), ACCESS);
+    assert.equal(sends, 0, "nothing was sent while the box could not be saved");
+    let order = [];
+    assert.equal(await attempt({ flush: async () => (order.push("answers"), true), settleAccess: async () => (order.push("box"), true) }), null);
+    assert.deepEqual(order, ["answers", "box"], "the answers first, then the box");
+    assert.equal(sends, 1);
+    // A refusal still standing: the server's own sentence, and the box is not even asked.
+    let asked = false;
+    const refused = await attempt({
+      flush: async () => false,
+      failure: () => ({ message: "Pick one of the choices.", final: true }),
+      settleAccess: async () => ((asked = true), true),
+    });
+    assert.match(refused, /^Pick one of the choices\. What you wrote is kept on this screen\.$/);
+    assert.equal(asked, false);
+    assert.equal(sends, 1);
+  });
+
+  test("the box schedules no retry once the screen is gone (read from the hook's source: it has no React harness)", () => {
+    const hookSource = read("src/features/applications/apply/useAccessRequirements.ts");
+    assert.match(hookSource, /gone\.current = true;/);
+    assert.match(hookSource, /else if \(!stopped\.current && !gone\.current\) \{\s*[^}]*schedule\(retryMs\.current\)/);
+    assert.match(hookSource, /else if \(!gone\.current\) schedule\(SETTLE_MS\)/);
+  });
+
+  test("the box is saved when the screen is put away with a change waiting", () => {
+    const hookSource = read("src/features/applications/apply/useAccessRequirements.ts");
+    assert.match(hookSource, /flushOnLeave/);
+    assert.match(hookSource, /void flush\(true\)/);
+  });
+
   test("the order is saved on leaving its step, and no button asks for it", () => {
     assert.doesNotMatch(screen + words, /Keep this order/);
     assert.match(screen, /if \(leavingRank && id !== "rank"\) void reorder\(order\)/);
   });
 
   test("a send after a refusal for good says the server's sentence and that what was written is kept", () => {
-    assert.match(screen, /refused\?\.final/);
+    assert.match(read("src/features/applications/applyIntake/sendGate.ts"), /refused\?\.final/);
     assert.match(words, /What you wrote is kept on this screen\./);
   });
 

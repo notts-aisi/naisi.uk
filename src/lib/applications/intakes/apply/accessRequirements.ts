@@ -5,9 +5,10 @@ import { accessRequirementsIn, accessRequirementsRef } from "../../applicant/acc
 import { isId } from "../../keys";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readerOf } from "./context";
-import { ALREADY_SENT, NOT_STARTED, NO_SUCH_FORM } from "./model";
+import { NOT_STARTED, NO_SUCH_FORM } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
-import { ApplyRefusal, openContext, type Applicant } from "./store";
+import { ApplyRefusal, isDeadInvitation, openContext, type Applicant } from "./store";
+import { intakeTaking } from "./window";
 
 /**
  * THE ACCESS-REQUIREMENTS ANSWER OF A PER-COURSE TERM, through a door of its
@@ -23,10 +24,20 @@ import { ApplyRefusal, openContext, type Applicant } from "./store";
  *
  * A row is found again only through an application (it carries no uid of its
  * own), so it is written only inside a transaction that has read the caller's
- * application to THIS intake, started and not yet sent. A save for an
- * application that does not exist writes nothing and says so; one for a sent
- * application is refused as every other change to it is. The same window as
- * the application's own saves applies: the intake is taking applications now.
+ * application to THIS intake, started or sent. A save for an application that
+ * does not exist writes nothing and says so.
+ *
+ * ## After sending
+ *
+ * The box stays editable after an application is sent, because what a person
+ * needs in order to take part can change. A save through a SENT application
+ * writes the term's private row and nothing else: the application document is
+ * never written, so it is byte for byte what it was. Such a save does not need
+ * the intake to be taking applications (a closed intake's applicant can still
+ * tell us), only a term that takes writes, an intake that is shown to this
+ * person and an application of their own on it. Beside an application not yet
+ * sent, the same window as the application's own saves applies: the intake is
+ * taking applications now. Every other change to a sent application is refused.
  *
  * Reading it back to its author needs no application, only a term and an
  * intake that exist.
@@ -67,14 +78,19 @@ export async function saveOwnTermAccessRequirements(
 ): Promise<string> {
   return db.runTransaction(async (tx: Transaction) => {
     const reader = readerOf(db, tx);
-    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
+    const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: false, uid: user.uid });
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(ctx.termId, ctx.intakeId, user.uid));
     const ownRef = accessRequirementsRef(db, termId, user.uid);
     const [snap, row] = await Promise.all([reader.doc(appRef), reader.doc(ownRef)]);
     if (!snap.exists) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });
     const application = normaliseIntakeApplication(snap.id, snap.data());
     if (!application) throw new ApplyRefusal(409, NO_SUCH_FORM);
-    if (application.wasSent) throw new ApplyRefusal(409, ALREADY_SENT);
+    // A declined or withdrawn invitation is no application any more: it answers as no application does.
+    if (isDeadInvitation(application)) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });
+    if (!application.wasSent) {
+      const taking = intakeTaking(ctx.view, now);
+      if (!taking.ok) throw new ApplyRefusal(403, taking.sentence);
+    }
     // When the answer CHANGED is kept on the row beside it, so an admin can be told it was changed after the
     // person sent (`../review/accessRequirements.ts`). A save that changes nothing keeps the time it had.
     const changed = accessRequirementsIn(row) !== value;

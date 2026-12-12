@@ -104,6 +104,14 @@ export async function readAccount(reader: Reader, db: Firestore, uid: string): P
 // What a person holds
 // ---------------------------------------------------------------------------
 
+/**
+ * An invitation record that is no application any more: the person declined it, or its result was withdrawn (or
+ * cannot be read). It is left out of the order a person must put their courses in and out of the lists of what they
+ * have applied to. A live invitation (unanswered or accepted) is not dead.
+ */
+export const isDeadInvitation = (application: Pick<IntakeApplicationDoc, "via" | "result" | "reply">): boolean =>
+  application.via === "invitation" && (application.result === null || application.reply?.answer === "declined");
+
 /** Everything of the person's own the screens and the send read, from one set of reads. */
 export type OwnState = {
   application: IntakeApplicationDoc | null;
@@ -144,7 +152,7 @@ export async function readOwnState(db: Firestore, reader: Reader, ctx: ApplyCont
     const snap = otherSnaps[at];
     if (!snap?.exists) return;
     const read = normaliseIntakeApplication(snap.id, snap.data());
-    if (read) others.set(other.intakeId, read);
+    if (read && !isDeadInvitation(read)) others.set(other.intakeId, read);
   });
   return {
     application: appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null,

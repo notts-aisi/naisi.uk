@@ -11,6 +11,8 @@ export type ConfirmUniEmailResult =
 
 /** Said where "University email verified" would have been, for a link made for an address the account no longer holds. */
 export const STALE_LINK = "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.";
+/** Said after the stale-link sentence on the landing page: a link sent before the profile was saved is for an address the account does not hold yet. */
+export const STALE_LINK_PROFILE_HINT = "If you have just changed it on your profile, save your profile and open this link again.";
 
 /**
  * Shared confirmation logic for the uni-email magic link. Called both by the
@@ -120,34 +122,30 @@ export async function confirmUniEmailVerification(
 
   if (!data.verifiedAt) {
     const now = Timestamp.now();
-    const batch = db.batch();
-    batch.update(ref, { verifiedAt: now });
-
-    // Also stamp the user doc so `profile.uniEmailVerifiedAt` reflects the
-    // current verification state without needing the user to submit a form.
-    // Only stamp if the user's current `profile.universityEmail` still matches
-    // the address that was just verified — if they changed it in the meantime,
-    // the old verification doesn't apply to the new address and we'd be
-    // falsely marking them verified.
-    if (authUid && verifiedEmail) {
-      const userRef = db.collection("users").doc(authUid);
-      const userSnap = await userRef.get();
-      if (userSnap.exists) {
+    // The check that the account still holds this address and the stamp are ONE transaction: an address swapped in
+    // between (on the profile, or from "Confirm it now") makes the transaction run again against the new address,
+    // so it is never stamped on the strength of a link made for the old one.
+    const gone = await db.runTransaction(async (tx): Promise<boolean> => {
+      const userRef = authUid && verifiedEmail ? db.collection("users").doc(authUid) : null;
+      const userSnap = userRef ? await tx.get(userRef) : null;
+      let stamp = false;
+      if (userRef && userSnap?.exists) {
         const profile = userSnap.data()?.profile as Record<string, unknown> | undefined;
-        const currentUniEmail =
-          (profile?.universityEmail as string | undefined)?.trim().toLowerCase() ?? "";
-        if (currentUniEmail === verifiedEmail) {
-          batch.update(userRef, { "profile.uniEmailVerifiedAt": now });
-        } else {
-          console.log(
-            "[confirmUniEmail] user's current uni email differs from verified address — skipping user-doc stamp",
-            { authUid, currentUniEmail, verifiedEmail },
-          );
+        const currentUniEmail = (profile?.universityEmail as string | undefined)?.trim().toLowerCase() ?? "";
+        // Only stamp if the user's current `profile.universityEmail` still matches the address that was just
+        // verified: the old verification does not apply to a new address, and we would be falsely marking them
+        // verified. An address that has been replaced is the stale link's case, and marks nothing used.
+        if (currentUniEmail === verifiedEmail) stamp = true;
+        else if (currentUniEmail) return true;
+        else {
+          console.log("[confirmUniEmail] user has no uni email on the account — skipping user-doc stamp", { authUid, verifiedEmail });
         }
       }
-    }
-
-    await batch.commit();
+      tx.update(ref, { verifiedAt: now });
+      if (stamp && userRef) tx.update(userRef, { "profile.uniEmailVerifiedAt": now });
+      return false;
+    });
+    if (gone) return { ok: false, error: STALE_LINK, status: 409, stale: true };
   }
 
   console.log("[confirmUniEmail] verified", { tokenId: payload.v, email: data.email });

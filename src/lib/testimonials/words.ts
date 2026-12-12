@@ -42,10 +42,10 @@ export const SCREEN = {
   quoteLabel: "The quote",
   quoteHint: "Their words, as they gave them.",
   termLabel: "Term",
-  termHint: "As it reads under the quote, for example Autumn 2026.",
+  termHint: "Read under the quote when “Course and term” is switched on and has no words of its own, for example Autumn 2026.",
   showsHeading: "What shows with it",
-  showsNote: (course: string, term: string) =>
-    `Each line is only shown if it’s switched on. Switch any off when they ask; with all off it says “Fellow, ${course}, ${term}”.`,
+  showsNote: () =>
+    "Each line is only shown if it’s switched on, the course and term included. Switch any off when they ask; with all off it says just “Fellow”.",
   shown: "Shown",
   switchedOff: "Hidden",
   consentOn: "Consent given on",

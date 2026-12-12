@@ -80,6 +80,9 @@ const RETRY_MAX_MS = 30_000;
 const OFFLINE = "We could not reach the site. Check your connection.";
 const NOT_LOADED = "We could not load what you wrote here before.";
 const NOT_SAVED = "We could not save what you wrote here.";
+/** What is said when Send is pressed and the access-requirements box could not be saved first. */
+export const ACCESS_NOT_SAVED_SO_NOT_SENT =
+  "We could not save what you wrote under Access requirements, so nothing has been sent. Try again in a moment.";
 const DRAFT_NOT_SAVED = "We could not save your application yet, so this is not saved either.";
 
 function url(roundId: string): string {
@@ -162,6 +165,8 @@ export function useAccessRequirements({
   const waitingSince = useRef<number | null>(null);
   const retryMs = useRef(RETRY_FIRST_MS);
   const stopped = useRef(false);
+  /** True once the screen is put away: no retry is scheduled after that. */
+  const gone = useRef(false);
   const latest = useRef({ enabled, saveDraftFirst });
   const flushLater = useRef<() => void>(() => {});
   useEffect(() => {
@@ -254,8 +259,8 @@ export function useAccessRequirements({
       if (ok) {
         // Something may have been typed while the request was away.
         if (value.current.trim() === stored.current) setStatus({ kind: "saved" });
-        else schedule(SETTLE_MS);
-      } else if (!stopped.current) {
+        else if (!gone.current) schedule(SETTLE_MS);
+      } else if (!stopped.current && !gone.current) {
         // Also after a save made as the page was put away: if the page comes
         // back, the try is made again; if it does not, the timer never fires.
         schedule(retryMs.current);
@@ -269,6 +274,24 @@ export function useAccessRequirements({
   useEffect(() => {
     flushLater.current = () => void flush(false, true);
   }, [flush]);
+
+  // Put away with a change still waiting (the browser's Back, a link out):
+  // save it as the page goes, the way a hidden page does.
+  const flushOnLeave = useRef<() => void>(() => {});
+  useEffect(() => {
+    flushOnLeave.current = () => {
+      if (timer.current !== null && value.current.trim() !== stored.current) void flush(true);
+    };
+  }, [flush]);
+  // Once the screen is put away the save made then is the last try: a failed save schedules no retry after it.
+  useEffect(() => {
+    const leave = flushOnLeave;
+    gone.current = false;
+    return () => {
+      leave.current();
+      gone.current = true;
+    };
+  }, []);
 
   const typed = useCallback(
     (next: string) => {

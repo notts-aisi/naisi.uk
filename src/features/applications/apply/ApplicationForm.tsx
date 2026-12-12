@@ -23,7 +23,7 @@ import AboutStep from "./AboutStep";
 import AccessRequirementsBox from "./AccessRequirementsBox";
 import AvailabilityStep from "./AvailabilityStep";
 import SentScreen from "@/features/applications/status/SentScreen";
-import { useAccessRequirements } from "./useAccessRequirements";
+import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "./useAccessRequirements";
 import { waitingSteps } from "@/lib/applications/status/view";
 import CheckStep, { type CheckIssue, type SentState } from "./CheckStep";
 import ChooseStep from "./ChooseStep";
@@ -404,9 +404,7 @@ export default function ApplicationForm({
     // What is in the access-requirements box is saved before a send, too.
     if (!(await access.settle())) {
       setSending(false);
-      setSendError(
-        "We could not save what you wrote under Access requirements, so nothing has been sent. Try again in a moment.",
-      );
+      setSendError(ACCESS_NOT_SAVED_SO_NOT_SENT);
       return;
     }
     const result = await sendApplication(form.id);

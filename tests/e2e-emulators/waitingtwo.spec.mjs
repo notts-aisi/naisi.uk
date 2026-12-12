@@ -161,7 +161,7 @@ test("waiting, the second round: a form for an address, a count of those still w
         assert.equal((await mailbox()).length, beforeCorrection + 1, "the correction sent something other than one email");
         assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS);
         // An address another account has confirmed is answered exactly as a free one (the same sentence on the screen), is
-        // not stored, and only that address's inbox is told, by the email the send route has always sent for such an address.
+        // stored the same way (unconfirmed), and only that address's inbox is told, by the email the send route has always sent for such an address.
         await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).waitFor({ timeout: WAIT });
         await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
         const beforeTaken = (await mailbox()).length;
@@ -171,7 +171,16 @@ test("waiting, the second round: a form for an address, a count of those still w
         const heldBy = await waitForMessagesTo(CONFIRMABLE_ADDRESS, { count: 2, timeoutMs: WAIT });
         assert.equal(heldBy.filter((m) => m.Subject === "You already have a NAISI account").length, 1, "that address's inbox was not told it already has an account");
         assert.equal((await mailbox()).length, beforeTaken + 1, "a taken address was sent more than the one email the send route sends for it");
-        assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS, "a taken address was stored");
+        const takenStored = await account(tamsin);
+        assert.equal(takenStored.profile.universityEmail, CONFIRMABLE_ADDRESS, "a taken address was not stored as a free one is");
+        assert.ok(!takenStored.profile.uniEmailVerifiedAt, "a taken address was stored as confirmed");
+        // The account goes back to the corrected address, whose link is then the newest again.
+        await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
+        await own.getByLabel(A.ADDRESS_LABEL, { exact: true }).fill(CORRECTED_ADDRESS);
+        await pressEnabled(own, W.CONFIRM_NOW);
+        // A link for this address went a moment ago, so the page may say it is on its way or that one was just sent.
+        await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).or(own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, false))).first().waitFor({ timeout: WAIT });
+        assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS);
         // The old link is for the old address: it confirms nothing, is not marked used, and the page says so.
         assert.equal(await openLink(context, oldLink), "This link is out of date");
         assert.ok(!(await account(tamsin)).profile.uniEmailVerifiedAt, "the link for the mistyped address confirmed the corrected one");

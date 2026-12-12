@@ -123,24 +123,38 @@ describe("1. an account with no address adds one", () => {
   });
 });
 
-describe("2. who is refused, and nothing is stored", () => {
+describe("2. who is refused, and nothing is stored for them", () => {
   const before = () => JSON.stringify(world.db.paths().sort().map((p) => [p, world.db.read(p)]));
-  test("an address another account has confirmed is answered exactly as a free one: the same status and body, nothing stored, and only that inbox is told", async () => {
+  test("an address another account has confirmed is answered and stored exactly as a free one, still cannot be confirmed by this account, and only that inbox is told", async () => {
     fresh();
     const free = await add("pia", uni("free.address"));
     assert.equal(free.status, 200);
+    const freeStored = { ...account("pia").profile };
     fresh();
     const taken = await add("pia", SOMEBODY.toUpperCase());
     assert.equal(taken.status, free.status);
     assert.deepEqual(taken.body, free.body, "a taken address is answered differently from a free one");
     assert.ok(!/owen|park|somebody|already/i.test(JSON.stringify(taken.body)));
-    // Nothing is stored on the account (the send route's own token for the address aside), and the one email that goes is
-    // the one the send route has always sent for such an address, to the address and nobody else.
-    assert.equal(account("pia").profile.universityEmail ?? null, null, "a taken address was stored on the account");
-    assert.ok(!account("pia").profile.uniEmailVerifiedAt);
+    // The stored account is the same in kind: the typed address, unconfirmed, the same keys, nothing else moved.
+    const takenStored = account("pia").profile;
+    assert.equal(takenStored.universityEmail, SOMEBODY.toUpperCase(), "the typed address is stored, as a free one is");
+    assert.ok(!takenStored.uniEmailVerifiedAt);
+    assert.deepEqual(Object.keys(takenStored).sort(), Object.keys(freeStored).sort(), "a taken address leaves a different record from a free one");
+    assert.equal(account("pia").role, "pending");
+    // The one email that goes is the one the send route has always sent for such an address, to the address and nobody else.
     assert.equal(world.mail.length, 1);
     assert.equal(world.mail[0].to, SOMEBODY.toLowerCase());
     assert.equal(world.mail[0].subject, "You already have a NAISI account");
+    // The account that owns the address is untouched, and a link for it cannot be driven into a confirmation for this account.
+    assert.equal(account("owen").profile.universityEmail, SOMEBODY);
+    assert.ok(account("owen").profile.uniEmailVerifiedAt);
+    const { signToken } = await lib("signedTokens.ts");
+    const tokenId = "taken-address-link";
+    world.db.seed(`emailVerifications/${tokenId}`, { email: SOMEBODY.toUpperCase().toLowerCase(), authUid: "pia", createdAt: new Date(), expiresAt: new Date(Date.now() + 600_000), verifiedAt: null });
+    const link = await confirmLib.confirmUniEmailVerification(world.db, signToken({ s: "verify-uni-email", v: tokenId }, 600), "pia");
+    assert.equal(link.ok, false, "a taken address was confirmed by an account that does not own it");
+    assert.match(link.error, /already linked to another NAISI account/, "refused for being held elsewhere, not for some other reason");
+    assert.ok(!account("pia").profile.uniEmailVerifiedAt);
   });
 
   test("an account whose role is anything but exactly pending is refused, an unknown or missing role included", async () => {
@@ -248,7 +262,9 @@ describe("3. a mistyped address is replaced", () => {
     assert.equal((await confirmViaToken(token)).ok, true);
     const page = readFileSync(join(process.cwd(), "src/app/verify-email/[tokenId]/page.tsx"), "utf8");
     assert.match(page, /status: "stale"/);
-    assert.match(page, /<p>\{STALE_LINK\}<\/p>/);
+    assert.match(page, /<p>\{STALE_LINK\} \{STALE_LINK_PROFILE_HINT\}<\/p>/);
+    assert.equal(confirmLib.STALE_LINK_PROFILE_HINT, "If you have just changed it on your profile, save your profile and open this link again.");
+    assert.equal(confirmLib.STALE_LINK, "This link was for an address that’s no longer on your account. Use the link in the newest email we sent.", "the error sentence is unchanged");
     // The profile page's own change of address goes through this same function (the link it sends is confirmed here).
     assert.match(readFileSync(join(process.cwd(), "src/app/api/verify-email/confirm/route.ts"), "utf8"), /confirmUniEmailVerification/);
   });

@@ -24,6 +24,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { makeWorld } from "./lib/handoverWorld.mjs";
@@ -51,6 +52,7 @@ const intakeRoute = await formRoute("programmes", "[programmeId]", "intake");
 const confirmationTest = await lib("applications", "intakes", "confirmationTest.ts");
 const confirmationWords = await lib("applications", "intakes", "confirmationWords.ts");
 const normalise = await lib("applications", "intakes", "normalise.ts");
+const mine = await lib("applications", "intakes", "apply", "mine.ts");
 
 // The class `NextResponse` is, taken from a response a route gives a signed-out caller.
 {
@@ -265,12 +267,56 @@ describe("after sending, every route that writes changes nothing", () => {
       () => put("bea", { kind: "week", days: Array.from({ length: 7 }, () => "0".repeat(12)) }),
       () => put("bea", { kind: "start" }),
       () => send("bea"),
-      () => access("bea", "changed"),
     ];
     for (const attempt of tries) assert.equal((await attempt()).status, 409);
     assert.equal(JSON.stringify(world.db.read(appPath("bea"))), application);
     assert.equal(everything(), everythingBefore, "no record of any kind moved");
     assert.equal(world.mail.length, mailBefore);
+  });
+
+  test("the access-requirements box stays editable: a save through the sent application writes the row and nothing else", async () => {
+    fresh();
+    await fillIn("ines");
+    assert.equal((await access("ines", "step-free rooms")).status, 200);
+    assert.equal((await send("ines")).status, 200);
+    const application = JSON.stringify(world.db.read(appPath("ines")));
+    const otherApplications = JSON.stringify(world.db.paths().filter((path) => path !== accessPath("ines") && path !== appPath("ines")).map((path) => [path, world.db.read(path)]));
+    const mailBefore = world.mail.length;
+    assert.equal((await access("ines", "step-free rooms and a quiet room")).status, 200);
+    assert.equal(world.db.read(accessPath("ines")).accessRequirements, "step-free rooms and a quiet room");
+    assert.ok(world.db.read(accessPath("ines")).accessRequirementsUpdatedAt instanceof Date);
+    assert.equal(JSON.stringify(world.db.read(appPath("ines"))), application, "the application is byte for byte what it was");
+    assert.equal(JSON.stringify(world.db.paths().filter((path) => path !== accessPath("ines") && path !== appPath("ines")).map((path) => [path, world.db.read(path)])), otherApplications, "no other record moved");
+    assert.equal(world.mail.length, mailBefore);
+    assert.equal((await call("ines", accessRoute.GET, P())).body.accessRequirements, "step-free rooms and a quiet room");
+  });
+
+  test("a sent application's save needs no open intake, but still a term that takes writes, an intake that is shown and an application of the caller's own", async () => {
+    fresh();
+    await fillIn("ines");
+    await send("ines");
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    assert.equal((await access("ines", "still tell us")).status, 200, "a closed intake's applicant can still tell us");
+    // Somebody with no application on the intake is not let in by anybody else's.
+    assert.equal((await access("bea", "no application here")).status, 409);
+    assert.equal(world.db.read(accessPath("bea")), undefined);
+    // A started application on a closed intake still needs it taking.
+    fresh();
+    await put("ines", { kind: "start" });
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    assert.equal((await access("ines", "too late")).status, 403);
+    assert.equal(world.db.read(accessPath("ines")), undefined);
+    // An intake that does not exist, and an id that is not one.
+    fresh();
+    await fillIn("bea");
+    await send("bea");
+    assert.equal((await call("bea", accessRoute.PUT, P("nope"), { body: { accessRequirements: "x" } })).status, 404);
+    assert.equal((await access("bea", "x".repeat(1501))).status, 400);
+    // A term that no longer takes writes refuses it.
+    world.db.poke(`admissionRounds/${TERM}`, { archived: true });
+    const archived = await access("bea", "after archiving");
+    assert.equal(archived.status, 409, JSON.stringify(archived.body));
+    assert.notEqual(world.db.read(accessPath("bea"))?.accessRequirements, "after archiving");
   });
 
   test("a changed saved answer, made from a second application, leaves the sent one as sent", async () => {
@@ -281,6 +327,93 @@ describe("after sending, every route that writes changes nothing", () => {
     assert.equal((await put("bea", answers(SHARED_A, { hope: `${words(9)} more` }), {}, INTAKE_TWO)).status, 200);
     assert.equal(world.db.read("savedAnswers/bea").answers.hope.value, `${words(9)} more`);
     assert.equal(JSON.stringify(world.db.read(appPath("bea")).sharedSnapshot), snapshot);
+  });
+});
+
+describe("an invitation that was declined or withdrawn is no application in the order or the lists", () => {
+  const invitationDoc = (uid, extra) => ({
+    termId: TERM, intakeId: INTAKE_TWO, courseId: null, uid, email: `${uid}@example.com`, displayName: "Ines", via: "invitation",
+    stage: "started", answers: {}, sharedSnapshot: null, sentAt: new Date("2027-01-10T10:00:00Z"), afterDeadline: false,
+    createdAt: new Date("2027-01-10T10:00:00Z"), updatedAt: new Date("2027-01-10T10:00:00Z"), ...extra,
+  });
+  const live = { outcome: "invitation", sentAt: new Date("2027-01-10T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null };
+  const lineIds = async () => (await mine.listOwnIntakeApplications(world.db, "ines", new Date())).map((line) => line.intakeId);
+
+  test("a declined one and a withdrawn one are left out, and a live or accepted one stays", async () => {
+    for (const [name, extra, stays] of [
+      ["declined", { result: live, reply: { answer: "declined", at: new Date(), reason: "" } }, false],
+      ["withdrawn (no result)", {}, false],
+      ["unanswered", { result: live }, true],
+      ["accepted", { result: live, reply: { answer: "accepted", at: new Date(), reason: "" } }, true],
+    ]) {
+      fresh();
+      await fillIn("ines");
+      world.db.seed(appPath("ines", INTAKE_TWO), invitationDoc("ines", extra));
+      const before = await lineIds();
+      assert.equal(before.includes(INTAKE_TWO), stays, `${name}: the list`);
+      // The order a person must put their courses in: only a live record counts as another application.
+      const answer = await send("ines");
+      if (stays) assert.equal(answer.status, 400, `${name}: an order is owed beside a live invitation`);
+      else assert.equal(answer.status, 200, `${name}: ${JSON.stringify(answer.body)}`);
+    }
+  });
+});
+
+describe("the access box and the states an application can be in", () => {
+  test("a dead invitation cannot write the term's access row, and a live or accepted one keeps today's behaviour", async () => {
+    const doc = (extra) => ({
+      termId: TERM, intakeId: INTAKE_TWO, courseId: null, uid: "ines", email: "ines@example.com", displayName: "Ines", via: "invitation",
+      stage: "started", answers: {}, sharedSnapshot: null, sentAt: new Date("2027-01-10T10:00:00Z"), afterDeadline: false,
+      createdAt: new Date("2027-01-10T10:00:00Z"), updatedAt: new Date("2027-01-10T10:00:00Z"), ...extra,
+    });
+    const live = { outcome: "invitation", sentAt: new Date("2027-01-10T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null };
+    const saveTwo = () => call("ines", accessRoute.PUT, P(INTAKE_TWO), { body: { accessRequirements: "a ramp" } });
+    for (const [name, extra, status] of [
+      ["declined", { result: live, reply: { answer: "declined", at: new Date(), reason: "" } }, 409],
+      ["withdrawn", {}, 409],
+      ["unanswered", { result: live }, 200],
+      ["accepted", { result: live, reply: { answer: "accepted", at: new Date(), reason: "" } }, 200],
+    ]) {
+      fresh();
+      world.db.seed(appPath("ines", INTAKE_TWO), doc(extra));
+      const answer = await saveTwo();
+      assert.equal(answer.status, status, `${name}: ${JSON.stringify(answer.body)}`);
+      if (status === 200) assert.equal(world.db.read(accessPath("ines")).accessRequirements, "a ramp", name);
+      else assert.equal(world.db.read(accessPath("ines")), undefined, `${name}: a dead invitation wrote the row`);
+    }
+    // The declined one answers exactly as a person with no application does.
+    fresh();
+    world.db.seed(appPath("ines", INTAKE_TWO), doc({ result: live, reply: { answer: "declined", at: new Date(), reason: "" } }));
+    const dead = await saveTwo();
+    const none = await call("bea", accessRoute.PUT, P(INTAKE_TWO), { body: { accessRequirements: "a ramp" } });
+    assert.deepEqual([dead.status, dead.body], [none.status, none.body]);
+  });
+
+  test("the sent page is told whether the term takes writes, and an archived or destroying term draws no box", async () => {
+    fresh();
+    await fillIn("ines");
+    await send("ines");
+    const read = () => mine.loadOwnApplicationPage(world.db, { uid: "ines", email: "ines@example.com", role: "member", displayName: "Ines" }, TERM, INTAKE, new Date());
+    assert.equal((await read()).acceptsAccess, true);
+    world.db.poke(`admissionRounds/${TERM}`, { archived: true });
+    assert.equal((await read()).acceptsAccess, false);
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync(join(process.cwd(), "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx"), "utf8");
+    assert.match(page, /page\.acceptsAccess \? \(\s*<Card[^>]*>\s*<SentAccessRequirements/);
+  });
+});
+
+describe("the access-requirements read costs little and is throttled per person", () => {
+  test("it reads no question set, and a person who loops it is slowed after the allowance", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(join(process.cwd(), "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements/route.ts"), "utf8");
+    assert.match(source, /loadApplyContext\(db, readerOf\(db\), roundId, intakeId, new Date\(\), \{ withSets: false \}\)/);
+    fresh();
+    const limit = 300;
+    let last = 0;
+    for (let at = 0; at < limit + 1; at += 1) last = (await call("ines", accessRoute.GET, P())).status;
+    assert.equal(last, 429, "the 301st read in the window is refused");
+    assert.equal((await call("bea", accessRoute.GET, P())).status, 200, "another person is not slowed by it");
   });
 });
 

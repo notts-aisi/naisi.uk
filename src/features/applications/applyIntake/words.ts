@@ -46,7 +46,7 @@ export const ownSub = (answered: number, total: number) => `This course · ${ans
 
 export const ABOUT_LEDE = "From your account. To change any of it, change it on your profile.";
 export const ABOUT_PENDING =
-  "Your join request is still with the committee. You can keep applying while they check it. If you get a place, that approves your account.";
+  "Your join request is still with the committee. You can keep applying while they check it. If you get a place and your university email is confirmed, that approves your account.";
 export const TIME_LEDE =
   "Drag down a day to paint the times you’re usually free, as much or as little as you like. Your usual week carries over to your next application. You can also type your times in, under the week.";
 export const TIME_SAVED_ON_ACCOUNT = "Your usual week is saved on your account, and you can change it again later.";
@@ -112,6 +112,12 @@ export const KEPT_BACK_READ_LATER = "We’ll read it once your university email 
 /** For an account with no university email at all: nothing to confirm, so the sentences say only what is true of it. */
 export const KEPT_BACK_BEFORE_SENDING_NO_ADDRESS = "You can send this now. We’ll read it once we’ve checked your account.";
 export const KEPT_BACK_READ_LATER_NO_ADDRESS = "We’ll read it once we’ve checked your account.";
+/**
+ * Whether only the check of the account is left to wait for: the account has no university email to confirm, or its
+ * address has been confirmed since (`confirm` is null then, because there is nothing to press). Read from the same
+ * `confirm` the page already holds, so the three variants (an address to confirm, none, confirmed) never disagree.
+ */
+export const onlyTheCheckLeft = (confirm: { address: string | null } | null) => confirm === null || confirm.address === null;
 export const keptBackReadLater = (noAddress: boolean) => (noAddress ? KEPT_BACK_READ_LATER_NO_ADDRESS : KEPT_BACK_READ_LATER);
 export const keptBackSent = (label: string | null, noAddress = false) => `${label ? `Sent ${label}.` : "Sent."} ${keptBackReadLater(noAddress)}`;
 export const CHANGE = "Change";

@@ -53,11 +53,16 @@ export function isLinkInterest(value: unknown): value is LinkInterest {
 
 /**
  * A course id as the address bar may carry it: letters, digits, hyphen and
- * underscore, forty at most. Longer than the ids the site makes, shorter than
- * the room `source` has beside a code's slug and an interest (80 characters),
- * so a course can ride along with either.
+ * underscore, fifty at most, which is as long as the ids the site makes (a
+ * forty-character slug, two underscores and eight characters of suffix is the
+ * longest). It fits the room `source` has (80
+ * characters) beside a code's slug; beside a code AND an interest it may not,
+ * and then the interest is the part dropped (`attributedSource`).
  */
-const COURSE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const COURSE_ID = /^[A-Za-z0-9_-]{1,50}$/;
+
+/** The longest `source` the subscription route keeps. */
+export const MAX_SOURCE = 80;
 
 /**
  * The course in a location's query string (`?course=<id>`), or null. Left as
@@ -101,5 +106,8 @@ export function attributedSource(args: {
   const origin = slug ? `qr:${slug}` : args.source;
   const course = courseFromSearch(args.search);
   const withCourse = course ? `${origin}:course:${course}` : origin;
-  return isLinkInterest(args.interest) ? `${withCourse}:${args.interest}` : withCourse;
+  if (!isLinkInterest(args.interest)) return withCourse;
+  const whole = `${withCourse}:${args.interest}`;
+  // A course is the more useful thing to keep: when both do not fit, the interest is the part dropped.
+  return course && whole.length > MAX_SOURCE ? withCourse : whole;
 }

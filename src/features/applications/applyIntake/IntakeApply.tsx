@@ -8,7 +8,7 @@ import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admiss
 import AccessRequirementsBox from "@/features/applications/apply/AccessRequirementsBox";
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import RankList from "@/features/applications/apply/RankList";
-import { useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
+import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
 import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications/apply/icons";
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
@@ -23,6 +23,7 @@ import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { base, rankRequest, sendRequest } from "./client";
 import ConfirmEmailButton from "./ConfirmEmailButton";
 import QuestionField from "./QuestionField";
+import { whatStopsASend } from "./sendGate";
 import { useApplySaver, type SaverState } from "./useApplySaver";
 import * as W from "./words";
 import form from "@/features/applications/apply/form.module.css";
@@ -271,17 +272,16 @@ export default function IntakeApply(props: ApplyProps) {
     setAttempted(true);
     setSendError(null);
     setSending(true);
-    const wasSaved = await saver.flush(false, true);
-    if (!wasSaved) {
+    // The answers, then what is in the access-requirements box: nothing is sent unless both are held.
+    const stopped = await whatStopsASend({
+      flush: () => saver.flush(false, true),
+      failure: () => saver.failure(),
+      settleAccess: () => access.settle(),
+      accessNotSaved: ACCESS_NOT_SAVED_SO_NOT_SENT,
+    });
+    if (stopped !== null) {
       setSending(false);
-      const refused = saver.failure();
-      // A refusal for good (the intake has closed, the session has ended) is said in the server's own
-      // sentence, and what was written is kept; anything else is a try-again.
-      setSendError(
-        refused?.final
-          ? `${refused.message} ${W.KEPT_ON_SCREEN}`
-          : "We could not save your latest changes, so nothing was sent. Try again in a moment.",
-      );
+      setSendError(stopped);
       return;
     }
     const result = await sendRequest(props.termId, props.intakeId);
