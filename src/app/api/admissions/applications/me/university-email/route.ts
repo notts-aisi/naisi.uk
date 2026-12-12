@@ -15,13 +15,16 @@ import { POST as sendConfirmation } from "@/app/api/verify-email/send/route";
  * back. It sits beside the application routes and not in `/api/verify-email/send` because that route is the site's
  * one SEND and answers an address without owning it (it sends the same reply whoever holds the address), while this
  * one CHANGES an account: it needs the applicant's gate (a view-as session is refused first, a signed-out caller
- * is a 401), a refusal in words for an address another account holds, and a transaction on the account's own record.
+ * is a 401) and a transaction on the account's own record.
  *
  * What it does, in order: the gate, a throttle, the address (`setWaitingAccountUniversityEmail`: the validator, one
- * address per account, the lock after a bounce, only a waiting account whose address is not confirmed), and then the
+ * address per account is held where it matters, at the confirmation link and in the send route, not by refusing
+ * here; the lock after a bounce; only a waiting account whose address is not confirmed), and then the
  * send, by calling the send route itself with this request's own session and address (its limits on how often a
  * confirmation may be sent apply, and the email and the way back are exactly what the plain button sends). The
- * address is stored before the send (a taken one is not stored, and is answered exactly as a free one), so a send that fails leaves it where the plain button can send again.
+ * address is stored before the send, so a send that fails leaves it where the plain button can send again. A taken
+ * address is stored too, unconfirmed, and answered exactly as a free one: the confirmation link refuses an address
+ * another account has confirmed, and the send route tells that inbox, not this caller.
  *
  * Nothing but the caller's own account is read or written: the uid is the session's, never the request's.
  */

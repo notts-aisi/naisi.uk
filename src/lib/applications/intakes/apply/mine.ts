@@ -13,6 +13,7 @@ import { readOutcomeCard, type OutcomeCard } from "./ownOutcome";
 import { confirmTargetOf, type ConfirmTarget } from "./confirmTarget";
 import { isDeadInvitation, progressOf, readAccount, readOwnState, type Applicant } from "./store";
 import { sentLabelOf } from "./view";
+import { termRefusesWrites } from "../writable";
 import { intakeTaking } from "./window";
 import { HAVE_CLOSED } from "./model";
 
@@ -166,6 +167,8 @@ export type OwnApplicationPage =
       strayAnswers?: string[];
       /** Whether a week was sent with it. */
       hadWeek: boolean;
+      /** False on a term that refuses writes (archived, or being destroyed): the page draws no access box then. */
+      acceptsAccess: boolean;
       /** What a send said to this person, or null while we are reading (and for a result nobody can read). */
       outcome: OutcomeCard | null;
     }
@@ -261,6 +264,7 @@ export async function loadOwnApplicationPage(
       sections: read.filter((section) => section.questions.length > 0),
       ...(fit.strays.length > 0 ? { strayAnswers: fit.strays } : {}),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
+      acceptsAccess: termRefusesWrites(ctx.stored) === null,
       outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now),
     };
   }

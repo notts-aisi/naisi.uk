@@ -7,7 +7,7 @@ import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from ".
 import { readerOf } from "./context";
 import { NOT_STARTED, NO_SUCH_FORM } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
-import { ApplyRefusal, openContext, type Applicant } from "./store";
+import { ApplyRefusal, isDeadInvitation, openContext, type Applicant } from "./store";
 import { intakeTaking } from "./window";
 
 /**
@@ -85,6 +85,8 @@ export async function saveOwnTermAccessRequirements(
     if (!snap.exists) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });
     const application = normaliseIntakeApplication(snap.id, snap.data());
     if (!application) throw new ApplyRefusal(409, NO_SUCH_FORM);
+    // A declined or withdrawn invitation is no application any more: it answers as no application does.
+    if (isDeadInvitation(application)) throw new ApplyRefusal(409, NOT_STARTED, { retry: true });
     if (!application.wasSent) {
       const taking = intakeTaking(ctx.view, now);
       if (!taking.ok) throw new ApplyRefusal(403, taking.sentence);

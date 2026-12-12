@@ -33,6 +33,13 @@ const applyApi = (intake) => `/api/admissions/forms/${TERM}/intakes/${intake}/ap
  * the navigation once the page's scripts have run, are not part of what is compared (a whole-page reading taken
  * before that moment and one taken after differ in the header alone: seen once in CI on 10 Dec 2026).
  */
+/**
+ * A SENT application's own page holds the access-requirements box, which says "Loading what you wrote before…" until its own
+ * read answers and then draws a count. A reading taken while that is still going differs from one taken after it for no reason
+ * that has to do with what is compared, so a comparison on that page waits for the box's textarea to be enabled first.
+ */
+const boxReady = (page) => page.locator("main textarea:not([disabled])").first().waitFor({ timeout: WAIT });
+
 async function wordsOf(page) {
   const main = page.locator("main");
   assert.equal(await main.count(), 1, "the page has not exactly one <main>, so what is compared is not its content");
@@ -126,6 +133,7 @@ test("negative: what the site refuses", async (t) => {
         const readAt = `${origin}/applications/${TERM}/${INTAKE.foundations}`;
         await elio.goto(readAt, { waitUntil: "domcontentloaded" });
         await elio.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+        await boxReady(elio);
         const before = await wordsOf(elio);
         assert.ok(before.includes("Elio writes:"), "his own answers are not on his page, so the comparison below would prove nothing");
 
@@ -151,6 +159,7 @@ test("negative: what the site refuses", async (t) => {
 
         await elio.goto(readAt, { waitUntil: "domcontentloaded" });
         await elio.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
+        await boxReady(elio);
         assert.equal(await wordsOf(elio), before, "the stored application changed after a refused change");
         assert.ok(!(await wordsOf(elio)).includes("Changed after sending"));
       } finally {

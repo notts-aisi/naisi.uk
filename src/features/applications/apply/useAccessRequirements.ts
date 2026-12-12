@@ -165,6 +165,8 @@ export function useAccessRequirements({
   const waitingSince = useRef<number | null>(null);
   const retryMs = useRef(RETRY_FIRST_MS);
   const stopped = useRef(false);
+  /** True once the screen is put away: no retry is scheduled after that. */
+  const gone = useRef(false);
   const latest = useRef({ enabled, saveDraftFirst });
   const flushLater = useRef<() => void>(() => {});
   useEffect(() => {
@@ -257,8 +259,8 @@ export function useAccessRequirements({
       if (ok) {
         // Something may have been typed while the request was away.
         if (value.current.trim() === stored.current) setStatus({ kind: "saved" });
-        else schedule(SETTLE_MS);
-      } else if (!stopped.current) {
+        else if (!gone.current) schedule(SETTLE_MS);
+      } else if (!stopped.current && !gone.current) {
         // Also after a save made as the page was put away: if the page comes
         // back, the try is made again; if it does not, the timer never fires.
         schedule(retryMs.current);
@@ -281,9 +283,14 @@ export function useAccessRequirements({
       if (timer.current !== null && value.current.trim() !== stored.current) void flush(true);
     };
   }, [flush]);
+  // Once the screen is put away the save made then is the last try: a failed save schedules no retry after it.
   useEffect(() => {
     const leave = flushOnLeave;
-    return () => leave.current();
+    gone.current = false;
+    return () => {
+      leave.current();
+      gone.current = true;
+    };
   }, []);
 
   const typed = useCallback(
