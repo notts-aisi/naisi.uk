@@ -116,7 +116,7 @@ export function decisionStillStands(sent: Pick<SentDecision, "marker" | "markerO
     const has = (v: unknown): boolean => v !== undefined && v !== null;
     if (sent.markerOn === "application") return has(data.result);
     const reversals = Array.isArray(data.reversals) ? data.reversals.length : 0;
-    if (reversal) return reversals === Number(reversal[1]);
+    if (reversal) return reversals === Number(reversal[1]) && (!Array.isArray(data.sent) || data.sent.length === 0);
     if (!send) return false;
     const list = Array.isArray(data.sent) ? data.sent : [];
     if (reversals !== Number(send[1]) || !has(list[Number(send[2])])) return false;

@@ -108,6 +108,12 @@ export default function AddToTermDialog({
         } catch {
           // Storage may be blocked: the intake's general note stands alone.
         }
+        if (notCopied.length > 0) {
+          // Say what the copy left out first; opening the intake then carries the unsaved marker.
+          setLeftOut({ sentences: notCopied, target: `${target}&unsaved=1` });
+          setSaving(false);
+          return;
+        }
         router.push(`${target}&unsaved=1`);
         router.refresh();
         setOpen(false);

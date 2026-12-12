@@ -180,7 +180,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       }
     });
 
-    // WP34b: a reopened view shows what the server holds now, and a reviewer is added or removed on its own.
+    // A reopened view shows what the server holds now, and a reviewer is added or removed on its own.
     await step(STEPS.lead[9], async () => {
       const review = `${origin}/admin/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review`;
       const setupApi = `/api/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review/setup`;

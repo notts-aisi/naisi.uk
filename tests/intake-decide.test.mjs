@@ -533,6 +533,23 @@ describe("a reversal gives a place back once, clears the reply, and says nothing
     assert.deepEqual((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent, []);
   });
 
+  test("a reversal email is not sent once something newer has been sent", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    world.mail.length = 0;
+    // The plan for a reversal email, made before anything newer was sent.
+    const plan = done.value;
+    await decide("tess", "bea", accept);
+    const sentNew = await send("tess", "bea");
+    assert.equal(sentNew.ok, true, JSON.stringify(sentNew));
+    const late = await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", plan);
+    assert.deepEqual([late.emailed, late.why], [false, "the decision has changed since"]);
+    assert.equal(world.mail.length, 0, "the reversal email went after the newer outcome");
+  });
+
   test("a reversal whose email went is never listed, and only a decider may send it again", async () => {
     reset(seed());
     await decide("tess", "bea", accept);
@@ -852,7 +869,7 @@ describe("send the email again with no marker, and an invitation made again afte
     const filled = wordsLib.secondPlaceBoxTemplate({ firstName: asAdmin.firstName, course: asAdmin.secondPlaceCourse, term: view.term, invitation: asAdmin.secondPlaceInvitation }).split("\n\n");
     assert.deepEqual(filled, [
       "Hello Bea,",
-      `We’d like to invite you to ${target}, ${view.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on the course’s page.`,
+      `We’d like to invite you to ${target}, ${view.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on your application on the site.`,
     ]);
     assert.ok(!filled.join(" ").includes(view.course));
   });

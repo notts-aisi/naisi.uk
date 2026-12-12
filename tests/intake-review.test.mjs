@@ -460,16 +460,20 @@ describe("8. split evenly", () => {
     const four = () => ({ ...manyApps(), ...Object.fromEntries(["a7", "a8"].map((uid, at) => [appPath(uid), sentApp(uid, `Later ${at}`, { sentAt: t(9 + at) })])) });
 
     test("an application let through with an EARLIER send date, a reviewer added and a different decider pressing: every earlier assignment is unchanged, only the rest is dealt", async () => {
-      fresh({ reviewers: ["lloyd", "rhea", "rowan", "sana"], settings: { reviewsNeeded: 2 }, over: manyApps() });
+      fresh({ reviewers: ["lloyd", "rhea", "rowan"], settings: { reviewsNeeded: 1 }, over: manyApps() });
       assert.equal((await split()).status, 200);
       const before = world.db.read(settingsPath(INTAKE)).batches;
       const heldBefore = new Map(before.flatMap((batch) => batch.applicantUids.map((uid) => [uid, batch.id])));
-      // Three things change between the presses: a new application with an earlier send date, a new reviewer, and another decider presses.
+      // Three things change between the presses: a new application with an earlier send date, a new reviewer, and a
+      // different decider presses, one who has an application of their own.
       world.db.seed(appPath("a9"), sentApp("a9", "Early", { sentAt: t(-5) }));
-      assert.equal((await name("zach", { add: "sana" })).status, 200);
+      world.db.seed(appPath("zach"), sentApp("zach", "Zach Own", { sentAt: t(4) }));
+      assert.equal((await name("tess", { add: "sana" })).status, 200);
+      assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "rhea", "rowan", "sana"], "the reviewer really was added");
       const again = await split("zach");
       assert.equal(again.status, 200, JSON.stringify(again.body));
-      assert.equal(again.body.sentence, "1 added to the batches. Nothing already in a batch moved.");
+      assert.match(again.body.sentence, /^1 added to the batches\. Nothing already in a batch moved\. Your own application is left out/);
+      assert.ok(!world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids).includes("zach"), "the second presser's own application is left out");
       const after = world.db.read(settingsPath(INTAKE)).batches;
       assert.deepEqual(after.map((batch) => [batch.id, batch.label, batch.reviewerUids]), before.map((batch) => [batch.id, batch.label, batch.reviewerUids]));
       for (const batch of after) for (const uid of batch.applicantUids) if (heldBefore.has(uid)) assert.equal(heldBefore.get(uid), batch.id, `${uid} stayed where it was`);
@@ -490,6 +494,32 @@ describe("8. split evenly", () => {
       assert.equal(batches[1].applicantUids[0], "a4");
       assert.ok(batches[1].applicantUids.length > batches[0].applicantUids.length - 3, "the lighter batch is dealt to first");
       assert.equal(new Set(batches.flatMap((batch) => batch.applicantUids)).size, batches.flatMap((batch) => batch.applicantUids).length);
+    });
+
+    test("nothing is dealt into a batch nobody can read, and the sentence says so; it refuses when nothing can be placed", async () => {
+      const readerless = [{ id: "batch-1", label: "Mine", reviewerUids: [], applicantUids: ["a1"] }, { id: "batch-2", label: "Yours", reviewerUids: [], applicantUids: ["a2"] }];
+      fresh({ reviewers: ["lloyd", "rhea"], settings: { reviewMode: "batches", batches: readerless }, over: four() });
+      const before = everything();
+      const refused = await split();
+      assert.equal(refused.status, 409);
+      assert.match(refused.body.error, /^\d+ could not be placed, because no batch has a reviewer who could read them\. Move a reviewer into a batch first\.$/);
+      assert.equal(everything(), before, "nothing was dealt into a reader-less batch");
+      // One batch gains a reader: those who can be placed go there, the rest are said.
+      world.db.poke(settingsPath(INTAKE), { batches: [{ ...readerless[0], reviewerUids: ["lloyd"] }, readerless[1]] });
+      const placed = await split();
+      assert.equal(placed.status, 200, JSON.stringify(placed.body));
+      const batches = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(batches[1].applicantUids, ["a2"], "the reader-less batch gained nobody");
+      assert.match(placed.body.sentence, /added to the batches\. Nothing already in a batch moved\./);
+    });
+
+    test("a late applicant who is a batch's only reviewer is not dealt into their own batch", async () => {
+      const own = [{ id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1"] }];
+      fresh({ reviewers: ["lloyd"], settings: { reviewMode: "batches", batches: own }, over: { ...manyApps(), [appPath("lloyd")]: sentApp("lloyd", "Lloyd Own", { sentAt: t(7) }) } });
+      const response = await split();
+      const dealt = world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids);
+      assert.ok(!dealt.includes("lloyd"), "not into their own batch");
+      assert.match(response.body.sentence ?? response.body.error, /1 could not be placed, because no batch has a reviewer who could read it\. Move a reviewer into a batch first\./);
     });
 
     test("with nothing left to deal it refuses, and writes nothing", async () => {

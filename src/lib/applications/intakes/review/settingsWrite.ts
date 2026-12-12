@@ -16,6 +16,7 @@ import {
   addedToBatchesSentence,
   ALL_IN_BATCHES,
   BATCH_LABEL_NEEDED,
+  couldNotPlaceSentence,
   BATCH_NEEDS_PEOPLE,
   BATCH_NEEDS_REVIEWERS,
   NOT_A_REVIEWER,
@@ -227,10 +228,10 @@ export async function changeReviewSettings(
             // Batches exist: nothing already in one moves. Only what is in none is dealt, into the ones there are.
             const rest = dealTheRest(settings.batches, sent);
             if (!rest.ok) return refuse(409, rest.error);
-            if (rest.added === 0) return refuse(409, ALL_IN_BATCHES);
+            if (rest.added === 0) return refuse(409, rest.unplaced > 0 ? couldNotPlaceSentence(rest.unplaced) : ALL_IN_BATCHES);
             patch.batches = rest.batches;
             patch.reviewMode = "batches";
-            const said = addedToBatchesSentence(rest.added);
+            const said = rest.unplaced > 0 ? `${addedToBatchesSentence(rest.added)} ${couldNotPlaceSentence(rest.unplaced)}` : addedToBatchesSentence(rest.added);
             sentence = ownLeft ? `${said} ${OWN_LEFT_OUT}` : said;
           } else {
             const split = splitEvenly({ reviewerUids: entry.reviewerUids, applicantUids: sent, reviewsNeeded: settings.reviewsNeeded });

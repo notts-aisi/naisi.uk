@@ -185,7 +185,7 @@ export function secondPlaceTemplate(input: { firstName: string; course: string; 
 export function secondPlaceInvitationTemplate(input: { firstName: string; course: string; term: string }): string {
   return [
     `Hello ${input.firstName},`,
-    `We’d like to invite you to ${input.course}, ${input.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on the course’s page.`,
+    `We’d like to invite you to ${input.course}, ${input.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on your application on the site.`,
   ].join("\n\n");
 }
 

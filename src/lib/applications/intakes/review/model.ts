@@ -170,6 +170,8 @@ export const REVIEWERS_FULL = "A course takes at most 12 reviewers.";
 export const NO_REVIEWERS_TO_SPLIT = "Add at least one reviewer to this course before splitting applications between them.";
 export const NOTHING_TO_SPLIT = "There are no sent applications to split yet.";
 export const ALL_IN_BATCHES = "Every application is already in a batch.";
+export const couldNotPlaceSentence = (n: number) =>
+  `${n} could not be placed, because no batch has a reviewer who could read ${n === 1 ? "it" : "them"}. Move a reviewer into a batch first.`;
 export const addedToBatchesSentence = (n: number) => `${n} added to the batches. Nothing already in a batch moved.`;
 export const BATCH_NEEDS_PEOPLE = "No sent application matches that filter, so there is nothing to put in a batch.";
 export const BATCH_NEEDS_REVIEWERS = "Choose at least one reviewer for the batch.";

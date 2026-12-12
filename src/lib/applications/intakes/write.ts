@@ -210,6 +210,10 @@ export type Added = {
 export const notCopiedSentence = (n: number, type: string) =>
   `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no ${type} question.`;
 
+/** A choice that lists the courses a person ranked: a per-course form has no such question. */
+export const notCopiedRankedChoiceSentence = (n: number) =>
+  `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no question that lists the courses a person ranked.`;
+
 /** An intake's own fields as a new one stores them: a draft that takes applications by its form. */
 const NEW_INTAKE: IntakeEntryFields = {
   opensAt: null,
@@ -487,6 +491,7 @@ export async function addCourseToTerm(
 
     const newSets: { id: string; data: DocumentData }[] = [];
     let leftOutRanking = 0;
+    let leftOutRankedChoice = 0;
     for (const set of copied?.sets ?? []) {
       const id = mintId(set.label || "Questions", [...takenSetIds, ...newSets.map((each) => each.id)]);
       // A copy from a per-course term keeps what the per-course reader reads
@@ -511,6 +516,10 @@ export async function addCourseToTerm(
           questions: set.questions.flatMap((question) => {
             if (question.type === "rank") {
               leftOutRanking += 1;
+              return [];
+            }
+            if (question.optionsFromRanking === true) {
+              leftOutRankedChoice += 1;
               return [];
             }
             return [{ ...question, type: question.type === "scale" ? "choice" : question.type, options: [...question.options] }];
@@ -552,7 +561,10 @@ export async function addCourseToTerm(
         runId: runRef.id,
         copiedSets: newSets.length,
         copiedFrom: copied ? copied.from : null,
-        notCopied: leftOutRanking > 0 ? [notCopiedSentence(leftOutRanking, "ranking")] : [],
+        notCopied: [
+          ...(leftOutRanking > 0 ? [notCopiedSentence(leftOutRanking, "ranking")] : []),
+          ...(leftOutRankedChoice > 0 ? [notCopiedRankedChoiceSentence(leftOutRankedChoice)] : []),
+        ],
       },
     };
   });

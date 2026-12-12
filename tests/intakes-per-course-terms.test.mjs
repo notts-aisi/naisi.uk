@@ -969,6 +969,22 @@ describe("adding a course to a term", () => {
     assert.equal(JSON.stringify(world.db.read(`admissionRounds/${ROUND}/questionSets/${AGI}`)), before, "Autumn's section is untouched");
   });
 
+  test("a choice that lists the courses a person ranked is left out and counted with its own sentence", async () => {
+    const seed = termSeed();
+    for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${TERM}`)) delete seed[path];
+    const set = seed[`admissionRounds/${ROUND}/questionSets/${AGI}`];
+    const q = (id, over) => ({ id, text: `Question ${id}`, help: "", type: "choice", options: [], optionsFromRanking: false, wordLimit: null, required: false, scored: false, ...over });
+    set.questions = [...set.questions, q("which", { optionsFromRanking: true }), q("which-too", { optionsFromRanking: true }), q("plain", { options: ["A", "B"] })];
+    reset(seed);
+    const termId = await madeTerm();
+    const added = await call("zach", coursesRoute.POST, { roundId: termId }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    assert.deepEqual(added.body.notCopied, ["2 questions could not be copied because this form has no question that lists the courses a person ranked."]);
+    const [setId] = world.db.read(`admissionRounds/${termId}`).questionSetIds;
+    const ids = world.db.read(`admissionRounds/${termId}/questionSets/${setId}`).questions.map((question) => question.id);
+    assert.ok(ids.includes("plain") && !ids.includes("which") && !ids.includes("which-too"));
+  });
+
   test("nothing is said when nothing was left out, and one question is said in the singular", async () => {
     const seed = termSeed();
     for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${TERM}`)) delete seed[path];
