@@ -654,7 +654,9 @@ code; and the script compares the live setting with the registry.
   are public. A rule is changed by a pull request to that file and then
   applied with `--apply`.
 
-`.github/workflows/config-drift.yml` runs the two credential-free ones on a
+`.github/workflows/config-drift.yml` runs the three credential-free ones (sign-in providers, branch rules and
+whether search engines are told to list production and not staging, in
+`scripts/check-robots-header.mjs`) on a
 schedule. A failure there, like a failed nightly, opens an issue
 (`scripts/ci/alert-issue.mjs`, held by `tests/ci-alert-issue.test.mjs`, which
 also fails a scheduled workflow that reports to nobody).
