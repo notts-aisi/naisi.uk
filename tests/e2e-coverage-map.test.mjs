@@ -17,10 +17,14 @@
  *     trailing `/route.ts` or `/page.tsx` removed, route groups kept verbatim.
  *     A hand-written list of routes is a list that is wrong by the end of the
  *     week, so there is no hand-written list.
- *  2. The EXERCISED set is assembled from two places: every `SPEC.covers` in
- *     `scripts/e2e-fixtures/` whose `SPEC.status` is "verified", and the
+ *  2. The EXERCISED set is assembled from three places: every `SPEC.covers` in
+ *     `scripts/e2e-fixtures/` whose `SPEC.status` is "verified", the
  *     `AUTH_BATTERIES` map below, which names what each fetch battery under
- *     `scripts/e2e/tests/` drives.
+ *     `scripts/e2e/tests/` drives, and the emulator browser suite
+ *     (`tests/e2e-emulators/*.spec.mjs`), whose specs' `covers` live in
+ *     `scripts/e2e/emulators/covers.mjs` (a spec cannot export one: importing
+ *     it runs its tests). Those are held to the stronger check described at
+ *     "the emulator suite" below, and the summary says which suite covers a key.
  *  3. Everything else must be in `NOT_COVERED`, with a written reason and a
  *     written trigger. A key with neither an exercising spec nor an entry
  *     fails, naming itself.
@@ -52,11 +56,14 @@ import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { duplicateKeysIn, duplicateKeysInText } from "./lib/duplicateKeys.mjs";
+import { keySegments, keysRequestedBy, pathMatchesKey } from "./lib/emulatorSpecRequests.mjs";
+import { COVERS as EMULATOR_COVERS } from "../scripts/e2e/emulators/covers.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP_DIR = join(REPO_ROOT, "src", "app");
 const FIXTURES_DIR = join(REPO_ROOT, "scripts", "e2e-fixtures");
 const BATTERIES_DIR = join(REPO_ROOT, "scripts", "e2e", "tests");
+const EMULATOR_SPECS_DIR = join(REPO_ROOT, "tests", "e2e-emulators");
 
 /**
  * Every route or page in the app, keyed as a SPEC's `covers` names it and
@@ -2084,24 +2091,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
   },
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": {
-    reason:
-      "An intake's Ready to send tab: a thin page over the reader its GET route uses, whose answer to the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member and the applicant is executed by tests/intake-decide-routes.test.mjs, and whose markup is held by tests/intake-decide-screens.test.mjs.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and decided applications, ahead of the first term whose decisions are sent from this screen.",
-  },
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
-    reason:
-      "An intake's Review tab: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
-  },
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]": {
-    reason:
-      "One application of an intake: a thin page over the reader its GET route uses, whose answer to a reviewer in the batch and outside it, the lead, the lead of another intake, committee named on nothing, a member, the applicant and an admin is executed by tests/intake-review.test.mjs, and whose markup is held by tests/intake-review-screens.test.mjs.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
-  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
     reason:
       "An intake's list of applications, as a reviewer's queue or the deciders' list: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
@@ -2117,36 +2106,6 @@ const NOT_COVERED = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/mine": {
     reason:
       "A reviewer's own review of one application: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements": {
-    reason:
-      "An admin opens one applicant's access requirements on a per-course term: executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, signed out and a view-as session by tests/intake-access-requirements.test.mjs, with the log line it writes read back.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers, sent applications and a written access-requirements answer, ahead of the first term whose applicants write one.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers": {
-    reason:
-      "Where an applicant has written something under access requirements, for an admin: executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, signed out and a view-as session by tests/intake-access-requirements.test.mjs.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers, sent applications and a written access-requirements answer, ahead of the first term whose applicants write one.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
-    reason:
-      "Letting one application through from \"Sent, waiting for a check\": executed as an admin, the lead, a reviewer, the lead of another intake, a member, a stranger, the applicant, signed out and a view-as session by tests/intake-kept-back.test.mjs.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and a sent application kept back for a check, ahead of the first term whose applicants can send before their university email is confirmed.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup": {
-    reason:
-      "Who reviews what: the mode, reviews needed and batches: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers": {
-    reason:
-      "Naming an intake's reviewers: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its reviewers and sent applications, ahead of the first term whose applications are read on these screens.",
   },
@@ -2179,30 +2138,6 @@ const NOT_COVERED = {
       "Every tested waiting decision's send, counts only: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": {
-    reason:
-      "An outcome email sent to its decider as a test: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-routes.test.mjs, with every email door recorded and none sent.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": {
-    reason:
-      "The five groups of an intake's applicants with their counts, and the emails sent to them: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test": {
-    reason:
-      "An email to everybody at a stage sent to its decider as a test: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send": {
-    reason:
-      "An email to everybody at a stage, sent as a notice, once each: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-stage-email-routes.test.mjs, with every email door recorded and none sent.",
-    coverWhen:
-      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and applications at each stage, ahead of the first term whose applicants are written to from these screens.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": {
     reason:
@@ -2272,12 +2207,6 @@ const NOT_COVERED = {
   "/(app)/admin/courses": {
     reason:
       "Course authoring: the Courses list is for admins and course drafters and approvers, and a mistake there is visible to its author before a member reaches it; its words are executed, and its New course and its run column are held against its source, by tests/course-pages-redrawn.test.mjs.",
-    coverWhen:
-      "When a second person authors a course, because the cover today is the author reading back their own screen.",
-  },
-  "/(app)/admin/courses/[courseId]": {
-    reason:
-      "Course authoring: a course's page is for admins and course drafters and approvers, and a mistake there is visible to its author before a member reaches it; what its Runs card is handed and what each run's row offers are executed for every kind of reader, and each card's read and write is held against its source, by tests/course-pages-redrawn.test.mjs.",
     coverWhen:
       "When a second person authors a course, because the cover today is the author reading back their own screen.",
   },
@@ -2533,59 +2462,17 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
-  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application": {
-    reason:
-      "Starting and saving an application to one course of a per-course term. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
-  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send": {
-    reason:
-      "Sending an application to one course of a per-course term, with its one receipt. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/reply": {
     reason:
       "A person's answer to what they were sent about one course of a per-course term (I'm coming, I can't make it, accept the invitation, no thanks). Executed by tests/intake-outcome-reply.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, another member trying the first one's application), against the real handler; no browser spec yet.",
     coverWhen:
       "When a browser spec signs in as a member with a sent application and a place, presses I'm coming and then I can't make it with a reason, and finds the card say so.",
   },
-  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking": {
-    reason:
-      "Putting a person's applications to a term in their order. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
-  "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements": {
-    reason:
-      "A person's own access-requirements answer for a per-course term. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
   "/api/admissions/applications/me/university-email": {
     reason:
       "A waiting account adds or corrects its university address from Confirm it now. Executed by tests/intake-waiting-address.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a waiting account with and without an address, one whose address is confirmed, a member), against the real handler; the emulator browser spec drives it as a person.",
     coverWhen:
-      "When the emulator browser spec's steps for it are listed in a spec's covers.",
-  },
-  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
-    reason:
-      "A decider's test of an intake's confirmation email, to their own address. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
-  "/(public)/applications/[roundId]/[intakeId]": {
-    reason:
-      "One application to a course of a per-course term, read back to its owner. Executed by tests/intake-apply-routes.test.mjs and tests/intake-apply-library.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, an admin, the intake's lead, a reviewer and the lead of another intake where it matters), against the real handlers; no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
-  },
-  "/(public)/apply/[roundId]/[intakeId]": {
-    reason:
-      "The apply page for one course of a per-course term. Its server loaders and the routes behind it are executed by tests/intake-apply-library.test.mjs and tests/intake-apply-routes.test.mjs; the page itself and the screen it draws have no browser spec yet.",
-    coverWhen:
-      "When a browser spec signs in as a member, answers a shared and a course section, sends, and finds the receipt and the application's own page.",
+      "When an emulator spec asks for the address itself (requestAs) beside the form that calls it, so that its covers entry can be checked against an address the spec writes down.",
   },
   "/api/availability/usual": {
     reason:
@@ -2876,6 +2763,36 @@ async function readSpecs() {
 const coversOf = (spec) => [...(spec?.covers?.routes ?? []), ...(spec?.covers?.pages ?? [])];
 
 /* -------------------------------------------------------------------------
+ * 3b. The emulator browser suite
+ * ---------------------------------------------------------------------- */
+
+const EMULATOR_SUITE = "emulator browser suite";
+
+/**
+ * Every emulator spec's `covers`, as `{ rel, spec }` pairs shaped like the
+ * fixture specs', so the two sources are read the same way. Always counted,
+ * with no "verified" flag: the suite is run as a whole, and a spec that does not
+ * pass fails the whole run, so there is no state in which one has "never passed".
+ */
+function readEmulatorSpecs() {
+  return Object.entries(EMULATOR_COVERS).map(([file, covers]) => ({
+    rel: `tests/e2e-emulators/${file}`,
+    spec: { name: file.replace(/\.spec\.mjs$/, ""), covers },
+  }));
+}
+
+/** key -> the emulator specs that cover it, by name. */
+function emulatorCoverage() {
+  const by = new Map();
+  for (const { rel, spec } of readEmulatorSpecs()) {
+    for (const key of coversOf(spec)) {
+      by.set(key, [...(by.get(key) ?? []), `${EMULATOR_SUITE}: ${rel}`]);
+    }
+  }
+  return by;
+}
+
+/* -------------------------------------------------------------------------
  * 4. The checks
  * ---------------------------------------------------------------------- */
 
@@ -3010,6 +2927,10 @@ test("every route and page is exercised, or written down as a gap", async () => 
       exercised.set(key, before ? `${before}, scripts/e2e/tests/${name}` : `scripts/e2e/tests/${name}`);
     }
   }
+  for (const [key, suites] of emulatorCoverage()) {
+    const before = exercised.get(key);
+    exercised.set(key, before ? `${before}, ${suites.join(", ")}` : suites.join(", "));
+  }
 
   const gaps = [];
   for (const [key, file] of ALL_KEYS) {
@@ -3029,8 +2950,11 @@ test("every route and page is exercised, or written down as a gap", async () => 
     );
   }
 
+  const byEmulator = emulatorCoverage();
+  const onlyEmulator = [...byEmulator].filter(([key, suites]) => exercised.get(key) === suites.join(", ")).map(([key]) => key);
   console.log(
-    `[e2e-coverage] ${exercised.size} of ${ALL_KEYS.size} routes and pages are exercised; ` +
+    `[e2e-coverage] ${exercised.size} of ${ALL_KEYS.size} routes and pages are exercised ` +
+      `(${byEmulator.size} by the ${EMULATOR_SUITE}, ${onlyEmulator.length} of them by it alone); ` +
       `${Object.keys(NOT_COVERED).length} are written down as gaps.`,
   );
   assert.deepEqual(gaps, [], `\n${gaps.join("\n")}\n`);
@@ -3056,6 +2980,14 @@ test("no NOT_COVERED entry has gone stale", async () => {
           .map(({ spec }) => spec.name)
           .join(", ")}, which is verified. A key is covered or it is a written-down gap, ` +
           "never both: delete the entry in the same pull request as the spec that covers it.",
+      );
+    }
+    const byEmulatorSuite = emulatorCoverage().get(key) ?? [];
+    if (byEmulatorSuite.length > 0) {
+      stale.push(
+        `${key} is in NOT_COVERED and is also covered by ${byEmulatorSuite.join(", ")}. A key is ` +
+          "covered or it is a written-down gap, never both: delete the entry in the same pull " +
+          "request as the spec that covers it.",
       );
     }
     // A battery's own routes are covered the same way, minus the pages it only
@@ -3152,9 +3084,10 @@ test("every covers key resolves to a route or page that exists", async () => {
 
 test("the pages a battery only redirects off are written down as such", async () => {
   const specs = await readSpecs();
-  const covered = new Set(
-    specs.filter(({ spec }) => spec?.status === "verified").flatMap(({ spec }) => coversOf(spec)),
-  );
+  const covered = new Set([
+    ...specs.filter(({ spec }) => spec?.status === "verified").flatMap(({ spec }) => coversOf(spec)),
+    ...emulatorCoverage().keys(),
+  ]);
   // The trap this closes: counting a 307 as coverage. The protected-route-gate
   // battery requests /dashboard and friends as a signed-out visitor and
   // asserts the redirect. Nothing renders. So each of those pages stays a
@@ -3185,4 +3118,69 @@ test("the pages a battery only redirects off are written down as such", async ()
     }
   }
   assert.deepEqual(missing, [], `\n${missing.join("\n")}\n`);
+});
+
+test("every emulator spec declares what it covers, and every entry names a spec", () => {
+  const files = readdirSync(EMULATOR_SPECS_DIR).filter((name) => name.endsWith(".spec.mjs")).sort();
+  assert.ok(files.length > 0, "no emulator spec was found under tests/e2e-emulators.");
+  const wrong = [];
+  for (const file of files) {
+    if (!EMULATOR_COVERS[file]) {
+      wrong.push(`tests/e2e-emulators/${file} has no entry in scripts/e2e/emulators/covers.mjs, so whatever it drives is invisible to this map.`);
+    }
+  }
+  for (const file of Object.keys(EMULATOR_COVERS)) {
+    if (!files.includes(file)) wrong.push(`scripts/e2e/emulators/covers.mjs names ${file}, which is not a spec under tests/e2e-emulators.`);
+  }
+  for (const [file, covers] of Object.entries(EMULATOR_COVERS)) {
+    for (const field of Object.keys(covers)) {
+      if (!["routes", "pages"].includes(field)) wrong.push(`${file}: unknown field ${JSON.stringify(field)}; a covers is { routes, pages }.`);
+    }
+    for (const key of covers.routes ?? []) {
+      if (!ROUTE_KEYS.has(key)) wrong.push(`${file}: covers.routes names ${key}, which is not a route.`);
+    }
+    for (const key of covers.pages ?? []) {
+      if (!PAGE_KEYS.has(key)) wrong.push(`${file}: covers.pages names ${key}, which is not a page.`);
+    }
+    const listed = [...(covers.routes ?? []), ...(covers.pages ?? [])];
+    if (new Set(listed).size !== listed.length) wrong.push(`${file}: a key is listed twice.`);
+    if (listed.length === 0) wrong.push(`${file}: covers is empty, so the spec claims to cover nothing.`);
+  }
+  assert.deepEqual(wrong, [], `\n${wrong.join("\n")}\n`);
+});
+
+test("every key an emulator spec claims is an address the spec, or a helper it imports, really writes down", () => {
+  // The same check a fixture spec's covers gets (the key exists) AND a stronger one, because these specs are plain
+  // text that can be read: each claimed key has to fit a path the spec's own source passes to a request or a page
+  // visit, with its constants written back in (tests/lib/emulatorSpecRequests.mjs). A key claimed from memory fails.
+  // It reads what is written, not what ran: a constant written and never used would still be read, which is why each
+  // list is made by hand from the requests that get a real answer, and this check only stops a claim with no address behind it.
+  const keys = [...ALL_KEYS.keys()];
+  const claimed = [];
+  for (const [file, covers] of Object.entries(EMULATOR_COVERS)) {
+    const requested = new Set(keysRequestedBy(join(EMULATOR_SPECS_DIR, file), keys));
+    for (const key of [...(covers.routes ?? []), ...(covers.pages ?? [])]) {
+      if (!requested.has(key)) claimed.push(`${file} claims ${key}, but no address in the spec or its helpers is a request for it.`);
+    }
+  }
+  assert.deepEqual(claimed, [], `\n${claimed.join("\n")}\n`);
+  // The reader itself: it has to find something, or every claim would fail for the same reason, and a reader that
+  // found nothing for a spec would be a check that passes by looking at nothing.
+  for (const file of Object.keys(EMULATOR_COVERS)) {
+    assert.ok(keysRequestedBy(join(EMULATOR_SPECS_DIR, file), keys).length > 0, `${file}: the reader found no address at all`);
+  }
+});
+
+test("the reader of what a spec requests tells a static route from a dynamic one, and a claim with no address fails", () => {
+  assert.ok(pathMatchesKey("/api/x/terms", "/api/x/[id]"), "a dynamic key takes any one segment");
+  assert.ok(!pathMatchesKey("/api/x/terms/more", "/api/x/[id]"), "a longer path is another address");
+  assert.ok(!pathMatchesKey("/api/x/\u0001", "/api/x/terms"), "an id in place of a segment is not a request for a static route");
+  assert.deepEqual(keySegments("/(app)/admin/(tabs)/review"), ["admin", "review"], "route groups are not in an address");
+  // The claim check, run on a key no spec writes down.
+  const spec = join(EMULATOR_SPECS_DIR, "smoke.spec.mjs");
+  assert.ok(!keysRequestedBy(spec, ["/api/admissions/forms/terms"]).includes("/api/admissions/forms/terms"));
+  // A static sibling wins: `/api/admissions/forms/terms` is not a request for `/api/admissions/forms/[roundId]`.
+  const negative = join(EMULATOR_SPECS_DIR, "negative.spec.mjs");
+  const both = ["/api/admissions/forms/terms", "/api/admissions/forms/[roundId]"];
+  assert.deepEqual(keysRequestedBy(negative, both), ["/api/admissions/forms/terms"]);
 });

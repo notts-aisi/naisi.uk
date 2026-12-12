@@ -19,7 +19,11 @@
  *    application, as the older form stores it.
  *
  * Dates are relative to the clock the seed runs on, because the routes under
- * test read `new Date()`.
+ * test read `new Date()`: the opening, the apply-by day, the results day, week
+ * 1 (which is also every run's start), the term's first and last day and the
+ * academic year all come from the one `now` handed to `termDocuments`, in the
+ * order a real term has (`termDates`). The only fixed dates left are the
+ * Autumn-style form's, which describes a term that is over.
  */
 import { pathToFileURL } from "node:url";
 import { getApps, initializeApp } from "firebase-admin/app";
@@ -30,6 +34,7 @@ import { AUTH_EMULATOR_HOST, FIRESTORE_EMULATOR_HOST, PROJECT_ID, SEEDED_PASSWOR
 import { ALL_PEOPLE, AUTUMN, COURSE, INTAKE, PEOPLE, RUN, SETS, TERM, WORDS } from "./people.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
+const LONDON_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" });
 const LOOPBACK = /^127\.0\.0\.1:\d{4,5}$/;
 
 /** Refuses unless every write can only land in an emulator. Called first. */
@@ -43,6 +48,49 @@ export function assertEmulatorsOnly(env = process.env) {
   if (problems.length) {
     throw new Error(`REFUSING to seed: ${problems.join("; ")}. This seed writes only to the emulators the runner starts.`);
   }
+}
+
+/** The London calendar day of an instant, as `YYYY-MM-DD`. */
+export const londonDay = (at) => LONDON_DAY.format(at);
+
+/** A civil day key moved by whole days (calendar arithmetic, so a clock change cannot move it). */
+export function addDays(key, days) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The academic year at `at`, as the site writes it (two years, the second cut to two digits): it starts on
+ * 1 August, London time. The same rule as `currentAcademicYear` in
+ * `src/lib/firestore/users.ts`, which a test holds this to (this file is plain
+ * JavaScript run by node and cannot import that one).
+ */
+export function academicYearAt(at) {
+  const [year, month] = londonDay(at).split("-").map(Number);
+  const start = month >= 8 ? year : year - 1;
+  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+/**
+ * Every date of the seeded per-course term, from one `now`, in a real term's
+ * order: opening < apply-by < results day < week 1 = run start < term's last
+ * day, with the term's first day a fortnight before week 1.
+ */
+export function termDates(now = new Date()) {
+  const opened = new Date(now.getTime() - DAY);
+  const applyBy = new Date(now.getTime() + 30 * DAY);
+  const applyByDay = londonDay(applyBy);
+  const week1 = addDays(applyByDay, 8);
+  return {
+    opened,
+    applyBy,
+    resultsBy: addDays(applyByDay, 6),
+    week1,
+    startsOn: addDays(week1, -14),
+    endsOn: addDays(week1, 46),
+    academicYear: academicYearAt(new Date(`${week1}T12:00:00Z`)),
+    graduation: `${Number(londonDay(now).slice(0, 4)) + 2}-07`,
+  };
 }
 
 function app() {
@@ -80,7 +128,7 @@ const setDoc = (roundId, scope, label, questions, over = {}) => ({
 
 const GRID = { version: 1, startMinute: 540, endMinute: 1260, slotMinutes: 15 };
 
-export const userDocument = (who) => ({
+export const userDocument = (who, now = new Date()) => ({
   uid: who.uid,
   email: who.email,
   displayName: who.displayName,
@@ -96,12 +144,12 @@ export const userDocument = (who) => ({
     ...(who.universityEmail ? { universityEmail: who.universityEmail, ...(who.uniConfirmed === false ? {} : { uniEmailVerifiedAt: new Date(Date.now() - 50 * DAY) }) } : {}),
     status: "undergraduate",
     subject: "BA Philosophy",
-    expectedGraduation: "2028-07",
+    expectedGraduation: termDates(now).graduation,
     motivation: "I want to know which arguments hold up.",
   },
 });
 
-function intakeEntry(over) {
+function intakeEntry(dates, over) {
   return {
     kind: "fellowship",
     pitch: "",
@@ -115,22 +163,20 @@ function intakeEntry(over) {
     closed: false,
     crest: null,
     emailWording: {},
-    resultsBy: "2027-02-06",
-    week1: "2027-02-08",
+    resultsBy: dates.resultsBy,
+    week1: dates.week1,
     joinMode: "form",
     applications: "open",
     ...over,
   };
 }
 
-const runDoc = (courseId, courseTitle, runLabel, over = {}) => ({
+const runDoc = (courseId, courseTitle, runLabel, over) => ({
   courseId,
   courseTitle,
   label: runLabel,
-  academicYear: "2026/27",
   status: "draft",
   enrolMode: "admissions",
-  startDate: "2027-02-08",
   weekPlan: [
     { kind: "week", weekNumber: 1, weekId: "w01" },
     { kind: "week", weekNumber: 2, weekId: "w02" },
@@ -152,13 +198,14 @@ const runDoc = (courseId, courseTitle, runLabel, over = {}) => ({
 
 /** The documents of the per-course term, by path. */
 export function termDocuments(now = new Date()) {
-  const opened = new Date(now.getTime() - DAY);
-  const applyBy = new Date(now.getTime() + 30 * DAY);
+  const dates = termDates(now);
+  const { opened, applyBy } = dates;
+  const entry = (over) => intakeEntry(dates, over);
   const docs = {};
   const lead = PEOPLE.lead.uid;
   const reviewers = [PEOPLE.reviewerOne.uid, PEOPLE.reviewerTwo.uid];
   const intakes = {
-    [INTAKE.foundations]: intakeEntry({
+    [INTAKE.foundations]: entry({
       name: "Foundations Fellowship",
       shortName: "Foundations",
       leadUid: lead,
@@ -168,7 +215,7 @@ export function termDocuments(now = new Date()) {
       opensAt: opened,
       applyBy,
     }),
-    [INTAKE.policy]: intakeEntry({
+    [INTAKE.policy]: entry({
       name: "Policy Fellowship",
       shortName: "Policy",
       leadUid: lead,
@@ -178,7 +225,7 @@ export function termDocuments(now = new Date()) {
       opensAt: opened,
       applyBy,
     }),
-    [INTAKE.incubator]: intakeEntry({
+    [INTAKE.incubator]: entry({
       kind: "incubator",
       name: "Research Incubator",
       shortName: "Incubator",
@@ -192,7 +239,7 @@ export function termDocuments(now = new Date()) {
     }),
     // Open while the seeded applications are sent, and switched closed after them (`closeTheClosedIntake`):
     // somebody who sent to it then holds applications on no course that still takes one.
-    [INTAKE.closed]: intakeEntry({
+    [INTAKE.closed]: entry({
       name: "Closed Fellowship",
       shortName: "Closed",
       leadUid: lead,
@@ -203,7 +250,7 @@ export function termDocuments(now = new Date()) {
       applyBy: new Date(now.getTime() + 5 * DAY),
     }),
     // Switched open, and its apply-by day has passed: it takes an application and marks it late.
-    [INTAKE.late]: intakeEntry({
+    [INTAKE.late]: entry({
       name: "Late Fellowship",
       shortName: "Late",
       leadUid: lead,
@@ -214,7 +261,7 @@ export function termDocuments(now = new Date()) {
       opensAt: new Date(now.getTime() - 20 * DAY),
       applyBy: new Date(now.getTime() - 2 * DAY),
     }),
-    [INTAKE.draft]: intakeEntry({
+    [INTAKE.draft]: entry({
       name: "Draft Fellowship",
       shortName: "Draft",
       leadUid: lead,
@@ -232,7 +279,7 @@ export function termDocuments(now = new Date()) {
     label: "Spring 2027",
     slug: "spring-2027",
     blurb: "",
-    academicYear: "2026/27",
+    academicYear: dates.academicYear,
     status: "draft",
     opensAt: null,
     closesAt: null,
@@ -248,8 +295,8 @@ export function termDocuments(now = new Date()) {
     authorUid: PEOPLE.admin.uid,
     createdAt: new Date(now.getTime() - 30 * DAY),
     formVersion: 3,
-    startsOn: "2027-01-25",
-    endsOn: "2027-03-26",
+    startsOn: dates.startsOn,
+    endsOn: dates.endsOn,
     sharedLockedAt: null,
     programmeIds,
     programmes: intakes,
@@ -295,7 +342,7 @@ export function termDocuments(now = new Date()) {
   ];
   for (const [intakeId, courseId, runId, title, kind, colour, status] of meta) {
     docs[`courses/${courseId}`] = { title, status: "published", kind, colour };
-    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", { status });
+    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", { status, academicYear: dates.academicYear, startDate: dates.week1 });
     docs[`intakeSettings/${TERM}__${intakeId}`] = {
       termId: TERM,
       intakeId,
@@ -378,6 +425,7 @@ export function autumnDocuments(now = new Date()) {
   docs[`courses/${COURSE.autumn}`] = { title: "Autumn Fellowship", status: "published" };
   docs[`courseRuns/${RUN.autumn}`] = runDoc(COURSE.autumn, "Autumn Fellowship", "Autumn 2026", {
     status: "applications-open",
+    academicYear: "2026/27",
     startDate: "2026-10-26",
   });
   const who = PEOPLE.autumn;
@@ -390,7 +438,7 @@ export function autumnDocuments(now = new Date()) {
       status: "undergraduate",
       statusOther: "",
       subject: "BA Philosophy",
-      expectedGraduation: "2028-07",
+      expectedGraduation: termDates(now).graduation,
       motivation: AUTUMN.motivation,
       interests: "Governance",
     },

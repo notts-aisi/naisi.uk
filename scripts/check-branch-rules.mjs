@@ -68,7 +68,10 @@ export const BRANCH_RULES = {
         "browser-spec.yml. The per-course applications journey in a real browser against the emulators, with no secret. " +
         "Required once the promotion that carries that workflow and this line has landed on main: the daily comparison " +
         "runs main's copy of this file, so a rule applied to GitHub before then would be reported as drift every day. " +
-        "On that day this line moves up to requiredChecks on both branches, in one pull request, and both are applied.",
+        "The order that raises no alarm: first the change that moves this line up to requiredChecks on both branches is " +
+        "merged into dev, as any change is, and nothing is applied to GitHub yet; it then rides to main with the next " +
+        "promotion; and on the day that promotion lands on main, from main's own copy of this file, both branches are " +
+        "applied, one after the other.",
     },
     // Not required. A promotion leaves a merge commit on main that dev does
     // not have, so requiring it would mean handing dev that commit after every
@@ -98,7 +101,10 @@ export const BRANCH_RULES = {
         "browser-spec.yml. The per-course applications journey in a real browser against the emulators, with no secret. " +
         "Required once the promotion that carries that workflow and this line has landed on main: the daily comparison " +
         "runs main's copy of this file, so a rule applied to GitHub before then would be reported as drift every day. " +
-        "On that day this line moves up to requiredChecks on both branches, in one pull request, and both are applied.",
+        "The order that raises no alarm: first the change that moves this line up to requiredChecks on both branches is " +
+        "merged into dev, as any change is, and nothing is applied to GitHub yet; it then rides to main with the next " +
+        "promotion; and on the day that promotion lands on main, from main's own copy of this file, both branches are " +
+        "applied, one after the other.",
     },
     upToDateBeforeMerge: false,
     // Not a rule of its own. The checks above only report on a pull request,

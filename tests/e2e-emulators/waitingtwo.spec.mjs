@@ -35,7 +35,15 @@ const FOUNDATIONS = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundat
 const POLICY = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.policy}`;
 const READ = `/applications/${TERM}/${INTAKE.foundations}`;
 const READ_POLICY = `/applications/${TERM}/${INTAKE.policy}`;
-const sentToday = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
+/**
+ * The day, in London, the SERVER stored for somebody's sent application: read inside the step, never once at load, so a run that crosses
+ * midnight in London compares the page with the day the site wrote and not with the day the file was read.
+ */
+async function sentDay(who, intake) {
+  const stored = (await seedDb().doc(`intakeApplications/${TERM}__${intake}__${who.uid}`).get()).data();
+  assert.ok(stored?.sentAt, `${who.displayName}'s application to ${intake} has no stored sent time`);
+  return S.formatSiteDate(stored.sentAt.toDate(), { day: "numeric", month: "short", year: "numeric" });
+}
 
 /** Presses the named button once it is ENABLED: the page's buttons are disabled until React has taken the page over, and a press before that reaches nothing. */
 async function pressEnabled(page, name) {
@@ -113,7 +121,7 @@ test("waiting, the second round: a form for an address, a count of those still w
       await as(browser, addie, async (own, context) => {
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
         // An account with no address is not told it needs one: the sentence is the short one, and a form sits under it.
-        await own.getByText(W.keptBackSent(sentToday, true)).first().waitFor({ timeout: WAIT });
+        await own.getByText(W.keptBackSent(await sentDay(addie, INTAKE.foundations), true)).first().waitFor({ timeout: WAIT });
         await own.getByText(A.ADD_ADDRESS_LINE).waitFor({ timeout: WAIT });
         assert.equal(await own.getByText("your university email is confirmed").count(), 0, "an account with no address is told to confirm one");
         assert.equal(await own.getByText(A.USE_DIFFERENT_ADDRESS).count(), 0, "no address, yet a different one is offered");
@@ -144,7 +152,7 @@ test("waiting, the second round: a form for an address, a count of those still w
       await sendAsSeeded(tamsin, INTAKE.foundations, "Tamsin writes:");
       await as(browser, tamsin, async (own, context) => {
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
-        await own.getByText(W.keptBackSent(sentToday)).first().waitFor({ timeout: WAIT });
+        await own.getByText(W.keptBackSent(await sentDay(tamsin, INTAKE.foundations))).first().waitFor({ timeout: WAIT });
         // The mistyped address is the one pressed first, as the plain button does.
         await pressEnabled(own, W.CONFIRM_NOW);
         const [wrong] = await waitForMessagesTo(MISTYPED_ADDRESS, { count: 1, timeoutMs: WAIT });

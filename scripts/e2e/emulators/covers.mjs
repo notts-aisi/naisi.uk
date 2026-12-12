@@ -1,0 +1,109 @@
+/**
+ * WHAT EACH EMULATOR BROWSER SPEC DRIVES, as `src/app` keys: the same form a
+ * fixture SPEC's `covers` takes (`{ routes, pages }`, a key being the path
+ * under `src/app` with `/route.ts` or `/page.tsx` taken off, route groups
+ * kept), so the end-to-end coverage map reads both suites the same way
+ * (`tests/e2e-coverage-map.test.mjs`).
+ *
+ * The specs cannot export it themselves: importing one runs its tests. So the
+ * list sits here, beside `steps.mjs`, and is held to the specs in both
+ * directions: every spec file has an entry and every entry a spec; every key
+ * is a real route (under `routes`) or page (under `pages`); and every key must
+ * be a path the spec, or a helper it imports from this folder, really writes
+ * down and passes on (`tests/lib/emulatorSpecRequests.mjs` reads them), so a
+ * key claimed from memory fails. A key belongs here only when the spec gets a
+ * real answer from it: a request the spec makes only to see it refused, or an
+ * address only ever used as the start of a longer one, is not driving it.
+ */
+export const COVERS = {
+  "admin.spec.mjs": {
+    routes: [
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send",
+    ],
+    pages: [
+      "/(app)/admin/courses/[courseId]",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+      "/(public)/courses/[courseId]",
+    ],
+  },
+  "applicant.spec.mjs": {
+    routes: [
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/application",
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/send",
+    ],
+    pages: ["/(app)/profile", "/(auth)/login", "/(auth)/register", "/(public)/applications/[roundId]/[intakeId]", "/(public)/apply/[roundId]/[intakeId]"],
+  },
+  "approvals.spec.mjs": {
+    routes: [],
+    pages: ["/(app)/admin/(admin-only)"],
+  },
+  "details.spec.mjs": {
+    routes: [
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/application",
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/application/access-requirements",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/access-markers",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/access-requirements",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/test",
+    ],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+      "/(public)/applications/[roundId]/[intakeId]",
+    ],
+  },
+  "lead.spec.mjs": {
+    routes: [
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup/reviewers",
+    ],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+      "/(public)/applications/[roundId]/[intakeId]",
+    ],
+  },
+  "negative.spec.mjs": {
+    routes: ["/api/admissions/forms/[roundId]/intakes/[intakeId]/application/ranking"],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(public)/applications/[roundId]/[intakeId]",
+      "/(public)/apply/[roundId]/[intakeId]",
+    ],
+  },
+  "reviewer.spec.mjs": {
+    routes: [],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+    ],
+  },
+  "smoke.spec.mjs": {
+    routes: [],
+    pages: ["/(app)/profile", "/(auth)/login"],
+  },
+  "waiting.spec.mjs": {
+    routes: ["/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through"],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+      "/(public)/applications/[roundId]/[intakeId]",
+      "/(public)/apply/[roundId]/[intakeId]",
+    ],
+  },
+  "waitingtwo.spec.mjs": {
+    routes: [],
+    pages: [
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+      "/(public)/applications/[roundId]/[intakeId]",
+    ],
+  },
+};

@@ -7,7 +7,8 @@
 #
 # Each expectation is a registry inside the script that checks it, with a
 # reason per entry, and an offline guard under `tests/` ties that registry to
-# the code: tests/auth-providers.test.mjs and tests/branch-rules.test.mjs.
+# the code: tests/auth-providers.test.mjs, tests/branch-rules.test.mjs and
+# tests/robots-header-check.test.mjs.
 # Runner image: pinned, not `ubuntu-latest`. See the note at the top of e2e.yml.
 name: Configuration drift
 
@@ -26,6 +27,7 @@ on:
     paths:
       - scripts/check-auth-providers.mjs
       - scripts/check-branch-rules.mjs
+      - scripts/check-robots-header.mjs
       - scripts/ci/alert-issue.mjs
       - .github/workflows/config-drift.yml
 
@@ -50,6 +52,18 @@ jobs:
       # No install: the public mode uses nothing but fetch.
       - run: node scripts/check-auth-providers.mjs
 
+  search-listing:
+    name: Production is listed by search and staging is not
+    # Not on a pull request: it asks the two live sites, which a pull request does not change.
+    # tests/robots-header-check.test.mjs is the half that runs on the pull request.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No install and no credential: it asks what anybody visiting the address is told.
+      - run: node scripts/check-robots-header.mjs
+
   branch-rules:
     name: Branch rules match the repository
     # Not on a pull request. A pull request that changes the declared rules is
@@ -69,7 +83,7 @@ jobs:
 
   alert:
     name: Tell the owner when a setting has drifted
-    needs: [sign-in-providers, branch-rules]
+    needs: [sign-in-providers, search-listing, branch-rules]
     # On the schedule, whatever became of the two checks; and on a drill.
     if: always() && (github.event_name == 'schedule' || inputs.drill)
     runs-on: ubuntu-24.04
@@ -84,9 +98,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ALERT_KEY: config-drift
           ALERT_WHAT: The configuration drift check
-          # Anything but two successes is a failure, a skipped or cancelled
+          # Anything but three successes is a failure, a skipped or cancelled
           # check included.
-          ALERT_RESULT: ${{ (needs.sign-in-providers.result == 'success' && needs.branch-rules.result == 'success') && 'success' || 'failure' }}
+          ALERT_RESULT: ${{ (needs.sign-in-providers.result == 'success' && needs.search-listing.result == 'success' && needs.branch-rules.result == 'success') && 'success' || 'failure' }}
           ALERT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_ASSIGNEES: ${{ vars.ALERT_ASSIGNEES || 'LevidaLoca' }}
           ALERT_DRILL: ${{ inputs.drill }}
