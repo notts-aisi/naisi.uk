@@ -140,7 +140,10 @@ test("negative: what the site refuses", async (t) => {
         await refused("a save of the usual week", "PUT", url, { kind: "week", days: ["", "000000000fff", "", "", "", "", ""] });
         await refused("a start", "PUT", url, { kind: "start" });
         await refused("a second send", "POST", `${url}/send`, {});
-        await refused("the access requirements", "PUT", `${url}/access-requirements`, { accessRequirements: "Changed after sending." });
+        // The access-requirements box stays editable after sending (it is the term's private answer, not the application): the
+        // save is taken and the application is untouched. An empty answer is saved so that no later spec finds a marker nobody made.
+        const access = await requestAs(elio, "PUT", `${url}/access-requirements`, { accessRequirements: "" });
+        assert.equal(access.status, 200, `the access requirements answered ${access.status} for a sent application`);
 
         // The order may change while one of the person's applications is on a course still taking them: Elio's is.
         const order = await requestAs(elio, "PUT", `${url}/ranking`, { order: [INTAKE.foundations] });

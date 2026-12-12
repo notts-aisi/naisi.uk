@@ -178,7 +178,8 @@ test("waiting, the second round: a form for an address, a count of those still w
         await pressEnabled(own, A.USE_DIFFERENT_ADDRESS);
         await own.getByLabel(A.ADDRESS_LABEL, { exact: true }).fill(CORRECTED_ADDRESS);
         await pressEnabled(own, W.CONFIRM_NOW);
-        await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).waitFor({ timeout: WAIT });
+        // A link for this address went a moment ago, so the page may say it is on its way or that one was just sent.
+        await own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, true)).or(own.getByText(W.confirmEmailed(CORRECTED_ADDRESS, false))).first().waitFor({ timeout: WAIT });
         assert.equal((await account(tamsin)).profile.universityEmail, CORRECTED_ADDRESS);
         // The old link is for the old address: it confirms nothing, is not marked used, and the page says so.
         assert.equal(await openLink(context, oldLink), "This link is out of date");
