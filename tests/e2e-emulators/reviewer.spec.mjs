@@ -126,10 +126,19 @@ test("reviewer: queue, a review submitted, nothing private received", async (t) 
       );
       const applicants = [PEOPLE.bea, PEOPLE.carl, PEOPLE.dara, PEOPLE.elio, PEOPLE.finn, PEOPLE.gus];
       const addresses = applicants.flatMap((p) => [p.email, p.universityEmail]);
+      // The site's public privacy policy names the two outside services in its own text, and a browser may fetch that
+      // page ahead of a press on a link to it, on some loads and not others. It is the same page for everybody and
+      // holds nobody's results, so the search for the services' NAMES leaves it out. Every address and the stand-in
+      // results' own words are still searched for there, as everywhere.
+      const publicPolicy = (url) => url === "/privacy" || url.startsWith("/privacy/");
       for (const { url, text } of everything) {
         for (const address of addresses) assert.ok(!text.includes(address), `${url} carried ${address}`);
-        for (const key of [...OUTSIDE_CHECK_KEYS, ...OUTSIDE_CHECK_WORDS]) assert.ok(!text.includes(key), `${url} carried ${JSON.stringify(key)}`);
+        for (const word of OUTSIDE_CHECK_WORDS) assert.ok(!text.includes(word), `${url} carried ${JSON.stringify(word)}`);
+        if (publicPolicy(url)) continue;
+        for (const key of OUTSIDE_CHECK_KEYS) assert.ok(!text.includes(key), `${url} carried ${JSON.stringify(key)}`);
       }
+      // The names were searched for in something: the application as the reviewer is sent it is not the policy.
+      assert.ok(everything.some((r) => !publicPolicy(r.url) && r.url.endsWith(PEOPLE.bea.uid)), "every response about Bea's application was left out of the search for the services' names");
       const rendered = await page.content();
       for (const address of addresses) assert.ok(!rendered.includes(address), `the page carried ${address}`);
       for (const word of OUTSIDE_CHECK_WORDS) assert.ok(!rendered.includes(word), `the page carried ${JSON.stringify(word)}`);
