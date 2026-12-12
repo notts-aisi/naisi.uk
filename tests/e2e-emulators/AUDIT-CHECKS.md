@@ -9,7 +9,7 @@ named spec, step or test file does not exist, and when a row is not held.
 
 | What the site does | Checked by | State |
 | --- | --- | --- |
-| A sent application cannot be changed by its owner, through any route | `applicant.spec.mjs` "a sent application is refused every change by a direct request, in the site's own sentence, and its answers are unchanged"; `negative.spec.mjs` "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them" | held |
+| A sent application cannot be changed by its owner, through any route | `applicant.spec.mjs` "a sent application is refused every change by a direct request, in the site's own sentence, and its answers are unchanged"; `negative.spec.mjs` "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them, and the access-requirements answer, kept apart from the application, is still saved" | held |
 | Another person's application answers exactly as one that does not exist | `negative.spec.mjs` "another person's application, by its id, is answered exactly as one that does not exist, as a page and as a request" | held |
 | The order of a person's courses can only change while one of their applications is on a course still taking applications | `tests/intake-apply-security.test.mjs` | held |
 | A send rechecks every answer against its question as stored | `tests/intake-apply-security.test.mjs` | held |

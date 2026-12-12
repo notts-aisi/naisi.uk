@@ -45,7 +45,7 @@ export const STEPS = {
   negative: [
     "a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "another person's application, by its id, is answered exactly as one that does not exist, as a page and as a request",
-    "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them",
+    "a sent application is refused every change by a direct request, in the site's own sentence, and its stored answers are unchanged; the order may change only while one application is on a course still taking them, and the access-requirements answer, kept apart from the application, is still saved",
     "applying to a closed intake is refused in the site's words, and a draft or invitation intake answers as one that is not there",
     "an Autumn application still opens and draws what its record holds",
     "an intake still switched open after its apply-by day takes an application, says it is late, and the deciders' list shows it after the deadline",
