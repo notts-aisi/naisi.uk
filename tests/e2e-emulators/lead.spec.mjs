@@ -10,6 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getMessage, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
 import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
+import { addDays, londonDay } from "../../scripts/e2e/emulators/seed.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
 import { applyWords, decideModel } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
@@ -37,6 +38,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
   const { browser, page } = await openSiteBrowser();
   const recorder = recorderFor("lead", t, page);
   const step = (name, fn) => recorder.step(name, fn);
+  let lookAgain = "";
   try {
     await signInAs(page, PEOPLE.lead);
 
@@ -99,9 +101,11 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
     });
 
     await step(STEPS.lead[4], async () => {
+      // A fortnight on from the day the step runs, so it is never a date the seed's own term has passed.
+      lookAgain = addDays(londonDay(new Date()), 14);
       await decide(page, PEOPLE.dara, "Put on hold", async () => {
         await page.getByLabel("Why", { exact: true }).fill("Waiting to see how many places are left.");
-        await page.getByLabel("Look again on").fill("2027-02-01");
+        await page.getByLabel("Look again on").fill(lookAgain);
       });
       await page.getByRole("button", { name: "Put on hold", exact: true }).last().click();
       await page.getByText(/On hold: Waiting to see/).waitFor({ timeout: WAIT });
@@ -158,7 +162,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         await dara.goto(`${origin}/applications/${TERM}/${INTAKE.foundations}`, { waitUntil: "domcontentloaded" });
         await dara.getByText(W.WHILE_WE_READ).first().waitFor({ timeout: WAIT });
         const text = await dara.locator("body").innerText();
-        for (const word of ["On hold", "on hold", "Waiting to see how many places", "2027-02-01"]) {
+        for (const word of ["On hold", "on hold", "Waiting to see how many places", lookAgain]) {
           assert.ok(!text.includes(word), `the page of the person on hold says ${JSON.stringify(word)}`);
         }
       } finally {

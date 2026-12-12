@@ -17,9 +17,10 @@
  * them; a writer that changed would not show here.
  */
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createLoader } from "./lib/tsLoader.mjs";
-import { autumnDocuments, termDocuments, userDocument } from "../scripts/e2e/emulators/seed.mjs";
+import { academicYearAt, addDays, autumnDocuments, londonDay, termDates, termDocuments, userDocument } from "../scripts/e2e/emulators/seed.mjs";
 import { AUTUMN, COURSE, INTAKE, PEOPLE, RUN, SETS, TERM } from "../scripts/e2e/emulators/people.mjs";
 
 const { loadTs } = createLoader({ stubs: [["server-only", "export {};"]] });
@@ -142,4 +143,67 @@ test("Autumn's combined form reads as a combined form, with its programme, its q
   assert.ok(application, "Autumn's sent application is not readable");
   assert.equal(application.sent?.answers[AUTUMN.set].why, AUTUMN.answer);
   assert.equal(application.sent?.aboutYou.motivation, AUTUMN.motivation);
+});
+
+/** Three clocks: today's, one two years ahead, and 31 December just before midnight in London. */
+const CLOCKS = {
+  today: new Date(),
+  "two years ahead": new Date(Date.now() + 2 * 365 * 24 * 60 * 60 * 1000),
+  "31 December, 23:50 in London": new Date(`${new Date().getUTCFullYear() + 1}-12-31T23:50:00Z`), // winter: London is UTC
+};
+
+for (const [name, now] of Object.entries(CLOCKS)) {
+  test(`the seeded term keeps a real term's order when it is built at ${name}`, () => {
+    const built = termDocuments(now);
+    const term = built[`admissionRounds/${TERM}`];
+    const dates = termDates(now);
+    assert.equal(term.startsOn, dates.startsOn);
+    assert.equal(term.endsOn, dates.endsOn);
+    assert.equal(term.academicYear, dates.academicYear);
+    assert.ok(term.startsOn < term.endsOn, "the term's first day is not before its last");
+    for (const [id, raw] of Object.entries(term.programmes)) {
+      assert.ok(raw.week1 < term.endsOn, `${id}: week 1 is not before the term's last day`);
+      assert.ok(raw.week1 >= term.startsOn, `${id}: week 1 is before the term's first day`);
+      assert.ok(raw.resultsBy < raw.week1, `${id}: the results day is not before week 1`);
+      if (raw.applyBy) {
+        assert.ok(raw.opensAt.getTime() < raw.applyBy.getTime(), `${id}: opening is not before apply-by`);
+        // The "Late" intake's apply-by is past on purpose; every other dated intake closes before its results day.
+        if (raw.applyBy.getTime() > now.getTime()) assert.ok(londonDay(raw.applyBy) < raw.resultsBy, `${id}: apply-by is not before the results day`);
+      }
+      const run = built[`courseRuns/${raw.runId}`];
+      assert.equal(run.startDate, raw.week1, `${id}: the run does not start on week 1`);
+      assert.equal(run.academicYear, term.academicYear, `${id}: the run's academic year is not the term's`);
+    }
+    const main = term.programmes[INTAKE.foundations];
+    assert.ok(main.opensAt.getTime() < now.getTime(), "the main intake is not open yet");
+    assert.ok(main.applyBy.getTime() > now.getTime(), "the main intake has already closed");
+    assert.equal(main.resultsBy, addDays(londonDay(main.applyBy), 6));
+    assert.equal(main.week1, addDays(londonDay(main.applyBy), 8));
+  });
+}
+
+test("the seed's academic year is the site's own, read at the same moments", () => {
+  const { currentAcademicYear } = users;
+  for (const at of ["2026-08-31T22:59:59Z", "2026-08-31T23:00:00Z", "2026-09-01T00:00:00Z", "2027-01-15T12:00:00Z", "2028-07-31T23:30:00Z", "2028-12-31T23:59:00Z"]) {
+    assert.equal(academicYearAt(new Date(at)), currentAcademicYear(new Date(at)), at);
+  }
+  for (const now of Object.values(CLOCKS)) assert.equal(academicYearAt(now), currentAcademicYear(now));
+});
+
+test("no date of a real year is written into the seed except the ones listed, each with its reason", () => {
+  const source = readFileSync(new URL("../scripts/e2e/emulators/seed.mjs", import.meta.url), "utf8");
+  const ALLOWED = [
+    [/"Spring 2027"/, "the term's name, which the specs read on screen; a name, not a date anything compares"],
+    [/slug: "spring-2027"/, "the term's address word, a name"],
+    [/Autumn 2026|autumn-2026/, "the Autumn-style combined form describes a term that is over; its words are asserted on screen"],
+    [/decisionsByDate: "2026-10-23"|invitationReplyBy: "2026-10-25"|startDate: "2026-10-26"|academicYear: "2026\/27"/, "Autumn's own dates, in the past for good, shown on screen as 'Fri 23 Oct' and 'w/c 26 Oct'"],
+  ];
+  const stray = [];
+  source.split("\n").forEach((line, at) => {
+    if (!/20[0-9][0-9]/.test(line)) return;
+    if (ALLOWED.some(([pattern]) => pattern.test(line))) return;
+    stray.push(`${at + 1}: ${line.trim()}`);
+  });
+  assert.deepEqual(stray, [], "a date of a real year is written into the seed; work it out from `now` instead");
+  for (const [, reason] of ALLOWED) assert.ok(reason.length > 20);
 });
