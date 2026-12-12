@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { COULD_NOT_SAVE_REVIEW } from "@/lib/applications/intakes/review/model";
+import { COULD_NOT_SAVE_THAT } from "@/lib/applications/intakes/review/model";
 import { parseSettingsChange } from "@/lib/applications/intakes/review/parse";
 import { readApplicantUids, readReviewSetup } from "@/lib/applications/intakes/review/read";
 import { answerRead, idsOk, NOT_KEPT, notConfigured, notFound, notSignedIn, throttleStaffRead } from "@/lib/applications/intakes/review/routeKit";
@@ -60,7 +60,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     saved = await changeReviewSettings(db, user, roundId, programmeId, change, applicants);
   } catch (err) {
     console.error("[intake-review] could not change review settings", roundId, programmeId, err);
-    return NextResponse.json({ error: COULD_NOT_SAVE_REVIEW }, { status: 500, headers: NOT_KEPT });
+    return NextResponse.json({ error: COULD_NOT_SAVE_THAT }, { status: 500, headers: NOT_KEPT });
   }
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status, headers: NOT_KEPT });
   return NextResponse.json({ ok: true, sentence: saved.value.sentence, preview: saved.value.preview }, { headers: NOT_KEPT });

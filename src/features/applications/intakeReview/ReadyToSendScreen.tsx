@@ -5,7 +5,7 @@ import { useState } from "react";
 import { own } from "@/lib/applications/keys";
 import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
 import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, TEST_FIRST_RULE } from "@/lib/applications/intakes/decide/model";
-import { secondPlaceTemplate } from "@/lib/applications/intakes/decide/words";
+import { secondPlaceBoxTemplate } from "@/lib/applications/intakes/decide/words";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import TestToChoice from "@/features/applications/kit/TestToChoice";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
@@ -124,7 +124,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                       type="button"
                       className={styles.outcome}
                       aria-label={`Write the second-place message to ${row.name}`}
-                      onClick={() => setSecond({ uid: row.uid, message: secondPlaceTemplate({ firstName: row.firstName, course: view.course, term: view.term }) })}
+                      onClick={() => setSecond({ uid: row.uid, message: secondPlaceBoxTemplate({ firstName: row.firstName, course: row.secondPlaceCourse, term: view.term, invitation: row.secondPlaceInvitation }) })}
                     >
                       Write the second-place message
                     </HydratedButton>

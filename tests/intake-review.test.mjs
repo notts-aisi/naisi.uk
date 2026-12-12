@@ -109,7 +109,7 @@ const one = (who, uid, extra = {}) => call(who, oneRoute.GET, { ...P(), uid }, e
 const mine = (who, uid, body, extra = {}) => call(who, mineRoute.PUT, { ...P(), uid }, { body, ...extra });
 const setup = (who, extra = {}) => call(who, setupRoute.GET, P(), extra);
 const change = (who, body, extra = {}) => call(who, setupRoute.PUT, P(), { body, ...extra });
-const name = (who, reviewerUids, extra = {}) => call(who, reviewersRoute.PUT, P(), { body: { reviewerUids }, ...extra });
+const name = (who, body, extra = {}) => call(who, reviewersRoute.PUT, P(), { body, ...extra });
 
 const KEY = `${OWN_A}.explain`;
 const review = (over = {}) => ({ scores: {}, notes: {}, sectionNotes: {}, candidateNote: "", lean: "accept", flag: null, submit: true, ...over });
@@ -123,7 +123,7 @@ describe("1. every route refuses a view-as session first, and a signed-out calle
     ["save my review", (who, extra) => mine(who, "bea", review(), extra)],
     ["setup (read)", (who, extra) => setup(who, extra)],
     ["setup (write)", (who, extra) => change(who, { kind: "needed", reviewsNeeded: 2 }, extra)],
-    ["reviewers", (who, extra) => name(who, ["lloyd"], extra)],
+    ["reviewers", (who, extra) => name(who, { add: "sana" }, extra)],
   ];
   for (const [label, run] of calls) {
     test(`${label}: signed out is 401, and a view-as session is refused with nothing read or written`, async () => {
@@ -201,7 +201,7 @@ describe("3. who reads nothing, in one answer", () => {
     test(`${who} (no role on this intake) is told "Not found" by every read and write`, async () => {
       fresh();
       const before = everything();
-      for (const response of [await list(who), await list(who, "?view=all"), await one(who, "bea"), await mine(who, "bea", review()), await setup(who), await change(who, { kind: "split" }), await name(who, ["lloyd"])]) {
+      for (const response of [await list(who), await list(who, "?view=all"), await one(who, "bea"), await mine(who, "bea", review()), await setup(who), await change(who, { kind: "split" }), await name(who, { add: "sana" })]) {
         assert.equal(response.status, 404);
         assert.deepEqual(response.body, { error: "Not found" });
       }
@@ -227,7 +227,7 @@ describe("3. who reads nothing, in one answer", () => {
 
   test("a reviewer's own answer to the deciders' list and setup is 403, with a sentence", async () => {
     fresh();
-    for (const response of [await list("lloyd", "?view=all"), await setup("lloyd"), await change("lloyd", { kind: "needed", reviewsNeeded: 2 }), await name("lloyd", ["lloyd"])]) {
+    for (const response of [await list("lloyd", "?view=all"), await setup("lloyd"), await change("lloyd", { kind: "needed", reviewsNeeded: 2 }), await name("lloyd", { add: "sana" })]) {
       assert.ok([403, 404].includes(response.status));
     }
     assert.equal((await list("lloyd", "?view=all")).status, 403);
@@ -454,6 +454,94 @@ describe("8. split evenly", () => {
     const mineBatch = settings.batches.find((batch) => batch.reviewerUids.includes("lloyd"));
     assert.deepEqual(rows(await list("lloyd")).sort(), [...mineBatch.applicantUids].sort().filter((uid) => uid !== "lloyd"));
   });
+  describe("pressed again, with batches already made", () => {
+    const assignment = () => JSON.stringify(world.db.read(settingsPath(INTAKE)).batches.map((batch) => [batch.id, batch.label, batch.reviewerUids, [...batch.applicantUids].sort()]));
+    const split = async (who = "tess") => change(who, { kind: "split" });
+    const four = () => ({ ...manyApps(), ...Object.fromEntries(["a7", "a8"].map((uid, at) => [appPath(uid), sentApp(uid, `Later ${at}`, { sentAt: t(9 + at) })])) });
+
+    test("an application let through with an EARLIER send date, a reviewer added and a different decider pressing: every earlier assignment is unchanged, only the rest is dealt", async () => {
+      fresh({ reviewers: ["lloyd", "rhea", "rowan"], settings: { reviewsNeeded: 1 }, over: manyApps() });
+      assert.equal((await split()).status, 200);
+      const before = world.db.read(settingsPath(INTAKE)).batches;
+      const heldBefore = new Map(before.flatMap((batch) => batch.applicantUids.map((uid) => [uid, batch.id])));
+      // Three things change between the presses: a new application with an earlier send date, a new reviewer, and a
+      // different decider presses, one who has an application of their own.
+      world.db.seed(appPath("a9"), sentApp("a9", "Early", { sentAt: t(-5) }));
+      world.db.seed(appPath("zach"), sentApp("zach", "Zach Own", { sentAt: t(4) }));
+      assert.equal((await name("tess", { add: "sana" })).status, 200);
+      assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "rhea", "rowan", "sana"], "the reviewer really was added");
+      const again = await split("zach");
+      assert.equal(again.status, 200, JSON.stringify(again.body));
+      assert.match(again.body.sentence, /^1 added to the batches\. Nothing already in a batch moved\. Your own application is left out/);
+      assert.ok(!world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids).includes("zach"), "the second presser's own application is left out");
+      const after = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(after.map((batch) => [batch.id, batch.label, batch.reviewerUids]), before.map((batch) => [batch.id, batch.label, batch.reviewerUids]));
+      for (const batch of after) for (const uid of batch.applicantUids) if (heldBefore.has(uid)) assert.equal(heldBefore.get(uid), batch.id, `${uid} stayed where it was`);
+      assert.ok(after.some((batch) => batch.applicantUids.includes("a9")), "the new one is in a batch");
+    });
+
+    test("a hand-made batch is kept, nothing is deleted, and the rest go to the least loaded", async () => {
+      const hand = [
+        { id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1", "a2", "a3"] },
+        { id: "batch-2", label: "Yours", reviewerUids: ["rhea"], applicantUids: ["a4"] },
+      ];
+      fresh({ reviewers: ["lloyd", "rhea"], settings: { reviewMode: "batches", batches: hand }, over: four() });
+      const response = await split();
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      const batches = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(batches.map((batch) => [batch.id, batch.label, batch.reviewerUids]), [["batch-1", "Mine", ["lloyd"]], ["batch-2", "Yours", ["rhea"]]]);
+      assert.deepEqual(batches[0].applicantUids.slice(0, 3), ["a1", "a2", "a3"]);
+      assert.equal(batches[1].applicantUids[0], "a4");
+      assert.ok(batches[1].applicantUids.length > batches[0].applicantUids.length - 3, "the lighter batch is dealt to first");
+      assert.equal(new Set(batches.flatMap((batch) => batch.applicantUids)).size, batches.flatMap((batch) => batch.applicantUids).length);
+    });
+
+    test("nothing is dealt into a batch nobody can read, and the sentence says so; it refuses when nothing can be placed", async () => {
+      const readerless = [{ id: "batch-1", label: "Mine", reviewerUids: [], applicantUids: ["a1"] }, { id: "batch-2", label: "Yours", reviewerUids: [], applicantUids: ["a2"] }];
+      fresh({ reviewers: ["lloyd", "rhea"], settings: { reviewMode: "batches", batches: readerless }, over: four() });
+      const before = everything();
+      const refused = await split();
+      assert.equal(refused.status, 409);
+      assert.match(refused.body.error, /^\d+ could not be placed, because no batch has a reviewer who could read them\. Move a reviewer into a batch first\.$/);
+      assert.equal(everything(), before, "nothing was dealt into a reader-less batch");
+      // One batch gains a reader: those who can be placed go there, the rest are said.
+      world.db.poke(settingsPath(INTAKE), { batches: [{ ...readerless[0], reviewerUids: ["lloyd"] }, readerless[1]] });
+      const placed = await split();
+      assert.equal(placed.status, 200, JSON.stringify(placed.body));
+      const batches = world.db.read(settingsPath(INTAKE)).batches;
+      assert.deepEqual(batches[1].applicantUids, ["a2"], "the reader-less batch gained nobody");
+      assert.match(placed.body.sentence, /added to the batches\. Nothing already in a batch moved\./);
+    });
+
+    test("a late applicant who is a batch's only reviewer is not dealt into their own batch", async () => {
+      const own = [{ id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1"] }];
+      fresh({ reviewers: ["lloyd"], settings: { reviewMode: "batches", batches: own }, over: { ...manyApps(), [appPath("lloyd")]: sentApp("lloyd", "Lloyd Own", { sentAt: t(7) }) } });
+      const response = await split();
+      const dealt = world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids);
+      assert.ok(!dealt.includes("lloyd"), "not into their own batch");
+      assert.match(response.body.sentence ?? response.body.error, /1 could not be placed, because no batch has a reviewer who could read it\. Move a reviewer into a batch first\./);
+    });
+
+    test("with nothing left to deal it refuses, and writes nothing", async () => {
+      fresh({ reviewers: ["lloyd", "rhea", "rowan", "sana"], settings: { reviewsNeeded: 2 }, over: manyApps() });
+      assert.equal((await split()).status, 200);
+      const before = everything();
+      const refused = await split("zach");
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.error, "Every application is already in a batch.");
+      assert.equal(everything(), before);
+      assert.ok(assignment().length > 0);
+    });
+
+    test("the presser's own application is still left out of what is dealt", async () => {
+      const hand = [{ id: "batch-1", label: "Mine", reviewerUids: ["lloyd"], applicantUids: ["a1"] }];
+      fresh({ reviewers: ["lloyd"], settings: { reviewMode: "batches", batches: hand }, over: { ...manyApps(), [appPath("tess")]: sentApp("tess", "Tess Okoro") } });
+      const response = await split();
+      assert.equal(response.status, 200);
+      assert.ok(!world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids).includes("tess"));
+      assert.match(response.body.sentence, /Your own application is left out/);
+    });
+  });
   test("with fewer reviewers than reviews needed it says so", async () => {
     fresh({ reviewers: ["lloyd"], settings: { reviewsNeeded: 2 } });
     const response = await change("tess", { kind: "split" });
@@ -524,12 +612,23 @@ describe("8b. a batch from the list's filter", () => {
     const asked = await filterBatch("tess", { stage: "sent" }, { dryRun: true });
     assert.equal(asked.status, 200, JSON.stringify(asked.body));
     assert.equal(everything(), before, "a dry run writes nothing");
-    assert.deepEqual(asked.body.preview, { picked: 4, leftOut: 0, moving: [{ label: "Batch A", count: 2 }] });
+    assert.deepEqual(asked.body.preview, { picked: 4, leftOut: 0, moving: [{ label: "Batch A", count: 2 }], leaving: [] });
     const done = await filterBatch("tess", { stage: "sent" });
     assert.match(done.body.sentence, /4 applications are now in Picked\. 2 applications moved out of Batch A\./);
     const batches = world.db.read(settingsPath(INTAKE)).batches;
     assert.deepEqual(batches[0].applicantUids, []);
     assert.deepEqual(batches.at(-1).reviewerUids.sort(), ["lloyd", "rhea"]);
+  });
+
+  test("the preview says when a reviewer leaving a batch leaves it with nobody to read it, and not when somebody stays", async () => {
+    reset(seed({ over: { ...stages(), [settingsPath(INTAKE)]: settingsDoc({ reviewMode: "batches", batches: [{ id: "batch-1", label: "Batch A", reviewerUids: ["lloyd"], applicantUids: ["cora"] }, { id: "batch-2", label: "Batch B", reviewerUids: ["rhea", "rowan"], applicantUids: ["ines"] }] }) } }));
+    const before = everything();
+    const asked = await filterBatch("tess", { stage: "sent" }, { dryRun: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.deepEqual(asked.body.preview.leaving, [{ reviewerUid: "lloyd", batchLabel: "Batch A" }]);
+    assert.equal(everything(), before);
+    const { readFileSync } = await import("node:fs");
+    assert.match(readFileSync("src/features/applications/intakeReview/ReviewersAndBatches.tsx", "utf8"), /leaves \{each\.batchLabel\}, which will then have no reviewer\./);
   });
 
   test("a reviewer reads one batch: naming them in a new one takes them out of the old", async () => {
@@ -621,26 +720,66 @@ describe("8c. what the review screens' readers show", () => {
 describe("9. who may name reviewers, and whom", () => {
   test("the lead and an admin may; the lead of another intake and a reviewer may not", async () => {
     fresh();
-    assert.equal((await name("tess", ["lloyd", "sana"])).status, 200);
-    assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "sana"]);
+    assert.equal((await name("tess", { add: "sana" })).status, 200);
+    assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "rhea", "rowan", "sana"]);
     assert.ok(world.db.read(`admissionRounds/${TERM}`).reviewerUids.includes("sana"), "the term's union follows");
-    assert.equal((await name("zach", ["lloyd"])).status, 200);
+    assert.equal((await name("zach", { remove: "rowan" })).status, 200);
     const before = everything();
-    for (const who of ["nadia", "lloyd", "yusuf", "cora"]) assert.equal((await name(who, ["lloyd", "sana"])).status, 404, who);
+    for (const who of ["nadia", "lloyd", "yusuf", "cora"]) assert.equal((await name(who, { add: "eli" })).status, 404, who);
     assert.equal(everything(), before);
   });
   test("a member cannot be named, and the answer names them", async () => {
     fresh();
     const before = everything();
-    const refused = await name("tess", ["lloyd", "cora"]);
+    const refused = await name("tess", { add: "cora" });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /Cora Hale cannot be named here/);
     assert.equal(everything(), before);
   });
   test("taking a reviewer off takes them out of the batches", async () => {
     fresh({ settings: { reviewMode: "batches", batches: [{ id: "a", label: "A", reviewerUids: ["lloyd", "rhea"], applicantUids: ["bea"] }] } });
-    assert.equal((await name("tess", ["lloyd"])).status, 200);
+    assert.equal((await name("tess", { remove: "rhea" })).status, 200);
     assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches[0].reviewerUids, ["lloyd"]);
+  });
+  test("a change is ONE person, applied to the list the server holds now: two stale screens each adding somebody keep both", async () => {
+    fresh({ reviewers: ["lloyd"] });
+    // Two screens loaded the same list [lloyd]; each adds a different person.
+    assert.equal((await name("tess", { add: "rhea" })).status, 200);
+    assert.equal((await name("zach", { add: "rowan" })).status, 200);
+    assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "rhea", "rowan"]);
+    assert.ok(["rhea", "rowan"].every((uid) => world.db.read(`admissionRounds/${TERM}`).reviewerUids.includes(uid)));
+  });
+  test("a remove does not take back somebody else's add", async () => {
+    fresh({ reviewers: ["lloyd", "rhea"] });
+    assert.equal((await name("zach", { add: "rowan" })).status, 200);
+    // A screen that never saw rowan removes rhea.
+    assert.equal((await name("tess", { remove: "rhea" })).status, 200);
+    assert.deepEqual(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].reviewerUids, ["lloyd", "rowan"]);
+  });
+  test("adding somebody already named, or removing somebody not named, is ok and changes nothing", async () => {
+    fresh();
+    const held = () => JSON.stringify([world.db.read(`admissionRounds/${TERM}`), world.db.read(settingsPath(INTAKE))]);
+    const before = held();
+    assert.equal((await name("tess", { add: "lloyd" })).status, 200);
+    assert.equal((await name("tess", { remove: "sana" })).status, 200);
+    assert.equal(held(), before, "the term and the intake's settings are untouched");
+  });
+  test("the whole-list form is gone, and a body that names both or neither is refused", async () => {
+    fresh();
+    const before = everything();
+    for (const body of [{ reviewerUids: ["lloyd"] }, {}, { add: "sana", remove: "lloyd" }, { add: "" }, { remove: 3 }, null]) {
+      assert.equal((await name("tess", body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal(everything(), before);
+  });
+  test("the cap refuses an add that would pass it", async () => {
+    const many = Array.from({ length: 12 }, (_, at) => `a${at}`);
+    const crowded = seed({ reviewers: many });
+    for (const uid of many) crowded[`users/${uid}`] = userDoc(session(uid, "committee", true, uid));
+    reset(crowded);
+    const before = everything();
+    assert.equal((await name("tess", { add: "sana" })).status, 400);
+    assert.equal(everything(), before);
   });
   test("setup reads for a decider, with coverage and the people who could be added", async () => {
     fresh({ settings: { reviewsNeeded: 1 } });
@@ -651,6 +790,18 @@ describe("9. who may name reviewers, and whom", () => {
     assert.ok(response.body.setup.candidates.every((person) => typeof person.uid === "string"));
     assert.ok(!response.body.setup.candidates.some((person) => person.uid === "cora"));
     assert.equal(response.body.setup.reviewers.find((person) => person.uid === "lloyd").done, 1);
+  });
+  test("a decider who applied is not told whether a reviewer has read their own application: done and batch counts leave it out", async () => {
+    const own = { id: "a", label: "A", reviewerUids: ["lloyd"], applicantUids: ["tess", "bea"] };
+    fresh({ settings: { reviewMode: "batches", batches: [own] }, over: { [appPath("tess")]: sentApp("tess", "Tess Okoro"), [reviewPath("tess", "lloyd")]: { termId: TERM, intakeId: INTAKE, applicantUid: "tess", reviewerUid: "lloyd", submittedAt: t(5), scores: {}, notes: {}, sectionNotes: {}, candidateNote: "", lean: "accept", flag: null } } });
+    await mine("lloyd", "bea", review());
+    const asLead = (await setup("tess")).body.setup;
+    assert.equal(asLead.reviewers.find((person) => person.uid === "lloyd").done, 1, "bea only: the review of tess's own application is not counted");
+    assert.equal(asLead.batches[0].applications, 1);
+    assert.equal(asLead.reviewers.find((person) => person.uid === "lloyd").batchSize, 1);
+    const asAdmin = (await setup("zach")).body.setup;
+    assert.equal(asAdmin.reviewers.find((person) => person.uid === "lloyd").done, 2, "another decider sees both");
+    assert.equal(asAdmin.batches[0].applications, 2);
   });
   test("reviews needed is a whole number, in range", async () => {
     fresh();
@@ -663,18 +814,44 @@ describe("9. who may name reviewers, and whom", () => {
     lapsed["users/lloyd"] = { ...lapsed["users/lloyd"], suRecognised: false };
     reset(lapsed);
     const before = everything();
-    const refused = await name("tess", ["lloyd", "rhea"]);
+    const refused = await name("tess", { add: "sana" });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /cannot be named here/);
     assert.equal(everything(), before);
     // Taking the lapsed person off is allowed.
-    assert.equal((await name("tess", ["rhea"])).status, 200);
+    assert.equal((await name("tess", { remove: "lloyd" })).status, 200);
+  });
+  test("everybody named has the console flag after a save, so a retry mends one that failed to write", async () => {
+    fresh();
+    assert.equal((await name("tess", { add: "sana" })).status, 200);
+    assert.equal(world.db.read("users/sana").admissionsReviewer, true);
+    // The flag write failed once: the person is named and the flag is off. The retry finds them already named.
+    world.db.poke("users/sana", { admissionsReviewer: false });
+    world.db.poke("users/lloyd", { admissionsReviewer: false });
+    assert.equal((await name("tess", { add: "sana" })).status, 200);
+    assert.equal(world.db.read("users/sana").admissionsReviewer, true, "mended by the retry");
+    assert.equal(world.db.read("users/lloyd").admissionsReviewer, true, "and for everybody else named, not only the difference");
+    // A removal does not turn a flag on for somebody it takes off.
+    assert.equal((await name("tess", { remove: "sana" })).status, 200);
+    assert.notEqual(world.db.read("users/sana").admissionsReviewer, true);
+  });
+  test("the three staff changes that are not a review say so when they cannot save", async () => {
+    const { readFileSync } = await import("node:fs");
+    const base = "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/";
+    for (const file of ["setup/route.ts", "setup/reviewers/route.ts", "applications/[uid]/let-through/route.ts"]) {
+      const source = readFileSync(`${base}${file}`, "utf8");
+      assert.match(source, /COULD_NOT_SAVE_THAT/, file);
+      assert.ok(!/COULD_NOT_SAVE_REVIEW/.test(source), file);
+    }
+    assert.match(readFileSync(`${base}applications/[uid]/mine/route.ts`, "utf8"), /COULD_NOT_SAVE_REVIEW/);
+    const model = await lib("applications", "intakes", "review", "model.ts");
+    assert.equal(model.COULD_NOT_SAVE_THAT, "We could not save that. Try again in a moment.");
   });
   test("a stranger is never told a term is closed", async () => {
     const closed = seed();
     closed[`admissionRounds/${TERM}`] = { ...closed[`admissionRounds/${TERM}`], archived: true };
     reset(closed);
-    for (const response of [await mine("yusuf", "bea", review()), await change("yusuf", { kind: "needed", reviewsNeeded: 2 }), await name("yusuf", ["lloyd"]), await mine("bea", "bea", review())]) {
+    for (const response of [await mine("yusuf", "bea", review()), await change("yusuf", { kind: "needed", reviewsNeeded: 2 }), await name("yusuf", { add: "sana" }), await mine("bea", "bea", review())]) {
       assert.equal(response.status, 404);
     }
   });
@@ -686,7 +863,7 @@ describe("9. who may name reviewers, and whom", () => {
       const before = everything();
       assert.equal((await mine("lloyd", "bea", review())).status, 409);
       assert.equal((await change("tess", { kind: "needed", reviewsNeeded: 2 })).status, 409);
-      assert.equal((await name("tess", ["lloyd"])).status, 409);
+      assert.equal((await name("tess", { add: "sana" })).status, 409);
       assert.equal(everything(), before);
     }
   });

@@ -2724,6 +2724,19 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/firestore/courseDeletion.ts",
+    {
+      kind: "both",
+      perCourse: "both",
+      perCourseWhy:
+        "a run is blocked from being destroyed while any per-course term's intake leads to it, read as one " +
+        "equality on the term's version; a combined form's programme runs are not looked at",
+      proof: ["PER_COURSE_FORM_VERSION", "applications to this course lead to this run"],
+      why:
+        "reads the per-course terms, and only those, to say which of them still lead to a run before its destroy",
+    },
+  ],
+  [
     "src/lib/firestore/admissionRounds.ts",
     {
       kind: "names",

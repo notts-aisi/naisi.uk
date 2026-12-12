@@ -327,6 +327,31 @@ describe("a decider writes to Started, not sent, tests it and sends", () => {
     assert.deepEqual(toList(), ["bea-zq@example.com", "ines-zq@example.com"]);
   });
 
+  test("somebody whose account is deleted while the press runs is not emailed, and their id is not written back", async () => {
+    reset(seed());
+    const tested = await testIt("tess", "started");
+    world.mail.length = 0;
+    const recordPath = `intakeStageEmails/${tested.body.recordId}`;
+    let first = true;
+    world.mailFate = (args) => {
+      if (first) {
+        first = false;
+        // What the account deletion does to the record, between the first person's email and the second's.
+        const record = world.db.read(recordPath);
+        const keep = record.recipientUids.filter((uid) => uid === args.to.split("-")[0]);
+        world.db.poke(recordPath, { recipientUids: keep });
+      }
+      return "sent";
+    };
+    const sent = await sendIt("tess", tested.body.recordId, "started");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(world.mail.length, 1, "only the person still on the record is emailed");
+    assert.equal(sent.body.skipped, 1);
+    const record = world.db.read(recordPath);
+    assert.equal(record.recipientUids.length, 1);
+    assert.deepEqual(Object.keys(record.claims), record.recipientUids, "the one deleted is not written back as a claim");
+  });
+
   test("an admin sends it too, and the lead of the other intake cannot send this intake's record", async () => {
     reset(seed());
     const tested = await testIt("tess", "started");

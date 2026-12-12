@@ -950,6 +950,52 @@ describe("adding a course to a term", () => {
     );
   });
 
+  test("an Autumn section's scale becomes a choice, a ranking is left out, and the result says how many and why", async () => {
+    const seed = termSeed();
+    for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${TERM}`)) delete seed[path];
+    const set = seed[`admissionRounds/${ROUND}/questionSets/${AGI}`];
+    const q = (id, type, options = []) => ({ id, text: `Question ${id}`, help: "", type, options, optionsFromRanking: false, wordLimit: null, required: false, scored: false });
+    set.questions = [...set.questions, q("how-sure", "scale", ["Not at all", "Somewhat", "Very"]), q("order-these", "rank", ["One", "Two", "Three"]), q("order-those", "rank", ["Four", "Five"])];
+    reset(seed);
+    const termId = await madeTerm();
+    const before = JSON.stringify(world.db.read(`admissionRounds/${ROUND}/questionSets/${AGI}`));
+    const added = await call("zach", coursesRoute.POST, { roundId: termId }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    assert.deepEqual(added.body.notCopied, ["2 questions could not be copied because this form has no ranking question."]);
+    const [setId] = world.db.read(`admissionRounds/${termId}`).questionSetIds;
+    const copied = world.db.read(`admissionRounds/${termId}/questionSets/${setId}`);
+    assert.deepEqual(copied.questions.map((question) => [question.id, question.type]), [...set.questions.filter((each) => each.type !== "rank" && each.type !== "scale").map((each) => [each.id, each.type]), ["how-sure", "choice"]]);
+    assert.deepEqual(copied.questions.find((question) => question.id === "how-sure").options, ["Not at all", "Somewhat", "Very"]);
+    assert.equal(JSON.stringify(world.db.read(`admissionRounds/${ROUND}/questionSets/${AGI}`)), before, "Autumn's section is untouched");
+  });
+
+  test("a choice that lists the courses a person ranked is left out and counted with its own sentence", async () => {
+    const seed = termSeed();
+    for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${TERM}`)) delete seed[path];
+    const set = seed[`admissionRounds/${ROUND}/questionSets/${AGI}`];
+    const q = (id, over) => ({ id, text: `Question ${id}`, help: "", type: "choice", options: [], optionsFromRanking: false, wordLimit: null, required: false, scored: false, ...over });
+    set.questions = [...set.questions, q("which", { optionsFromRanking: true }), q("which-too", { optionsFromRanking: true }), q("plain", { options: ["A", "B"] })];
+    reset(seed);
+    const termId = await madeTerm();
+    const added = await call("zach", coursesRoute.POST, { roundId: termId }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    assert.deepEqual(added.body.notCopied, ["2 questions could not be copied because this form has no question that lists the courses a person ranked."]);
+    const [setId] = world.db.read(`admissionRounds/${termId}`).questionSetIds;
+    const ids = world.db.read(`admissionRounds/${termId}/questionSets/${setId}`).questions.map((question) => question.id);
+    assert.ok(ids.includes("plain") && !ids.includes("which") && !ids.includes("which-too"));
+  });
+
+  test("nothing is said when nothing was left out, and one question is said in the singular", async () => {
+    const seed = termSeed();
+    for (const path of Object.keys(seed)) if (path.startsWith(`admissionRounds/${TERM}`)) delete seed[path];
+    reset(seed);
+    const termId = await madeTerm();
+    const added = await call("zach", coursesRoute.POST, { roundId: termId }, { body: { courseId: COURSE.agi, startFromLastIntake: true } });
+    assert.deepEqual(added.body.notCopied, []);
+    const words = await made.lib("applications", "intakes", "write.ts");
+    assert.equal(words.notCopiedSentence(1, "ranking"), "1 question could not be copied because this form has no ranking question.");
+  });
+
   test("a course that has run on no other term copies nothing, and says so", async () => {
     fresh({ over: { [`courses/${COURSE.other}`]: { title: "Pre-course", status: "published", kind: "incubator" } } });
     const termId = await madeTerm();

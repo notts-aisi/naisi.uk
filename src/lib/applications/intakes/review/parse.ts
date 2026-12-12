@@ -144,9 +144,14 @@ function uidList(v: unknown, cap: number): string[] | null {
   return out;
 }
 
-/** The intake's reviewers, as the whole list to keep. */
-export function parseReviewerUids(body: unknown): Parsed<string[]> {
+/** A change to the intake's reviewers: ONE person added or ONE taken off, never a whole list. */
+export type ReviewerChange = { add: string } | { remove: string };
+
+export function parseReviewerChange(body: unknown): Parsed<ReviewerChange> {
   if (!isRecord(body)) return bad();
-  const uids = uidList(body.reviewerUids, 12);
-  return uids ? { ok: true, value: uids } : bad("Choose up to 12 reviewers.");
+  const hasAdd = "add" in body;
+  const hasRemove = "remove" in body;
+  if (hasAdd === hasRemove) return bad("Add one reviewer or remove one.");
+  if (hasAdd) return isIdPart(body.add) ? { ok: true, value: { add: body.add } } : bad("Add one reviewer or remove one.");
+  return isIdPart(body.remove) ? { ok: true, value: { remove: body.remove } } : bad("Add one reviewer or remove one.");
 }

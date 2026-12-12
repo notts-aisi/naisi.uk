@@ -120,11 +120,13 @@ export function parseAssessPart(body: unknown): Parsed<{ part: "claude" | "pangr
   return { ok: true, value: { part: body.part } };
 }
 
-/** "Send n now": every waiting decision, or only the ticked ones. No body means every one. */
-export function parseSendAll(body: unknown): Parsed<{ uids: string[] | null }> {
-  if (body === null || body === undefined) return { ok: true, value: { uids: null } };
+/**
+ * "Send n now": the ticked rows, named. A body that is absent, cannot be read,
+ * or names no list is refused, never read as "every row": the one input that
+ * narrows a bulk send must not fail open.
+ */
+export function parseSendAll(body: unknown): Parsed<{ uids: string[] }> {
   if (!isRecord(body)) return bad();
-  if (body.uids === undefined || body.uids === null) return { ok: true, value: { uids: null } };
   if (!Array.isArray(body.uids) || body.uids.length > DECIDE_LIMITS.maxSendAll || !body.uids.every(isIdPart)) return bad();
   return { ok: true, value: { uids: [...new Set(body.uids as string[])] } };
 }

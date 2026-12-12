@@ -76,7 +76,7 @@ describe("a caller with no role makes the store read the term and nothing else",
   test("the writers that read the applicants first are the same: no role, one read", async () => {
     reset(seed());
     const before = world.db.stats.reads;
-    const send = await call("outsider", ROUTES.sendAll.POST, P(), { body: {} });
+    const send = await call("outsider", ROUTES.sendAll.POST, P(), { body: { uids: ["app1"] } });
     assert.equal(send.status, 404);
     const split = await call("outsider", ROUTES.setup.PUT, P(), { body: { kind: "split" } });
     assert.equal(split.status, 404, JSON.stringify(split));

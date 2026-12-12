@@ -18,7 +18,7 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import { startDateRefusal } from "@/lib/courses/runStands/saveDetails";
 import { pressLockId } from "@/lib/courses/publishLock";
 import { canRunTerm } from "../access";
-import { cannotBeNamed, everyoneNamedOn, syncReviewerFlags } from "../roles";
+import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
 import { own } from "../keys";
@@ -199,7 +199,20 @@ export type Added = {
   /** How many of the last intake's question sets were copied. Nought when none was asked for or found. */
   copiedSets: number;
   copiedFrom: CopiedFrom | null;
+  /**
+   * Sentences for the questions of a combined form's section that a per-course
+   * form cannot hold, and so were left out of the copy. Empty when nothing was.
+   */
+  notCopied: string[];
 };
+
+/** A question of a combined form's section that this form has no type for. */
+export const notCopiedSentence = (n: number, type: string) =>
+  `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no ${type} question.`;
+
+/** A choice that lists the courses a person ranked: a per-course form has no such question. */
+export const notCopiedRankedChoiceSentence = (n: number) =>
+  `${n} ${n === 1 ? "question" : "questions"} could not be copied because this form has no question that lists the courses a person ranked.`;
 
 /** An intake's own fields as a new one stores them: a draft that takes applications by its form. */
 const NEW_INTAKE: IntakeEntryFields = {
@@ -477,6 +490,8 @@ export async function addCourseToTerm(
     };
 
     const newSets: { id: string; data: DocumentData }[] = [];
+    let leftOutRanking = 0;
+    let leftOutRankedChoice = 0;
     for (const set of copied?.sets ?? []) {
       const id = mintId(set.label || "Questions", [...takenSetIds, ...newSets.map((each) => each.id)]);
       // A copy from a per-course term keeps what the per-course reader reads
@@ -495,7 +510,20 @@ export async function addCourseToTerm(
           applicantLine: set.applicantLine,
           // The same questions, under the same ids: an answer given to the
           // last intake's question is an answer to this one's.
-          questions: set.questions.map((question) => ({ ...question, options: [...question.options] })),
+          // A combined form's section can hold two types a per-course form has none of: a scale (its labelled points
+          // are options, so it is the nearest, a choice) and a ranking (an order has no counterpart, so it is left
+          // out and counted).
+          questions: set.questions.flatMap((question) => {
+            if (question.type === "rank") {
+              leftOutRanking += 1;
+              return [];
+            }
+            if (question.optionsFromRanking === true) {
+              leftOutRankedChoice += 1;
+              return [];
+            }
+            return [{ ...question, type: question.type === "scale" ? "choice" : question.type, options: [...question.options] }];
+          }),
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         },
@@ -533,6 +561,10 @@ export async function addCourseToTerm(
         runId: runRef.id,
         copiedSets: newSets.length,
         copiedFrom: copied ? copied.from : null,
+        notCopied: [
+          ...(leftOutRanking > 0 ? [notCopiedSentence(leftOutRanking, "ranking")] : []),
+          ...(leftOutRankedChoice > 0 ? [notCopiedRankedChoiceSentence(leftOutRankedChoice)] : []),
+        ],
       },
     };
   });
@@ -559,7 +591,7 @@ export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by da
 export const UNOPENED_CLOSE = "Open applications before closing them.";
 
 /** What an intake's configuration saved, and who it newly names or no longer names. */
-export type Configured = { runId: string | null; added: string[]; removed: string[] };
+export type Configured = { runId: string | null; added: string[]; removed: string[]; named: string[] };
 
 /**
  * CONFIGURE ONE INTAKE OF A PER-COURSE TERM. Admin only. In one transaction,
@@ -735,10 +767,13 @@ export async function updateIntake(
         runId: entry.runId,
         added: leadChanges ? [...namedAfter].filter((uid) => !namedBefore.has(uid)) : [],
         removed: leadChanges ? [...namedBefore].filter((uid) => !namedAfter.has(uid)) : [],
+        // A save that names a lead checks the flag of everybody named, so a retry after a failed flag write mends it.
+        named: change.leadUid !== undefined ? [...namedAfter] : [],
       },
     };
   });
   if (!outcome.ok) return outcome;
   await syncReviewerFlags(db, termId, outcome.value.added, outcome.value.removed);
+  await ensureReviewerFlags(db, outcome.value.named);
   return outcome;
 }

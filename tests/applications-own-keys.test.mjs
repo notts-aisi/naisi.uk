@@ -639,6 +639,8 @@ const CONTRACT = {
       "walks the form's own programmeIds, which the normaliser has already held to ids; " +
       "takes no id from its caller",
     cannotBeNamed: "takes user documents and reads no map by an id of the form's; it checks who may be named",
+    ensureReviewerFlags:
+      "takes user ids and reads no map of the form by one; it only sets the reviewer flag on user documents that lack it",
     syncReviewerFlags:
       "takes the round's id and user ids and reads no map of the form by one; it only sets the reviewer flag on user documents",
     setProgrammeRoles: async (name) => {

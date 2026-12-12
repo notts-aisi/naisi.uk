@@ -631,6 +631,17 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/stageEmail/press.ts#data.recipientUids",
+    {
+      reads: 2,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Worked out inside the send's transaction from the intake's own applications (`readPeople`), each read by the ids its document is keyed by. The request names a record, a group and some words, and never a person.",
+      why:
+        "The record's own list of who a press set out to reach, read back inside a person's claim only to ask that this person is still on it, so an account deleted since the plan was made is neither emailed nor written back (read twice in one line: that it is a list, and whether the person is in it).",
+    },
+  ],
+  [
     "src/lib/applications/intakes/stageEmail/press.ts#record.recipientUids",
     {
       reads: 1,

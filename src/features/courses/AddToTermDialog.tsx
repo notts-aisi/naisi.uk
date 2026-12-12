@@ -53,6 +53,8 @@ export default function AddToTermDialog({
   const [fromLast, setFromLast] = useState<"last" | "blank">(lastTerm ? "last" : "blank");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the copy left out, said once the intake is made: the dialog stays to say it, then opens the intake. */
+  const [leftOut, setLeftOut] = useState<{ sentences: string[]; target: string } | null>(null);
 
   /** Open with nothing left over from the last time. */
   function openDialog() {
@@ -60,6 +62,7 @@ export default function AddToTermDialog({
     setState(EMPTY_INTAKE_FORM);
     setFromLast(lastTerm ? "last" : "blank");
     setError(null);
+    setLeftOut(null);
     setOpen(true);
   }
 
@@ -84,9 +87,11 @@ export default function AddToTermDialog({
     setSaving(true);
     setError(null);
     let intakeId: string;
+    let notCopied: string[] = [];
     try {
       const added = await addCourseToTermRequest(term.id, { courseId, startFromLastIntake: fromLast === "last" });
       intakeId = added.intakeId;
+      notCopied = Array.isArray(added.notCopied) ? added.notCopied : [];
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not save. Try again.");
       setSaving(false);
@@ -103,12 +108,24 @@ export default function AddToTermDialog({
         } catch {
           // Storage may be blocked: the intake's general note stands alone.
         }
+        if (notCopied.length > 0) {
+          // Say what the copy left out first; opening the intake then carries the unsaved marker.
+          setLeftOut({ sentences: notCopied, target: `${target}&unsaved=1` });
+          setSaving(false);
+          return;
+        }
         router.push(`${target}&unsaved=1`);
         router.refresh();
         setOpen(false);
         setSaving(false);
         return;
       }
+    }
+    if (notCopied.length > 0) {
+      // The intake is made. Say what was left out of its questions before leaving the dialog.
+      setLeftOut({ sentences: notCopied, target });
+      setSaving(false);
+      return;
     }
     router.push(target);
     router.refresh();
@@ -125,7 +142,30 @@ export default function AddToTermDialog({
       <Modal open={open} onClose={() => (saving ? undefined : setOpen(false))} ariaLabel={`Add ${courseTitle} to a term`}>
         <div className={styles.dialog}>
           <h2 className={styles.dialogTitle}>Add {courseTitle} to a term</h2>
-          {!hasKind ? (
+          {leftOut ? (
+            <>
+              {leftOut.sentences.map((sentence) => (
+                <p key={sentence} role="status" className={styles.sentence}>
+                  {sentence}
+                </p>
+              ))}
+              <div className={styles.dialogActions}>
+                <HydratedUiButton
+                  onClick={() => {
+                    router.push(leftOut.target);
+                    router.refresh();
+                    setLeftOut(null);
+                    setTermId(firstFree);
+                    setState(EMPTY_INTAKE_FORM);
+                    setFromLast(lastTerm ? "last" : "blank");
+                    setOpen(false);
+                  }}
+                >
+                  Open the intake
+                </HydratedUiButton>
+              </div>
+            </>
+          ) : !hasKind ? (
             <p className={styles.sentence}>{NO_KIND}</p>
           ) : terms.length === 0 ? (
             <p className={styles.sentence}>{NO_TERMS}</p>
@@ -165,7 +205,7 @@ export default function AddToTermDialog({
               </p>
             </>
           )}
-          {hasKind && terms.length > 0 && !firstFree && (
+          {!leftOut && hasKind && terms.length > 0 && !firstFree && (
             <p className={styles.sentence}>{NO_FREE_TERM}</p>
           )}
           {error && (
@@ -173,14 +213,16 @@ export default function AddToTermDialog({
               {error}
             </p>
           )}
-          <div className={styles.dialogActions}>
-            <HydratedUiButton variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
-              Cancel
-            </HydratedUiButton>
-            <HydratedUiButton onClick={submit} disabled={saving || !hasKind || !term || term.unavailable !== null}>
-              {saving ? "Adding…" : term ? `Add to ${term.label}` : ADD_BUTTON}
-            </HydratedUiButton>
-          </div>
+          {!leftOut ? (
+            <div className={styles.dialogActions}>
+              <HydratedUiButton variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+                Cancel
+              </HydratedUiButton>
+              <HydratedUiButton onClick={submit} disabled={saving || !hasKind || !term || term.unavailable !== null}>
+                {saving ? "Adding…" : term ? `Add to ${term.label}` : ADD_BUTTON}
+              </HydratedUiButton>
+            </div>
+          ) : null}
         </div>
       </Modal>
     </>

@@ -299,8 +299,10 @@ describe("2. it is not in review", () => {
     assert.deepEqual(assigned, ["bea"]);
     assert.ok(!assigned.includes("wen") && !assigned.includes("pia"));
     // Named by hand, it is dropped: the writer asks again that each is sent and NOT kept back.
-    const named = await call("tess", setupRoute.PUT, Q(), { body: { kind: "split" } });
-    assert.equal(named.status, 200);
+    // Pressed again, there is nothing in no batch to deal: it refuses and moves nothing, and the kept-back ones stay out.
+    const again = await call("tess", setupRoute.PUT, Q(), { body: { kind: "split" } });
+    assert.equal(again.status, 409);
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches.flatMap((batch) => batch.applicantUids), ["bea"]);
   });
 
   test("it cannot be decided, and Ready to send never lists it", async () => {

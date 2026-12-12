@@ -50,6 +50,6 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Could not add the course. Try again." }, { status: 500 });
   }
   if (!added.ok) return NextResponse.json({ error: added.error }, { status: added.status });
-  const { intakeId, runId, copiedSets, copiedFrom } = added.value;
-  return NextResponse.json({ intakeId, runId, copiedSets, copiedFrom }, { status: 201 });
+  const { intakeId, runId, copiedSets, copiedFrom, notCopied } = added.value;
+  return NextResponse.json({ intakeId, runId, copiedSets, copiedFrom, notCopied }, { status: 201 });
 }

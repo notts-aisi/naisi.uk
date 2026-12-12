@@ -152,7 +152,11 @@ export async function reverseDecision(
       sentByUid: null,
       sent: [],
       interview: { invitedAt: null, metAt: null, notes: "" },
-      reversals: [...decision.reversals.map((each) => ({ byUid: each.byUid, at: each.at, reason: each.reason })), { byUid: actor.uid, at: now, reason, was }],
+      reversals: [
+        ...decision.reversals.map((each) => ({ byUid: each.byUid, at: each.at, reason: each.reason, message: each.message })),
+        // The message is kept on the entry (staff only) so an email that does not go can be sent again.
+        { byUid: actor.uid, at: now, reason, was, message: wasDecline ? "" : message },
+      ],
       updatedAt: FieldValue.serverTimestamp(),
     });
     // Their reply goes with their result, in the same write, so an old "I'm coming" never sits beside the next outcome.

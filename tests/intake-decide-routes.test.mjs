@@ -97,7 +97,7 @@ describe("who is told what", () => {
       for (const answer of [
         await decide(who, "ines", accept),
         await send(who, { uid: "bea" }),
-        await call(who, sendAllRoute.POST, P()),
+        await call(who, sendAllRoute.POST, P(), { body: { uids: ["bea"] } }),
         await ready(who),
         await call(who, previewRoute.GET, P(), { query: "?uid=bea" }),
       ]) {
@@ -154,7 +154,8 @@ describe("a lead and an admin decide, read and send", () => {
     assert.ok(!text.includes("@example.com"));
     assert.match(preview.body.first, /You have a place on AGI Strategy Fellowship, Spring 2027\./);
 
-    const all = await call("tess", sendAllRoute.POST, P());
+    const everyone = ["bea", "ines", "eli", "cora", "dina"];
+    const all = await call("tess", sendAllRoute.POST, P(), { body: { uids: everyone } });
     assert.equal(all.status, 200);
     assert.deepEqual([all.body.sent, all.body.emailed, all.body.untested], [3, 2, 1]);
     assert.deepEqual(world.mail.map((m) => m.to).sort(), ["bea-zq@example.com", "ines-zq@example.com"]);
@@ -163,7 +164,7 @@ describe("a lead and an admin decide, read and send", () => {
     assert.equal(world.db.read(appPath("cora")).result, undefined);
     assert.equal(world.db.read(appPath("dina")).result, undefined);
 
-    const again = await call("tess", sendAllRoute.POST, P());
+    const again = await call("tess", sendAllRoute.POST, P(), { body: { uids: everyone } });
     assert.deepEqual([again.body.sent, again.body.emailed], [0, 0]);
     assert.equal(world.mail.length, 2);
   });
@@ -237,8 +238,34 @@ describe("the ticked rows, and an email sent again", () => {
     assert.deepEqual([some.body.sent, some.body.emailed, some.body.untested], [1, 1, 1]);
     assert.equal(world.db.read(appPath("bea")).result, undefined, "an unticked row stays where it was");
     assert.equal((await call("tess", sendAllRoute.POST, P(), { body: { uids: "everybody" } })).status, 400);
-    const rest = await call("tess", sendAllRoute.POST, P());
+    const rest = await call("tess", sendAllRoute.POST, P(), { body: { uids: ["bea", "ines", "cora"] } });
     assert.deepEqual([rest.body.sent, rest.body.notEmailed], [1, 0]);
+  });
+
+  test("a body that is absent, cannot be read, or names no list is a 400, never every row, and nothing is sent", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const before = JSON.stringify(world.db.read(appPath("bea")));
+    for (const body of [undefined, {}, { uids: null }, { uids: "bea" }, { uids: [3] }]) {
+      const refused = await call("tess", sendAllRoute.POST, P(), body === undefined ? {} : { body });
+      assert.equal(refused.status, 400, JSON.stringify(body));
+    }
+    // What the route reads an unreadable or absent body as is null: refused, not "every row".
+    const parse = await made.lib("applications", "intakes", "decide", "parse.ts");
+    for (const body of [null, undefined, "x", [], {}]) assert.equal(parse.parseSendAll(body).ok, false, String(body));
+    assert.deepEqual(parse.parseSendAll({ uids: ["bea", "bea"] }), { ok: true, value: { uids: ["bea"] } });
+    assert.equal(JSON.stringify(world.db.read(appPath("bea"))), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("the Ready to send route answers every field the page's first draw has, so a field added later cannot be dropped", async () => {
+    reset(seed());
+    const lib = await made.lib("applications", "intakes", "decide", "read.ts");
+    const page = await lib.readReadyToSend(world.db, { ...CAST.tess }, TERM, INTAKE);
+    const route = await ready("tess");
+    assert.equal(route.status, 200);
+    assert.deepEqual(Object.keys(route.body).sort(), Object.keys(page.value).sort());
+    assert.ok("sharedInbox" in route.body);
   });
 
   test("an email that did not go is not counted as emailed, and a decider sends it again once", async () => {

@@ -60,9 +60,42 @@ export function splitEvenly(input: { reviewerUids: readonly string[]; applicantU
   return { ok: true, batches, fewer, sentence };
 }
 
+export type DealRestResult = { ok: true; batches: ReviewBatch[]; added: number; unplaced: number } | { ok: false; error: string };
+
+/**
+ * Deal ONLY the applications that are in no batch into the batches that
+ * already exist, fewest first, and move nothing. An application goes only to
+ * a batch that has a reader other than the applicant; one that has none to go
+ * to is left in no batch and counted (`unplaced`). No batch is deleted,
+ * renamed or given other readers, hand-made ones included.
+ */
+export function dealTheRest(batches: readonly ReviewBatch[], applicantUids: readonly string[]): DealRestResult {
+  const inBatch = new Set(batches.flatMap((batch) => batch.applicantUids));
+  const rest = applicantUids.filter((uid) => !inBatch.has(uid));
+  const next: ReviewBatch[] = batches.map((batch) => ({ ...batch, reviewerUids: [...batch.reviewerUids], applicantUids: [...batch.applicantUids] }));
+  if (next.length === 0) return { ok: true, batches: next, added: 0, unplaced: 0 };
+  let unplaced = 0;
+  for (const uid of rest) {
+    const read = next.filter((batch) => batch.reviewerUids.some((reviewer) => reviewer !== uid));
+    if (read.length === 0) {
+      unplaced += 1;
+      continue;
+    }
+    const target = read.reduce((best, batch) => (batch.applicantUids.length < best.applicantUids.length ? batch : best), read[0]);
+    target.applicantUids.push(uid);
+  }
+  if (next.some((batch) => batch.applicantUids.length > INTAKE_LIMITS.maxBatchApplicants)) {
+    return { ok: false, error: `A batch takes at most ${INTAKE_LIMITS.maxBatchApplicants} applications.` };
+  }
+  return { ok: true, batches: next, added: rest.length - unplaced, unplaced };
+}
+
 export type BatchMove = { label: string; count: number };
 
-export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[] } | { ok: false; error: string };
+/** A reviewer who leaves a batch that has nobody left to read it. */
+export type BatchEmptied = { reviewerUid: string; batchLabel: string };
+
+export type Added = { ok: true; batches: ReviewBatch[]; moved: BatchMove[]; emptied: BatchEmptied[] } | { ok: false; error: string };
 
 /**
  * The applicants a batch with these reviewers can really be read by: an
@@ -94,14 +127,21 @@ export function addBatch(
   const movedApplicants = new Set(make.applicantUids);
   const movedReviewers = new Set(make.reviewerUids);
   const moved: BatchMove[] = [];
+  const emptied: BatchEmptied[] = [];
   const kept = batches.map((batch) => {
     const applicantUids = batch.applicantUids.filter((uid) => !movedApplicants.has(uid));
     if (applicantUids.length < batch.applicantUids.length) moved.push({ label: batch.label, count: batch.applicantUids.length - applicantUids.length });
-    return { ...batch, reviewerUids: batch.reviewerUids.filter((uid) => !movedReviewers.has(uid)), applicantUids };
+    const reviewerUids = batch.reviewerUids.filter((uid) => !movedReviewers.has(uid));
+    // A batch that had readers and will have none: said before it is done.
+    if (batch.reviewerUids.length > 0 && reviewerUids.length === 0) {
+      for (const reviewerUid of batch.reviewerUids) emptied.push({ reviewerUid, batchLabel: batch.label });
+    }
+    return { ...batch, reviewerUids, applicantUids };
   });
   return {
     ok: true,
     moved,
+    emptied,
     batches: [...kept, { id: `batch-${at}`, label: make.label, reviewerUids: [...make.reviewerUids], applicantUids: [...make.applicantUids] }],
   };
 }

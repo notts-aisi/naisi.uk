@@ -29,6 +29,7 @@ export const CLAUDE_MODEL = "claude-opus-5-5";
 export function claudeConfigured() { return globalThis.__claudeKey !== false; }
 export async function askClaudeForJson(input) {
   globalThis.__claudeAsked.push(input);
+  if (globalThis.__duringCall) await globalThis.__duringCall();
   return globalThis.__claudeAnswer;
 }`;
 
@@ -63,6 +64,7 @@ function fakes() {
   world.mail.length = 0;
   globalThis.__claudeKey = true;
   globalThis.__claudeAsked = [];
+  globalThis.__duringCall = null;
   globalThis.__claudeAnswer = {
     ok: true, model: "claude-opus-5-5", usage: { inputTokens: 1, outputTokens: 1 },
     value: {
@@ -154,6 +156,44 @@ describe("a press", () => {
     assert.equal(done.body.assessment.claude.byName, "Zach");
     assert.equal(done.body.assessment.claude.outOfDate, false);
     assert.equal(pangramBodies.length, 0);
+  });
+
+  test("an application deleted while Claude is asked leaves no decision document behind, and the claim is not left", async () => {
+    reset(seed());
+    fakes();
+    const decisionPath = `intakeDecisions/${TERM}__${INTAKE}__bea`;
+    globalThis.__duringCall = async () => {
+      await world.db.collection("intakeApplications").doc(`${TERM}__${INTAKE}__bea`).delete();
+      await world.db.collection("intakeDecisions").doc(`${TERM}__${INTAKE}__bea`).delete();
+    };
+    const done = await run("zach", "claude");
+    assert.notEqual(done.status, 200);
+    assert.equal(world.db.read(decisionPath), undefined, "no intakeDecisions document exists afterwards");
+    assert.deepEqual(world.db.paths().filter((path) => path.startsWith("intakeDecisions/")), []);
+  });
+
+  test("an application deleted while Pangram checks leaves no decision document behind", async () => {
+    reset(seed());
+    fakes();
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      if (init.method === "POST") {
+        await world.db.collection("intakeApplications").doc(`${TERM}__${INTAKE}__bea`).delete();
+        await world.db.collection("intakeDecisions").doc(`${TERM}__${INTAKE}__bea`).delete();
+      }
+      return real(url, init);
+    };
+    const done = await run("zach", "pangram");
+    assert.notEqual(done.status, 200);
+    assert.deepEqual(world.db.paths().filter((path) => path.startsWith("intakeDecisions/")), []);
+  });
+
+  test("what is stored carries the term, the intake and the account beside the result", async () => {
+    reset(seed());
+    fakes();
+    assert.equal((await run("zach", "claude")).status, 200);
+    const stored = world.db.read(`intakeDecisions/${TERM}__${INTAKE}__bea`);
+    assert.deepEqual([stored.termId, stored.intakeId, stored.uid], [TERM, INTAKE, "bea"]);
   });
 
   test("a limit on how often, a part that is not set up, and a claim let go when a call fails", async () => {

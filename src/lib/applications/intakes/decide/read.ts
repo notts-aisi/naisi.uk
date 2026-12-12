@@ -58,6 +58,10 @@ export type ReadyRow = {
   secondPlace: boolean;
   /** The caller may send it: false for a lead on a second place. */
   mayPress: boolean;
+  /** The course a second place's email is about: the invited course for an invitation, else this one. */
+  secondPlaceCourse: string;
+  /** The second place is an INVITATION to an invitation-only course, to be accepted on its page. */
+  secondPlaceInvitation: boolean;
   /** After an interview: the notes of the meeting. */
   afterInterview: boolean;
   /** The pill's words, as the board draws them: "Accepted", "Let’s talk", "Another course: [name]", "Not this time", "Declined". */
@@ -146,6 +150,17 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
     const by = (uid: string | null) => (uid ? (names.get(uid) ?? NO_NAME) : NO_NAME);
     if (decision.unreadable) continue;
+    // A reversal's email that did not go is offered again too, with the message the admin wrote kept on its entry.
+    // A reversal of a decline sent nothing and keeps no message, so it is never listed.
+    if (decision.sent.length === 0 && decision.reversals.length > 0) {
+      const n = decision.reversals.length;
+      const raw = own(rawDecisions, app.uid);
+      const marks = raw ? own(raw, "emails") : undefined;
+      const mark = marks && typeof marks === "object" ? (own(marks as Record<string, unknown>, `r${n}`) as Record<string, unknown> | undefined) : undefined;
+      if (decision.reversals[n - 1].message && !(mark && typeof mark === "object" && (mark.doneAt || mark.outcome === "went"))) {
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL.reversal });
+      }
+    }
     if (decision.hold && !decision.wasSent) {
       const score = applicationScoreOf(world.reviews.filter((review) => review.applicantUid === app.uid), sections);
       onHold.push({
@@ -206,6 +221,8 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       decidedOn: day(decision.decidedAt),
       tested,
       secondPlace: second,
+      secondPlaceCourse: target ? target.name : world.context.entry.name,
+      secondPlaceInvitation: target !== null,
       mayPress: !second || role === "admin",
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),

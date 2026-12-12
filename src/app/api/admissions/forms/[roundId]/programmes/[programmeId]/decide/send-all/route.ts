@@ -16,8 +16,9 @@ export const maxDuration = 290;
  * "Send n now": every waiting decision whose kind of email is tested for this
  * intake, one at a time, each its own transaction that asks everything again.
  * Untested kinds and second places are left where they are. The body is
- * optional: `{ uids }` names the ticked rows, none means every one, and each is
- * asked of the server again whatever the screen ticked. The answer is counts
+ * required: `{ uids }` names the ticked rows (a body that is absent or cannot be
+ * read is a 400, never every row), and each is asked of the server again
+ * whatever the screen ticked. The answer is counts
  * and the first sentence a refused one was told.
  *
  * In order: a view-as session is refused; the session (401); the ids; a

@@ -35,6 +35,8 @@ const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
 const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
 const readLib = await lib("applications", "intakes", "decide", "read.ts");
 const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const sendAllLib = await lib("applications", "intakes", "decide", "sendAll.ts");
+const wordsLib = await lib("applications", "intakes", "decide", "words.ts");
 const stageLib = await lib("applications", "intakes", "review", "stage.ts");
 const listRoute = await formRoute("programmes", "[programmeId]", "review");
 
@@ -503,6 +505,73 @@ describe("a reversal gives a place back once, clears the reply, and says nothing
     assert.deepEqual([app.result, app.reply], [null, null]);
   });
 
+  test("a reversal whose email did not go is listed as Reversal, sent again once, and a second press sends none", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    world.mail.length = 0;
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(world.db.read(decisionPath("bea")).reversals[0].message, GOOD.message, "the admin's message is kept on the reversal's own entry");
+    world.mailFate = () => "suppressed";
+    const first = await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", done.value);
+    assert.deepEqual([first.emailed, first.why], [false, "that address is suppressed"]);
+    world.mail.length = 0; // the suppressed attempt reached the door but not the person
+    const listed = await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE);
+    assert.deepEqual(listed.value.emailNotSent.map((row) => [row.uid, row.kindLabel]), [["bea", "Reversal"]]);
+    world.mailFate = "fail";
+    const refused = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.deepEqual([refused.value.emailed, refused.value.why], [false, "the mail service refused it"]);
+    world.mailFate = null;
+    const again = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.equal(again.value.emailed, true);
+    assert.equal(world.mail.length, 1);
+    assert.match(JSON.stringify(world.mail[0]), /got that wrong/);
+    const second = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea");
+    assert.equal(second.status, 409);
+    assert.equal(world.mail.length, 1, "a second press sends none");
+    assert.deepEqual((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent, []);
+  });
+
+  test("a reversal email is not sent once something newer has been sent", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    const done = await reverse("zach", "bea", GOOD);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    world.mail.length = 0;
+    // The plan for a reversal email, made before anything newer was sent.
+    const plan = done.value;
+    await decide("tess", "bea", accept);
+    const sentNew = await send("tess", "bea");
+    assert.equal(sentNew.ok, true, JSON.stringify(sentNew));
+    const late = await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", plan);
+    assert.deepEqual([late.emailed, late.why], [false, "the decision has changed since"]);
+    assert.equal(world.mail.length, 0, "the reversal email went after the newer outcome");
+  });
+
+  test("a reversal whose email went is never listed, and only a decider may send it again", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    const done = await reverse("zach", "bea", GOOD);
+    for (const who of ["lloyd", "nadia", "yusuf", "bea"]) assert.equal((await resendLib.resendDecisionEmail(world.db, as(who), TERM, INTAKE, "bea")).status, 404, who);
+    assert.equal(await deliver("zach", "bea", done), true);
+    assert.deepEqual((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent, []);
+    assert.equal((await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea")).status, 409);
+  });
+
+  test("a reversal of a decline is never listed and has no email to send again", async () => {
+    reset(seed({ over: { [settingsPath(INTAKE)]: testedSettings(INTAKE, ["accept"]) } }));
+    await decide("tess", "bea", decline);
+    await send("tess", "bea");
+    assert.equal((await reverse("zach", "bea", { reason: "Spam, but not", message: "" })).ok, true);
+    assert.equal(world.db.read(decisionPath("bea")).reversals[0].message, "");
+    assert.deepEqual((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent, []);
+    assert.equal((await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea")).status, 409);
+    assert.equal(world.mail.length, 0);
+  });
+
   test("reversing a decline takes a reason only and emails nobody", async () => {
     reset(seed({ over: { [settingsPath(INTAKE)]: testedSettings(INTAKE, ["accept"]) } }));
     await decide("tess", "bea", decline);
@@ -793,5 +862,101 @@ describe("send the email again with no marker, and an invitation made again afte
     assert.deepEqual([asLead.secondPlace, asLead.mayPress, asLead.kind], [true, false, "second-place"]);
     const asAdmin = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.ready[0];
     assert.deepEqual([asAdmin.secondPlace, asAdmin.mayPress, asAdmin.kind], [true, true, "second-place"]);
+    // The box is filled with the course the email is about: the one invited to, never the one steered away from.
+    const view = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value;
+    const target = world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE_TWO].name;
+    assert.notEqual(target, view.course);
+    const filled = wordsLib.secondPlaceBoxTemplate({ firstName: asAdmin.firstName, course: asAdmin.secondPlaceCourse, term: view.term, invitation: asAdmin.secondPlaceInvitation }).split("\n\n");
+    assert.deepEqual(filled, [
+      "Hello Bea,",
+      `We’d like to invite you to ${target}, ${view.term}. This would be a second place this term, beside the one you already hold. To take it, accept the invitation on your application on the site.`,
+    ]);
+    assert.ok(!filled.join(" ").includes(view.course));
+  });
+
+  test("a second place by accept is pre-filled with this course, in the second-place words", async () => {
+    const held = { ...sentApp("bea", INTAKE_TWO), result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } };
+    reset(seed({ over: { [appPath("bea", INTAKE_TWO)]: held } }));
+    await decide("tess", "bea", accept);
+    const view = (await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value;
+    const row = view.ready[0];
+    assert.deepEqual([row.secondPlace, row.secondPlaceInvitation, row.secondPlaceCourse], [true, false, view.course]);
+    assert.deepEqual(wordsLib.secondPlaceBoxTemplate({ firstName: row.firstName, course: row.secondPlaceCourse, term: view.term, invitation: row.secondPlaceInvitation }).split("\n\n"), [
+      "Hello Bea,",
+      `We’d like to offer you a place on ${view.course}, ${view.term}. This is a second place this term, beside the one you already hold.`,
+      "Your application on the site has the details.",
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("two presses at the same moment email a person once", () => {
+  // The in-memory store runs a transaction again when a document it read has moved, as Firestore does, so two
+  // calls started together meet each other in the same way: the second reads what the first committed.
+  const sendAndDeliver = async (actor, uid = "bea") => {
+    const sent = await send(actor, uid);
+    if (!sent.ok) return { sent, emailed: null };
+    return { sent, emailed: (await sendLib.deliverSentDecision(world.db, as(actor), TERM, INTAKE, uid, sent.value)).emailed };
+  };
+  const wentMarks = (uid = "bea") => Object.values(world.db.read(decisionPath(uid)).emails ?? {}).filter((mark) => mark.outcome === "went" || mark.doneAt);
+
+  test("send: two presses, one send, one email, one went", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    const [a, b] = await Promise.all([sendAndDeliver("tess"), sendAndDeliver("zach")]);
+    assert.deepEqual([a.sent.ok, b.sent.ok].sort(), [false, true]);
+    assert.equal(world.mail.filter((mail) => mail.to === "bea@example.com").length, 1, "exactly one email");
+    assert.equal(wentMarks().length, 1, "exactly one went");
+    assert.equal(world.db.read(decisionPath("bea")).sent.length, 1);
+  });
+
+  test("send all: two presses over the same rows email each person once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await decide("tess", "ines", { kind: "decide", outcome: "not-this-time" });
+    const both = ["bea", "ines"];
+    const [a, b] = await Promise.all([
+      sendAllLib.sendAllReady(world.db, as("tess"), TERM, INTAKE, both),
+      sendAllLib.sendAllReady(world.db, as("zach"), TERM, INTAKE, both),
+    ]);
+    assert.equal(a.ok && b.ok, true);
+    assert.equal(a.value.sent + b.value.sent, 2, "each decision is sent by one press only");
+    assert.equal(world.mail.filter((mail) => mail.to === "bea@example.com").length, 1);
+    assert.equal(world.mail.filter((mail) => mail.to === "ines@example.com").length, 1);
+    assert.equal(wentMarks("bea").length + wentMarks("ines").length, 2);
+  });
+
+  test("send again: two presses on an email that did not go send it once", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    world.mailFate = () => "suppressed";
+    const sent = await send("tess", "bea");
+    await sendLib.deliverSentDecision(world.db, as("tess"), TERM, INTAKE, "bea", sent.value);
+    world.mailFate = null;
+    world.mail.length = 0;
+    const [a, b] = await Promise.all([resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea"), resendLib.resendDecisionEmail(world.db, as("zach"), TERM, INTAKE, "bea")]);
+    const emailed = [a, b].filter((each) => each.ok && each.value.emailed);
+    assert.equal(emailed.length, 1, "one press sent it");
+    assert.equal(world.mail.length, 1, "exactly one email");
+    assert.equal(wentMarks().length, 1, "exactly one went");
+  });
+
+  test("reverse: two presses, one reversal, one email, one went", async () => {
+    reset(seed());
+    await decide("tess", "bea", accept);
+    await deliver("tess", "bea", await send("tess", "bea"));
+    world.mail.length = 0;
+    const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };
+    const press = async () => {
+      const done = await reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, "bea", GOOD, t(8));
+      if (!done.ok) return { done, emailed: null };
+      return { done, emailed: (await sendLib.deliverSentDecision(world.db, as("zach"), TERM, INTAKE, "bea", done.value)).emailed };
+    };
+    const [a, b] = await Promise.all([press(), press()]);
+    assert.deepEqual([a.done.ok, b.done.ok].sort(), [false, true]);
+    assert.equal(world.db.read(decisionPath("bea")).reversals.length, 1);
+    assert.equal(world.mail.length, 1, "exactly one email");
+    assert.equal(wentMarks().filter((mark) => mark).length >= 1, true);
+    assert.equal(Object.entries(world.db.read(decisionPath("bea")).emails).filter(([key, mark]) => key.startsWith("r") && (mark.outcome === "went" || mark.doneAt)).length, 1, "exactly one reversal went");
   });
 });

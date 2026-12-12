@@ -211,3 +211,43 @@ describe("3. what the screens draw", () => {
     assert.match(source, /const pageKey = takesPageLease\(pathname\) \? pageKeyFromPath\(pathname\) : null;/);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe("4. a view opened again shows what the server holds now", () => {
+  test("the page's copy is the first paint of the first view alone: switch away and back, and nothing is served", async () => {
+    const { usesServedCopy, leftFirstView } = await loadTs("features/applications/intakeReview/servedViews.ts");
+    let view = "all";
+    let left = false;
+    const open = (next) => {
+      left = leftFirstView(left, view, next);
+      view = next;
+    };
+    assert.equal(usesServedCopy("all", view, left), true, "first paint");
+    assert.equal(usesServedCopy("batches", view, left), false, "a view that was never first");
+    open("all");
+    assert.equal(usesServedCopy("all", view, left), true, "choosing the tab already shown leaves nothing");
+    open("batches");
+    assert.equal(usesServedCopy("batches", view, left), false, "a view mounted after that fetches");
+    open("all");
+    assert.equal(usesServedCopy("all", view, left), false, "the first view, opened again, fetches");
+    for (const own of ["all", "mine", "batches", "emails"]) assert.equal(usesServedCopy(own, view, left), false);
+  });
+
+  test("the screen hands each view its copy only through that rule", () => {
+    const source = readFileSync(join(REPO, "src", "features", "applications", "intakeReview", "IntakeReviewScreen.tsx"), "utf8");
+    assert.match(source, /initial=\{served\(initialAll, "all"\)\}/);
+    assert.match(source, /initial=\{served\(initialQueue, "mine"\)\}/);
+    assert.match(source, /initial=\{served\(initialSetup, "batches"\)\}/);
+    assert.ok(!/initial=\{initial(All|Queue|Setup)\}/.test(source), "no view is given the page's copy directly");
+    assert.match(source, /setLeft\(leftFirstView\(left, view, next\)\)/);
+  });
+
+  test("a reopened view with nothing served fetches, and the list's rows follow the filter shown", () => {
+    const reviewers = readFileSync(join(REPO, "src", "features", "applications", "intakeReview", "ReviewersAndBatches.tsx"), "utf8");
+    assert.match(reviewers, /if \(initial\) return;\s*\n\s*\/\/ eslint-disable-next-line react-hooks\/set-state-in-effect\s*\n\s*void refresh\(\);/);
+    assert.ok(!/saveReviewers|reviewerUids\.filter\(\(uid\) => uid !== person\.uid\)/.test(reviewers), "no whole list is sent from the screen");
+    assert.match(reviewers, /setup\.batches\.length > 0 \? "Split the rest evenly" : "Split evenly"/);
+    assert.match(reviewers, /changeReviewer\(paths\.api, \{ remove: person\.uid \}\)/);
+    assert.match(reviewers, /changeReviewer\(paths\.api, \{ add: pick \}\)/);
+  });
+});

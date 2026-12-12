@@ -196,9 +196,12 @@ async function store(
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
+    // The outside call ran for a while: the application may be gone since (its account deleted). Nothing is written
+    // for one that is, as the claim refuses it, and what is written carries the ids a destroy finds it by.
+    if (!facts.app || !isReviewable(facts.app)) return refuse(409, "That application has not been sent.");
     tx.set(
       facts.decisionRef,
-      { assessment: { [part]: { ...result, byUid: actor.uid }, [`${part}ClaimedAt`]: FieldValue.delete() }, updatedAt: FieldValue.serverTimestamp() },
+      { termId, intakeId, uid, assessment: { [part]: { ...result, byUid: actor.uid }, [`${part}ClaimedAt`]: FieldValue.delete() }, updatedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
     return { ok: true };
