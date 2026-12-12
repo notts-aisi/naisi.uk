@@ -145,7 +145,7 @@ describe("confirmUniEmailVerification ownership binding", () => {
 });
 
 describe("an address swapped in between the check and the stamp is never stamped", () => {
-  const OTHER = "replacement@nottingham.ac.uk";
+  const OTHER = "someone@nottingham.edu.cn";
 
   test("the confirmation: the account changes its address after the early check, so the old link stamps nothing and is not marked used", async (t) => {
     t.mock.method(console, "log", () => {});
