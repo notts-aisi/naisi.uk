@@ -108,7 +108,7 @@ export async function setIntakeReviewers(
       if (unnameable) return refuse(400, unnameable.error);
     }
     const finalDecider = term.round.finalDeciderUid ? [term.round.finalDeciderUid] : [];
-    if (reviewers.length === current.length && reviewers.every((uid, at) => uid === current[at])) {
+    if (reviewers.length === current.length && reviewers.every((uid) => current.includes(uid))) {
       // Nothing changes, but everybody named still has their flag checked: a retry after a failed flag write mends it.
       return { ok: true, value: { added: [], removed: [], named: [...new Set([...everyoneNamedOn(term), ...finalDecider])] } };
     }

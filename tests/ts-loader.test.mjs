@@ -1166,6 +1166,11 @@ const USERS = new Map([
       "reaches courses.ts for the shared link validator, so nothing is stubbed",
   ],
   [
+    "run-destroy-intake-blocker.test.mjs",
+    "it executes the shipping run-destroy blockers against a stand-in for the terms collection, because the promise is the " +
+      "sentence and the query the engine really makes; only `server-only` is stubbed",
+  ],
+  [
     "stored-room-in-messages.test.mjs",
     "it executes the words of the emails written from a group's stored room (the cover emails, a new " +
       "regular time's and a room's notice) with a room that holds a link, because the promise is what " +
