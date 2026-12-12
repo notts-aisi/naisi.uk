@@ -189,19 +189,21 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       for (const uid of await named()) assert.equal((await requestAs(page, "PUT", `${setupApi}/reviewers`, { remove: uid })).status, 200);
       assert.deepEqual(await named(), [], "the intake starts with nobody named");
       await page.goto(review, { waitUntil: "domcontentloaded" });
+      // The screen names people by their first name.
+      const first = (who) => who.displayName.split(" ")[0];
       const add = async (who) => {
         await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
         await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).waitFor({ timeout: WAIT });
         if (await page.getByLabel("Add a reviewer").count() === 0) await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).click();
-        await page.getByLabel("Add a reviewer").selectOption({ label: who.displayName });
+        await page.getByLabel("Add a reviewer").selectOption({ label: first(who) });
         await page.getByRole("button", { name: "Add", exact: true }).click();
-        await page.getByText(who.displayName, { exact: true }).first().waitFor({ timeout: WAIT });
+        await page.locator("span").filter({ hasText: new RegExp(`^${first(who)}$`) }).first().waitFor({ timeout: WAIT });
       };
       await add(PEOPLE.reviewerOne);
       // Another view, and back: the screen shows who is named on the server now, never the page's first load.
       await page.getByRole("button", { name: "All applications", exact: true }).click();
       await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
-      await page.getByText(PEOPLE.reviewerOne.displayName, { exact: true }).first().waitFor({ timeout: WAIT });
+      await page.locator("span").filter({ hasText: new RegExp(`^${first(PEOPLE.reviewerOne)}$`) }).first().waitFor({ timeout: WAIT });
       await add(PEOPLE.reviewerTwo);
       assert.deepEqual((await named()).sort(), [PEOPLE.reviewerOne.uid, PEOPLE.reviewerTwo.uid].sort(), "an earlier add was lost");
       // A request from a screen that never saw the second add takes back nothing but its own change.
