@@ -528,7 +528,7 @@ export default function PrivacyContentV24({
               <p>
                 <strong>Who reads it.</strong> Admins and the lead of the
                 course you applied to read everything you sent, with your email
-                addresses. Reviewers they choose (admins and committee members
+                address. Reviewers they choose (admins and committee members
                 the Students’ Union recognises) read your name and what you
                 sent, without your email addresses. Before you send, admins and
                 the course’s lead can see that you have started, with your name
@@ -1277,7 +1277,8 @@ export default function PrivacyContentV24({
                 </li>
                 <li>
                   <strong>Your saved answers and when you are free:</strong>{" "}
-                  while your account exists; you can change them at any time.
+                  while your account exists; you can change your saved answers
+                  when you next apply, and when you are free at any time.
                 </li>
                 <li>
                   <strong>Applications</strong>, with their scores, comments and
