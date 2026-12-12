@@ -23,7 +23,6 @@ const D = await testDestination();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const REVIEW = `${BASE}/review`;
-const today = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
 const apiOf = (intake) => `/api/admissions/forms/${TERM}/intakes/${intake}/application`;
 const NO_SUCH_ID = "spec-nobody-has-this-id";
 
@@ -36,6 +35,16 @@ async function as(browser, who, work) {
   } finally {
     await context.close();
   }
+}
+
+/**
+ * The day, in London, the SERVER stored for the last change to somebody's access requirements: read inside the step, never once at load,
+ * so a run that crosses midnight in London compares the page with the day the site wrote.
+ */
+async function changedDay(uid) {
+  const stored = (await seedDb().doc(`admissionApplicationPrivate/${TERM}__${uid}`).get()).data();
+  assert.ok(stored?.accessRequirementsUpdatedAt, `no stored change time for ${uid}`);
+  return S.formatSiteDate(stored.accessRequirementsUpdatedAt.toDate(), { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** How many times the log says an admin opened somebody's access requirements. */
@@ -85,7 +94,7 @@ test("details: access requirements, links and where a test goes", async (t) => {
       });
       await page.goto(`${origin}${REVIEW}`, { waitUntil: "domcontentloaded" });
       const bea = page.locator("tr").filter({ hasText: PEOPLE.bea.displayName });
-      await bea.getByText(`Access requirements · updated after sending, ${today}`).waitFor({ timeout: WAIT });
+      await bea.getByText(`Access requirements · updated after sending, ${await changedDay(PEOPLE.bea.uid)}`).waitFor({ timeout: WAIT });
       const carl = page.locator("tr").filter({ hasText: PEOPLE.carl.displayName });
       assert.equal(await carl.getByText(/updated after sending/).count(), 0);
     });
@@ -227,7 +236,7 @@ test("details: access requirements, links and where a test goes", async (t) => {
       });
       await page.goto(`${origin}${REVIEW}`, { waitUntil: "domcontentloaded" });
       const carlRow = page.locator("tr").filter({ hasText: PEOPLE.carl.displayName });
-      await carlRow.getByText(`Access requirements · updated after sending, ${today}`).waitFor({ timeout: WAIT });
+      await carlRow.getByText(`Access requirements · updated after sending, ${await changedDay(PEOPLE.carl.uid)}`).waitFor({ timeout: WAIT });
     });
   } finally {
     recorder.writeMarker();

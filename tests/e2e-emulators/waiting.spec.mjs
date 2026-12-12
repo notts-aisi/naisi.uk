@@ -41,7 +41,15 @@ const REVIEW = `${BASE}/review`;
 const READ = `/applications/${TERM}/${INTAKE.foundations}`;
 const APPLY = `/apply/${TERM}/${INTAKE.foundations}`;
 const BLOCK_HEADING = /Sent, waiting for a check · (\d+) \((\d+) ready to let through\)/;
-const sentToday = S.formatSiteDate(new Date(), { day: "numeric", month: "short", year: "numeric" });
+/**
+ * The day, in London, the SERVER stored for somebody's sent application: read inside the step, never once at load, so a run that crosses
+ * midnight in London compares the page with the day the site wrote and not with the day the file was read.
+ */
+async function sentDay(who, intake) {
+  const stored = (await seedDb().doc(`intakeApplications/${TERM}__${intake}__${who.uid}`).get()).data();
+  assert.ok(stored?.sentAt, `${who.displayName}'s application to ${intake} has no stored sent time`);
+  return S.formatSiteDate(stored.sentAt.toDate(), { day: "numeric", month: "short", year: "numeric" });
+}
 
 /** Presses the named button once it is ENABLED: the page's buttons are disabled until React has taken the page over, and a press before that reaches nothing. */
 async function pressEnabled(page, name) {
@@ -109,7 +117,7 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
     });
 
     await step(STEPS.waiting[1], async () => {
-      await page.getByText(W.keptBackSent(sentToday)).first().waitFor({ timeout: WAIT });
+      await page.getByText(W.keptBackSent(await sentDay(una, INTAKE.foundations))).first().waitFor({ timeout: WAIT });
       await page.getByRole("button", { name: W.CONFIRM_NOW }).waitFor({ timeout: WAIT });
       assert.equal(await page.getByText(W.WHILE_WE_READ).count(), 0, "the usual line is shown beside the kept-back one");
       assert.deepEqual(await mailFor(...addressesOfUna), [], "an email went to somebody whose application is kept back");
@@ -211,7 +219,7 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       await sendAsSeeded(wren, INTAKE.foundations, "Wren writes:");
       await as(browser, wren, async (own) => {
         await own.goto(`${origin}${READ}`, { waitUntil: "domcontentloaded" });
-        await own.getByText(W.keptBackSent(sentToday, true)).first().waitFor({ timeout: WAIT });
+        await own.getByText(W.keptBackSent(await sentDay(wren, INTAKE.foundations), true)).first().waitFor({ timeout: WAIT });
         // A form to add an address sits under the sentence (the second waiting spec drives it): not a button for an address there is none of.
         await own.getByText(A.ADD_ADDRESS_LINE).waitFor({ timeout: WAIT });
         assert.equal(await own.getByText(A.USE_DIFFERENT_ADDRESS).count(), 0, "an account with no address is offered a different one");
