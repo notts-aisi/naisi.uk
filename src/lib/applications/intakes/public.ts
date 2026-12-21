@@ -7,6 +7,7 @@ import {
   normalizeCourse,
   normalizeCourseRun,
   type CourseDoc,
+  type CourseKind,
   type ProgrammeColour,
 } from "@/lib/firestore/courses";
 import { COURSE_PAGES_COLLECTION, asCourseId } from "@/lib/firestore/coursePages";
@@ -21,7 +22,7 @@ import {
   type PerCourseTerm,
   type PhaseColour,
 } from "./model";
-import { normaliseIntakeSettings } from "./normalise";
+import { civilDate, normaliseIntakeSettings } from "./normalise";
 import { intakeViewOf, readTerm, type IntakeRunFacts } from "./view";
 
 /**
@@ -82,6 +83,9 @@ export type PublicTimelineWeek = {
   summary: string;
 };
 
+/** The course an invitation-only intake invites from, as a visitor may know it: its id, its name and its kind, and nothing else of it. */
+export type InvitedFrom = { id: string; name: string; kind: CourseKind | null };
+
 /**
  * One intake, as a visitor may know it: field by field. No lead, no reviewer,
  * no places, no group size, nothing of how it is reviewed or what its emails
@@ -112,14 +116,17 @@ export type PublicIntake = {
   joinMode: JoinMode;
   /**
    * For an intake joined by invitation, the published course its course page
-   * says it invites from: that course's id and name and nothing else of it.
+   * says it invites from: that course's id, name and kind and nothing else of
+   * it. The kind is null when the course says none.
    * Null for any other intake, and when the page names none or the course it
    * names is not published.
    */
-  invitesFrom: { id: string; name: string } | null;
+  invitesFrom: InvitedFrom | null;
   stage: PublicIntakeStage;
   opensAt: Date | null;
   applyBy: Date | null;
+  /** When applicants hear back: a civil date ("YYYY-MM-DD", Europe/London), or null. */
+  resultsBy: string | null;
   /** The Monday of week 1, a civil date, or null. */
   week1: string | null;
   timeline: { phases: PublicTimelinePhase[]; weeks: PublicTimelineWeek[] };
@@ -153,7 +160,7 @@ export function emptyPublicIntakeWorld(): PublicIntakeWorld {
 export type PublishedCourseFacts = Pick<
   CourseDoc,
   "id" | "title" | "tagline" | "estimatedWeeklyHours" | "colour" | "crest"
->;
+> & { kind?: CourseKind | null };
 
 /** The timeline stored for one intake, when there is one. */
 type StoredTimeline = { phases: PublicTimelinePhase[]; weeks: PublicTimelineWeek[] };
@@ -169,7 +176,7 @@ export type PublicInputs = {
   /** What the stored values said that the shared reader smoothed over, by term id (see `suspectOf`). */
   suspect?: ReadonlyMap<string, Suspect>;
   /** The course each invitation-only intake's course invites from, by that intake's course id. */
-  invites?: ReadonlyMap<string, { id: string; name: string }>;
+  invites?: ReadonlyMap<string, InvitedFrom>;
   now: Date;
 };
 
@@ -269,6 +276,7 @@ function projectIntake(
     stage: stageOf(entry, view.status),
     opensAt: view.opensAt,
     applyBy: view.applyBy,
+    resultsBy: civilDate(view.resultsBy),
     week1: view.week1,
     timeline: {
       phases: stored ? stored.phases.map((p) => ({ id: p.id, name: p.name, colour: p.colour })) : [],
@@ -422,6 +430,7 @@ export async function readPublicIntakes(db: Firestore, now: Date = new Date()): 
     courses.set(course.id, {
       id: course.id,
       title: course.title,
+      kind: course.kind,
       tagline: course.tagline,
       estimatedWeeklyHours: course.estimatedWeeklyHours,
       colour: course.colour,
@@ -477,14 +486,14 @@ async function readInvites(
   terms: readonly PerCourseTerm[],
   courses: ReadonlyMap<string, PublishedCourseFacts>,
   suspect: ReadonlyMap<string, Suspect>,
-): Promise<Map<string, { id: string; name: string }>> {
+): Promise<Map<string, InvitedFrom>> {
   const invitation = new Set<string>();
   for (const term of terms) {
     for (const entry of shownEntries(term, courses, suspect.get(term.round.id))) {
       if (entry.joinMode === "invitation" && entry.courseId !== null) invitation.add(entry.courseId);
     }
   }
-  const out = new Map<string, { id: string; name: string }>();
+  const out = new Map<string, InvitedFrom>();
   if (invitation.size === 0) return out;
   const ids = [...invitation];
   const pages = await db.getAll(...ids.map((id) => db.collection(COURSE_PAGES_COLLECTION).doc(id)));
@@ -494,18 +503,18 @@ async function readInvites(
     if (from !== null && from !== ids[i]) wanted.set(ids[i], from);
   });
   const extra = [...new Set(wanted.values())].filter((id) => !courses.has(id));
-  const known = new Map<string, { title: string }>();
-  for (const [id, course] of courses) known.set(id, { title: course.title });
+  const known = new Map<string, { title: string; kind: CourseKind | null }>();
+  for (const [id, course] of courses) known.set(id, { title: course.title, kind: course.kind ?? null });
   if (extra.length > 0) {
     for (const snap of await db.getAll(...extra.map((id) => db.collection("courses").doc(id)))) {
       if (!snap.exists) continue;
       const course = normalizeCourse(snap.id, snap.data() ?? {});
-      if (course.status === "published") known.set(course.id, { title: course.title });
+      if (course.status === "published") known.set(course.id, { title: course.title, kind: course.kind });
     }
   }
   for (const [intakeCourse, from] of wanted) {
     const found = known.get(from);
-    if (found && found.title.trim()) out.set(intakeCourse, { id: from, name: found.title.trim() });
+    if (found && found.title.trim()) out.set(intakeCourse, { id: from, name: found.title.trim(), kind: found.kind });
   }
   return out;
 }

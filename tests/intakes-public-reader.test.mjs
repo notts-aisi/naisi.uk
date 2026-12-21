@@ -205,6 +205,7 @@ describe("the public reader projects field by field", () => {
       "name",
       "opensAt",
       "pitch",
+      "resultsBy",
       "stage",
       "termId",
       "termLabel",
@@ -1042,8 +1043,8 @@ describe("a course's own words about who it invites from", () => {
 
   test("the reader projects that course's id and name and nothing else of it", async () => {
     const found = await invitation();
-    assert.deepEqual(found.invitesFrom, { id: FROM, name: "Pre-course" });
-    assert.deepEqual(Object.keys(found.invitesFrom).sort(), ["id", "name"]);
+    assert.deepEqual(found.invitesFrom, { id: FROM, name: "Pre-course", kind: world.db.read(`courses/${FROM}`).kind ?? null });
+    assert.deepEqual(Object.keys(found.invitesFrom).sort(), ["id", "kind", "name"]);
     const everything = JSON.stringify(await read());
     assert.ok(!everything.includes("PLANTED-INVITED-TAGLINE-77"));
     assert.ok(!everything.includes("howSelectionWorks"));
@@ -1063,7 +1064,11 @@ describe("a course's own words about who it invites from", () => {
 
   test("a course that is already one of the term's is named too, and a course page is read only for invitation intakes", async () => {
     const found = await invitation({ invitesFromCourseId: COURSE.agi });
-    assert.deepEqual(found.invitesFrom, { id: COURSE.agi, name: world.db.read(`courses/${COURSE.agi}`).title });
+    assert.deepEqual(found.invitesFrom, {
+      id: COURSE.agi,
+      name: world.db.read(`courses/${COURSE.agi}`).title,
+      kind: world.db.read(`courses/${COURSE.agi}`).kind ?? null,
+    });
     planted();
     const asked = [];
     const real = world.db.getAll.bind(world.db);
@@ -1076,22 +1081,48 @@ describe("a course's own words about who it invites from", () => {
     assert.ok(!asked.some((path) => path.startsWith("coursePages/")), asked.join());
   });
 
-  test("the words are the board's, with the names from the records", () => {
-    const w = words.invitationWords("Incubator X", "Fellowship Y");
+  test("the words are the board's, with the names and the kind from the records", () => {
+    const w = words.invitationWords("Incubator X", "Pre-course");
     assert.equal(
       w.body,
-      "There’s no application for the Incubator X. The workload is much heavier than a fellowship, so we invite people from the Fellowship Y, based on their application and how they get on in sessions.",
+      "There’s no application for the Incubator X. The workload is much heavier than a fellowship, so we invite people from the Pre-course, based on their application and how they get on in sessions.",
     );
-    assert.equal(w.button, "Start with the Fellowship Y");
+    assert.equal(w.button, "Start with the Pre-course", "no kind, no word");
+    assert.equal(words.invitationWords("X", "Pre-course", null).button, "Start with the Pre-course");
+    assert.equal(words.invitationWords("X", "Technical AI Safety", "fellowship").button, "Start with the Technical AI Safety fellowship");
+    assert.equal(words.invitationWords("X", "Applied Research", "incubator").button, "Start with the Applied Research incubator");
+    assert.ok(
+      words.invitationWords("X", "Technical AI Safety", "fellowship").body.includes(" invite people from the Technical AI Safety fellowship, based on"),
+    );
+    // A title that already ends with the word does not get it twice, in any letter case.
+    assert.equal(words.invitationWords("X", "Governance Fellowship", "fellowship").button, "Start with the Governance Fellowship");
+    assert.equal(words.invitationWords("X", "Applied INCUBATOR", "incubator").button, "Start with the Applied INCUBATOR");
+    assert.equal(words.invitationWords("X", "Governance Fellowship", "incubator").button, "Start with the Governance Fellowship incubator");
     // "the" comes from the code and each name from the record: a planted name shows in both places, once each.
-    const planted = words.invitationWords("Zzz Planted Incubator", "Qqq Planted Fellowship");
+    const planted = words.invitationWords("Zzz Planted Incubator", "Qqq Planted", "fellowship");
     assert.ok(planted.body.startsWith("There’s no application for the Zzz Planted Incubator. "));
-    assert.ok(planted.body.includes(" invite people from the Qqq Planted Fellowship, based on"));
-    assert.equal(planted.button, "Start with the Qqq Planted Fellowship");
+    assert.ok(planted.body.includes(" invite people from the Qqq Planted fellowship, based on"));
+    assert.equal(planted.button, "Start with the Qqq Planted fellowship");
+    assert.equal(planted.body.split("Qqq Planted").length - 1, 1);
+    assert.equal(planted.button.split("Qqq Planted").length - 1, 1);
+    assert.match(css("PerCoursePage.tsx"), /invitationWords\(title, intake\.invitesFrom\.name, intake\.invitesFrom\.kind\)/);
     const page = css("PerCoursePage.tsx");
     assert.match(page, /href=\{coursePath\(intake\.invitesFrom\.id\)\}/);
     assert.match(page, /title: "Who gets invited"/);
     assert.match(page, /title: "What you do"/);
+  });
+
+  test("the invited-from course's kind is the course's own, and null when it says none", async () => {
+    const kindOf = async (kind) => {
+      planted({ second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+      world.db.poke(`courses/${FROM}`, { status: "published", kind });
+      world.db.seed(`coursePages/${COURSE_TWO}`, { headline: "h", invitesFromCourseId: FROM });
+      return intakeOf(await read(), INTAKE_TWO).invitesFrom.kind;
+    };
+    assert.equal(await kindOf("fellowship"), "fellowship");
+    assert.equal(await kindOf("incubator"), "incubator");
+    assert.equal(await kindOf(null), null);
+    assert.equal(await kindOf("something else"), null);
   });
 
   test("the fellowship page keeps its own headings", () => {
@@ -1154,4 +1185,52 @@ describe("the mailing list records which course it was for", () => {
 
 before(() => {
   void world;
+});
+
+describe("when applicants hear back", () => {
+  test("the intake's civil date reaches the page, and anything that is not a real date does not", async () => {
+    planted({ first: { resultsBy: "2027-01-25" } });
+    assert.equal(intakeOf(await read(), INTAKE).resultsBy, "2027-01-25");
+    planted({ first: { resultsBy: null } });
+    assert.equal(intakeOf(await read(), INTAKE).resultsBy, null);
+    planted({ first: { resultsBy: "2027-02-30" } });
+    assert.equal(intakeOf(await read(), INTAKE).resultsBy, null);
+    planted({ first: { resultsBy: "25 January" } });
+    assert.equal(intakeOf(await read(), INTAKE).resultsBy, null);
+  });
+
+  test("the words come from the civil date alone, at both ends of a clock change and on 31 December", () => {
+    const w = apply.hearBackWords;
+    assert.equal(w("2027-01-25"), "Hear back by Mon 25 Jan");
+    assert.equal(w("2027-03-28"), "Hear back by Sun 28 Mar", "the day the clocks go forward");
+    assert.equal(w("2027-03-27"), "Hear back by Sat 27 Mar");
+    assert.equal(w("2026-10-25"), "Hear back by Sun 25 Oct", "the day the clocks go back");
+    assert.equal(w("2026-10-26"), "Hear back by Mon 26 Oct");
+    assert.equal(w("2026-12-31"), "Hear back by Thu 31 Dec");
+    assert.equal(w(null), null);
+    assert.equal(w("2027-02-30"), null);
+    assert.equal(w("tomorrow"), null);
+    assert.equal(w(""), null);
+  });
+
+  test("it is drawn with the apply-by line before it opens, while open and past apply-by, and never when there is nothing to say", () => {
+    const base = { termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: new Date("2027-01-31T23:59:00Z"), resultsBy: "2027-02-08", mine: null };
+    const line = (over) => apply.applyView({ ...base, ...over }).hearBack;
+    assert.equal(line({ stage: "not-open" }), "Hear back by Mon 8 Feb");
+    assert.equal(line({ stage: "open" }), "Hear back by Mon 8 Feb");
+    assert.equal(line({ stage: "past-apply-by" }), "Hear back by Mon 8 Feb");
+    assert.equal(line({ stage: "open", resultsBy: null }), null);
+    assert.equal(line({ stage: "open", resultsBy: "nonsense" }), null);
+    assert.equal(line({ stage: "open", resultsBy: undefined }), null);
+    assert.equal(line({ stage: "closed" }), null);
+    assert.equal(apply.applyView({ ...base, stage: "invitation" }).hearBack, undefined, "an intake joined by invitation draws none");
+  });
+
+  test("the block draws it under the line, on the course's own page only", () => {
+    assert.match(css("ApplyBlock.tsx"), /\{view\.hearBack \? <p className=\{styles\.line\}>\{view\.hearBack\}<\/p> : null\}/);
+    assert.match(css("PerCoursePage.tsx"), /resultsBy: intake\.resultsBy,/);
+    for (const file of ["IntakeCard.tsx", "IntakeCards.tsx", "CoursesListPage.tsx"]) {
+      assert.doesNotMatch(css(file), /resultsBy|hearBack/, `${file} draws no hear-back line`);
+    }
+  });
 });

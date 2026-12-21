@@ -65,6 +65,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
     courseId: intake.courseId,
     opensAt: intake.opensAt,
     applyBy: intake.applyBy,
+    resultsBy: intake.resultsBy,
     mine,
   });
   // The resolver's answer, already chosen by the public reader.
@@ -112,7 +113,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   const drawnCards = cards.filter((card) => card.body.trim().length > 0);
   const whoGetsInvited = page.howSelectionWorks.trim();
   const aboutId = weeks.length > 0 || drawnCards.length > 0 ? "about" : null;
-  const invitation = intake.invitesFrom ? invitationWords(title, intake.invitesFrom.name) : null;
+  const invitation = intake.invitesFrom ? invitationWords(title, intake.invitesFrom.name, intake.invitesFrom.kind) : null;
   const closing = view.kind === "action" ? closingWords(view) : null;
 
   return (
