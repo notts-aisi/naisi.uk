@@ -87,11 +87,20 @@ export function coursePath(courseId: string): string {
 
 /**
  * The box on a course nobody applies to, when its course page names the
- * course it invites from: the explanation and the button, from the two names.
+ * course it invites from: the explanation and the button, from the two names
+ * and the kind of the course invited from. The kind is the site's own word for
+ * it ("fellowship", "incubator"), set in lower case after the title, and left
+ * off when the course says none or its title already ends with it.
  */
-export function invitationWords(courseName: string, from: string): { body: string; button: string } {
+export function invitationWords(
+  courseName: string,
+  from: string,
+  fromKind: PublicIntake["kind"] | null = null,
+): { body: string; button: string } {
+  const title = from.trim();
+  const named = fromKind && !new RegExp(`(^|\\s)${fromKind}$`, "i").test(title) ? `${title} ${fromKind}` : title;
   return {
-    body: `There’s no application for the ${courseName}. The workload is much heavier than a fellowship, so we invite people from the ${from}, based on their application and how they get on in sessions.`,
-    button: `Start with the ${from}`,
+    body: `There’s no application for the ${courseName}. The workload is much heavier than a fellowship, so we invite people from the ${named}, based on their application and how they get on in sessions.`,
+    button: `Start with the ${named}`,
   };
 }

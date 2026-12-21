@@ -57,6 +57,7 @@ export default function ApplyBlock({ view, placement, courseName }: Props) {
       </Link>
       <div className={styles.words}>
         <p className={styles.line}>{view.line}</p>
+        {view.hearBack ? <p className={styles.line}>{view.hearBack}</p> : null}
         {view.note ? <p className={styles.note}>{view.note}</p> : null}
       </div>
     </div>

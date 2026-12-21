@@ -1,4 +1,4 @@
-import { termDay } from "@/features/term/termWords";
+import { termCivilDay, termDay } from "@/features/term/termWords";
 import type { PublicIntakeStage } from "@/lib/applications/intakes/public";
 
 /**
@@ -48,6 +48,8 @@ export type ApplyFacts = {
   courseId: string;
   opensAt: Date | null;
   applyBy: Date | null;
+  /** When applicants hear back, a civil date, or null. */
+  resultsBy?: string | null;
   mine: MyApplication | null;
 };
 
@@ -66,6 +68,8 @@ export type ApplyView =
       line: string;
       /** A sentence under the line, or null. */
       note: string | null;
+      /** "Hear back by Mon 25 Jan", drawn under the line, or null. */
+      hearBack: string | null;
       href: string;
       /** `primary` is the filled button; `quiet` the outlined one. */
       look: "primary" | "quiet";
@@ -98,10 +102,31 @@ function applyByLine(applyBy: Date | null): string {
   return when ? `Apply by ${when}` : "Applications open";
 }
 
+/** A civil date that exists: "2027-02-30" is not one, though a Date would roll it over. */
+function isRealCivilDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const at = new Date(Date.UTC(y, mo - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d;
+}
+
+/**
+ * "Hear back by Mon 25 Jan" from the intake's civil date, worked out from the
+ * date itself and never through an instant a reader's clock could move. Null
+ * for no date and for a value that is not a real one.
+ */
+export function hearBackWords(resultsBy: string | null): string | null {
+  if (resultsBy === null || !isRealCivilDate(resultsBy)) return null;
+  const when = termCivilDay(resultsBy);
+  return when ? `Hear back by ${when}` : null;
+}
+
 export function applyView(facts: ApplyFacts): ApplyView {
   const { stage, mine } = facts;
   if (stage === "invitation") return { kind: "invitation", label: "By invitation only" };
 
+  const hearBack = hearBackWords(facts.resultsBy ?? null);
   const apply = applyPath(facts.termId, facts.intakeId);
   const interest = mailingListPath(facts.courseId);
 
@@ -114,6 +139,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       shortLabel: "View",
       line: sent ? `Sent ${sent}` : "Sent",
       note: null,
+      hearBack: null,
       href: myApplicationPath(facts.termId, facts.intakeId),
       look: "quiet",
     };
@@ -127,6 +153,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       shortLabel: "Tell me",
       line: "Applications closed",
       note: null,
+      hearBack: null,
       href: interest,
       look: "quiet",
     };
@@ -141,6 +168,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       shortLabel: "Tell me",
       line: opens ? `Opens ${opens}` : "Opens soon",
       note: null,
+      hearBack,
       href: interest,
       look: "quiet",
     };
@@ -157,6 +185,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       shortLabel: "Continue",
       line: late ? `${done} · Still open` : `${done} · ${applyByLine(facts.applyBy)}`,
       note: null,
+      hearBack,
       href: apply,
       look: "primary",
     };
@@ -173,6 +202,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       note: by
         ? `We read late applications when we can. Applying by ${by} was the safe bet.`
         : "We read late applications when we can.",
+      hearBack,
       href: apply,
       look: "primary",
     };
@@ -185,6 +215,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
     shortLabel: "Apply",
     line: applyByLine(facts.applyBy),
     note: "You’ll make an account so your answers save as you go.",
+    hearBack,
     href: apply,
     look: "primary",
   };
