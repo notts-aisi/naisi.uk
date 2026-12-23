@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { Field, Input } from "@/components/ui/Input";
 import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/ResponsiveSelect";
-import { INTAKE_LIMITS, type PhaseColour, type TimelinePhase, type TimelineWeek } from "@/lib/applications/intakes/model";
+import { FIRST_TIMELINE_WEEK, INTAKE_LIMITS, type PhaseColour, type TimelinePhase, type TimelineWeek } from "@/lib/applications/intakes/model";
 import styles from "./courseAdmin.module.css";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * THE TIMELINE AN INTAKE'S PAGE SHOWS: phases (each a name and one of two
  * colours, the course's own or a second) and weeks (each a number, a title, a
- * phase and a summary). It starts as a copy of the course page's weekly
+ * phase and a summary; a week before week 1 is numbered 0). It starts as a copy of the course page's weekly
  * themes in one phase named for the course, and is changed here for this
  * intake alone. The limits are the stored ones (`INTAKE_LIMITS`), and the
  * server holds them again.
@@ -71,8 +71,8 @@ export default function TimelineEditor({
     const out: TimelineWeek[] = [];
     for (const [index, row] of weeks.entries()) {
       const n = Number(row.numberText);
-      if (row.numberText.trim() === "" || !Number.isInteger(n) || n < 1 || n > INTAKE_LIMITS.maxTimelineWeeks) {
-        setWrong({ key: row.key, text: `Row ${index + 1}: the week number is a whole number from 1 to ${INTAKE_LIMITS.maxTimelineWeeks}.` });
+      if (row.numberText.trim() === "" || !Number.isInteger(n) || n < FIRST_TIMELINE_WEEK || n > INTAKE_LIMITS.maxTimelineWeeks) {
+        setWrong({ key: row.key, text: `Row ${index + 1}: the week number is a whole number from ${FIRST_TIMELINE_WEEK} to ${INTAKE_LIMITS.maxTimelineWeeks}.` });
         return;
       }
       if (seen.has(n)) {

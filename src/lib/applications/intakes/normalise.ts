@@ -17,6 +17,7 @@ import {
 } from "../normalise";
 import {
   INTAKE_APPLICATION_STATES,
+  FIRST_TIMELINE_WEEK,
   INTAKE_LIMITS,
   INTAKE_EMAIL_KINDS,
   JOIN_MODES,
@@ -279,7 +280,7 @@ function asWeeks(v: unknown, phases: readonly TimelinePhase[]): TimelineWeek[] {
   const out: TimelineWeek[] = [];
   for (const entry of v) {
     const raw = asRecord(entry);
-    const number = intIn(raw.number, 1, INTAKE_LIMITS.maxTimelineWeeks);
+    const number = intIn(raw.number, FIRST_TIMELINE_WEEK, INTAKE_LIMITS.maxTimelineWeeks);
     if (number === null || out.some((week) => week.number === number)) continue;
     // A week names a phase the timeline holds, or none: never one that is gone.
     const phaseId = isId(raw.phaseId) && phases.some((phase) => phase.id === raw.phaseId) ? raw.phaseId : null;

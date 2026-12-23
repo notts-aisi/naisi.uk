@@ -3,6 +3,7 @@ import { ADMISSION_ROUND_FIELD_LIMITS } from "@/lib/firestore/admissionRounds";
 import { isId } from "../normalise";
 import {
   INTAKE_APPLICATION_STATES,
+  FIRST_TIMELINE_WEEK,
   INTAKE_LIMITS,
   JOIN_MODES,
   PHASE_COLOURS,
@@ -131,8 +132,8 @@ export function parseTimeline(raw: unknown): Parsed<{ phases: TimelinePhase[]; w
     const week = asBody(each);
     if (!week) return fail(NOT_A_TIMELINE);
     const number = week.number;
-    if (typeof number !== "number" || !Number.isInteger(number) || number < 1 || number > INTAKE_LIMITS.maxTimelineWeeks) {
-      return fail(`A week's number is from 1 to ${INTAKE_LIMITS.maxTimelineWeeks}.`);
+    if (typeof number !== "number" || !Number.isInteger(number) || number < FIRST_TIMELINE_WEEK || number > INTAKE_LIMITS.maxTimelineWeeks) {
+      return fail(`A week's number is from ${FIRST_TIMELINE_WEEK} to ${INTAKE_LIMITS.maxTimelineWeeks}.`);
     }
     if (weeks.some((seen) => seen.number === number)) return fail(`Week ${number} is on the timeline twice.`);
     const title = typeof week.title === "string" ? week.title.trim() : "";

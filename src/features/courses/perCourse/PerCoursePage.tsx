@@ -78,7 +78,9 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   } as CSSProperties;
 
   const lastWeek = weeks.length > 0 ? weeks[weeks.length - 1].number : 0;
-  const current = currentWeekOf(intake.week1, lastWeek, londonDateKey(now));
+  // A timeline with a week 0 starts a week before week 1's date.
+  const firstWeek = weeks.length > 0 ? weeks[0].number : 1;
+  const current = weeks.length > 0 ? currentWeekOf(intake.week1, lastWeek, londonDateKey(now), firstWeek) : null;
   const currentWeek = weeks.some((week) => week.number === current) ? current : null;
   const circles: TimelineCircle[] = weeks.map((week) => ({
     number: week.number,
