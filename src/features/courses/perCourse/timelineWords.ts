@@ -62,14 +62,16 @@ export function colourOfWeek(
 
 /**
  * The week that is happening, from the Monday of week 1 and today's London
- * day (both "YYYY-MM-DD"), or null before week 1, after the last week, or
- * with no day for week 1. Week 1 runs for seven days from its date, and
- * `lastWeek` is the number of the last week on the timeline.
+ * day (both "YYYY-MM-DD"), or null before the timeline's first week, after
+ * its last, or with no day for week 1. Week 1 runs for seven days from its
+ * date; `lastWeek` and `firstWeek` are the numbers of the last and the first
+ * week on the timeline. A timeline that starts at week 0 has a week before
+ * week 1's date: the seven days up to it.
  */
-export function currentWeekOf(week1: string | null, lastWeek: number, todayKey: string): number | null {
-  if (!week1 || lastWeek < 1) return null;
+export function currentWeekOf(week1: string | null, lastWeek: number, todayKey: string, firstWeek = 1): number | null {
+  if (!week1 || lastWeek < firstWeek) return null;
   const elapsed = daysBetween(week1, todayKey);
-  if (!Number.isFinite(elapsed) || elapsed < 0) return null;
+  if (!Number.isFinite(elapsed)) return null;
   const week = Math.floor(elapsed / 7) + 1;
-  return week <= lastWeek ? week : null;
+  return week >= firstWeek && week <= lastWeek ? week : null;
 }

@@ -774,6 +774,36 @@ describe("the timeline draws from data, and knows neither course", () => {
     assert.equal(tl.currentWeekOf(null, 8, "2027-02-10"), null);
   });
 
+  test("a timeline that starts at week 0 has a week before week 1's date, drawn and counted like any other", () => {
+    // Week 1 is Monday 8 February: week 0 is the seven days up to it.
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-01-31", 0), null);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-01", 0), 0);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-07", 0), 0);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-08", 0), 1);
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-04-05", 0), null);
+    // A timeline that starts at week 1 marks nothing in that week, as before.
+    assert.equal(tl.currentWeekOf("2027-02-08", 8, "2027-02-01", 1), null);
+
+    const timeline = {
+      phases: [
+        { id: "start", name: "Crash course", colour: "second" },
+        { id: "read", name: "Readings", colour: "programme" },
+      ],
+      weeks: [
+        { number: 1, title: "State of play", phaseId: "read", summary: "" },
+        { number: 0, title: "Crash course", phaseId: "start", summary: "Everyone, before week 1." },
+        { number: 2, title: "Power", phaseId: "read", summary: "" },
+      ],
+    };
+    const { weeks, legend } = circlesOf(timeline);
+    assert.deepEqual(weeks.map((week) => week.number), [0, 1, 2]);
+    const markup = html("Timeline", { drawing: "circles", weeks, legend, currentWeek: 0 });
+    assert.match(markup, />Week 0</);
+    assert.match(markup, /Crash course/);
+    // The facts line counts the weeks there are: a week 0 is one of them.
+    assert.deepEqual(words.factsOf({ timeline, weeklyHours: null, facts: "" }), ["3 weeks"]);
+  });
+
   test("flipping `timelineStyle` flips the drawing, and an unknown value is circles", () => {
     assert.equal(coursePages.asTimelineStyle("list"), "list");
     assert.equal(coursePages.asTimelineStyle("circles"), "circles");

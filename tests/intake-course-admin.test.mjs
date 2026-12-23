@@ -636,6 +636,33 @@ describe("the timeline", () => {
     assert.deepEqual(saved.body.intake.timeline.phases.map((phase) => phase.colour), ["programme", "second"]);
   });
 
+  test("a week before week 1 is numbered 0, kept first, and nothing lower is taken", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    const timeline = {
+      phases: [{ id: "start", name: "Getting up to speed", colour: "second" }],
+      weeks: [
+        { number: 1, title: "State of play", phaseId: null, summary: "" },
+        { number: 0, title: "Crash course", phaseId: "start", summary: "Everyone, before week 1." },
+      ],
+    };
+    const saved = await put("zach", termId, intakeId, { timeline });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.intake.timeline.weeks.map((week) => [week.number, week.title]), [[0, "Crash course"], [1, "State of play"]]);
+    // Stored as sent, and read back the same by the normaliser.
+    assert.deepEqual(world.db.read(settingsPath(termId, intakeId)).timeline.weeks.map((week) => week.number).sort(), [0, 1]);
+
+    const before = everything();
+    for (const number of [-1, 0.5, 21]) {
+      const refused = await put("zach", termId, intakeId, { timeline: { phases: [], weeks: [{ number, title: "", phaseId: null, summary: "" }] } });
+      assert.equal(refused.status, 400, String(number));
+      assert.match(refused.body.error, /A week's number is from 0 to 20\./);
+    }
+    const twice = await put("zach", termId, intakeId, { timeline: { phases: [], weeks: [{ number: 0, title: "", phaseId: null, summary: "" }, { number: 0, title: "", phaseId: null, summary: "" }] } });
+    assert.match(twice.body.error, /Week 0 is on the timeline twice/);
+    assert.equal(everything(), before);
+  });
+
   test("a timeline over a limit is refused and never cut", async () => {
     fresh();
     const { termId, intakeId } = await termWithIntake();
@@ -824,6 +851,12 @@ describe("the screens", () => {
     assert.match(editor, /<div key=\{week\.key\} className=\{styles\.timelineRow\}>/);
     assert.doesNotMatch(editor, /key=\{week\.number\}/);
     assert.match(editor, /numberText/);
+  });
+
+  test("the editor's own check takes a week 0, as the server does", () => {
+    const editor = src("TimelineEditor.tsx");
+    assert.match(editor, /n < FIRST_TIMELINE_WEEK \|\| n > INTAKE_LIMITS\.maxTimelineWeeks/);
+    assert.match(editor, /a whole number from \$\{FIRST_TIMELINE_WEEK\} to/);
   });
 
   test("an intake tab offers Open the programme only for a combined form's programme", () => {

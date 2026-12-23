@@ -138,9 +138,16 @@ export const PHASE_COLOURS: readonly PhaseColour[] = ["programme", "second"];
 /** One phase of the timeline an intake's page shows: "Reading groups", "Project". */
 export type TimelinePhase = { id: string; name: string; colour: PhaseColour };
 
+/**
+ * The lowest number a week of the timeline may carry. Week 0 is a week before
+ * week 1 (a crash course, an induction): a course that has one numbers it 0,
+ * and its timeline starts there. `week1` stays the day week 1 starts.
+ */
+export const FIRST_TIMELINE_WEEK = 0;
+
 /** One week of that timeline, in the phase it belongs to. */
 export type TimelineWeek = {
-  /** 1 for week 1. */
+  /** 1 for week 1; 0 for a week before it (`FIRST_TIMELINE_WEEK`). */
   number: number;
   title: string;
   /** A phase's id, or null for a week in no phase. */
