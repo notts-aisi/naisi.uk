@@ -1,5 +1,6 @@
 import { termCivilDay, termDay } from "@/features/term/termWords";
 import type { PublicIntakeStage } from "@/lib/applications/intakes/public";
+import { INVITATION_LABEL } from "./intakeWords";
 
 /**
  * THE APPLY BUTTON'S SIX STATES, AND THE ONE FOR AN INTAKE BY INVITATION.
@@ -50,6 +51,8 @@ export type ApplyFacts = {
   applyBy: Date | null;
   /** When applicants hear back, a civil date, or null. */
   resultsBy?: string | null;
+  /** For an intake by invitation: the words that stand where the button would. Left out, the usual ones. */
+  invitationLabel?: string;
   mine: MyApplication | null;
 };
 
@@ -124,7 +127,7 @@ export function hearBackWords(resultsBy: string | null): string | null {
 
 export function applyView(facts: ApplyFacts): ApplyView {
   const { stage, mine } = facts;
-  if (stage === "invitation") return { kind: "invitation", label: "By invitation only" };
+  if (stage === "invitation") return { kind: "invitation", label: facts.invitationLabel?.trim() || INVITATION_LABEL };
 
   const hearBack = hearBackWords(facts.resultsBy ?? null);
   const apply = applyPath(facts.termId, facts.intakeId);

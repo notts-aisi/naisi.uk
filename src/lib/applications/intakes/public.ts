@@ -10,7 +10,7 @@ import {
   type CourseKind,
   type ProgrammeColour,
 } from "@/lib/firestore/courses";
-import { COURSE_PAGES_COLLECTION, asCourseId } from "@/lib/firestore/coursePages";
+import { COURSE_PAGES_COLLECTION, asCourseId, asInvitationLabel } from "@/lib/firestore/coursePages";
 import { own } from "../keys";
 import { PER_COURSE_FORM_VERSION, type ProgrammeKind } from "../model";
 import { isId } from "../normalise";
@@ -83,8 +83,12 @@ export type PublicTimelineWeek = {
   summary: string;
 };
 
-/** The course an invitation-only intake invites from, as a visitor may know it: its id, its name and its kind, and nothing else of it. */
-export type InvitedFrom = { id: string; name: string; kind: CourseKind | null };
+/**
+ * The course an invitation-only intake invites from, as a visitor may know it: its id, its name and its kind, and
+ * nothing else of it. `label` is the inviting course's own words for "By invitation only", from its course page,
+ * and "" when it has none: a card carries no page, so the label travels here.
+ */
+export type InvitedFrom = { id: string; name: string; kind: CourseKind | null; label: string };
 
 /**
  * One intake, as a visitor may know it: field by field. No lead, no reviewer,
@@ -498,9 +502,14 @@ async function readInvites(
   const ids = [...invitation];
   const pages = await db.getAll(...ids.map((id) => db.collection(COURSE_PAGES_COLLECTION).doc(id)));
   const wanted = new Map<string, string>();
+  const labels = new Map<string, string>();
   pages.forEach((snap, i) => {
-    const from = snap.exists ? asCourseId((snap.data() ?? {}).invitesFromCourseId) : null;
-    if (from !== null && from !== ids[i]) wanted.set(ids[i], from);
+    const page = snap.exists ? (snap.data() ?? {}) : {};
+    const from = asCourseId(page.invitesFromCourseId);
+    if (from !== null && from !== ids[i]) {
+      wanted.set(ids[i], from);
+      labels.set(ids[i], asInvitationLabel(page.invitationLabel));
+    }
   });
   const extra = [...new Set(wanted.values())].filter((id) => !courses.has(id));
   const known = new Map<string, { title: string; kind: CourseKind | null }>();
@@ -514,7 +523,9 @@ async function readInvites(
   }
   for (const [intakeCourse, from] of wanted) {
     const found = known.get(from);
-    if (found && found.title.trim()) out.set(intakeCourse, { id: from, name: found.title.trim(), kind: found.kind });
+    if (found && found.title.trim()) {
+      out.set(intakeCourse, { id: from, name: found.title.trim(), kind: found.kind, label: labels.get(intakeCourse) ?? "" });
+    }
   }
   return out;
 }

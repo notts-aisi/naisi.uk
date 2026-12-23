@@ -36,6 +36,7 @@ import {
   type CoursePagePayload,
   type ThemeGenerationReceipt,
 } from "./useCoursePage";
+import { INVITATION_LABEL, invitationWords } from "./perCourse/intakeWords";
 import styles from "./CoursePageEditor.module.css";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 
@@ -108,6 +109,10 @@ type PageDraft = {
   timelineIntro: string;
   /** "" = none. A string because it is bound to a select. */
   invitesFromCourseId: string;
+  /** The page's own words about the invitation; "" leaves the usual ones. */
+  invitationLabel: string;
+  invitationBody: string;
+  invitationButton: string;
   themes: ThemeRow[];
   /** "" = no sample week. A string because it is bound to a select. */
   sampleWeekNumber: string;
@@ -133,6 +138,9 @@ function draftFrom(page: CoursePageDoc | null): PageDraft {
     whatYouLeaveWith: page?.whatYouLeaveWith ?? "",
     timelineIntro: page?.timelineIntro ?? "",
     invitesFromCourseId: page?.invitesFromCourseId ?? "",
+    invitationLabel: page?.invitationLabel ?? "",
+    invitationBody: page?.invitationBody ?? "",
+    invitationButton: page?.invitationButton ?? "",
     themes: (page?.weeklyThemes ?? []).map((t) => ({
       key: rowKey(),
       weekNumber: String(t.weekNumber),
@@ -360,6 +368,9 @@ export default function CoursePageEditor({ courseId }: Props) {
       whatYouLeaveWith: page.whatYouLeaveWith,
       timelineIntro: page.timelineIntro,
       invitesFromCourseId: page.invitesFromCourseId || null,
+      invitationLabel: page.invitationLabel,
+      invitationBody: page.invitationBody,
+      invitationButton: page.invitationButton,
       // ALWAYS sent. See the module comment.
       weeklyThemes: themes,
       sampleWeekNumber: page.sampleWeekNumber ? Number(page.sampleWeekNumber) : null,
@@ -502,6 +513,11 @@ export default function CoursePageEditor({ courseId }: Props) {
     ],
     [courses, courseId],
   );
+  // What the public page says about the invitation with nothing typed, for the three hints. Null with no course chosen.
+  const invitedFrom = courses.find((c) => c.id === page.invitesFromCourseId && c.id !== courseId) ?? null;
+  const usualInvitation = invitedFrom
+    ? invitationWords(course?.title || "this course", invitedFrom.title || "Untitled course", invitedFrom.kind)
+    : null;
 
   const sampleOptions = useMemo<ResponsiveSelectOption[]>(() => {
     const weeks = page.themes
@@ -994,6 +1010,52 @@ export default function CoursePageEditor({ courseId }: Props) {
               disabled={saving}
             />
           </Field>
+
+          {/* The page's own words about it, offered once a course is chosen. Each one left empty keeps the usual words. */}
+          {usualInvitation ? (
+            <>
+              <Field
+                id="page-invitation-label"
+                label="Label"
+                hint={`Stands where an Apply button would, on this page and on the course's card. Left empty, it says: ${INVITATION_LABEL}.`}
+              >
+                <Input
+                  id="page-invitation-label"
+                  value={page.invitationLabel}
+                  maxLength={COURSE_PAGE_LIMITS.invitationLabel}
+                  onChange={(e) => patch({ invitationLabel: e.target.value })}
+                  disabled={saving}
+                />
+              </Field>
+              <Field
+                id="page-invitation-body"
+                label="What the page says"
+                hint={`The sentence under the label. Left empty, it says: ${usualInvitation.body}`}
+              >
+                <CountedTextarea
+                  id="page-invitation-body"
+                  rows={3}
+                  value={page.invitationBody}
+                  max={COURSE_PAGE_LIMITS.invitationBody}
+                  onChange={(e) => patch({ invitationBody: e.target.value })}
+                  disabled={saving}
+                />
+              </Field>
+              <Field
+                id="page-invitation-button"
+                label="Button"
+                hint={`Always goes to the course chosen above. Left empty, it says: ${usualInvitation.button}.`}
+              >
+                <Input
+                  id="page-invitation-button"
+                  value={page.invitationButton}
+                  maxLength={COURSE_PAGE_LIMITS.invitationButton}
+                  onChange={(e) => patch({ invitationButton: e.target.value })}
+                  disabled={saving}
+                />
+              </Field>
+            </>
+          ) : null}
         </section>
       </Card>
 
