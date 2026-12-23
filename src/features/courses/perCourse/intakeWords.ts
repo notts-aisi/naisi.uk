@@ -36,9 +36,17 @@ export function factsOf(
 
 export type StateLine = { tone: ChipTone; label: string; dot: boolean };
 
+/** What stands where an Apply button would, on a course nobody applies to, unless its page says otherwise. */
+export const INVITATION_LABEL = "By invitation only";
+
+/** That label for one intake: its course page's own words when it names the course it invites from and has some. */
+export function invitationLabelOf(intake: Pick<PublicIntake, "invitesFrom">): string {
+  return intake.invitesFrom?.label.trim() || INVITATION_LABEL;
+}
+
 /** The one line on a card about where applications are. */
 export function stateLineOf(
-  intake: Pick<PublicIntake, "stage" | "opensAt" | "applyBy">,
+  intake: Pick<PublicIntake, "stage" | "opensAt" | "applyBy" | "invitesFrom">,
 ): StateLine {
   switch (intake.stage) {
     case "open":
@@ -56,7 +64,7 @@ export function stateLineOf(
         label: intake.opensAt ? `Opens ${termDay(intake.opensAt)}` : "Opens soon",
       };
     case "invitation":
-      return { tone: "neutral", dot: false, label: "By invitation only" };
+      return { tone: "neutral", dot: false, label: invitationLabelOf(intake) };
     case "closed":
       return { tone: "neutral", dot: false, label: "Applications closed" };
   }
@@ -102,5 +110,22 @@ export function invitationWords(
   return {
     body: `There’s no application for the ${courseName}. The workload is much heavier than a fellowship, so we invite people from the ${named}, based on their application and how they get on in sessions.`,
     button: `Start with the ${named}`,
+  };
+}
+
+/**
+ * The same box, as one course's page draws it: the course page's own sentence
+ * and button where it has them, and the words above where it has none. The
+ * button always goes to the course invited from, whatever it says.
+ */
+export function invitationBox(
+  courseName: string,
+  from: NonNullable<PublicIntake["invitesFrom"]>,
+  own: { invitationBody: string; invitationButton: string },
+): { body: string; button: string } {
+  const usual = invitationWords(courseName, from.name, from.kind);
+  return {
+    body: own.invitationBody.trim() || usual.body,
+    button: own.invitationButton.trim() || usual.button,
   };
 }

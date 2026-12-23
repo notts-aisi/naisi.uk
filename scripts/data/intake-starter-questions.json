@@ -167,6 +167,19 @@
       "timeQuestion": false,
       "questions": [
         {
+          "text": "Would you also like to be considered for the Alignment Research Incubator?",
+          "help": "The incubator is a research project in a small team, with a much heavier workload than the fellowship. Its page on the courses list says more.",
+          "type": "choice",
+          "options": [
+            "Yes",
+            "No"
+          ],
+          "minWords": null,
+          "maxWords": null,
+          "required": true,
+          "scored": false
+        },
+        {
           "text": "Which of these have you done before? Tick any that apply.",
           "help": "",
           "type": "multi",
@@ -263,7 +276,7 @@
       "timeQuestion": true,
       "questions": [
         {
-          "text": "The fellowship runs for 8 weeks and takes up to five hours a week. How sure are you that you can do that most weeks?",
+          "text": "The fellowship runs for 8 weeks and takes about six hours a week: around four of reading and a notebook, then a two-hour session. How sure are you that you can do that most weeks?",
           "help": "",
           "type": "choice",
           "options": [

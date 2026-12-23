@@ -62,6 +62,9 @@ export const COURSE_PAGE_LIMITS = {
   whatYouLeaveWith: 1200,
   timelineIntro: 400,
   invitesFromCourseId: 120,
+  invitationLabel: 40,
+  invitationBody: 400,
+  invitationButton: 60,
   themeTitle: 160,
   themeBlurb: 600,
   faqQuestion: 200,
@@ -151,6 +154,15 @@ export type CoursePageDoc = {
    * checks it again before it uses it.
    */
   invitesFromCourseId: string | null;
+  /**
+   * The course's own words for that: the label that stands where an Apply
+   * button would, the sentence in the box, and the button to the course it
+   * invites from. Plain text. Each is used only while `invitesFromCourseId`
+   * names a course, and an empty one leaves the page its usual words.
+   */
+  invitationLabel: string;
+  invitationBody: string;
+  invitationButton: string;
   /** The weekly themes list. Generated from a template or a run, then edited. */
   weeklyThemes: CoursePageTheme[];
   /** Which week the "view a sample of the course" section renders. */
@@ -713,6 +725,15 @@ export function asCourseId(v: unknown): string | null {
   return typeof v === "string" && COURSE_ID_SHAPE.test(v) ? v : null;
 }
 
+/**
+ * A course page's own label for "By invitation only", read from the stored
+ * document: trimmed, cut to its limit, and "" for none. The public reader
+ * uses it for a course's card, where no page is read.
+ */
+export function asInvitationLabel(v: unknown): string {
+  return typeof v === "string" ? v.trim().slice(0, COURSE_PAGE_LIMITS.invitationLabel) : "";
+}
+
 /** A stored style, or circles: the drawing a page has when nobody has chosen. */
 export function asTimelineStyle(v: unknown): TimelineStyle {
   return TIMELINE_STYLES.includes(v as TimelineStyle) ? (v as TimelineStyle) : "circles";
@@ -742,6 +763,9 @@ export function normalizeCoursePage(id: string, data: Raw): CoursePageDoc {
     whatYouLeaveWith: str(data.whatYouLeaveWith, COURSE_PAGE_LIMITS.whatYouLeaveWith),
     timelineIntro: str(data.timelineIntro, COURSE_PAGE_LIMITS.timelineIntro),
     invitesFromCourseId: asCourseId(data.invitesFromCourseId),
+    invitationLabel: str(data.invitationLabel, COURSE_PAGE_LIMITS.invitationLabel),
+    invitationBody: str(data.invitationBody, COURSE_PAGE_LIMITS.invitationBody),
+    invitationButton: str(data.invitationButton, COURSE_PAGE_LIMITS.invitationButton),
     weeklyThemes: sanitizeWeeklyThemes(data.weeklyThemes),
     sampleWeekNumber: asSampleWeekNumber(data.sampleWeekNumber),
     faq: sanitizeFaq(data.faq),

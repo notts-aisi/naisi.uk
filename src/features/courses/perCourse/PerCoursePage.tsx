@@ -14,7 +14,7 @@ import type { PublicCoursePage } from "@/lib/firestore/coursePages";
 import CourseFaq from "../CourseFaq";
 import ApplyBlock from "./ApplyBlock";
 import { applyView, closingWords, type MyApplication } from "./applyState";
-import { coursePath, factsOf, invitationWords, kindWord } from "./intakeWords";
+import { coursePath, factsOf, invitationBox, invitationLabelOf, kindWord } from "./intakeWords";
 import FactsLine from "./FactsLine";
 import PastFellows from "./PastFellows";
 import Timeline, { type TimelineCircle } from "./Timeline";
@@ -37,8 +37,9 @@ import styles from "./perCourse.module.css";
  * band.
  *
  * The page for an intake by invitation is the same page without any Apply
- * button: "By invitation only" stands in its place, and a way back to the
- * list of courses, and no row of what past fellows said (`PastFellows` is
+ * button: "By invitation only" stands in its place (or the course page's own
+ * words for it), and a way to the course it invites from or back to the list
+ * of courses, and no row of what past fellows said (`PastFellows` is
  * drawn only on a course people apply to).
  *
  * The page hands its client component (the circles) plain fields, never a
@@ -66,6 +67,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
     opensAt: intake.opensAt,
     applyBy: intake.applyBy,
     resultsBy: intake.resultsBy,
+    invitationLabel: invitationLabelOf(intake),
     mine,
   });
   // The resolver's answer, already chosen by the public reader.
@@ -115,7 +117,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   const drawnCards = cards.filter((card) => card.body.trim().length > 0);
   const whoGetsInvited = page.howSelectionWorks.trim();
   const aboutId = weeks.length > 0 || drawnCards.length > 0 ? "about" : null;
-  const invitation = intake.invitesFrom ? invitationWords(title, intake.invitesFrom.name, intake.invitesFrom.kind) : null;
+  const invitation = intake.invitesFrom ? invitationBox(title, intake.invitesFrom, page) : null;
   const closing = view.kind === "action" ? closingWords(view) : null;
 
   return (

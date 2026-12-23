@@ -1073,8 +1073,8 @@ describe("a course's own words about who it invites from", () => {
 
   test("the reader projects that course's id and name and nothing else of it", async () => {
     const found = await invitation();
-    assert.deepEqual(found.invitesFrom, { id: FROM, name: "Pre-course", kind: world.db.read(`courses/${FROM}`).kind ?? null });
-    assert.deepEqual(Object.keys(found.invitesFrom).sort(), ["id", "kind", "name"]);
+    assert.deepEqual(found.invitesFrom, { id: FROM, name: "Pre-course", kind: world.db.read(`courses/${FROM}`).kind ?? null, label: "" });
+    assert.deepEqual(Object.keys(found.invitesFrom).sort(), ["id", "kind", "label", "name"]);
     const everything = JSON.stringify(await read());
     assert.ok(!everything.includes("PLANTED-INVITED-TAGLINE-77"));
     assert.ok(!everything.includes("howSelectionWorks"));
@@ -1098,6 +1098,7 @@ describe("a course's own words about who it invites from", () => {
       id: COURSE.agi,
       name: world.db.read(`courses/${COURSE.agi}`).title,
       kind: world.db.read(`courses/${COURSE.agi}`).kind ?? null,
+      label: "",
     });
     planted();
     const asked = [];
@@ -1135,11 +1136,70 @@ describe("a course's own words about who it invites from", () => {
     assert.equal(planted.button, "Start with the Qqq Planted fellowship");
     assert.equal(planted.body.split("Qqq Planted").length - 1, 1);
     assert.equal(planted.button.split("Qqq Planted").length - 1, 1);
-    assert.match(css("PerCoursePage.tsx"), /invitationWords\(title, intake\.invitesFrom\.name, intake\.invitesFrom\.kind\)/);
+    assert.match(css("PerCoursePage.tsx"), /invitationBox\(title, intake\.invitesFrom, page\)/);
     const page = css("PerCoursePage.tsx");
     assert.match(page, /href=\{coursePath\(intake\.invitesFrom\.id\)\}/);
     assert.match(page, /title: "Who gets invited"/);
     assert.match(page, /title: "What you do"/);
+  });
+
+  test("a course page's own label travels with the course it invites from, trimmed and cut, and its other words do not", async () => {
+    const own = { invitesFromCourseId: FROM, invitationBody: "PLANTED-OWN-BODY-41", invitationButton: "PLANTED-OWN-BUTTON-41" };
+    assert.equal((await invitation({ ...own, invitationLabel: "  Apply through the fellowship  " })).invitesFrom.label, "Apply through the fellowship");
+    assert.equal((await invitation({ ...own, invitationLabel: "x".repeat(90) })).invitesFrom.label, "x".repeat(coursePages.COURSE_PAGE_LIMITS.invitationLabel));
+    for (const not of [undefined, null, 7, ["a"], { a: 1 }, "   "]) {
+      assert.equal((await invitation({ ...own, invitationLabel: not })).invitesFrom.label, "", JSON.stringify(not));
+    }
+    // A card needs the label and nothing else: the sentence and the button's words stay on the page record.
+    const everything = JSON.stringify(await read());
+    assert.ok(!everything.includes("PLANTED-OWN-BODY-41") && !everything.includes("PLANTED-OWN-BUTTON-41"));
+    // With no course to invite from, the label is not read at all.
+    assert.equal((await invitation({ invitationLabel: "Apply through the fellowship" })).invitesFrom, null);
+  });
+
+  test("the label, the sentence and the button are the page's own where it has them, and the usual words where it has none", () => {
+    const from = { id: "c", name: "Pre-course", kind: "fellowship", label: "" };
+    const usual = words.invitationWords("Incubator X", "Pre-course", "fellowship");
+    assert.deepEqual(words.invitationBox("Incubator X", from, { invitationBody: "", invitationButton: "" }), usual);
+    assert.deepEqual(words.invitationBox("Incubator X", from, { invitationBody: "   ", invitationButton: " \n " }), usual);
+    assert.deepEqual(words.invitationBox("Incubator X", from, { invitationBody: " You apply on its form. ", invitationButton: " Apply there " }), {
+      body: "You apply on its form.",
+      button: "Apply there",
+    });
+    // One without the other: each falls back by itself.
+    assert.deepEqual(words.invitationBox("Incubator X", from, { invitationBody: "You apply on its form.", invitationButton: "" }), {
+      body: "You apply on its form.",
+      button: usual.button,
+    });
+    assert.equal(words.INVITATION_LABEL, "By invitation only");
+    assert.equal(words.invitationLabelOf({ invitesFrom: null }), "By invitation only");
+    assert.equal(words.invitationLabelOf({ invitesFrom: from }), "By invitation only");
+    assert.equal(words.invitationLabelOf({ invitesFrom: { ...from, label: " Apply through the fellowship " } }), "Apply through the fellowship");
+    const line = (invitesFrom) => words.stateLineOf({ stage: "invitation", opensAt: null, applyBy: null, invitesFrom });
+    assert.deepEqual(line(null), { tone: "neutral", dot: false, label: "By invitation only" });
+    assert.equal(line({ ...from, label: "Apply through the fellowship" }).label, "Apply through the fellowship");
+    const view = (invitationLabel) => apply.applyView({ stage: "invitation", termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: null, mine: null, invitationLabel });
+    assert.deepEqual(view("Apply through the fellowship"), { kind: "invitation", label: "Apply through the fellowship" });
+    assert.deepEqual(view("  "), { kind: "invitation", label: "By invitation only" });
+    assert.deepEqual(view(undefined), { kind: "invitation", label: "By invitation only" });
+    // The label is still only a label: no link is drawn for it, and the phone's bar stays empty.
+    const drawn = html("ApplyBlock", { view: view("Apply through the fellowship"), placement: "hero", courseName: "A course" });
+    assert.match(drawn, /Apply through the fellowship/);
+    assert.doesNotMatch(drawn, /<a |By invitation only/);
+    assert.equal(html("ApplyBlock", { view: view("Apply through the fellowship"), placement: "bar", courseName: "A course" }), "");
+    // The page hands the hero the same label the card draws, and the button's address is never the page's to write.
+    const page = css("PerCoursePage.tsx");
+    assert.match(page, /invitationLabel: invitationLabelOf\(intake\),/);
+    assert.match(page, /href=\{coursePath\(intake\.invitesFrom\.id\)\}/);
+  });
+
+  test("a card draws the course page's own label", async () => {
+    planted({ first: { applications: "open" }, second: { joinMode: "invitation", kind: "incubator", applications: "draft" } });
+    world.db.poke(`courses/${FROM}`, { status: "published" });
+    world.db.seed(`coursePages/${COURSE_TWO}`, { headline: "h", invitesFromCourseId: FROM, invitationLabel: "Apply through the fellowship" });
+    const markup = html("IntakeCards", { intakes: (await read()).current.intakes });
+    assert.match(markup, /Apply through the fellowship/);
+    assert.doesNotMatch(markup, /By invitation only/);
   });
 
   test("the invited-from course's kind is the course's own, and null when it says none", async () => {
@@ -1178,12 +1238,58 @@ describe("a course's own words about who it invites from", () => {
     assert.equal(coursePages.emptyCoursePage("c").invitesFromCourseId, null);
   });
 
+  test("the page record saves the three wordings as plain text within their limits, and a save without them clears them", async () => {
+    reset(termSeed());
+    const L = coursePages.COURSE_PAGE_LIMITS;
+    assert.deepEqual([L.invitationLabel, L.invitationBody, L.invitationButton], [40, 400, 60]);
+    const save = (body, who = "zach") => made.call(who, route.PUT, { courseId: COURSE.agi }, { body, course: true });
+    const stored = () => world.db.read(`coursePages/${COURSE.agi}`);
+    const own = { invitationLabel: "Apply through the fellowship", invitationBody: "You apply on its form.", invitationButton: "Apply there" };
+    const saved = await save({ invitesFromCourseId: COURSE.tais, ...own });
+    assert.equal(saved.status, 200);
+    for (const [key, value] of Object.entries(own)) {
+      assert.equal(stored()[key], value, key);
+      assert.equal(saved.body.page[key], value, `${key} in the answer`);
+      assert.equal(coursePages.normalizeCoursePage(COURSE.agi, stored())[key], value, `${key} read back`);
+    }
+    // They are kept with no course chosen (the page ignores them), so choosing one again brings them back.
+    assert.equal((await save({ ...own })).status, 200);
+    assert.equal(stored().invitationBody, own.invitationBody);
+    for (const key of Object.keys(own)) {
+      assert.equal((await save({ ...own, [key]: "x".repeat(L[key] + 1) })).status, 400, `${key} too long`);
+      assert.equal((await save({ ...own, [key]: 7 })).status, 400, `${key} not text`);
+      assert.equal((await save({ ...own, [key]: "x".repeat(L[key]) })).status, 200, `${key} at its limit`);
+    }
+    assert.equal((await save({ ...own }, "nobody")).status, 403);
+    // The route replaces the whole record: what a save leaves out is empty afterwards.
+    assert.equal((await save({})).status, 200);
+    for (const key of Object.keys(own)) assert.equal(stored()[key], "", key);
+    const empty = coursePages.emptyCoursePage("c");
+    assert.deepEqual([empty.invitationLabel, empty.invitationBody, empty.invitationButton], ["", "", ""]);
+    const read = coursePages.normalizeCoursePage("c", { invitationLabel: "x".repeat(90), invitationBody: 7, invitationButton: null });
+    assert.deepEqual([read.invitationLabel.length, read.invitationBody, read.invitationButton], [40, "", ""]);
+  });
+
   test("the editor chooses it from the published courses with the site's select, and always sends it", () => {
     const editor = source("src", "features", "courses", "CoursePageEditor.tsx");
     assert.match(editor, /c\.status === "published" && c\.id !== courseId/);
     assert.match(editor, /invitesFromCourseId: page\.invitesFromCourseId \|\| null,/);
     assert.match(editor, /<ResponsiveSelect[^>]*value=\{page\.invitesFromCourseId\}/);
     assert.doesNotMatch(editor, /<select/);
+  });
+
+  test("the editor offers the three wordings once a course is chosen, shows the usual words beside each, and always sends them", () => {
+    const editor = source("src", "features", "courses", "CoursePageEditor.tsx");
+    for (const key of ["invitationLabel", "invitationBody", "invitationButton"]) {
+      assert.match(editor, new RegExp(`${key}: page\\.${key},`), `${key} is sent`);
+      assert.match(editor, new RegExp(`${key}: page\\?\\.${key} \\?\\? "",`), `${key} is read`);
+      assert.match(editor, new RegExp(`(maxLength|max)=\\{COURSE_PAGE_LIMITS\\.${key}\\}`), `${key} is capped`);
+    }
+    assert.match(editor, /\{usualInvitation \? \(/);
+    assert.match(editor, /Left empty, it says: \$\{INVITATION_LABEL\}\./);
+    assert.match(editor, /Left empty, it says: \$\{usualInvitation\.body\}/);
+    assert.match(editor, /Left empty, it says: \$\{usualInvitation\.button\}\./);
+    assert.match(editor, /Always goes to the course chosen above\./);
   });
 });
 

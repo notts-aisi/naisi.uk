@@ -2538,6 +2538,15 @@ records in the subscription's `source` (`src/lib/campaign/attribution.ts`).
 Every other course, and every page while Autumn's combined form is the only
 public term, is drawn as it was.
 
+A course joined by invitation whose page record names the course it invites
+from (`invitesFromCourseId`, the "Invites from" picker) draws a label where the
+Apply button would be, a sentence, and a button to that course. The three
+wordings are the page record's own when it has them (`invitationLabel`,
+`invitationBody`, `invitationButton`, typed under the picker) and the built-in
+ones when a box is empty, each by itself. The button's address is never typed:
+it is always the course chosen in the picker. The label is the one wording a
+card needs, so it alone travels through the public reader (`invitesFrom.label`).
+
 `tests/intakes-public-reader.test.mjs` holds the projection (every private
 field planted and searched for), what is shown, the six states, the timeline
 for two differently shaped courses, and the page record's new words.
