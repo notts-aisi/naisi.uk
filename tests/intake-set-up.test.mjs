@@ -33,11 +33,14 @@
  * view-as guard and the mail door, which records and sends nothing. The
  * clock is pinned wherever a date decides anything.
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, COURSE, makeWorld } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, RUN, TERM, intakeEntry, termSeed } from "./lib/perCourseTermWorld.mjs";
+
+/** Sun 10 Jan 2027, noon: Spring's first intake takes applications. Every date here is the suite's own. */
+mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-10T12:00:00Z") });
 
 const made = makeWorld("__intakeSetUp");
 const { world, reset, call, everything, formRoute, lib } = made;
