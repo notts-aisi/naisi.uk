@@ -49,7 +49,7 @@ export type SuggestedCourse = {
 };
 
 /**
- * An interview's day and time as the site says them in London ("Thu 4 Feb,
+ * An interview's day and time as the site says them in London ("Tue 26 Jan,
  * 2pm"), how it is held, and where: the place as the decider typed it, or the
  * link with where it goes.
  */

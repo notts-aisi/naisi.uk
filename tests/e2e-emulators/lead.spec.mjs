@@ -1,7 +1,7 @@
 /**
  * A COURSE LEAD'S JOURNEY: decisions, Ready to send, the test that has to come
  * before a send, the send, the person put on the waiting list, who is told so
- * in the owner's sentence, and the person on hold, who is told nothing.
+ * in its one sentence, and the person on hold, who is told nothing.
  *
  * The lead is seeded SU-recognised committee, named lead of the Foundations
  * Fellowship's intake and not an admin. Five people have sent applications to
@@ -23,7 +23,7 @@ const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
 const READY = `${BASE}/ready`;
-/** The owner's sentence a person put on the waiting list reads, exactly, in the email and on their page. */
+/** The sentence a person put on the waiting list reads, exactly, in the email and on their page. */
 const WAITING_LIST = "We can’t offer you a place yet and have put you on the waiting list.";
 const CARLS_LINE = "We will know more after the first week.";
 
@@ -150,7 +150,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       }
       const carl = await getMessage((await messagesTo(PEOPLE.carl.email))[0].ID);
       const carlSaid = carl.Text.replace(/\s+/g, " ");
-      assert.ok(carlSaid.includes(WAITING_LIST), "the waiting list's email does not say the owner's sentence");
+      assert.ok(carlSaid.includes(WAITING_LIST), "the waiting list's email does not say its sentence");
       assert.ok(carlSaid.includes(CARLS_LINE), "the waiting list's email does not carry the lead's own line");
       assert.ok(!/capacity|places left|chances?/i.test(carlSaid), "the waiting list's email says something about places or chances");
       for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) {

@@ -120,7 +120,7 @@ export type OutcomeLines = {
   button: { label: string; href: string } | null;
   /** What the link to the application is called, or "" when there is none. */
   linkLabel: string;
-  /** "Hi Ivy,": set by the waiting list and the interview alone. */
+  /** "Hi Bea,": set by the waiting list and the interview alone. */
   greeting?: string;
   /** The interview's day and time, how it is held and where (the link's own address when remote, with `href` to open it). */
   card?: { when: string; how: string; where: string; href: string | null };
@@ -161,7 +161,7 @@ export const WAITING_LIST_REPLY = "If you no longer want a place, reply to this 
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
 
-/** "Hi Ivy,", or "Hi there," with no name. */
+/** "Hi Bea,", or "Hi there," with no name. */
 export const greetingOf = (firstName: string | undefined) => `Hi ${(firstName ?? "").trim() || "there"},`;
 
 export { meetingWhen };

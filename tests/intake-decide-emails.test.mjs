@@ -74,7 +74,7 @@ describe("what each kind says", () => {
     }
   });
   test("every kind carries the link, and none holds a word applicants never see", () => {
-    // "waiting list" stands in the owner's one sentence and nowhere else: that sentence, exactly, is taken out first.
+    // "waiting list" stands in its one sentence and nowhere else: that sentence, exactly, is taken out first.
     const sentence = "We can’t offer you a place yet and have put you on the waiting list.".toLowerCase();
     for (const kind of words.OUTCOME_EMAIL_KINDS) {
       const lines = words.outcomeLines(kind, V, null);

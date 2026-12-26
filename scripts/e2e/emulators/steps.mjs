@@ -64,7 +64,7 @@ export const STEPS = {
     "an interview whose Meet link is not https is refused, and nothing is written",
     "one person is put on hold with a reason",
     "sending is locked until a test of that kind has been sent, each test arrives in the catcher addressed to the lead, and an invitation to another course waits for its own course's test",
-    "sending sends one email to each person whose kind is tested, and the waiting list's says the owner's sentence and nothing of places",
+    "sending sends one email to each person whose kind is tested, and the waiting list's says its one sentence and nothing of places",
     "the person on hold is sent nothing, and their page says nothing of a hold",
     "an applicant's page shows their own outcome and nothing of the committee's words",
     "reviewers added one at a time, with another view opened and the first opened again between them, are all still named on the server",

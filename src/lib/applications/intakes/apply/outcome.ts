@@ -65,7 +65,7 @@ export const MEETING_HOW: Record<MeetingMode, string> = { "in-person": "In perso
  */
 export type ResultMeeting = { at: Date; mode: MeetingMode; place: string; link: string };
 
-/** An interview's day and time, in London, as the site says them: "Thu 4 Feb, 2pm". The email and the person's page both say it so. */
+/** An interview's day and time, in London, as the site says them: "Tue 26 Jan, 3pm". The email and the person's page both say it so. */
 export const meetingWhen = (at: Date) => `${londonDayLabel(at)}, ${londonClockLabel(at)}`;
 
 export type ReplyAnswer = "coming" | "cannot" | "accepted" | "declined";

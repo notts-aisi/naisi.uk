@@ -2734,7 +2734,8 @@ unreadable `result` still counts as sent for refusing a change.
 | Outcome | Card |
 | --- | --- |
 | `accept` | "You're in.", the course, "I'm coming" and "I can't make it". |
-| `interview` | "We'd like to meet you", the decider's message as plain text, "Book a time" only when the stored link passes the site's link rule (host named, new tab, same `rel` as `AnswerLink`). |
+| `interview` | "We'd like to meet you". With a day and a time: "Thank you for applying. We'd like to talk to you before we decide:", a box with the day and time in London ("Tue 26 Jan, 3pm"), "In person" and the place as the decider typed it, or "Remote" and the Meet link (opened only when it passes the site's link rule, new tab), the decider's message as plain text, and "If you can't make it, email [the society's address] and we'll find another time." One sent the older way: the message, and "Book a time" only when the stored link passes the site's link rule (host named, new tab, same `rel` as `AnswerLink`). |
+| `waiting-list` | No chip and no title: "Thank you for applying. We can't offer you a place yet and have put you on the waiting list.", the decider's own words when there are some, "If we can offer you one, we'll email you. You don't need to do anything." and "If you no longer want a place, email [the society's address] and tell us." Nothing about places, numbers or chances, and nothing to answer. |
 | `suggest` | "We think X suits you better", the message, the saved-answers line, and one button read live from the other intake: "Apply for X" when it takes applications, "Tell me when it opens" when it has not opened, "Tell me about the next intake" when it has closed, and, when it is joined by invitation, "See your invitation" if the person has one there, else no button. |
 | `invitation` | "Join the X", "There's no application: accepting takes the place.", "Accept the invitation" and "No thanks". |
 | `not-this-time` | The message as sent, the events line, "See upcoming events". |
@@ -2864,14 +2865,35 @@ is a separate act. The code is in `src/lib/applications/intakes/decide/`, the sc
 under `/api/admissions/forms/[roundId]/programmes/[programmeId]/decide`.
 
 **The life of a decision** (`intakeDecisions/{applicationId}`): decided and unsent (`outcome` is accept,
-interview, suggest, not-this-time or decline), on hold (a reason and an optional look-again day, and no
+suggest, waiting-list, not-this-time or decline), on hold (a reason and an optional look-again day, and no
 outcome), sent (the send wrote the person's own `result` and an entry in `sent[]`), and reversed. A
 decision changes or clears until it is sent. Nothing is emailed by deciding, holding or declining, and
-**on hold and decline never email anybody**: they have no email kind. After a Let's talk (`interview`)
-is sent, the application shows "Invited" until a decider ticks "Met", with notes; then a final outcome is
-chosen and goes through Ready to send again as the second entry of `sent[]`. That final outcome is
-PENDING because it is not what was last sent (`decide/state.ts`, `pendingOutcome`), and `stageOf` reads it
-as ready to send.
+**on hold and decline never email anybody**: they have no email kind.
+
+**Two sent outcomes are not final**: an interview and the waiting list (`decide/state.ts`: `finalWasSent`,
+`openAfterSend`, `interviewIsOpen`, `waitingListIsOpen`, the one set of questions every reader asks). After
+either, any decider chooses what happens next with no reversal, and it goes through Ready to send as a further
+entry of `sent[]`; it is PENDING because it is not what was last sent (`pendingOutcome`), and `stageOf` reads
+it as ready to send. Neither is chosen twice in a row, and neither is followed by a hold or a decline, because
+the person has been told something. A decision keeps twelve sends, and a thirteenth is refused.
+
+- **Invite to interview** (`decide/interview.ts`, `POST …/decide/interview`) is not chosen and left waiting:
+  it has its own dialog on the application, which decides and sends it in one transaction, with a day and a
+  time (typed in London time, stored as an instant; a time the clocks skip is refused), in person with a
+  place or remote with a Meet link (held to the site's link rule over https), and the decider's line, which is
+  required. It is refused when the time has passed, when an interview is still open, after a final outcome, and
+  when the Interview email has not been tested for the intake as it is worded now; the dialog offers the test.
+  The day, time and place or link are one small map, `meeting`, on the decision (with who sent it) and on the
+  person's `result` (without). After it the application shows "Invited" until a decider ticks "Met", with
+  notes, and only then is what happens next chosen; a new interview starts not met and keeps the notes. An
+  interview sent the older way, with a booking link, reads and is sent again as it always was, and an older
+  decided and unsent one is still sent from Ready to send as a Let's talk; choosing one is refused now.
+- **The waiting list** is chosen like any outcome, with the decider's own words if they wish, and sent through
+  Ready to send with its own test, as its own email. Somebody on it holds no place (`holdsAPlace`), counts
+  against no number of places, is on no course's list of people, and may hold or be offered a place on another
+  course of the term (it is never a second place). "On hold", staff-only and never sent, is a different thing
+  and is unchanged. Its order is when each person was put on it, earliest first (`waitingListOrder`); nothing is
+  stored for it.
 
 **The outcome a person is sent** is two fields on their own application, declared in one applicant-safe
 file (`intakes/apply/outcome.ts`): `result`, written only by a send, and `reply`, written only by the
@@ -2930,9 +2952,16 @@ request and never kept: the kept read asks with `throwIfUnread` (`readRunsNamedB
 again.
 
 **The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
-are seven kinds, all transactional: accepted, Let's talk, another course, invitation, not this time, a
-reversal and a second place. Every sentence comes from `outcomeLines` and the template writes none of its
-own. Each kind has its own test to yourself per intake (`POST …/decide/test`, `decide/outcomeRecord.ts`),
+are nine kinds, all transactional: accepted, Let's talk (an interview sent the older way), Interview, another
+course, invitation, waiting list, not this time, a reversal and a second place. Every sentence comes from
+`outcomeLines` and the template writes none of its own. The Interview and the waiting list greet the person
+by the first name on their application, have no button and are signed off; the Interview gives the day and
+time in London, the place or the link, the decider's line signed with their first name (as staff are named to
+applicants), and "If you can't make it, reply to this email and we'll find another time." The waiting list
+says its one sentence, the decider's own words after it, and nothing about places or chances. A reply to
+any of them goes to the site's own reply address, the society's inbox, never to a person's address. The seven
+older kinds are drawn exactly as before, so their recorded tests stay current (the fingerprints are pinned in
+`tests/intake-waiting-list-and-interview.test.mjs`); the Interview's fingerprint covers its remote form too. Each kind has its own test to yourself per intake (`POST …/decide/test`, `decide/outcomeRecord.ts`),
 recorded in `intakeSettings.emailTests.<kind>` with a fingerprint of the wording (`decide/outcomeTest.ts`,
 which extends the confirmation test's mechanism), and a send of a kind with no current test is refused. A
 decline sends nothing and needs no test. Nothing an applicant typed goes into an email.
@@ -2940,8 +2969,8 @@ decline sends nothing and needs no test. Nothing an applicant typed goes into an
 **Ready to send** is a tab of the intake for its deciders, outside the one-admin-at-a-time lease like the
 review pages. It lists each decided unsent application with "Preview email" (the email as that person
 would get it), the tests per kind, and "Send n now", which sends every listed application whose kind is
-tested and only those, one transaction each, and answers with counts. On hold and Interviews are on the same
-page.
+tested and only those, one transaction each, and answers with counts. On hold and Interviews (each open
+interview, with its day and time) are on the same page; an invitation to interview never waits there.
 
 **A second place** is an accept for somebody who already holds a place on another intake of the term (a
 sent accept, or an accepted invitation). The lead can decide it; only an admin can send it, with the admin's
@@ -2960,8 +2989,9 @@ holds a place is refused in a sentence, whichever came first, and writes nothing
 society. Ready to send shows such a suggestion as a second place, with the same words and the same admin-only press as
 an accept that is one.
 
-A booking link on a "Let's talk" must be `https://`: it is refused when a decider saves it, and an older stored one
-that is not is never drawn or sent. Its button, on the person's page and in the email, reads "Book a time on [site]".
+A booking link on an older "Let's talk" must be `https://`: one stored that is not is never drawn or sent. Its button,
+on the person's page and in the email, reads "Book a time on [site]". An interview's Meet link is held to the same
+rule when it is typed, and again when it is read.
 
 **A reversal** (`decide/reverse.ts`) is an admin's alone (`canReverseSentDecision`), with a reason, kept in
 `reversals[]` by account id, and a message to the person that the admin writes or edits and presses send on:

@@ -6,7 +6,7 @@
  * email door records what it is handed and sends nothing. Held here:
  *
  * 1. THE WAITING LIST is decided like any outcome, waits in Ready to send with
- *    its own test, and is sent and emailed. The email says the owner's
+ *    its own test, and is sent and emailed. The email says its one
  *    sentence exactly, the decider's own words after it, and nothing the site
  *    writes about places, numbers or chances.
  * 2. IT IS NOT FINAL: a lead decides again (a place, no place), with no
@@ -18,7 +18,7 @@
  *    panel, and the waiting list's order (earliest put on it first).
  * 5. AN INTERVIEW WITH A DAY, A TIME AND A PLACE OR A LINK is sent at once from
  *    its route, by the intake's lead or an admin only, never on their own
- *    application, a view-as session refused; its email says the board's
+ *    application, a view-as session refused; its email says its
  *    words in London time, across a clock change; with neither a place nor a
  *    link it is refused; one sent the older way, with a booking link, still
  *    reads and is sent again as it was.
@@ -145,7 +145,7 @@ describe("1. the waiting list is decided, waits in Ready to send with its own te
     assert.equal(world.db.read(appPath("bea")).result, undefined);
   });
 
-  test("sent: the result and the decision together, and one email with exactly the board's sentences and the decider's words", async () => {
+  test("sent: the result and the decision together, and one email with exactly its sentences and the decider's words", async () => {
     reset(seed());
     await decide("tess", "bea", waitList("We will know more after the first week."));
     const sent = await send("tess", "bea");
@@ -178,13 +178,13 @@ describe("1. the waiting list is decided, waits in Ready to send with its own te
     for (const sentence of ["Hi Bea,", `Thank you for applying. ${SENTENCE}`, "We will know more after the first week.", "If we can offer you one, we’ll email you. You don’t need to do anything.", "If you no longer want a place, reply to this email and tell us.", "NAISI"]) {
       assert.ok(said.includes(sentence), sentence);
     }
-    assert.ok(said.indexOf(SENTENCE) < said.indexOf("We will know more"), "the decider's words follow the owner's sentence");
+    assert.ok(said.indexOf(SENTENCE) < said.indexOf("We will know more"), "the decider's words follow the waiting list's sentence");
   });
 
   test("the site adds nothing about places, numbers or chances: every sentence it writes, with no words of the decider's", () => {
     const lines = wordsLib.outcomeLines("waiting-list", { ...wordsLib.OUTCOME_SAMPLE, course: COURSE, firstName: "Bea", message: "" });
     const site = [lines.subject.replace(COURSE, ""), lines.greeting, lines.received, ...lines.paragraphs, lines.signOff];
-    assert.equal(site.length, 6, "exactly the board's lines and no more");
+    assert.equal(site.length, 6, "exactly its lines and no more");
     for (const sentence of site) assert.doesNotMatch(sentence, NO_CAPACITY, sentence);
   });
 
@@ -355,7 +355,7 @@ describe("4. every reader asks the same functions", () => {
 });
 
 describe("5. an interview with a day, a time and a place or a link", () => {
-  test("in person: sent at once, the decision and the result together, one email in the board's words in London time", async () => {
+  test("in person: sent at once, the decision and the result together, one email in its words, in London time", async () => {
     reset(seed());
     world.db.seed("users/tess", { ...world.db.read("users/tess"), profile: { ...(world.db.read("users/tess")?.profile ?? {}), preferredName: "Tessa" } });
     const done = await invite("tess", "bea");

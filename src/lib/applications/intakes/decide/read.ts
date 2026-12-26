@@ -94,7 +94,7 @@ export type InterviewRow = {
   uid: string;
   name: string;
   invitedOn: string | null;
-  /** The interview's own day and time in London ("Thu 4 Feb, 2pm"), or null for one sent with a booking link. */
+  /** The interview's own day and time in London ("Tue 26 Jan, 3pm"), or null for one sent with a booking link. */
   when: string | null;
   metOn: string | null;
   notes: string;
@@ -371,7 +371,7 @@ async function rawDecisionDocs(db: Firestore, termId: string, intakeId: string):
 
 export type PreviewView = {
   subject: string;
-  /** "Hi Ivy,", for the kinds that greet; null for the rest. */
+  /** "Hi Bea,", for the kinds that greet; null for the rest. */
   greeting: string | null;
   first: string;
   paragraphs: string[];

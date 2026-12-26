@@ -185,7 +185,7 @@ describe("2. each outcome draws its own card and nothing of another", () => {
     assert.ok(html.includes('href="/events"'));
   });
 
-  test("the waiting list says the owner's sentence, the decider's words after it, its email's two sentences, and nothing about places or chances", async () => {
+  test("the waiting list says its one sentence, the decider's words after it, its email's two sentences, and nothing about places or chances", async () => {
     fresh();
     plant("bea", result("waiting-list", { message: "We will know more after the first week." }));
     const html = decoded(await markup("bea"));

@@ -12,10 +12,10 @@
  * It also holds the one sentence applicants see while we read to the same
  * words everywhere it is said.
  *
- * "WAITING LIST" IS ALLOWED IN ONE SENTENCE AND NOWHERE ELSE. The owner chose
- * the sentence a person put on the waiting list reads, in the email and on
- * their page: "We can’t offer you a place yet and have put you on the waiting
- * list." (`WAITING_LIST_SENTENCE`). That exact sentence is taken out of a
+ * "WAITING LIST" IS ALLOWED IN ONE SENTENCE AND NOWHERE ELSE: the sentence a
+ * person put on the waiting list reads, in the email and on their page, "We
+ * can’t offer you a place yet and have put you on the waiting list."
+ * (`WAITING_LIST_SENTENCE`). That exact sentence is taken out of a
  * string before it is matched; "waiting list" anywhere else an applicant reads
  * fails, and "waitlist" as one word fails everywhere, that sentence included.
  */
@@ -60,10 +60,10 @@ const FILES = [
 
 const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|waiting[\s-]+lists?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;
 
-/** The owner's sentence, the one place "waiting list" may stand. Read from the file that writes it, so the two cannot drift. */
+/** The waiting list's sentence, the one place "waiting list" may stand. Read from the file that writes it, so the two cannot drift. */
 const WAITING_LIST_SENTENCE = "We can’t offer you a place yet and have put you on the waiting list.";
 
-/** A sentence as it is matched: the owner's sentence, exactly, taken out, and nothing else. */
+/** A sentence as it is matched: the waiting list's sentence, exactly, taken out, and nothing else. */
 const matched = (sentence) => sentence.split(WAITING_LIST_SENTENCE).join(" ");
 
 function withoutComments(source) {
@@ -99,7 +99,7 @@ describe("nothing an applicant reads uses the words they never see", () => {
     assert.match(sentences("const a = 'we are on hold here';").join(" "), BANNED, "the scan can fail");
   });
 
-  test("the waiting list's words stand in the owner's sentence alone", () => {
+  test("the waiting list's words stand in its one sentence alone", () => {
     assert.ok(read("src/lib/applications/intakes/apply/outcome.ts").includes(`"${WAITING_LIST_SENTENCE}"`), "the sentence is written where the test reads it from");
     assert.doesNotMatch(matched(WAITING_LIST_SENTENCE), BANNED, "the sentence itself passes");
     assert.doesNotMatch(matched(`Thank you for applying. ${WAITING_LIST_SENTENCE}`), BANNED);
