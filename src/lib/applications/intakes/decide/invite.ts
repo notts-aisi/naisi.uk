@@ -13,7 +13,7 @@ import { readRun, runRef, runStanding } from "../../handover/run";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
-import { OFFER_MOVES_DRAFT_TO, offerOpening } from "./handOver";
+import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { NEEDS_THE_MESSAGE, NOT_FOUND_ERROR, SECOND_PLACE_ADMIN_ONLY, testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { holdsAPlace } from "./state";
@@ -39,7 +39,7 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * AN INVITATION IS AN OFFER, so it never starts the intake's run either: a
  * run that is still a draft (and stands, for the intake's course) is moved on
  * to Applications open in the same transaction, past the week id check every
- * exit from draft meets (`offerOpening` in `./handOver.ts`), so accepting it
+ * exit from draft meets (`../offerOpening.ts`), so accepting it
  * never meets a draft. A run that does not stand is left alone, and the
  * acceptance says so in its own words, as before.
  */

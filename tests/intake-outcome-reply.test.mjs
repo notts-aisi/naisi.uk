@@ -326,7 +326,7 @@ describe("3. a place: coming, and I can't make it", () => {
 describe("4. an invitation", () => {
   const invite = (uid = "bea") => {
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
-    // A run that has started: a draft run takes nobody (see the test below).
+    // A run that has started; a draft run is moved on when the invitation is taken up (see the test below).
     world.db.poke(`courseRuns/${RUN_TWO}`, { status: "running" });
     plant(uid, invitation, { intakeId: INTAKE_TWO, via: "invitation" });
   };
@@ -385,10 +385,27 @@ describe("4. an invitation", () => {
     assert.equal((await reply("bea", { answer: "declined" }, {}, INTAKE_TWO)).status, 200);
   });
 
-  test("a draft run takes nobody: nothing is written, and the sentence says so", async () => {
+  test("a draft run is moved on to Applications open when the invitation is taken up, and never further", async () => {
     fresh();
     invite();
     world.db.poke(`courseRuns/${RUN_TWO}`, { status: "draft" });
+    const done = await reply("bea", { answer: "accepted" }, {}, INTAKE_TWO);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(world.db.read(`courseRuns/${RUN_TWO}`).status, "applications-open");
+    assert.equal(world.db.read(rowPath(RUN_TWO, "bea")).status, "accepted");
+    assert.equal(counts(RUN_TWO).accepted, 1);
+  });
+
+  test("a draft whose week ids have drifted cannot leave draft: nothing is written, and the sentence says it is not ready", async () => {
+    fresh();
+    invite();
+    world.db.poke(`courseRuns/${RUN_TWO}`, {
+      status: "draft",
+      weekPlan: [
+        { kind: "week", weekNumber: 1, weekId: "w02" },
+        { kind: "week", weekNumber: 2, weekId: "w01" },
+      ],
+    });
     const before = everything();
     const refused = await reply("bea", { answer: "accepted" }, {}, INTAKE_TWO);
     assert.equal(refused.status, 409);

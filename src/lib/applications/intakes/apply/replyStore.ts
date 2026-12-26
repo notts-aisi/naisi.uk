@@ -8,6 +8,7 @@ import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, runStanding } from "../..
 import { isId, own } from "../../keys";
 import { approveWaiting, inviterStillMay, isWaiting } from "../accountApproval";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
+import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { readerOf } from "./context";
 import { NO_SUCH_FORM } from "./model";
 import { normaliseIntakeApplication } from "./normalise";
@@ -53,12 +54,14 @@ import { ApplyRefusal, openContext, type Applicant } from "./store";
  *    hand-over makes one (`buildFormPlaceRow`, from this intake, accepted),
  *    with the run's accepted count, and one line in the course log. A row
  *    that is already theirs and accepted is left as it is. Placing them in a
- *    group stays somebody's decision. A DRAFT run is refused (nothing is
- *    written), as the combined form's acceptance refuses one: sending an
- *    invitation moves its run out of draft (`../decide/invite.ts`), so a run
- *    still a draft here was so before the invitation went, and nothing a
- *    person presses here moves a run's status. A run that is over, and one in
- *    open enrolment, are each refused in a sentence that is true of it.
+ *    group stays somebody's decision. A run that is still a DRAFT is moved on
+ *    to Applications open in the same transaction, as a decider's offer moves
+ *    one (`../offerOpening.ts`), and never further: an invitation sent before
+ *    offers moved runs on can still sit on a draft, and taking it up must
+ *    not meet one. A draft whose week ids have drifted cannot leave draft, so
+ *    that one acceptance is refused in the words for a run not ready yet. A
+ *    run that is over, and one in open enrolment, are each refused in a
+ *    sentence that is true of it.
  *
  * Because the reply and the place are one transaction, a retry that finds the
  * reply written finds the place moved as well, and a press that fails writes
@@ -135,6 +138,8 @@ export async function recordIntakeReply(
     let rowStatus: string | null = null;
     let rowIsOurs = false;
     let courseId = "";
+    // The run is still a draft and this acceptance moves it on to Applications open.
+    let opensRun = false;
     if (moves && runId) {
       const runSnap = await reader.doc(runRef(db, runId));
       const run = runSnap.exists ? readRun(runSnap.id, runSnap.data()) : null;
@@ -161,8 +166,11 @@ export async function recordIntakeReply(
       if (answer === "accepted") {
         const standing = runStanding(run, entry.courseId);
         if (!standing.ok) throw new ApplyRefusal(409, noPlaceSentence(NO_PLACE_WHY[standing.why], entry.name));
-        // A draft run's own members cannot read it, so nobody is put on one; the invitation's send is what moves it on.
-        if (!run || run.run.status === "draft") throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
+        if (!run) throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
+        // A draft run's own members cannot read it, so nobody is put on one: taking up the place moves it on, as an offer does.
+        const opening = offerOpening(run.run);
+        if (opening.opens && opening.blocked) throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
+        opensRun = opening.opens;
         courseId = run.run.courseId;
         if (rowSnap.exists && !(rowIsOurs && rowStatus === "accepted")) throw new ApplyRefusal(409, PLACE_NOT_OPEN);
       }
@@ -200,6 +208,10 @@ export async function recordIntakeReply(
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
+      if (answer === "accepted" && rowStatus !== null && opensRun) {
+        // Their place is already on the run: the run still leaves draft, so they can read what they hold.
+        tx.update(runRef(db, runId), { status: OFFER_MOVES_DRAFT_TO, updatedAt: FieldValue.serverTimestamp() });
+      }
       if (answer === "accepted" && rowStatus === null) {
         const name = (application.displayName || user.displayName || "").trim() || "A member";
         tx.create(rowRef, {
@@ -209,6 +221,7 @@ export async function recordIntakeReply(
         });
         tx.update(runRef(db, runId), {
           "applicationCounts.accepted": FieldValue.increment(1),
+          ...(opensRun ? { status: OFFER_MOVES_DRAFT_TO } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
         tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), {
@@ -222,6 +235,7 @@ export async function recordIntakeReply(
           actorName: name,
           targetLabel: `${ctx.term.round.label} · ${entry.shortName}`,
           detail: `${name} accepted an invitation to ${entry.shortName} and was put on this run’s list by it.`,
+          ...(opensRun ? { before: { status: "draft" }, after: { status: OFFER_MOVES_DRAFT_TO } } : {}),
           at: FieldValue.serverTimestamp(),
         });
       }

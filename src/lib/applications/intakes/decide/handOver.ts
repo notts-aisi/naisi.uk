@@ -1,12 +1,11 @@
 import "server-only";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
-import { draftExitBlocker } from "@/lib/courses/draftExit";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import { buildFormPlaceRow, courseApplicationId } from "@/lib/firestore/courseApplications";
-import type { CourseRunDoc, CourseRunStatus } from "@/lib/firestore/courses";
 import { HAND_OVER_AUDIT_KIND, RUN_IS_A_DRAFT, handOverBlocker } from "../../handover/blocker";
 import { RUN_APPLICATIONS_COLLECTION, readRun, runRef, type RunRead } from "../../handover/run";
 import type { IntakeEntry } from "../model";
+import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 
 /**
  * THE HAND-OVER OF ONE ACCEPTED PERSON ONTO THEIR INTAKE'S RUN, for a
@@ -25,14 +24,13 @@ import type { IntakeEntry } from "../model";
  * WHAT STOPS IT is what stops the press, asked of what this transaction
  * read (`handOverBlocker`): no run named, and a run that no longer stands. A
  * send whose person cannot be handed over is REFUSED with that sentence, so
- * nobody is told they have a place that the run's board will not list. A
- * person who already has a record on the run that is not an accepted place is
- * refused.
+ * nobody is told they have a place the run does not list. A person who already
+ * has a record on the run that is not an accepted place is refused.
  *
  * AN OFFER NEVER STARTS A RUN, AND NEVER CLOSES APPLICATIONS. Any decider's
  * send (an admin's or the intake's lead's, the first or not) hands the person
  * over. A run that is still a draft is moved on to Applications open in the
- * same transaction (`offerOpening`): the status people already land in while
+ * same transaction (`../offerOpening.ts`): the status people already land in while
  * an intake keeps taking applications, and the first one a run's own members
  * can read. Leaving draft freezes the week plan, so the move meets the check
  * every exit from draft meets (`draftExitBlocker`), and a plan whose week ids
@@ -44,22 +42,6 @@ import type { IntakeEntry } from "../model";
  * after a reversal and a new send writes nothing): reads run first, then
  * writes, as a transaction needs.
  */
-
-/** Where an offer moves a run that is still a draft: never further. */
-export const OFFER_MOVES_DRAFT_TO = "applications-open" satisfies CourseRunStatus;
-
-/** What an offer reaching this run does to its status: nothing, or move it out of draft, unless the week id check stops it. */
-export type OfferOpening = { opens: false } | { opens: true; blocked: string | null };
-
-/**
- * Whether an offer (a sent acceptance, or a sent invitation) reaching this
- * run moves it out of draft, and what stops that. Pure, asked of the run the
- * caller's transaction read. A run that is not a draft is left as it is.
- */
-export function offerOpening(run: Pick<CourseRunDoc, "status" | "weekPlan">): OfferOpening {
-  if (run.status !== "draft") return { opens: false };
-  return { opens: true, blocked: draftExitBlocker("draft", OFFER_MOVES_DRAFT_TO, run.weekPlan, true) };
-}
 
 /** What a hand-over is told when the person already has a record on the run that is not an accepted place. */
 export const ROW_IS_NOT_A_PLACE =

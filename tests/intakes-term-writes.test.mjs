@@ -90,7 +90,7 @@ const WRITERS = {
   "src/lib/applications/intakes/apply/replyStore.ts#recordIntakeReply": {
     asks: false,
     why:
-      "records one person's answer to what they were sent, and moves their place on the intake's run: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
+      "records one person's answer to what they were sent, and moves their place on the intake's run (and a draft run on to Applications open when an invitation is taken up): it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
   },
   "src/lib/applications/intakes/apply/accessRequirements.ts#saveOwnTermAccessRequirements": {
     asks: false,
