@@ -581,10 +581,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Attendance tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind: every register of the intake's run, and its participants' names linked from the list behind its People",
     why:
       "one programme's Attendance tab, every register of the run it names. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
+      "of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": {
     kind: "form",
@@ -1357,19 +1361,25 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Attendance tab's CSV for an intake of a per-course term too, through loadHubProgrammeRun: every register of " +
+      "the intake's run, logged against that run",
     why:
       "every register of the run a programme names, as a CSV for its lead and admins. It reaches the round only " +
-      "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is " +
-      "not a form, so nothing is read, logged or handed over for one",
+      "through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for " +
+      "a round of the older kind, so nothing is read, logged or handed over for one",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "reminding a group's facilitators about a register for an intake of a per-course term too, through " +
+      "loadHubProgrammeRun: the group is one of the intake's run's, and only its facilitators are emailed",
     why:
       "emails the facilitators of one group of the run a programme names about an unfinished register. It " +
-      "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers " +
-      "'none' for a round that is not a form, so nobody is emailed for one",
+      "reaches the round only through loadHubProgrammeRun, which reads a combined form as the form's own loader " +
+      "does and answers 'none' for a round of the older kind, so nobody is emailed for one",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/check-ins/remind": {
     kind: "form",
@@ -6323,6 +6333,24 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]/route.ts",
     { doors: [], why: "discarding an end-of-week draft, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  // The Attendance tab and its two routes, moved onto loadHubProgrammeRun.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
+    {
+      doors: [],
+      why:
+        "the Attendance tab, for an intake as for a programme: the intake's run's registers; readRunLead for an intake's " +
+        "lead's first name, and loadEverybodyOnIntake for whose names open their page (its participants)",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export/route.ts",
+    { doors: [], why: "the Attendance tab's CSV, for an intake as for a programme: the intake's run's registers, logged against that run" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind/route.ts",
+    { doors: [], why: "reminding one group's facilitators about a register, for an intake as for a programme: a group of the intake's run" },
   ],
 ]);
 

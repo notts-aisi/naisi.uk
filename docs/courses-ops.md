@@ -3727,6 +3727,14 @@ the day of the last sessions), are worked out on the server from the run's
 own records, once, by `src/lib/courses/programmeAttendance.ts`, so every
 number agrees between them and the CSV.
 
+The Attendance tab, its CSV and "Remind" open for an intake of a per-course
+term as for a programme on a combined form: they read the term through
+`loadHubProgrammeRun`, and everything after it is the intake's run's. On an
+intake a name opens the person's page when the list behind its People has
+them as a participant (`loadEverybodyOnIntake`), and the line under the
+facilitators' notes names the intake's lead (`readRunLead`, which reads a term
+of either kind).
+
 - **Who is a row** follows the register: the lead sees the people Publish
   has told; an admin sees everybody placed. Somebody who left (withdrawn,
   or taken off the run) stays listed with the marks they had, only in the

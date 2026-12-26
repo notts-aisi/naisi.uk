@@ -2417,11 +2417,13 @@ soon as its run is there, and the route serves it; a combined form keeps the
 link to Times once decisions have gone out. On the Facilitators view an intake
 lists nobody who offered (its form asks no facilitating question), and the
 people an admin may make the case to are not read for it, so nothing there asks
-anybody: a group's facilitators are named by hand. So do the Coursework tab, a person's coursework, and a week's review, its
-notes and Schedule an explainer, with their routes: they open through the
-coursework door (`src/lib/courses/coursework/door.ts`) and the tab's gate
-(`openCoursework`), which read the term through `loadHubProgrammeRun` and ask
-who holds a place by the term's own kind. On a combined form that is the
+anybody: a group's facilitators are named by hand.
+So do the Attendance tab with its CSV and "Remind", and the Coursework tab, a
+person's coursework, and a week's review, its notes and Schedule an explainer,
+with their routes. The coursework pages open through the coursework door
+(`src/lib/courses/coursework/door.ts`) and the tab's gate (`openCoursework`),
+which read the term through `loadHubProgrammeRun` and ask who holds a place by
+the term's own kind. On a combined form that is the
 People tab's set, nobody before decision day; an intake has no decision day,
 and its holders are the places it sent that are still held (`hubPlacesOn` in
 `src/lib/applications/intakes/everybody/`), never somebody who left the run or

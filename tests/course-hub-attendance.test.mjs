@@ -109,6 +109,14 @@ const { loadTs } = createLoader({
         .map((name) => `export function ${name}() { throw new Error('no client SDK here'); }`)
         .join("\n"),
     ],
+    // The view-as marker, read as the real module reads it (live unless it
+    // names the session's own uid): the Attendance tab reads an intake's
+    // people through a source that asks it first. No session here views as anybody.
+    [
+      "@/lib/firebase/impersonation",
+      "export async function getImpersonator() { return null; }\n" +
+        "export function markerIsLive(marker, currentUid) { return marker !== null && marker.actorUid !== currentUid; }",
+    ],
     ...STYLESHEETS.map((path) => [path, CLASS_NAMES]),
   ]),
 });

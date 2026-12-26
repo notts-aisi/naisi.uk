@@ -62,13 +62,20 @@
  *     only; a follow-up emails the person's group's facilitator and nobody
  *     else; an explainer emails whoever explains. Every write lands on the
  *     intake's run, and nothing of Autumn's changes.
+ *  8. THE ATTENDANCE TAB opens for the intake's lead and an admin: the
+ *     intake's run's register, as the register's own rule shows it to each,
+ *     every participant's name opening their page, and the line under the
+ *     facilitators' notes naming the intake's lead.
+ *  9. ITS CSV AND "REMIND", as every kind of reader: the CSV logged against
+ *     the intake's run, the reminder emailing the group's one facilitator by
+ *     the count the button showed, a view-as session refused first.
  */
 import { after, afterEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
-import { account, enrolment } from "./lib/hubAttendanceWorld.mjs";
+import { account, enrolment, register } from "./lib/hubAttendanceWorld.mjs";
 import { makeFacilitatorPagesWorld } from "./lib/facilitatorPagesWorld.mjs";
 import { AGI, NOW, ROUND, RUN, facilitatorWeekSeed } from "./lib/facilitatorWeekWorld.mjs";
 import { INTAKE, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
@@ -113,6 +120,8 @@ const R = {
   draft: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "draft"),
   save: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "[uid]", "save"),
   discard: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "[uid]"),
+  attendanceCsv: await w.formRoute("programmes", "[programmeId]", "attendance", "export"),
+  remind: await w.formRoute("programmes", "[programmeId]", "registers", "remind"),
 };
 const { openCourseworkDoor } = await w.loadTs(join("lib", "courses", "coursework", "door.ts"));
 const { hubPlacesOn } = await w.loadTs(join("lib", "applications", "intakes", "everybody", "load.ts"));
@@ -163,6 +172,8 @@ const ADMIN_ONLY = {
  */
 const LEAD_NOTE = "Una spoke up well in the first session.";
 const LEAD_RATING = "Takes a side and defends it.";
+/** A note Spring Tuesdays' facilitator kept for the group's other facilitators, the lead and admins. */
+const GROUP_NOTE = "Hamza missed week 1; I have written to him.";
 const ADMIN_RATING = "Clear, though it never names a base rate.";
 
 /** The places the intake sent, and what each person answered. `seat` is their seat on the Spring run, if any. */
@@ -314,6 +325,9 @@ function intakeSeed() {
     runId: SPRING, weekId: "w01", weekNumber: 1, uid: "mo", text: ADMIN_ONLY.draft, builtFrom: [], raters: {},
     fingerprint: "d", model: "claude-opus-5-5", at: reviewedAt, askedByUid: "zach",
   };
+  // Week 1's register, taken and not finished yet: Mo came, Hamza did not.
+  s[`courseAttendance/${SPRING}__${SPRING_GROUP}__w01`] = { ...register(SPRING_GROUP, 1, { mo: "present", hamza: "absent" }, { pushed: false }), runId: SPRING, markedByUid: "fern" };
+  s["courseGroupNotes/spring-tuesdays-1"] = { runId: SPRING, groupId: SPRING_GROUP, authorUid: "fern", body: GROUP_NOTE, createdAt: new Date("2027-02-09T21:30:00Z") };
   s["memberNotes/spring-leads"] = memberNote("leads", LEAD_NOTE);
   s["memberNotes/spring-admins"] = memberNote("admins", ADMIN_ONLY.adminNote);
   s[`courseBestAnswers/${SPRING}__w01`] = {
@@ -948,5 +962,164 @@ describe("7. what is sent, who is emailed, and where each write lands", () => {
       assert.equal(answer.status, row.ok, `${row.label}: ${JSON.stringify(answer.body)}`);
       assert.equal(autumnOf(), before, `${row.label} changed something of Autumn's`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The Attendance tab
+// ---------------------------------------------------------------------------
+
+/** Who has a People row on the intake: everybody it sent a place or an invitation, whatever became of it. */
+const PARTICIPANTS = ["farah", "freya", "hamza", "kofi", "mo", "omar", "una", "yasmin"];
+
+describe("8. the Attendance tab, for an intake", () => {
+  test("an admin: the intake's run's register, every participant's name opening their page, and the notes' line naming the intake's lead", async () => {
+    reset();
+    const before = everything();
+    const drawn = await draw(w.pages.attendance, "zach", INTAKE_PARAMS);
+    assert.equal(drawn.to, null);
+    const [grid] = findProps(drawn.element, "ProgrammeAttendance");
+    assert.ok(grid, drawn.text);
+    assert.deepEqual([grid.roundId, grid.programmeId], [TERM, INTAKE]);
+    // Omar left before week 1's session, so no register holds him.
+    assert.deepEqual(grid.model.groups.map((group) => [group.name, group.people.map((person) => person.uid).sort()]), [["Spring Tuesdays", ["hamza", "mo"]]]);
+    assert.deepEqual(Object.keys(grid.personHrefs).sort(), PARTICIPANTS);
+    assert.equal(grid.personHrefs.mo, `${INTAKE_PATH}/people/mo`);
+    assert.ok(drawn.text.includes(GROUP_NOTE), "the facilitators' note is not drawn");
+    assert.ok(drawn.text.includes("Only Spring Tuesdays’s facilitators, Tess and admins see these."), drawn.text);
+    assert.ok(!drawn.html.includes(AUTUMN_PATH), "a link into Autumn's programme");
+    assert.equal(everything(), before, "drawing the tab wrote something");
+  });
+
+  test("the intake's lead: the people Publish has told, the same names opening their page, and the line saying so to them", async () => {
+    reset();
+    const drawn = await draw(w.pages.attendance, "tess", INTAKE_PARAMS);
+    const [grid] = findProps(drawn.element, "ProgrammeAttendance");
+    assert.ok(grid, drawn.text);
+    const people = grid.model.groups.flatMap((group) => group.people.map((person) => person.uid));
+    assert.ok(people.includes("mo"));
+    assert.ok(!people.includes("hamza"), "the lead is shown somebody Publish has not told");
+    assert.deepEqual(Object.keys(grid.personHrefs).sort(), PARTICIPANTS);
+    assert.ok(drawn.text.includes("Only Spring Tuesdays’s facilitators, you and admins see these."), drawn.text);
+    assert.doesNotMatch(drawn.html, /@example\.com/);
+  });
+
+  test("everybody else is answered as on an Autumn programme, and nothing is written", async () => {
+    reset();
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      if (who === "zach" || who === "tess") continue;
+      const drawn = await draw(w.pages.attendance, who, INTAKE_PARAMS);
+      if (who === "lloyd") assert.match(drawn.text, /Only the programme’s lead and admins can open Attendance/, what);
+      else if (who === "nadia" || who === "claudia") assert.match(drawn.text, /There is no programme here/, what);
+      else assert.equal(drawn.to, "/dashboard", what);
+      assert.ok(!drawn.text.includes(GROUP_NOTE), `${what} was served the facilitators' note`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("Autumn's tab is drawn for its own lead as before: its own register and its People rows, nobody of Spring's", async () => {
+    reset();
+    const drawn = await draw(w.pages.attendance, "claudia", { roundId: ROUND, programmeId: AGI });
+    const [grid] = findProps(drawn.element, "ProgrammeAttendance");
+    assert.ok(grid.model.groups.length > 1);
+    assert.ok(Object.keys(grid.personHrefs).includes("amara"));
+    assert.ok(!Object.keys(grid.personHrefs).some((uid) => ["mo", "freya", "yasmin"].includes(uid)));
+    assert.match((await draw(w.pages.attendance, "tess", { roundId: ROUND, programmeId: AGI })).text, /There is no programme here/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The Attendance tab's routes
+// ---------------------------------------------------------------------------
+
+const REMIND_FERN = { groupId: SPRING_GROUP, sessionKey: "w01", emails: 1 };
+
+/**
+ * One press of "Download CSV" as `who`: the file as text, or the refusal. A
+ * file is a real Response, read as the Attendance suite reads one.
+ */
+async function download(who, params = INTAKE_PARAMS, { viewAs = false } = {}) {
+  world.user = w.sessionOf(who);
+  world.viewAs = viewAs;
+  try {
+    const res = await R.attendanceCsv.POST(new Request("https://naisi.invalid/api", { method: "POST" }), { params: Promise.resolve(params) });
+    if (res instanceof Response) return { status: res.status, body: await res.text() };
+    return { status: res.status, body: structuredClone(res.body) };
+  } finally {
+    world.user = null;
+    world.viewAs = false;
+  }
+}
+
+/** The routes the Attendance tab and the Overview send, on the intake: the lead's and an admin's, each reaching its action. */
+const ATTENDANCE_ROUTES = [
+  { label: "Download CSV", handler: R.attendanceCsv.POST, press: (who, options) => download(who, INTAKE_PARAMS, options), ok: 200 },
+  {
+    label: "Remind Fern",
+    handler: R.remind.POST,
+    press: (who, options = {}) => w.call(who, R.remind.POST, INTAKE_PARAMS, { body: REMIND_FERN, ...options }),
+    ok: 200,
+    mails: ["fern@example.com"],
+  },
+];
+
+describe("9. the Attendance tab's routes, on the intake", () => {
+  for (const row of ATTENDANCE_ROUTES) {
+    test(`${row.label} (${row.handler.name}): done for the intake's lead and an admin; refused for everybody else, who changes and sends nothing`, async () => {
+      for (const [who, what] of PERSONAS) {
+        reset();
+        const before = everything();
+        const answer = await row.press(who);
+        if (who === "zach" || who === "tess") {
+          assert.equal(answer.status, row.ok, `${what}: ${JSON.stringify(answer.body)}`);
+          assert.deepEqual(world.mail.map((message) => message.to), row.mails ?? [], `${what}: who was emailed`);
+        } else {
+          assert.equal(answer.status, who === null ? 401 : who === "lloyd" ? 403 : 404, `${what}: ${JSON.stringify(answer.body)}`);
+          assert.equal(everything(), before, `${what}: a refusal wrote something`);
+          assert.equal(world.mail.length, 0, `${what}: a refusal emailed somebody`);
+        }
+      }
+    });
+  }
+
+  test("a view-as session is refused both first, and nothing is written or sent", async () => {
+    for (const row of ATTENDANCE_ROUTES) {
+      reset();
+      const before = everything();
+      const answer = await row.press("zach", { viewAs: true });
+      assert.equal(answer.status, 403, row.label);
+      assert.equal(everything(), before, row.label);
+      assert.equal(world.mail.length, 0, row.label);
+    }
+  });
+
+  test("the CSV is the intake's run's register, logged against that run, and holds no address", async () => {
+    reset();
+    const before = everything();
+    const answer = await download("tess");
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    const csv = answer.body;
+    assert.ok(csv.includes("Mo Lindgren"), csv);
+    assert.doesNotMatch(csv, /@example\.com|Amara/);
+    const logged = changed(before, everything());
+    assert.equal(logged.length, 1);
+    assert.ok(logged[0].startsWith("dataExports/"), logged[0]);
+    assert.equal(world.db.read(logged[0]).scope.runId, SPRING);
+  });
+
+  test("the reminder emails the group's one facilitator and nobody else, by the count the button showed; a wrong count sends nothing", async () => {
+    reset();
+    const before = everything();
+    const stale = await w.call("tess", R.remind.POST, INTAKE_PARAMS, { body: { ...REMIND_FERN, emails: 2 } });
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    assert.equal(world.mail.length, 0);
+    assert.equal(everything(), before);
+    const sent = await w.call("tess", R.remind.POST, INTAKE_PARAMS, { body: REMIND_FERN });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(world.mail.map((message) => message.to), ["fern@example.com"]);
+    // A group of Autumn's run is not the intake's, and Autumn's programme cannot reach the intake's group.
+    assert.equal((await w.call("zach", R.remind.POST, INTAKE_PARAMS, { body: { groupId: "agi-autumn-2026-mondays__grp00004", sessionKey: "w03", emails: 1 } })).status, 404);
+    assert.equal((await w.call("claudia", R.remind.POST, { roundId: ROUND, programmeId: AGI }, { body: REMIND_FERN })).status, 404);
   });
 });

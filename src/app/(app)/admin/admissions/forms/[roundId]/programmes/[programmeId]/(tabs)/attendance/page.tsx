@@ -10,10 +10,12 @@ import { LeadWrittenAnswersCard } from "@/features/courses/written/ReviewQueueCa
 import { firstQuestionHref } from "@/lib/courses/coursework/forwards";
 import { loadWrittenQueues } from "@/lib/courses/writtenAnswers/queue";
 import { compareGroupsByMeeting } from "@/lib/firestore/courseGroups";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadEverybodyOnIntake } from "@/lib/applications/intakes/everybody/load";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { peopleRowUidsOf } from "@/lib/applications/people/load";
-import { loadForm } from "@/lib/applications/repo";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { leadNotesHeading, notesWhoLine } from "@/lib/courses/facilitatorPageWords";
 import { readRunGroupNotes } from "@/lib/courses/groupNotes/readers";
 import { runHasBlockWeeks, weekOfGroup } from "@/lib/courses/facilitatorWeek/readers";
@@ -26,18 +28,23 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * One programme's Attendance tab: every register of the
  * course run the programme names, as one grid, read only.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read. A reviewer is told the tab is the lead's
- * and an admin's. The grid is worked out on the server, once
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`: a programme
+ * on a combined form or an intake of a per-course term, answered the same
+ * way), decided from the term before the run is read. A reviewer is told the
+ * tab is the lead's and an admin's. The grid is worked out on the server, once
  * (`buildRunAttendance`), from the run's records: who is a row follows the
  * register's own rule, so a lead sees the people Publish has told, and an
  * admin everybody placed. Nothing here marks anything.
  *
  * EACH NAME OPENS THE PERSON'S PAGE on the programme, where that page would
- * open for this reader: the rows of their People tab (`peopleRowUidsOf`, the
- * tab's own model over the applications and decisions the programme's head
- * has already read for its count; no run, group or seat is read for it). Any other name (somebody placed on the run with no
- * application on the form behind it, a facilitator among them) stays words.
+ * open for this reader: the rows of their People tab. On a combined form
+ * that is `peopleRowUidsOf`, the tab's own model over the applications and
+ * decisions the programme's head has already read for its count (no run,
+ * group or seat is read for it); on an intake, everybody the intake sent a
+ * place or an invitation, by the list behind its People
+ * (`loadEverybodyOnIntake`, its participants). Any other name (somebody
+ * placed on the run with no application behind it, a facilitator among them)
+ * stays words.
  *
  * `?group=<id>` opens the tab on one group: the Overview's "See it" links
  * here that way. An id that is not one of the run's groups is ignored.
@@ -75,37 +82,47 @@ export default async function ProgrammeAttendancePage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" />;
   }
-  const { view } = outcome;
+  const { view, form } = outcome;
   if (!view.run) return <RunBlank view={view} />;
+  const perCourse = isPerCourseReading(form);
   const records = await readRunRecords(db, view.run.id);
   if (!records) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
   // The viewer's role decides the name each row is shown by (`nameForViewer`).
   const model = buildRunAttendance(records, { isAdmin: view.viewer === "admin", role: user.role }, new Date());
   const asked = typeof query.group === "string" ? query.group : "all";
-  const [notes, programme, people] = await Promise.all([
+  const [notes, leadFirstName, people] = await Promise.all([
     readRunGroupNotes(db, view.run.id, user),
-    runProgrammeOf(db, view.run.id),
-    // Whose name opens their page on the programme: the rows of this reader's People tab, the page's own test, from
-    // the applications and decisions the programme's head has already read for its count.
-    loadForm(db, view.roundId).then((form) => (form ? peopleRowUidsOf(db, user, form, view.programmeId) : new Set<string>())),
+    // Who leads the programme naming the run, while they stand: a combined form's programme as ever (`runProgrammeOf`,
+    // which reads combined forms alone), an intake's through the one door that reads a term of either kind.
+    perCourse
+      ? readRunLead(db, view.run.id).then((lead) => lead?.firstName || null)
+      : runProgrammeOf(db, view.run.id).then((programme) => programme?.leadFirstName ?? null),
+    // Whose name opens their page on the programme: the rows of this reader's People tab, the page's own test. On a
+    // combined form from the applications and decisions the programme's head has already read for its count; on an
+    // intake, its participants on the list behind its People, which asks the reader again.
+    perCourse
+      ? loadEverybodyOnIntake(db, user, view.roundId, view.programmeId).then(
+          (answer) =>
+            new Set(
+              answer.status === "ok"
+                ? answer.view.people.filter((person) => person.roles.some((role) => role.kind === "participant")).map((person) => person.uid)
+                : [],
+            ),
+        )
+      : peopleRowUidsOf(db, user, form, view.programmeId),
   ]);
   const personPath = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/people`;
   const personHrefs = Object.fromEntries([...people].map((uid) => [uid, `${personPath}/${encodeURIComponent(uid)}`]));
   // Who reads the notes, as the line under each card says it: "you" to the
   // lead, the lead by first name to an admin.
-  const lead =
-    view.viewer === "lead"
-      ? { firstName: "", isReader: true }
-      : programme?.leadFirstName
-        ? { firstName: programme.leadFirstName, isReader: false }
-        : null;
+  const lead = view.viewer === "lead" ? { firstName: "", isReader: true } : leadFirstName ? { firstName: leadFirstName, isReader: false } : null;
   const noted = model.groups.filter((group) => (notes.get(group.id) ?? []).length > 0);
-  const shared = await sharedNotesForAttendance(db, user, records.run, records.groups, programme?.leadFirstName ?? null);
+  const shared = await sharedNotesForAttendance(db, user, records.run, records.groups, leadFirstName);
   // Feedback to write: the written answers waiting for the lead's (or an
   // admin's) feedback, a line per group, a facilitator's own answer among
   // them: null on a run of the summer's weeks, which has none.
