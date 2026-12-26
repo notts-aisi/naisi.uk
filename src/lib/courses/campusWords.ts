@@ -1,35 +1,33 @@
 /**
- * THE WORDS OF A GROUP'S CAMPUS: its three names, the control that sets it,
- * and how a page or an email says where a group meets when it has a campus
- * and no room yet.
- *
- * The three campuses are Zach's, in his words (29 Oct 2026, "the only
- * options"): University Park, Jubilee and Online. No board draws the control:
- * its words are written in the boards' voice and listed in the build notes
- * for the boards' designers to confirm.
+ * THE WORDS OF A CAMPUS: a group's four (Jubilee, University Park, Sutton
+ * Bonington and Online), the control that sets a group's, how a page or an
+ * email says where a group meets when it has a campus and no room yet, and the
+ * question that asks a person for their main campus.
  *
  * Pure, with no imports but the campus type, so the group editor and the
- * campus picker in the browser, the server pages, the calendar and the tests
- * all read the same words.
+ * campus picker in the browser, the server pages, the calendar, the
+ * availability forms and the tests all read the same words.
  */
 
 import type { GroupCampus } from "./campus";
 
 /** Each campus as a page names it. */
 export const CAMPUS_LABEL: Record<GroupCampus, string> = {
-  "university-park": "University Park",
   jubilee: "Jubilee",
+  "university-park": "University Park",
+  "sutton-bonington": "Sutton Bonington",
   online: "Online",
 };
 
 /** The control's label, in the run editor's group card and the campus picker. */
 export const CAMPUS = "Campus";
 
-/** The control's first choice: a group whose campus nobody has chosen (every group made before campuses). */
-export const CAMPUS_NOT_CHOSEN = "Not chosen yet";
-
-/** Under the control in the run editor's group card. */
-export const CAMPUS_HINT = "Shown beside the group’s time, and in place of the room until it has one.";
+/**
+ * Under a group's four campuses, wherever a group's own campus is set: the
+ * campus picker (its route emails nobody) and the run editor's group card (a
+ * write from the browser, which emails nobody).
+ */
+export const GROUP_CAMPUS_LINE = "Changing the campus emails nobody. It shows in the next email that names the group.";
 
 /** The accessible name of the campus picker: "Campus for Group B". */
 export function campusControlLabel(groupName: string): string {
@@ -72,7 +70,7 @@ export function campusSentence(campus: GroupCampus): string {
  */
 export const CAMPUS_REFUSAL = {
   body: "Expected a JSON object body.",
-  notACampus: "Choose University Park, Jubilee or Online, or no campus.",
+  notACampus: "Choose Jubilee, University Park, Sutton Bonington or Online, or no campus.",
   notYours: "Only the programme’s lead and admins can change a group’s campus.",
   noProgramme: "That programme is not on this form.",
   noRun: "This programme doesn’t name a course run yet, so it has no groups.",
@@ -80,3 +78,22 @@ export const CAMPUS_REFUSAL = {
   noGroup: "That group isn’t one of this programme’s groups.",
   archived: "That group has been archived, so its campus can’t change.",
 } as const;
+
+// ---------------------------------------------------------------------------
+// A person's main campus
+// ---------------------------------------------------------------------------
+
+/** The question's heading, on the application's time step and on When you're free. */
+export const MAIN_CAMPUS_TITLE = "Your main campus";
+
+/** The line under the heading. */
+export const MAIN_CAMPUS_LINE = "We’ll try to place you there.";
+
+/** What is missing, on the application's time step and its Check and send, until a campus is chosen. */
+export const MAIN_CAMPUS_NEEDED = "Choose your main campus.";
+
+/** On When you're free, when a save is pressed with no campus chosen. */
+export const MAIN_CAMPUS_NEEDED_TO_SAVE = "Choose your main campus before you save.";
+
+/** A route's refusal of a main campus that is missing or is not one of the three. */
+export const MAIN_CAMPUS_REFUSED = "Choose your main campus: Jubilee, University Park or Sutton Bonington.";

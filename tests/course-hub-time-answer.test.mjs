@@ -1158,17 +1158,24 @@ describe("6b. it goes with the seat", () => {
 // ---------------------------------------------------------------------------
 
 describe("7. a group's campus", () => {
-  test("the three campuses, the normaliser and the body", () => {
-    assert.deepEqual([...campus.GROUP_CAMPUSES], ["university-park", "jubilee", "online"]);
-    assert.deepEqual(campusWords.CAMPUS_LABEL, { "university-park": "University Park", jubilee: "Jubilee", online: "Online" });
+  test("the four campuses, the normaliser and the body", () => {
+    assert.deepEqual([...campus.GROUP_CAMPUSES], ["jubilee", "university-park", "sutton-bonington", "online"]);
+    assert.deepEqual(campusWords.CAMPUS_LABEL, {
+      jubilee: "Jubilee",
+      "university-park": "University Park",
+      "sutton-bonington": "Sutton Bonington",
+      online: "Online",
+    });
     for (const value of campus.GROUP_CAMPUSES) {
       assert.equal(campus.campusOf(value), value);
       assert.equal(groups.normalizeCourseGroup("g", { campus: value }).campus, value);
     }
-    for (const value of [undefined, null, "", "Jubilee", "sutton-bonington", 3, {}]) {
+    for (const value of [undefined, null, "", "Jubilee", "Sutton Bonington", "sutton_bonington", "kings-meadow", 3, {}]) {
       assert.equal(groups.normalizeCourseGroup("g", { campus: value }).campus, null, String(value));
     }
     assert.deepEqual(campus.parseCampusBody({ campus: "jubilee" }), { ok: true, value: "jubilee" });
+    assert.deepEqual(campus.parseCampusBody({ campus: "sutton-bonington" }), { ok: true, value: "sutton-bonington" });
+    assert.deepEqual(campus.parseCampusBody({ campus: "Sutton Bonington" }), { ok: false, error: campusWords.CAMPUS_REFUSAL.notACampus });
     assert.deepEqual(campus.parseCampusBody({ campus: null }), { ok: true, value: null });
     assert.deepEqual(campus.parseCampusBody({}), { ok: false, error: campusWords.CAMPUS_REFUSAL.notACampus });
     assert.deepEqual(campus.parseCampusBody({ campus: "Jubilee" }), { ok: false, error: campusWords.CAMPUS_REFUSAL.notACampus });
@@ -1177,13 +1184,18 @@ describe("7. a group's campus", () => {
     assert.equal(campus.roomOrCampus("Portland A13", "jubilee"), "Portland A13");
     assert.equal(campus.roomOrCampus("", null), "");
     assert.equal(campusWords.campusSentence("university-park"), "Your group meets on University Park campus.");
+    assert.equal(campusWords.campusSentence("sutton-bonington"), "Your group meets on Sutton Bonington campus.");
+    assert.equal(campus.roomOrCampus("", "sutton-bonington"), "Sutton Bonington");
+    assert.equal(campusWords.campusSavedWords("Group A", "sutton-bonington"), "Group A meets at Sutton Bonington.");
     assert.equal(campusWords.campusSentence("online"), "Your group meets online.");
   });
 
   test("the programme's lead and an admin set it; it saves, moves the group's stamp, and emails nobody", async () => {
     for (const [who, value] of [
       ["zach", "jubilee"],
-      ["claudia", "university-park"],
+      ["claudia", "sutton-bonington"],
+      ["zach", "university-park"],
+      ["zach", "sutton-bonington"],
       ["claudia", null],
     ]) {
       const response = await setCampus(who, A, value);

@@ -2,22 +2,23 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import Select from "@/components/ui/Select";
+import { GroupCampusChoice } from "@/features/courses/CampusChoice";
 import { useHydrated } from "@/hooks/useHydrated";
-import { GROUP_CAMPUSES, campusOf, type GroupCampus } from "@/lib/courses/campus";
-import { CAMPUS, CAMPUS_LABEL, CAMPUS_NOT_CHOSEN, CAMPUS_SAVING, campusControlLabel } from "@/lib/courses/campusWords";
+import type { GroupCampus } from "@/lib/courses/campus";
+import { CAMPUS_SAVING, campusControlLabel } from "@/lib/courses/campusWords";
 import styles from "./GroupCampusPicker.module.css";
 
 /**
- * ONE GROUP'S CAMPUS ON THE GROUPS TAB: a choice of University Park, Jubilee
- * and Online, or none, that saves the moment it is changed, through the
- * programme's campus route (`PUT .../groups/[groupId]/campus`, the
- * programme's lead or an admin; the route asks again). Then the page is read
- * again from the server, so everything that shows the campus shows the new
- * one, and `onSaved` is handed the route's sentence to say.
+ * ONE GROUP'S CAMPUS ON THE GROUPS TAB: four cards, two by two (Jubilee,
+ * University Park, Sutton Bonington, Online), that save the moment one is
+ * chosen, through the programme's campus route (`PUT
+ * .../groups/[groupId]/campus`, the programme's lead or an admin; the route
+ * asks again). Then the page is read again from the server, so everything
+ * that shows the campus shows the new one, and `onSaved` is handed the
+ * route's sentence to say. A group with no campus yet has no card ticked.
  *
  * Drawn in the Room panel of a group's page and on Circles. Nobody is
- * emailed.
+ * emailed, and the line under the cards says so.
  */
 
 export default function GroupCampusPicker({
@@ -49,7 +50,8 @@ export default function GroupCampusPicker({
     setShown(value);
   }
 
-  async function choose(next: GroupCampus | null) {
+  async function choose(next: GroupCampus) {
+    if (next === shown) return;
     const before = shown;
     setShown(next);
     setSaving(true);
@@ -77,24 +79,13 @@ export default function GroupCampusPicker({
 
   return (
     <div className={styles.picker}>
-      <label className={styles.label} htmlFor={id}>
-        {CAMPUS}
-      </label>
-      <Select
-        id={id}
-        className={styles.select}
-        aria-label={campusControlLabel(groupName)}
-        value={shown ?? ""}
-        onChange={(e) => void choose(campusOf(e.target.value))}
+      <GroupCampusChoice
+        name={`${id}-campus`}
+        ariaLabel={campusControlLabel(groupName)}
+        value={shown}
+        onChange={(next) => void choose(next)}
         disabled={!hydrated || saving}
-      >
-        <option value="">{CAMPUS_NOT_CHOSEN}</option>
-        {GROUP_CAMPUSES.map((each) => (
-          <option key={each} value={each}>
-            {CAMPUS_LABEL[each]}
-          </option>
-        ))}
-      </Select>
+      />
       {saving && (
         <span className={styles.saving} role="status">
           {CAMPUS_SAVING}

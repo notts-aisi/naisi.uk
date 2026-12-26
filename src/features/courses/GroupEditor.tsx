@@ -8,11 +8,10 @@ import Card from "@/components/ui/Card";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
 import PersonSelector from "@/components/ui/PersonSelector";
-import Select from "@/components/ui/Select";
 import Switch from "@/components/ui/Switch";
 import type { UserDoc } from "@/lib/firestore/users";
-import { GROUP_CAMPUSES, campusLabel, campusOf, type GroupCampus } from "@/lib/courses/campus";
-import { CAMPUS, CAMPUS_HINT, CAMPUS_LABEL, CAMPUS_NOT_CHOSEN } from "@/lib/courses/campusWords";
+import { campusLabel, type GroupCampus } from "@/lib/courses/campus";
+import { GroupCampusChoice } from "./CampusChoice";
 import { NEW_GROUP_SESSION_MINUTES } from "@/lib/courses/sessionLength";
 import {
   LINK_SET,
@@ -425,21 +424,12 @@ export default function GroupEditor({
 
         {roomEditable ? (
           <>
-            <Field id={`${fieldId}-campus`} label={CAMPUS} hint={CAMPUS_HINT}>
-              <Select
-                id={`${fieldId}-campus`}
-                value={campus ?? ""}
-                onChange={(e) => setCampus(campusOf(e.target.value))}
-                disabled={disabled}
-              >
-                <option value="">{CAMPUS_NOT_CHOSEN}</option>
-                {GROUP_CAMPUSES.map((each) => (
-                  <option key={each} value={each}>
-                    {CAMPUS_LABEL[each]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <GroupCampusChoice
+              name={`${fieldId}-campus`}
+              value={campus}
+              onChange={setCampus}
+              disabled={disabled}
+            />
 
             <div className={styles.twoCol}>
               <Field id={`${fieldId}-location`} label="Location">

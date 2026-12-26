@@ -67,6 +67,8 @@ const STYLESHEETS = [
   "@/features/applications/circles/Circles.module.css",
   "./Circles.module.css",
   "./GroupCampusPicker.module.css",
+  // Its four cards: the kit's ChoiceCards, built on OptionRow.
+  "./ChoiceCards.module.css",
   "./GroupRoomField.module.css",
   "./Select.module.css",
   // Publish's own page draws its readiness check (Get ready for week 1's) above the buttons.

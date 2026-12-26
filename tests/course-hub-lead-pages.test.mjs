@@ -84,6 +84,8 @@ const STYLESHEETS = [
   "./RingsBoard.module.css",
   "@/features/applications/circles/Circles.module.css",
   "./GroupCampusPicker.module.css",
+  // Its four cards: the kit's ChoiceCards, built on OptionRow.
+  "./ChoiceCards.module.css",
   "./GroupRoomField.module.css",
   "./Select.module.css",
   "./ActionToast.module.css",

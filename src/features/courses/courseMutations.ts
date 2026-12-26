@@ -490,7 +490,7 @@ export type CourseGroupPatch = Partial<{
   /** Partial: only the slot fields present are written (dotted paths). */
   session: Partial<GroupSession>;
   sessionOverrides: Record<string, Partial<GroupSession>>;
-  /** One of the three campuses, or null for "not chosen yet" (`src/lib/courses/campus.ts`). */
+  /** One of the four campuses, or null for "not chosen yet" (`src/lib/courses/campus.ts`). */
   campus: GroupCampus | null;
 }>;
 

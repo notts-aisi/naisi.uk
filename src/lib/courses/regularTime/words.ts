@@ -30,7 +30,7 @@ export const REGULAR_REFUSAL = {
   room: "Say which room it’s in, or tick Room to be confirmed.",
   roomOrToBeConfirmed: "Either type the room or tick Room to be confirmed, not both.",
   roomLink: "A room can’t be a link. Set the meeting link instead.",
-  campus: "Choose University Park, Jubilee or Online.",
+  campus: "Choose Jubilee, University Park, Sutton Bonington or Online.",
   reasonLine: "The reason must be one line.",
   reasonLink: "Leave links out of the reason. It goes into an email, and a link to a session never does.",
   tell: "Choose whether to tell the group.",
