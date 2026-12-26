@@ -575,9 +575,9 @@ const NOT_COVERED = {
   },
   "/api/admissions/programmes/menu": {
     reason:
-      "The programmes the menu lists under Programmes: a read the shell asks once, whose failure leaves today's menu; tests/programmes-menu-home.test.mjs runs the route and the loader behind it as every kind of reader, with its reads counted, and the menu with no answer, a failed one and a slow one.",
+      "The courses the menu lists under Courses: a read the shell asks once, whose failure leaves today's menu; tests/programmes-menu-home.test.mjs runs the route and the combined form's loader as every kind of reader, with its reads counted, and the menu with no answer, a failed one and a slow one; tests/menu-courses.test.mjs runs the per-course term's intakes through the same route as an admin, a lead, a reviewer, somebody whose standing has lapsed and somebody on nothing.",
     coverWhen:
-      "When a browser spec walks a lead from the menu into their programme, which is the journey these entries start.",
+      "When a browser spec walks a lead or a reviewer from the menu into their course, which is the journey these entries start.",
   },
   "/api/admissions/forms": {
     reason:
