@@ -205,6 +205,14 @@ const READERS = new Map([
     who: "rule",
     why: "the review screens' name for an applicant (`applicantName`): the staff rule over the full name on their application",
   }],
+  ["src/lib/applications/intakes/everybody/model.ts", {
+    who: "rule",
+    proof: ["return account ? nameForViewer(viewer, account.names, fallback) : fallback;"],
+    why:
+      "everybody on one course in a term, each named through `nameForViewer` with the role of the reader the list is for; " +
+      "its loader's gate gives the list to an admin or the course's own lead alone, both of whom are the committee or " +
+      "admins, and to nobody else",
+  }],
 
   // --- Shapes --------------------------------------------------------------
   ["src/lib/firestore/users.ts", {

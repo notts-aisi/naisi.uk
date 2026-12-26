@@ -5484,6 +5484,15 @@ const PER_COURSE_READERS = new Map([
     { doors: ["loadPeopleInGroups"], why: "the Groups tab's load, for a term of either kind" },
   ],
   [
+    "src/lib/applications/intakes/everybody/load.ts",
+    {
+      doors: ["loadEverybodyOnIntake"],
+      why:
+        "everybody on one course in a term, for an admin and the course's lead, for a term of either kind: an intake's own " +
+        "applications and run, or a combined form's People tab model; hands on the list, never the term",
+    },
+  ],
+  [
     "src/lib/applications/handover/programmeRun.ts",
     { doors: ["loadHubProgrammeRun"], why: "the Weeks tab's load, for a term of either kind; loadProgrammeRun reads the combined form alone" },
   ],
