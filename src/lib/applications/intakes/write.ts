@@ -774,6 +774,8 @@ export async function updateIntake(
   const now = options.now ?? new Date();
 
   const outcome = await db.runTransaction(async (tx): Promise<Done<Configured> | Refusal> => {
+    // Who may, asked again in the transaction that writes, as every writer in this library asks it.
+    if (!canRunTerm(actor) && !isEligibleAdmissionsReviewer(actor)) return refuse(403, ONLY_ADMINS_CONFIGURE);
     const termSnap = await tx.get(termRef);
     if (!termSnap.exists) return refuse(404, NO_TERM);
     const stored = termSnap.data();

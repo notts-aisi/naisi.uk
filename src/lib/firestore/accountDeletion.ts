@@ -2029,19 +2029,19 @@ export async function clearIntakeSetUpNames(db: Firestore, uid: string): Promise
   const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("checked", "startedFrom").get();
   const asMap = (v: unknown): Record<string, unknown> =>
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const named = (data: Record<string, unknown>): string[] => {
-    const checked = asMap(data.checked);
+  const named = (checkedField: unknown, startedFromField: unknown): string[] => {
+    const checked = asMap(checkedField);
     const paths = ["dates", "questions"].filter((step) => asMap(checked[step]).byUid === uid).map((step) => `checked.${step}.byUid`);
-    if (asMap(data.startedFrom).byUid === uid) paths.push("startedFrom.byUid");
+    if (asMap(startedFromField).byUid === uid) paths.push("startedFrom.byUid");
     return paths;
   };
   let cleared = 0;
   for (const doc of snap.docs) {
-    if (named(doc.data() ?? {}).length === 0) continue;
+    if (named((doc.data() ?? {}).checked, (doc.data() ?? {}).startedFrom).length === 0) continue;
     cleared += await db.runTransaction(async (tx) => {
       const fresh = await tx.get(doc.ref);
       if (!fresh.exists) return 0;
-      const paths = named(fresh.data() ?? {});
+      const paths = named((fresh.data() ?? {}).checked, (fresh.data() ?? {}).startedFrom);
       if (paths.length === 0) return 0;
       const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
       for (const path of paths) patch[path] = null;
