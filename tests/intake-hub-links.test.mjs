@@ -351,15 +351,24 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     assert.ok(hrefsIn(autumn.html).includes(`${PROGRAMME_PATH}/groups/times`), "Autumn's Set the time");
   });
 
-  test("All groups draws no way to Publish for an intake, whose Publish does not open; Autumn's keeps it", async () => {
+  test("All groups draws no way to Publish or to the term's room pages for an intake, none of which opens for one; Autumn's keeps all three", async () => {
     fresh();
     const AllGroups = await page("(tabs)", "groups", "sessions", "page.tsx");
+    const ROOMS = `/admin/admissions/forms/${TERM}/rooms`;
     for (const who of ["tess", "zach"]) {
       const drawn = await draw(who, AllGroups, PARAMS);
       assert.ok(!hrefsIn(drawn.html).some((href) => href.includes("/groups/publish")), who);
+      assert.ok(!hrefsIn(drawn.html).some((href) => href.startsWith(ROOMS)), `${who}: a way to the room pages`);
+      // Why: both room pages read the combined form alone.
+      for (const parts of [["rooms", "page.tsx"], ["rooms", "term", "page.tsx"]]) {
+        const Rooms = await componentOf({ file: join("app", "(app)", "admin", "admissions", "forms", "[roundId]", ...parts) });
+        const rooms = await draw(who, Rooms, { roundId: TERM }, { searchParams: { programme: INTAKE } });
+        assert.ok(rooms.text.includes(NO_PROGRAMME), `${who}: ${parts.join("/")} opens for an intake now: draw its link again`);
+      }
     }
     const autumn = await draw("claudia", AllGroups, { roundId: ROUND, programmeId: AGI });
     assert.ok(hrefsIn(autumn.html).includes(`${PROGRAMME_PATH}/groups/publish`));
+    assert.equal(hrefsIn(autumn.html).filter((href) => href.startsWith(`/admin/admissions/forms/${ROUND}/rooms`)).length, 2, "Autumn's two room links");
   });
 
   test("the tabs: Attendance, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before", async () => {

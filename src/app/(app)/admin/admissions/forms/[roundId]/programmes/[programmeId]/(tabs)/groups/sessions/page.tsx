@@ -131,8 +131,9 @@ export default async function ProgrammeAllGroupsPage({
         view={groups}
         said={said}
         links={{
-          weekRooms: { href: weekRoomsPath(view.roundId, { programme: view.programmeId }), label: TO_WEEK_ROOMS },
-          termRooms: { href: termRoomsPath(view.roundId, view.programmeId), label: TO_TERM_ROOMS },
+          // The term's room pages read the combined form alone and say there is no programme here for an intake: not drawn for one.
+          weekRooms: perCourse ? null : { href: weekRoomsPath(view.roundId, { programme: view.programmeId }), label: TO_WEEK_ROOMS },
+          termRooms: perCourse ? null : { href: termRoomsPath(view.roundId, view.programmeId), label: TO_TERM_ROOMS },
           // Times' own Add a group, which Times draws only once decisions have gone out: before then, none.
           addGroup:
             !perCourse && view.decisionsSent ? { href: `${groupsViewPath(view.roundId, view.programmeId, "times")}?add=1`, label: ADD_A_GROUP } : null,

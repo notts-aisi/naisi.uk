@@ -62,9 +62,13 @@ export default function AllGroups({
   /** The line after archiving, read by the server from the address while it is so. */
   said: string | null;
   links: {
-    /** "The week’s rooms" and "The term’s rooms", already filtered to the programme. */
-    weekRooms: { href: string; label: string };
-    termRooms: { href: string; label: string };
+    /**
+     * "The week’s rooms" and "The term’s rooms", already filtered to the
+     * programme; null where those pages do not open (an intake's: they read
+     * the combined form alone), and nothing is drawn.
+     */
+    weekRooms: { href: string; label: string } | null;
+    termRooms: { href: string; label: string } | null;
     /** Times, opening its own Add a group; null while Times draws none (before decisions go out). */
     addGroup: { href: string; label: string } | null;
     /**
@@ -144,12 +148,16 @@ export default function AllGroups({
               {W.GROUPS_HEADING}
             </h2>
             <div className={styles.headLinks}>
-              <Link href={links.weekRooms.href} className={styles.textLink}>
-                {links.weekRooms.label}
-              </Link>
-              <Link href={links.termRooms.href} className={styles.textLink}>
-                {links.termRooms.label}
-              </Link>
+              {links.weekRooms && (
+                <Link href={links.weekRooms.href} className={styles.textLink}>
+                  {links.weekRooms.label}
+                </Link>
+              )}
+              {links.termRooms && (
+                <Link href={links.termRooms.href} className={styles.textLink}>
+                  {links.termRooms.label}
+                </Link>
+              )}
               {links.addGroup && (
                 <Link href={links.addGroup.href} className={shared.btn}>
                   {links.addGroup.label}
