@@ -105,7 +105,6 @@ export const NEEDS_YOUR_MESSAGE = "Write your message to them first.";
 export const NEEDS_A_SUGGESTED_COURSE = "Choose which course to suggest.";
 export const SUGGESTED_COURSE_NOT_HERE = "That course is not one of this term’s.";
 export const SUGGESTED_COURSE_IS_THIS = "Suggest a different course from this one.";
-export const BOOKING_LINK_NOT_OPENABLE = "That booking link could not be opened from here. Paste a full address that starts with https://.";
 export const NEEDS_A_HOLD_REASON = "Say why you are putting this on hold.";
 export const LOOK_AGAIN_NOT_A_DATE = "Look-again date should be a day, like 2027-02-01.";
 export const ALREADY_SENT_NO_CHANGE = "That decision has been sent, so it can no longer be changed here.";
