@@ -13,7 +13,8 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * asking everything again), so a decision changed or sent by somebody else a
  * moment ago is skipped, not overridden. A second place is never in it: that
  * is an admin's own press, with the admin's own message. Counts only: nobody
- * is named in the answer.
+ * is named in the answer (the one list of ids, `pastPlacesUids`, names rows the
+ * caller's own Ready to send already lists, by account id).
  *
  * A PRESS THAT CANNOT FINISH IN THE REQUEST SAYS SO, as email by stage does
  * (`../stageEmail/press.ts`): the loop stops taking new applications at
@@ -31,9 +32,11 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * then carries. Without the yes each send still asks inside its own
  * transaction, so a send that lands from elsewhere while this press runs
  * stops each one that would go past, which is left where it was, ready to
- * send. The receipt then says how many (`pastPlaces`) and carries the
- * question's two numbers for them as they stand once the press is done
- * (`overPlaces`), so the screen can ask again for exactly those.
+ * send. The receipt then says how many (`pastPlaces`), which rows they are
+ * (`pastPlacesUids`: account ids of rows the screen already lists), and the
+ * question's two numbers for exactly those as the count stands once the press
+ * is done (`overPlaces`), so the screen asks again about that one set and the
+ * yes sends that set and nothing else.
  */
 
 export type SendAllReceipt = {
@@ -51,6 +54,8 @@ export type SendAllReceipt = {
   stayedWaiting?: number;
   /** Left where they were because, by the time each was sent, it would have gone past the places. Absent when none. */
   pastPlaces?: number;
+  /** Those rows, by account id, in the order they were met. Absent when none. */
+  pastPlacesUids?: string[];
   /** The question for those, with the count as it stands once the press is done. Absent when none would still go past. */
   overPlaces?: OverPlaces;
 };
@@ -97,6 +102,7 @@ export async function sendAllReady(
     if (!sent.ok && sent.overPlaces) {
       // Somebody else's send tipped the count while this press ran: this one stays, to be asked about.
       receipt.pastPlaces = (receipt.pastPlaces ?? 0) + 1;
+      receipt.pastPlacesUids = [...(receipt.pastPlacesUids ?? []), row.uid];
       continue;
     }
     if (!sent.ok) {

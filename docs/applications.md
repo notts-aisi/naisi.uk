@@ -2829,14 +2829,17 @@ Whoever is sending is asked, a lead as well as an admin. No number set, no quest
 inside its own transaction, so two sends racing for the last place meet and the second is asked; that read is only
 the intake's applications whose result is an acceptance or an invitation (equalities alone, no declared index), so an
 applicant's autosave never waits on a send. A "Send n now" that somebody else's send stops part-way sends what fits,
-leaves the rest ready to send, and its receipt says how many with the question's numbers as they stand, so the screen
-asks again for those. An invitation holds no place until it is accepted, so its send is never asked, and an applicant
+leaves the rest ready to send, and its receipt names the rows stopped for the places with the question's numbers for
+exactly those, so the screen asks again about that one set and its yes sends that set and nothing else (a row left for
+another reason stays on the list for an ordinary press). An invitation holds no place until it is accepted, so its send is never asked, and an applicant
 never reads a number of places.
 
 **The older catalogue** (`listPublishedCourses`) never draws a run an intake names as a course's run
 (`runsNamedByAnIntake`, one read of the per-course terms, failing closed): an offer leaves such a run at Applications
 open for the whole term and it has no dates of its own, so the intake speaks for it. A run nobody names, and a combined
-form's programme's run, are listed as before.
+form's programme's run, are listed as before. When that read fails, the failing-closed answer is used for that one
+request and never kept: the kept read asks with `throwIfUnread` (`readRunsNamedByAnIntake`), so the next request reads
+again.
 
 **The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
 are seven kinds, all transactional: accepted, Let's talk, another course, invitation, not this time, a

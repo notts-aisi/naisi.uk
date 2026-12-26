@@ -84,15 +84,23 @@ const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlac
 
 /**
  * After a "Send n now" that somebody else's send stopped part-way: the same
- * question again, for the rows of that press still waiting, with the numbers
- * as they stand. Null when nothing was stopped for the places, or nothing of
- * it is still waiting.
+ * question again, about EXACTLY the rows that were stopped for the places and
+ * are still waiting. The question's offers, the count on its button and the
+ * rows its yes sends are that one set: a row of the press left for any other
+ * reason (out of time, refused) stays on the list for an ordinary press. The
+ * server counted the places held with every stopped row added, so a stopped
+ * row that is no longer waiting is taken off that number. Null when nothing
+ * was stopped for the places, none of it is still waiting, or what is left
+ * now fits.
  */
-export function askAfterBatch(done: SendAllReceipt, pressed: readonly string[], ready: readonly ReadyRow[]): Asking | null {
-  if (!done.pastPlaces || !done.overPlaces) return null;
-  const left = ready.filter((row) => pressed.includes(row.uid) && canSend(row));
+export function askAfterBatch(done: SendAllReceipt, ready: readonly ReadyRow[]): Asking | null {
+  const stopped = done.pastPlacesUids ?? [];
+  if (stopped.length === 0 || !done.overPlaces) return null;
+  const left = ready.filter((row) => stopped.includes(row.uid) && canSend(row));
   if (left.length === 0) return null;
-  return { kind: "all", uids: left.map((row) => row.uid), emailing: left.filter((row) => row.kind !== null).length, over: done.overPlaces };
+  const offers = done.overPlaces.offers - (stopped.length - left.length);
+  if (offers <= done.overPlaces.places) return null;
+  return { kind: "all", uids: left.map((row) => row.uid), emailing: left.filter((row) => row.kind !== null).length, over: { offers, places: done.overPlaces.places } };
 }
 
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
@@ -157,7 +165,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
       },
       (over) => setAsking({ kind: "all", uids, emailing, over }),
       (fresh) => {
-        const again = done ? askAfterBatch(done, uids, fresh.ready) : null;
+        const again = done ? askAfterBatch(done, fresh.ready) : null;
         if (again) setAsking(again);
       },
     );

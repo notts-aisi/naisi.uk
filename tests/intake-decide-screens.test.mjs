@@ -94,18 +94,27 @@ describe("Ready to send", () => {
 describe("a send past the places, on the screen", () => {
   const receipt = (over) => ({ sent: 2, emailed: 2, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null, ...over });
 
-  test("a press stopped part-way says what went and what did not, and asks again for the rows of that press still waiting", async () => {
+  test("a press stopped part-way says what went and what did not, and asks again about exactly the rows stopped for the places", async () => {
     const { receiptWords, askAfterBatch } = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
-    const stopped = receipt({ pastPlaces: 1, overPlaces: { offers: 4, places: 3 } });
-    assert.equal(receiptWords(stopped), "2 sent, 2 emailed. 1 left where they were, because sending them would go past the places.");
-    const ready = [row({ uid: "cora", name: "Cora Hale" }), row({ uid: "dina", name: "Dina Ward", outcome: "decline", kind: null }), row({ uid: "eli" })];
-    assert.deepEqual(askAfterBatch(stopped, ["bea", "cora", "dina"], ready), { kind: "all", uids: ["cora", "dina"], emailing: 1, over: { offers: 4, places: 3 } });
-    // Nothing of that press still waiting, or nothing stopped for the places: no question.
-    assert.equal(askAfterBatch(stopped, ["bea"], ready), null);
-    assert.equal(askAfterBatch(receipt({}), ["cora"], ready), null);
+    // Bea went. Cora and Eli were stopped for the places (3 held, so 5 for 3). Dina's row of the same press was left for
+    // another reason (out of time), so it is still waiting too, and is NOT part of the question.
+    const stopped = receipt({ sent: 1, emailed: 1, left: 1, pastPlaces: 2, pastPlacesUids: ["cora", "eli"], overPlaces: { offers: 5, places: 3 } });
+    assert.equal(receiptWords(stopped), "Sent 1. 1 are left: press Send again. 2 left where they were, because sending them would go past the places.");
+    const ready = [row({ uid: "cora", name: "Cora Hale" }), row({ uid: "dina", name: "Dina Ward" }), row({ uid: "eli", name: "Eli Moss" })];
+    const asked = askAfterBatch(stopped, ready);
+    // The question's offers, the count on its button and the rows its yes sends are one set: Cora and Eli.
+    assert.deepEqual(asked, { kind: "all", uids: ["cora", "eli"], emailing: 2, over: { offers: 5, places: 3 } });
+    assert.equal(asked.over.offers - 3, asked.uids.length, "the offers past the places held are the rows the yes sends");
+    // Somebody else sent Eli's meanwhile: the question is about Cora alone, and its number drops by one.
+    assert.deepEqual(askAfterBatch(stopped, ready.filter((each) => each.uid !== "eli")), { kind: "all", uids: ["cora"], emailing: 1, over: { offers: 4, places: 3 } });
+    // Only Cora is left and she now fits: no question.
+    assert.equal(askAfterBatch(receipt({ pastPlaces: 2, pastPlacesUids: ["cora", "eli"], overPlaces: { offers: 4, places: 3 } }), ready.filter((each) => each.uid === "cora")), null);
+    // Nothing stopped for the places, or none of it still waiting: no question.
+    assert.equal(askAfterBatch(receipt({}), ready), null);
+    assert.equal(askAfterBatch(stopped, ready.filter((each) => each.uid === "dina")), null);
     // Room came back by the end of the press: no question, and the words say to press Send again.
-    const roomAgain = receipt({ pastPlaces: 1 });
-    assert.equal(askAfterBatch(roomAgain, ["cora"], ready), null);
+    const roomAgain = receipt({ pastPlaces: 1, pastPlacesUids: ["cora"] });
+    assert.equal(askAfterBatch(roomAgain, ready), null);
     assert.match(receiptWords(roomAgain), /There is room for them now: press Send again\.$/);
   });
 

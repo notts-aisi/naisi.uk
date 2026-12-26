@@ -475,13 +475,34 @@ describe("6. a \"Send n now\" stopped part-way says what went and asks again for
     world.db.beforeCommit = () => world.db.poke(appPath("dina"), { result: result("accept") });
     const done = await sendAll("tess", ["bea", "ines", "cora"]);
     assert.equal(done.ok, true, JSON.stringify(done));
-    assert.deepEqual([done.value.sent, done.value.skipped, done.value.pastPlaces, done.value.overPlaces], [2, 0, 1, { offers: 4, places: 3 }]);
+    assert.deepEqual([done.value.sent, done.value.skipped, done.value.pastPlaces, done.value.pastPlacesUids, done.value.overPlaces], [2, 0, 1, ["cora"], { offers: 4, places: 3 }]);
     assert.equal(done.value.firstRefusal, null, "the places are not given as a refusal");
     assert.equal(world.db.read(appPath("cora")).result, undefined);
     const ready = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready.map((row) => row.uid);
     assert.deepEqual(ready, ["cora"], "the one left is still ready to send");
     const yes = await sendAll("tess", ["cora"], true);
     assert.deepEqual([yes.ok, yes.value.sent], [true, 1]);
+  });
+
+  test("the rows stopped for the places are named, and a row of the same press left for another reason is not one of them", async () => {
+    // Three places, and Eli's application is sent and not yet decided.
+    reset(seed({ places: 3, over: { [appPath("eli")]: sentApp("eli") } }));
+    for (const uid of ["bea", "cora", "dina"]) await decide("tess", uid);
+    // While Bea's send is open, two places land from elsewhere (Ines's and Eli's): Cora no longer fits.
+    world.db.beforeCommit = () => {
+      world.db.poke(appPath("ines"), { result: result("accept") });
+      world.db.poke(appPath("eli"), { result: result("accept") });
+    };
+    // The press runs out of time before Dina's row: Dina is left for that reason, not for the places.
+    let calls = 0;
+    const clock = () => (++calls <= 3 ? 0 : 10 * 60 * 1000);
+    const done = await sendAllLib.sendAllReady(world.db, as("tess"), TERM, INTAKE, ["bea", "cora", "dina"], t(6), clock);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.deepEqual([done.value.sent, done.value.left, done.value.pastPlaces, done.value.pastPlacesUids], [1, 1, 1, ["cora"]]);
+    // The question is about Cora alone: 3 held and her one place make 4 for 3.
+    assert.deepEqual(done.value.overPlaces, { offers: 4, places: 3 });
+    const ready = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready.map((row) => row.uid).sort();
+    assert.deepEqual(ready, ["cora", "dina"], "both are still ready to send; only one of them is asked about");
   });
 });
 
