@@ -5406,9 +5406,10 @@ admin's.
 For the programme's lead and admins (the Weeks tab's gate,
 `loadHubProgrammeRun`, a programme on a combined form or an intake of a
 per-course term); a reviewer is told it is theirs. A row per person holding
-a place (on a combined form the People tab's set; on an intake its places sent
-and still held, `hubPlacesOn`; in a group or not yet), anybody else placed in
-one of the run's live groups, and each facilitator, marked as facilitating;
+a place (on a combined form the People tab's set; on an intake its places
+held, sent or given by its run alone, `hubPlacesOn`; in a group or not
+yet), anybody else placed in one of the run's live groups, and each
+facilitator, marked as facilitating;
 grouped by group, each group's head naming its facilitators. A column per
 week of the run's plan written as blocks, read in the week the person reads
 (their group's copy once Publish has told them their group, the run's own

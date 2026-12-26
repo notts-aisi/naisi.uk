@@ -2426,10 +2426,11 @@ Schedule an explainer, with their routes. The coursework pages open through the 
 which read the term through `loadHubProgrammeRun` and ask who holds a place by
 the term's own kind. On a combined form that is the
 People tab's set, nobody before decision day; an intake has no decision day,
-and its holders are the places it sent that are still held (`hubPlacesOn` in
-`src/lib/applications/intakes/everybody/`), never somebody who left the run or
-was taken off it. An intake's lead is drawn the column of notes beside a
-person's coursework, as a programme's lead is: it reads the notes route under
+and its holders are the places it sent that are still held and, with nothing
+sent, everybody a learner's seat on its run or the run's accepted row places
+(`hubPlacesOn` in `src/lib/applications/intakes/everybody/`), never somebody
+who left the run or was taken off it. An intake's lead is drawn the column of
+notes beside a person's coursework, as a programme's lead is: it reads the notes route under
 the programme, which serves an intake by the one notes rule, so the lead is
 sent the notes kept for leads and never an admins' note.
 So do its Messages tab (the updates on the run, posted through the run's own

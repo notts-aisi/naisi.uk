@@ -348,16 +348,29 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
 describe("2. the week's review, its notes and Schedule an explainer", () => {
   test("open through the coursework door, which now opens to an intake for its lead and an admin, and to nobody else", async () => {
     // Who holds a place on an intake is the hub's one answer for either kind
-    // of term (`hubPlacesOn`): nobody here, as no place has been sent on
-    // Spring. The door, its pages and its routes, and every kind of reader,
-    // are held by `tests/course-hub-coursework-intake.test.mjs`.
+    // of term (`hubPlacesOn`): no place has been sent on Spring, so it is Mo
+    // alone, whose learner's seat on the intake's own run is Mo's place. A
+    // learner's seat on the other intake's run (Isla's) is a place there and
+    // none here. The door, its pages and its routes, and every kind of
+    // reader, are held by `tests/course-hub-coursework-intake.test.mjs`.
+    world.db.seed("users/isla", account("isla", "Isla Moreno"));
+    world.db.seed(`courseEnrolments/${RUN_TWO}__isla`, { ...world.db.read(`courseEnrolments/${SPRING}__mo`), runId: RUN_TWO, courseId: COURSE_TWO, uid: "isla", groupId: null });
+    assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].runId, SPRING, "the intake names another run, so this check could not fail");
     const before = everything();
     for (const who of ["zach", "tess"]) {
       world.course = true;
       const door = await openCourseworkDoor(world.db, w.sessionFor(who), TERM, INTAKE);
       world.course = false;
       assert.equal(door.ok, true, `${who}: ${JSON.stringify(door)}`);
-      assert.deepEqual([door.runId, door.holders], [SPRING, []], who);
+      assert.deepEqual([door.runId, door.holders], [SPRING, [{ uid: "mo", name: "Mo Lindgren" }]], who);
+    }
+    // The other intake's door, for an admin and its own lead: Isla, by the seat on its own run, and never Mo.
+    for (const who of ["zach", "nadia"]) {
+      world.course = true;
+      const door = await openCourseworkDoor(world.db, w.sessionFor(who), TERM, INTAKE_TWO);
+      world.course = false;
+      assert.equal(door.ok, true, `${who}: ${JSON.stringify(door)}`);
+      assert.deepEqual([door.runId, door.holders], [RUN_TWO, [{ uid: "isla", name: "Isla Moreno" }]], who);
     }
     for (const [who, status] of [["lloyd", 403], ["nadia", 404], ["claudia", 404], ["fern", 404]]) {
       world.course = true;

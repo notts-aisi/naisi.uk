@@ -26,10 +26,11 @@ import { COURSEWORK_DOOR_WORDS } from "./claudeWords";
  * Behind it: who holds a place on the programme now, the run's live groups
  * and facilitators, and the run's weeks with coursework. On a combined form
  * who holds a place is the People tab's set (`placeHoldersOn`), nobody until
- * decision day. An intake has no decision day: each place is its own,
- * sent to one person, so who holds one is the hub's one answer for an intake
- * (`hubPlacesOn`: a place sent and still held, never somebody who left the
- * run or was taken off it), which also refuses a view-as session.
+ * decision day. An intake has no decision day: each place is its own, so
+ * who holds one is the hub's one answer for an intake (`hubPlacesOn`: a
+ * place sent and still held, or, with nothing sent, a learner's seat on the
+ * intake's own run or its accepted row; never somebody who left the run or
+ * was taken off it), which also refuses a view-as session.
  */
 
 export type DoorRefusal = { ok: false; status: number; error: string };
@@ -66,9 +67,9 @@ export async function openCourseworkDoor(
   let holders: PlaceHolder[];
   let people: RunPeople;
   if (isPerCourseReading(form)) {
-    // An intake: the places sent and still held, by the hub's one answer,
-    // asked before anybody's seat or week is read here. It answers a
-    // view-as session as a course that is not there.
+    // An intake: the places held, sent or given by its run alone, by the
+    // hub's one answer, asked before anybody's seat or week is read here. It
+    // answers a view-as session as a course that is not there.
     const places = await hubPlacesOn(db, user, form, programmeId);
     if (places.status === "not-yours") return { ok: false, status: 403, error: COURSEWORK_DOOR_WORDS.notYours };
     if (places.status !== "ok") return { ok: false, status: 404, error: COURSEWORK_DOOR_WORDS.notHere };

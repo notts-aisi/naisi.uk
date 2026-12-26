@@ -497,7 +497,7 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "the Coursework tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
-      "either kind; its rows are the intake's places sent and still held (hubPlacesOn) and the run's facilitators",
+      "either kind; its rows are the intake's places held, sent or given by its run alone (hubPlacesOn), and the run's facilitators",
     why:
       "the programme's Coursework tab, for its lead and admins. It reaches the round only through loadHubProgrammeRun, " +
       "which reads a combined form as the form's own loader does and answers 'none' for a round of the older kind",
@@ -825,7 +825,7 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "a week's review for an intake of a per-course term too, an admin's alone, through loadHubProgrammeRun and the " +
-      "coursework door, which read a term of either kind; who is reviewed is the intake's places sent and still held",
+      "coursework door, which read a term of either kind; who is reviewed is the intake's places held, sent or given by its run alone",
     why:
       "A week's review, an admin's alone: loadHubProgrammeRun first, which reads a combined form as the form's own " +
       "loader does and answers 'none' for a round of the older kind, then the review's own door",
@@ -1147,7 +1147,7 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "Review with Claude for an intake of a per-course term too, an admin's alone, through openWeekReview and the " +
-      "coursework door, which read a term of either kind; whose work is sent is the intake's places sent and still held",
+      "coursework door, which read a term of either kind; whose work is sent is the intake's places held, sent or given by its run alone",
     why:
       "Review with Claude on a week of the programme's run, an admin's alone, through openWeekReview and the " +
       "coursework door, which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does " +
@@ -1223,7 +1223,7 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "Claude's best answers for an intake of a per-course term too, an admin's alone, through openCourseworkDoor, " +
-      "which reads a term of either kind; whose answers are read is the intake's places sent and still held",
+      "which reads a term of either kind; whose answers are read is the intake's places held, sent or given by its run alone",
     why:
       "Claude's best answers to a week of the programme's run, an admin's alone, through openCourseworkDoor, " +
       "which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does and answering " +
@@ -1234,7 +1234,7 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "who a week's Pangram check would send for an intake of a per-course term too, an admin's alone, through " +
-      "openCourseworkDoor: the intake's places sent and still held, never a facilitator's own work",
+      "openCourseworkDoor: the intake's places held, sent or given by its run alone, never a facilitator's own work",
     why:
       "who a week's Pangram check would send, an admin's alone, through openCourseworkDoor, which answers " +
       "'none' (a 404) for a round of the older kind before anybody's coursework is read",
@@ -5991,7 +5991,7 @@ const PER_COURSE_READERS = new Map([
       doors: ["openCourseworkDoor"],
       why:
         "the coursework door for a term of either kind, through loadHubProgrammeRun: who holds a place is the combined " +
-        "form's after decision day, or an intake's places sent and still held (hubPlacesOn); readRunLead for the lead's " +
+        "form's after decision day, or an intake's places held, sent or given by its run alone (hubPlacesOn); readRunLead for the lead's " +
         "uid among the run's staff, whose names are scrubbed. Hands on the programme's name, its run and its holders",
     },
   ],
@@ -6382,13 +6382,13 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/coursework/bestAnswers.ts",
-    { doors: ["loadBestAnswers", "askBestAnswers"], why: "Claude's best answers to a week, an admin's alone, through openCourseworkDoor: an intake's places sent and still held, read on its run" },
+    { doors: ["loadBestAnswers", "askBestAnswers"], why: "Claude's best answers to a week, an admin's alone, through openCourseworkDoor: an intake's places held, sent or given by its run alone, read on its run" },
   ],
   [
     "src/lib/courses/coursework/pangram.ts",
     {
       doors: ["loadPersonPangram", "checkPersonPangram", "pangramWeekPlan"],
-      why: "Pangram on coursework, an admin's alone, through openCourseworkDoor: an intake's places sent and still held, read on its run",
+      why: "Pangram on coursework, an admin's alone, through openCourseworkDoor: an intake's places held, sent or given by its run alone, read on its run",
     },
   ],
   [
@@ -6397,7 +6397,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/weekReview/store.ts",
-    { doors: ["loadWeekReview", "askWeekReview"], why: "a week's review, read and asked of Claude, behind openWeekReview: for an intake, its run's week and its places sent and still held" },
+    { doors: ["loadWeekReview", "askWeekReview"], why: "a week's review, read and asked of Claude, behind openWeekReview: for an intake, its run's week and its places held, sent or given by its run alone" },
   ],
   [
     "src/lib/courses/weekReview/followUp.ts",
@@ -6425,7 +6425,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
-    { doors: [], why: "the Coursework tab, for an intake as for a programme: rows from the intake's places sent and still held, panels an admin's alone" },
+    { doors: [], why: "the Coursework tab, for an intake as for a programme: rows from the intake's places held, sent or given by its run alone, panels an admin's alone" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
