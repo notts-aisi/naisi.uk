@@ -480,3 +480,63 @@ describe("4. the guided page", () => {
     assert.equal(propsOf(await draw("nadia")), null);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 5. The home while an intake is set up
+// ---------------------------------------------------------------------------
+
+const HomePage = (await w.loadTs(join(HUB, "(tabs)", "home", "page.tsx"))).default;
+const drawHome = (who) => w.draw(HomePage, who, on());
+const homeOf = (drawn) => drawn.element?.props?.home ?? null;
+
+describe("5. an intake's home, while it is set up, is the checklist of the same steps", () => {
+  test("the checklist is the guided page's steps, each opening the guided page at that step, with what opening waits for", async () => {
+    fresh();
+    const drawn = await drawHome("zach");
+    const home = homeOf(drawn);
+    assert.equal(home.stage, "setting-up");
+    const guided = propsOf(await draw("zach"));
+    assert.deepEqual(
+      home.setUp.steps.map((step) => [step.key, step.state]),
+      steps.stepsOf(guided.view).map((step) => [step.key, step.state]),
+      "the home and the guided page say the same of every step",
+    );
+    assert.equal(home.setUp.guided, `/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}/set-up`);
+    assert.match(drawn.html, new RegExp(`href="/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}/set-up\\?step=dates"`));
+    assert.match(drawn.text, /Set up this intake/);
+    assert.match(drawn.text, /2 of 8 done/);
+    assert.match(drawn.text, /4 steps to do before you can open applications/);
+    assert.match(drawn.text, /Who\s*: choose at least one reviewer\./);
+    assert.doesNotMatch(drawn.text, /Open the intake’s tab/);
+    assert.equal(drawn.wrote, false);
+  });
+
+  test("once nothing waits, an admin is shown the way to open applications, and the lead is not", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.applyBy`]: new Date("2027-01-29T17:00:00Z"),
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
+    });
+    plantTest();
+    world.db.poke(settingsPath(INTAKE_TWO), { "checked.questions": { byUid: "nadia", at: NOW } });
+    const admin = await drawHome("zach");
+    assert.deepEqual(homeOf(admin).setUp.waiting, []);
+    assert.match(admin.text, /Open applications/);
+    const lead = await drawHome("nadia");
+    assert.equal(homeOf(lead).setUp.opens, false);
+    assert.doesNotMatch(lead.text, /Open applications/);
+  });
+
+  test("an intake whose applications are open has no checklist, and one switched on to open later offers no opening", async () => {
+    fresh();
+    // Switched on, opening on a day still ahead: still setting up, with nothing to open from here.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2027-01-04T09:00:00Z") });
+    const later = homeOf(await w.draw(HomePage, "zach", on(INTAKE)));
+    assert.equal(later.stage, "setting-up");
+    assert.deepEqual([later.setUp.opens, later.setUp.waiting], [false, []]);
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2026-12-01T09:00:00Z") });
+    const open = homeOf(await w.draw(HomePage, "zach", on(INTAKE)));
+    assert.notEqual(open.stage, "setting-up");
+    assert.equal(open.setUp, null);
+  });
+});

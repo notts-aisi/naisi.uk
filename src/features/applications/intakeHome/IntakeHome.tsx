@@ -4,6 +4,7 @@ import Chip from "@/components/ui/Chip";
 import EmptyState from "@/components/ui/EmptyState";
 import shared from "@/features/applications/editor/editor.module.css";
 import type { GroupsCard, IntakeHomeView, NeedLine, PeopleCard, ThisWeekView } from "@/lib/applications/intakes/home/load";
+import SetUpChecklist from "@/features/applications/intakeSetUp/SetUpChecklist";
 import type { LineSentence, Milestone } from "@/lib/applications/intakes/stands";
 import styles from "./IntakeHome.module.css";
 
@@ -17,14 +18,7 @@ export default function IntakeHome({ home }: { home: IntakeHomeView }) {
   return (
     <div className={styles.home}>
       <MilestoneLine milestones={home.milestones} sentence={home.sentence} />
-      {home.setUpHref && (
-        <Card as="section" padding="md" className={styles.card} aria-label="Setting up">
-          <p className={styles.note}>An intake is set up on its tab on the course’s page.</p>
-          <Link href={home.setUpHref} className={shared.btn}>
-            Open the intake’s tab
-          </Link>
-        </Card>
-      )}
+      {home.setUp && <SetUpChecklist setUp={home.setUp} />}
       <NeedsYou lines={home.needsYou} />
       {home.thisWeek && <ThisWeek week={home.thisWeek} />}
       {home.groups && <Groups card={home.groups} />}

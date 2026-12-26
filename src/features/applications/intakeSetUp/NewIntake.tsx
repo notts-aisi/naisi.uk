@@ -13,7 +13,14 @@ import TestToChoice from "@/features/applications/kit/TestToChoice";
 import { sendConfirmationTestRequest } from "@/features/courses/intakeMutations";
 import type { JoinMode } from "@/lib/applications/intakes/model";
 import { datesBody, datesFormOf, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
-import { ONLY_AN_ADMIN_CHANGES, instantLabel, joinRows, type SetUpView } from "@/lib/applications/intakes/setUp/model";
+import {
+  ONLY_AN_ADMIN_CHANGES,
+  instantLabel,
+  joinRows,
+  startedFromTitle,
+  startedFromWords,
+  type SetUpView,
+} from "@/lib/applications/intakes/setUp/model";
 import {
   STEP_WORDS,
   afterOpeningWords,
@@ -152,8 +159,8 @@ export default function NewIntake({
   return (
     <div className={styles.page}>
       {view.startedFrom && (
-        <Notice tone="info" title={`Started from ${view.startedFrom.termLabel}`}>
-          {`Copied: the dates, the places, how people join, the weeks and the reviewers who still stand as one. The dates moved to ${view.termLabel}, each on the same weekday, so check them. Tested emails aren’t copied.`}
+        <Notice tone="info" title={startedFromTitle(view.startedFrom.termLabel)}>
+          {startedFromWords(view.termLabel)}
         </Notice>
       )}
       {view.lastTerm && admin && (

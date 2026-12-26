@@ -1,7 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { ChipTone } from "@/components/ui/Chip";
-import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { listGroups, readRunRecords, registerEnding, weeksOf, type GroupSessionFacts, type ListedGroup, type RunRecords } from "@/lib/courses/programmeAttendance";
@@ -38,6 +37,9 @@ import {
   type StandsWeek,
 } from "../stands";
 import { loadIntakeStanding } from "./standing";
+import { loadIntakeSetUp } from "../setUp/load";
+import { NOT_SET, dayLabel, instantLabel, londonDayOf, startedFromTitle, startedFromWords, type SettingRow } from "../setUp/model";
+import { afterOpeningWords, doneCount, stepsOf, waitingToOpen, type SetUpStep, type Waiting } from "../setUp/steps";
 
 /**
  * AN INTAKE'S HOME, READ ON THE SERVER: the milestone line, Needs you, This
@@ -186,8 +188,26 @@ export type IntakeHomeView = {
   /** The groups, while they are being made and until week 1; null otherwise. */
   groups: GroupsCard | null;
   people: PeopleCard;
-  /** While setting up, for an admin: where an intake is set up today (its tab on the course's page). */
-  setUpHref: string | null;
+  /** While setting up, for an admin and the lead: the checklist, from the steps the guided page works out. */
+  setUp: HomeSetUp | null;
+};
+
+/** The home's checklist while an intake is being set up: the guided page's steps, and what opening waits for. */
+export type HomeSetUp = {
+  /** The guided page; each step opens it at that step. */
+  guided: string;
+  steps: SetUpStep[];
+  done: { done: number; of: number };
+  /** What a first opening waits for; empty once nothing does, or for an intake people join by invitation. */
+  waiting: Waiting[];
+  /** "After that, people can apply from Mon 4 Jan, 9am. Nobody is emailed." */
+  afterOpening: string;
+  /** Whether the reader may open applications: an admin. */
+  opens: boolean;
+  /** What applicants will see of the dates and places. */
+  applicants: SettingRow[];
+  /** The term it was started from, or null. */
+  startedFrom: { title: string; words: string } | null;
 };
 
 export type HomeOutcome =
@@ -495,6 +515,35 @@ async function countSentBy(db: Firestore, termId: string, intakeId: string, afte
 // The home
 // ---------------------------------------------------------------------------
 
+/**
+ * The checklist, from the guided page's own reading (`loadIntakeSetUp`, which
+ * asks the reader's role on the intake again) and its worked-out steps, so
+ * the home and the guided page never disagree about a step.
+ */
+async function homeSetUpOf(db: Firestore, user: SessionUser, termId: string, intakeId: string, base: string, now: Date): Promise<HomeSetUp | null> {
+  const read = await loadIntakeSetUp(db, user, termId, intakeId, now);
+  if (read.status !== "ok") return null;
+  const { view } = read;
+  const steps = stepsOf(view);
+  return {
+    guided: `${base}/set-up`,
+    steps,
+    done: doneCount(steps),
+    waiting: view.applications === "draft" ? waitingToOpen(view) : [],
+    afterOpening: afterOpeningWords(view.opensAt, now, instantLabel),
+    // Only a draft is opened from here: one switched on already opens on its day.
+    opens: view.reader === "admin" && view.applications === "draft",
+    applicants: [
+      { label: "Applications open", value: londonDayOf(view.opensAt) ?? NOT_SET },
+      { label: "Apply by", value: instantLabel(view.applyBy) ?? NOT_SET },
+      { label: "Decisions by", value: dayLabel(view.resultsBy) ?? NOT_SET },
+      { label: "Week 1", value: view.week1 ? `From ${dayLabel(view.week1)}` : NOT_SET },
+      { label: "Places", value: view.places === null ? NOT_SET : String(view.places) },
+    ],
+    startedFrom: view.startedFrom ? { title: startedFromTitle(view.startedFrom.termLabel), words: startedFromWords(view.termLabel) } : null,
+  };
+}
+
 export async function loadIntakeHome(
   db: Firestore,
   user: SessionUser,
@@ -592,10 +641,7 @@ export async function loadIntakeHome(
       thisWeek,
       groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
       people: peopleCardOf(view, base),
-      setUpHref:
-        stage === "setting-up" && reader === "admin" && standing.view.courseId
-          ? `/admin/courses/${encodeURIComponent(standing.view.courseId)}?tab=${encodeURIComponent(intakeTabId(termId, intakeId))}`
-          : null,
+      setUp: stage === "setting-up" ? await homeSetUpOf(db, user, termId, intakeId, base, now) : null,
     },
   };
 }

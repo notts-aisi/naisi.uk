@@ -318,3 +318,20 @@ export function takeOffSentence(held: number): string {
 }
 
 export const TAKE_IT_OFF = "Take it off the term";
+
+// ---------------------------------------------------------------------------
+// Started from another term
+// ---------------------------------------------------------------------------
+
+/** "Started from Autumn 2026". */
+export function startedFromTitle(termLabel: string): string {
+  return `Started from ${termLabel}`;
+}
+
+/** What a copy from another term filled in and what it left, said once wherever the copy is named. */
+export function startedFromWords(termLabel: string): string {
+  return (
+    "Copied: the dates, the places, how people join, the weeks and the reviewers who still stand as one. " +
+    `The dates moved to ${termLabel}, each on the same weekday, so check them. Tested emails aren’t copied.`
+  );
+}
