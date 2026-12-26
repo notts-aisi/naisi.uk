@@ -2671,7 +2671,7 @@ describe("the application form passage", () => {
         // none builds anything a lead, a reviewer or the person is shown.
         ["src/lib/firestore/memberConductFlags.ts", "the collection's own shape, what a write may change, and the two admin projections; it reads nothing"],
         ["src/app/api/admin/members/[uid]/conduct-flag/route.ts", "the admin's route that adds a flag, answering { ok, id } and nothing of a flag"],
-        ["src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts", "the admin's route that changes or removes one flag, answering { ok, id } and nothing of a flag"],
+        ["src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts", "the admin's route that changes or removes one flag, recording an opening of the record first and answering { ok, id } and nothing of a flag"],
         ["src/app/api/admin/members/[uid]/conduct-flag/open/route.ts", "the admin's route that reads one person's flags, recording the opening first (v17: we record each time one is opened)"],
         ["src/app/api/admin/flags/open/route.ts", "the admin's Flags page, every flag by kind and never a reason, recorded as an opening of everybody on it before it answers"],
         ["src/app/api/admin/flags/choices/route.ts", "what a new flag can be about and its day to look again, for an admin's form; it reads no flag"],

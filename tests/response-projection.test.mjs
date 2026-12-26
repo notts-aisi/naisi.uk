@@ -147,9 +147,9 @@ const PROJECTIONS = {
     from: "@/lib/firestore/memberConductFlags",
     serves: "admins, after the list's own opening naming everybody on it is recorded",
     why:
-      "one row a flag: whose it is (account id and name), its kind, what it is about in words, who set it and when, " +
-      "its day and whether it is due. Withholds the reason, who wrote the words, the last change and every id " +
-      "inside what a flag is about",
+      "one row a flag: whose it is (account id and name, or no name and that the account has been deleted), its " +
+      "kind, what it is about in words, who set it and when, its day and whether it is due. Withholds the reason, " +
+      "who wrote the words, the last change and every id inside what a flag is about",
   },
   projectFormForApplicant: {
     from: "@/lib/applications/applicant/project",

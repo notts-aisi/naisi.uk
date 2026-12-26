@@ -575,16 +575,24 @@ The same shape, older:
   lists the place with how often and why nobody reads it as a time (a sort
   key, an id, a stored label compared byte for byte). Both directions, and
   the formatter and the scanner are executed.
-- `tests/member-conduct-flag.test.mjs` holds who reads a flag:
-  `FLAG_READERS` lists every file under `src` that names the collection, a
-  projection, a flag route, the opening writers or the flag screens, each in
-  the admin area, both ways, and holds every reader of the collection to an
-  opening recorded first and every writer to an answer of `{ ok, id }`. It
-  runs every route as every kind of reader (signed out, a member, the person
-  the flag is about, a facilitator, a reviewer, a lead, committee with and
-  without SU recognition, a permission holder, an admin on their own record,
-  a view-as session), because the privacy policy says only admins read a
-  flag and each opening is recorded.
+- `tests/member-conduct-flag.test.mjs` holds who reaches a flag.
+  `FLAG_READERS` lists, both ways and each with a reason, every file under
+  `src` that names the collection (as a string or a constant), imports a
+  constant holding its name under any name, imports anything of the flags'
+  own module, or names a flag projection, route, opening writer or screen;
+  each sits in the admin area or is the account deletion or the record of
+  openings. A file that reaches the collection must be listed as an opening
+  (and call an opening writer), a write or the account deletion; anything
+  else that reads a stored record into flags fails. `FLAG_HANDLERS` lists
+  every mutating handler under the flag routes, and any elsewhere that
+  reaches the collection, in every export form Next accepts, as a write or
+  an opening; every write may build no answer but an error or `{ ok, id }`
+  and return nothing else, writes only the flags document, and never an
+  account document. It also runs every route as signed out, a member, the
+  person the flag is about, a facilitator, a reviewer, a lead, committee with
+  and without SU recognition, a membership holder, a course drafter, a
+  pending account, an admin on their own record and a view-as session, and
+  holds each opening to being recorded before the answer it is for.
 - `tests/full-name-readers.test.mjs` holds who reads a full name: every file
   under `src` that names the `fullName` field, a staff name or a function
   that returns one is listed with who reads it (the rule itself, a shape, the

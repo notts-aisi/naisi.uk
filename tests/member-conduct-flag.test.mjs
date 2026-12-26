@@ -327,10 +327,10 @@ test("SENT: one person's record carries every flag with its reason and names, an
 test("SENT: the Flags page carries whose, which kind, what about, who set it and when, and never a reason", () => {
   const entries = addFlagEntry([], entryInput({ lookAgainOn: "2027-02-24" }), ZACH, AT, "firstflag001").entries;
   const more = addFlagEntry(entries, entryInput({ kind: "prioritise", lookAgainOn: "2027-10-13" }), ROWAN, new Date("2027-03-18T10:00:00Z"), "secondflag01").entries;
-  const { rows } = projectFlagListForAdmin([{ uid: "amara", name: "Amara Okafor", goBy: null, entries: more }], "2027-03-19");
+  const { rows } = projectFlagListForAdmin([{ uid: "amara", name: "Amara Okafor", goBy: null, accountGone: false, entries: more }], "2027-03-19");
   assert.deepEqual(rows.map((row) => [row.entryId, row.due]), [["firstflag001", true], ["secondflag01", false]], "those due come first");
   for (const row of rows) {
-    assert.deepEqual(Object.keys(row).sort(), ["about", "due", "entryId", "goBy", "kind", "lookAgainOn", "name", "setAt", "setByName", "uid"]);
+    assert.deepEqual(Object.keys(row).sort(), ["about", "accountGone", "due", "entryId", "goBy", "kind", "lookAgainOn", "name", "setAt", "setByName", "uid"]);
   }
   assert.doesNotMatch(JSON.stringify(rows), /week three session|week four work/);
 });
@@ -410,21 +410,6 @@ test("MODEL: no flag route answers a GET that reads a flag", () => {
   }
 });
 
-test("MODEL: every write answers { ok, id } and nothing of any flag, and every refusal only an error", () => {
-  for (const [name, code] of [["add", ROUTES.add], ["entry", ROUTES.entry]]) {
-    const answers = [...code.matchAll(/NextResponse\.json\(\s*([\s\S]{0,60})/g)].map((m) => m[1]);
-    assert.ok(answers.length > 4, `${name}: the scan found too few answers`);
-    for (const answer of answers) {
-      assert.ok(
-        /^\{ error: /.test(answer) || /^\{ ok: true, id: [\w.]+ \}\)/.test(answer),
-        `${name} answers something other than an error or { ok, id }: ${answer}`,
-      );
-    }
-    // No write passes a flag, a list of them or a projection to its answer.
-    assert.doesNotMatch(code, /NextResponse\.json\(\s*(project|normalize|current|next|flags|entries)/);
-  }
-});
-
 test("MODEL: one person's record is recorded as opened before it is read, and stays shut when it cannot be", () => {
   const code = ROUTES.open;
   const order = [
@@ -457,70 +442,372 @@ test("MODEL: the Flags page is read, recorded as one opening naming everybody on
 });
 
 // ===========================================================================
-// The tree: who reads a flag
+// The tree: who reaches a flag, and what every write answers
 // ===========================================================================
 
 /**
- * WHO READS A FLAG. Every file under `src` whose code names the collection,
- * a projection, a flag route, the opening writers or the flag screens is
- * listed with what it does, both ways. A reader of the collection is held to
- * an opening writer; a writer to `{ ok, id }` (above). A screen a reviewer or
- * a member is served that starts reading a flag fails here until somebody
- * decides, and the privacy policy with it.
+ * WHO REACHES A FLAG. Every file under `src` that names the collection (as
+ * a string, a local constant or an exported one), imports a constant that
+ * holds its name under any name, imports anything of the flags' own module,
+ * or names a projection, a flag route, the opening writers or the flag
+ * screens is listed here with what it does, both ways:
+ *
+ *  - `opens`: reads the collection and records an opening before it answers.
+ *  - `writes`: reads and writes the collection inside a transaction and
+ *    answers `{ ok, id }` or an error, nothing else (held below, handler by
+ *    handler).
+ *  - `deletes`: the account deletion, which deletes a record at the uid and
+ *    answers nothing of it.
+ *  - `log`: the record of openings, which never names the collection.
+ *  - `screen`: a page, a component or the browser's calls; never reaches the
+ *    collection or the database.
+ *  - `other`: a server file that imports the flags' module for something
+ *    that is not a flag (a day, a word) and never reaches the collection.
+ *
+ * A file that reaches the collection and is not an opening, a write or the
+ * account deletion fails, whatever it is listed as.
  */
 const FLAG_READERS = new Map([
   ["app/api/admin/members/[uid]/conduct-flag/route.ts", { does: "writes", why: "adds a flag to a member's record; admin-only, answers { ok, id } and records an opening before the one refusal that says the record is full" }],
-  ["app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts", { does: "writes", why: "changes or removes one flag; admin-only, answers { ok, id } and nothing of a flag" }],
+  ["app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts", { does: "writes", why: "changes or removes one flag; admin-only, records an opening of the record first, answers { ok, id } and nothing of a flag" }],
   ["app/api/admin/members/[uid]/conduct-flag/open/route.ts", { does: "opens", why: "the one route that reads one person's flags: an admin's opening, recorded first" }],
   ["app/api/admin/flags/open/route.ts", { does: "opens", why: "the Flags page: every flag by kind, recorded as one opening naming everybody on it before it is answered" }],
+  ["app/api/admin/flags/choices/route.ts", { does: "other", why: "what a new flag can be about and its day to look again; imports the flags' module for the day and its words, and reads no flag" }],
   ["app/(app)/admin/(admin-only)/flags/page.tsx", { does: "screen", why: "the Flags page, behind the admin-only layout; it reads nothing on the server and draws the list" }],
   ["features/admin/flags/FlagsCard.tsx", { does: "screen", why: "the Flags card on a person's record in the admin area, closed until an admin presses Open" }],
+  ["features/admin/flags/FlagForm.tsx", { does: "screen", why: "the admin's form that adds or changes a flag, which sends it to the write routes and reads nothing back" }],
   ["features/admin/flags/FlagsList.tsx", { does: "screen", why: "the Flags page's list, drawn from the route that records its opening" }],
   ["features/admin/flags/flagCalls.ts", { does: "screen", why: "the admin screens' calls to the flag routes, and nothing else" }],
+  ["features/admin/flags/flagTones.ts", { does: "screen", why: "the colour of each kind's pill on the admin screens, a table of three words" }],
   ["features/admin/MemberItem.tsx", { does: "screen", why: "draws the Flags card on a person's record in the admin area, behind the admin-only page gate, never on the admin's own" }],
-  ["lib/firestore/accountDeletion.ts", { does: "deletes", why: "deleting an account deletes its flags at the uid, and reads nothing of them back" }],
+  ["lib/firestore/accountDeletion.ts", { does: "deletes", why: "deleting an account deletes its flags at the uid without reading them, and says nothing of them in its answer" }],
+  ["lib/firestore/recordOpenings.ts", { does: "log", why: "the record of openings: who opened whose record, where and when; it writes the rows and reads them back, and never names the collection" }],
 ]);
-/** The collection's own module: it defines the shape and the projections and reads nothing. */
+/** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
+const COLLECTION_NAME = /["'`]memberConductFlags["'`]/;
 const NAMES_A_FLAG =
-  /["'`]memberConductFlags["'`]|\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b/;
-/** Where a flag may be named: the admin area, and the account deletion. */
+  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b/;
+/** Where a flag may be reached: the admin area, the account deletion and the two modules of its own. */
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
+const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
 
-test("TREE: every file that names a flag is listed, and every listed file still names one", async () => {
-  const { walkSource } = await import("./lib/functionScan.mjs");
-  const { stripSource } = await import("./lib/stripSource.mjs");
-  const found = [];
-  let files = 0;
-  for (const full of walkSource(SRC)) {
-    files += 1;
-    const code = stripSource(readFileSync(full, "utf8"), { keepStrings: true });
-    if (!NAMES_A_FLAG.test(code)) continue;
-    const path = full.slice(SRC.length + 1).split("\\").join("/");
-    if (path !== FLAG_HOME && path !== "lib/firestore/recordOpenings.ts") found.push(path);
+/** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
+const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
+/**
+ * Every mutating handler that reaches a flag, by file and method, both ways:
+ * a write (held to `{ ok, id }`) or an opening (held to recording first,
+ * above and in the handlers below).
+ */
+const FLAG_HANDLERS = new Map([
+  ["app/api/admin/members/[uid]/conduct-flag/route.ts#POST", "writes"],
+  ["app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts#PATCH", "writes"],
+  ["app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts#DELETE", "writes"],
+  ["app/api/admin/members/[uid]/conduct-flag/open/route.ts#POST", "opens"],
+  ["app/api/admin/flags/open/route.ts#POST", "opens"],
+]);
+
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/** The import specifiers of a file, with what each import binds: `{ spec, names: [[imported, local]], namespace }`. */
+function importsOf(raw) {
+  const out = [];
+  for (const m of raw.matchAll(/\b(?:import|export)\s+(?:type\s+)?([^;]*?)\s*from\s*["']([^"']+)["']/g)) {
+    const clause = m[1];
+    const names = [];
+    const braces = /\{([\s\S]*?)\}/.exec(clause);
+    for (const part of (braces?.[1] ?? "").split(",")) {
+      const one = /^\s*(?:type\s+)?([A-Za-z0-9_$]+)(?:\s+as\s+([A-Za-z0-9_$]+))?\s*$/.exec(part);
+      if (one) names.push([one[1], one[2] ?? one[1]]);
+    }
+    const namespace = /\*\s*as\s+([A-Za-z0-9_$]+)/.exec(clause)?.[1] ?? (/^\s*\*\s*$/.test(clause) ? "*" : null);
+    out.push({ spec: m[2], names, namespace });
   }
-  assert.ok(files > 1000, `read ${files} files: the walk reached too little of the tree`);
+  for (const m of raw.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push({ spec: m[1], names: [], namespace: "*" });
+  return out;
+}
+
+/** The names a file exports whose value is the collection's name: `export const NAME = "memberConductFlags"`. */
+function exportedCollectionNames(code) {
+  return [...code.matchAll(/export\s+const\s+([A-Za-z0-9_$]+)\s*(?::[^=]+)?=\s*["'`]memberConductFlags["'`]/g)].map((m) => m[1]);
+}
+
+/**
+ * Every file under `src`, read once: its path, its code with comments
+ * stripped and strings kept, and what reaches a flag in it.
+ */
+async function readTree() {
+  const { walkSource, resolveImport } = await import("./lib/functionScan.mjs");
+  const { stripSource } = await import("./lib/stripSource.mjs");
+  const files = new Map();
+  for (const full of walkSource(SRC)) {
+    const path = full.slice(SRC.length + 1).split("\\").join("/");
+    const raw = readFileSync(full, "utf8");
+    files.set(path, { full, raw, code: stripSource(raw, { keepStrings: true }) });
+  }
+  const constants = new Map();
+  for (const [path, file] of files) {
+    const names = exportedCollectionNames(file.code);
+    if (names.length > 0) constants.set(path, names);
+  }
+  for (const [path, file] of files) {
+    const resolved = importsOf(file.code).map((each) => ({ ...each, path: resolveImport(file.full, each.spec, SRC) }));
+    const from = (each) => (each.path ? each.path.slice(SRC.length + 1).split("\\").join("/") : null);
+    file.importsHome = resolved.some((each) => from(each) === FLAG_HOME);
+    file.importsConstant = resolved.some((each) => {
+      const names = constants.get(from(each));
+      return Boolean(names) && (each.namespace !== null || each.names.some(([imported]) => names.includes(imported)));
+    });
+    file.namesCollection = COLLECTION_NAME.test(file.code);
+    file.reaches = file.namesCollection || file.importsConstant;
+    file.found = file.reaches || file.importsHome || NAMES_A_FLAG.test(file.code);
+    void path;
+  }
+  return files;
+}
+
+const TREE = await readTree();
+
+test("TREE: every file that reaches a flag is listed with its reason, both ways", () => {
+  assert.ok(TREE.size > 1000, `read ${TREE.size} files: the walk reached too little of the tree`);
+  const found = [...TREE].filter(([path, file]) => file.found && path !== FLAG_HOME).map(([path]) => path);
   assert.deepEqual(
     found.filter((path) => !FLAG_READERS.has(path)),
     [],
-    "These name a flag and are not listed. Only admins see a flag, its kind or that one exists: a page or a route " +
+    "These reach a flag and are not listed. Only admins see a flag, its kind or that one exists: a page or a route " +
       "a reviewer, a lead, a facilitator or a member is served must not read one, and the privacy policy says so.",
   );
-  assert.deepEqual([...FLAG_READERS.keys()].filter((path) => !found.includes(path)), [], "a listed file no longer names a flag");
+  assert.deepEqual([...FLAG_READERS.keys()].filter((path) => !found.includes(path)), [], "a listed file no longer reaches a flag");
   for (const [path, { does, why }] of FLAG_READERS) {
     assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
-    assert.ok(
-      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || path === "lib/firestore/accountDeletion.ts",
-      `${path} is outside the admin area`,
-    );
-    const code = stripSource(readFileSync(join(SRC, path), "utf8"), { keepStrings: true });
-    // Every route that reads the collection writes an opening; nothing else reads it.
-    if (/collection\(\s*["'`]memberConductFlags["'`]\s*\)[\s\S]{0,40}\.get\(\)/.test(code) && does !== "deletes") {
-      assert.ok(["opens", "writes"].includes(does), `${path} reads a flag and is neither an opening nor a write`);
-      if (does === "opens") assert.match(code, /openConductFlagRecorded\(|recordConductFlagsListOpened\(/, `${path} reads a flag without recording an opening`);
+    assert.ok(ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path), `${path} is outside the admin area`);
+    assert.ok(["opens", "writes", "deletes", "log", "screen", "other"].includes(does), `${path}: ${does} is not a kind of reader`);
+  }
+});
+
+test("TREE: whatever reaches the collection is an opening, a write or the account deletion, and nothing else reaches it", () => {
+  for (const [path, file] of TREE) {
+    if (!file.found || path === FLAG_HOME) continue;
+    const { does } = FLAG_READERS.get(path) ?? {};
+    if (file.reaches) {
+      assert.ok(["opens", "writes", "deletes"].includes(does), `${path} reaches the collection and is listed as ${does}`);
+    } else {
+      assert.ok(!["opens", "writes", "deletes"].includes(does), `${path} is listed as ${does} and no longer reaches the collection`);
     }
-    // A screen never reaches the database itself.
-    if (does === "screen") assert.doesNotMatch(code, /["'`]memberConductFlags["'`]|firebase\/firestore|getAdminDb/, `${path} reaches the collection`);
+    if (does === "opens") assert.match(file.code, /openConductFlagRecorded\(|recordConductFlagsListOpened\(/, `${path} reads a flag without recording an opening`);
+    if (does === "deletes") assert.equal(path, "lib/firestore/accountDeletion.ts", "only the account deletion deletes a record without answering");
+    if (does === "screen") assert.doesNotMatch(file.code, /firebase\/firestore|firebase-admin|getAdminDb/, `${path} reaches the database`);
+    // Reading a stored record into flags is what a reader of the collection does, whatever it calls the collection.
+    if (!["opens", "writes"].includes(does)) assert.doesNotMatch(file.code, /normalizeMemberConductFlag\(/, `${path} reads a stored record and is listed as ${does}`);
+  }
+  // The flags' own module and the record of openings never name the collection, and the module reads nothing.
+  for (const path of [FLAG_HOME, "lib/firestore/recordOpenings.ts"]) {
+    assert.equal(TREE.get(path).namesCollection, false, `${path} names the collection`);
+    assert.deepEqual(exportedCollectionNames(TREE.get(path).code), [], `${path} exports the collection's name`);
+  }
+  assert.doesNotMatch(TREE.get(FLAG_HOME).code, /firebase-admin|getAdminDb|server-only/, "the flags' own module reaches the database");
+});
+
+/** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
+function mutatingHandlersOf(raw) {
+  const sf = tsc.createSourceFile("route.ts", raw, tsc.ScriptTarget.Latest, true, tsc.ScriptKind.TS);
+  const isFn = (node) => node && (tsc.isArrowFunction(node) || tsc.isFunctionExpression(node));
+  const locals = new Map();
+  for (const st of sf.statements) {
+    if (tsc.isFunctionDeclaration(st) && st.name) locals.set(st.name.text, st);
+    if (tsc.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) if (tsc.isIdentifier(d.name) && isFn(d.initializer)) locals.set(d.name.text, d.initializer);
+    }
+  }
+  const exported = (st) => (tsc.getModifiers?.(st) ?? st.modifiers ?? []).some((m) => m.kind === tsc.SyntaxKind.ExportKeyword);
+  const handlers = [];
+  const unreadable = [];
+  for (const st of sf.statements) {
+    if (tsc.isFunctionDeclaration(st) && st.name && exported(st) && MUTATING.has(st.name.text)) handlers.push({ method: st.name.text, node: st });
+    if (tsc.isVariableStatement(st) && exported(st)) {
+      for (const d of st.declarationList.declarations) {
+        if (!tsc.isIdentifier(d.name) || !MUTATING.has(d.name.text)) continue;
+        if (isFn(d.initializer)) handlers.push({ method: d.name.text, node: d.initializer });
+        else unreadable.push(d.name.text);
+      }
+    }
+    if (tsc.isExportDeclaration(st)) {
+      if (!st.exportClause) {
+        unreadable.push("export *");
+        continue;
+      }
+      if (!tsc.isNamedExports(st.exportClause)) continue;
+      for (const el of st.exportClause.elements) {
+        const name = el.name.text;
+        if (!MUTATING.has(name)) continue;
+        const local = (el.propertyName ?? el.name).text;
+        const node = st.moduleSpecifier ? null : locals.get(local);
+        if (node) handlers.push({ method: name, node });
+        else unreadable.push(name);
+      }
+    }
+  }
+  return { sf, handlers, unreadable };
+}
+
+/** The values a function returns itself: its own return statements, or a concise arrow's body. Nested functions are theirs. */
+function ownReturns(fn) {
+  if (fn.body && !tsc.isBlock(fn.body)) return [fn.body];
+  const out = [];
+  const visit = (node) => {
+    if (node !== fn && tsc.isFunctionLike(node)) return;
+    if (tsc.isReturnStatement(node) && node.expression) out.push(node.expression);
+    tsc.forEachChild(node, visit);
+  };
+  if (fn.body) tsc.forEachChild(fn.body, visit);
+  return out;
+}
+
+/** Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. */
+function answerProblem(call, sf) {
+  const [first] = call.arguments;
+  if (!first || !tsc.isObjectLiteralExpression(first)) return `answers ${first ? first.getText(sf) : "nothing"}, not an object written out`;
+  const props = first.properties.map((p) => (tsc.isPropertyAssignment(p) || tsc.isShorthandPropertyAssignment(p) ? p.name.getText(sf) : `...${p.getText(sf)}`));
+  // What a property holds: its value, or for `{ id }` the name itself.
+  const value = (name) => {
+    const prop = first.properties.find((p) => p.name?.getText(sf) === name);
+    return prop && tsc.isShorthandPropertyAssignment(prop) ? { initializer: prop.name } : prop;
+  };
+  if (props.length === 1 && props[0] === "error") {
+    const init = value("error").initializer;
+    const ok =
+      init &&
+      (tsc.isStringLiteral(init) ||
+        tsc.isNoSubstitutionTemplateLiteral(init) ||
+        (tsc.isIdentifier(init) && /^[A-Z][A-Z0-9_]*$/.test(init.text)) ||
+        (tsc.isPropertyAccessExpression(init) && init.name.text === "error"));
+    return ok ? null : `an error that carries ${init ? init.getText(sf) : "something it names"}`;
+  }
+  if (props.length === 2 && props.includes("ok") && props.includes("id")) {
+    const okInit = value("ok").initializer;
+    const idInit = value("id").initializer;
+    const okTrue = okInit && okInit.kind === tsc.SyntaxKind.TrueKeyword;
+    const idPlain = idInit && (tsc.isIdentifier(idInit) || tsc.isPropertyAccessExpression(idInit));
+    return okTrue && idPlain ? null : `{ ok, id } built from ${first.getText(sf)}`;
+  }
+  return `answers ${first.getText(sf)}`;
+}
+
+/** Every problem with what one write route answers: any answer built in the file, and anything a write handler returns. */
+function writeAnswerProblems(raw, methods) {
+  const { sf, handlers, unreadable } = mutatingHandlersOf(raw);
+  const problems = unreadable.map((name) => `${name} is exported in a form this scan cannot read`);
+  const visit = (node) => {
+    if (tsc.isCallExpression(node) && /^(?:Next)?Response\.json$/.test(node.expression.getText(sf))) {
+      const why = answerProblem(node, sf);
+      if (why) problems.push(why);
+    }
+    if (tsc.isNewExpression(node) && /^(?:Next)?Response$/.test(node.expression.getText(sf))) problems.push(`builds ${node.getText(sf).slice(0, 60)}`);
+    tsc.forEachChild(node, visit);
+  };
+  visit(sf);
+  for (const { method, node } of handlers) {
+    if (!methods.includes(method)) continue;
+    const blocked = new Set();
+    const findBlocked = (n) => {
+      if (tsc.isVariableDeclaration(n) && tsc.isIdentifier(n.name) && n.initializer && /assertNotImpersonating\(\)/.test(n.initializer.getText(sf))) blocked.add(n.name.text);
+      tsc.forEachChild(n, findBlocked);
+    };
+    findBlocked(node);
+    for (const returned of ownReturns(node)) {
+      const text = returned.getText(sf);
+      if (tsc.isCallExpression(returned) && /^NextResponse\.json$/.test(returned.expression.getText(sf))) continue;
+      if (tsc.isIdentifier(returned) && blocked.has(returned.text)) continue;
+      if (tsc.isPropertyAccessExpression(returned) && returned.name.text === "error" && tsc.isIdentifier(returned.expression)) continue;
+      problems.push(`${method} returns ${text.slice(0, 80)}`);
+    }
+  }
+  return problems;
+}
+
+test("WRITES: the scan finds a handler in every export form and catches an answer that says more", () => {
+  const forms = [
+    "export async function POST() { return NextResponse.json({ ok: true, id }); }",
+    "export const PATCH = async () => NextResponse.json({ ok: true, id: entry.id });",
+    "async function remove() { return NextResponse.json({ error: NO_FLAG }, { status: 404 }); }\nexport { remove as DELETE };",
+    "export function PUT() { const blocked = await assertNotImpersonating(); if (blocked) return blocked; return found.error; }",
+  ];
+  assert.deepEqual(forms.map((source) => mutatingHandlersOf(source).handlers.map((h) => h.method)), [["POST"], ["PATCH"], ["DELETE"], ["PUT"]]);
+  for (const source of forms) assert.deepEqual(writeAnswerProblems(source, ["POST", "PUT", "PATCH", "DELETE"]), [], source);
+  assert.deepEqual(mutatingHandlersOf('export { POST } from "./elsewhere";').unreadable, ["POST"]);
+  assert.deepEqual(mutatingHandlersOf('export * from "./elsewhere";').unreadable, ["export *"]);
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ ok: true, id, kind: entry.kind }); }",
+    "export async function POST() { return NextResponse.json(projectFlagRecordForAdmin(entries)); }",
+    "export async function POST() { return NextResponse.json({ ok: true, ...entry }); }",
+    "export async function POST() { return NextResponse.json({ error: entry.reason }); }",
+    "export const DELETE = async () => answerWith(entry);",
+    "export async function PATCH() { return new Response(JSON.stringify(entry)); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST", "PATCH", "DELETE"]), [], `the scan let through: ${source}`);
+  }
+});
+
+test("WRITES: every mutating handler that reaches a flag is listed as a write or an opening, in every export form, both ways", () => {
+  const seen = new Map();
+  for (const [path, file] of TREE) {
+    if (!/\/route\.ts$/.test(path)) continue;
+    const inTree = FLAG_ROUTE_TREES.some((tree) => path.startsWith(`${tree}/`));
+    const listed = FLAG_READERS.get(path)?.does;
+    if (!inTree && !file.reaches && !["writes", "opens"].includes(listed)) continue;
+    const { handlers, unreadable } = mutatingHandlersOf(file.raw);
+    assert.deepEqual(unreadable, [], `${path} exports a handler in a form this scan cannot read`);
+    for (const { method } of handlers) seen.set(`${path}#${method}`, FLAG_HANDLERS.get(`${path}#${method}`) ?? "unlisted");
+  }
+  assert.deepEqual([...seen].filter(([, does]) => does === "unlisted").map(([key]) => key), [], "a mutating handler that reaches a flag is not listed as a write or an opening");
+  assert.deepEqual([...FLAG_HANDLERS.keys()].filter((key) => !seen.has(key)), [], "a listed handler is gone");
+  // A file listed as a write has only writes; one listed as an opening, only openings.
+  for (const [key, does] of FLAG_HANDLERS) assert.equal(FLAG_READERS.get(key.split("#")[0])?.does, does, `${key} is a ${does} in a file listed otherwise`);
+});
+
+test("WRITES: every write answers { ok, id } or an error, and returns nothing else", () => {
+  const writes = new Map();
+  for (const [key, does] of FLAG_HANDLERS) {
+    if (does !== "writes") continue;
+    const [path, method] = key.split("#");
+    writes.set(path, [...(writes.get(path) ?? []), method]);
+  }
+  assert.ok(writes.size >= 2, "the scan holds fewer write routes than there are");
+  for (const [path, methods] of writes) {
+    assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods), [], `${path} answers more than { ok, id } or an error`);
+  }
+});
+
+test("WRITES: no flag route writes a person's own account document; every write is to the flags document", () => {
+  for (const [path, { does }] of FLAG_READERS) {
+    if (!path.startsWith("app/api/")) continue;
+    const code = codeOf(...path.split("/"));
+    // The account document is read to know the member is there, never written.
+    assert.doesNotMatch(code, /collection\(\s*["'`]users["'`]\s*\)\s*\.doc\([^)]*\)\s*\.(?:set|update|create|delete)\(/, `${path} writes an account document`);
+    if (does !== "writes") {
+      assert.doesNotMatch(code, /\b(?:tx|batch|transaction)\.(?:set|update|create|delete)\(|\.(?:set|update|delete)\(\s*\{/, `${path} writes and is not listed as a write`);
+      continue;
+    }
+    const targets = [...code.matchAll(/\b(?:tx|batch|transaction)\.(?:set|update|create|delete)\(\s*([\w.]+)/g)].map((m) => m[1]);
+    assert.ok(targets.length > 0, `${path}: the scan found no write`);
+    assert.deepEqual([...new Set(targets)], ["ref"], `${path} writes something besides the flags document`);
+    assert.match(code, /const COLLECTION = "memberConductFlags";/);
+    assert.match(code, /const ref = db\.collection\(COLLECTION\)\.doc\(uid\);/);
+    assert.doesNotMatch(code, /(?<!tx|batch|transaction)\.(?:set|update|create)\(/, `${path} writes outside its transaction`);
+  }
+});
+
+test("NAMES: an admin whose name is not known is recorded as \"An admin\", by every route that records who", () => {
+  const { flagActorName } = flags;
+  assert.equal(flagActorName(""), "An admin");
+  assert.equal(flagActorName(undefined), "An admin");
+  assert.equal(flagActorName(null), "An admin");
+  assert.equal(flagActorName("   "), "An admin");
+  assert.equal(flagActorName("  A  name\nhere "), "A name here");
+  assert.equal(flagActorName("x".repeat(200)).length, CONDUCT_FLAG_FIELD_LIMITS.name);
+  for (const [key] of FLAG_HANDLERS) {
+    const path = key.split("#")[0];
+    assert.match(codeOf(...path.split("/")), /flagActorName\(actor\.displayName\)/, `${path} records who without the fallback name`);
   }
 });
 
@@ -752,25 +1039,144 @@ test("HANDLER: a list with nobody on it records nothing, and the choices for a n
   assert.equal(w.everything(), before, "reading the choices wrote something");
 });
 
-test("HANDLER: every write answers { ok, id } and nothing else, and records no opening", async () => {
+test("HANDLER: every write answers { ok, id } and nothing else; adding records no opening, changing and removing record one first", async () => {
   const { w, route, openings } = await flagWorld();
   const added = await w.call("rowan", route.add.POST, { uid: "amara" }, { body: entryInput({ lookAgainOn: dayAhead(30) }) });
   assert.equal(added.status, 200, JSON.stringify(added.body));
   assert.deepEqual(Object.keys(added.body).sort(), ["id", "ok"]);
   assert.equal(added.body.ok, true);
+  assert.equal(openings().length, 0, "adding a flag recorded an opening");
   const stored = w.world.db.read("memberConductFlags/amara");
   assert.deepEqual(stored.entries.map((each) => each.id), ["zachflag0001", added.body.id]);
+  // CHANGED ON PURPOSE: whether a change or a removal goes through says
+  // whether the record holds that flag, so each records an opening first.
   const changed = await w.call("rowan", route.entry.PATCH, { uid: "amara", entryId: added.body.id }, { body: { kind: "record" } });
   assert.deepEqual(changed.body, { ok: true, id: added.body.id });
+  assert.equal(openings().length, 1);
   const removed = await w.call("rowan", route.entry.DELETE, { uid: "amara", entryId: added.body.id });
   assert.deepEqual(removed.body, { ok: true, id: added.body.id });
+  assert.equal(openings().length, 2);
+  for (const row of openings()) assert.deepEqual([row.kind, row.actorUid, row.subjectUid, row.where], ["conduct-flag", "rowan", "amara", "record"]);
   for (const answer of [added, changed, removed]) assert.doesNotMatch(JSON.stringify(answer.body), NOTHING_OF_A_FLAG);
-  assert.equal(openings().length, 0, "a write recorded an opening");
   // A refusal of a write says nothing of the record either.
   const gone = await w.call("rowan", route.entry.PATCH, { uid: "amara", entryId: "notthereabc1" }, { body: { kind: "record" } });
   assert.equal(gone.status, 404);
   assert.deepEqual(Object.keys(gone.body), ["error"]);
   assert.equal((await w.call("rowan", route.add.POST, { uid: "nobody-here" }, { body: entryInput({ lookAgainOn: dayAhead(30) }) })).status, 404);
+});
+
+test("HANDLER: changing or removing any flag id, the fixed one included, with or without a flag, is an opening recorded before the answer", async () => {
+  const { w, route, openings } = await flagWorld();
+  // Dev has a flag from before there were several; Fola has none.
+  w.world.db.seed("memberConductFlags/dev", { uid: "dev", flagged: true, reason: OLD_REASON, byUid: "rowan", byName: "Rowan Hale", at: AT });
+  const asks = [
+    ["PATCH", "dev", EARLIER_FLAG_ID, { kind: "record" }, 200],
+    ["PATCH", "fola", EARLIER_FLAG_ID, { kind: "record" }, 404],
+    ["PATCH", "dev", "madeupflag01", { kind: "record" }, 404],
+    ["PATCH", "fola", "madeupflag01", { kind: "record" }, 404],
+    ["DELETE", "fola", EARLIER_FLAG_ID, undefined, 404],
+    ["DELETE", "dev", "madeupflag01", undefined, 404],
+    ["DELETE", "fola", "madeupflag01", undefined, 404],
+    ["DELETE", "dev", EARLIER_FLAG_ID, undefined, 200],
+  ];
+  for (const [method, uid, entryId, body, status] of asks) {
+    const before = openings().length;
+    const db = w.world.db;
+    const collection = db.collection;
+    // The order of what is asked of the database: the opening comes before the record is read.
+    const asked = [];
+    db.collection = (name) => {
+      asked.push(name);
+      return collection(name);
+    };
+    let answer;
+    try {
+      answer = await w.call("zach", route.entry[method], { uid, entryId }, { body });
+    } finally {
+      db.collection = collection;
+    }
+    assert.equal(answer.status, status, `${method} ${uid} ${entryId}: ${JSON.stringify(answer.body)}`);
+    assert.equal(openings().length, before + 1, `${method} ${uid} ${entryId} answered without an opening`);
+    assert.deepEqual(openings().at(-1).subjectUid, uid);
+    const opened = asked.indexOf("recordOpenings");
+    assert.ok(opened > -1 && opened < asked.indexOf("memberConductFlags"), `${method} ${uid} ${entryId} read the record before the opening`);
+  }
+  // When the opening cannot be recorded, neither route answers anything that depends on the record, nor writes.
+  w.world.db.seed("memberConductFlags/dev", { uid: "dev", flagged: true, reason: OLD_REASON, byUid: "rowan", byName: "Rowan Hale", at: AT });
+  const db = w.world.db;
+  const collection = db.collection;
+  const asked = [];
+  db.collection = (name) => {
+    asked.push(name);
+    if (name !== "recordOpenings") return collection(name);
+    return { doc: () => ({ create: async () => { throw new Error("the record of openings refused the write"); } }) };
+  };
+  const mute = console.error;
+  console.error = () => {};
+  const before = w.everything();
+  try {
+    const answers = [];
+    for (const [method, uid, entryId, body] of [
+      ["PATCH", "dev", EARLIER_FLAG_ID, { kind: "record" }],
+      ["PATCH", "fola", EARLIER_FLAG_ID, { kind: "record" }],
+      ["DELETE", "dev", EARLIER_FLAG_ID, undefined],
+      ["DELETE", "fola", "madeupflag01", undefined],
+    ]) {
+      const answer = await w.call("zach", route.entry[method], { uid, entryId }, { body });
+      assert.equal(answer.status, 500);
+      assert.deepEqual(Object.keys(answer.body), ["error"]);
+      answers.push(answer.body);
+    }
+    assert.equal(new Set(answers.map((body) => JSON.stringify(body))).size, 1, "a shut route answers differently with and without a flag");
+    assert.ok(!asked.includes("memberConductFlags"), "a record was read though its opening was never recorded");
+  } finally {
+    db.collection = collection;
+    console.error = mute;
+  }
+  assert.equal(w.everything(), before, "a shut route wrote something");
+});
+
+test("HANDLER: a record left behind by an account deleted part way can only have its flags removed, after an opening", async () => {
+  const { w, route, openings, entry } = await flagWorld();
+  // The account is gone; its flags were not.
+  w.world.db.seed("memberConductFlags/gone-account", { uid: "gone-account", entries: [entry("leftbehind01", "record", "A note.", ZACH), entry("leftbehind02", "prioritise", "Another note.", ZACH)], updatedAt: AT });
+  const drawn = await w.call("rowan", route.list.POST, {});
+  const gone = drawn.body.rows.filter((row) => row.uid === "gone-account");
+  assert.equal(gone.length, 2);
+  for (const row of gone) {
+    assert.equal(row.accountGone, true);
+    assert.equal(row.name, "", "a deleted account's row shows a name");
+    assert.equal(row.goBy, null);
+  }
+  assert.equal(drawn.body.rows.find((row) => row.uid === "amara").accountGone, false);
+  // Adding and changing stay refused; removing goes through, each after an opening.
+  const before = openings().length;
+  assert.equal((await w.call("rowan", route.add.POST, { uid: "gone-account" }, { body: entryInput({ lookAgainOn: dayAhead(30) }) })).status, 404);
+  const changed = await w.call("rowan", route.entry.PATCH, { uid: "gone-account", entryId: "leftbehind01" }, { body: { kind: "record" } });
+  assert.equal(changed.status, 404);
+  assert.deepEqual(Object.keys(changed.body), ["error"]);
+  assert.equal(w.world.db.read("memberConductFlags/gone-account").entries.length, 2);
+  const removed = await w.call("rowan", route.entry.DELETE, { uid: "gone-account", entryId: "leftbehind01" });
+  assert.deepEqual(removed.body, { ok: true, id: "leftbehind01" });
+  assert.equal(openings().length, before + 2, "a change or a removal answered without an opening");
+  assert.deepEqual(w.world.db.read("memberConductFlags/gone-account").entries.map((each) => each.id), ["leftbehind02"]);
+  await w.call("rowan", route.entry.DELETE, { uid: "gone-account", entryId: "leftbehind02" });
+  assert.equal(w.world.db.read("memberConductFlags/gone-account"), undefined, "the last flag left behind did not take the document with it");
+  // Still an admin's, never in view-as, and an id with no account and no record is no member.
+  assert.equal((await w.call("amara", route.entry.DELETE, { uid: "gone-account", entryId: "leftbehind02" })).status, 403);
+  assert.equal((await w.call("rowan", route.entry.DELETE, { uid: "gone-account", entryId: "leftbehind02" }, { viewAs: true })).status, 403);
+  assert.equal((await w.call("rowan", route.entry.DELETE, { uid: "gone-account", entryId: "leftbehind02" })).status, 404);
+});
+
+test("WORDS: a deleted account's row on the Flags page shows no name and says the account has been deleted", () => {
+  const list = readFileSync(join(SRC, "features", "admin", "flags", "FlagsList.tsx"), "utf8").replace(/\s+/g, " ");
+  const gone = list.indexOf("{row.accountGone ? (");
+  assert.ok(gone > -1, "the list does not draw a deleted account's row on its own");
+  const branch = list.slice(gone, list.indexOf(") : (", gone));
+  assert.ok(branch.includes("This account has been deleted."));
+  assert.doesNotMatch(branch, /row\.name|StaffNameText|InitialsChip|recordFromFlags/, "a deleted account's row draws a name or a link to a record");
+  assert.ok(branch.includes("Remove the flag"));
+  assert.ok(list.includes('moreLabel="Show more"'), "the list's foot does not say Show more");
 });
 
 test("HANDLER: rewording by a second admin shows both names; removing deletes the words and keeps the openings", async () => {
@@ -786,11 +1192,12 @@ test("HANDLER: rewording by a second admin shows both names; removing deletes th
   const removed = await w.call("rowan", route.entry.DELETE, { uid: "amara", entryId: "zachflag0001" });
   assert.equal(removed.status, 200);
   assert.equal(w.world.db.read("memberConductFlags/amara"), undefined);
-  assert.equal(openings().length, 1);
+  // The rewording, the opening and the removal: each an opening, and all kept.
+  assert.equal(openings().length, 3);
   assert.doesNotMatch(w.everything(), /Missed three sessions/, "a removed flag's words are still stored");
   const after = await w.call("rowan", route.open.POST, { uid: "amara" });
   assert.deepEqual(after.body.entries, []);
-  assert.equal(after.body.openings[0].count, 2, "the openings did not outlast the flag");
+  assert.equal(after.body.openings[0].count, 4, "the openings did not outlast the flag");
 });
 
 test("HANDLER: a flag set before there were several reads as one entry and moves into the list on the first write, nothing lost", async () => {
