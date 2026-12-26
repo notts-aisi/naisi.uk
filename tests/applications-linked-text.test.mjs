@@ -831,8 +831,8 @@ const BUILT = new Map([
   [
     "src/lib/applications/intakes/apply/ownOutcome.ts",
     {
-      built: ["applyPage(termId, intakeId)", "mailingList(entry.courseId)", "mailingList(entry.courseId)", "null", "null", "ownPage(termId, intakeId)", "target.href"],
-      from: "the suggested course's button and the booking link: each a path on this site built on the server from term and course ids (encoded) and fixed words, or the mailing list's own form with the course id encoded, or the one address `answerLinkTarget` found a target for; never stored text as it was typed",
+      built: ["applyPage(termId, intakeId)", "mailingList(entry.courseId)", "mailingList(entry.courseId)", "null", "null", "ownPage(termId, intakeId)", "target.href", "where.href"],
+      from: "the suggested course's button, the booking link and an interview's Meet link: each a path on this site built on the server from term and course ids (encoded) and fixed words, or the mailing list's own form with the course id encoded, or the one https address `answerLinkTarget` found a target for (through `bookingLinkTarget`); never stored text as it was typed",
     },
   ],
   [
@@ -845,8 +845,8 @@ const BUILT = new Map([
   [
     "src/features/applications/applyIntake/OutcomeCard.tsx",
     {
-      built: ["card.link.href", "other.href"],
-      from: "the booking link, an address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address) and nothing else, opened in a new tab with `noopener noreferrer nofollow`; and the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form",
+      built: ["card.link.href", "card.meeting.link.href", "other.href"],
+      from: "the booking link and an interview's Meet link, each an https address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address, through `bookingLinkTarget`) and nothing else, the address it wrote out and never the typed text, opened in a new tab with `noopener noreferrer nofollow`; and the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form",
     },
   ],
   [
@@ -1114,8 +1114,8 @@ const BUILT = new Map([
   [
     "src/lib/applications/intakes/decide/words.ts",
     {
-      built: ["target.href"],
-      from: "a decider's booking link, which the site's link rule (answerLinkTarget) opened: the address it wrote out, never the typed text, and no button when it opens nowhere",
+      built: ["target ? target.href : null", "target.href"],
+      from: "a decider's booking link, and an interview's Meet link in the email's card, each of which the site's link rule (answerLinkTarget, over https through bookingLinkTarget) opened: the address it wrote out, never the typed text, and no button or link when it opens nowhere",
     },
   ],
   [
