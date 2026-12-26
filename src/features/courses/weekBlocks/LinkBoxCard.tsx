@@ -26,9 +26,9 @@ import styles from "./handIn.module.css";
 /**
  * A LINK BOX, AS A PARTICIPANT MEETS IT: its label, the line under it, a box
  * for one https link ("Paste a link"), the "Google Docs link" chip and "Check
- * it opens" once what is there is a link, and, when it is wrong, why in the
- * board's words. With "Google Drive or Docs only" on, the line that says so
- * and what sharing to set.
+ * it opens" once what is there is a link, and, when it is wrong, why
+ * (`linkProblemWords`). With "Google Drive or Docs only" on, the line that
+ * says so and what sharing to set.
  *
  * SAVES AS YOU TYPE, through the box's own route (`putLinkBox`), one writer
  * through `useDebouncedWrite`. A link goes out only once it is one the box

@@ -21,7 +21,7 @@
  *  1. Who may write: the person, their own rows only, each kind of caller.
  *  2. Each way a task closes, and what stops "Finish the task".
  *  3. The link check: https, one address, the store's length, and Google Drive
- *     or Docs only where the task says so, in the board's words.
+ *     or Docs only where the task says so, in the words the box says.
  *  4. The course's closing rule for work.
  *  5. Done: a section's, the week's, and the count This week carries.
  *  6. Deletion with an account.
@@ -144,8 +144,11 @@ describe("2. each way a task closes, and what stops Finish the task", () => {
     const row = w.world.db.read(rowPath("chloe", "tk-s2"));
     assert.deepEqual([row.kind, row.uid, row.linkUrl, row.text, row.submittedAt], ["task", "chloe", undefined, undefined, null]);
     assert.ok(row.firstSentAt && row.sentAt);
-    // A tick asks for no link and no answer: either is refused.
-    assert.deepEqual([(await saveTask("chloe", "tk-s2", { text: "Words." })).status, (await saveTask("chloe", "tk-s2", { text: "Words." })).body.error], [400, words.NOT_THIS_TASKS]);
+    // A tick asks for no link and no answer: either is ignored, never refused and never stored (a page
+    // drawn before the task's closing changed may still send one).
+    const before = w.everything();
+    assert.equal((await saveTask("chloe", "tk-s2", { linkUrl: DOC_LINK, text: "Words." })).status, 200);
+    assert.equal(w.everything(), before, "a part the task does not ask for was stored");
   });
 
   test("a short answer: refused until it has words, and over its most words", async () => {
@@ -157,11 +160,12 @@ describe("2. each way a task closes, and what stops Finish the task", () => {
     await saveTask("chloe", "tk-s3", { text: "It was quicker than I thought." });
     assert.equal((await finish("chloe", "tk-s3")).status, 200);
     assert.ok(w.world.db.read(rowPath("chloe", "tk-s3")).firstSentAt);
-    // A link is refused: this task asks for none.
-    assert.equal((await saveTask("chloe", "tk-s3", { linkUrl: DOC_LINK, text: "x" })).body.error, words.NOT_THIS_TASKS);
+    // A link is ignored: this task asks for none. The answer beside it saves; no link is stored.
+    assert.equal((await saveTask("chloe", "tk-s3", { linkUrl: DOC_LINK, text: "x" })).status, 200);
+    assert.deepEqual([w.world.db.read(rowPath("chloe", "tk-s3")).text, w.world.db.read(rowPath("chloe", "tk-s3")).linkUrl], ["x", undefined]);
   });
 
-  test("a link and a short answer: the board's sentence until both are there; then finished once, and again only after a change", async () => {
+  test("a link and a short answer: what to add first until both are there; then finished once, and again only after a change", async () => {
     assert.deepEqual((await finish("chloe", "tk-s1")).body.error, "Add your link and your short answer first.");
     await saveTask("chloe", "tk-s1", { linkUrl: DOC_LINK, text: "" });
     assert.deepEqual((await finish("chloe", "tk-s1")).body.error, "Add your short answer first.");
@@ -205,7 +209,98 @@ describe("2. each way a task closes, and what stops Finish the task", () => {
   });
 });
 
-describe("3. the link check, in the board's words", () => {
+describe("2b. what finishes a task, or the sites it takes, changed after somebody saved", () => {
+  /** Week 3 with one task of section 3 changed, as an editor would leave it. */
+  const changeTask = (id, change) =>
+    seedWeek((blocks) => {
+      Object.assign(blocks.find((block) => block.id === "pt-s3").blocks.find((block) => block.id === id), change);
+      return blocks;
+    });
+  const model = w.loadTs(join("lib", "courses", "handIns", "model.ts"));
+  const rowOf = (id) => w.world.db.read(rowPath("chloe", id));
+
+  test("a link and a short answer, then a short answer alone: the answer still saves and finishes; the link saved before stays as it was", async () => {
+    await saveTask("chloe", "tk-s1", { linkUrl: DOC_LINK, text: ANSWER });
+    changeTask("tk-s1", { closes: "answer", linkLabel: "" });
+    // What the page sends now: the answer alone.
+    const body = (await model).taskSaveBody({ closes: "answer", driveOnly: true }, { link: DOC_LINK, text: "A new answer." });
+    assert.deepEqual(body, { text: "A new answer." });
+    assert.equal((await saveTask("chloe", "tk-s1", body)).status, 200);
+    assert.deepEqual([rowOf("tk-s1").text, rowOf("tk-s1").linkUrl], ["A new answer.", DOC_LINK]);
+    // A page drawn before the change still sends the link: ignored, never refused, never stored, even a link the box would refuse.
+    for (const linkUrl of ["https://docs.google.com/document/d/another/edit", "https://example.com/not-google", ""]) {
+      assert.equal((await saveTask("chloe", "tk-s1", { linkUrl, text: "Typed again." })).status, 200, linkUrl);
+      assert.deepEqual([rowOf("tk-s1").text, rowOf("tk-s1").linkUrl], ["Typed again.", DOC_LINK], linkUrl);
+    }
+    // Everything a part it asks for refuses is still refused.
+    assert.deepEqual((await saveTask("chloe", "tk-s1", { text: "x".repeat(4001) })).body.error, words.ANSWER_TOO_LONG);
+    assert.equal((await finish("chloe", "tk-s1")).status, 200);
+  });
+
+  test("a short answer, then a link alone: the link saves and finishes; the answer saved before stays as it was", async () => {
+    await saveTask("chloe", "tk-s3", { text: "Quick." });
+    changeTask("tk-s3", { closes: "link", question: "", answerWords: null, linkLabel: "Link to your notes" });
+    const body = (await model).taskSaveBody({ closes: "link", driveOnly: false }, { link: "https://example.org/notes", text: "Quick, and more." });
+    assert.deepEqual(body, { linkUrl: "https://example.org/notes" });
+    assert.equal((await saveTask("chloe", "tk-s3", body)).status, 200);
+    assert.deepEqual([rowOf("tk-s3").linkUrl, rowOf("tk-s3").text], ["https://example.org/notes", "Quick."]);
+    // The answer re-sent by an older page is ignored; a link it asks for is still checked.
+    assert.equal((await saveTask("chloe", "tk-s3", { linkUrl: "https://example.org/notes", text: "Changed." })).status, 200);
+    assert.equal(rowOf("tk-s3").text, "Quick.");
+    assert.deepEqual((await saveTask("chloe", "tk-s3", { linkUrl: "http://example.org/notes" })).body.error, words.NOT_A_LINK);
+    assert.equal((await finish("chloe", "tk-s3")).status, 200);
+  });
+
+  test("Google Drive or Docs only switched on after another site's link was saved: the answer still saves, and the link can be replaced or cleared", async () => {
+    const OTHER_SITE = "https://example.com/my-notes";
+    const { taskSaveBody } = await model;
+    const task = { closes: "link-and-answer", driveOnly: true };
+    /** Chloe's task holding another site's link, saved while the task took any site, then switched to Google's two. */
+    const savedThenSwitched = async () => {
+      changeTask("tk-s1", { driveOnly: false });
+      assert.equal((await saveTask("chloe", "tk-s1", { linkUrl: OTHER_SITE, text: ANSWER })).status, 200);
+      changeTask("tk-s1", { driveOnly: true });
+    };
+
+    await savedThenSwitched();
+    // The box holds the stored link, which the task no longer takes: the page sends the answer alone, and it saves.
+    const body = taskSaveBody(task, { link: OTHER_SITE, text: "An answer, changed." });
+    assert.deepEqual(body, { text: "An answer, changed." });
+    assert.equal((await saveTask("chloe", "tk-s1", body)).status, 200);
+    assert.deepEqual([rowOf("tk-s1").text, rowOf("tk-s1").linkUrl], ["An answer, changed.", OTHER_SITE]);
+    // The link is a part the task asks for, so the other site is still refused, and Finish waits for a link it takes.
+    assert.deepEqual((await saveTask("chloe", "tk-s1", { linkUrl: OTHER_SITE, text: ANSWER })).body.error, "That isn’t a Google Drive or Docs link.");
+    assert.equal((await finish("chloe", "tk-s1")).body.error, "That isn’t a Google Drive or Docs link.");
+    // Replaced with a Google Docs link: saved, and it finishes.
+    assert.deepEqual(taskSaveBody(task, { link: DOC_LINK, text: ANSWER }), { linkUrl: DOC_LINK, text: ANSWER });
+    assert.equal((await saveTask("chloe", "tk-s1", { linkUrl: DOC_LINK, text: ANSWER })).status, 200);
+    assert.equal(rowOf("tk-s1").linkUrl, DOC_LINK);
+    assert.equal((await finish("chloe", "tk-s1")).status, 200);
+
+    // Or cleared: an emptied box sends "", and the link goes.
+    w.reset();
+    await savedThenSwitched();
+    assert.deepEqual(taskSaveBody(task, { link: "", text: ANSWER }), { linkUrl: "", text: ANSWER });
+    assert.equal((await saveTask("chloe", "tk-s1", { linkUrl: "", text: ANSWER })).status, 200);
+    assert.deepEqual([rowOf("tk-s1").linkUrl, rowOf("tk-s1").text], [undefined, ANSWER]);
+    assert.equal((await finish("chloe", "tk-s1")).body.error, "Add your link first.");
+  });
+
+  test("a link box switched to Google Drive or Docs only after another site's link was saved: replaced or cleared", async () => {
+    await saveLink("chloe", "lb-s1", "https://example.org/a-story");
+    seedWeek((blocks) => {
+      blocks.find((block) => block.id === "pt-s3").blocks.find((block) => block.id === "lb-s1").driveOnly = true;
+      return blocks;
+    });
+    assert.deepEqual((await saveLink("chloe", "lb-s1", "https://example.org/a-story")).body.error, "That isn’t a Google Drive or Docs link.");
+    assert.equal((await saveLink("chloe", "lb-s1", DOC_LINK)).status, 200);
+    assert.equal(rowOf("lb-s1").linkUrl, DOC_LINK);
+    assert.equal((await saveLink("chloe", "lb-s1", "")).status, 200);
+    assert.equal(rowOf("lb-s1"), undefined);
+  });
+});
+
+describe("3. the link check, and the words that say what is wrong", () => {
   test("Google Drive or Docs only: another site is refused, and so is an address that is not https", async () => {
     for (const [link, error] of [
       ["https://example.com/my-notes", "That isn’t a Google Drive or Docs link."],
@@ -286,6 +381,36 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.equal(sectionWords.sectionsDoneWords(2, 4), "2 of 4 sections done");
   });
 
+  test("a section's time: its minutes only when every block that takes time carries them, or the section was written with no time", () => {
+    const blocks = sectionedWeekBlocks();
+    const tool = blocks.find((block) => block.id === "pt-s3");
+    const [task, box] = tool.blocks;
+    const reading = { ...blocks.find((block) => block.id === "pt-s1").blocks[0], id: "src-s9" };
+    const words = { type: "text", id: "tx-s9", role: "plain", heading: "", time: "", body: [{ type: "p", runs: [{ text: "A paragraph takes no time." }] }] };
+    const rowOf = () => sectionsLib.weekSections(blocks).rows.find((row) => row.id === "pt-s3");
+
+    // Written "About 40 minutes", holding a reading with no number and a 20-minute task: the time it was written with.
+    tool.time = "About 40 minutes";
+    tool.blocks = [reading, { ...task, minutes: 20 }];
+    assert.equal(rowOf().minutes, null);
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "About 40 minutes");
+    assert.equal(sectionWords.sectionLineWords(rowOf()), "About 40 minutes · tick the piece and leave a link and a short answer");
+    // A task with no number beside one with a number: the written time again.
+    tool.blocks = [{ ...task, minutes: 20 }, { ...box, minutes: null }];
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "About 40 minutes");
+    // Every block that takes time carries a number (words alone take none): their sum.
+    tool.blocks = [words, { ...task, minutes: 20 }, { ...box, minutes: 5 }];
+    assert.equal(rowOf().minutes, 25);
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "25 min");
+    // No time written: the sum of what carries a number, beside a reading with none.
+    tool.time = "";
+    tool.blocks = [reading, { ...task, minutes: 20 }];
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "20 min");
+    // No number anywhere: the written time, or none.
+    tool.blocks = [reading];
+    assert.equal(sectionWords.sectionTimeWords(rowOf()), "");
+  });
+
   test("a section with a task not done, half done and done; the week done only once every task and link box is", async () => {
     const progress = await w.loadTs(join("lib", "courses", "weekBlocks", "progress.ts"));
     const model = await w.loadTs(join("lib", "courses", "weekWork", "model.ts"));
@@ -325,7 +450,7 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.deepEqual([...page.html.matchAll(/data-open="(true|false)"/g)].map((m) => m[1]), ["false", "false", "true", "false"]);
     assert.ok(page.text.includes("Try the tool 35 min · leave a link and a short answer, finish the task, write a short answer and leave a link Next"));
 
-    // The task's own card, in the board's words.
+    // The task's own card, in its own words.
     for (const phrase of ["Task", "Name a pattern", "Link to your notes", "What did you name it, and why?", "Finish the task", "Add your link and your short answer first."]) {
       assert.ok(page.text.includes(phrase), phrase);
     }

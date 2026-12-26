@@ -67,9 +67,7 @@ export type FinishProblem =
   | { kind: "link"; problem: LinkProblem }
   | { kind: "overWords"; words: number; most: number }
   /** An answer longer than the store keeps. */
-  | { kind: "tooLong" }
-  /** A link, or an answer, sent to a task that asks for none. */
-  | { kind: "notAsked" };
+  | { kind: "tooLong" };
 
 /**
  * Whether a task, holding this link and this answer, can be finished: a tick
@@ -96,18 +94,56 @@ export function finishProblem(task: Pick<TaskBlock, "closes" | "driveOnly" | "an
   return null;
 }
 
-/** Whether a task's row may hold this link and this answer at all, whatever is missing: what a save as you type checks. */
-export function saveProblem(task: Pick<TaskBlock, "closes" | "driveOnly">, linkUrl: string, text: string): FinishProblem | null {
-  if (linkUrl.trim()) {
-    if (!closesWithLink(task.closes)) return { kind: "notAsked" };
-    const problem = handInLinkProblem(linkUrl, task.driveOnly);
+/**
+ * What a save of a task keeps of what was sent: the link and the answer, each
+ * only when the task asks for it NOW and it was sent (ends trimmed), and null
+ * for a part that was not sent or that the task does not ask for. A part left
+ * null is left as it is stored. So once a task's "what finishes it" changes,
+ * a part it no longer asks for is neither refused nor stored, and whatever was
+ * saved for it stays as it was; the person can go on saving the parts it does
+ * ask for.
+ */
+export type TaskSaveParts = { linkUrl: string | null; text: string | null };
+
+export function taskSaveParts(task: Pick<TaskBlock, "closes">, sent: { linkUrl?: unknown; text?: unknown }): TaskSaveParts {
+  return {
+    linkUrl: closesWithLink(task.closes) && typeof sent.linkUrl === "string" ? sent.linkUrl.trim() : null,
+    text: closesWithAnswer(task.closes) && typeof sent.text === "string" ? sent.text.trim() : null,
+  };
+}
+
+/**
+ * Whether the parts a save keeps (`taskSaveParts`) may be stored, whatever is
+ * missing: what a save as you type checks. A link the box does not take, and
+ * an answer longer than the store keeps, are refused; over the task's most
+ * words is saved, and refused only by Finish.
+ */
+export function saveProblem(task: Pick<TaskBlock, "driveOnly">, parts: TaskSaveParts): FinishProblem | null {
+  if (parts.linkUrl) {
+    const problem = handInLinkProblem(parts.linkUrl, task.driveOnly);
     if (problem) return { kind: "link", problem };
   }
-  if (text.trim()) {
-    if (!closesWithAnswer(task.closes)) return { kind: "notAsked" };
-    if (text.trim().length > TASK_ANSWER_MAX_CHARS) return { kind: "tooLong" };
-  }
+  if (parts.text && parts.text.length > TASK_ANSWER_MAX_CHARS) return { kind: "tooLong" };
   return null;
+}
+
+/**
+ * What the page sends as a person types into a task: only the parts the task
+ * asks for now, and its link only once it is one the box takes (an emptied box
+ * sends "", which clears it). A link the box does not take is not sent, so
+ * the link stored stays as it was while the box says what is wrong with the
+ * one typed: the answer still saves meanwhile, even when the stored link is
+ * one the task no longer takes (its sites changed after it was saved), and
+ * replacing or emptying the link is what changes it.
+ */
+export function taskSaveBody(
+  task: Pick<TaskBlock, "closes" | "driveOnly">,
+  typed: { link: string; text: string },
+): { linkUrl?: string; text?: string } {
+  const out: { linkUrl?: string; text?: string } = {};
+  if (closesWithLink(task.closes) && handInLinkProblem(typed.link, task.driveOnly) === null) out.linkUrl = typed.link.trim();
+  if (closesWithAnswer(task.closes)) out.text = typed.text;
+  return out;
 }
 
 /** What a link box takes: the same check, for its one link. */

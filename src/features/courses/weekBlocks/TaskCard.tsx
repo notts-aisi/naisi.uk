@@ -6,7 +6,7 @@ import Chip from "@/components/ui/Chip";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import { countAnswerWords } from "@/lib/answers/wordRange";
-import { finishProblem, googleLinkKind, handInLinkHref, handInLinkProblem, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
+import { finishProblem, googleLinkKind, handInLinkHref, handInLinkProblem, taskSaveBody, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
 import {
   A_FEW_SENTENCES,
   CHECK_IT_OPENS,
@@ -39,8 +39,8 @@ import styles from "./handIn.module.css";
 
 /**
  * A TASK, AS A PARTICIPANT MEETS IT: "Task", its title, what to do, then
- * what finishes it, a box for a link (its label, the board's "Paste a
- * link", a "Google Docs link" chip and "Check it opens" once it is one, the
+ * what finishes it, a box for a link (its label, "Paste a link" in the
+ * empty box, a "Google Docs link" chip and "Check it opens" once it is one, the
  * Drive or Docs line and, when the link is wrong, why and how to copy one), a
  * short answer (its question, "A few sentences", its count against the
  * task's most), and "Finish the task". Who reads it, under the button.
@@ -48,9 +48,10 @@ import styles from "./handIn.module.css";
  * SAVES AS YOU TYPE. The link and the answer go to the task's own route
  * together (`putTask`), one writer through `useDebouncedWrite` (newest value
  * wins, flushed on blur, on leaving and on the page being hidden), as a
- * fill-in box's does. A link is sent only once it is one the box takes, so
- * the page never sends what the route would refuse; until then the box says
- * why under itself, in the board's words.
+ * fill-in box's does. Only the parts the task asks for now go out
+ * (`taskSaveBody`), and its link only once it is one the box takes, so the
+ * page never sends what the route would refuse; until then the box says why
+ * under itself, and the link stored stays as it was.
  *
  * FINISH THE TASK is the press that finishes it, whatever it asks for: a
  * tick alone, a link, a short answer, or both. It waits, with what to add
@@ -114,9 +115,9 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   const dispatched = useRef(false);
 
   const write = useCallback(
-    async (value: { link: string; text: string }, opts: { keepalive: boolean }) => {
+    async (value: { linkUrl?: string; text?: string }, opts: { keepalive: boolean }) => {
       dispatched.current = true;
-      const saved = await putTask({ runId, weekId, taskId: block.id, linkUrl: value.link, text: value.text, keepalive: opts.keepalive });
+      const saved = await putTask({ runId, weekId, taskId: block.id, ...value, keepalive: opts.keepalive });
       onSaved(saved);
     },
     [block.id, onSaved, runId, weekId],
@@ -125,11 +126,6 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   useRegisterFlush(saver.flush);
 
   const linkProblem = wantsLink ? handInLinkProblem(link, block.driveOnly) : null;
-  /** What goes out: the link only once it is one the box takes, so the route is never sent what it refuses. */
-  const sendable = (next: { link: string; text: string }) => ({
-    link: handInLinkProblem(next.link, block.driveOnly) === null ? next.link.trim() : storedLink,
-    text: next.text,
-  });
   const change = (next: { link: string; text: string }) => {
     setTouched(true);
     setLink(next.link);
@@ -139,8 +135,10 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
       saver.cancel();
       return;
     }
-    const out = sendable(next);
-    if (out.link === storedLink.trim() && out.text.trim() === storedText.trim() && !dispatched.current) {
+    // What goes out: only the parts the task asks for now, its link only once it is one the box takes.
+    const out = taskSaveBody(block, next);
+    const unchanged = (out.linkUrl ?? storedLink.trim()) === storedLink.trim() && (out.text ?? storedText).trim() === storedText.trim();
+    if (unchanged && !dispatched.current) {
       saver.cancel();
       return;
     }
@@ -157,10 +155,12 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
       await saver.flush();
       const at = await finishTask({ runId, weekId, taskId: block.id });
       setFinishedAt(at);
+      // What the row now holds: what went out, and as stored for any part that did not.
+      const out = taskSaveBody(block, { link, text });
       onSaved({
         ...(row ?? emptyRow(runId, weekId, block.id)),
-        linkUrl: sendable({ link, text }).link || null,
-        text: text.trim() || null,
+        linkUrl: (out.linkUrl ?? storedLink).trim() || null,
+        text: (out.text ?? storedText).trim() || null,
         finishedAt: at,
       });
     } catch (err) {

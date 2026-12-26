@@ -1,4 +1,4 @@
-import { closesWithAnswer, closesWithLink, type PartBlock, type WeekBlock } from "./model";
+import { closesWithAnswer, closesWithLink, type PartBlock, type PartChild, type WeekBlock } from "./model";
 import { isCounted, noNeeds, partNeeds, taskNeeds, type TaskNeeds } from "./progress";
 
 /**
@@ -19,9 +19,11 @@ import { isCounted, noNeeds, partNeeds, taskNeeds, type TaskNeeds } from "./prog
  * of words alone) is listed and never counted.
  *
  * ITS TIME is the section's minutes, added up from the blocks that carry
- * them (a task, a link box), when it has them; otherwise the time the section
- * was written with ("About 40 minutes"); otherwise none. The week's total is
- * the sum of the rows' minutes, and only when every counted row has them.
+ * them (a task, a link box), when every block of it that takes time carries
+ * a number, or when the section was written with no time of its own;
+ * otherwise the time the section was written with ("About 40 minutes");
+ * otherwise none. The week's total is the sum of the rows' minutes, and only
+ * when every counted row has them.
  *
  * Pure: imports nothing but the model and the count.
  */
@@ -44,7 +46,7 @@ export type SectionRow = {
   /** Its number among the week's sections (1 for the first), or null for a case study at the top. */
   number: number | null;
   title: string;
-  /** Whole minutes, added up from its blocks, or null when they carry none. */
+  /** Whole minutes, added up from its blocks, or null when they carry none or the sum would leave out one that takes time (`minutesOf`). */
   minutes: number | null;
   /** The time as the section was written ("About 40 minutes"), or "". Read only when `minutes` is null. */
   time: string;
@@ -60,13 +62,34 @@ export type WeekSections = {
   totalMinutes: number | null;
 };
 
-/** The minutes a section's blocks carry, summed, or null when none carries any. */
+/**
+ * The blocks of a section that take a person time: everything they read, tick,
+ * write, pick or do. Words alone (a paragraph, a table) take none. Only a task
+ * and a link box can carry their minutes as a number.
+ */
+function takesTime(child: PartChild): boolean {
+  return child.type !== "text" && child.type !== "table";
+}
+
+/**
+ * A section's minutes, summed from its blocks, or null when the sum would not
+ * be the section's time. The sum stands only when every block that takes time
+ * carries a number, or when the section was written with no time of its own;
+ * otherwise a reading with no number would be left out of it, and the time
+ * the section was written with ("About 40 minutes") is the truer one. Null
+ * too when no block carries a number.
+ */
 function minutesOf(part: PartBlock): number | null {
   let sum: number | null = null;
+  let everyOne = true;
   for (const child of part.blocks) {
-    if ((child.type === "task" || child.type === "linkBox") && child.minutes !== null) sum = (sum ?? 0) + child.minutes;
+    if (!takesTime(child)) continue;
+    const minutes = child.type === "task" || child.type === "linkBox" ? child.minutes : null;
+    if (minutes === null) everyOne = false;
+    else sum = (sum ?? 0) + minutes;
   }
-  return sum;
+  if (sum === null) return null;
+  return everyOne || !part.time.trim() ? sum : null;
 }
 
 /** What finishes one section, in the order its blocks ask for it. */

@@ -72,14 +72,19 @@ export function putFillIn(args: BoxWrite & { boxId: string }): Promise<ExerciseR
 
 /**
  * A person's own task, saved as they type: its link and its short answer as
- * they stand (`PUT /api/courses/runs/[runId]/tasks/[taskId]`).
+ * they stand (`PUT /api/courses/runs/[runId]/tasks/[taskId]`). A part left
+ * out is left as it is stored.
  */
-export function putTask(args: { runId: string; weekId: string; taskId: string; linkUrl: string; text: string; keepalive: boolean }): Promise<ExerciseResponseWire> {
+export function putTask(args: { runId: string; weekId: string; taskId: string; linkUrl?: string; text?: string; keepalive: boolean }): Promise<ExerciseResponseWire> {
   return storedRow(() =>
     fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/tasks/${encodeURIComponent(args.taskId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ weekId: args.weekId, linkUrl: args.linkUrl, text: args.text }),
+      body: JSON.stringify({
+        weekId: args.weekId,
+        ...(args.linkUrl !== undefined ? { linkUrl: args.linkUrl } : {}),
+        ...(args.text !== undefined ? { text: args.text } : {}),
+      }),
       keepalive: args.keepalive,
     }),
   );

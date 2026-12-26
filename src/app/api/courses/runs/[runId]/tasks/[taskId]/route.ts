@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
-import { saveProblem } from "@/lib/courses/handIns/model";
+import { saveProblem, taskSaveParts } from "@/lib/courses/handIns/model";
 import { ONLY_TAKING_PART, SAVE_FAILED, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekTaskBlocks } from "@/lib/courses/weekBlocks/reader";
@@ -18,7 +18,7 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
 
 /**
  * A PERSON'S OWN TASK, SAVED AS THEY TYPE: `PUT /api/courses/runs/[runId]/tasks/[taskId]`
- * with `{ weekId, linkUrl, text }`, the task's link and its short answer as
+ * with `{ weekId, linkUrl?, text? }`, the task's link and its short answer as
  * they stand. Finishing it is its own route (`./finish/route.ts`).
  *
  * WHERE IT IS STORED. In `courseExerciseResponses`, as a row of its own kind
@@ -38,12 +38,17 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  *
  * WHICH TASK. A Task block of the week as this person reads it (their group's
  * copy when it has one, the run's otherwise), by the one reader of a week
- * (`weekTaskBlocks`). A link is taken only when the task asks for one, and
- * only one the box takes (https, at most the store's length, and Google
- * Drive or Docs only when the task says so, by the check an application's
- * link questions use); an answer only when it asks for one, at most the
- * store's length. Over the task's most words is saved, as typed, and
- * refused only by Finish.
+ * (`weekTaskBlocks`). A link the task asks for is taken only when it is one
+ * the box takes (https, at most the store's length, and Google Drive or Docs
+ * only when the task says so, by the check an application's link questions
+ * use); an answer it asks for, at most the store's length. Over the task's
+ * most words is saved, as typed, and refused only by Finish.
+ *
+ * A PART NOT SENT, OR NOT ASKED FOR NOW, IS LEFT AS IT IS STORED
+ * (`taskSaveParts`). Once a task's "what finishes it" changes after somebody
+ * saved, the part it no longer asks for is neither refused nor stored, and
+ * whatever was saved for it stays as it was, so they can go on saving what it
+ * does ask for. "" empties a part.
  *
  * THE WEEK STAYS OPEN, as every box's route: refused only once the programme
  * has closed, asked inside the transaction that writes. A row of any other
@@ -96,8 +101,6 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   if ((body.linkUrl !== undefined && typeof body.linkUrl !== "string") || (body.text !== undefined && typeof body.text !== "string")) {
     return NextResponse.json({ error: "Send your link and your answer as text." }, { status: 400 });
   }
-  const linkUrl = typeof body.linkUrl === "string" ? body.linkUrl.trim() : "";
-  const text = typeof body.text === "string" ? body.text.trim() : "";
 
   // ---- Who: somebody taking part, for their own task --------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
@@ -107,14 +110,16 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
   const { week } = await resolveWeekDoc(db, runId, seat.copyGroupId, weekId);
   const task = week && isBlockWeek(week) ? (weekTaskBlocks(week).find((entry) => entry.block.id === taskId)?.block ?? null) : null;
   if (!task) return NextResponse.json({ error: TASK_NOT_HERE }, { status: 404 });
-  const problem = saveProblem(task, linkUrl, text);
+  // Only the parts the task asks for now: one it no longer asks for is neither refused nor stored.
+  const parts = taskSaveParts(task, body);
+  const problem = saveProblem(task, parts);
   if (problem) return NextResponse.json({ error: finishProblemWords(problem) }, { status: 400 });
 
   const id = exerciseResponseId(runId, actor.uid, weekId, taskId);
   const ref = db.collection("courseExerciseResponses").doc(id);
   const now = new Date();
-  // What the transaction found, for the echo: when it was last saved and first finished.
-  const found: { savedAt: Date | null; finishedAt: Date | null } = { savedAt: now, finishedAt: null };
+  // What the transaction found, for the echo: when it was last saved and first finished, and what the row holds.
+  const found: { savedAt: Date | null; finishedAt: Date | null; linkUrl: string; text: string } = { savedAt: now, finishedAt: null, linkUrl: "", text: "" };
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemKind: "task" as const, itemId: taskId };
 
   try {
@@ -134,8 +139,15 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
       if (prior && prior.uid !== actor.uid) throw new TaskRefusal("That task holds something else.", 409);
       const firstSentAt = prior ? instantOf(prior.firstSentAt) : null;
       found.finishedAt = firstSentAt;
-      const sameLink = (typeof prior?.linkUrl === "string" ? prior.linkUrl : "") === linkUrl;
-      const sameText = (typeof prior?.text === "string" ? prior.text : "") === text;
+      // A part not sent, or not asked for now, stays as it is stored.
+      const priorLink = typeof prior?.linkUrl === "string" ? prior.linkUrl : "";
+      const priorText = typeof prior?.text === "string" ? prior.text : "";
+      const linkUrl = parts.linkUrl ?? priorLink;
+      const text = parts.text ?? priorText;
+      found.linkUrl = linkUrl;
+      found.text = text;
+      const sameLink = priorLink === linkUrl;
+      const sameText = priorText === text;
       // A save that changes nothing writes nothing: the last save stays the mark.
       if (prior && sameLink && sameText) {
         found.savedAt = instantOf(prior.updatedAt);
@@ -185,7 +197,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
     return NextResponse.json({ error: SAVE_FAILED }, { status: 500 });
   }
 
-  const { savedAt: saved, finishedAt: finished } = found;
+  const { savedAt: saved, finishedAt: finished, linkUrl, text } = found;
   // Echoed from what was written: the task shows what it holds, to its writer.
   const response: ExerciseResponseWire = {
     id,

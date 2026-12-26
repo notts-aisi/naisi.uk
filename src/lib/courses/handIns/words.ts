@@ -4,7 +4,7 @@ import type { FinishProblem, LinkProblem } from "./model";
 /**
  * THE WORDS OF A TASK AND A LINK BOX, as a participant meets them on their
  * week's page, and as the routes refuse. Sentence case, British English, no
- * dashes. The board's words where it draws them.
+ * dashes.
  *
  * Pure, with nothing but words.
  */
@@ -38,7 +38,6 @@ export const NOT_SAVED = "Not saved. It tries again as you type.";
 export const TASK_NOT_HERE = "That task isn’t on this week any more. Reload the page.";
 export const LINK_BOX_NOT_HERE = "That box isn’t on this week any more. Reload the page.";
 export const ONLY_TAKING_PART = "Only somebody taking part in this course can do its tasks.";
-export const NOT_THIS_TASKS = "That isn’t something this task asks for.";
 export const ANSWER_TOO_LONG = "That answer is too long to keep.";
 export const FINISH_FAILED = "That didn’t finish. Check your connection and try again.";
 export const SAVE_FAILED = "Couldn’t save that just now. It tries again as you type.";
@@ -70,10 +69,11 @@ export function finishedOnWords(day: string): string {
 }
 
 /**
- * Who can read a task's link and short answer, under its button: "Rahul, Maya
- * and the admins can read this, with your name. Other people in your group
- * can’t. You can change it later." For a facilitator's own work, the lead and
- * the admins only.
+ * Who can read a task's link and short answer, under its button: the group's
+ * facilitators and the programme's lead by first name, then "and the admins
+ * can read this, with your name. Other people in your group can’t. You can
+ * change it later." For a facilitator's own work, the lead and the admins
+ * only.
  */
 export function taskReadersWords(names: readonly string[]): string {
   return `${namesAnd([...names, "the admins"])} can read this, with your name. Other people in your group can’t. You can change it later.`;
@@ -108,7 +108,5 @@ export function finishProblemWords(problem: FinishProblem): string {
       return `Your short answer is ${problem.words} words. The most is ${problem.most}.`;
     case "tooLong":
       return ANSWER_TOO_LONG;
-    case "notAsked":
-      return NOT_THIS_TASKS;
   }
 }
