@@ -257,12 +257,26 @@ export const POLICIES: Record<
     // (`toldOnHome`). Told, not asked: `LAST_PRIVACY_VERSION_ASKED` stays 15.
     // Its date is the day it reaches the site.
     //
+    // v25 is a conduct record as a note for admins and nothing more: one
+    // sentence comes out of "Conduct", the one that said we would tell
+    // somebody when a decision went against them because of a concern and
+    // that they could reply, since nothing on the site does either. The
+    // sentence after it stays: a person can still ask for their conduct
+    // record. "What's changed" says so, and keeps v24's, v23's, v22's, v21's,
+    // v20's, v19's, v18's and v17's lines under v25's, each with its date. It
+    // takes back something a person was told they would hear, so it is told
+    // on Home (`toldOnHome`). Told, not asked: `LAST_PRIVACY_VERSION_ASKED`
+    // stays 15. Its date is the day it reaches the site, set when it is
+    // promoted, together with the date v25's "What changed in version 24"
+    // line quotes.
+    //
     // Keep this comment ABOVE `versions:`, never between the `[` and the first
     // `{`: tests/funnel-harness-guards.test.mjs reads the current version out
     // of this file with a regex that allows only whitespace across that gap,
     // so a comment sitting there leaves the guard unable to read the very
     // number it exists to pin. Anywhere else in the file is fine.
     versions: [
+      { version: 25, lastUpdated: "26 December 2026", toldOnHome: true },
       { version: 24, lastUpdated: "10 December 2026", toldOnHome: true },
       { version: 23, lastUpdated: "29 November 2026", toldOnHome: true },
       { version: 22, lastUpdated: "22 November 2026", toldOnHome: true },

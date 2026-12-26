@@ -96,11 +96,12 @@ describe("what the line says, and which versions have one", () => {
     }
   });
 
-  test("versions 17, 18, 20, 21, 22, 23 and 24 are told on Home, and no other: version 19 changed nothing about how information is used", () => {
+  test("versions 17, 18, 20, 21, 22, 23, 24 and 25 are told on Home, and no other: version 19 changed nothing about how information is used", () => {
     const told = policies.POLICIES.privacy.versions.filter((version) => version.toldOnHome !== undefined);
     assert.deepEqual(
       told.map((version) => [version.version, version.toldOnHome]),
       [
+        [25, true],
         [24, true],
         [23, true],
         [22, true],
@@ -120,15 +121,18 @@ describe("what the line says, and which versions have one", () => {
     // told as well; version 23 records who took somebody off a programme and
     // may email them and their group's facilitators, so it is told too;
     // version 24 says what applying to each course keeps and who reads it,
-    // so it is told as well.
-    assert.equal(policies.currentPolicy("privacy").version, 24);
+    // so it is told as well; version 25 takes back the promise to tell
+    // somebody when a concern on their conduct record counted against them,
+    // so it is told too.
+    assert.equal(policies.currentPolicy("privacy").version, 25);
     assert.equal(policies.currentPolicy("privacy").toldOnHome, true);
     assert.equal(policies.POLICIES.terms.versions.some((version) => version.toldOnHome !== undefined), false);
   });
 
-  test("the link lands on what changed: the current policy's first paragraph, with versions 23's, 22's, 21's, 20's, 19's, 18's and 17's changes kept under it", () => {
+  test("the link lands on what changed: the current policy's first paragraph, with versions 24's, 23's, 22's, 21's, 20's, 19's, 18's and 17's changes kept under it", () => {
     const current = read(`src/content/legal/privacy/v${policies.currentPolicy("privacy").version}.tsx`).replace(/\s+/g, " ");
-    const anchor = current.indexOf('<p id="whats-changed"> <strong>What&apos;s changed in version 24:</strong>');
+    const anchor = current.indexOf('<p id="whats-changed"> <strong>What&apos;s changed in version 25:</strong>');
+    const twentyFour = current.indexOf("<strong>What changed in version 24, on 10 December 2026:</strong>");
     const twentyThree = current.indexOf("<strong>What changed in version 23, on 29 November 2026:</strong>");
     const twentyTwo = current.indexOf("<strong>What changed in version 22, on 22 November 2026:</strong>");
     const twentyOne = current.indexOf("<strong>What changed in version 21, on 22 November 2026:</strong>");
@@ -137,12 +141,13 @@ describe("what the line says, and which versions have one", () => {
     const eighteen = current.indexOf("<strong>What changed in version 18, on 13 November 2026:</strong>");
     const seventeen = current.indexOf("<strong>What changed in version 17, on 12 November 2026:</strong>");
     const summary = current.indexOf('<h2 id="in-short">');
-    assert.ok(anchor !== -1 && anchor < twentyThree && twentyThree < twentyTwo && twentyTwo < twentyOne && twentyOne < twenty && twenty < nineteen && nineteen < eighteen && eighteen < seventeen && seventeen < summary, "what each told version changed is not at the anchor the line links to, newest first, before the summary");
+    assert.ok(anchor !== -1 && anchor < twentyFour && twentyFour < twentyThree && twentyThree < twentyTwo && twentyTwo < twentyOne && twentyOne < twenty && twenty < nineteen && nineteen < eighteen && eighteen < seventeen && seventeen < summary, "what each told version changed is not at the anchor the line links to, newest first, before the summary");
     assert.equal(current.split('id="whats-changed"').length, 2, "the anchor is on the page more than once, or not at all");
   });
 });
 
 describe("a week from a told version's date, on the real policy list", () => {
+  const from25 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 25).lastUpdated);
   const from24 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 24).lastUpdated);
   const from23 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 23).lastUpdated);
   const from22 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 22).lastUpdated);
@@ -150,6 +155,7 @@ describe("a week from a told version's date, on the real policy list", () => {
   const from20 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 20).lastUpdated);
   const from18 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 18).lastUpdated);
   const from17 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 17).lastUpdated);
+  const end25 = dayAt(from25, 7);
   const end24 = dayAt(from24, 7);
   const end23 = dayAt(from23, 7);
   const end22 = dayAt(from22, 7);
@@ -159,9 +165,9 @@ describe("a week from a told version's date, on the real policy list", () => {
   const end17 = dayAt(from17, 7);
   /** The newest told version whose week `day` is inside, or null. */
   const expectedOn = (day) =>
-    day >= from24 && day < end24 ? 24 : day >= from23 && day < end23 ? 23 : day >= from22 && day < end22 ? 22 : day >= from21 && day < end21 ? 21 : day >= from20 && day < end20 ? 20 : day >= from18 && day < end18 ? 18 : day >= from17 && day < end17 ? 17 : null;
+    day >= from25 && day < end25 ? 25 : day >= from24 && day < end24 ? 24 : day >= from23 && day < end23 ? 23 : day >= from22 && day < end22 ? 22 : day >= from21 && day < end21 ? 21 : day >= from20 && day < end20 ? 20 : day >= from18 && day < end18 ? 18 : day >= from17 && day < end17 ? 17 : null;
 
-  test("the seven dates: versions 17, 18, 20, 21, 22 and 23 as they went live, version 24 as it is set", () => {
+  test("the eight dates: versions 17, 18, 20, 21, 22 and 23 as they went live, versions 24 and 25 as they are set", () => {
     assert.equal(from17, "2026-11-12");
     assert.equal(from18, "2026-11-13");
     assert.equal(from20, "2026-11-17");
@@ -178,20 +184,23 @@ describe("a week from a told version's date, on the real policy list", () => {
     // The day version 24 reaches the site: after version 23's week has ended, so no two weeks overlap.
     assert.equal(from24, "2026-12-10");
     assert.ok(end23 < from24);
+    // The day version 25 reaches the site: after version 24's week has ended, so no two weeks overlap.
+    assert.equal(from25, "2026-12-26");
+    assert.ok(end24 < from25);
     const numbers = policies.POLICIES.privacy.versions.map((v) => v.version);
     assert.deepEqual(numbers, [...numbers].sort((a, b) => b - a), "the privacy list is not newest first by number");
   });
 
-  test("every day from the day before version 17's date to the day after version 24's last: nothing, version 17's line, version 18's, version 20's, version 22's, version 23's, nothing, version 24's, nothing; version 21's week is version 22's", () => {
+  test("every day from the day before version 17's date to the day after version 25's last: nothing, version 17's line, version 18's, version 20's, version 22's, version 23's, nothing, version 24's, nothing, version 25's, nothing; version 21's week is version 22's", () => {
     const seen = new Set();
-    for (let day = dayAt(from17, -1); day <= dayAt(end24, 1); day = dayAt(day, 1)) {
+    for (let day = dayAt(from17, -1); day <= dayAt(end25, 1); day = dayAt(day, 1)) {
       // Noon in London.
       const line = updateLine.policyUpdateLine(londonAt(day, "12:00"));
       const expected = expectedOn(day);
       assert.deepEqual(line, expected === null ? null : { version: expected, ...SAID }, day);
       seen.add(expected);
     }
-    for (const version of [null, 17, 18, 20, 22, 23, 24]) assert.ok(seen.has(version), `the run never reached ${version}`);
+    for (const version of [null, 17, 18, 20, 22, 23, 24, 25]) assert.ok(seen.has(version), `the run never reached ${version}`);
     // Version 21 shares version 22's day, so on this list its line is never the one shown.
     assert.ok(!seen.has(21), "version 21's line shows although version 22 shares its day");
   });
@@ -233,6 +242,11 @@ describe("a week from a told version's date, on the real policy list", () => {
     assert.equal(told(from24, "00:00"), 24);
     assert.equal(last(end24), 24);
     assert.equal(told(end24, "00:00"), null);
+    // Nothing between version 24's week and version 25's date, then version 25's line from its date to its seventh day.
+    assert.equal(last(from25), null);
+    assert.equal(told(from25, "00:00"), 25);
+    assert.equal(last(end25), 25);
+    assert.equal(told(end25, "00:00"), null);
   });
 
   test("version 19, which is not told on Home, neither shows a line of its own nor ends version 18's", () => {
@@ -248,7 +262,7 @@ describe("a week from a told version's date, on the real policy list", () => {
 
   test("the current version, which is told on Home, shows its own line from its own first day", () => {
     const current = policies.currentPolicy("privacy");
-    assert.equal(current.version, 24);
+    assert.equal(current.version, 25);
     const line = updateLine.policyUpdateLine(londonAt(updateLine.civilDayOf(current.lastUpdated), "12:00"));
     assert.deepEqual(line, { version: current.version, ...SAID });
   });
@@ -675,6 +689,16 @@ describe("the browser suite reads the same rule", () => {
     assert.equal(settled(dayAt(end24, -1), "23:49"), true);
     assert.equal(settled(dayAt(end24, -1), "23:51"), false);
     assert.equal(settled(end24, "00:11"), true);
+    // Version 25's week, from its date, ends with its seventh day; nothing is shown between version 24's week and version 25's date.
+    const from25 = updateLine.civilDayOf(policies.POLICIES.privacy.versions.find((v) => v.version === 25).lastUpdated);
+    const end25 = dayAt(from25, 7);
+    assert.ok(end24 < from25);
+    assert.equal(settled(dayAt(from25, -1), "23:55"), false);
+    assert.equal(settled(from25, "00:05"), false);
+    assert.equal(settled(dayAt(from25, 1), "23:59"), true);
+    assert.equal(settled(dayAt(end25, -1), "23:49"), true);
+    assert.equal(settled(dayAt(end25, -1), "23:51"), false);
+    assert.equal(settled(end25, "00:11"), true);
   });
 
   test("what it looks for is what Home draws: the sentence, the link, the button's name and the key", async () => {

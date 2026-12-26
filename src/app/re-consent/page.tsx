@@ -115,8 +115,10 @@ export default async function ReConsentPage() {
             before each of their sessions, so it adds one too, as does
             version 22, which says who opens a message about access needs,
             version 23, which says what we record and who is told when we
-            take somebody off a programme, and version 24, which says what
-            applying to each course on its own keeps about you.
+            take somebody off a programme, version 24, which says what
+            applying to each course on its own keeps about you, and version
+            25, which no longer says we tell you about a decision a concern
+            on your conduct record caused.
             Each clause is held to the current policy's own sentence by
             tests/privacy-policy.test.mjs. */}
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
@@ -226,6 +228,15 @@ export default async function ReConsentPage() {
           courses in and when you are free; who reads an application; how you
           hear a decision and how you answer it; and that past fellows’ words
           can appear on a course’s page with their agreement.
+        </p>
+        {/* Version 25's line is the policy's own "What's changed in version
+            25", word for word. */}
+        <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
+          <strong style={{ color: "var(--color-text)" }}>What changed in version 25.</strong>{" "}
+          We no longer say that we&apos;ll tell you if a decision goes against
+          you because of a concern on your conduct record, or that you can
+          reply to one. Your conduct record is still personal data about you,
+          and you can still ask us for it.
         </p>
         <p style={{ color: "var(--color-text-muted)", marginTop: "var(--space-4)", lineHeight: 1.6 }}>
           Read the full{" "}
