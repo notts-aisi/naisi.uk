@@ -652,10 +652,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Surveys tab's own address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; for an intake it sends the lead and admins on to the first view that opens " +
+      "for one, and reads nothing of its surveys, check-ins or reports",
     why:
-      "a programme's Surveys tab, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "a programme's Surveys tab, for its lead and admins. It reaches the round only through loadHubProgrammeRun, " +
+      "which reads a combined form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]": {
     kind: "form",
@@ -6392,9 +6396,14 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "the Messages tab, for an intake as for a programme: the updates on the run the intake names, and the composer's counts of that run's told places and facilitators" },
   ],
   // The Surveys tab's views that read the run's own records or the surveys
-  // whose audience names the intake. Its Overview and Check-ins are not here:
-  // a week of check-ins shows only once the scheduler's job has fixed it, and
-  // that job reads the combined forms alone.
+  // whose audience names the intake, and the tab's own address, which sends an
+  // intake on to the first of them. Check-ins is not here: a week of check-ins
+  // shows only once the scheduler's job has fixed it, and that job reads the
+  // combined forms alone.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
+    { doors: [], why: "the Surveys tab's own address: for an intake, after the gate, it sends the lead and admins on to the first view the row draws for one, and reads nothing of the intake's surveys, check-ins or reports" },
+  ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
     { doors: [], why: "the Surveys tab's Before view, for an intake as for a programme: the surveys whose audience names the term and the intake, totals and comments, never a name" },

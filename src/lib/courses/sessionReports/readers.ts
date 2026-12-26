@@ -23,9 +23,9 @@ import { RUN_REPORTS_WORDS, REPORT_WORDS } from "./words";
  * gate lets review the answer, each as `besideScopeOf` says.
  *
  * Who may read them is decided by the page that calls this, before it does
- * (`loadProgrammeRun`: the lead of the programme that names the run, or an
- * admin; for one person's lines, the reading view's own gate and then
- * `besideScopeOf`). Nothing here asks who is reading, so nothing here may be
+ * (the page's gate, `loadHubProgrammeRun`: the lead of the programme or intake
+ * that names the run, or an admin; for one person's lines, the reading view's
+ * own gate and then `besideScopeOf`). Nothing here asks who is reading, so nothing here may be
  * called before that decision, and no route hands these rows to a browser.
  *
  * Each report comes back whole, with its group, its writer's name and the

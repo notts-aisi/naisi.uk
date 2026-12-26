@@ -5336,7 +5336,7 @@ describe("the course hub passage", () => {
         ],
         [leadPage, "the programme's session reports, for its lead and admins (loadHubProgrammeRun, an intake's as a programme's)"],
         // CHANGED ON PURPOSE: was the Surveys tab's page, which counted the run's reports for its row.
-        ["src/lib/surveys/leadOverview.ts", "the Surveys tab's Overview, made only by its page after the tab's gate (loadProgrammeRun): each week's count, how it went on average and the parts named, never what a report says"],
+        ["src/lib/surveys/leadOverview.ts", "the Surveys tab's Overview, made only by its page after the tab's gate (loadHubProgrammeRun, a combined form's alone): each week's count, how it went on average and the parts named, never what a report says"],
         // The report beside the work: held by the test after this one. (The written answer's review page's loader,
         // kept behind This week's work's Written answer column after its page was retired, reads none now.)
         [
@@ -6627,7 +6627,7 @@ describe("the course hub passage", () => {
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
-          "the programme's lead and admins (loadProgrammeRun first): its Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks with their floors, made on the server, never a name, a group or a row per person",
+          "the programme's lead and admins (loadHubProgrammeRun first; an intake's are sent on to its first view and read nothing here): its Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks with their floors, made on the server, never a name, a group or a row per person",
         ],
         // CHANGED ON PURPOSE (v15, "The programme's lead sees the totals and
         // comments of its surveys"): the tab's views. Before, End and
@@ -8500,14 +8500,15 @@ describe("the check-in passage", () => {
     assert.match(reads, /if \(!isProgrammeAudience\(survey\.audience, roundId, programmeId\)\) return null;/);
     // Its pages, the Surveys tab's views and one survey's results, each ask the lead's gate before any survey is read.
     const TABS = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys";
-    // CHANGED ON PURPOSE: Before, End, Follow-ups and one survey's results
-    // decide through loadHubProgrammeRun, the same gate for a programme and
-    // for an intake of a per-course term; the Overview and Check-ins still
-    // through loadProgrammeRun, the combined form's alone.
+    // CHANGED ON PURPOSE: the Overview, Before, End, Follow-ups and one
+    // survey's results decide through loadHubProgrammeRun, the same gate for a
+    // programme and for an intake of a per-course term (the Overview sends an
+    // intake on to its first view); Check-ins still through loadProgrammeRun,
+    // the combined form's alone.
     const HUB = "loadHubProgrammeRun(db, user, roundId, programmeId)";
     const FORM = "loadProgrammeRun(db, user, roundId, programmeId)";
     for (const [page, reader, asks] of [
-      [`${TABS}/page.tsx`, "leadSurveysOverview(", FORM],
+      [`${TABS}/page.tsx`, "leadSurveysOverview(", HUB],
       [`${TABS}/before/page.tsx`, "leadSurveysTab(db,", HUB],
       [`${TABS}/end/page.tsx`, "leadSurveysTab(db,", HUB],
       [`${TABS}/follow-ups/page.tsx`, "leadSurveysTab(db,", HUB],

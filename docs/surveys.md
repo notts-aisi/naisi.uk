@@ -1209,14 +1209,17 @@ Each programme's tabs have **Surveys**, between Messages and Settings
 the programme's lead and admins and not drawn for a reviewer, whose tabs are
 Applications alone. A survey's results there have no floor and show as answers
 come in (a week of check-ins keeps its floors, below). Every page under it asks
-who the caller is before it reads anything: Before, End, Follow-ups, one
-survey's results and the facilitators' reports through `loadHubProgrammeRun`,
-which reads a programme on a combined form and an intake of a per-course term
-alike; the Overview and Check-ins through `loadProgrammeRun`, the combined
-form's alone, because a week of check-ins shows only once the
-`surveys-check-in-weeks` job has fixed it and that job reads the combined forms
-alone, so for an intake they say there is no programme here. The
-admin area is closed during a view-as session, and no page writes.
+who the caller is before it reads anything: the Overview, Before, End,
+Follow-ups, one survey's results and the facilitators' reports through
+`loadHubProgrammeRun`, which reads a programme on a combined form and an intake
+of a per-course term alike; Check-ins through `loadProgrammeRun`, the combined
+form's alone. An intake has no Overview or Check-ins yet, because a week of
+check-ins shows only once the `surveys-check-in-weeks` job has fixed it and that
+job reads the combined forms alone: the tab's own address sends an intake's lead
+and admins on to Before, the row of views draws only Before, Facilitators'
+reports, End and Follow-ups for one (`surveysViewsFor`), and Check-ins says
+there is no programme here. The admin area is closed during a view-as session,
+and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
 its gate has answered (`SurveysViews` in `src/features/applications/surveys/`),

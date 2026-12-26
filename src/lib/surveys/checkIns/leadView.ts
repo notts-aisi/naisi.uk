@@ -34,8 +34,9 @@ import { frozenWeeksOf, marksOf, ofProgramme, sessionsOf, weekNumbersOf } from "
  * another programme's lead would see. Answers are read through `answersOf`,
  * the reader every Results and the register's card count with, and only for
  * the check-ins the reader may see. Who may ask is the page's business: it
- * holds the caller to the programme's lead or an admin first
- * (`loadProgrammeRun`).
+ * holds the caller to the programme's lead or an admin first (the Check-ins
+ * view's `loadProgrammeRun`, or the Overview's `loadHubProgrammeRun`, which
+ * reads this only for a combined form).
  */
 
 /** One group's check-in in a week, for an admin. */

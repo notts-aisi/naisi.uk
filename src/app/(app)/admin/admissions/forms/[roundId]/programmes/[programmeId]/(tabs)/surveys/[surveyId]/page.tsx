@@ -3,6 +3,7 @@ import { SurveysFrame, type SurveysView } from "@/features/applications/surveys/
 import ResultsTab from "@/features/surveys/admin/ResultsTab";
 import styles from "@/features/surveys/admin/surveyAdmin.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { resultsView } from "@/lib/surveys/adminView";
@@ -63,10 +64,12 @@ export default async function ProgrammeSurveyResultsPage({
       </section>
     );
   }
+  // An intake's row of views draws only the views that open for one.
+  const perCourse = isPerCourseReading(outcome.form);
   const survey = await leadSurveyOf(db, roundId, programmeId, surveyId);
   if (!survey) {
     return (
-      <SurveysFrame roundId={roundId} programmeId={programmeId} current={null}>
+      <SurveysFrame roundId={roundId} programmeId={programmeId} perCourse={perCourse} current={null}>
         <section className={styles.card}>
           <p className={styles.lead}>{LEAD_RESULTS_WORDS.notHere}</p>
         </section>
@@ -75,7 +78,7 @@ export default async function ProgrammeSurveyResultsPage({
   }
   const view = await resultsView(db, survey, false, { commentsInOrder: "words" });
   return (
-    <SurveysFrame roundId={roundId} programmeId={programmeId} current={viewOf(stageOf(survey.kind))}>
+    <SurveysFrame roundId={roundId} programmeId={programmeId} perCourse={perCourse} current={viewOf(stageOf(survey.kind))}>
       <div className={styles.section}>
         <section className={styles.card} aria-labelledby="programme-survey">
           <h2 id="programme-survey" className={styles.sectionTitle}>

@@ -4,6 +4,7 @@ import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import ReportCard from "@/features/courses/report/ReportCard";
 import styles from "@/features/courses/report/sessionReport.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { readRunSessionReports } from "@/lib/courses/sessionReports/readers";
 import { RUN_REPORTS_WORDS, sessionName } from "@/lib/courses/sessionReports/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -50,9 +51,11 @@ export default async function ProgrammeSessionReportsPage({
     );
   }
   const { view } = outcome;
+  // An intake's row of views draws only the views that open for one.
+  const perCourse = isPerCourseReading(outcome.form);
   if (!view.run) {
     return (
-      <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="reports">
+      <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="reports">
         <RunBlank view={view} />
       </SurveysFrame>
     );
@@ -60,7 +63,7 @@ export default async function ProgrammeSessionReportsPage({
   // Named as this reader is shown people (`nameForViewer`).
   const weeks = await readRunSessionReports(db, view.run.id, user);
   return (
-    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="reports">
+    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="reports">
       <div className={styles.page}>
         <header className={styles.head}>
           <h2 className={styles.title}>{RUN_REPORTS_WORDS.title}</h2>

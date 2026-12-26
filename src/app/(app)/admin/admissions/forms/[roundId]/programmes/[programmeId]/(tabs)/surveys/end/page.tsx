@@ -2,6 +2,7 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import LeadSurveysTab from "@/features/surveys/lead/LeadSurveysTab";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { leadSurveysTab } from "@/lib/surveys/leadTab";
@@ -49,10 +50,12 @@ export default async function ProgrammeSurveysEndPage({
     );
   }
   const { view } = outcome;
+  // An intake's row of views draws only the views that open for one.
+  const perCourse = isPerCourseReading(outcome.form);
   const tab = await leadSurveysTab(db, { roundId: view.roundId, programmeId: view.programmeId, runId: view.run?.id ?? null }, new Date());
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   return (
-    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="end">
+    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="end">
       <LeadSurveysTab view={tab} base={base} stage="end" />
     </SurveysFrame>
   );

@@ -43,7 +43,8 @@ import { leadSurveyRows, type LeadSurveyRow } from "./leadTab";
  *    group, a name or anything of the review it came from.
  *
  * Who may ask is the caller's business: the page holds the caller to the
- * programme's lead or an admin first (`loadProgrammeRun`).
+ * programme's lead or an admin first, by the page's gate (`loadHubProgrammeRun`,
+ * which reads this only for a combined form: an intake is sent on to its first view).
  */
 
 /** One week of the check-ins, as the two charts draw it: each figure only once the week shows. */

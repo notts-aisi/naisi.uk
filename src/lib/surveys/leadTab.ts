@@ -39,7 +39,8 @@ import { AFTER_SURVEY_CARD_WORDS, haveAnsweredParts, leadSurveyLineWords, leadSu
  *    or a draft, whose words can still change.
  *
  * Who may ask is the caller's business: the page holds the caller to the
- * programme's lead or an admin first (`loadProgrammeRun`).
+ * programme's lead or an admin first, by the page's gate (`loadHubProgrammeRun`,
+ * for a programme or an intake of a per-course term alike).
  */
 
 /** The questions of the survey at the end the design calls "How it went": Q1, Q2 and Q3 of the questionnaire, by their fixed ids. */
