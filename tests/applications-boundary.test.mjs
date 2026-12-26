@@ -464,6 +464,43 @@ test("no applicant root, public page or the applicant-safe names module can reac
   );
 });
 
+// ---------------------------------------------------------------------------
+// 3b. Places, counted
+// ---------------------------------------------------------------------------
+
+/** The one module that counts an intake's places, and the one that words the question a send past them asks. */
+const PLACES_MODULE = "src/lib/applications/intakes/decide/places.ts";
+const PLACES_WORDS_MODULE = "src/lib/applications/intakes/decide/model.ts";
+/** The question and its yes, used in code: a number of places and being over it, in words. */
+const PLACES_WORDS = /\b(?:overPlacesQuestion|sendAnywayLabel)\b/;
+
+test("an applicant never reads a number of places: no applicant root or public page reaches the count, or uses its question", () => {
+  const roots = [...new Set([...applicantRoots(), ...publicRoots()])];
+  const breaches = [];
+  for (const root of roots) {
+    for (const [file, chain] of reachableFrom(root)) {
+      const path = rel(file);
+      const reason =
+        path === PLACES_MODULE
+          ? "the module that counts an intake's places"
+          : path !== PLACES_WORDS_MODULE && PLACES_WORDS.test(stripSource(sourceOf(file)))
+            ? "a file that words the question a send past the places asks"
+            : null;
+      if (reason) breaches.push(`${chain.map(rel).join("\n      -> ")}\n      (${reason})`);
+    }
+  }
+  assert.deepEqual(
+    breaches,
+    [],
+    "a file that serves an applicant or a public page can reach the count of an intake's places or the question " +
+      "about going past them. Places are staff-only: read them in a staff route.",
+  );
+  // The negative control: the walk does reach the count from the writer that asks it, and does see the question used.
+  const fromSend = reachableFrom(join(SRC, "lib", "applications", "intakes", "decide", "sendOne.ts"));
+  assert.ok(fromSend.has(join(REPO_ROOT, PLACES_MODULE)), "the send reads the count, so the walk must reach it from there");
+  assert.ok(PLACES_WORDS.test(stripSource(sourceOf(join(SRC, "lib", "applications", "intakes", "decide", "sendOne.ts")))));
+});
+
 test("the walk sees the staff module as a breach when a root does reach it", () => {
   // The negative control: the staff module reached from itself is reported,
   // so the walk and the test above cannot both be reading nothing.
