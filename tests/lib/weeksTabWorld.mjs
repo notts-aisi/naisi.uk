@@ -78,8 +78,12 @@ function stylesheets() {
   return [...found];
 }
 
-/** The world, its routes, its pages, and short ways to ask them. `key` names the handle the stubs read. */
-export async function makeWeeksTabWorld(key = "__weeksTab") {
+/**
+ * The world, its routes, its pages, and short ways to ask them. `key` names
+ * the handle the stubs read; `extraStubs` are `[specifier, source]` pairs
+ * added after the world's own, as `makeWorld` takes them (an extra wins).
+ */
+export async function makeWeeksTabWorld(key = "__weeksTab", extraStubs = []) {
   const ui = { h: createElement };
   const handle = `globalThis[${JSON.stringify(key)}]`;
   const made = makeWorld(key, [
@@ -118,6 +122,7 @@ export async function makeWeeksTabWorld(key = "__weeksTab") {
         `export async function setGroupWeekMode(...args) { ${handle}.clientWrites.push(['mode', ...args]); return { ok: true }; }`,
     ],
     ...stylesheets().map((specifier) => [specifier, CLASS_NAMES]),
+    ...extraStubs,
   ]);
   made.world.ui = ui;
   made.world.segment = null;

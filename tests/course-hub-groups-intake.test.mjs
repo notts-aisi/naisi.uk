@@ -41,6 +41,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
@@ -50,7 +51,31 @@ import { AGI, COURSE, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld, weeksT
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
-const w = await makeWeeksTabWorld("__groupsIntake");
+/**
+ * Two stubs beyond the Weeks tab's world: the Admin SDK's sentinels with
+ * `FieldPath`, which a register's notes route asks for, and the placing
+ * board's data, which the board reads in the browser: handed the allocation
+ * route's own answer to the caller (`world.board`), read through the route.
+ */
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp {" +
+    " static now() { return new Date(); }" +
+    " static fromDate(date) { return date; }" +
+    " static fromMillis(ms) { return new Date(ms); }" +
+    " }" +
+    " export class FieldPath { static documentId() { return '__name__'; } }",
+);
+const w = await makeWeeksTabWorld("__groupsIntake", [
+  ["firebase-admin/firestore", FIRESTORE],
+  [
+    "@/features/courses/useAllocation",
+    "export function useAllocation() {\n" +
+      "  return { data: globalThis.__groupsIntake.board, loading: false, error: null, reload() {}, place: async () => ({ ok: true, placed: 1, rejected: [] }),\n" +
+      "    previewPlace: async () => ({ ok: true }), placeTogether: async () => ({ ok: true }) };\n" +
+      "}",
+  ],
+]);
 const { world, draw, tabsPage, call, courseRoute, formRoute, loadTs } = w;
 
 const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
@@ -66,7 +91,11 @@ const RegisterPage = await page("groups", "[groupId]", "register", "page.tsx");
 const ReportPage = await page("groups", "[groupId]", "report", "page.tsx");
 const WeekPage = await page("week", "page.tsx");
 const QuestionPage = await page("question", "page.tsx");
+const PeopleInGroupsPage = await tabsPage("groups", "page.tsx");
 const { loadPeopleInGroups } = await loadTs(join("lib", "applications", "handover", "peopleInGroups.ts"));
+const { updateEmailAudience } = await loadTs(join("lib", "courses", "updates", "audience.ts"));
+const { loadRunGroups } = await loadTs(join("lib", "courses", "updates", "readers.ts"));
+const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
 
 const H = {
   add: await formRoute("programmes", "[programmeId]", "groups"),
@@ -92,6 +121,11 @@ const C = {
   attendance: await courseRoute("groups", "[groupId]", "attendance"),
   allocation: await courseRoute("runs", "[runId]", "allocation"),
   allocate: await courseRoute("runs", "[runId]", "allocate"),
+  notes: await courseRoute("groups", "[groupId]", "participant-notes"),
+  report: await courseRoute("groups", "[groupId]", "session-report"),
+  change: await courseRoute("groups", "[groupId]", "session", "change"),
+  updates: await courseRoute("runs", "[runId]", "updates"),
+  remind: await courseRoute("groups", "[groupId]", "remind"),
 };
 
 const SPRING = RUN.agiSpring;
@@ -188,7 +222,7 @@ function fresh(over = {}) {
 beforeEach(fresh);
 
 const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
-/** Every document that is not the intake's run or one of its groups, places or rows: what a write for the intake must leave alone. */
+/** Every document that is not the intake's run or kept on it (its groups, places, rows, registers, updates, log): what a write for the intake must leave alone. */
 const beyondSpring = () =>
   JSON.stringify(
     world.db
@@ -196,9 +230,11 @@ const beyondSpring = () =>
       .filter((path) => {
         if (path === `courseRuns/${SPRING}` || path.startsWith(`courseRuns/${SPRING}/`)) return false;
         if (path.startsWith(`courseEnrolments/${SPRING}__`) || path.startsWith(`courseApplications/${SPRING}__`)) return false;
-        if (path.startsWith("courseGroups/")) return world.db.read(path)?.runId !== SPRING;
-        // The run's own log and its groups' history, keyed by the run.
-        if (path.startsWith("courseAudit/")) return world.db.read(path)?.runId !== SPRING;
+        // Anything else kept on the run: its groups, registers, updates, log and history carry its id;
+        // a writer's throttle counts per run, by a key that names it.
+        const doc = world.db.read(path);
+        if (doc?.runId === SPRING) return false;
+        if (path.startsWith("courseNudges/") && typeof doc?.key === "string" && doc.key.includes(SPRING)) return false;
         return true;
       })
       .sort()
@@ -457,6 +493,35 @@ describe("2. Add a group", () => {
     assert.equal(everything(), before);
   });
 
+  test("the board says when an intake's people hold a place, and points an empty run to All groups; Autumn's words as before", async () => {
+    const HOLD_FROM_OFFER = "People hold a place once their offer is sent, or once they accept an invitation.";
+    const boardOf = async (who, runId) => {
+      const answer = await course(who, C.allocation.GET, { runId });
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      world.board = answer.body;
+    };
+    await boardOf("tess", SPRING);
+    const intake = await draw("tess", PeopleInGroupsPage, HUB_PARAMS);
+    assert.ok(intake.text.includes(HOLD_FROM_OFFER), intake.text);
+    assert.ok(!intake.text.includes("Nobody holds a place until decisions go out."));
+    // With no live group, the way to add one is All groups.
+    world.db.poke(`courseGroups/${SPRING_GROUP}`, { archived: true });
+    await boardOf("tess", SPRING);
+    const empty = await draw("tess", PeopleInGroupsPage, HUB_PARAMS);
+    assert.ok(empty.text.includes("This run has no groups yet. Add them on All groups."), empty.text);
+    assert.match(empty.html, new RegExp(`href="${INTAKE_PATH}/groups/sessions"[^>]*>Go to All groups`));
+    assert.ok(!empty.text.includes("Go to Times"));
+    // Autumn before decision day: its own line and its way to Times, word for word.
+    fresh();
+    const form = world.db.read(`admissionRounds/${ROUND}`);
+    world.db.poke(`admissionRounds/${ROUND}`, { ...form, decisionsSentAt: null });
+    await boardOf("claudia", RUN.agi);
+    const autumn = await draw("claudia", PeopleInGroupsPage, { roundId: ROUND, programmeId: AGI });
+    assert.ok(autumn.text.includes("Nobody holds a place until decisions go out."), autumn.text);
+    assert.ok(!autumn.text.includes(HOLD_FROM_OFFER));
+    world.board = null;
+  });
+
   test("the board's view says which kind of term it is, so an intake's empty board points to All groups", async () => {
     const intake = await loadPeopleInGroups(world.db, w.sessionFor("tess"), TERM, INTAKE);
     assert.equal(intake.status, "ok");
@@ -505,15 +570,15 @@ describe("3. what needs who holds a place on an intake stays shut", () => {
       [H.askTest.POST, HUB_PARAMS, { uid: "ines", groupId: SPRING_GROUP, replyBy, case: null }],
       [H.remind.POST, HUB_PARAMS, { askId: "x", emails: 1 }],
       [H.caseDraft.POST, HUB_PARAMS, { uid: "ines" }],
-      [H.training.PUT, HUB_PARAMS, { day: "2027-02-01", time: "18:00", room: "Room S1" }],
+      [H.training.PUT, HUB_PARAMS, { training: { dateKey: "2027-02-01", time: "18:00", room: "Room S1" } }],
       [H.time.PUT, groupParams(), { weekday: 3, start: "18:00", from: { weekday: 2, start: "18:00" } }],
     ];
     const before = everything();
     for (const [handler, params, body] of rows) {
       for (const who of ["zach", "tess"]) {
         const answer = await hub(who, handler, params, { body });
-        assert.ok([400, 404].includes(answer.status), `${handler.name} as ${who}: ${answer.status} ${JSON.stringify(answer.body)}`);
-        assert.notEqual(answer.status, 200);
+        // Each body is whole, so the answer is the gate's: there is no programme here for an intake.
+        assert.equal(answer.status, 404, `${handler.name} as ${who}: ${answer.status} ${JSON.stringify(answer.body)}`);
       }
     }
     assert.equal(everything(), before);
@@ -648,6 +713,210 @@ describe("4. every route the pages send, on the intake's run", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 4b. The register, its notes, the report, a session change and the routes that email, in the term
+// ---------------------------------------------------------------------------
+
+/** The morning after the Spring group's week 1 session (Tue 9 Feb, 6pm to 8pm). */
+const IN_TERM = new Date("2027-02-10T10:00:00Z");
+const REGISTER_W1 = `courseAttendance/${SPRING}__${SPRING_GROUP}__w01`;
+/** A note on Mo that only admins and the group's facilitators read. */
+const MO_NOTE = "Quiet this week, said the reading was hard.";
+/** Week 1 of the Spring group, finished by Fern the evening it met, with a note on Mo. */
+const finishedWeekOne = () => ({
+  runId: SPRING,
+  groupId: SPRING_GROUP,
+  weekNumber: 1,
+  occurrence: 1,
+  records: { mo: "present" },
+  held: true,
+  pushedAt: new Date("2027-02-09T20:30:00Z"),
+  pushedByUid: "fern",
+  participantNotes: { mo: MO_NOTE },
+  notes: "",
+  markedByUid: "fern",
+  updatedAt: new Date("2027-02-09T20:30:00Z"),
+});
+
+/**
+ * The term under way: Mo has been told his group (Publish, from the older
+ * allocation page), the run's week 1 is written as blocks and published, and
+ * the clock is the morning after week 1's session. `over` adds documents.
+ */
+function inTerm(over = {}) {
+  fresh({
+    [`courseEnrolments/${SPRING}__mo`]: { ...intakeSeed()[`courseEnrolments/${SPRING}__mo`], allocatedEmailAt: new Date("2027-02-01T10:00:00Z") },
+    [`courseRuns/${SPRING}/weeks/w01`]: syntheticWeekDoc({ weekNumber: 1, published: true }),
+    ...over,
+  });
+  mock.timers.setTime(IN_TERM.getTime());
+}
+
+const AND_FACILITATOR = [...LEAD, "fern"];
+/**
+ * Every route the register, the report and a group's page send that keeps
+ * something about people or emails them, on the intake's run in the term.
+ * `through` is who the same route lets through on an Autumn programme's run:
+ * a register is saved by an admin, the programme's lead and the group's
+ * facilitators, and corrected once finished by an admin and the lead (a
+ * facilitator asks instead, and is told so); a note on a person is the
+ * group's facilitators' and admins', never the lead's; a session's report is
+ * its facilitators' (an admin who did not take the session is told whose it
+ * is); a session change, an update to the group and a reminder are an
+ * admin's, the lead's and the group's facilitators'. Every row reaches its
+ * action (`needs`: week 1 finished), and none emails anybody: the change
+ * tells nobody, the update is posted without an email, the reminder is a
+ * preview. Who each would email is held below.
+ */
+const TERM_ROUTES = [
+  {
+    label: "a register's save",
+    handler: C.attendance.POST,
+    params: { groupId: SPRING_GROUP },
+    body: () => ({ weekNumber: 1, marks: [{ uid: "mo", status: "present" }] }),
+    through: AND_FACILITATOR,
+  },
+  {
+    label: "a finished register's correction",
+    handler: C.attendance.PATCH,
+    params: { groupId: SPRING_GROUP },
+    needs: "finished",
+    body: () => ({ weekNumber: 1, marks: [{ uid: "mo", status: "late" }], reason: "Arrived at ten past." }),
+    through: LEAD,
+  },
+  { label: "the register, read", handler: C.attendance.GET, params: { groupId: SPRING_GROUP }, needs: "finished", through: AND_FACILITATOR },
+  {
+    label: "a note on a person",
+    handler: C.notes.POST,
+    params: { groupId: SPRING_GROUP },
+    body: () => ({ weekNumber: 1, uid: "mo", note: MO_NOTE }),
+    through: ["zach", "fern"],
+  },
+  {
+    label: "a session's report",
+    handler: C.report.PUT,
+    params: { groupId: SPRING_GROUP },
+    needs: "finished",
+    body: () => ({ sessionKey: "w01", answers: { how: 3 } }),
+    through: ["fern"],
+  },
+  {
+    label: "a session change, telling nobody",
+    handler: C.change.POST,
+    params: { groupId: SPRING_GROUP },
+    body: () => ({ reason: "Fern is away.", week: 2, dateKey: "2027-02-16", kind: "cancel", tell: false }),
+    through: AND_FACILITATOR,
+  },
+  {
+    label: "an update to the group, posted without an email",
+    handler: C.updates.POST,
+    params: { runId: SPRING },
+    body: () => ({ to: "group", groupId: SPRING_GROUP, title: "This week", message: "We meet in Room S2 this week.", email: false }),
+    through: AND_FACILITATOR,
+  },
+  {
+    label: "a reminder, previewed",
+    handler: C.remind.POST,
+    params: { groupId: SPRING_GROUP },
+    body: () => ({ week: 1, preview: true }),
+    through: AND_FACILITATOR,
+  },
+];
+
+/** A fresh term for one request, with what the row needs; answers the body to send. */
+function preparedInTerm(row) {
+  inTerm(row.needs === "finished" ? { [REGISTER_W1]: finishedWeekOne() } : {});
+  world.mail.length = 0;
+  return row.body ? row.body() : undefined;
+}
+
+describe("4b. the register, its notes, the report, a session change and the routes that email, in the term", () => {
+  for (const row of TERM_ROUTES) {
+    test(`${row.label} (${row.handler.name}): done for ${row.through.join(", ")}; refused for everybody else, who changes nothing`, async () => {
+      for (const [who, what] of PERSONAS) {
+        const body = preparedInTerm(row);
+        const before = everything();
+        const answer = await course(who, row.handler, row.params, { body });
+        if (row.through.includes(who)) {
+          assert.equal(answer.status, 200, `${what}: ${JSON.stringify(answer.body)}`);
+        } else {
+          assert.equal(answer.status, who === null ? 401 : 403, `${what}: ${JSON.stringify(answer.body)}`);
+          assert.equal(everything(), before, `${what}: a refusal wrote something`);
+        }
+        assert.equal(world.mail.length, 0, `${what}: emailed somebody`);
+      }
+    });
+  }
+
+  test("a view-as session is refused every write first, and nothing is written", async () => {
+    for (const row of TERM_ROUTES) {
+      if (row.handler.name === "GET") continue;
+      const body = preparedInTerm(row);
+      const before = everything();
+      const answer = await course("zach", row.handler, row.params, { body, viewAs: true });
+      assert.equal(answer.status, 403, `${row.label} (${row.handler.name})`);
+      assert.equal(everything(), before, row.label);
+      assert.equal(world.mail.length, 0, row.label);
+    }
+  });
+
+  test("the writes land on the intake's run: the mark, the change and the update", async () => {
+    inTerm();
+    const autumn = beyondSpring();
+    assert.equal((await course("tess", C.attendance.POST, { groupId: SPRING_GROUP }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } })).status, 200);
+    assert.equal(world.db.read(REGISTER_W1)?.runId, SPRING);
+    assert.equal(world.db.read(REGISTER_W1)?.records?.mo?.status ?? world.db.read(REGISTER_W1)?.records?.mo, "present");
+    assert.equal((await course("tess", C.change.POST, { groupId: SPRING_GROUP }, { body: { reason: "Fern is away.", week: 2, dateKey: "2027-02-16", kind: "cancel", tell: false } })).status, 200);
+    assert.equal(world.db.read(`courseGroups/${SPRING_GROUP}`).sessionChanges?.w02?.kind, "cancelled", "the change is on the intake's group");
+    const update = await course("tess", C.updates.POST, { runId: SPRING }, { body: { to: "group", groupId: SPRING_GROUP, title: "This week", message: "We meet in Room S2 this week.", email: false } });
+    assert.equal(update.status, 200, JSON.stringify(update.body));
+    assert.equal(beyondSpring(), autumn, "something outside the intake's run changed");
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a note on a person reaches admins and the group's facilitators, never the intake's lead", async () => {
+    inTerm({ [REGISTER_W1]: finishedWeekOne() });
+    for (const who of ["zach", "fern", "tess"]) {
+      const answer = await course(who, C.attendance.GET, { groupId: SPRING_GROUP });
+      assert.equal(answer.status, 200, `${who}: ${JSON.stringify(answer.body)}`);
+      assert.equal(JSON.stringify(answer.body).includes(MO_NOTE), who !== "tess", `${who}: the note on Mo`);
+    }
+  });
+
+  test("an update to the group would email Mo, and Fern with its facilitators: the count is asked, and nothing is sent", async () => {
+    inTerm();
+    const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
+    const groups = await loadRunGroups(world.courseDb, SPRING);
+    const alone = await updateEmailAudience(world.courseDb, run, groups, "group", SPRING_GROUP, "tess", { withFacilitators: false });
+    const withThem = await updateEmailAudience(world.courseDb, run, groups, "group", SPRING_GROUP, "tess", { withFacilitators: true });
+    assert.deepEqual(alone.recipients.map((each) => each.uid).sort(), ["mo"]);
+    assert.deepEqual(withThem.recipients.map((each) => each.uid).sort(), ["fern", "mo"]);
+    // The press with a count that is not the button's: refused with the true count, nothing written or sent.
+    const before = everything();
+    const body = { to: "group", groupId: SPRING_GROUP, title: "This week", message: "We meet in Room S2 this week.", email: true, emailCount: 99 };
+    for (const [withFacilitators, emails] of [[false, 1], [true, 2]]) {
+      const answer = await course("tess", C.updates.POST, { runId: SPRING }, { body: { ...body, withFacilitators } });
+      assert.deepEqual([answer.status, answer.body.emails], [409, emails], JSON.stringify(answer.body));
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a reminder about week 1 would email Mo alone: the preview names him, a stale count is refused, and nothing is sent", async () => {
+    inTerm();
+    const before = everything();
+    const preview = await course("tess", C.remind.POST, { groupId: SPRING_GROUP }, { body: { week: 1, preview: true } });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.deepEqual([preview.body.preview.count, preview.body.preview.people.map((person) => person.uid)], [1, ["mo"]]);
+    assert.equal(preview.body.preview.email.greeting, "Hi Mo,");
+    assert.ok(!JSON.stringify(preview.body).includes("@"), "an address in the preview");
+    const stale = await course("tess", C.remind.POST, { groupId: SPRING_GROUP }, { body: { week: 1, count: 99 } });
+    assert.deepEqual([stale.status, stale.body.count], [409, 1]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 5. End to end
 // ---------------------------------------------------------------------------
 
@@ -690,4 +959,5 @@ describe("5. the intake's lead adds a group and places somebody in it", () => {
     assert.equal(world.db.read(`courseEnrolments/${SPRING}__ines`).groupId, SPRING_GROUP);
   });
 });
+
 
