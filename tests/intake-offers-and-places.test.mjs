@@ -36,8 +36,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INTAKE, INTAKE_TWO, OWN_A, SHARED_A, TERM, appPath, applySeed, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
-import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
-import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { CAST, COURSE, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
@@ -52,6 +52,9 @@ const placesLib = await lib("applications", "intakes", "decide", "places.ts");
 const modelLib = await lib("applications", "intakes", "decide", "model.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 const replyLib = await lib("applications", "intakes", "apply", "replyStore.ts");
+const readLib = await lib("applications", "intakes", "decide", "read.ts");
+const publicLib = await lib("applications", "intakes", "public.ts");
+const catalogue = await made.loadTs(join("features", "courses", "fetchCourses.ts"));
 const applyView = await lib("applications", "intakes", "apply", "view.ts");
 const saveRoute = await formRoute("intakes", "[intakeId]", "application");
 const applySendRoute = await formRoute("intakes", "[intakeId]", "application", "send");
@@ -301,26 +304,26 @@ describe("3. places, counted", () => {
       app("x1", null),
       app("o1", "accept", "coming", INTAKE_TWO), // another intake's
     ];
-    assert.deepEqual(placesLib.countPlaces(40, apps, where), { places: 40, held: 3, coming: 2 });
+    assert.deepEqual(placesLib.countPlaces(12, apps, where), { places: 12, held: 3, coming: 2 });
     assert.deepEqual(placesLib.countPlaces(null, apps, where), { places: null, held: 3, coming: 2 });
-    assert.deepEqual(placesLib.countPlaces(40, apps, { ...where, exceptUid: "a2" }), { places: 40, held: 2, coming: 1 });
+    assert.deepEqual(placesLib.countPlaces(12, apps, { ...where, exceptUid: "a2" }), { places: 12, held: 2, coming: 1 });
   });
 
   test("past the number set is the two numbers; at it, with nothing added, or with no number set, nothing", () => {
-    assert.deepEqual(placesLib.overPlaces({ places: 40, held: 40 }, 1), { offers: 41, places: 40 });
-    assert.deepEqual(placesLib.overPlaces({ places: 40, held: 32 }, 26), { offers: 58, places: 40 });
-    assert.equal(placesLib.overPlaces({ places: 40, held: 39 }, 1), null);
-    assert.equal(placesLib.overPlaces({ places: 40, held: 45 }, 0), null);
-    assert.equal(placesLib.overPlaces({ places: null, held: 400 }, 1), null);
+    assert.deepEqual(placesLib.overPlaces({ places: 12, held: 12 }, 1), { offers: 13, places: 12 });
+    assert.deepEqual(placesLib.overPlaces({ places: 12, held: 9 }, 7), { offers: 16, places: 12 });
+    assert.equal(placesLib.overPlaces({ places: 12, held: 11 }, 1), null);
+    assert.equal(placesLib.overPlaces({ places: 12, held: 15 }, 0), null);
+    assert.equal(placesLib.overPlaces({ places: null, held: 300 }, 1), null);
     assert.deepEqual(placesLib.overPlaces({ places: 0, held: 0 }, 1), { offers: 1, places: 0 });
   });
 
-  test("the question and its yes, in the board's words", () => {
-    assert.equal(modelLib.overPlacesQuestion({ offers: 41, places: 40 }), "That’s 41 offers for 40 places. Send anyway?");
+  test("the question and its yes, in words, singular and plural", () => {
+    assert.equal(modelLib.overPlacesQuestion({ offers: 13, places: 12 }), "That’s 13 offers for 12 places. Send anyway?");
     assert.equal(modelLib.overPlacesQuestion({ offers: 2, places: 1 }), "That’s 2 offers for 1 place. Send anyway?");
     assert.equal(modelLib.overPlacesQuestion({ offers: 1, places: 0 }), "That’s 1 offer for 0 places. Send anyway?");
     assert.equal(modelLib.sendAnywayLabel({ name: "Bea Lindqvist" }), "Send anyway and email Bea Lindqvist");
-    assert.equal(modelLib.sendAnywayLabel({ count: 26 }), "Send anyway and email 26 people");
+    assert.equal(modelLib.sendAnywayLabel({ count: 7 }), "Send anyway and email 7 people");
     assert.equal(modelLib.sendAnywayLabel({ count: 1 }), "Send anyway and email 1 person");
   });
 
@@ -344,6 +347,21 @@ describe("3. places, counted", () => {
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: null });
     assert.equal((await placesLib.readIntakePlaces(world.db, TERM, INTAKE)).places, null);
     assert.equal(await placesLib.readIntakePlaces(world.db, TERM, "not-an-intake"), null);
+  });
+
+  test("the read a send holds is only the applications that can hold a place, so an application still being written never waits on it", async () => {
+    reset(
+      seed({
+        over: {
+          [appPath("bea")]: sentApp("bea", INTAKE, { result: result("accept"), reply: said("cannot") }),
+          [appPath("ines")]: sentApp("ines", INTAKE, { result: result("not-this-time") }),
+          [appPath("cora")]: { ...sentApp("cora", INTAKE), stage: "started", sentAt: null },
+          [appPath("dina", INTAKE)]: sentApp("dina", INTAKE, { result: result("invitation") }),
+        },
+      }),
+    );
+    const read = await placesLib.readPlaceHolders(world.db, TERM, INTAKE);
+    assert.deepEqual(read.map((app) => app.uid).sort(), ["bea", "dina"]);
   });
 });
 
@@ -432,24 +450,75 @@ describe("4. a send past the places asks first, whoever sends it", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. two sends racing for the last place", () => {
-  test("started together, one goes and the other is asked", async () => {
-    reset(seed({ places: 1 }));
-    await decide("tess", "bea");
+  test("a place that comes to be held while a send's transaction is open makes that send read again, and it is asked", async () => {
+    // Bea gave her place back, so it is free. Between Ines's send reading the count and committing, Bea's place is
+    // sent to her again from elsewhere (a reversal and a new acceptance): Ines's send has to read again, and is asked.
+    reset(seed({ places: 1, over: { [appPath("bea")]: sentApp("bea", INTAKE, { result: result("accept"), reply: said("cannot") }) } }));
     await decide("tess", "ines");
-    const [a, b] = await Promise.all([send("tess", "bea"), send("zach", "ines")]);
-    assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
-    const asked = a.ok ? b : a;
-    assert.deepEqual([asked.status, asked.overPlaces], [409, { offers: 2, places: 1 }]);
-    assert.equal([world.db.read(rowPath("bea")), world.db.read(rowPath("ines"))].filter(Boolean).length, 1, "one place was handed over");
-  });
-
-  test("a send that lands while another's transaction is open makes that one read again, and it is asked", async () => {
-    reset(seed({ places: 1 }));
-    await decide("tess", "ines");
-    // Bea's acceptance lands from elsewhere after Ines's send has read the count and before it commits.
-    world.db.beforeCommit = () => world.db.poke(appPath("bea"), { result: result("accept") });
+    world.db.beforeCommit = () => world.db.poke(appPath("bea"), { result: result("accept"), reply: null });
     const asked = await send("tess", "ines");
     assert.deepEqual([asked.status, asked.overPlaces], [409, { offers: 2, places: 1 }]);
     assert.equal(world.db.read(appPath("ines")).result, undefined);
+    assert.equal(world.db.read(rowPath("ines")), undefined);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. A batch that somebody else's send stops part-way
+// ---------------------------------------------------------------------------
+
+describe("6. a \"Send n now\" stopped part-way says what went and asks again for the rest", () => {
+  test("what fitted is sent, the one past the places is left ready to send, and the receipt carries the question with the numbers as they stand", async () => {
+    reset(seed({ places: 3 }));
+    for (const uid of ["bea", "ines", "cora"]) await decide("tess", uid);
+    // While the press runs, Dina's place lands from elsewhere: it fitted when the press began, and no longer does.
+    world.db.beforeCommit = () => world.db.poke(appPath("dina"), { result: result("accept") });
+    const done = await sendAll("tess", ["bea", "ines", "cora"]);
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.deepEqual([done.value.sent, done.value.skipped, done.value.pastPlaces, done.value.overPlaces], [2, 0, 1, { offers: 4, places: 3 }]);
+    assert.equal(done.value.firstRefusal, null, "the places are not given as a refusal");
+    assert.equal(world.db.read(appPath("cora")).result, undefined);
+    const ready = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready.map((row) => row.uid);
+    assert.deepEqual(ready, ["cora"], "the one left is still ready to send");
+    const yes = await sendAll("tess", ["cora"], true);
+    assert.deepEqual([yes.ok, yes.value.sent], [true, 1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The older catalogue leaves an intake's run to the intake
+// ---------------------------------------------------------------------------
+
+describe("7. the older catalogue never draws a run an intake names", () => {
+  const ALL = ["draft", "applications-open", "applications-closed", "running", "completed", "cancelled"];
+  const featured = async (courseId) => (await catalogue.listPublishedCourses()).find((entry) => entry.course.id === courseId)?.featuredRun ?? null;
+
+  test("an intake's run, in every status, is never the card's run", async () => {
+    for (const status of ALL) {
+      reset(applySeed());
+      world.db.poke(runPath(RUN_TWO), { status });
+      assert.equal(await featured(COURSE_TWO), null, status);
+    }
+  });
+
+  test("the same run named by no intake is ranked as before; a combined form's run and a run nobody names are listed as before", async () => {
+    reset(applySeed());
+    world.db.poke(runPath(RUN_TWO), { status: "applications-open" });
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.runId`]: null });
+    const two = await featured(COURSE_TWO);
+    assert.deepEqual([two?.run.id, two?.window.state], [RUN_TWO, "open"]);
+    // Autumn's AGI programme names RUN.agi; the pre-course's run is named by nothing.
+    world.db.poke(runPath(), { status: "applications-open" });
+    assert.equal((await featured(COURSE.agi))?.run.id, RUN.agi);
+    assert.equal((await featured(COURSE.other))?.run.id, RUN.other);
+  });
+
+  test("the check reads the per-course terms once for every run, and fails closed", async () => {
+    reset(applySeed());
+    const named = await publicLib.runsNamedByAnIntake(world.db, [RUN.agiSpring, RUN_TWO, RUN.agi, RUN.other]);
+    assert.deepEqual([...named].sort(), [RUN.agiSpring, RUN_TWO].sort());
+    const broken = { collection: () => ({ where: () => ({ get: async () => { throw new Error("down"); } }) }) };
+    assert.deepEqual([...(await publicLib.runsNamedByAnIntake(broken, [RUN.agi]))], [RUN.agi]);
+    assert.deepEqual([...(await publicLib.runsNamedByAnIntake(broken, []))], []);
   });
 });
