@@ -637,12 +637,12 @@ describe("2. the People tab for an intake", () => {
       for (const uid of ["callum", "ruth"]) {
         assert.equal(row(uid).applicationHref, null, `${who}: ${uid} has no application to open`);
         assert.equal(row(uid).noApplication, true, `${who}: ${uid}`);
-        assert.deepEqual(rowMenu.rowMenuOf(row(uid))[0], { href: null, label: "Added by hand, no application" }, `${who}: ${uid}`);
+        assert.deepEqual(rowMenu.rowMenuOf(row(uid))[0], { kind: "words", label: "Added by hand, no application" }, `${who}: ${uid}`);
       }
       // Hana's application is on file (on hold): the link to it stays, and no words.
       assert.equal(row("hana").applicationHref, `${INTAKE_PATH}/review/applications/hana`, who);
       assert.equal("noApplication" in row("hana"), false, who);
-      assert.deepEqual(rowMenu.rowMenuOf(row("hana"))[0], { href: `${INTAKE_PATH}/review/applications/hana`, label: "See Hana’s application" }, who);
+      assert.deepEqual(rowMenu.rowMenuOf(row("hana"))[0], { kind: "link", href: `${INTAKE_PATH}/review/applications/hana`, label: "See Hana’s application" }, who);
       // Everybody an offer placed is as before: the link, no words.
       assert.equal("noApplication" in row("amara"), false, who);
       // Callum and Ruth hold places nobody asked about: under neither Coming nor Haven't said.

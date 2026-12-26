@@ -881,8 +881,15 @@ const BUILT = new Map([
   [
     "src/features/applications/people/ProgrammePeople.tsx",
     {
-      built: ["item.href", "row.applicationHref", "row.groupsHref", "row.moveHref", "row.personHref", "row.visitHref"],
-      from: "the People tab's More menu: the person's application on the programme's review screen, People in groups, and the page for moving them to another group for good; and the person's page on the programme, which their name opens. Each built on the server from the programme's own path and, for all but People in groups, the person's uid, encoded; and the page for a one-week visit, built on the server beside the move's (`movingLinks`) from the same path and a fixed word",
+      built: ["item.href", "row.personHref"],
+      from: "the People tab's More menu, each link as the menu's own list hands it (src/lib/applications/people/rowMenu.ts, listed with what each is built from); and the person's page on the programme, which their name opens, built on the server from the programme's own path and the person's uid, encoded",
+    },
+  ],
+  [
+    "src/lib/applications/people/rowMenu.ts",
+    {
+      built: ["row.applicationHref", "row.groupsHref", "row.moveHref", "row.visitHref"],
+      from: "the People tab's More menu: the person's application on the programme's review screen, People in groups, and the page for moving them to another group for good, each built on the server from the programme's own path and, for all but People in groups, the person's uid, encoded; and the page for a one-week visit, built on the server beside the move's (`movingLinks`) from the same path and a fixed word. Where no application is on file, words and no address",
     },
   ],
   [

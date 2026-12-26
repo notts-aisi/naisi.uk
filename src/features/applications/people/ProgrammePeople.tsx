@@ -348,8 +348,8 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                         <td colSpan={columns} className={styles.menuCell}>
                           <ul id={menuId} role="menu" aria-label={moreForWords(row.name)} className={styles.menu}>
                             {items.map((item) => (
-                              <li key={item.href ?? item.label} role="none">
-                                {item.href ? (
+                              <li key={item.label} role="none">
+                                {item.kind === "link" ? (
                                   <Link href={item.href} role="menuitem" className={styles.menuItem}>
                                     {item.label}
                                   </Link>
