@@ -239,8 +239,11 @@ export default function ChoiceSheet<T extends string = string>({
               }
             }}
             onBlur={(event) => {
+              // Focus leaving for the page closes it. Focus going back to its
+              // own control does not: that press is the control's, which
+              // closes it once rather than closing and opening it again.
               const next = event.relatedTarget;
-              if (next instanceof Node && !event.currentTarget.contains(next)) onClose();
+              if (next instanceof Node && !event.currentTarget.contains(next) && !anchorRef.current?.contains(next)) onClose();
             }}
           >
             <ChoiceBody

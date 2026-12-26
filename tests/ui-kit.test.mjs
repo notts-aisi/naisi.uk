@@ -584,7 +584,7 @@ describe("saving", () => {
   test("its words keep the house rules, and its colours are the light text values", () => {
     const source = read("components", "ui", "SavedFlash.tsx");
     for (const [name, value] of Object.entries({ SAVING_WORDS: saved.SAVING_WORDS, NOT_SAVED_WORDS: saved.NOT_SAVED_WORDS, TRY_AGAIN_WORDS: saved.TRY_AGAIN_WORDS })) {
-      assert.doesNotMatch(value, /[–—]/, `${name} has a dash in it`);
+      assert.doesNotMatch(value, /[\u2013\u2014]/, `${name} has a dash in it`);
       assert.ok(source.includes(name));
     }
     const css = cssOf("components", "ui", "SavedFlash.module.css");

@@ -18,7 +18,7 @@ export const SAVED_WORDS = "Saved";
 export const NOT_SAVED_WORDS = "Not saved. Check your connection.";
 export const TRY_AGAIN_WORDS = "Try again";
 
-/** "Saved 5:42pm", read in London; "Saved" when there is no usable time. */
+/** "Saved 4:10pm", read in London; "Saved" when there is no usable time. */
 export function savedWords(at?: Date | number | null): string {
   if (at === null || at === undefined) return SAVED_WORDS;
   const when = at instanceof Date ? at : new Date(at);
@@ -28,7 +28,7 @@ export function savedWords(at?: Date | number | null): string {
 type Props = {
   state: SaveState;
   /**
-   * When the save landed. Given, the line reads "Saved 5:42pm" and stays
+   * When the save landed. Given, the line reads "Saved 4:10pm" and stays
    * beside what was saved, because a time is worth reading later. Without
    * it, "Saved" shows for a moment and goes.
    */
@@ -45,7 +45,7 @@ type Props = {
  *
  * Inline feedback for keep-working saves: check-offs, ratings, autosave, a
  * field that saves itself. "Saving…" while it goes; "Saved", or "Saved
- * 5:42pm" with a time, when it lands; "Not saved. Check your connection."
+ * 4:10pm" with a time, when it lands; "Not saved. Check your connection."
  * when it did not, with "Try again" if the caller can.
  *
  * The parent owns `state` as the save *result* and may leave it at "saved"
