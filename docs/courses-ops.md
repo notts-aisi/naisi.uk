@@ -8306,7 +8306,7 @@ line behind it. Say so if anybody asks why the button failed.
 
 ## Anonymous feedback, the admins' page
 
-Run NAISI › Surveys › Anonymous feedback (`/admin/surveys/anonymous-feedback`),
+Numbers › Surveys › Anonymous feedback (`/admin/surveys/anonymous-feedback`),
 admins only. It reads every application form (one query, for when this term
 began), this term's kept entries (one range on `day`, at most 2,000) and the
 oldest kept entry (one), never the waiting place. Dealt with and a note write
