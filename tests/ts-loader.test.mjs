@@ -1649,6 +1649,11 @@ const USERS = new Map([
     "it runs the two routes a person deletes their own account through, and the cascade behind them, because what " +
       "a person is sent back is only real when the route answers; the session, the view-as guard and Auth are stubbed",
   ],
+  [
+    "ui-kit.test.mjs",
+    "renders the shared kit's pill, confirm dialog, choice sheet, empty state, email line, saved line and list " +
+      "skeleton, .tsx components, to HTML with Modal and their stylesheets stubbed, and runs the email words module",
+  ],
 ]);
 
 /**
