@@ -3319,14 +3319,17 @@ const ROUND_READERS = new Map([
       perCourse: "serves",
       perCourseWhy:
         "the two writers of a per-course term: making one, and adding a course to one inside a " +
-        "transaction that reads the term and asks what it is before it writes",
-      asks: 2,
-      asksPerCourse: 2,
+        "transaction that reads the term and asks what it is before it writes; and the question a route " +
+        "asks before it reads a body, whether the caller leads an intake of a per-course term",
+      asks: 3,
+      asksPerCourse: 3,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
       why:
         "makes a term of the second kind, adds a course to one and configures one of its intakes. Adding " +
         "and configuring each read the round in their transaction and ask first: a combined form is " +
-        "refused with its own sentence, and a round of the older kind is no term",
+        "refused with its own sentence, and a round of the older kind is no term. Before a route reads a " +
+        "body it asks whether the caller leads the intake (mayConfigureIntake), and a combined form or a " +
+        "round of the older kind answers no",
     },
   ],
   [
@@ -5395,7 +5398,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts",
-    { doors: [], why: "an admin's request to configure an intake of a per-course term, through updateIntake" },
+    { doors: [], why: "an admin's or the intake's lead's request to configure an intake of a per-course term, through mayConfigureIntake and updateIntake" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/page.tsx",
@@ -5412,10 +5415,11 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/write.ts",
     {
-      doors: ["createPerCourseTerm", "addCourseToTerm", "updateIntake"],
+      doors: ["createPerCourseTerm", "addCourseToTerm", "updateIntake", "mayConfigureIntake"],
       why:
         "the three writers: makes a per-course term, adds a course to one after reading it and every " +
-        "term for the course's last intake, and configures one of its intakes; each hands back ids",
+        "term for the course's last intake, and configures one of its intakes; each hands back ids. " +
+        "And whether a caller may configure an intake at all, which hands back a yes or no",
     },
   ],
   [

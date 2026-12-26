@@ -207,6 +207,10 @@ const THROUGH = {
     via: "lib/courses/weekPlanEdit/guide.ts",
     why: "changes a run's week plan, asking first which week numbers of the course's guide hold something, by slot alone, and reads nothing a document says",
   },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts": {
+    via: "lib/courses/weekPlanEdit/guide.ts",
+    why: "an intake's dates write its run's week plan through the week plan's own judgement, asking first which week numbers of the course's guide hold something, by slot alone, and reads nothing a document says",
+  },
   "app/api/courses/runs/[runId]/destroy/route.ts": {
     via: "lib/firestore/courseDeletion.ts",
     why: "destroys a run through the same engine, whose run cascade never touches a course's guide",

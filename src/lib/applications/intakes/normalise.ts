@@ -23,6 +23,8 @@ import {
   JOIN_MODES,
   PHASE_COLOURS,
   REVIEW_MODES,
+  SESSIONS_MODES,
+  type CheckedMark,
   type IntakeApplications,
   type IntakeEntry,
   type IntakeEmailKind,
@@ -33,6 +35,8 @@ import {
   type PhaseColour,
   type ReviewBatch,
   type ReviewMode,
+  type SessionsMode,
+  type StartedFrom,
   type TimelinePhase,
   type TimelineWeek,
 } from "./model";
@@ -119,17 +123,23 @@ export function normaliseIntakeEntry(id: string, v: unknown): IntakeEntry {
   const applications = raw.applications as IntakeApplications;
   const opensAt = tsToDate(raw.opensAt);
   const applyBy = tsToDate(raw.applyBy);
+  const rollingEndsAt = tsToDate(raw.rollingEndsAt);
   return {
     ...normaliseProgramme(id, raw),
     opensAt,
     applyBy,
     // A date that is stored and cannot be read is not an absent date: the
     // view reads such an intake as closed (`intakeViewOf`).
-    datesUnreadable: (isStored(raw.opensAt) && opensAt === null) || (isStored(raw.applyBy) && applyBy === null),
+    datesUnreadable:
+      (isStored(raw.opensAt) && opensAt === null) ||
+      (isStored(raw.applyBy) && applyBy === null) ||
+      (isStored(raw.rollingEndsAt) && rollingEndsAt === null),
     resultsBy: civilDate(raw.resultsBy),
     week1: civilDate(raw.week1),
     joinMode: JOIN_MODES.includes(joinMode) ? joinMode : "form",
     applications: INTAKE_APPLICATION_STATES.includes(applications) ? applications : "draft",
+    // Absent on every intake made before rolling applications could end on a day.
+    rollingEndsAt,
   };
 }
 
@@ -269,6 +279,8 @@ function asPhases(v: unknown): TimelinePhase[] {
       id: raw.id,
       name: str(raw.name, INTAKE_LIMITS.phaseName),
       colour: PHASE_COLOURS.includes(colour) ? colour : "programme",
+      // Only "none" is carried: anything else, absent included, is a phase whose weeks have a session.
+      ...(raw.sessions === "none" ? { sessions: "none" as const } : {}),
     });
     if (out.length >= INTAKE_LIMITS.maxPhases) break;
   }
@@ -345,16 +357,45 @@ function byOutcome<T>(v: unknown, read: (value: unknown) => T | null): Partial<R
 }
 
 /**
+ * A mark that a step is right. One that says neither who nor when is no
+ * mark; one whose author's account has gone (`byUid` cleared to null) keeps
+ * its time and still counts.
+ */
+function asCheckedMark(v: unknown): CheckedMark | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const raw = v as Raw;
+  const byUid = typeof raw.byUid === "string" && raw.byUid ? str(raw.byUid, 128) : null;
+  const at = tsToDate(raw.at);
+  return byUid === null && at === null ? null : { byUid, at };
+}
+
+/** Where the intake was started from: a term and an intake that are ids, or nothing. */
+function asStartedFrom(v: unknown): StartedFrom | null {
+  const raw = asRecord(v);
+  if (!isId(raw.termId) || !isId(raw.intakeId)) return null;
+  return {
+    termId: raw.termId,
+    intakeId: raw.intakeId,
+    at: tsToDate(raw.at),
+    byUid: typeof raw.byUid === "string" && raw.byUid ? str(raw.byUid, 128) : null,
+  };
+}
+
+/**
  * `intakeSettings/{termId}__{intakeId}`. A document with nothing in it reads
  * as an intake reviewed once each, with no timeline yet, and says its mode is
  * unreadable (`reviewModeUnreadable`), so its reviewers read nothing until a
- * mode is stored.
+ * mode is stored. The fields an intake's setting up added later (people in a
+ * group, where sessions are held, where it was started from, the two checked
+ * marks) read, when absent, as nothing said, "either", none, and not checked.
  */
 export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettingsDoc {
   const raw = asRecord(data);
   const timeline = asRecord(raw.timeline);
   const phases = asPhases(timeline.phases);
   const reviewMode = raw.reviewMode as ReviewMode;
+  const sessionsMode = raw.sessionsMode as SessionsMode;
+  const checked = asRecord(raw.checked);
   return {
     id,
     termId: str(raw.termId, 120),
@@ -369,6 +410,10 @@ export function normaliseIntakeSettings(id: string, data: unknown): IntakeSettin
     emailTests: byOutcome(raw.emailTests, asEmailTest),
     outcomeWording: byOutcome(raw.outcomeWording, asWording),
     questionsLockedAt: tsToDate(raw.questionsLockedAt),
+    peoplePerGroup: intIn(raw.peoplePerGroup, INTAKE_LIMITS.minPeoplePerGroup, INTAKE_LIMITS.maxPeoplePerGroup),
+    sessionsMode: SESSIONS_MODES.includes(sessionsMode) ? sessionsMode : "either",
+    startedFrom: asStartedFrom(raw.startedFrom),
+    checked: { dates: asCheckedMark(own(checked, "dates")), questions: asCheckedMark(own(checked, "questions")) },
     createdAt: tsToDate(raw.createdAt),
     updatedAt: tsToDate(raw.updatedAt),
   };

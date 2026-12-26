@@ -116,7 +116,7 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/write.ts#updateIntake": {
     asks: "in-transaction",
-    why: "configures one intake of a stored term: its dates, places, lead, join mode, switch, timeline and its run's first day",
+    why: "configures one intake of a stored term: its dates, places, people in a group, sessions, checked marks, lead, join mode, switch, timeline, taking it off its term, and its run's first day, groups-out day and week plan",
   },
   "src/lib/applications/intakes/formWrite.ts#createFormSet": {
     asks: "in-transaction",

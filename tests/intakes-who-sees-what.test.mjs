@@ -515,6 +515,10 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/menu.ts",
     "asks roleOnIntake which intakes the menu lists for the caller and where each opens (an admin and the lead the intake's own address, a reviewer its Review tab); no application is read or shown here, and its one count, Review N, is readIntakeWaiting's, whose every row is asked of canReadIntakeApplication, which refuses the caller's own",
   ],
+  [
+    "src/lib/applications/intakes/write.ts",
+    "asks roleOnIntake whether the caller is an admin or the intake's lead before an intake's configuration is changed (its dates, places, weeks, where sessions are held, its checked marks), and that only an admin sends who leads, how people join, the switch or taking a course off; no application is read or shown, and the only applications it counts (whether anybody holds a place) are counted, never named",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

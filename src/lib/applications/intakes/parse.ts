@@ -2,15 +2,20 @@ import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { ADMISSION_ROUND_FIELD_LIMITS } from "@/lib/firestore/admissionRounds";
 import { isId } from "../normalise";
 import {
+  CHECKED_STEPS,
   INTAKE_APPLICATION_STATES,
   FIRST_TIMELINE_WEEK,
   INTAKE_LIMITS,
   JOIN_MODES,
   PHASE_COLOURS,
+  PHASE_SESSIONS,
+  SESSIONS_MODES,
+  type CheckedStep,
   type IntakeApplications,
   type JoinMode,
   type PhaseColour,
-  type TimelinePhase,
+  type PhaseSessions,
+  type SessionsMode,
   type TimelineWeek,
 } from "./model";
 
@@ -76,24 +81,52 @@ export function parseAddCourse(raw: unknown): Parsed<AddCourse> {
 export const MAX_PLACES = 10_000;
 
 /**
+ * A phase as a request sends it. `sessions` is said, or left out: a phase
+ * sent without it keeps what its stored phase of the same id says (the
+ * timeline card on the course's page knows nothing of it), and a new one has
+ * a session each week.
+ */
+export type ParsedPhase = { id: string; name: string; colour: PhaseColour; sessions?: PhaseSessions };
+
+/** The timeline as a request sends it. */
+export type ParsedTimeline = { phases: ParsedPhase[]; weeks: TimelineWeek[] };
+
+/**
  * What a request changes about one intake. Every key is optional and one has
  * to be there: a key that is absent is left as it is, and a key that is
- * `null` clears a date, the places or the lead.
+ * `null` clears a date, the places, the people in a group or the lead.
  *
- * `opensAt` and `applyBy` are instants (what the browser worked out from
- * London time); `resultsBy` and `week1` are civil dates.
+ * `opensAt`, `applyBy` and `rollingEndsAt` are instants (what the browser
+ * worked out from London time); `resultsBy`, `week1` and `groupsOutOn` are
+ * civil dates. `checked` marks a step right (`true`) or not yet (`false`).
+ * `takeOff` takes the course off its term. `writeWeekPlan` writes the run's
+ * week plan from the timeline sent beside it.
  */
 export type IntakeChange = {
   opensAt?: Date | null;
   applyBy?: Date | null;
   resultsBy?: string | null;
   week1?: string | null;
+  groupsOutOn?: string | null;
+  rollingEndsAt?: Date | null;
   places?: number | null;
+  peoplePerGroup?: number | null;
+  sessionsMode?: SessionsMode;
   joinMode?: JoinMode;
   leadUid?: string | null;
   applications?: IntakeApplications;
-  timeline?: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
+  timeline?: ParsedTimeline;
+  writeWeekPlan?: true;
+  checked?: Partial<Record<CheckedStep, boolean>>;
+  takeOff?: true;
 };
+
+/**
+ * The keys only an admin may send. Everything else in a change (dates,
+ * places, people in a group, sessions, the two checked marks, the weeks) is
+ * an admin's or the intake's lead's.
+ */
+export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff"] as const satisfies readonly (keyof IntakeChange)[];
 
 export const SAY_WHAT_CHANGES = "Say what to change about this intake.";
 export const NOT_AN_INSTANT = "Give the date and time as a real date and time.";
@@ -104,9 +137,15 @@ export const NOT_A_LEAD = "Choose the lead from the list.";
 export const INSTANT_RANGE = "Give a date and time between 2020 and 2100.";
 export const NOT_A_SWITCH = "Applications are a draft, open or closed.";
 export const NOT_A_TIMELINE = "Send the timeline as its phases and its weeks.";
+export const NOT_PEOPLE_PER_GROUP =
+  `People in a group is a whole number from ${INTAKE_LIMITS.minPeoplePerGroup} to ${INTAKE_LIMITS.maxPeoplePerGroup}, or empty.`;
+export const NOT_A_SESSIONS_MODE = "Sessions are in person, online, or either.";
+export const NOT_A_CHECK = "Say which step is right, as yes or no.";
+export const NOT_TAKE_OFF = "Taking a course off its term is said as yes.";
+export const WEEK_PLAN_NEEDS_TIMELINE = "Send the weeks with the plan they make.";
 
 /** The page's timeline, read the way its normaliser limits it, except that a limit refuses here and never cuts. */
-export function parseTimeline(raw: unknown): Parsed<{ phases: TimelinePhase[]; weeks: TimelineWeek[] }> {
+export function parseTimeline(raw: unknown): Parsed<ParsedTimeline> {
   const body = asBody(raw);
   if (!body || !Array.isArray(body.phases) || !Array.isArray(body.weeks)) return fail(NOT_A_TIMELINE);
   if (body.phases.length > INTAKE_LIMITS.maxPhases) {
@@ -115,7 +154,7 @@ export function parseTimeline(raw: unknown): Parsed<{ phases: TimelinePhase[]; w
   if (body.weeks.length > INTAKE_LIMITS.maxTimelineWeeks) {
     return fail(`A timeline has at most ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`);
   }
-  const phases: TimelinePhase[] = [];
+  const phases: ParsedPhase[] = [];
   for (const each of body.phases) {
     const phase = asBody(each);
     if (!phase || !isId(phase.id) || phases.some((seen) => seen.id === phase.id)) return fail(NOT_A_TIMELINE);
@@ -125,7 +164,15 @@ export function parseTimeline(raw: unknown): Parsed<{ phases: TimelinePhase[]; w
       return fail(`A phase's name is at most ${INTAKE_LIMITS.phaseName} characters.`);
     }
     if (!PHASE_COLOURS.includes(phase.colour as PhaseColour)) return fail("A phase is in the course's colour or the second colour.");
-    phases.push({ id: phase.id, name, colour: phase.colour as PhaseColour });
+    if (phase.sessions !== undefined && !PHASE_SESSIONS.includes(phase.sessions as PhaseSessions)) {
+      return fail("A phase's weeks have a session each week, or none.");
+    }
+    phases.push({
+      id: phase.id,
+      name,
+      colour: phase.colour as PhaseColour,
+      ...(phase.sessions !== undefined ? { sessions: phase.sessions as PhaseSessions } : {}),
+    });
   }
   const weeks: TimelineWeek[] = [];
   for (const each of body.weeks) {
@@ -170,7 +217,17 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     if (at.getUTCFullYear() < 2020 || at.getUTCFullYear() > 2100) return fail(INSTANT_RANGE);
     change[key] = at;
   }
-  for (const key of ["resultsBy", "week1"] as const) {
+  if ("rollingEndsAt" in body) {
+    const value = body.rollingEndsAt;
+    if (value === null) change.rollingEndsAt = null;
+    else {
+      const at = typeof value === "string" ? new Date(value) : null;
+      if (!at || Number.isNaN(at.getTime())) return fail(NOT_AN_INSTANT);
+      if (at.getUTCFullYear() < 2020 || at.getUTCFullYear() > 2100) return fail(INSTANT_RANGE);
+      change.rollingEndsAt = at;
+    }
+  }
+  for (const key of ["resultsBy", "week1", "groupsOutOn"] as const) {
     if (!(key in body)) continue;
     const value = body[key];
     if (value === null) {
@@ -185,6 +242,37 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     if (value === null) change.places = null;
     else if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_PLACES) change.places = value;
     else return fail(NOT_PLACES);
+  }
+  if ("peoplePerGroup" in body) {
+    const value = body.peoplePerGroup;
+    if (value === null) change.peoplePerGroup = null;
+    else if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= INTAKE_LIMITS.minPeoplePerGroup &&
+      value <= INTAKE_LIMITS.maxPeoplePerGroup
+    ) {
+      change.peoplePerGroup = value;
+    } else return fail(NOT_PEOPLE_PER_GROUP);
+  }
+  if ("sessionsMode" in body) {
+    if (!SESSIONS_MODES.includes(body.sessionsMode as SessionsMode)) return fail(NOT_A_SESSIONS_MODE);
+    change.sessionsMode = body.sessionsMode as SessionsMode;
+  }
+  if ("checked" in body) {
+    const checked = asBody(body.checked);
+    if (!checked) return fail(NOT_A_CHECK);
+    const marks: Partial<Record<CheckedStep, boolean>> = {};
+    for (const [key, value] of Object.entries(checked)) {
+      if (!CHECKED_STEPS.includes(key as CheckedStep) || typeof value !== "boolean") return fail(NOT_A_CHECK);
+      marks[key as CheckedStep] = value;
+    }
+    if (Object.keys(marks).length === 0) return fail(NOT_A_CHECK);
+    change.checked = marks;
+  }
+  if ("takeOff" in body) {
+    if (body.takeOff !== true) return fail(NOT_TAKE_OFF);
+    change.takeOff = true;
   }
   if ("joinMode" in body) {
     if (!JOIN_MODES.includes(body.joinMode as JoinMode)) return fail(NOT_A_JOIN_MODE);
@@ -204,6 +292,10 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     const timeline = parseTimeline(body.timeline);
     if (!timeline.ok) return timeline;
     change.timeline = timeline.value;
+  }
+  if ("writeWeekPlan" in body) {
+    if (body.writeWeekPlan !== true || !change.timeline) return fail(WEEK_PLAN_NEEDS_TIMELINE);
+    change.writeWeekPlan = true;
   }
   if (Object.keys(change).length === 0) return fail(SAY_WHAT_CHANGES);
   if (change.opensAt && change.applyBy && change.applyBy.getTime() <= change.opensAt.getTime()) {

@@ -1,9 +1,10 @@
 import "server-only";
-import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type CollectionReference, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { NamingProgramme } from "@/lib/courses/programmeLead";
 import type { GuideWeeksReader } from "./guide";
+import { marksDiffer, markedPlan, stepsToCount, taughtWeeks, type WantedWeeks } from "./fromTimeline";
 import { WEEK_HISTORY_SUBCOLLECTION, WEEK_LOCK_SUBCOLLECTION } from "@/lib/courses/weekEdit/paths";
-import { weekDocId } from "@/lib/firestore/courses";
+import { weekDocId, type WeekPlanEntry } from "@/lib/firestore/courses";
 import {
   applyStep,
   breakLabelOf,
@@ -22,6 +23,7 @@ import {
   EMPTY_ADDRESS,
   docHolds,
   judgeChange,
+  judgeMarks,
   judgeMatch,
   judgePutBack,
   judgeRemoveLeft,
@@ -115,6 +117,48 @@ function sizeOf(value: unknown): number {
   }
 }
 
+/**
+ * The run's week documents, and what each address in `touched` holds under
+ * them (its saved versions and its edit locks), read in the transaction: what
+ * the judgement asks of an address, and what a step's writes move.
+ */
+async function readAddresses(
+  tx: Transaction,
+  weeks: CollectionReference,
+  touched: readonly string[],
+  now: Date,
+): Promise<{ docs: Map<string, Record<string, unknown>>; stored: Map<string, Stored>; holds: (weekId: string) => AddressHolds }> {
+  const weekSnap = await tx.get(weeks);
+  const docs = new Map(weekSnap.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const));
+  const stored = new Map<string, Stored>();
+  await Promise.all(
+    [...new Set(touched)].map(async (weekId) => {
+      const [history, locks] = await Promise.all([
+        tx.get(weeks.doc(weekId).collection(WEEK_HISTORY_SUBCOLLECTION)),
+        tx.get(weeks.doc(weekId).collection(WEEK_LOCK_SUBCOLLECTION)),
+      ]);
+      stored.set(weekId, {
+        doc: docs.get(weekId),
+        history: new Map(history.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const)),
+        locks: new Map(locks.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const)),
+      });
+    }),
+  );
+  const holds = (weekId: string): AddressHolds => {
+    const at = stored.get(weekId);
+    const doc = at?.doc ?? docs.get(weekId);
+    if (!at) return { ...EMPTY_ADDRESS, ...docHolds(doc) };
+    return {
+      ...docHolds(doc),
+      history: at.history.size,
+      locks: at.locks.size,
+      liveLock: [...at.locks.values()].some((lock) => lockIsLive(lock, now)),
+      bytes: sizeOf(doc) + [...at.history.values()].reduce((sum, record) => sum + sizeOf(record), 0),
+    };
+  };
+  return { docs, stored, holds };
+}
+
 export async function changeWeekPlan(
   db: Firestore,
   runId: string,
@@ -160,34 +204,7 @@ export async function changeWeekPlan(
       const touched =
         step.kind === "remove-left" ? [step.weekId] : step.kind === "put-back" ? [step.weekId, weekDocId(taught + 1)] : change ? touchedAddresses(change) : [];
 
-      const weekSnap = await tx.get(weeks);
-      const docs = new Map(weekSnap.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const));
-      const stored = new Map<string, Stored>();
-      await Promise.all(
-        [...new Set(touched)].map(async (weekId) => {
-          const [history, locks] = await Promise.all([
-            tx.get(weeks.doc(weekId).collection(WEEK_HISTORY_SUBCOLLECTION)),
-            tx.get(weeks.doc(weekId).collection(WEEK_LOCK_SUBCOLLECTION)),
-          ]);
-          stored.set(weekId, {
-            doc: docs.get(weekId),
-            history: new Map(history.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const)),
-            locks: new Map(locks.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Record<string, unknown>] as const)),
-          });
-        }),
-      );
-      const holds = (weekId: string): AddressHolds => {
-        const at = stored.get(weekId);
-        const doc = at?.doc ?? docs.get(weekId);
-        if (!at) return { ...EMPTY_ADDRESS, ...docHolds(doc) };
-        return {
-          ...docHolds(doc),
-          history: at.history.size,
-          locks: at.locks.size,
-          liveLock: [...at.locks.values()].some((lock) => lockIsLive(lock, now)),
-          bytes: sizeOf(doc) + [...at.history.values()].reduce((sum, record) => sum + sizeOf(record), 0),
-        };
-      };
+      const { docs, stored, holds } = await readAddresses(tx, weeks, touched, now);
 
       const [{ done, anybodyOnRun, ownCalendars, told, decisionDayBegun }, guideWeeks] = await Promise.all([
         readDone(db, run, naming, tx),
@@ -265,4 +282,102 @@ export async function changeWeekPlan(
     if (err instanceof Refusal) return { ok: false, status: err.status, error: err.message };
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------
+// The plan an intake's weeks make
+// ---------------------------------------------------------------------------
+
+/** What reading the plan an intake's weeks ask for comes to: a refusal, or the writes, made after the caller's other reads. */
+export type WeeksFromTimeline = { ok: true; changed: boolean; apply: (tx: Transaction) => void } | { ok: false; status: 404 | 409; error: string };
+
+/** The plan's taught weeks numbered up to `count`, as entries: the weeks a change of count leaves where they are. */
+function keptWeeks(plan: readonly WeekPlanEntry[], count: number): WeekPlanEntry[] {
+  return plan.filter((entry) => entry.kind === "week" && entry.weekNumber <= count);
+}
+
+/**
+ * THE RUN'S PLAN, MADE FROM AN INTAKE'S WEEKS, inside the transaction of the
+ * intake's own writer (`updateIntake`), which has read everything else it
+ * decides from. Reads the run, that the intake still names it, every address
+ * a removed week leaves, what the owner's rule asks (`readDone`) and the
+ * guide's week numbers, then judges each step exactly as the Weeks tab
+ * judges it (`judgeChange`), a week at a time (`stepsToCount`), and a change
+ * of which weeks have a session as a reshaping step is judged
+ * (`judgeMarks`). Answers the writes to make once the caller's reads are all
+ * done: the removed weeks' addresses emptied as the Weeks tab empties them
+ * (only one the judgement found holding no more than its title and settings),
+ * and the run's plan.
+ *
+ * Nothing is written when the plan already is what the weeks ask. Nobody is
+ * emailed.
+ */
+export async function readWeeksFromTimeline(
+  tx: Transaction,
+  db: Firestore,
+  runId: string,
+  naming: NamingProgramme,
+  wanted: WantedWeeks,
+  guideWeeksOf: GuideWeeksReader,
+  now: Date = new Date(),
+): Promise<WeeksFromTimeline> {
+  const runRef = db.collection("courseRuns").doc(runId);
+  const weeks = runRef.collection("weeks");
+  const runSnap = await tx.get(runRef);
+  const raw = runSnap.exists ? ((runSnap.data() ?? {}) as Record<string, unknown>) : undefined;
+  const run = runOf(runId, raw);
+  if (!run || !raw) return { ok: false, status: 404, error: RUN_GONE };
+  if (!(await stillNames(db, naming, runId, tx))) return { ok: false, status: 409, error: NOT_NAMED };
+
+  const plan = storedPlan(raw);
+  const steps = stepsToCount(plan, wanted.count);
+  // The only step that can fail here is a week added to a full plan.
+  if (!steps.ok) return { ok: false, status: 409, error: PROBLEM[steps.why][1] };
+  const final = markedPlan(steps.plan, wanted.noSessions);
+  // A week that was in the plan before and stays in it, whose mark changes: a week added is marked as it is added.
+  const kept = Math.min(taughtWeeks(plan), wanted.count);
+  const remarked = marksDiffer(keptWeeks(plan, kept), keptWeeks(final, kept));
+  if (steps.changes.length === 0 && !marksDiffer(plan, final)) {
+    return { ok: true, changed: false, apply: () => {} };
+  }
+
+  const removed = steps.changes.flatMap((change) => (change.removed?.source ? [change.removed.source] : []));
+  const { docs, stored, holds } = await readAddresses(tx, weeks, removed, now);
+  const [{ done, anybodyOnRun, ownCalendars, told, decisionDayBegun }, guideWeeks] = await Promise.all([
+    readDone(db, run, naming, tx),
+    guideWeeksOf(run.courseId, tx),
+  ]);
+  const standing = standingOf(raw, run);
+  const facts: PlanFacts = {
+    standing: told ? "gone-out" : standing,
+    drifted: planHasDrifted(plan),
+    outOfOrder: numbersOutOfOrder(plan),
+    decisionDayBegun,
+    done,
+    anybodyOnRun,
+    guideWeeks,
+    ownCalendars,
+    holds,
+  };
+  for (const change of steps.changes) {
+    const refusal = judgeChange(facts, change);
+    if (refusal) return { ok: false, status: 409, error: refusal };
+  }
+  if (remarked) {
+    const refusal = judgeMarks(facts);
+    if (refusal) return { ok: false, status: 409, error: refusal };
+  }
+
+  return {
+    ok: true,
+    changed: true,
+    apply: (write: Transaction) => {
+      for (const address of removed) {
+        // Judged above to hold no more than its title and settings, and no saved version.
+        if (docs.has(address)) write.delete(weeks.doc(address));
+        for (const id of stored.get(address)?.locks.keys() ?? []) write.delete(weeks.doc(address).collection(WEEK_LOCK_SUBCOLLECTION).doc(id));
+      }
+      write.update(runRef, { weekPlan: final, updatedAt: FieldValue.serverTimestamp() });
+    },
+  };
 }

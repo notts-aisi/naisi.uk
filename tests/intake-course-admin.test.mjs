@@ -200,6 +200,7 @@ describe("an admin runs the whole journey through the routes", () => {
 // ---------------------------------------------------------------------------
 
 describe("everybody who is not an admin is refused, and nothing is written", () => {
+  // The intake's lead, below, sends FULL, which names a lead and how people join: an admin's alone.
   const PEOPLE = [
     ["tess", "the intake's lead", 403, false],
     ["lloyd", "the intake's reviewer", 403, false],
@@ -221,9 +222,11 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
       const refused = await put(uid, TERM, INTAKE, FULL, { viewAs });
       assert.equal(refused.status, status, `${who}: ${JSON.stringify(refused.body)}`);
       assert.equal(everything(), before, who);
-      // The same answer with no body at all.
+      // The same answer with no body at all. CHANGED ON PURPOSE: the intake's lead now configures
+      // it, but for who leads, how people join, the switch and taking it off (FULL carries the
+      // first two, so the whole change is refused above); with no body the lead meets the body check.
       const empty = await put(uid, TERM, INTAKE, undefined, { viewAs });
-      assert.equal(empty.status, status, `${who} with no body`);
+      assert.equal(empty.status, uid === "tess" ? 400 : status, `${who} with no body`);
     }
   });
 
@@ -251,8 +254,16 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
   test("the writer asks the session too, whatever a route did before it", async () => {
     fresh();
     const before = everything();
-    const refused = await write.updateIntake(world.db, CAST.tess, TERM, INTAKE, { places: 3 });
-    assert.deepEqual([refused.ok, refused.status, refused.error], [false, 403, write.ONLY_ADMINS_CONFIGURE]);
+    // CHANGED ON PURPOSE: the intake's lead now changes its places (tests/intake-set-up.test.mjs
+    // holds what a lead may and may not change), so the writer's own refusal is asked of the
+    // intake's reviewer, who stands as SU-recognised committee and leads nothing here, and of a
+    // member, who is refused before anything is read.
+    const reviewer = await write.updateIntake(world.db, CAST.lloyd, TERM, INTAKE, { places: 3 });
+    assert.deepEqual([reviewer.ok, reviewer.status, reviewer.error], [false, 403, write.ONLY_DECIDERS_CONFIGURE]);
+    const member = await write.updateIntake(world.db, CAST.nobody, TERM, INTAKE, { places: 3 });
+    assert.deepEqual([member.ok, member.status, member.error], [false, 403, write.ONLY_ADMINS_CONFIGURE]);
+    const leadsAdminsField = await write.updateIntake(world.db, CAST.tess, TERM, INTAKE, { joinMode: "invitation" });
+    assert.deepEqual([leadsAdminsField.ok, leadsAdminsField.status, leadsAdminsField.error], [false, 403, write.ONLY_ADMINS_FIELDS]);
     assert.equal(everything(), before);
   });
 });

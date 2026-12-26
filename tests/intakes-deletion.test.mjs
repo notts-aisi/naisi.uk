@@ -512,6 +512,42 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.equal(read.emailTests.confirmation, undefined);
   });
 
+  test("her uid is taken off the steps she said were right and the intake she started from another term; the marks still count, and nobody else's is touched", async () => {
+    const mark = (byUid) => ({ byUid, at: new Date("2026-12-02T10:00:00Z") });
+    const seeded = world({
+      over: {
+        [`intakeSettings/${TERM}__${INTAKE}`]: {
+          reviewMode: "everyone",
+          batches: [],
+          emailTests: {},
+          outcomeWording: {},
+          checked: { dates: mark("amara"), questions: mark("tess") },
+          startedFrom: { termId: "autumn-2026__f0rm0001", intakeId: "agi", at: new Date("2026-12-01T10:00:00Z"), byUid: "amara" },
+        },
+        [`intakeSettings/${TERM}__${INTAKE_TWO}`]: {
+          reviewMode: "everyone",
+          batches: [],
+          emailTests: {},
+          outcomeWording: {},
+          checked: { dates: mark("tess") },
+        },
+      },
+    });
+    const { db, summary } = await deleteAmara(seeded);
+    const mine = db.read(`intakeSettings/${TERM}__${INTAKE}`);
+    assert.equal(mine.checked.dates.byUid, null);
+    assert.equal(mine.checked.questions.byUid, "tess");
+    assert.equal(mine.startedFrom.byUid, null);
+    assert.equal(mine.startedFrom.termId, "autumn-2026__f0rm0001", "the note still says where it was started from");
+    assert.equal(db.read(`intakeSettings/${TERM}__${INTAKE_TWO}`).checked.dates.byUid, "tess");
+    assert.equal(summary.intakeSetUpNamesCleared, 1);
+    // A mark with nobody named still says the step is right.
+    const { normaliseIntakeSettings } = await loadTs(join("lib", "applications", "intakes", "normalise.ts"));
+    const read = normaliseIntakeSettings("x", mine);
+    assert.deepEqual(read.checked.dates, { byUid: null, at: new Date("2026-12-02T10:00:00Z") });
+    assert.equal(read.startedFrom.byUid, null);
+  });
+
   test("each application goes in the same batch as the decision at its id", async () => {
     const { db } = await deleteAmara(world());
     const batch = db.batches.find((paths) => paths.includes(`intakeApplications/${TERM}__${INTAKE}__amara`));
