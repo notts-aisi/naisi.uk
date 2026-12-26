@@ -1590,9 +1590,11 @@ const USERS = new Map([
   ],
   [
     "course-campuses.test.mjs",
-    "it loads the campus module and its words, which are TypeScript, to hold a group's four campuses, a person's " +
-      "three, the match placing will read and the rules' list against one list in the code. The two modules import " +
-      "nothing but each other, so the loader is given no stubs: nothing in the graph reaches a project",
+    "it loads the campus module and its words, the campus form and the placing function, which are TypeScript, to " +
+      "hold a group's four campuses, a person's three and the two lists of where else they can get to, the form's " +
+      "ticks, whether a person can be placed in a group (with the painted week's reading and the grid codec it asks) " +
+      "and the rules' list against one list in the code. None of the graph imports anything but pure modules and " +
+      "types, so the loader is given no stubs: nothing in it reaches a project",
   ],
   [
     "course-explainers.test.mjs",
