@@ -1,5 +1,5 @@
 /* One person's page in the admin area: a row of summary cards, then Role
-   and access, Profile, History, the conduct flag and the Careful card. */
+   and access, Profile, History, the Flags card and the Careful card. */
 
 .page {
   display: flex;

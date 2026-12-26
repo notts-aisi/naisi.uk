@@ -6,7 +6,7 @@ import Card from "@/components/ui/Card";
 import PageHead from "@/components/ui/PageHead";
 import { useAuth } from "@/auth/AuthProvider";
 import { AdminLoadingBar, AdminPage } from "./adminList";
-import MemberItem, { PersonCrumb } from "./MemberItem";
+import MemberItem, { PersonCrumb, type PersonCrumbFrom } from "./MemberItem";
 import { accountStaffWords } from "./MembersTable";
 import { useMembers } from "./useMembers";
 import styles from "./MemberItem.module.css";
@@ -21,8 +21,11 @@ import styles from "./MemberItem.module.css";
  *
  * Somebody still waiting in Join requests is not on the roster, and neither is
  * an account that has been deleted. Both are answered here in a sentence.
+ *
+ * `from` is the page the admin came from, for the crumb's way back: Accounts,
+ * or Flags for a row of the Flags page.
  */
-export default function MemberPage({ uid }: { uid: string }) {
+export default function MemberPage({ uid, from = "accounts" }: { uid: string; from?: PersonCrumbFrom }) {
   const { user: currentUser } = useAuth();
   const { users, loading, error } = useMembers({ includeRejected: true });
 
@@ -38,7 +41,7 @@ export default function MemberPage({ uid }: { uid: string }) {
   if (loading || !currentUser) {
     return (
       <AdminPage wide>
-        <PageHead crumb={<PersonCrumb />} title="Account" />
+        <PageHead crumb={<PersonCrumb from={from} />} title="Account" />
         <Card padding="md">
           <AdminLoadingBar label="Loading this account…" />
         </Card>
@@ -49,7 +52,7 @@ export default function MemberPage({ uid }: { uid: string }) {
   if (error) {
     return (
       <AdminPage wide>
-        <PageHead crumb={<PersonCrumb />} title="Account" />
+        <PageHead crumb={<PersonCrumb from={from} />} title="Account" />
         <Card padding="md">
           <p className={styles.problem}>Couldn&apos;t load this account: {error.message}</p>
         </Card>
@@ -61,7 +64,7 @@ export default function MemberPage({ uid }: { uid: string }) {
     return (
       <AdminPage wide>
         <PageHead
-          crumb={<PersonCrumb />}
+          crumb={<PersonCrumb from={from} />}
           title="No account here"
           description="Nobody on the Accounts list has this address. They may still be waiting in Join requests, or the account may have been deleted."
           meta={
@@ -84,6 +87,7 @@ export default function MemberPage({ uid }: { uid: string }) {
         user={person}
         currentAdminUid={currentUser.uid}
         nameByUid={nameByUid}
+        from={from}
       />
     </AdminPage>
   );

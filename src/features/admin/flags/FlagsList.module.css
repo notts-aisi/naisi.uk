@@ -1,0 +1,138 @@
+/* The Flags page: the filters and the search over a table of every flag.
+   The table itself (card, header, rules, stacking on a phone) is
+   AdminTable's, in adminList.module.css. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The count inside a filter, quieter than its name. */
+.count {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Between the kinds and "Due a second look", which is a filter of its own. */
+.divider {
+  width: 1px;
+  height: 1.5rem;
+  margin: 0 var(--space-1);
+  background: var(--color-border);
+}
+
+.search {
+  width: min(16rem, 100%);
+}
+
+.quiet {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+.problemRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.problem {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger-text);
+}
+
+.noticeLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.noticeLink:hover {
+  text-decoration: underline;
+}
+
+/* === The table's cells === */
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.name {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.name:hover {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.about {
+  overflow-wrap: anywhere;
+}
+
+.day {
+  white-space: nowrap;
+}
+
+.lookAgain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  .search {
+    width: 100%;
+  }
+  .divider {
+    display: none;
+  }
+  /* Each row is a card here: the person is its top line, with no label. */
+  .personCell {
+    padding-bottom: var(--space-1);
+  }
+  .lookAgain {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .day {
+    white-space: normal;
+  }
+}
