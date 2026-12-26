@@ -59,6 +59,7 @@ import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { AGI, COURSE, ROUND, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
+import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 
 /** Tue 16 Feb 2027, noon in London: week 3 of Spring's AGI Strategy run. */
 const NOW = new Date("2027-02-16T12:00:00Z");
@@ -226,6 +227,22 @@ async function makeSpring() {
     session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 120, location: "Room B8", meetingUrl: null, notes: "" },
   });
   seed["courseGroups/agi-spring-2027-old__grp00013"] = groupDoc({ runId: SPRING, name: "Group Z", facilitatorUids: ["yusuf"], archived: true });
+  // Weeks 1 to 3 of the run, published, written as blocks.
+  for (const n of [1, 2, 3]) {
+    seed[`courseRuns/${SPRING}/weeks/w0${n}`] = {
+      weekNumber: n,
+      title: `Spring week ${n}`,
+      summary: "",
+      guideBlocks: [],
+      materials: [],
+      exercises: [],
+      checklist: [],
+      questions: [],
+      estimatedMinutes: null,
+      published: true,
+      blocks: weekOneBlocks(`s${n}`),
+    };
+  }
 
   for (const uid of [...ACCEPTED, "pia", "kofi", "hana"]) seed[appPath(uid, INTAKE)] = sentApp(uid, INTAKE);
   seed[appPath("sana", INTAKE)] = sentApp("sana", INTAKE, { stage: "started", sentAt: null });
@@ -527,6 +544,7 @@ describe("2. the People tab for an intake", () => {
     assert.equal(view.sentence, "2 hold a place; 1 gave theirs back.");
     assert.equal(view.rows.find((row) => row.uid === "kofi").status.until, null, "an intake stores no day to answer by");
     assert.ok(view.rows.every((row) => row.applicationHref === null), "an invitation is no application");
+    assert.deepEqual(view.rows.map((row) => row.groupsHref), [`${TWO_PATH}/groups`, `${TWO_PATH}/groups`, null, null], "People in groups, for who holds a place");
     assert.ok(view.rows.every((row) => row.moveHref === null && row.visitHref === null), "the run has no group to move to");
     assert.ok(drawn.text.includes("Invited") && drawn.text.includes("Gave their place back"));
     holdsNothingApart(drawn, "nadia");
@@ -556,8 +574,13 @@ describe("3. a person's page on an intake", () => {
       assert.deepEqual(view.application, { href: `${INTAKE_PATH}/review/applications/amara`, label: "Open their application", line: null });
       assert.equal("free" in view, false, `${who}: when they're free is not read for staff on an intake`);
       assert.equal("claude" in view, false, `${who}: Claude and Pangram are not read on an intake`);
+      assert.deepEqual(view.weeks.map((week) => week.weekNumber), [1, 2, 3], `${who}: the run's weeks`);
       assert.ok(view.weeks.every((week) => week.readHref === null), `${who}: no week links to the Coursework tab, which an intake does not open yet`);
       assert.ok(!drawn.html.includes("/coursework/"), who);
+      // And the section's hint offers no reading.
+      assert.equal(view.noReading, true, who);
+      assert.ok(drawn.text.includes("Each week as it was set for them."), who);
+      assert.ok(!drawn.text.includes("Read a week to see what they wrote"), who);
       assert.equal(view.notes.runId, SPRING);
       if (who === "tess") {
         assert.deepEqual(view.notes.lead, { roundId: TERM, programmeId: INTAKE }, "the lead's notes go through the intake's own route");

@@ -793,6 +793,12 @@ export type TeamPersonView = {
   back: { label: string; href: string };
   /** Absent, with `feedback`, for somebody the Coursework tab has no row for (somebody who left): the reading view refuses them. */
   weeks?: PersonWeekRow[];
+  /**
+   * Present on an intake's page: no week links to the Coursework tab's
+   * reading of it, which does not open for an intake yet, so the section's
+   * hint does not offer one.
+   */
+  noReading?: true;
   ratings?: Array<{ weekNumber: number; lines: string[] }>;
   attendance: AttendanceView;
   feedback?: FeedbackLine[];

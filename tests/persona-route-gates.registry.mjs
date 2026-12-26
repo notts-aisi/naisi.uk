@@ -1535,8 +1535,8 @@ export const ROUTES = {
       expect: signedIn(404),
       fields: ["agreed", "claude", "forLeads", "hidden", "notes", "runs"],
       why:
-        "The notes about one person on a programme (privacy v15), for its lead and admins, decided from the form " +
-        "(loadProgrammeRun) before anything about the person is read: a form the address does not name is the same " +
+        "The notes about one person on a programme (privacy v15), for its lead and admins, decided from the term " +
+        "(loadHubProgrammeRun) before anything about the person is read: a form the address does not name is the same " +
         "404 for everybody signed in, an admin included. Of the fields, the lead is sent notes and forLeads alone " +
         "(projectNotesForLead); an admin is sent the programme's page as the admin area shows it.",
     },
@@ -5740,7 +5740,7 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the page's own (loadProgrammeRun, decided from the form before the run is read): " +
+      "The admissions tree's gate, then the page's own (loadHubProgrammeRun, decided from the term before the run is read): " +
       "one person's page on the programme is the programme's lead's and an admin's, so a reviewer on the form is told it is theirs, " +
       "a programme the caller has no role on renders 'there is no programme here', and somebody who is not a row of the People tab " +
       "for the caller renders one calm not-here page, each with a 200. Nothing here writes. " +
@@ -5752,7 +5752,7 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the page's own (loadProgrammeRun, decided from the form before the run is read): " +
+      "The admissions tree's gate, then the page's own (loadHubProgrammeRun, decided from the term before the run is read): " +
       "moving one person to another group for good is the programme's lead's and an admin's, so a reviewer on the form is told it is theirs, " +
       "a programme the caller has no role on renders 'there is no programme here', and somebody who holds no told place in a group " +
       "of the run renders a calm refusal in one sentence, each with a 200. Nothing here writes. " +
@@ -5761,7 +5761,7 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the page's own (loadProgrammeRun, decided from the form before the run is read): " +
+      "The admissions tree's gate, then the page's own (loadHubProgrammeRun, decided from the term before the run is read): " +
       "arranging a one-week visit for one person is the programme's lead's and an admin's, so a reviewer on the form is told it is theirs, " +
       "a programme the caller has no role on renders 'there is no programme here', and somebody who holds no told place in a group " +
       "of the run renders a calm refusal in one sentence, each with a 200. Nothing here writes. " +

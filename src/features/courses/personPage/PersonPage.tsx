@@ -23,6 +23,7 @@ import {
   ATTENDANCE_HINT,
   COURSEWORK,
   COURSEWORK_HINT,
+  COURSEWORK_HINT_WEEKS_ONLY,
   DONE,
   EMAIL_ADDRESS,
   EVENTS,
@@ -450,7 +451,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
       </div>
 
       {view.weeks ? (
-        <Card id="person-coursework" title={COURSEWORK} hint={COURSEWORK_HINT}>
+        <Card id="person-coursework" title={COURSEWORK} hint={view.noReading ? COURSEWORK_HINT_WEEKS_ONLY : COURSEWORK_HINT}>
           <Coursework weeks={view.weeks} ratings={view.ratings} />
         </Card>
       ) : null}

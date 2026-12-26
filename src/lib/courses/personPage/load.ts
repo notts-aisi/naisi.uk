@@ -700,6 +700,8 @@ export async function loadTeamPersonPage(
     ),
     ...freeSection(shownGroup?.id ?? null),
     weeks,
+    // An intake's weeks link to no reading of them yet: the hint says so by offering none.
+    ...(perCourse ? { noReading: true as const } : {}),
     ...(ratings ? { ratings } : {}),
     attendance,
     feedback: feedbackLinesOf(feedback, firstName),
