@@ -98,7 +98,7 @@ export default function WeeksList({
             )}
           </span>
         </Link>
-        {/* A week's review and its notes are drawn only where their pages open: not yet for an intake. */}
+        {/* A week's review and its notes are drawn only where their pages open (`hubPageOpens`), as both now do for an intake. */}
         {review && week.firstStartsAt && week.firstStartsAt.getTime() <= review.now.getTime() && hubPageOpens(perCourse, "weeks/[weekId]/review") && (
           <>
             {review.viewer === "admin" ? (

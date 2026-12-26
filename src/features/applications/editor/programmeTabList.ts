@@ -111,7 +111,8 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
- *    out, once their pages open for an intake.
+ *    out, once their pages open for an intake. Surveys' own address sends an
+ *    intake on to Before, the first of its views that opens for one.
  *
  * No Overview (Home is the intake's first page) and no Settings, whose page
  * does not open for an intake. A reviewer is shown Review alone, as today.

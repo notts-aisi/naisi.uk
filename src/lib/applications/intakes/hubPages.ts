@@ -36,6 +36,22 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "weeks/[weekId]",
   "weeks/[weekId]/history",
   "weeks/[weekId]/preview",
+  "weeks/[weekId]/review",
+  "weeks/[weekId]/review/explainer",
+  "weeks/[weekId]/notes",
+  "attendance",
+  "coursework",
+  "coursework/[uid]",
+  "messages",
+  // The tab's own address sends an intake on to Before, the first of its views that opens for one.
+  "surveys",
+  "surveys/before",
+  "surveys/end",
+  "surveys/follow-ups",
+  "surveys/reports",
+  "surveys/[surveyId]",
+  "ratings",
+  "anonymous-feedback",
 ]);
 
 /**

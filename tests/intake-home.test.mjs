@@ -318,6 +318,14 @@ describe("2. the tabs", () => {
       assert.equal(out.some((tab) => tab.segment === segment), hubPages.INTAKE_HUB_PAGES.has(segment), segment);
     }
     for (const tab of out) assert.ok(hubPages.INTAKE_HUB_PAGES.has(tab.segment), `${tab.segment} is drawn for an intake and does not open for one`);
+    // Every page of the four opens for an intake now, so all four join on that day, in a combined form's order.
+    assert.deepEqual(labels(out), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys"]);
+    // Before that day none of them is drawn, but for the one whose page is on screen.
+    assert.ok(!labels(offered).some((label) => ["Attendance", "Coursework", "Messages", "Surveys"].includes(label)));
+    assert.deepEqual(
+      labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 2, weeks: 6, current: "surveys" })),
+      ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Surveys"],
+    );
     // No Overview, and no Settings, which does not open for an intake.
     assert.ok(!out.some((tab) => tab.segment === "overview" || tab.segment === "setup"));
     // The page on screen keeps its tab.
