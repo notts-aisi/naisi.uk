@@ -779,7 +779,23 @@ const PUBLIC_HANDLERS = new Map([
     {
       anonymous: false,
       gatedBy: "requireAdmin(",
-      why: "Admin only, through a helper in the file that returns the refusal rather than throwing, on the write that records a conduct flag against a member. The route has no GET: reading a flag is the open route's recorded opening, whose session check the scan sees in its body.",
+      why: "Admin only, through a helper in the file that returns the refusal rather than throwing, on the write that adds a flag to a member's record. The route has no GET: reading a flag is the open route's recorded opening, whose session check the scan sees in its body.",
+    },
+  ],
+  [
+    "src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts#PATCH",
+    {
+      anonymous: false,
+      gatedBy: "requireAdmin(",
+      why: "Admin only: the handler asks the file's target helper, which asks requireAdmin and returns the refusal rather than throwing, before it reads the address or the body. Changes one flag on a member's record.",
+    },
+  ],
+  [
+    "src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts#DELETE",
+    {
+      anonymous: false,
+      gatedBy: "requireAdmin(",
+      why: "Admin only, through the same target helper and requireAdmin as the change beside it. Removes one flag from a member's record.",
     },
   ],
   [

@@ -575,11 +575,16 @@ The same shape, older:
   lists the place with how often and why nobody reads it as a time (a sort
   key, an id, a stored label compared byte for byte). Both directions, and
   the formatter and the scanner are executed.
-- `tests/member-conduct-flag.test.mjs` holds who reads a conduct flag:
-  `FLAG_READERS` lists every file under `src` that names the collection,
-  either projection, the route or the control, each in the admin area, both
-  ways, because the control and the privacy policy both say only admins see a
-  flag and its reason.
+- `tests/member-conduct-flag.test.mjs` holds who reads a flag:
+  `FLAG_READERS` lists every file under `src` that names the collection, a
+  projection, a flag route, the opening writers or the flag screens, each in
+  the admin area, both ways, and holds every reader of the collection to an
+  opening recorded first and every writer to an answer of `{ ok, id }`. It
+  runs every route as every kind of reader (signed out, a member, the person
+  the flag is about, a facilitator, a reviewer, a lead, committee with and
+  without SU recognition, a permission holder, an admin on their own record,
+  a view-as session), because the privacy policy says only admins read a
+  flag and each opening is recorded.
 - `tests/full-name-readers.test.mjs` holds who reads a full name: every file
   under `src` that names the `fullName` field, a staff name or a function
   that returns one is listed with who reads it (the rule itself, a shape, the

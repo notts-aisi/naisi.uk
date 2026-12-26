@@ -122,6 +122,12 @@ const GUARDED_TREES = [
   // record which admin marked or noted an entry, and clear entries for good.
   "src/app/api/anonymous-feedback",
   "src/app/api/admin/anonymous-feedback",
+
+  // Flags. Drawing the Flags page records an opening in the session's name,
+  // naming everybody on it, before it answers. Its one read that writes
+  // nothing (what a flag can be about) is a GET, which the sweep does not ask
+  // about. The tree is registered so a route added beside them is caught.
+  "src/app/api/admin/flags",
 ];
 
 /**
@@ -699,7 +705,15 @@ const MUST_GUARD = [
   // no client can read back to check what happened.
   [
     "src/app/api/admin/members/[uid]/conduct-flag/route.ts",
-    "sets and clears a member's conduct flag",
+    "adds a flag to a member's record in the caller's name",
+  ],
+  [
+    "src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts",
+    "changes or removes one flag on a member's record, recording who wrote its words or changed it as the caller",
+  ],
+  [
+    "src/app/api/admin/flags/open/route.ts",
+    "draws the Flags page, recording in the caller's name an opening of every record it shows before it answers",
   ],
   // Reading a conduct flag is an opening, recorded in the caller's name
   // before the flag is read (privacy v17), as opening sealed predictions is.

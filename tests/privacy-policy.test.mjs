@@ -2666,13 +2666,22 @@ describe("the application form passage", () => {
     assertExactlyTheseFiles(
       sourceFilesNaming(/memberConductFlags|[cC]onductFlag|conduct-flag/),
       new Map([
-        ["src/lib/firestore/memberConductFlags.ts", "the collection's own shape and the one function that reads a flag"],
-        ["src/app/api/admin/members/[uid]/conduct-flag/route.ts", "the admin's route that sets and clears a flag"],
-        ["src/app/api/admin/members/[uid]/conduct-flag/open/route.ts", "the admin's route that reads a flag, recording the opening first (v17: we record each time one is opened)"],
-        ["src/lib/firestore/recordOpenings.ts", "the record of each opening: who opened whose record and when, never what it says. It reads no flag"],
-        ["src/features/admin/ConductFlagControl.tsx", "the control for it on the admin Members page"],
-        ["src/features/admin/MemberItem.tsx", "the row of the admin Members page that draws that control"],
-        ["src/lib/firestore/accountDeletion.ts", "removes the flag when the account is deleted"],
+        // CHANGED ON PURPOSE: one flag became several, each of a kind, with
+        // the Flags page under People. Every file below is an admin's, and
+        // none builds anything a lead, a reviewer or the person is shown.
+        ["src/lib/firestore/memberConductFlags.ts", "the collection's own shape, what a write may change, and the two admin projections; it reads nothing"],
+        ["src/app/api/admin/members/[uid]/conduct-flag/route.ts", "the admin's route that adds a flag, answering { ok, id } and nothing of a flag"],
+        ["src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts", "the admin's route that changes or removes one flag, answering { ok, id } and nothing of a flag"],
+        ["src/app/api/admin/members/[uid]/conduct-flag/open/route.ts", "the admin's route that reads one person's flags, recording the opening first (v17: we record each time one is opened)"],
+        ["src/app/api/admin/flags/open/route.ts", "the admin's Flags page, every flag by kind and never a reason, recorded as an opening of everybody on it before it answers"],
+        ["src/app/api/admin/flags/choices/route.ts", "what a new flag can be about and its day to look again, for an admin's form; it reads no flag"],
+        ["src/lib/firestore/recordOpenings.ts", "the record of each opening: who opened whose record, where and when, never what it says. It reads no flag"],
+        ["src/features/admin/flags/FlagsCard.tsx", "the Flags card on a person's record in the admin area, closed until an admin opens it"],
+        ["src/features/admin/flags/FlagForm.tsx", "the admin's form that adds or changes a flag"],
+        ["src/features/admin/flags/FlagsList.tsx", "the admin's Flags page"],
+        ["src/features/admin/flags/flagCalls.ts", "the admin screens' calls to the flag routes"],
+        ["src/features/admin/flags/flagTones.ts", "the colour of each kind's pill on the admin screens"],
+        ["src/lib/firestore/accountDeletion.ts", "removes the flags when the account is deleted"],
         ["src/lib/firestore/memberRecords.ts", "a comment comparing the two collections' readers. It reads no flag"],
       ]),
       "naming a conduct flag",
@@ -9491,9 +9500,11 @@ describe("the last pass before version 7 goes live, held to v15", () => {
     // by ids, the survey and when, and never which bar or which comment.
     // CHANGED ON PURPOSE (v17): and a conduct record opened, a row of who,
     // whose by account id and when, held in the version 17 describe.
+    // CHANGED ON PURPOSE (flags in kinds): and a list that shows several
+    // people's flags by kind, a row naming each of them by account id.
     assert.match(
       read("src/lib/firestore/recordOpenings.ts"),
-      /export const RECORD_OPENING_KINDS: readonly RecordOpeningKind\[\] = \["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag"\];/,
+      /export const RECORD_OPENING_KINDS: readonly RecordOpeningKind\[\] = \["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list"\];/,
     );
     const namesWriter = withoutComments(read("src/lib/firestore/recordOpenings.ts"));
     const names = namesWriter.slice(namesWriter.indexOf("export async function openSurveyNamesRecorded"));
@@ -12306,10 +12317,26 @@ describe("v17 rewrites taking part, work after a session, reminders and conduct,
     const created = writer.indexOf(".create({");
     assert.ok(created > -1 && writer.indexOf("return { ok: true, value: await read() };") > created, "a conduct record is read before its opening is recorded");
     const fields = writer.slice(created, writer.indexOf("});", created));
-    assert.deepEqual([...fields.matchAll(/^\s*(\w+)(?=[:,])/gm)].map((m) => m[1]), ["kind", "actorUid", "actorName", "subjectUid", "openedAt"]);
+    // CHANGED ON PURPOSE (flags in kinds): the row also says where the record
+    // was opened from (its page, or beside an application), and nothing more.
+    assert.deepEqual([...fields.matchAll(/^\s*(\w+)(?=[:,])/gm)].map((m) => m[1]), ["kind", "actorUid", "actorName", "subjectUid", "where", "openedAt"]);
     assert.match(fields, /kind: "conduct-flag",/);
-    // Clearing a flag and deleting an account leave the openings, as every other opening is left.
-    assert.doesNotMatch(withoutComments(read("src/app/api/admin/members/[uid]/conduct-flag/route.ts")), /recordOpenings|RECORD_OPENINGS_COLLECTION/);
+    // Removing a flag and deleting an account leave the openings, as every
+    // other opening is left: the routes that write a flag never name the log.
+    // CHANGED ON PURPOSE (flags in kinds): the route that adds a flag may
+    // record an opening through openConductFlagRecorded (its one refusal that
+    // says how many flags a record holds), so it imports that writer; it still
+    // never names the collection.
+    for (const writes of ["src/app/api/admin/members/[uid]/conduct-flag/route.ts", "src/app/api/admin/members/[uid]/conduct-flag/[entryId]/route.ts"]) {
+      assert.doesNotMatch(withoutComments(read(writes)), /RECORD_OPENINGS_COLLECTION|["'`]recordOpenings["'`]/);
+    }
+    // A list of flags is read, then its opening is recorded naming everybody on it, then answered.
+    const list = withoutComments(read("src/app/api/admin/flags/open/route.ts"));
+    const listRead = list.indexOf('collection("memberConductFlags").get()');
+    const listRecorded = list.indexOf("recordConductFlagsListOpened(");
+    const listAnswered = list.indexOf("projectFlagListForAdmin(");
+    assert.ok(listRead > -1 && listRead < listRecorded && listRecorded < listAnswered, "the list is answered before its opening is recorded");
+    assert.match(list, /if \(!recorded\) return NextResponse\.json\(\{ error: NOT_RECORDED \}, \{ status: 500 \}\);/);
     assert.doesNotMatch(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /RECORD_OPENINGS_COLLECTION|["'`]recordOpenings["'`]/);
     // The readers of survey openings keep their own kinds, so a conduct record's opening is never listed as one.
     assert.match(log, /if \(data\.kind !== "survey-answers"\) continue;/);
@@ -12317,8 +12344,17 @@ describe("v17 rewrites taking part, work after a session, reminders and conduct,
   });
 
   test("we ask anyone adding to a conduct record to leave out health information and allegations of crimes", () => {
-    const control = read("src/features/admin/ConductFlagControl.tsx").replace(/\s+/g, " ");
-    assert.ok(control.includes("Don&apos;t include medical details or describe an alleged crime. Take anything that might be a crime to the head admin instead."));
+    // CHANGED ON PURPOSE (flags in kinds): the one form that writes a flag's
+    // reason asks it in the form's own words, beside the reason box, with the
+    // quiet line asked of every note staff write about a person.
+    const form = read("src/features/admin/flags/FlagForm.tsx");
+    assert.ok(
+      form.includes(
+        '"This is personal data about a named person, and they can ask to see it. Leave out health information and allegations of crimes."',
+      ),
+    );
+    assert.match(read("src/components/ui/MayReadLine.tsx"), /export const WRITE_AS_IF_READ = "Write this as if the person may read it\.";/);
+    assert.equal(form.split("<CountedTextarea").length, 2, "there is a second box for a reason");
   });
 
   test("changes are told on the site: version 17 is told on Home, and nobody is asked to accept", async () => {

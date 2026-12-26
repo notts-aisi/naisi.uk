@@ -447,6 +447,24 @@ const NOT_COVERED = {
     coverWhen:
       "When impersonation can be driven on a project of its own rather than a shared one.",
   },
+  "/api/admin/flags/choices": {
+    reason:
+      "Admin CRUD: /api/admin/flags/choices fills the form an admin adds a flag with (courses, events and a day), and its failure lands on that admin's own screen.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/admin/flags/open": {
+    reason:
+      "Admin CRUD: /api/admin/flags/open draws the Flags page for one admin, and its failure lands on that admin's own screen; tests/member-conduct-flag.test.mjs runs the real handler, the list's recorded opening and the refusal when it cannot be recorded.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/api/admin/members/[uid]/conduct-flag/[entryId]": {
+    reason:
+      "Admin CRUD: /api/admin/members/[uid]/conduct-flag/[entryId] answers one admin's deliberate press on one flag, and its failure lands on that admin's own screen; tests/member-conduct-flag.test.mjs runs the real handlers.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
   "/api/admin/members/[uid]/conduct-flag": {
     reason:
       "Admin CRUD: /api/admin/members/[uid]/conduct-flag answers one admin's deliberate press, and its failure lands on that admin's own screen.",
@@ -1933,6 +1951,12 @@ const NOT_COVERED = {
   "/(app)/admin/(admin-only)/email-designs/course/[templateId]": {
     reason:
       "Admin CRUD: /(app)/admin/(admin-only)/email-designs/course/[templateId] is used by one admin, fails loudly on the screen of the person who pressed the button, and nothing member-facing waits on it.",
+    coverWhen:
+      "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/(app)/admin/(admin-only)/flags": {
+    reason:
+      "Admin CRUD: /(app)/admin/(admin-only)/flags is read by one admin, a list of flags that links each person to their record; it changes nothing, and tests/member-conduct-flag.test.mjs runs the route that draws it.",
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
   },

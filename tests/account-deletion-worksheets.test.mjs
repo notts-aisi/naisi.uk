@@ -548,3 +548,53 @@ test("the cascade actually calls the counter", () => {
       "may do with them is count, which it does through the member's tasks.",
   );
 });
+
+// ---------------------------------------------------------------------------
+// Flags: the account's own go, what it wrote about others stays
+// ---------------------------------------------------------------------------
+
+test("deleting an account deletes its flags and keeps every opening, and a flag it set on somebody else keeps its stored name", async () => {
+  // The flags about the account go with it, at the uid. The record of who
+  // opened them stays, as every opening does: it is the record of what an
+  // admin read while the flags stood. A flag the account SET on another
+  // person is that person's record, and keeps the name it was set under.
+  const flag = (id, by) => ({
+    id,
+    kind: "record",
+    about: { kind: "other", label: "The welcome stall" },
+    reason: "Ran the welcome stall twice.",
+    setByUid: by.uid,
+    setByName: by.name,
+    setAt: new Date("2027-01-04T10:00:00Z"),
+    reasonByUid: by.uid,
+    reasonByName: by.name,
+    reasonAt: new Date("2027-01-04T10:00:00Z"),
+    changedByUid: null,
+    changedByName: null,
+    changedAt: null,
+    lookAgainOn: "2027-09-06",
+  });
+  const db = makeDb({
+    ...seedWithWork(),
+    memberConductFlags: {
+      [UID]: { uid: UID, entries: [flag("aboutgone001", { uid: OTHER, name: "Stays Here" })] },
+      [OTHER]: { uid: OTHER, entries: [flag("bygone000001", { uid: UID, name: "Gone Person" })] },
+    },
+    recordOpenings: {
+      "opening-1": { kind: "conduct-flag", actorUid: OTHER, actorName: "Stays Here", subjectUid: UID, where: "record" },
+      "opening-2": { kind: "conduct-flags-list", actorUid: UID, actorName: "Gone Person", subjectUids: [OTHER], where: "flags-page" },
+    },
+  });
+
+  const summary = await deleteAccountCascade(auth, db, UID);
+
+  assert.equal(summary.conductFlagDeleted, true);
+  assert.ok(db.deletes.includes(`memberConductFlags/${UID}`), "the account's flags were not deleted");
+  assert.equal(db.has(`memberConductFlags/${UID}`), false);
+  assert.ok(!db.deletes.some((path) => path.startsWith("recordOpenings/")), "an opening was deleted");
+  assert.equal(db.has("recordOpenings/opening-1"), true);
+  assert.equal(db.has("recordOpenings/opening-2"), true);
+  assert.equal(db.has(`memberConductFlags/${OTHER}`), true, "another person's record went with the account that wrote on it");
+  const theirs = db.store.get("memberConductFlags").get(OTHER);
+  assert.deepEqual([theirs.entries[0].setByUid, theirs.entries[0].setByName], [UID, "Gone Person"]);
+});
