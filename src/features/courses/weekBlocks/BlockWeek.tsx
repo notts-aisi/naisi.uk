@@ -1282,11 +1282,11 @@ function SectionsThisWeek({
   /** A row's line about the reader's own work in it (a written answer, boxes started, a slip waiting), or null. */
   lineOf: (row: SectionRow) => ReactNode;
 }) {
-  const id = "block-this-week";
+  const thisWeekSectionId = "block-this-week";
   return (
-    <section id={id} className={styles.thisWeek} aria-labelledby={`${id}-title`}>
+    <section id={thisWeekSectionId} className={styles.thisWeek} aria-labelledby={`${thisWeekSectionId}-title`}>
       <div className={styles.twHead}>
-        <h2 id={`${id}-title`} className={styles.h2}>
+        <h2 id={`${thisWeekSectionId}-title`} className={styles.h2}>
           {THIS_WEEK}
         </h2>
         {count && <p className={styles.twCount}>{count.words}</p>}
