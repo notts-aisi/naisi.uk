@@ -3786,7 +3786,11 @@ export const ROUTES = {
       // (tests/course-visit-follow-up.test.mjs). `askToSwapPicked`: who a
       // person asks to swap a case that follows a pack they picked, nobody
       // for a facilitator of their own group (tests/course-draw-picked.test.mjs).
-      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "whatsNext", "certificateNeeds"],
+      // `leadFirstName`: the first name of whoever leads the programme or
+      // intake naming the run, while they stand, or null: the lead a week
+      // page names where it says who reads somebody's work, an intake's lead
+      // among them (tests/course-intake-first-week.test.mjs).
+      fields: ["run", "calendarSource", "currentWeek", "weeks", "askToSwap", "askToSwapPicked", "weekSchedule", "programme", "leadFirstName", "shownCrest", "forkedWeekIds", "forkedWeekGroups", "visits", "visitReaders", "enrolment", "group", "groups", "ownAttendance", "finished", "access", "beforeGroups", "whatsNext", "certificateNeeds"],
       why:
         "Session required, then the document is read and its own membership decides. The " +
         "battery's id addresses nothing, so every signed-in persona is told that the document " +
