@@ -12,7 +12,9 @@ import { PEOPLE_FILTERS, type PeopleCounts, type PeopleFilter, type PersonRow } 
  *    and is under Invited alone.
  *  - Coming and Haven't said: the people holding a place, split by whether
  *    they have said they are coming (`comingReplyOf`, the one reading of the
- *    reply). The two always add up to the people holding a place.
+ *    reply). The two add up to the people holding a place, but for anybody
+ *    nobody asked (an intake's place no offer gave, "Not asked"), who is
+ *    under neither.
  *  - Not said when they're free: the people holding a place who sent no week.
  *  - Gave their place back, and Invited: those two kinds of person.
  *
@@ -25,7 +27,7 @@ export function rowMatches(row: Pick<PersonRow, "category" | "coming" | "free">,
     case "coming":
       return row.category === "holding" && row.coming.kind === "yes";
     case "havent-said":
-      return row.category === "holding" && row.coming.kind !== "yes";
+      return row.category === "holding" && row.coming.kind !== "yes" && row.coming.kind !== "not-asked";
     case "not-said-free":
       return row.category === "holding" && row.free.kind === "not-said";
     case "gave-back":

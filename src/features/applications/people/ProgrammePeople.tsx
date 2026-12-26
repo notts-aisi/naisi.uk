@@ -5,13 +5,13 @@ import Link from "next/link";
 import InitialsChip from "@/components/ui/InitialsChip";
 import { useHydrated } from "@/hooks/useHydrated";
 import { openedOn, rowMatches, rowMatchesSearch } from "@/lib/applications/people/filters";
+import { rowMenuOf } from "@/lib/applications/people/rowMenu";
 import { PEOPLE_FILTERS, type PeopleFilter, type PeopleView, type PersonRow } from "@/lib/applications/people/views";
 import {
   COLUMNS,
   FILTERS_LABEL,
   NOBODY_HERE,
   NOT_IN_A_GROUP,
-  OPEN_PEOPLE_IN_GROUPS,
   PAGE_SIZE,
   SEARCH_LABEL,
   SEARCH_NAMES_LABEL,
@@ -23,13 +23,10 @@ import {
   freeWords,
   invitedUntilWords,
   moreForWords,
-  seeApplicationWords,
   showingWords,
   someoneLeftOf,
   statusWords,
 } from "@/lib/applications/people/words";
-import { MOVE_LINK } from "@/lib/courses/staffMove/words";
-import { VISIT_LINK } from "@/lib/courses/visit/words";
 import styles from "./ProgrammePeople.module.css";
 
 /**
@@ -95,20 +92,6 @@ function DotsIcon() {
       <circle cx="19" cy="12" r="1.3" />
     </svg>
   );
-}
-
-/** What the More menu offers for one row: links to what the viewer may already open. */
-function moreItems(row: PersonRow): { href: string; label: string }[] {
-  const items: { href: string; label: string }[] = [];
-  if (row.applicationHref) items.push({ href: row.applicationHref, label: seeApplicationWords(row.firstName) });
-  if (row.groupsHref) items.push({ href: row.groupsHref, label: OPEN_PEOPLE_IN_GROUPS });
-  if (row.moveHref) items.push({ href: row.moveHref, label: MOVE_LINK });
-  // A one-week visit is offered for exactly the place and the run a move is
-  // (`placeTakesVisit` is `placeTakesMove`, and the run's refusals are the
-  // same set), beside it: one decision on the server (`movingLinks`), which
-  // the person's own page draws too.
-  if (row.visitHref) items.push({ href: row.visitHref, label: VISIT_LINK });
-  return items;
 }
 
 /** The Status cell: the chip, then the reason or the line under it, then the day. */
@@ -274,7 +257,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
             </thead>
             <tbody>
               {drawn.map((row) => {
-                const items = moreItems(row);
+                const items = rowMenuOf(row);
                 const open = openUid === row.uid;
                 const menuId = `${menuIdBase}-${row.uid}`;
                 return (
@@ -365,10 +348,17 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                         <td colSpan={columns} className={styles.menuCell}>
                           <ul id={menuId} role="menu" aria-label={moreForWords(row.name)} className={styles.menu}>
                             {items.map((item) => (
-                              <li key={item.href} role="none">
-                                <Link href={item.href} role="menuitem" className={styles.menuItem}>
-                                  {item.label}
-                                </Link>
+                              <li key={item.href ?? item.label} role="none">
+                                {item.href ? (
+                                  <Link href={item.href} role="menuitem" className={styles.menuItem}>
+                                    {item.label}
+                                  </Link>
+                                ) : (
+                                  // Words where a link would be: nothing to open, so nothing to press.
+                                  <span role="menuitem" aria-disabled="true" className={`${styles.menuItem} ${styles.menuNote}`}>
+                                    {item.label}
+                                  </span>
+                                )}
                               </li>
                             ))}
                           </ul>

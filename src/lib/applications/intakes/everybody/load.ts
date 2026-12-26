@@ -27,12 +27,11 @@ import { UNNAMED_APPLICANT } from "@/lib/applications/review/people";
 import { nameOnRecord } from "@/lib/applications/handover/holders";
 import type { IntakeApplicationDoc } from "../apply/model";
 import { normaliseIntakeApplication } from "../apply/normalise";
-import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readSecondPlacesSent } from "../decide/read";
 import { isPerCourseReading } from "../normalise";
 import {
   FALLBACK_NAME,
-  NO_APPLICATION_SENT,
   accountFactOf,
   everybodyView,
   formSentPlace,
@@ -40,6 +39,7 @@ import {
   intakeSentPlace,
   nameSeenBy,
   placeOf,
+  sentWithoutOffer,
   type AccountFact,
   type CoverFact,
   type EverybodyReader,
@@ -91,14 +91,32 @@ import {
  *    intake again); never another intake's record, and nothing that grows
  *    with the applications nobody has sent anything;
  *  - for an intake with a run, the run's own rows (one equality on `runId`,
- *    four fields of each), for who the run has accepted with no application
- *    on file, kept only where `rowIsServedTo` serves the row to the reader
- *    (for a lead, with their standing on the run, `runStaffingOf`, which
- *    reads the terms); about one row per place the run has given, some forty
- *    for a course of forty. The accounts of the people the run alone places
- *    are read in a read of their own, by id, before the rest, and not again;
+ *    four fields of each), for who the run has accepted with no offer or
+ *    invitation sent, kept only where `rowIsServedTo` serves the row to the
+ *    reader (for a lead, with their standing on the run, `runStaffingOf`,
+ *    which reads the terms); about one row per place the run has given, some
+ *    forty for a course of forty. For the people the run alone places (none
+ *    on an ordinary course): their own application's document on this
+ *    intake, by id, in one read, for whether one is on file at all; and
+ *    their accounts, by id, in one read before the rest, not read again;
  *  - for a programme on a combined form, once decisions have gone out: the
  *    form's sent applications and its decisions, as the People tab reads them.
+ *
+ * ## The people the run alone places, and the lead's list
+ *
+ * One rule, for an admin and the intake's lead alike: EVERY learner's seat
+ * on the run is listed, gated by nothing but the list's own gate; an
+ * accepted row with no seat is listed only where `rowIsServedTo` serves it
+ * to the reader, the gate every staff reader of the run's rows asks. An
+ * admin is served every row. So the lead's list is shorter than an admin's
+ * in two cases, both of an accepted row with no seat: a row another
+ * programme's hand-over wrote on this run; and, while more than one
+ * programme in any term names this run (when nobody is its lead to
+ * `runStaffingOf`), every row a form's hand-over wrote, this intake's own
+ * included. A row made by hand (from no form) is served to both. Somebody
+ * with a seat is listed to both, whatever their row says. `hubPlacesOn`, and
+ * so `holdsPlaceOnIntake`, answers each reader from the same reads, so their
+ * answer is always their list's.
  *
  * WHAT IS WRITTEN: nothing.
  */
@@ -266,31 +284,57 @@ function namerFor(db: Firestore, reader: Pick<SessionUser, "role">, read: Map<st
 }
 
 /**
+ * Which of these people have an application on file on this intake at all: a
+ * document at their own id (`intakeApplicationId`), read by id in one read
+ * bounded by how many they are, that is not an invitation's (an invitation is
+ * no application). A document there that cannot be read counts as on file:
+ * something is. Nothing of it is handed on but that.
+ */
+async function applicationsOnFile(db: Firestore, termId: string, intakeId: string, uids: readonly string[]): Promise<Set<string>> {
+  const byId = new Map(uids.filter((uid) => isIdPart(uid)).map((uid) => [intakeApplicationId(termId, intakeId, uid), uid] as const));
+  const out = new Set<string>();
+  if (byId.size === 0) return out;
+  const snaps: DocumentSnapshot[] = await db.getAll(...[...byId.keys()].map((id) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id)));
+  for (const snap of snaps) {
+    const uid = byId.get(snap.id);
+    if (!uid || !snap.exists) continue;
+    const read = normaliseIntakeApplication(snap.id, snap.data());
+    if (read === null || read.via !== "invitation") out.add(uid);
+  }
+  return out;
+}
+
+/**
  * EVERYBODY ON AN INTAKE, with their place: everybody it sent a place or an
- * invitation to, and then everybody its run holds a place for with no
- * application on file that gave it (`place.noApplication`):
+ * invitation to, and then everybody its run holds a place for that no offer
+ * and no invitation gave (`place.placeWithoutOffer`, with `noApplication`
+ * when no application of theirs is on file here at all):
  *
  *  1. a LEARNER'S SEAT on the run, of anybody not listed already, laid over a
- *     place held and not yet placed (`NO_APPLICATION_SENT`) by the rule every
+ *     place held and not yet placed (`sentWithoutOffer`) by the rule every
  *     place follows (`placeOf`): placed in their group, told or not; in no
  *     group yet; finished; left; taken off;
  *  2. an ACCEPTED ROW on the run, of anybody with neither a seat nor an
- *     application sent a place: holding a place, in no group yet.
+ *     application sent a place, where the row is served to the reader: holding
+ *     a place, in no group yet.
  *
- * Somebody added by hand who facilitates a group too is a facilitator and a
- * participant, once (`rolesOf` gives one person both roles).
+ * Somebody put on the course who facilitates a group too is a facilitator and
+ * a participant, once (`rolesOf` gives one person both roles). A
+ * facilitator's own seat is no place (`seatsOf` reads learners' seats alone).
  *
- * WHICH WINS when the run and an application on file disagree: the
- * application, whenever one was sent a place or an invitation. Their seat is
- * laid over it, never put in its place, so a "No thanks" to an invitation or
- * an "I can't make it" stays their answer beside any seat or row the run
- * keeps: it is the person's own word, on the record their own page is drawn
- * from, and one rule for every place means the list says the same of two
- * people whose records say the same. Their seat's group still shows on the
- * place, for staff to see the two disagree. An application that gave no
+ * WHICH WINS when the run and an application on file disagree. An application
+ * that was sent a place or an invitation is read first, and the seat is laid
+ * over it by `placeOf`, never put in its place. Beside an ACTIVE seat, the
+ * person's own answer wins: a "No thanks" to an invitation, or an "I can't
+ * make it", stays their answer, holding nothing, with the seat's group shown
+ * for staff to see the two disagree; it is the person's own word, on the
+ * record their own page is drawn from. Beside any other seat the seat wins,
+ * as it does for everybody: a completed seat reads finished (a place held), a
+ * withdrawn one left, a removed one taken off. An application that gave no
  * place (not sent, on hold, told not this time, kept back, or an invitation
- * whose result was withdrawn, which `isDeadInvitation` calls no application
- * any more) is never read here, so the run's seat or row is the place.
+ * whose result was withdrawn) is never read by the list's own read, so the
+ * run's seat or row is the place, and the person is on the course with no
+ * state of their own.
  */
 async function intakeParticipants(
   db: Firestore,
@@ -324,9 +368,13 @@ async function intakeParticipants(
   const byRow = [...accepted].filter((uid) => !listed.has(uid) && !seats.has(uid));
   const runOnly = [...bySeat, ...byRow];
   if (runOnly.length === 0) return out;
-  const names = await namesOf(runOnly);
+  const [names, onFile] = await Promise.all([namesOf(runOnly), applicationsOnFile(db, termId, intakeId, runOnly)]);
   for (const uid of runOnly) {
-    out.push({ uid, nameOnRecord: names.get(uid) ?? FALLBACK_NAME, place: placeOf(NO_APPLICATION_SENT, seats.get(uid) ?? null, groups, false) });
+    out.push({
+      uid,
+      nameOnRecord: names.get(uid) ?? FALLBACK_NAME,
+      place: placeOf(sentWithoutOffer(onFile.has(uid)), seats.get(uid) ?? null, groups, false),
+    });
   }
   return out;
 }
@@ -550,9 +598,10 @@ export type HubPlacesOutcome =
  * term of either kind, as the hub's screens already ask a combined form
  * (`listPlaceHolders`): a combined form is answered by exactly that call, and
  * an intake by the same rule as the list (`holdsAPlace` on the person's own
- * application, or with no application on file a learner's seat on the run or
- * its accepted row, and not somebody who has left the run or been taken off
- * it). A holder no record names is named by their account, for this reader.
+ * application, or with no offer or invitation sent a learner's seat on the
+ * run or its accepted row served to this reader, and not somebody who has
+ * left the run or been taken off it). A holder no record names is named by
+ * their account, for this reader.
  *
  * For an admin and the course's lead (`everybodyGate`), as every screen that
  * asks it is today. Anybody else is REFUSED, in the list's own words

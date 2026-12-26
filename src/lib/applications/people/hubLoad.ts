@@ -25,7 +25,8 @@ import { loadProgrammePeople, type PeopleOutcome } from "./load";
  * reviewer told it is not theirs; anybody else, and any view-as session,
  * answered as a course that is not there), drawn in the tab's shape
  * (`./intake.ts`). An intake has no decision day: whoever has been sent a
- * place or an invitation is listed from then.
+ * place or an invitation is listed from then, and anybody the run alone
+ * places.
  *
  * WHAT IS READ FOR AN INTAKE: the term, then the list's own reads, then the
  * run the intake names and its groups (one document, one equality), for the

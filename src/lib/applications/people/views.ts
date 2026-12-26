@@ -37,7 +37,12 @@ export type PersonComing =
   | { kind: "not-yet" }
   /** The form asked people to confirm by a day, it has passed, and they have not said they are coming. */
   | { kind: "not-confirmed"; by: string }
-  | { kind: "no" };
+  | { kind: "no" }
+  /**
+   * Nobody asked them: an intake's place that no offer and no invitation gave
+   * (put on the course by hand). Neither a yes nor a "haven't said".
+   */
+  | { kind: "not-asked" };
 
 /** "When they're free", as fit marks against the run's groups that have a weekly time. */
 export type PersonFree =
@@ -87,6 +92,12 @@ export type PersonRow = {
   personHref: string;
   /** Their application on this programme's review screen. Null for the viewer's own. */
   applicationHref: string | null;
+  /**
+   * An intake's row only, and only when true: they were put on the course by
+   * hand and there is no application of theirs on file to link to, so the
+   * row says so where the link would be.
+   */
+  noApplication?: true;
   /** People in groups, where somebody holding a place is put in a group or moved. Null otherwise. */
   groupsHref: string | null;
   /**
