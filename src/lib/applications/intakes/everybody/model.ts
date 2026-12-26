@@ -147,12 +147,19 @@ export type Place = {
    */
   placeWithoutOffer: boolean;
   /**
-   * There is no application on file for them on this intake at all: no
-   * record at their own id, or only an invitation's (an invitation is no
-   * application). Only ever true beside `placeWithoutOffer`: everybody an
-   * offer or an invitation placed has that record on file.
+   * There is no application on file for them on this intake at all. True for
+   * everybody whose record here is an invitation's, answered or not (an
+   * invitation is no application), and for somebody the run alone places
+   * with no record at their own id or only an invitation's. False on a
+   * combined form, where everybody listed applied.
    */
   noApplication: boolean;
+  /**
+   * An application of theirs is on file here and is kept back for a check:
+   * nobody opens it until an admin lets it through. Only ever true beside
+   * `placeWithoutOffer` (a kept-back application is sent nothing).
+   */
+  applicationKeptBack: boolean;
 };
 
 /**
@@ -334,9 +341,14 @@ export type SentPlace = {
   byInvitation: boolean;
   /** No offer and no invitation was sent: the run alone holds the place (`sentWithoutOffer`). */
   placeWithoutOffer: boolean;
-  /** And no application is on file for them on this intake at all. */
+  /** No application is on file for them on this intake at all (an invitation's record is none). */
   noApplication: boolean;
+  /** Their application on file is kept back for a check. */
+  applicationKeptBack: boolean;
 };
+
+/** What is on file at somebody's own id on an intake, as a place no offer gave reads it. */
+export type OnFile = "nothing" | "application" | "kept-back";
 
 /**
  * A PLACE NO OFFER AND NO INVITATION GAVE, before the run is asked: somebody
@@ -345,10 +357,11 @@ export type SentPlace = {
  * day is known; they hold a place and are in no group yet (`coming`), and
  * `placeOf` lays their seat over it by the one rule every place follows:
  * placed in a group that still meets, finished, left or taken off, each as
- * their seat says. `applicationOnFile`: whether an application of theirs is
- * on file on this intake all the same (on hold, say).
+ * their seat says. `onFile`: what is on file at their own id on this intake
+ * all the same: nothing (or only an invitation's record), an application (on
+ * hold, say), or an application kept back for a check.
  */
-export function sentWithoutOffer(applicationOnFile: boolean): SentPlace {
+export function sentWithoutOffer(onFile: OnFile): SentPlace {
   return {
     status: "coming",
     offeredOn: null,
@@ -357,7 +370,8 @@ export function sentWithoutOffer(applicationOnFile: boolean): SentPlace {
     endedOn: null,
     byInvitation: false,
     placeWithoutOffer: true,
-    noApplication: !applicationOnFile,
+    noApplication: onFile === "nothing",
+    applicationKeptBack: onFile === "kept-back",
   };
 }
 
@@ -385,6 +399,7 @@ export function placeOf(
     marks: { secondPlace: false, byInvitation: sent.byInvitation },
     placeWithoutOffer: sent.placeWithoutOffer,
     noApplication: sent.noApplication,
+    applicationKeptBack: sent.applicationKeptBack,
   };
   if (seat && (seat.status === "withdrawn" || seat.status === "removed")) {
     base.status = seat.status === "removed" ? "taken-off" : "left";
@@ -407,15 +422,27 @@ export const placeHolds = (place: Pick<Place, "status">): boolean => HOLDING_STA
  * page is drawn from, so the list and the person cannot disagree. Null for
  * anybody sent neither a place nor an invitation, and for a result that
  * cannot be read. It agrees with `holdsAPlace` (`../apply/replyRules.ts`):
- * a reply that cannot be read is no reply, so the place still counts.
+ * a reply that cannot be read is no reply, so the place still counts. A
+ * record whose result is an invitation is an invitation's, answered or not,
+ * and no application (`noApplication`): said here, where it is known, so no
+ * screen has to work it out from a status a seat may since have overwritten.
  */
-export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply">): SentPlace | null {
+export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply" | "keptBack">): SentPlace | null {
   const { result } = application;
   if (!result) return null;
   const offeredOn = dayOf(result.sentAt);
   const answer = application.reply?.answer ?? null;
   const answeredOn = dayOf(application.reply?.at ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, placeWithoutOffer: false, noApplication: false };
+  const sent = {
+    offeredOn,
+    replyBy: null,
+    saidYesOn: null,
+    endedOn: null,
+    byInvitation: false,
+    placeWithoutOffer: false,
+    noApplication: result.outcome === "invitation",
+    applicationKeptBack: application.keptBack !== null,
+  };
   if (result.outcome === "accept") {
     if (answer === "cannot") return { ...sent, status: "gave-back", endedOn: answeredOn };
     if (answer === "coming") return { ...sent, status: "coming", saidYesOn: answeredOn };
@@ -445,7 +472,7 @@ export function formSentPlace(
 ): SentPlace {
   const standing = formStandingOf(application);
   const offeredOn = dayOf(application.freedPlace?.offeredAt ?? application.result?.publishedAt ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, placeWithoutOffer: false, noApplication: false };
+  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
   if (category === "invited") return { ...sent, status: "invited", replyBy: dayOfKey(application.invitation?.replyBy) };
   if (category === "gave-back") {
     const released = standing.kind === "released" ? standing : null;

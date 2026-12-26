@@ -27,7 +27,10 @@
  *    handle's own class as well, where the member-record writer looks;
  *  - a clock the suite can move, for `serverTimestamp()`;
  *  - a snapshot's `updateTime`, when its document was last written, by the
- *    same clock (missed events read it: `src/lib/events/missedEvents.ts`).
+ *    same clock (missed events read it: `src/lib/events/missedEvents.ts`);
+ *  - `getAll`'s last argument as the Admin SDK takes it, a `{ fieldMask }`,
+ *    whose snapshots then hold only those fields (what is on file for the
+ *    people a course's run alone places: the list of everybody on a course).
  *    A seeded document reads as written at `options.seededAt`, or long ago
  *    (the epoch) when the suite does not say; `seed(path, data, at)` names
  *    its own.
@@ -148,6 +151,23 @@ export function makeDb(seed = {}, options = {}) {
   const read = (path) => {
     stats.reads += 1;
     return snap(path);
+  };
+  /** A snapshot read through a field mask: only the fields named, by their dotted paths. */
+  const masked = (full, fieldMask) => {
+    const pick = (data) => {
+      if (data === undefined) return undefined;
+      const out = {};
+      for (const field of fieldMask) {
+        const value = fieldAt(data, field);
+        if (value === undefined) continue;
+        const parts = field.split(".");
+        let node = out;
+        for (const part of parts.slice(0, -1)) node = node[part] ??= {};
+        node[parts[parts.length - 1]] = value;
+      }
+      return out;
+    };
+    return { ...full, data: () => pick(full.data()), get: (field) => fieldAt(pick(full.data()) ?? {}, field) };
   };
   const childrenOf = (collectionPath) =>
     [...docs.keys()].filter(
@@ -337,7 +357,13 @@ export function makeDb(seed = {}, options = {}) {
     /** Runs once, after a transaction's function returns and before it commits. */
     beforeCommit: null,
     collection,
-    getAll: async (...refs) => refs.map((ref) => read(ref.path)),
+    getAll: async (...args) => {
+      // The Admin SDK takes an optional `{ fieldMask }` after the references: the snapshots then hold only those fields.
+      const last = args[args.length - 1];
+      const options = last && typeof last.path !== "string" ? last : null;
+      const refs = options ? args.slice(0, -1) : args;
+      return refs.map((ref) => (options?.fieldMask ? masked(read(ref.path), options.fieldMask) : read(ref.path)));
+    },
     batch() {
       const writes = [];
       return {

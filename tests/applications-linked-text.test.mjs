@@ -881,8 +881,15 @@ const BUILT = new Map([
   [
     "src/features/applications/people/ProgrammePeople.tsx",
     {
-      built: ["item.href", "row.personHref"],
-      from: "the People tab's More menu, each link as the menu's own list hands it (src/lib/applications/people/rowMenu.ts, listed with what each is built from); and the person's page on the programme, which their name opens, built on the server from the programme's own path and the person's uid, encoded",
+      built: ["row.personHref"],
+      from: "the person's page on the programme, which their name opens, built on the server from the programme's own path and the person's uid, encoded",
+    },
+  ],
+  [
+    "src/features/applications/people/RowMenu.tsx",
+    {
+      built: ["item.href"],
+      from: "the People tab's More menu, each link as the menu's own list hands it (src/lib/applications/people/rowMenu.ts, listed with what each is built from); the words drawn where no application is on file carry no address",
     },
   ],
   [

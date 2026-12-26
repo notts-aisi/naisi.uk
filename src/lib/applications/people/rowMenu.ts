@@ -7,7 +7,7 @@ import { ADDED_BY_HAND_NO_APPLICATION, OPEN_PEOPLE_IN_GROUPS, seeApplicationWord
  * WHAT ONE ROW'S MORE MENU OFFERS on a programme's People tab: links to what
  * the viewer may already open. Where the link to their application would be,
  * somebody put on an intake's course by hand with no application on file
- * (`noApplication`) is given the words "Added by hand, no application" and no
+ * (`addedByHand`) is given the words "Added by hand, no application" and no
  * link. Pure, so the table in the browser and the tests read the one list.
  */
 
@@ -15,11 +15,11 @@ import { ADDED_BY_HAND_NO_APPLICATION, OPEN_PEOPLE_IN_GROUPS, seeApplicationWord
 export type RowMenuItem = { kind: "link"; href: string; label: string } | { kind: "words"; label: string };
 
 export function rowMenuOf(
-  row: Pick<PersonRow, "firstName" | "applicationHref" | "noApplication" | "groupsHref" | "moveHref" | "visitHref">,
+  row: Pick<PersonRow, "firstName" | "applicationHref" | "addedByHand" | "groupsHref" | "moveHref" | "visitHref">,
 ): RowMenuItem[] {
   const items: RowMenuItem[] = [];
   if (row.applicationHref) items.push({ kind: "link", href: row.applicationHref, label: seeApplicationWords(row.firstName) });
-  else if (row.noApplication) items.push({ kind: "words", label: ADDED_BY_HAND_NO_APPLICATION });
+  else if (row.addedByHand) items.push({ kind: "words", label: ADDED_BY_HAND_NO_APPLICATION });
   if (row.groupsHref) items.push({ kind: "link", href: row.groupsHref, label: OPEN_PEOPLE_IN_GROUPS });
   if (row.moveHref) items.push({ kind: "link", href: row.moveHref, label: MOVE_LINK });
   // A one-week visit is offered for exactly the place and the run a move is

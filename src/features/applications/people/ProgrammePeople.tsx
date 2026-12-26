@@ -27,6 +27,7 @@ import {
   someoneLeftOf,
   statusWords,
 } from "@/lib/applications/people/words";
+import RowMenu from "./RowMenu";
 import styles from "./ProgrammePeople.module.css";
 
 /**
@@ -346,22 +347,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                       // as the board draws it, so the card never clips it.
                       <tr ref={menuRow} className={styles.menuRow}>
                         <td colSpan={columns} className={styles.menuCell}>
-                          <ul id={menuId} role="menu" aria-label={moreForWords(row.name)} className={styles.menu}>
-                            {items.map((item) => (
-                              <li key={item.label} role="none">
-                                {item.kind === "link" ? (
-                                  <Link href={item.href} role="menuitem" className={styles.menuItem}>
-                                    {item.label}
-                                  </Link>
-                                ) : (
-                                  // Words where a link would be: nothing to open, so nothing to press.
-                                  <span role="menuitem" aria-disabled="true" className={`${styles.menuItem} ${styles.menuNote}`}>
-                                    {item.label}
-                                  </span>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
+                          <RowMenu id={menuId} label={moreForWords(row.name)} items={items} />
                         </td>
                       </tr>
                     )}

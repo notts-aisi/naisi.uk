@@ -26,7 +26,7 @@ import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } fro
 import { UNNAMED_APPLICANT } from "@/lib/applications/review/people";
 import { nameOnRecord } from "@/lib/applications/handover/holders";
 import type { IntakeApplicationDoc } from "../apply/model";
-import { normaliseIntakeApplication } from "../apply/normalise";
+import { normaliseIntakeApplication, readKeptBack } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readSecondPlacesSent } from "../decide/read";
 import { isPerCourseReading } from "../normalise";
@@ -47,6 +47,7 @@ import {
   type GroupRef,
   type HubPlaces,
   type HubSeat,
+  type OnFile,
   type ParticipantFact,
   type SeatFact,
 } from "./model";
@@ -97,8 +98,10 @@ import {
  *    which reads the terms); about one row per place the run has given, some
  *    forty for a course of forty. For the people the run alone places (none
  *    on an ordinary course): their own application's document on this
- *    intake, by id, in one read, for whether one is on file at all; and
- *    their accounts, by id, in one read before the rest, not read again;
+ *    intake, by id, in one read, two fields of each (a field mask), for
+ *    whether one is on file at all and whether it is kept back (not read for
+ *    the hub's answer of who holds a place, which uses neither); and their
+ *    accounts, by id, in one read before the rest, not read again;
  *  - for a programme on a combined form, once decisions have gone out: the
  *    form's sent applications and its decisions, as the People tab reads them.
  *
@@ -283,25 +286,37 @@ function namerFor(db: Firestore, reader: Pick<SessionUser, "role">, read: Map<st
   };
 }
 
+/** What is on file at each of these people's own id on this intake; nobody missing reads as nothing. */
+type OnFileOf = (uids: readonly string[]) => Promise<ReadonlyMap<string, OnFile>>;
+
+/** The two fields of an application that say what is on file: whose record it is, and whether it is kept back. */
+const ON_FILE_FIELDS = ["via", "keptBack"];
+
 /**
- * Which of these people have an application on file on this intake at all: a
- * document at their own id (`intakeApplicationId`), read by id in one read
- * bounded by how many they are, that is not an invitation's (an invitation is
- * no application). A document there that cannot be read counts as on file:
- * something is. Nothing of it is handed on but that.
+ * What these people have on file on this intake: a document at their own id
+ * (`intakeApplicationId`), read by id in one read bounded by how many they
+ * are, and of each only the two fields that say (`ON_FILE_FIELDS`, the read's
+ * field mask). An invitation's record is no application, so it reads as
+ * nothing; an application kept back for a check (by the normaliser's own
+ * reading, `readKeptBack`) as kept back; any other document there as an
+ * application. Nothing of it is handed on but that.
  */
-async function applicationsOnFile(db: Firestore, termId: string, intakeId: string, uids: readonly string[]): Promise<Set<string>> {
-  const byId = new Map(uids.filter((uid) => isIdPart(uid)).map((uid) => [intakeApplicationId(termId, intakeId, uid), uid] as const));
-  const out = new Set<string>();
-  if (byId.size === 0) return out;
-  const snaps: DocumentSnapshot[] = await db.getAll(...[...byId.keys()].map((id) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id)));
-  for (const snap of snaps) {
-    const uid = byId.get(snap.id);
-    if (!uid || !snap.exists) continue;
-    const read = normaliseIntakeApplication(snap.id, snap.data());
-    if (read === null || read.via !== "invitation") out.add(uid);
-  }
-  return out;
+function applicationsOnFile(db: Firestore, termId: string, intakeId: string): OnFileOf {
+  return async (uids) => {
+    const byId = new Map(uids.filter((uid) => isIdPart(uid)).map((uid) => [intakeApplicationId(termId, intakeId, uid), uid] as const));
+    const out = new Map<string, OnFile>();
+    if (byId.size === 0) return out;
+    const refs = [...byId.keys()].map((id) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id));
+    const snaps: DocumentSnapshot[] = await db.getAll(...refs, { fieldMask: ON_FILE_FIELDS });
+    for (const snap of snaps) {
+      const uid = byId.get(snap.id);
+      if (!uid || !snap.exists) continue;
+      const stored = (snap.data() ?? {}) as Record<string, unknown>;
+      if (stored.via === "invitation") continue;
+      out.set(uid, readKeptBack(stored.keptBack) !== null ? "kept-back" : "application");
+    }
+    return out;
+  };
 }
 
 /**
@@ -346,6 +361,7 @@ async function intakeParticipants(
   groups: ReadonlyMap<string, GroupRef>,
   secondSentOf: (acceptedUids: string[]) => Promise<ReadonlySet<string>>,
   namesOf: NamesOf,
+  onFileOf: OnFileOf,
 ): Promise<ParticipantFact[]> {
   const out: ParticipantFact[] = [];
   const [applications, accepted] = await Promise.all([
@@ -368,12 +384,12 @@ async function intakeParticipants(
   const byRow = [...accepted].filter((uid) => !listed.has(uid) && !seats.has(uid));
   const runOnly = [...bySeat, ...byRow];
   if (runOnly.length === 0) return out;
-  const [names, onFile] = await Promise.all([namesOf(runOnly), applicationsOnFile(db, termId, intakeId, runOnly)]);
+  const [names, onFile] = await Promise.all([namesOf(runOnly), onFileOf(runOnly)]);
   for (const uid of runOnly) {
     out.push({
       uid,
       nameOnRecord: names.get(uid) ?? FALLBACK_NAME,
-      place: placeOf(sentWithoutOffer(onFile.has(uid)), seats.get(uid) ?? null, groups, false),
+      place: placeOf(sentWithoutOffer(onFile.get(uid) ?? "nothing"), seats.get(uid) ?? null, groups, false),
     });
   }
   return out;
@@ -535,6 +551,7 @@ export async function loadEverybodyOnIntake(
           groups,
           (uids) => readSecondPlacesSent(db, actor, form.round.id, programme.id, uids),
           namerFor(db, actor, read),
+          applicationsOnFile(db, form.round.id, programme.id),
         )
       : formParticipants(db, actor, form, programme, groupDocs, run?.id ?? null, seats, groups, now),
     // Who leads the programme naming the run, by the one door, only when a session was given to somebody.
@@ -624,7 +641,8 @@ export async function hubPlacesOn(
   const seats = run ? await seatsOf(db, run.id) : new Map<string, SeatFact>();
   const holders = isPerCourseReading(form)
     ? holdersOf(
-        await intakeParticipants(db, actor, form.round.id, programme.id, run, seats, new Map(), async () => new Set(), namerFor(db, actor, new Map())),
+        // Who holds a place, and their name: nothing of what is on file is read (`holdersOf` reads neither fact).
+        await intakeParticipants(db, actor, form.round.id, programme.id, run, seats, new Map(), async () => new Set(), namerFor(db, actor, new Map()), async () => new Map()),
       )
     : await listPlaceHolders(db, form, programme.id);
   const out = new Map<string, HubSeat>();

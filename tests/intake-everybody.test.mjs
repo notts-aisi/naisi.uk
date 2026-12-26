@@ -754,7 +754,7 @@ const FIELDS = {
   facilitator: ["from", "groups", "kind", "standing"],
   cover: ["from", "kind", "sessions", "standing"],
   participant: ["from", "kind", "place"],
-  place: ["endedOn", "group", "marks", "noApplication", "offeredOn", "placeWithoutOffer", "replyBy", "saidYesOn", "status"],
+  place: ["applicationKeptBack", "endedOn", "group", "marks", "noApplication", "offeredOn", "placeWithoutOffer", "replyBy", "saidYesOn", "status"],
   day: ["key", "words"],
   groupRef: ["id", "name"],
   placeGroup: ["id", "name", "told"],
@@ -907,10 +907,13 @@ const TEAM = "alignment-spring-2027-team__grp00021";
 const ARCHIVED = "agi-spring-2027-old__grp00013";
 const PUT_ON = at("2027-02-05T10:00:00Z");
 
-/** The two facts on a place, in the three ways they come. */
-const NOTHING_ON_FILE = { placeWithoutOffer: true, noApplication: true };
-const APPLIED_NO_OFFER = { placeWithoutOffer: true, noApplication: false };
-const OFFERED = { placeWithoutOffer: false, noApplication: false };
+/** The facts on a place, in each of the ways they come. */
+const NOTHING_ON_FILE = { placeWithoutOffer: true, noApplication: true, applicationKeptBack: false };
+const APPLIED_NO_OFFER = { placeWithoutOffer: true, noApplication: false, applicationKeptBack: false };
+const KEPT_BACK_NO_OFFER = { placeWithoutOffer: true, noApplication: false, applicationKeptBack: true };
+const OFFERED = { placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
+/** An invitation's record is no application, whatever became of the invitation. */
+const INVITED = { placeWithoutOffer: false, noApplication: true, applicationKeptBack: false };
 
 /** A run's row for somebody, as a course's own list keeps one: accepted, and made by hand (from no form), unless said. */
 const runRow = (runId, courseId, uid, over = {}) => ({
@@ -1001,6 +1004,7 @@ function listed(view, uid) {
     group: place?.group ? [place.group.name, place.group.told] : null,
     placeWithoutOffer: place?.placeWithoutOffer ?? null,
     noApplication: place?.noApplication ?? null,
+    applicationKeptBack: place?.applicationKeptBack ?? null,
     filters: person.filters,
   };
 }
@@ -1105,7 +1109,7 @@ const STATES = [
     intake: INTAKE,
     uid: "keira",
     plant: () => plantSeat(RUN.agiSpring, "keira", SPRING_A),
-    want: { roles: ["participant"], status: "placed", group: ["Group A", true], ...APPLIED_NO_OFFER, holds: true },
+    want: { roles: ["participant"], status: "placed", group: ["Group A", true], ...KEPT_BACK_NO_OFFER, holds: true },
   },
   {
     what: "an application on hold, with a seat not told yet",
@@ -1163,7 +1167,7 @@ const STATES = [
       plantTeam();
       plantSeat(RUN_TWO, "kofi", TEAM);
     },
-    want: { roles: ["participant"], status: "invited", group: ["Team", true], ...OFFERED, holds: false },
+    want: { roles: ["participant"], status: "invited", group: ["Team", true], ...INVITED, holds: false },
   },
   {
     what: "an invitation declined, with a completed seat: the seat wins, finished",
@@ -1173,7 +1177,7 @@ const STATES = [
       plantTeam();
       plantSeat(RUN_TWO, "sana", TEAM, { status: "completed" });
     },
-    want: { roles: ["participant"], status: "finished", group: ["Team", true], ...OFFERED, holds: true },
+    want: { roles: ["participant"], status: "finished", group: ["Team", true], ...INVITED, holds: true },
   },
 ];
 
@@ -1200,19 +1204,24 @@ describe("6. a place no offer gave, on an intake", () => {
       // Everybody an offer placed carries neither fact.
       for (const uid of ["amara", "bea", "tariq", "nina", "omar", "ines", "pia"]) {
         const place = placeOf(view, uid);
-        assert.deepEqual([place.placeWithoutOffer, place.noApplication], [false, false], `${who}: ${uid}`);
+        assert.deepEqual([place.placeWithoutOffer, place.noApplication, place.applicationKeptBack], [false, false, false], `${who}: ${uid}`);
       }
     }
   });
 
-  test("both facts: nothing on file with a seat, nothing on file with a row alone, on hold with a seat, and an ordinary offer", async () => {
+  test("both facts: nothing on file with a seat, nothing on file with a row alone, on hold with a seat, an ordinary offer, and an invitation", async () => {
     await byRunWorld();
     // Hana's application is on hold (sent, decided nothing, sent nothing): a seat in Group A as well.
     plantSeat(RUN.agiSpring, "hana", SPRING_A);
     const facts = (view, uid) => {
       const place = placeOf(view, uid);
-      return { placeWithoutOffer: place.placeWithoutOffer, noApplication: place.noApplication };
+      return { placeWithoutOffer: place.placeWithoutOffer, noApplication: place.noApplication, applicationKeptBack: place.applicationKeptBack };
     };
+    // Joined by invitation, answered or not: no application on file, and no place without an offer.
+    for (const who of ["zach", "nadia"]) {
+      const { view } = await spring(who, INTAKE_TWO);
+      for (const uid of ["pia", "bea", "kofi", "sana"]) assert.deepEqual(facts(view, uid), INVITED, `${who}: ${uid}, by invitation`);
+    }
     for (const who of ["zach", "tess"]) {
       const { view } = await spring(who);
       assert.deepEqual(facts(view, "callum"), NOTHING_ON_FILE, `${who}: a seat, nothing on file`);
@@ -1374,7 +1383,7 @@ describe("6. a place no offer gave, on an intake", () => {
     for (const who of ["zach", "nadia"]) {
       const { view } = await spring(who, INTAKE_TWO);
       once(view);
-      assert.deepEqual(listed(view, "sana"), { roles: ["participant"], status: "declined", group: ["Team", true], ...OFFERED, filters: ["gave-back"] }, who);
+      assert.deepEqual(listed(view, "sana"), { roles: ["participant"], status: "declined", group: ["Team", true], ...INVITED, filters: ["gave-back"] }, who);
       assert.deepEqual(await hubSays(who, INTAKE_TWO, "sana"), NOWHERE, who);
     }
     for (const who of ["zach", "tess"]) {
@@ -1466,8 +1475,8 @@ describe("6. a place no offer gave, on an intake", () => {
     for (const who of ["zach", "tess"]) {
       const { view } = await spring(who);
       checkView(view);
-      assert.deepEqual([placeOf(view, "callum").placeWithoutOffer, placeOf(view, "callum").noApplication], [true, true], who);
-      assert.deepEqual([placeOf(view, "hana").placeWithoutOffer, placeOf(view, "hana").noApplication], [true, false], who);
+      assert.deepEqual([placeOf(view, "callum").placeWithoutOffer, placeOf(view, "callum").noApplication, placeOf(view, "callum").applicationKeptBack], [true, true, false], who);
+      assert.deepEqual([placeOf(view, "hana").placeWithoutOffer, placeOf(view, "hana").noApplication, placeOf(view, "hana").applicationKeptBack], [true, false, false], who);
       const onPlace = structuredClone(view);
       placeOf(onPlace, "callum").addedBy = "zach";
       assert.throws(() => checkView(onPlace), /carries a field the list does not name/, `${who}: a field on the place`);
@@ -1477,6 +1486,41 @@ describe("6. a place no offer gave, on an intake", () => {
     }
     secondIntakeByRun();
     for (const who of ["zach", "nadia"]) checkView((await spring(who, INTAKE_TWO)).view);
+  });
+
+  test("what is on file is read for the list alone, two fields by id, and never for the hub's answer of who holds a place", async () => {
+    await byRunWorld();
+    plantSeat(RUN.agiSpring, "hana", SPRING_A);
+    const form = await repo.loadTermForHub(world.db, TERM);
+    // Every batched read by id, as the store is asked it: the documents, and the read's options.
+    const asked = [];
+    const getAll = world.db.getAll;
+    world.db.getAll = (...args) => {
+      const last = args[args.length - 1];
+      const options = last && typeof last.path !== "string" ? last : null;
+      asked.push({ paths: (options ? args.slice(0, -1) : args).map((ref) => ref.path), options });
+      return getAll(...args);
+    };
+    const applicationsRead = () => asked.filter((read) => read.paths.some((path) => path.startsWith("intakeApplications/")));
+    try {
+      for (const who of ["zach", "tess"]) {
+        asked.length = 0;
+        assert.equal((await load.hubPlacesOn(world.db, sessionOf(who), form, INTAKE)).status, "ok", who);
+        for (const uid of ["callum", "ruth", "hana", "amara"]) await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, INTAKE, uid);
+        assert.deepEqual(applicationsRead(), [], `${who}: the hub's answer and holdsPlaceOnIntake read no application by id`);
+
+        asked.length = 0;
+        assert.equal((await spring(who)).status, "ok", who);
+        const reads = applicationsRead();
+        assert.equal(reads.length, 1, `${who}: the list reads what is on file once`);
+        assert.deepEqual(reads[0].options, { fieldMask: ["via", "keptBack"] }, `${who}: two fields of each`);
+        // Only the people the run alone places, each at their own id on this intake.
+        const placedByRun = ["amelia", "callum", "chloe", "drew", "farah", "hana", "noor", "ruth", "sam"];
+        assert.deepEqual(reads[0].paths.sort(), placedByRun.map((uid) => appPath(uid, INTAKE)).sort(), who);
+      }
+    } finally {
+      world.db.getAll = getAll;
+    }
   });
 
   test("who may ask is unchanged: another course's lead, the reviewer, the people placed and a view-as session are refused, and nothing is written", async () => {
@@ -1513,7 +1557,7 @@ describe("6. a place no offer gave, on an intake", () => {
       assert.deepEqual(view, before[who], who);
       for (const person of view.people) {
         const place = placeOf(view, person.uid);
-        if (place) assert.deepEqual([place.placeWithoutOffer, place.noApplication], [false, false], `${who}: ${person.uid}`);
+        if (place) assert.deepEqual([place.placeWithoutOffer, place.noApplication, place.applicationKeptBack], [false, false, false], `${who}: ${person.uid}`);
       }
       const answer = await load.hubPlacesOn(world.db, sessionOf(who), form, AGI);
       assert.deepEqual(answer.places.holders, await people.listPlaceHolders(world.db, form, AGI), who);

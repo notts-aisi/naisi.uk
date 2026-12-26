@@ -555,7 +555,7 @@ export async function loadTeamPersonPage(
     feedback: [],
     ...(row.applicationHref
       ? { application: { href: row.applicationHref, label: OPEN_THEIR_APPLICATION, line: appFacts.line } }
-      : row.noApplication
+      : row.addedByHand
         ? // Put on the course by hand with no application on file: the words, and nothing to open.
           { application: { href: null, label: ADDED_BY_HAND_NO_APPLICATION, line: null } }
         : {}),

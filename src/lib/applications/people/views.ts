@@ -93,11 +93,11 @@ export type PersonRow = {
   /** Their application on this programme's review screen. Null for the viewer's own. */
   applicationHref: string | null;
   /**
-   * An intake's row only, and only when true: they were put on the course by
-   * hand and there is no application of theirs on file to link to, so the
-   * row says so where the link would be.
+   * An intake's row only, and only when true: ADDED BY HAND, a place no offer
+   * and no invitation gave and no application of theirs on file, so the row
+   * says "Added by hand, no application" where the link to one would be.
    */
-  noApplication?: true;
+  addedByHand?: true;
   /** People in groups, where somebody holding a place is put in a group or moved. Null otherwise. */
   groupsHref: string | null;
   /**

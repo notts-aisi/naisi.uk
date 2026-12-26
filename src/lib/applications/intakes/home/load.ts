@@ -19,6 +19,7 @@ import { campusForWeek, sessionModeForWeek } from "@/lib/firestore/courseGroups"
 import { weekDocId } from "@/lib/firestore/courses";
 import { readWeekTable } from "@/lib/surveys/checkIns/weekTable";
 import { applicationFormPath } from "../../editor/olderRounds";
+import { NOT_ASKED } from "../../people/words";
 import { isId } from "../../normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
@@ -238,7 +239,9 @@ export function pillsOf(person: PersonOnCourse): { label: string; tone: ChipTone
     if (status === "gave-back" || status === "declined") continue;
     pills.push({ label: "Participant", tone: "neutral" });
     if (status === "offered" || status === "invited") pills.push({ label: status === "offered" ? "Offered" : "Invited", tone: "warning" });
-    else if (status === "coming") pills.push({ label: "Coming", tone: "success" });
+    // Somebody put on the course by hand was never asked whether they are coming: the People tab's own words,
+    // drawn quiet there, so the plain pill here, never "Coming".
+    else if (status === "coming") pills.push(role.place.placeWithoutOffer ? { label: NOT_ASKED, tone: "neutral" } : { label: "Coming", tone: "success" });
     else if (status === "finished") pills.push({ label: "Finished", tone: "neutral" });
     else if (status === "left" || status === "taken-off") pills.push({ label: "Left", tone: "neutral" });
     if (role.place.marks.secondPlace) pills.push({ label: "Second course", tone: "outline" });

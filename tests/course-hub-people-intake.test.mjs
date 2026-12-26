@@ -66,10 +66,12 @@
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { AGI, COURSE, ROUND, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 
@@ -103,6 +105,9 @@ const peopleLib = await w.lib("applications", "people", "load.ts");
 const hubPeople = await w.lib("applications", "people", "hubLoad.ts");
 const reviewLib = await w.lib("applications", "intakes", "review", "read.ts");
 const rowMenu = await w.lib("applications", "people", "rowMenu.ts");
+/** The open More menu of one row, as the People tab draws it when its button is pressed. */
+const RowMenu = (await w.loadTs(join("features", "applications", "people", "RowMenu.tsx"))).default;
+const drawMenu = (row) => renderToStaticMarkup(createElement(RowMenu, { id: `menu-${row.uid}`, label: `More for ${row.name}`, items: rowMenu.rowMenuOf(row) }));
 const replies = await w.lib("applications", "intakes", "apply", "replyStore.ts");
 const decideLib = await w.lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await w.lib("applications", "intakes", "decide", "sendOne.ts");
@@ -124,6 +129,8 @@ const AGREED = at("2027-01-05T10:00:00Z");
 const SPRING = RUN.agiSpring;
 const SPRING_A = "agi-spring-2027-group-a__grp00011";
 const SPRING_B = "agi-spring-2027-group-b__grp00012";
+/** Alignment Research's one group on its run, planted where a test needs one. */
+const TEAM = "alignment-spring-2027-team__grp00021";
 const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
 const TWO_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}`;
 
@@ -599,6 +606,40 @@ describe("2. the People tab for an intake", () => {
     }
   });
 
+  test("no link and no words where the application on file opens for nobody (kept back), or the record is an invitation's whose status a seat overwrote", async () => {
+    fresh();
+    // Farah's application to AGI Strategy is kept back for a check, and Farah has a told seat in Group B all the same.
+    world.db.seed("users/farah", userDoc(session("farah", "member", false, "Farah Hussain")));
+    world.db.seed(appPath("farah", INTAKE), {
+      ...sentApp("hana", INTAKE),
+      uid: "farah",
+      email: "farah@example.com",
+      displayName: "Farah Hussain",
+      keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: at("2027-01-20T10:00:00Z") },
+    });
+    world.db.seed(`courseEnrolments/${SPRING}__farah`, seat("farah", SPRING_B));
+    // Sana said no thanks to Alignment Research's invitation, and has a completed seat in a group of its run.
+    world.db.seed(`courseGroups/${TEAM}`, groupDoc({ runId: RUN_TWO, courseId: COURSE_TWO, name: "Team", facilitatorUids: [] }));
+    world.db.seed(`courseEnrolments/${RUN_TWO}__sana`, { ...seat("sana", TEAM, { status: "completed" }), runId: RUN_TWO, courseId: COURSE_TWO });
+    for (const [uid, programmeId, lead] of [["farah", INTAKE, "tess"], ["sana", INTAKE_TWO, "nadia"]]) {
+      for (const who of [lead, "zach"]) {
+        const tab = viewOf(await draw(pages.people, who, on(programmeId)), "rows");
+        const row = tab.rows.find((each) => each.uid === uid);
+        assert.equal(row.category, "holding", `${who}: ${uid} holds a place by the seat`);
+        assert.equal(row.applicationHref, null, `${who}: ${uid} has no link to an application`);
+        assert.equal("addedByHand" in row, false, `${who}: ${uid} is no "added by hand, no application"`);
+        const menu = drawMenu(row);
+        assert.ok(!menu.includes("/review/applications/") && !menu.includes("Added by hand"), `${who}: ${uid}'s menu draws neither`);
+        const drawn = await draw(pages.person, who, about(uid, programmeId));
+        const view = personView(drawn);
+        assert.ok(view, `${who} about ${uid}`);
+        assert.equal(view.application, undefined, `${who} about ${uid}: no Application card`);
+        assert.ok(!drawn.text.includes("Open their application") && !drawn.text.includes("Added by hand"), `${who} about ${uid}`);
+        assert.ok(!drawn.html.includes("/review/applications/"), `${who} about ${uid}`);
+      }
+    }
+  });
+
   test("an intake joined by invitation: Invited and a no thanks, in the tab's words, and no application to open", async () => {
     fresh();
     const drawn = await draw(pages.people, "nadia", on(INTAKE_TWO));
@@ -636,21 +677,31 @@ describe("2. the People tab for an intake", () => {
       ], who);
       for (const uid of ["callum", "ruth"]) {
         assert.equal(row(uid).applicationHref, null, `${who}: ${uid} has no application to open`);
-        assert.equal(row(uid).noApplication, true, `${who}: ${uid}`);
+        assert.equal(row(uid).addedByHand, true, `${who}: ${uid}`);
         assert.deepEqual(rowMenu.rowMenuOf(row(uid))[0], { kind: "words", label: "Added by hand, no application" }, `${who}: ${uid}`);
       }
       // Hana's application is on file (on hold): the link to it stays, and no words.
       assert.equal(row("hana").applicationHref, `${INTAKE_PATH}/review/applications/hana`, who);
-      assert.equal("noApplication" in row("hana"), false, who);
+      assert.equal("addedByHand" in row("hana"), false, who);
       assert.deepEqual(rowMenu.rowMenuOf(row("hana"))[0], { kind: "link", href: `${INTAKE_PATH}/review/applications/hana`, label: "See Hana’s application" }, who);
       // Everybody an offer placed is as before: the link, no words.
-      assert.equal("noApplication" in row("amara"), false, who);
+      assert.equal("addedByHand" in row("amara"), false, who);
       // Callum and Ruth hold places nobody asked about: under neither Coming nor Haven't said.
       assert.deepEqual(view.counts, { everyone: 14, coming: 6, "havent-said": 2, "not-said-free": 0, "gave-back": 3, invited: 0 }, who);
       assert.equal(view.sentence, "11 hold a place; 1 gave theirs back; 2 left.", who);
       assert.ok(drawn.text.includes("Not asked"), who);
       assert.ok(drawn.text.includes("Haven’t said 2"), who);
-      assert.ok(!drawn.html.includes("/review/applications/callum") && !drawn.html.includes("/review/applications/ruth"), `${who}: no link to an application that is not there`);
+      // The menu as it opens under each row: the words, no address and no control to press; Hana's, the link.
+      for (const uid of ["callum", "ruth"]) {
+        const menu = drawMenu(row(uid));
+        assert.ok(menu.includes("Added by hand, no application"), `${who}: ${uid}'s menu draws the words`);
+        assert.ok(!menu.includes("/review/applications/"), `${who}: ${uid}'s menu links to no application`);
+        assert.match(menu, /<span role="menuitem" aria-disabled="true"[^>]*>Added by hand, no application<\/span>/, `${who}: ${uid}: the words are marked as nothing to press`);
+        assert.ok(!/<(a|button)\b[^>]*>Added by hand/.test(menu), `${who}: ${uid}: the words are no link and no button`);
+      }
+      const hanaMenu = drawMenu(row("hana"));
+      assert.match(hanaMenu, new RegExp(`<a[^>]*href="${INTAKE_PATH}/review/applications/hana"[^>]*>See Hana’s application</a>`), who);
+      assert.ok(!hanaMenu.includes("Added by hand"), who);
     }
   });
 });
