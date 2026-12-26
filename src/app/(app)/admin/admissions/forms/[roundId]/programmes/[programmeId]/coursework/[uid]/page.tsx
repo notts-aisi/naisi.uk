@@ -93,10 +93,10 @@ export default async function PersonCourseworkPage({
   const { view } = outcome;
   const viewer = view.viewer === "admin" ? "admin" : "lead";
   // The lead's own page has nothing beside it: notes about somebody are never shown to them.
-  // Nor has an intake's lead's: their column reads the programme's notes route, which reads a
-  // combined form alone, so for an intake it waits for that route rather than say there is no programme.
+  // Every other page gives the lead the column, an intake's lead as a programme's: it reads
+  // the programme's notes route, which serves a term of either kind under the one notes rule.
   const beside =
-    viewer === "lead" && (view.self || outcome.perCourse) ? null : (
+    viewer === "lead" && view.self ? null : (
       <PersonBeside
         roundId={view.roundId}
         programmeId={view.programmeId}

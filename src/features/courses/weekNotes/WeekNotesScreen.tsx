@@ -21,8 +21,8 @@ import styles from "./weekNotes.module.css";
  * note already saved from this week, and the foot. FOR THE PROGRAMME'S LEAD:
  * the saved notes kept for leads, read only, and never a draft or a count.
  * On an intake of a per-course term (`perCourse`) the lead's line and the
- * foot do not offer notes of their own: the column for them on a person's
- * page reads a combined form alone, so it is not drawn for an intake yet.
+ * foot name the course's one lead, who reads the notes kept for leads and
+ * adds their own on a person's page, as a programme's lead does.
  *
  * Drawn on the server from `loadWeekNotes`; the press and the draft cards are
  * the only client parts, and they are handed ids and words.

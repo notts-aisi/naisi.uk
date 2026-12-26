@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { statusWords } from "@/lib/applications/people/words";
@@ -492,6 +493,8 @@ export async function loadTeamPersonPage(
   const gate = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (gate.status !== "ok") return gate;
   const perCourse = isPerCourseReading(gate.form);
+  // Whether a week of theirs links to its reading on the Coursework tab: wherever that page opens.
+  const reads = hubPageOpens(perCourse, "coursework/[uid]");
   const path = programmePath(gate.view.roundId, gate.view.programmeId);
   const notHere: TeamPersonOutcome = { status: "not-here", back: `${path}/people` };
   if (!isAddressableId(uid)) return notHere;
@@ -641,8 +644,8 @@ export async function loadTeamPersonPage(
       work,
       feedback,
       firstName,
-      // The Coursework tab's reading of one week, which does not open for an intake yet.
-      readHref: cells[at]?.reached && !perCourse ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
+      // The Coursework tab's reading of one week, wherever that page opens (for an intake, while it is on the one list).
+      readHref: cells[at]?.reached && reads ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
       visitHost: attended?.visits.get(column.weekNumber) ?? null,
       now,
     }),
@@ -700,8 +703,8 @@ export async function loadTeamPersonPage(
     ),
     ...freeSection(shownGroup?.id ?? null),
     weeks,
-    // An intake's weeks link to no reading of them yet: the hint says so by offering none.
-    ...(perCourse ? { noReading: true as const } : {}),
+    // Where the reading of a week does not open, the weeks link to none: the hint says so by offering none.
+    ...(reads ? {} : { noReading: true as const }),
     ...(ratings ? { ratings } : {}),
     attendance,
     feedback: feedbackLinesOf(feedback, firstName),

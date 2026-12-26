@@ -1501,11 +1501,11 @@ const BUILT = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     {
       built: [
-        'perCourse ? null : `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`',
-        'perCourse ? null : firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", )',
+        'hubPageOpens(perCourse, "week") ? `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}` : null',
+        'hubPageOpens(perCourse, "question") ? firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", ) : null',
       ],
       from:
-        "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Neither on an intake (null), whose two pages do not open yet. Nothing anybody typed",
+        "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Each drawn wherever its page opens (`hubPageOpens`), which both do for an intake too; null otherwise. Nothing anybody typed",
     },
   ],
   [

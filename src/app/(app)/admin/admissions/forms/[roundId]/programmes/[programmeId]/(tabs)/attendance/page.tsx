@@ -12,6 +12,7 @@ import { loadWrittenQueues } from "@/lib/courses/writtenAnswers/queue";
 import { compareGroupsByMeeting } from "@/lib/firestore/courseGroups";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { loadEverybodyOnIntake } from "@/lib/applications/intakes/everybody/load";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { peopleRowUidsOf } from "@/lib/applications/people/load";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
@@ -144,11 +145,11 @@ export default async function ProgrammeAttendancePage({
           id: group.id,
           name: group.name,
           weekNumber: weekOfGroup(records.run, group, now)?.weekNumber ?? null,
-          // A page of this site written out from ids, never from stored text. Not on an intake: the lead's view of a
-          // group's week reads a combined form alone, so for an intake it would say there is no programme here.
-          href: perCourse
-            ? null
-            : `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`,
+          // A page of this site written out from ids, never from stored text: the lead's view of a group's week,
+          // drawn wherever that page opens (for an intake, while it is on the one list of pages that do).
+          href: hubPageOpens(perCourse, "week")
+            ? `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`
+            : null,
         }))
       : null;
   return (
@@ -171,14 +172,14 @@ export default async function ProgrammeAttendancePage({
                 id: group.id,
                 name: group.name.trim() || "Untitled group",
                 weeks: (writtenQueues.get(group.id) ?? []).map((row) => row.weekNumber),
-                // Not on an intake: the page of one question reads a combined form alone, so it would say there is no programme here.
-                href: perCourse
-                  ? null
-                  : firstQuestionHref(
+                // The page of one question across the group, drawn wherever that page opens, for an intake as for a programme.
+                href: hubPageOpens(perCourse, "question")
+                  ? firstQuestionHref(
                       `${questionPath}?group=${encodeURIComponent(group.id)}`,
                       (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null,
                       "answer",
-                    ),
+                    )
+                  : null,
               }))}
           />
         </div>
