@@ -238,7 +238,9 @@ describe("1. the board places a facilitator who holds a place in the group they 
     assert.equal(fit.facilitatesWords("Group A"), "Facilitates Group A");
     const board = stripSource(readFileSync(joinPath(SRC, "features", "courses", "AllocationBoard.tsx"), "utf8"), { keepStrings: true });
     assert.match(board, /facilitates: facilitatedGroupOf\(row\.uid, \[\.\.\.groupsById\.values\(\)\]\),/);
-    assert.match(board, /<Badge tone=\{facts\.group\?\.id === facts\.facilitates\.id \? "neutral" : "warning"\}>\s*\{facilitatesWords\(facts\.facilitates\.name \|\| "a group"\)\}/);
+    // CHANGED ON PURPOSE (December 2026): the pill keeps the group's name
+    // whole (`keepWhole`), since the card writes it nowhere else.
+    assert.match(board, /<Badge tone=\{facts\.group\?\.id === facts\.facilitates\.id \? "neutral" : "warning"\} keepWhole>\s*\{facilitatesWords\(facts\.facilitates\.name \|\| "a group"\)\}/);
   });
 
   test("a member, a facilitator, a reviewer and somebody signed out still place nobody", async (t) => {

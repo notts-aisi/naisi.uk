@@ -942,24 +942,41 @@ describe("the places moved onto the kit stay on it", () => {
     assert.equal((flat.match(/(?<!function )sendBroadcast\(\)/g) ?? []).length, 1, "the update can be sent from somewhere other than the dialog's main button");
   });
 
-  test("the route's count: asked for with the preview, the tick passed on, a refusal in the route's words, anything else said plainly", async () => {
+  test("the route's count: asked for with the preview, the tick passed on, a refusal in the route's words, anything else said plainly", async (t) => {
     const calls = [];
-    const answering = (status, body) => async (url, init) => {
-      calls.push({ url, init: JSON.parse(init.body), method: init.method });
-      return { ok: status >= 200 && status < 300, status, json: async () => body };
+    const real = globalThis.fetch;
+    t.after(() => {
+      globalThis.fetch = real;
+    });
+    // The page's fetch, stood in for: each call answers as a route would.
+    const answering = (status, body) => {
+      globalThis.fetch = async (url, init) => {
+        calls.push({ url, init: JSON.parse(init.body), method: init.method });
+        return { ok: status >= 200 && status < 300, status, json: async () => body };
+      };
     };
-    assert.deepEqual(await broadcast.askBroadcastCount("ev 1", false, answering(200, { ok: true, people: 10 })), { kind: "count", people: 10 });
+    answering(200, { ok: true, people: 10 });
+    assert.deepEqual(await broadcast.askBroadcastCount("ev 1", false), { kind: "count", people: 10 });
     assert.deepEqual(calls[0], { url: "/api/events/ev%201/broadcast", init: { preview: true, includeWaitlisted: false }, method: "POST" });
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(200, { ok: true, people: 0 })), { kind: "count", people: 0 });
+    answering(200, { ok: true, people: 0 });
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "count", people: 0 });
     assert.equal(calls[1].init.includeWaitlisted, true);
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(200, { ok: true, people: -1 })), { kind: "failed" });
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(200, { ok: true })), { kind: "failed" });
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(400, { error: "Too many to email at once." })), { kind: "refused", words: "Too many to email at once." });
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(403, { error: "Forbidden." })), { kind: "failed" }, "a refusal not worded for people reached the dialog");
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, answering(500, null)), { kind: "failed" });
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, async () => { throw new Error("offline"); }), { kind: "failed" });
-    const slow = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
-    assert.deepEqual(await broadcast.askBroadcastCount("e", true, slow, 5), { kind: "failed" }, "a count that never comes holds the dialog for ever");
+    answering(200, { ok: true, people: -1 });
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "failed" });
+    answering(200, { ok: true });
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "failed" });
+    answering(400, { error: "Too many to email at once." });
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "refused", words: "Too many to email at once." });
+    answering(403, { error: "Forbidden." });
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "failed" }, "a refusal not worded for people reached the dialog");
+    answering(500, null);
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "failed" });
+    globalThis.fetch = async () => {
+      throw new Error("offline");
+    };
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true), { kind: "failed" });
+    globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    assert.deepEqual(await broadcast.askBroadcastCount("e", true, 5), { kind: "failed" }, "a count that never comes holds the dialog for ever");
     assert.doesNotMatch(broadcast.COUNT_FAILED_WORDS, /[\u2013\u2014]/);
   });
 

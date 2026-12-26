@@ -31,13 +31,12 @@ function countOf(value: unknown): number | null {
 export async function askBroadcastCount(
   eventId: string,
   includeWaitlisted: boolean,
-  send: typeof fetch = fetch,
   timeoutMs: number = COUNT_TIMEOUT_MS,
 ): Promise<BroadcastCount> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await send(`/api/events/${encodeURIComponent(eventId)}/broadcast`, {
+    const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/broadcast`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ preview: true, includeWaitlisted }),
