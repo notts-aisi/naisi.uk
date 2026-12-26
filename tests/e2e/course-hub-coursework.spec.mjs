@@ -74,6 +74,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -1032,6 +1033,8 @@ test(
           await signIn(adaPage, ada);
           await adaPage.goto(`${origin}/learn/${enc(state.runId)}/weeks/3`, { waitUntil: "domcontentloaded" });
           const card = adaPage.getByRole("region", { name: WORDS.writtenAnswer, exact: true });
+          // The week shows one section at a time: open the one that holds the written answer.
+          await openWeekSectionOf(adaPage, card);
           await card.getByText(COURSEWORK_ANSWER_PROMPT, { exact: true }).waitFor({ timeout: WAIT_MS });
           // Sent, so it opens to writing with Change my answer.
           const change = card.getByRole("button", { name: WORDS.changeMyAnswer, exact: true });

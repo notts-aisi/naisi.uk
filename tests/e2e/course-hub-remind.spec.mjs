@@ -37,6 +37,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -387,6 +388,8 @@ test("course hub: who has done a week, and Remind by hand, as the group's facili
       for (const key of ["s1", "s2"]) {
         const itemId = courseworkItemId(REMIND_WEEK, key);
         const tick = benPage.getByRole("checkbox", { name: `Done: ${COURSEWORK_SOURCES[key]}`, exact: true });
+        // The week shows one section at a time: open the one that holds this reading.
+        await openWeekSectionOf(benPage, tick);
         await tick.waitFor({ timeout: WAIT_MS });
         await waitFor(`the tick on ${COURSEWORK_SOURCES[key]} to take a press`, async () => tick.isEnabled());
         const [ticked] = await Promise.all([responseTo(benPage, `/ticks/${itemId}`, "PUT"), tick.check()]);
@@ -395,12 +398,14 @@ test("course hub: who has done a week, and Remind by hand, as the group's facili
       for (const key of ["rp1", "rp2", "rp3"]) {
         const promptId = courseworkItemId(REMIND_WEEK, key);
         const box = benPage.getByLabel(COURSEWORK_PROMPTS[key], { exact: true });
+        await openWeekSectionOf(benPage, box);
         await waitFor("the reflection box to take writing", async () => box.isEditable());
         const [saved] = await Promise.all([responseTo(benPage, `/reflections/${promptId}`, "PUT"), box.fill(BEN[key])]);
         await okBody(saved, `Saving the reflection ${key}`);
       }
       const answerId = courseworkItemId(REMIND_WEEK, "wa");
       const card = benPage.getByRole("region", { name: WORDS.writtenAnswer, exact: true });
+      await openWeekSectionOf(benPage, card);
       await card.getByText(COURSEWORK_ANSWER_PROMPT, { exact: true }).waitFor({ timeout: WAIT_MS });
       const answer = card.getByLabel(WORDS.yourAnswer, { exact: true });
       await waitFor("the answer box to take writing", async () => answer.isEditable());
