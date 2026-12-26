@@ -9,6 +9,7 @@ import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/R
 import type { LeadChoice, TermChoice } from "@/lib/applications/intakes/adminLoad";
 import { EMPTY_INTAKE_FORM, bodyOfForm, type IntakeFormState } from "@/lib/applications/intakes/formState";
 import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
+import { programmePath } from "@/lib/courses/weeksTab/paths";
 import IntakeFields from "./IntakeFields";
 import { addCourseToTermRequest, saveIntakeRequest } from "./intakeMutations";
 import styles from "./courseAdmin.module.css";
@@ -98,6 +99,8 @@ export default function AddToTermDialog({
       return;
     }
     const target = `/admin/courses/${encodeURIComponent(courseId)}?tab=${encodeURIComponent(intakeTabId(term.id, intakeId))}`;
+    // Where an admin lands once the intake is made: the guided page that sets it up.
+    const setUp = `${programmePath(term.id, intakeId)}/set-up`;
     if (Object.keys(built.body).length > 0) {
       try {
         await saveIntakeRequest(term.id, intakeId, built.body);
@@ -123,11 +126,11 @@ export default function AddToTermDialog({
     }
     if (notCopied.length > 0) {
       // The intake is made. Say what was left out of its questions before leaving the dialog.
-      setLeftOut({ sentences: notCopied, target });
+      setLeftOut({ sentences: notCopied, target: setUp });
       setSaving(false);
       return;
     }
-    router.push(target);
+    router.push(setUp);
     router.refresh();
     setTermId(firstFree);
     setState(EMPTY_INTAKE_FORM);

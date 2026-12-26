@@ -316,7 +316,10 @@ describe("opening applications", () => {
     const { termId, intakeId } = await termWithIntake();
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    // CHANGED ON PURPOSE: a first opening also waits for a reviewer and the questions said to be
+    // ready (tests/intake-set-up.test.mjs holds each refusal), so both are planted here beside the test.
+    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, checked: { questions: { byUid: "zach", at: WHEN } } }));
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
     const stored = () => world.db.read(`admissionRounds/${termId}`).programmes[intakeId].applications;
 
     const opened = await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy });
@@ -348,7 +351,9 @@ describe("opening applications", () => {
     const { termId, intakeId } = await termWithIntake();
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    // CHANGED ON PURPOSE: the first opening waits for a reviewer and the questions said to be ready too.
+    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, checked: { questions: { byUid: "zach", at: WHEN } } }));
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
     assert.equal((await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy })).status, 200);
     assert.equal((await put("zach", termId, intakeId, { applications: "closed" })).status, 200);
     // The wording changes after the test: closed to open is refused.

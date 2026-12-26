@@ -17,6 +17,9 @@ import { outcomeTestIsCurrent } from "../decide/outcomeTest";
 import { loadSections } from "../formLoad";
 import { hubTermOf, normaliseIntakeSettings } from "../normalise";
 import { intakeViewOf, readTerm } from "../view";
+import { lastIntakeOf } from "../write";
+import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
+import { FORM_VERSION, PER_COURSE_FORM_VERSION } from "../../model";
 import type { ReviewerNote, SetUpView } from "./model";
 
 /**
@@ -60,6 +63,7 @@ export async function loadIntakeSetUp(
   termId: string,
   intakeId: string,
   now: Date = new Date(),
+  options: { lastTerm?: boolean } = {},
 ): Promise<SetUpOutcome> {
   if (!isId(termId) || !isIdPart(intakeId)) return { status: "none" };
   const snap = await formRef(db, termId).get();
@@ -108,6 +112,11 @@ export async function loadIntakeSetUp(
   const noteOf = (uid: string): ReviewerNote => (uid === entry.leadUid ? "lead" : people.get(uid)?.admin ? "admin" : "reviewer");
 
   const startedFromLabel = settings.startedFrom ? await termLabelOf(db, settings.startedFrom.termId) : null;
+  // The term it could be started from: every term of either kind, two equalities on one field, for the guided page alone.
+  const lastTerm =
+    options.lastTerm && role === "admin" && entry.applications === "draft" && !settings.startedFrom && entry.courseId
+      ? await lastTermOf(db, entry.courseId, termId)
+      : null;
   const counted = countPlaces(entry.places, holders, { termId, intakeId });
   const week1Fixed =
     run !== null &&
@@ -155,8 +164,25 @@ export async function loadIntakeSetUp(
       },
       checked: { dates: settings.checked.dates !== null, questions: settings.checked.questions !== null },
       startedFrom: settings.startedFrom ? { termLabel: startedFromLabel ?? "another term" } : null,
+      lastTerm: lastTerm ? { termLabel: lastTerm } : null,
     },
   };
+}
+
+/** The name of the term the course last ran on, other than this one, or null. */
+async function lastTermOf(db: Firestore, courseId: string, exceptTermId: string): Promise<string | null> {
+  const [forms, terms] = await Promise.all([
+    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", FORM_VERSION).get(),
+    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get(),
+  ]);
+  const reads = [...forms.docs, ...terms.docs].flatMap((doc) => {
+    const each = readTerm(doc.id, doc.data());
+    return each ? [each] : [];
+  });
+  const from = lastIntakeOf(reads, courseId, exceptTermId);
+  const read = from ? reads.find((each) => (each.kind === "legacy" ? each.form.round.id : each.term.round.id) === from.termId) : null;
+  if (!read) return null;
+  return read.kind === "legacy" ? read.form.round.label : read.term.round.label;
 }
 
 /** A term's name, read alone; null when it is gone. */

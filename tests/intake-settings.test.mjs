@@ -34,7 +34,10 @@ import { AGI, ROUND, makePeopleWorld } from "./lib/peopleWorld.mjs";
 const NOW = new Date("2027-01-11T12:00:00Z");
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
+// The page as it is once it is live: the kit's buttons are disabled until hydration, so a drawing with
+// it still to come would show every button disabled whoever reads it.
 const w = await makePeopleWorld("__intakeSettings", [
+  ["@/hooks/useHydrated", "export function useHydrated() { return true; }"],
   [
     "next/navigation",
     "export function redirect(to) { throw Object.assign(new Error('NEXT_REDIRECT'), { to }); }\n" +

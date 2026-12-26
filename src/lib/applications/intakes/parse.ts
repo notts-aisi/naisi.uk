@@ -119,6 +119,12 @@ export type IntakeChange = {
   writeWeekPlan?: true;
   checked?: Partial<Record<CheckedStep, boolean>>;
   takeOff?: true;
+  /**
+   * The intake this one is being started from. Never read from a request:
+   * only the start-from writer (`./setUp/startFrom.ts`) sets it, beside the
+   * values it copied.
+   */
+  startedFrom?: { termId: string; intakeId: string };
 };
 
 /**
@@ -126,7 +132,7 @@ export type IntakeChange = {
  * places, people in a group, sessions, the two checked marks, the weeks) is
  * an admin's or the intake's lead's.
  */
-export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff"] as const satisfies readonly (keyof IntakeChange)[];
+export const ADMIN_ONLY_KEYS = ["leadUid", "joinMode", "applications", "takeOff", "startedFrom"] as const satisfies readonly (keyof IntakeChange)[];
 
 export const SAY_WHAT_CHANGES = "Say what to change about this intake.";
 export const NOT_AN_INSTANT = "Give the date and time as a real date and time.";

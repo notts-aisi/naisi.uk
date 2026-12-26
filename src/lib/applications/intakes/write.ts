@@ -25,6 +25,7 @@ import { RUN_GONE as WEEK_PLAN_RUN_GONE } from "@/lib/courses/weekPlanEdit/words
 import { readWeeksFromTimeline, type WeeksFromTimeline } from "@/lib/courses/weekPlanEdit/write";
 import { roleOnIntake } from "./access";
 import { countPlaces, readPlaceHolders } from "./decide/places";
+import { waitingTitle, waitingToOpen } from "./setUp/steps";
 import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
@@ -609,6 +610,25 @@ export const NO_RUN_FOR_WEEKS = "The course run for this intake is no longer on 
 export const WEEKS_NOT_IN_ORDER = "Number the weeks 1, 2, 3 in order, with none missing.";
 export const TAKEN_OFF = "This course has been taken off its term, so its intake can’t be changed.";
 
+/**
+ * What a first opening of applications still waits for beside an apply-by
+ * date and a tested confirmation email (each refused on its own first): a
+ * reviewer, and the questions said to be ready. Null when nothing does. In
+ * the words the guided page's foot and the home's checklist use
+ * (`./setUp/steps.ts`).
+ */
+export function openingWaitsFor(intake: { reviewerUids: readonly string[]; questionsChecked: boolean }): string | null {
+  const waiting = waitingToOpen({
+    applyBy: "set",
+    reviewers: intake.reviewerUids.map((uid) => ({ uid })),
+    checked: { questions: intake.questionsChecked },
+    confirmation: "fresh",
+    joinMode: "form",
+  });
+  if (waiting.length === 0) return null;
+  return `${waitingTitle(waiting.length)}. ${waiting.map((item) => `${item.title}: ${item.todo}`).join(" ")}`;
+}
+
 /** "It can’t be done while 38 people hold a place." */
 export function placesHeldWords(n: number): string {
   return `It can’t be done while ${n} ${n === 1 ? "person holds" : "people hold"} a place.`;
@@ -819,6 +839,12 @@ export async function updateIntake(
       if (joinMode === "invitation") return refuse(409, INVITATION_ONLY);
       if (applyBy === null) return refuse(409, NEEDS_APPLY_BY);
       if (from !== "open" && !confirmationTestIsCurrent(settings)) return refuse(409, NO_CONFIRMATION_TEST);
+      // The FIRST opening also waits for a reviewer and the questions said to be ready. An intake that
+      // has been open before (closed and opened again) is never held to them.
+      if (from === "draft") {
+        const waiting = openingWaitsFor({ reviewerUids: entry.reviewerUids, questionsChecked: settings.checked.questions !== null });
+        if (waiting) return refuse(409, waiting);
+      }
     }
 
     // The run: week 1 and the day groups go out are written to it, and the week plan made from the weeks.
@@ -903,6 +929,14 @@ export async function updateIntake(
     if (change.timeline) settingsUpdates.timeline = timelineToStore(change.timeline, settings.timeline.phases);
     if (change.peoplePerGroup !== undefined) settingsUpdates.peoplePerGroup = change.peoplePerGroup;
     if (change.sessionsMode !== undefined) settingsUpdates.sessionsMode = change.sessionsMode;
+    if (change.startedFrom) {
+      settingsUpdates.startedFrom = {
+        termId: change.startedFrom.termId,
+        intakeId: change.startedFrom.intakeId,
+        at: FieldValue.serverTimestamp(),
+        byUid: actor.uid,
+      };
+    }
     // A mark says who said the step is right and when; taking it back stores no mark.
     const marks: DocumentData = {};
     for (const step of CHECKED_STEPS) {

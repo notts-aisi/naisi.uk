@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Button from "@/components/ui/Button";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { Field, Input } from "@/components/ui/Input";
 import Switch from "@/components/ui/Switch";
 import TimeField from "@/components/ui/TimeField";
@@ -126,7 +126,7 @@ export default function DatesFields({
         />
         {finishes && <span className={styles.quiet}>Finishes on {finishes}</span>}
         <span className={styles.weeksAdd}>
-          <Button
+          <HydratedUiButton
             type="button"
             variant="ghost"
             size="sm"
@@ -139,7 +139,7 @@ export default function DatesFields({
           >
             <span aria-hidden="true">+ </span>
             {ADD_ANOTHER_PART}
-          </Button>
+          </HydratedUiButton>
         </span>
       </div>
 
@@ -156,7 +156,7 @@ export default function DatesFields({
                     {partDatesWords({ week1: form.week1 || null, plan }, span, " · ")} · {part.sessions ? A_SESSION_EACH_WEEK : NO_SESSIONS}
                   </span>
                 </div>
-                <Button
+                <HydratedUiButton
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -166,7 +166,7 @@ export default function DatesFields({
                   disabled={disabled}
                 >
                   {open ? "Done" : "Edit"}
-                </Button>
+                </HydratedUiButton>
               </div>
               {open && (
                 <div id={`${idPrefix}-part-${part.id}`} className={styles.partEdit}>
@@ -203,7 +203,7 @@ export default function DatesFields({
                     disabled={disabled}
                   />
                   {form.parts.length > 1 && (
-                    <Button
+                    <HydratedUiButton
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -214,7 +214,7 @@ export default function DatesFields({
                       disabled={disabled}
                     >
                       Remove this part
-                    </Button>
+                    </HydratedUiButton>
                   )}
                 </div>
               )}

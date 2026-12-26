@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Button from "@/components/ui/Button";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 import Chip from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
 import ResponsiveSelect, { type ResponsiveSelectOption } from "@/components/ui/ResponsiveSelect";
@@ -65,14 +65,14 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
       <div className={styles.whoHead}>
         <h3 className={styles.kicker}>Lead</h3>
         {admin && !choosingLead && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setChoosingLead(true)} disabled={busy || view.takenOff}>
+          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => setChoosingLead(true)} disabled={busy || view.takenOff}>
             {view.lead ? CHANGE_THE_LEAD : (
               <>
                 <span aria-hidden="true">+ </span>
                 {ADD_A_LEAD}
               </>
             )}
-          </Button>
+          </HydratedUiButton>
         )}
       </div>
       {view.lead ? (
@@ -99,7 +99,7 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
             ariaLabel="Lead"
             disabled={busy}
           />
-          <Button
+          <HydratedUiButton
             type="button"
             size="sm"
             onClick={async () => {
@@ -108,10 +108,10 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
             disabled={busy || leadPick === (view.lead?.uid ?? "")}
           >
             Save
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setChoosingLead(false)} disabled={busy}>
+          </HydratedUiButton>
+          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => setChoosingLead(false)} disabled={busy}>
             Cancel
-          </Button>
+          </HydratedUiButton>
         </div>
       )}
       <SavedFlash state={lead.line.state} at={lead.line.at} errorWords={lead.line.error ?? undefined} />
@@ -121,10 +121,10 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
           Reviewers · {view.reviewers.length}
         </h3>
         {!addingReviewer && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setAddingReviewer(true)} disabled={busy || view.takenOff}>
+          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => setAddingReviewer(true)} disabled={busy || view.takenOff}>
             <span aria-hidden="true">+ </span>
             {ADD_A_REVIEWER}
-          </Button>
+          </HydratedUiButton>
         )}
       </div>
       {addingReviewer && (
@@ -137,12 +137,12 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
             ariaLabel="Reviewer"
             disabled={busy}
           />
-          <Button type="button" size="sm" onClick={() => void reviewer({ add: reviewerPick })} disabled={busy || reviewerPick === ""}>
+          <HydratedUiButton type="button" size="sm" onClick={() => void reviewer({ add: reviewerPick })} disabled={busy || reviewerPick === ""}>
             Add
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setAddingReviewer(false)} disabled={busy}>
+          </HydratedUiButton>
+          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => setAddingReviewer(false)} disabled={busy}>
             Cancel
-          </Button>
+          </HydratedUiButton>
         </div>
       )}
       {view.reviewers.length === 0 ? (
@@ -156,7 +156,7 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
                 <span className={styles.personName}>{person.name}</span>
                 <span className={styles.quiet}>{REVIEWER_NOTES[person.note]}</span>
               </div>
-              <Button
+              <HydratedUiButton
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -165,7 +165,7 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
                 aria-label={`${TAKE_OFF}: ${person.name}`}
               >
                 {TAKE_OFF}
-              </Button>
+              </HydratedUiButton>
             </li>
           ))}
         </ul>

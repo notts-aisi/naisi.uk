@@ -1602,6 +1602,16 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
+    // ADDED (December 2026): the guided page's way back to Courses.
+    { built: ["PROGRAMMES_PATH"], from: "the Courses page, a fixed address in the code (`PROGRAMMES_PATH`)" },
+  ],
+  [
+    "src/features/applications/intakeSetUp/NewIntake.tsx",
+    // ADDED (December 2026): the guided page that starts an intake.
+    { built: ["`${view.hub}/form`", "`${view.hub}/ready`"], from: "an intake's own address in the course hub, built by `loadIntakeSetUp` from the term's and the intake's stored ids, encoded, and one of its tabs. Nothing anybody typed" },
+  ],
+  [
     "src/features/applications/intakeHome/IntakeCards.tsx",
     // ADDED (December 2026): this term's intakes on the Courses page.
     { built: ["card.open.href"], from: "an intake's home or its Review tab, built by `loadIntakeCards` from the term's and the intake's stored ids, encoded. Nothing anybody typed" },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Button from "@/components/ui/Button";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 import Card from "@/components/ui/Card";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import SavedFlash from "@/components/ui/SavedFlash";
@@ -106,9 +106,9 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               title="Dates"
               action={
                 datesForm === null && !locked ? (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setDatesForm(datesFrom)}>
+                  <HydratedUiButton type="button" variant="secondary" size="sm" onClick={() => setDatesForm(datesFrom)}>
                     Edit
-                  </Button>
+                  </HydratedUiButton>
                 ) : null
               }
             />
@@ -129,7 +129,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                   disabled={dates.line.state === "saving"}
                 />
                 <div className={styles.actions}>
-                  <Button
+                  <HydratedUiButton
                     type="button"
                     onClick={async () => {
                       const built = datesBody(datesForm, datesFrom, view.timeline, view.week1Fixed);
@@ -139,10 +139,10 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                     disabled={dates.line.state === "saving"}
                   >
                     Save the dates
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setDatesForm(null)} disabled={dates.line.state === "saving"}>
+                  </HydratedUiButton>
+                  <HydratedUiButton type="button" variant="ghost" onClick={() => setDatesForm(null)} disabled={dates.line.state === "saving"}>
                     Cancel
-                  </Button>
+                  </HydratedUiButton>
                 </div>
               </>
             )}
@@ -154,9 +154,9 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               title="Places and groups"
               action={
                 placesForm === null && !locked ? (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setPlacesForm(placesFrom)}>
+                  <HydratedUiButton type="button" variant="secondary" size="sm" onClick={() => setPlacesForm(placesFrom)}>
                     Edit
-                  </Button>
+                  </HydratedUiButton>
                 ) : null
               }
             />
@@ -184,7 +184,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               <>
                 <PlacesFields idPrefix="settings-places" form={placesForm} onChange={setPlacesForm} disabled={places.line.state === "saving"} />
                 <div className={styles.actions}>
-                  <Button
+                  <HydratedUiButton
                     type="button"
                     onClick={async () => {
                       const built = placesBody(placesForm, placesFrom);
@@ -195,10 +195,10 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                     disabled={places.line.state === "saving"}
                   >
                     Save places
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setPlacesForm(null)} disabled={places.line.state === "saving"}>
+                  </HydratedUiButton>
+                  <HydratedUiButton type="button" variant="ghost" onClick={() => setPlacesForm(null)} disabled={places.line.state === "saving"}>
                     Cancel
-                  </Button>
+                  </HydratedUiButton>
                 </div>
               </>
             )}
@@ -212,9 +212,9 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               title="How people join"
               action={
                 admin && joinForm === null && !locked ? (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setJoinForm(view.joinMode)}>
+                  <HydratedUiButton type="button" variant="secondary" size="sm" onClick={() => setJoinForm(view.joinMode)}>
                     Edit
-                  </Button>
+                  </HydratedUiButton>
                 ) : null
               }
             />
@@ -231,7 +231,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                   disabled={join.line.state === "saving"}
                 />
                 <div className={styles.actions}>
-                  <Button
+                  <HydratedUiButton
                     type="button"
                     onClick={async () => {
                       if (joinForm === view.joinMode) return setJoinForm(null);
@@ -240,10 +240,10 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                     disabled={join.line.state === "saving"}
                   >
                     Save
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setJoinForm(null)} disabled={join.line.state === "saving"}>
+                  </HydratedUiButton>
+                  <HydratedUiButton type="button" variant="ghost" onClick={() => setJoinForm(null)} disabled={join.line.state === "saving"}>
                     Cancel
-                  </Button>
+                  </HydratedUiButton>
                 </div>
               </>
             )}
@@ -270,14 +270,14 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               <p className={styles.quiet}>{appsRow.sentence}</p>
             </div>
             {appsRow.button && (
-              <Button
+              <HydratedUiButton
                 type="button"
                 variant="secondary"
                 onClick={() => void switchSave.save(appsRow.button!.body)}
                 disabled={!admin || locked || switchSave.line.state === "saving"}
               >
                 {appsRow.button.label}
-              </Button>
+              </HydratedUiButton>
             )}
           </div>
           <SavedFlash state={switchSave.line.state} at={switchSave.line.at} errorWords={switchSave.line.error ?? undefined} />
@@ -286,14 +286,14 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
               <h3 className={styles.rowTitle}>{takeOffTitle(view.termLabel)}</h3>
               <p className={styles.quiet}>{takeOffSentence(view.held)}</p>
             </div>
-            <Button
+            <HydratedUiButton
               type="button"
               variant="danger"
               onClick={() => setConfirmTakeOff(true)}
               disabled={!admin || locked || view.held > 0 || takeOff.line.state === "saving"}
             >
               {TAKE_IT_OFF}
-            </Button>
+            </HydratedUiButton>
           </div>
           <SavedFlash state={takeOff.line.state} at={takeOff.line.at} errorWords={takeOff.line.error ?? undefined} />
         </div>

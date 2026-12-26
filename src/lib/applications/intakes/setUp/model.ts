@@ -77,6 +77,12 @@ export type SetUpView = {
   checked: { dates: boolean; questions: boolean };
   /** Where it was started from, by the term's name; null for an intake set up from nothing. */
   startedFrom: { termLabel: string } | null;
+  /**
+   * The term of the course's last intake elsewhere, which it could be started
+   * from: read only for the guided page, and only while the intake is a draft
+   * never started from another. Null otherwise.
+   */
+  lastTerm: { termLabel: string } | null;
 };
 
 // ---------------------------------------------------------------------------

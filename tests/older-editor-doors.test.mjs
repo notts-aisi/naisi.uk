@@ -136,6 +136,12 @@ const DOORS = [
     step: "step 8, and it stays: the course's own page keeps this address",
   },
   {
+    file: "src/features/applications/intakeSetUp/NewIntake.tsx",
+    line: "<Link href={`/admin/courses/${encodeURIComponent(view.courseId)}/page`} className={styles.textLink}>",
+    why: "the guided page that starts an intake leads an admin to where the course's public page is edited, which the guided page does not rebuild",
+    step: "step 8, and it stays: the course's public page is edited at this address",
+  },
+  {
     file: "src/features/courses/PerCourseTermPage.tsx",
     line: "href={`/admin/courses/${encodeURIComponent(intake.courseId)}?tab=",
     why: "a term's page leads each intake to its tab on its course's own page, the redrawn page at the address it always had",

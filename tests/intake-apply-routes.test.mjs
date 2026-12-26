@@ -524,6 +524,9 @@ describe("the test of the confirmation email", () => {
 
   test("with it current an admin can open the intake, and without it cannot", async () => {
     fresh({ intake: { applications: "draft" } });
+    // CHANGED ON PURPOSE: a first opening also waits for the questions said to be ready (the intake has
+    // its reviewer already); tests/intake-set-up.test.mjs holds that refusal.
+    world.db.poke(settingsPath(INTAKE), { "checked.questions": { byUid: "zach", at: new Date() } });
     const open = () => call("zach", intakeRoute.PUT, { roundId: TERM, programmeId: INTAKE }, { body: { applications: "open" } });
     const refused = await open();
     assert.equal(refused.status, 409);

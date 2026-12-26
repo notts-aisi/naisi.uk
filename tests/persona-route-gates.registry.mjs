@@ -1631,6 +1631,14 @@ export const ROUTES = {
         "body before any read: a request has to say what changes.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
+    POST: {
+      expect: adminOnly(404),
+      why:
+        "Starting an intake from another term sets how people join, which is an admin's: everyone else is forbidden on the " +
+        "session before anything is read, and the admin is told there is no intake at an address that names none. There is no body.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     GET: {
       expect: adminOnly(404),
@@ -5887,6 +5895,15 @@ export const PAGES = {
       "with a 200. The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree " +
       "reads), and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the page's own: starting an intake is its lead's and an admin's, asked of the intake at " +
+      "the point of use, so a reviewer is sent to Review before anything of the intake is read, and a programme the caller has " +
+      "no role on, or one that does not exist, renders 'there is no programme here' with a 200. The lead persona is admitted as " +
+      "an approveCourse holder is (appointing a lead sets the flag the tree reads), and with an address that names nothing is " +
+      "drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -7328,6 +7345,12 @@ export const REAL_ROUTES = {
         participant: c(403, "Holding a place gives no say here: an intake is configured by an admin or its lead."),
       },
     },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
+    POST: adminAlone(
+      "Starting an intake from another term",
+      c(404, "An admin, on a programme of a combined form, is told there is no intake here: the world's programmes are sections of a combined form, and nothing is written."),
+    ),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/run": {
     GET: adminAlone("Placing people on a run", c(200, "An admin reads which run the programme names, on either programme.")),
@@ -9447,6 +9470,20 @@ export const REAL_PAGES = {
     },
     theirs: {
       lead: c("programmeAddress", "The programme's own lead, on a combined form, which has no home: sent to the programme's own address, which forwards to its Overview."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("programmeAddress", "An admin, on a programme of a combined form, which is not started this way: sent to the programme's own address, which forwards to its Overview."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("programmeAddress", "The programme's own lead, on a combined form, which is not started this way: sent to the programme's own address, which forwards to its Overview."),
       facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
       participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
     },
