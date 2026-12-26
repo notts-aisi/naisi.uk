@@ -628,3 +628,33 @@ describe("on a phone", () => {
     assert.match(read("components", "ui", "Button.module.css"), /\.md \{ min-height: 2\.75rem;/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. The places moved onto the kit
+// ---------------------------------------------------------------------------
+
+describe("the places moved onto the kit stay on it", () => {
+  test("the events update asks in the site's dialog, says who is emailed, and never in the browser's box", () => {
+    const source = read("features", "events", "AttendeeDashboard.tsx");
+    assert.doesNotMatch(source, /window\.confirm\(\s*`Send this update/);
+    assert.match(source, /<ConfirmDialog\b/);
+    assert.match(source, /<EmailedLine count=\{recipientCount\} \/>/);
+    // The question says the same count, through the same words.
+    assert.match(source, /\{ label: EMAILS_LABEL, value: emailsFact\(recipientCount\) \}/);
+    assert.match(source, /confirmLabel=\{`Send the update to \$\{peopleWords\(recipientCount\)\}`\}/);
+    assert.match(source, /onConfirm=\{\(\) => void sendBroadcast\(\)\}/);
+  });
+
+  test("the mailing list's channel state is the kit's pill, not a pill of its own", () => {
+    assert.match(read("features", "admin", "SubscriptionsTable.tsx"), /<Chip\b[^>]*tone=\{stateTone\}/);
+    assert.doesNotMatch(cssOf("features", "admin", "SubscriptionsTable.module.css"), /\.statePill(Subscribed|Pending|Unsubscribed)? \{/);
+  });
+
+  test("the membership list's empty line is the kit's empty state", () => {
+    const source = read("features", "admin", "MembershipTable.tsx");
+    assert.match(source, /<EmptyState\s+size="card"\s+title="No accounts match that\."/);
+    // Its action clears what hid the accounts, and is offered only when something did.
+    assert.match(source, /query !== "" \|\| show !== "all" \|\| !includeUnapproved \? \(/);
+    assert.doesNotMatch(source, /<p className=\{styles\.muted\}>No accounts match that\.<\/p>/);
+  });
+});

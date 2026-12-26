@@ -5,6 +5,8 @@ import StaffNameText from "@/components/StaffNameText";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
+import ConfirmDialog, { EMAILS_LABEL } from "@/components/ui/ConfirmDialog";
+import EmailedLine from "@/components/ui/EmailedLine";
 import { Field, Input, Textarea } from "@/components/ui/Input";
 import Notice from "@/components/ui/Notice";
 import OptionRow from "@/components/ui/OptionRow";
@@ -23,6 +25,7 @@ import {
 import { own } from "@/lib/applications/keys";
 import { answerText as renderAnswer } from "@/lib/events/requestWords";
 import { guestStaffName, staffNameWords, type StaffName } from "@/lib/names/staffName";
+import { emailsFact, peopleWords } from "@/lib/words/emails";
 import { useEventRsvps } from "./useEventRsvps";
 import OrderHelper from "./OrderHelper";
 import SignupRequests, { idsOf } from "./SignupRequests";
@@ -93,6 +96,8 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
   const [broadcastSubject, setBroadcastSubject] = useState("");
   const [broadcastBody, setBroadcastBody] = useState("");
   const [broadcastIncludeWaitlist, setBroadcastIncludeWaitlist] = useState(true);
+  // The site's own question before an update goes, in place of the browser's box.
+  const [askingSend, setAskingSend] = useState(false);
   const [broadcastState, setBroadcastState] = useState<
     | { kind: "idle" }
     | { kind: "sending" }
@@ -172,7 +177,12 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
     await act(r.id, "deny-change");
   }
 
-  async function onSendBroadcast(e: React.FormEvent) {
+  // Everybody the update reaches: confirmed places, and the waiting list when
+  // it is ticked. The line under the form and the question say this count.
+  const recipientCount =
+    confirmed.length + (broadcastIncludeWaitlist ? waitlisted.length : 0);
+
+  function onSendBroadcast(e: React.FormEvent) {
     e.preventDefault();
     if (!broadcastSubject.trim() || !broadcastBody.trim()) {
       setBroadcastState({
@@ -181,8 +191,6 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
       });
       return;
     }
-    const recipientCount =
-      confirmed.length + (broadcastIncludeWaitlist ? waitlisted.length : 0);
     if (recipientCount === 0) {
       setBroadcastState({
         kind: "error",
@@ -190,12 +198,10 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
       });
       return;
     }
-    if (
-      !window.confirm(
-        `Send this update to ${recipientCount} attendee${recipientCount === 1 ? "" : "s"}?`,
-      )
-    )
-      return;
+    setAskingSend(true);
+  }
+
+  async function sendBroadcast() {
     setBroadcastState({ kind: "sending" });
     try {
       const res = await fetch(`/api/events/${event.id}/broadcast`, {
@@ -456,6 +462,7 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
                   {broadcastState.failed > 0 ? ` · ${broadcastState.failed} failed` : ""}.
                 </p>
               )}
+              <EmailedLine count={recipientCount} />
               <div className={styles.buttons}>
                 <Button type="submit" disabled={broadcastState.kind === "sending"}>
                   {broadcastState.kind === "sending" ? "Sending…" : "Send update"}
@@ -475,6 +482,18 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
             </form>
           </Card>
         )}
+        <ConfirmDialog
+          open={askingSend}
+          onClose={() => setAskingSend(false)}
+          title="Send this update?"
+          facts={[
+            { label: "Subject", value: broadcastSubject.trim() },
+            { label: EMAILS_LABEL, value: emailsFact(recipientCount) },
+          ]}
+          confirmLabel={`Send the update to ${peopleWords(recipientCount)}`}
+          cancelLabel="Keep writing"
+          onConfirm={() => void sendBroadcast()}
+        />
       </section>
 
       {/* Test data (admin) ---------------------------------------------- */}
