@@ -34,9 +34,10 @@
  *  2. AS THE INTAKE'S REVIEWER: each page that is not theirs sends them to
  *     the intake's Review tab, in the same words on every page, and no page
  *     offers them a way anywhere else in the hub; every page counted as
- *     turning them away draws that way back. Review opens for them;
- *     Ready to send, the deciders' alone, answers them as no programme, as it
- *     always has, and nothing drawn for them leads there.
+ *     turning them away draws that way back. Review opens for them; Ready to
+ *     send, the deciders' alone, turns them away as the rest do, and nothing
+ *     drawn for them leads there. A combined form's Ready to send answers
+ *     everybody as no programme, as it always has.
  *  3. Link by link: the Weeks list's Review and Notes, a group's page's way
  *     back and its Set the time, All groups' Publish and room pages, and the
  *     tabs, each drawn for an intake exactly where its page opens, and a
@@ -376,17 +377,37 @@ describe("2. the intake's reviewer", () => {
       // Each turns them away with the one way back, whatever else it draws.
       assert.match(entry.drawn.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`), `${key} does not send the reviewer to Review`);
     }
-    // Ready to send is the deciders' alone, and answers a reviewer as no programme, as it always has; nothing drawn for a
-    // reviewer leads there.
-    assert.deepEqual([...new Set(noProgramme)], ["ready"]);
+    // CHANGED ON PURPOSE: Ready to send, the deciders' alone, was the one page that answered the reviewer as no
+    // programme, with a way on to the term's page, which refuses them too. It now turns them away as every other page
+    // does. No page says there is no programme here, nothing drawn for them leads to Ready to send, and nothing leads
+    // them under the term outside the intake.
+    assert.deepEqual([...new Set(noProgramme)], []);
     assert.deepEqual(links.filter((link) => pathOf(link.href) === "ready").map((link) => link.from), []);
-    // The one link under the term outside the intake drawn for them is that refusal's own fixed way on, to the term's
-    // page, which tells them there is no form here: on a page nothing drawn for them leads to.
-    assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], [`ready -> ${TERM_PATH}`]);
+    assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], []);
     assert.deepEqual(elsewhere, [], "a reviewer is offered a way into the hub other than Review");
     // Every other page on the list turns them away: Home by sending them to Review, the rest with the one refusal.
-    const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "ready", "review", "review/applications/[uid]"].includes(path)).sort();
+    const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "review", "review/applications/[uid]"].includes(path)).sort();
+    assert.ok(turnedAway.includes("ready"));
     assert.deepEqual([...new Set(refused)].sort(), turnedAway);
+  });
+
+  test("Ready to send: the intake's reviewer is sent to Review in the one refusal's words; a combined form's page answers as before", async () => {
+    fresh();
+    const Ready = await page("(tabs)", "ready", "page.tsx");
+    const reviewer = await draw("lloyd", Ready, PARAMS);
+    assert.equal(reviewer.to, null);
+    assert.ok(reviewer.text.includes("Ready to send is for the lead and admins"), reviewer.text);
+    assert.match(reviewer.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`));
+    assert.ok(!reviewer.text.includes(NO_PROGRAMME), reviewer.text);
+    assert.ok(!reviewer.html.includes(`href="${TERM_PATH}"`), "the reviewer is sent to the term's page, which refuses them");
+    // Nobody else's answer moved: the lead of the term's other intake, and every reader of a combined form's programme,
+    // is told there is no programme here, as before.
+    assert.ok((await draw("nadia", Ready, PARAMS)).text.includes(NO_PROGRAMME));
+    for (const who of ["lloyd", "zach"]) {
+      const autumn = await draw(who, Ready, { roundId: ROUND, programmeId: AGI });
+      assert.ok(autumn.text.includes(NO_PROGRAMME), `${who} on a combined form: ${autumn.text.slice(0, 200)}`);
+      assert.ok(!autumn.text.includes("Go to Review"), who);
+    }
   });
 });
 
