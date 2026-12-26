@@ -9,6 +9,7 @@ import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import { opensProgrammeGroups } from "@/lib/applications/access";
 import type { LoadedProgramme } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
+import { leadNameFor } from "@/lib/applications/intakes/home/leadName";
 import { loadIntakeStanding } from "@/lib/applications/intakes/home/standing";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { programmeRequestsWords } from "@/lib/courses/registerCorrection/pageWords";
@@ -47,12 +48,13 @@ export async function intakeFrame({
   children: ReactNode;
   now?: Date;
 }): Promise<ReactNode> {
-  const { form, programme, context, role } = loaded;
+  const { form, programme, role } = loaded;
   const staff = opensProgrammeGroups(role);
   const standing = await loadIntakeStanding(db, form, programme.id, staff ? (role === "admin" ? "admin" : "lead") : "reviewer", now);
   const name = programme.name.trim() || programme.shortName;
   const base = `${applicationFormPath(form.round.id)}/programmes/${programme.id}`;
-  const leadName = programme.leadUid ? (context.names.get(programme.leadUid) ?? null) : null;
+  // The lead by the name staff see for them everywhere else on the hub: the whole name.
+  const leadName = await leadNameFor(db, user, programme.leadUid);
 
   const facts: ReactNode[] = (standing?.head ?? []).map((words, at) => (
     <span key={`line-${at}`} className={at === 0 ? styles.stands : undefined}>

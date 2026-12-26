@@ -22,6 +22,7 @@ import { NOT_ASKED } from "../../people/words";
 import { isId } from "../../normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
+import { readIntakeWaiting } from "../review/read";
 import type { EverybodyView, FilterKey, PersonOnCourse } from "../everybody/model";
 import {
   lineSentenceOf,
@@ -77,7 +78,11 @@ import { afterOpeningWords, doneCount, stepsOf, waitingToOpen, type SetUpStep, t
  * name), the week docs the weeks' readiness asks, the run's reports
  * (counted, never read out) and the requests on the run; for an admin, the
  * check-ins of the week's sessions; while applications are taken, two
- * counts of the intake's applications, which read no application.
+ * counts of the intake's applications, which read no application; once
+ * applications are closed with nothing sent, how many still wait for a
+ * decision, read as the Review tab reads it for a decider
+ * (`readIntakeWaiting`, the number the menu's "Review N" says), and only
+ * the number leaves.
  */
 
 export type HomeReader = "admin" | "lead";
@@ -639,6 +644,9 @@ export async function loadIntakeHome(
       countSentBy(db, termId, intakeId, true),
     ]);
     said.rounds = { early, later };
+  } else if (stage === "closed") {
+    // How many still wait for a decision: the Review tab's own number for a decider, which the menu's "Review N" says.
+    said.undecided = await readIntakeWaiting(db, user, termId, intakeId);
   } else if (stage === "placing") {
     said.placing = placing;
   } else if (thisWeek && thisWeek.weekNumber !== null) {

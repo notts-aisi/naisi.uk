@@ -7,14 +7,14 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
 import { normalizeCourseAttendance, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
 import { londonDateKey } from "@/lib/courses/weekPlan";
-import { opensProgrammeGroups, roleOnProgramme } from "../../access";
-import { namesOnForm } from "../../editor/people";
+import { opensProgrammeGroups, roleOnProgramme, type ProgrammeRole } from "../../access";
 import { applicationFormPath } from "../../editor/olderRounds";
 import { PER_COURSE_FORM_VERSION } from "../../model";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { countPlaces, readPlaceHolders } from "../decide/places";
 import { hubTermOf } from "../normalise";
 import { weekOf } from "../stands";
+import { leadNameFor } from "./leadName";
 import { loadIntakeStanding, type IntakeStanding } from "./standing";
 
 /**
@@ -31,8 +31,9 @@ import { loadIntakeStanding, type IntakeStanding } from "./standing";
  * leads it, and Open. A reviewer's card has the applications' line and no
  * numbers: nothing of the run is read for them.
  *
- * What is read, for one intake of 40 people in 5 groups: the term (with the
- * names on it), and where the intake stands (`./standing.ts`); while
+ * What is read, for one intake of 40 people in 5 groups: the term, its
+ * lead's account (`./leadName.ts`), and where the intake stands
+ * (`./standing.ts`); while
  * applications are taken, one count of its sent applications (no application
  * read) and the applications that hold a place (never more than the places
  * sent); while a week is under way, the run's registers (one a group a week
@@ -49,14 +50,35 @@ export type IntakeCard = {
   shownCrest: ShownCrest;
   /** Where it stands, in one line: "Applications open · Apply by {day}". */
   line: string;
-  /** Three numbers for the stage; none for a reviewer. */
+  /** Three numbers for the stage (two for a course joined by invitation while it is set up); none for a reviewer. */
   numbers: IntakeCardNumber[];
   /** "Lead: Tess", or "No lead yet". */
   lead: string;
   open: { href: string; label: string };
+  /** The reader's role on the intake, as the card was decided for them: what the Courses page's opening line is written for. */
+  role: "admin" | "lead" | "reviewer";
 };
 
 export type IntakeCardsTerm = { id: string; label: string; cards: IntakeCard[] };
+
+/** Who the Courses page's opening line is written for. */
+export type CoursesReader = "admin" | "lead" | "reviewer" | "both" | "none";
+
+/**
+ * WHO THE COURSES PAGE'S OPENING LINE IS FOR: what the reader leads or
+ * reviews among the combined forms' programmes (`combined`, the list's own
+ * answer) and this term's intakes (each card's role) together. An admin is
+ * told about every course once anything is listed; somebody who leads one
+ * and reviews another, both; nobody with nothing listed is told anything.
+ */
+export function coursesReaderOf(combined: CoursesReader, terms: readonly IntakeCardsTerm[], isAdmin: boolean): CoursesReader {
+  const roles = terms.flatMap((term) => term.cards.map((card) => card.role));
+  if (combined === "none" && roles.length === 0) return "none";
+  if (isAdmin || combined === "admin" || roles.includes("admin")) return "admin";
+  const leads = combined === "lead" || combined === "both" || roles.includes("lead");
+  const reviews = combined === "reviewer" || combined === "both" || roles.includes("reviewer");
+  return leads && reviews ? "both" : leads ? "lead" : reviews ? "reviewer" : "none";
+}
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -98,8 +120,12 @@ async function numbersOf(db: Firestore, standing: IntakeStanding, termId: string
   const groups = standing.groups.length;
   const placesNumber: IntakeCardNumber = { value: places === null ? "None set" : String(places), label: plural(places ?? 0, "place", "places") };
   switch (stage) {
-    case "setting-up":
-      return [placesNumber, { value: String(weeks), label: plural(weeks, "week", "weeks") }, { value: String(view.reviewerUids.length), label: plural(view.reviewerUids.length, "reviewer", "reviewers") }];
+    case "setting-up": {
+      const weeksNumber: IntakeCardNumber = { value: String(weeks), label: plural(weeks, "week", "weeks") };
+      // A course people join by invitation has no applications, so nobody to review them: no count of reviewers.
+      if (standing.facts.joinMode === "invitation") return [placesNumber, weeksNumber];
+      return [placesNumber, weeksNumber, { value: String(view.reviewerUids.length), label: plural(view.reviewerUids.length, "reviewer", "reviewers") }];
+    }
     case "applying":
     case "rolling":
     case "closed": {
@@ -149,17 +175,18 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
     const data = (doc.data() ?? {}) as { endsOn?: unknown };
     if (!form || form.formVersion !== PER_COURSE_FORM_VERSION) continue;
     if (!termOpen(typeof data.endsOn === "string" ? data.endsOn : null, form.round.archived, now)) continue;
-    const roles = form.programmeIds.map((id) => [id, roleOnProgramme(user, form, id)] as const).filter(([, role]) => role !== null);
+    const roles = form.programmeIds
+      .map((id) => [id, roleOnProgramme(user, form, id)] as const)
+      .filter((entry): entry is readonly [string, ProgrammeRole] => entry[1] !== null);
     if (roles.length === 0) continue;
-    const names = await namesOnForm(db, form);
     const cards: IntakeCard[] = [];
     for (const [intakeId, role] of roles) {
       const staff = opensProgrammeGroups(role);
       const standing = await loadIntakeStanding(db, form, intakeId, staff ? (role === "admin" ? "admin" : "lead") : "reviewer", now);
       if (!standing) continue;
       const base = `${applicationFormPath(form.round.id)}/programmes/${encodeURIComponent(intakeId)}`;
-      const leadUid = standing.view.leadUid;
-      const leadName = leadUid ? (names.get(leadUid) ?? null) : null;
+      // The lead by the name staff see for them everywhere else on the hub, the head over the intake's pages included.
+      const leadName = await leadNameFor(db, user, standing.view.leadUid);
       cards.push({
         termId: form.round.id,
         intakeId,
@@ -169,6 +196,7 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
         numbers: staff ? await numbersOf(db, standing, form.round.id, intakeId, now) : [],
         lead: leadName ? `Lead: ${leadName}` : "No lead yet",
         open: staff ? { href: `${base}/home`, label: "Open" } : { href: `${base}/review`, label: "Open" },
+        role,
       });
     }
     if (cards.length > 0) out.push({ id: form.round.id, label: form.round.label, cards });

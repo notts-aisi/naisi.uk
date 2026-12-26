@@ -7,8 +7,9 @@ import styles from "./IntakeCards.module.css";
 
 /**
  * THIS TERM'S INTAKES ON THE COURSES PAGE: a section a term, a card an
- * intake, each with its crest, its name, where it stands in one line, three
- * numbers, who leads it, and Open. Drawn from what the server worked out
+ * intake, each with its crest, its name, where it stands in one line, its
+ * numbers (three, or two for a course joined by invitation while it is set
+ * up), who leads it, and Open. Drawn from what the server worked out
  * (`loadIntakeCards`); a server component.
  */
 export default function IntakeCards({ terms }: { terms: IntakeCardsTerm[] }) {

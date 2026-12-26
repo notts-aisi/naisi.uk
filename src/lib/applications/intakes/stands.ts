@@ -377,16 +377,41 @@ export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras =
     state: certificatesState,
   });
 
-  return out.map((milestone, at) => ({
+  return doneBeforeNow(out).map((milestone, at) => ({
     ...milestone,
     // In the taught weeks the circle holds the week under way; everywhere else its place in the line.
     ring: milestone.key === "weeks" && stage === "weeks" && week?.weekNumber != null ? week.weekNumber : at + 1,
   }));
 }
 
+/**
+ * WHAT IS DONE COMES BEFORE WHAT IS NOW. The line is in the order things
+ * happen, but applications switched closed are now from the moment they are
+ * switched, whatever has already passed by the clock: the early deadline and
+ * the early decisions' day can be done while "Applications closed" is now.
+ * Each done milestone after the one that is now moves to just before it,
+ * keeping the order the done ones were in, so a tick never follows "Now".
+ * A line with nothing done after its now one is handed back as it was.
+ */
+function doneBeforeNow<T extends { state: MilestoneState }>(line: T[]): T[] {
+  const nowAt = line.findIndex((milestone) => milestone.state === "now");
+  if (nowAt === -1) return line;
+  const after = line.slice(nowAt + 1);
+  if (!after.some((milestone) => milestone.state === "done")) return line;
+  return [
+    ...line.slice(0, nowAt),
+    ...after.filter((milestone) => milestone.state === "done"),
+    line[nowAt],
+    ...after.filter((milestone) => milestone.state !== "done"),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // The head's line
 // ---------------------------------------------------------------------------
+
+/** The head's words for how people come to a course joined by invitation, in the place of where its applications stand. */
+export const JOINED_BY_INVITATION = "Joined by invitation";
 
 /** What the head says beside the stage, from records the head reads. */
 export type HeadExtras = {
@@ -415,7 +440,8 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
   const applications = applicationsStandOf(facts).words;
   switch (stage) {
     case "setting-up":
-      parts.push("Setting up", applications, placesWords(places));
+      // A course people join by invitation never opens to applications: its head says how people join it instead.
+      parts.push("Setting up", facts.joinMode === "invitation" ? JOINED_BY_INVITATION : applications, placesWords(places));
       break;
     case "applying":
       parts.push(applications, facts.applyBy ? `Apply by ${dayOf(facts.applyBy)}` : null, placesWords(places));
@@ -511,6 +537,8 @@ export type SentenceFacts = {
   applications?: { sent: number; started: number } | null;
   /** At the rolling stage: sent by the deadline, and since. */
   rounds?: { early: number; later: number } | null;
+  /** Once applications are closed with nothing sent: how many applications are still waiting for a decision. */
+  undecided?: number | null;
   /** While groups are made: coming, and of them in a group. */
   placing?: { coming: number; placed: number } | null;
   /** In a week under way: how many groups this week has met, of how many, and the next to meet today or tomorrow. */
@@ -558,6 +586,15 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
     case "rolling": {
       const rounds = said.rounds;
       const rest: string[] = [];
+      // Nobody applied by the deadline: there is no early round to decide, so no day to decide it by.
+      if (rounds && rounds.early === 0) {
+        if (rounds.later > 0) {
+          rest.push(
+            `${rounds.later} ${rounds.later === 1 ? "application has" : "applications have"} come since the deadline, and ${rounds.later === 1 ? "is" : "are"} read as places allow.`,
+          );
+        }
+        return { lead: "Nobody applied in the early round.", rest: rest.join(" ") };
+      }
       if (facts.resultsBy) rest.push(`Decide them by ${day(facts.resultsBy)}.`);
       if (rounds && rounds.later > 0) {
         rest.push(`${rounds.later} more ${rounds.later === 1 ? "has" : "have"} come since the deadline, and ${rounds.later === 1 ? "is" : "are"} read as places allow.`);
@@ -567,8 +604,14 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
         : "Past the early deadline, and applications are still open.";
       return { lead, rest: rest.join(" ") };
     }
-    case "closed":
-      return { lead: "Applications are closed.", rest: "" };
+    case "closed": {
+      // Closed says nothing of the applications already in, until it is told how many still wait for a decision.
+      const waiting = said.undecided ?? 0;
+      return {
+        lead: "Applications are closed.",
+        rest: waiting > 0 ? `${waiting === 1 ? "1 application is" : `${waiting} applications are`} still waiting for a decision.` : "",
+      };
+    }
     case "placing": {
       const placing = said.placing;
       const goesOut = facts.run?.groupsGoOutOn ?? null;
