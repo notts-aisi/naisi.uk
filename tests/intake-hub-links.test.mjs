@@ -9,14 +9,18 @@
  * one list says opens for an intake (`INTAKE_HUB_PAGES`,
  * `src/lib/applications/intakes/hubPages.ts`), the head and tab bar over
  * them, and every link each draws to another page of the hub, page after
- * page, until nothing new is found. A redirect is followed like a link.
+ * page, until nothing new is found. A redirect is followed like a link. A
+ * link to a page of the intake's term outside the intake is reported against
+ * a short written list (`TERM_PAGES`), never skipped.
  *
  * The world is `tests/lib/intakeHubWorld.mjs` (Spring 2027's AGI Strategy
  * intake beside Autumn's programme: Tess leads it, Lloyd reviews it, its run
  * has Spring Tuesdays and Spring Thursdays, people told their group) with,
  * on top: the run's groups gone out and its first two weeks written as
  * blocks, a place sent to each of the run's people, a group with no day or
- * time yet, and the clock on Wed 17 Feb 2027, the run's second week.
+ * time yet, and the clock on Wed 17 Feb 2027, the run's second week. The walk
+ * is held at a second moment too: the same intake on Fri 29 Jan 2027, its run
+ * a draft, every seat placed and nobody told their group.
  *
  * Held:
  *
@@ -25,10 +29,12 @@
  *     it draws into the hub leads to a page on the list (or to a forward
  *     that lands on one), and that page answers them, never saying the
  *     group or the person it was opened for is not there; and a link that
- *     matches no page of the hub fails by name.
+ *     matches no page of the hub fails by name. A link to the term's own
+ *     pages is one `TERM_PAGES` says serves the reader.
  *  2. AS THE INTAKE'S REVIEWER: each page that is not theirs sends them to
  *     the intake's Review tab, in the same words on every page, and no page
- *     offers them a way anywhere else in the hub. Review opens for them;
+ *     offers them a way anywhere else in the hub; every page counted as
+ *     turning them away draws that way back. Review opens for them;
  *     Ready to send, the deciders' alone, answers them as no programme, as it
  *     always has, and nothing drawn for them leads there.
  *  3. Link by link: the Weeks list's Review and Notes, a group's page's way
@@ -107,6 +113,9 @@ function placeSent(uid, name) {
   };
 }
 
+/** Fri 29 Jan 2027, 10am in London: places sent and taken up, the groups made and filled, nobody told yet. */
+const BEFORE = new Date("2027-01-29T10:00:00Z");
+
 function seed() {
   const s = intakeHubSeed();
   s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "running", allocationPublishedAt: TOLD_ON };
@@ -117,6 +126,23 @@ function seed() {
   s[`courseGroups/${NO_TIME}`] = { ...groupDoc({ runId: SPRING, name: "Spring Fridays", facilitatorUids: [] }), session: null };
   return s;
 }
+
+/** The same intake before its groups have gone out: the run a draft, every seat placed and nobody told. */
+function beforeSeed() {
+  const s = seed();
+  s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "draft", allocationPublishedAt: null };
+  for (const uid of Object.keys(SPRING_PEOPLE)) {
+    const path = `courseEnrolments/${SPRING}__${uid}`;
+    s[path] = { ...s[path], allocatedEmailAt: null };
+  }
+  return s;
+}
+
+/** The two moments the walk is held at: each a seed and the clock it is read at. */
+const MOMENTS = [
+  ["in week 2, the groups gone out", seed, WHEN],
+  ["before the groups go out", beforeSeed, BEFORE],
+];
 
 // ---------------------------------------------------------------------------
 // The hub's pages, as the file system has them
@@ -176,6 +202,24 @@ function resolve(href) {
   return { href, matched: best?.page ?? null, params: best?.params ?? {}, query };
 }
 
+/**
+ * THE TERM'S OWN PAGES an intake's pages may link to, outside the intake's
+ * own address, by their path under the term's, with who is drawn the link and
+ * why that page serves them. Any other link under the term fails the walk.
+ */
+const TERM_PAGES = {
+  "": {
+    readers: ["zach"],
+    why:
+      "the term's own page, where an admin edits the sections every course of the term shares: the Application form tab " +
+      "links an admin there, and names it to anybody else with no link, because it tells them there is no form here",
+  },
+};
+
+/** The intake's term's own address: a link under it and outside the intake is reported, never skipped. */
+const TERM_PATH = `/admin/admissions/forms/${TERM}`;
+const underTerm = (href) => href.startsWith(TERM_PATH) && /^($|[/?#])/.test(href.slice(TERM_PATH.length)) && !resolve(href);
+
 /** Start again from `over` (the suite's seed by default). Nadia is named on the term, so the admissions pages' gate admits her. */
 function fresh(over = seed()) {
   w.reset(over);
@@ -203,14 +247,17 @@ async function drawAt(who, resolved) {
  * Walk the hub as `who` from every page on the list and the head over them:
  * every page reached, what it answered, and every link to a page of the hub.
  */
-async function walk(who) {
-  fresh();
+async function walk(who, over = seed()) {
+  fresh(over);
   const seen = new Map();
   const queue = [...startAddresses()];
   const links = [];
   const unmatched = [];
+  // Links and forwards to the term's own pages outside the intake, by the page that drew them.
+  const termLinks = [];
   const head = await draw(who, (await loadTs(LAYOUT)).default, PARAMS, { segment: "home", children: null });
   for (const href of linksIn(head.html)) {
+    if (underTerm(href)) termLinks.push({ from: "the head and tabs", href });
     const resolved = resolve(href);
     if (!resolved) continue;
     links.push({ from: "the head and tabs", href });
@@ -229,6 +276,7 @@ async function walk(who) {
     const drawn = await drawAt(who, resolved);
     seen.set(key, { resolved, drawn });
     if (drawn.to) {
+      if (underTerm(drawn.to)) termLinks.push({ from: key, href: drawn.to });
       const next = resolve(drawn.to);
       if (next) {
         links.push({ from: key, href: drawn.to, redirect: true });
@@ -237,12 +285,13 @@ async function walk(who) {
       continue;
     }
     for (const link of linksIn(drawn.html)) {
+      if (underTerm(link)) termLinks.push({ from: key, href: link });
       if (!resolve(link)) continue;
       links.push({ from: key, href: link });
       queue.push(link);
     }
   }
-  return { seen, links, unmatched, head };
+  return { seen, links, unmatched, head, termLinks };
 }
 
 const pathOf = (key) => resolve(key)?.matched?.path ?? null;
@@ -252,9 +301,12 @@ const pathOf = (key) => resolve(key)?.matched?.path ?? null;
 // ---------------------------------------------------------------------------
 
 describe("1. every page and every link, as the intake's staff", () => {
+  for (const [moment, seedOf, clock] of MOMENTS)
   for (const [who, label] of [["tess", "the intake's lead"], ["zach", "an admin"]]) {
-    test(`${label}: every page on the list opens, and every link into the hub leads to one that does`, async () => {
-      const { seen, links, unmatched } = await walk(who);
+    test(`${moment}, ${label}: every page on the list opens, and every link into the hub leads to one that does`, async (t) => {
+      mock.timers.setTime(clock.getTime());
+      t.after(() => mock.timers.setTime(WHEN.getTime()));
+      const { seen, links, unmatched, termLinks } = await walk(who, seedOf());
       assert.deepEqual(unmatched, [], "a link matches no page of the hub");
       // Every page on the list, and every page a link leads to, answers them; a failure names the link that led there.
       const shut = [];
@@ -280,6 +332,11 @@ describe("1. every page and every link, as the intake's staff", () => {
         if (entry && !entry.drawn.to && NOT_THERE.some((words) => entry.drawn.text.includes(words))) notThere.push(`${link.from} -> ${link.href}`);
       }
       assert.deepEqual(notThere, [], "a link leads to a page that says what it names is not there");
+      // A link to the term's own pages is one the term's list says serves this reader.
+      const unlisted = termLinks
+        .filter((link) => !TERM_PAGES[link.href.slice(TERM_PATH.length).split(/[?#]/)[0].replace(/^\//, "")]?.readers.includes(who))
+        .map((link) => `${link.from} -> ${link.href}`);
+      assert.deepEqual(unlisted, [], "a link to a page of the term outside the intake that the walk does not know serves them");
       // The walk reaches every page the list names, and the pages it was written for.
       const reached = new Set([...seen.keys()].map(pathOf).filter((path) => path !== null));
       for (const path of INTAKE_HUB_PAGES) assert.ok(reached.has(path), `${path} was not drawn`);
@@ -293,8 +350,11 @@ describe("1. every page and every link, as the intake's staff", () => {
 // ---------------------------------------------------------------------------
 
 describe("2. the intake's reviewer", () => {
-  test("every page that is not theirs sends them to Review, in the same words, and nothing else of the hub is offered", async () => {
-    const { seen, links } = await walk("lloyd");
+  for (const [moment, seedOf, clock] of MOMENTS)
+  test(`${moment}: every page that is not theirs sends them to Review, in the same words, and nothing else of the hub is offered`, async (t) => {
+    mock.timers.setTime(clock.getTime());
+    t.after(() => mock.timers.setTime(WHEN.getTime()));
+    const { seen, links, termLinks } = await walk("lloyd", seedOf());
     const noProgramme = [];
     const refused = [];
     const elsewhere = [];
@@ -311,12 +371,16 @@ describe("2. the intake's reviewer", () => {
       refused.push(path);
       const hub = linksIn(entry.drawn.html).filter((href) => resolve(href));
       for (const href of hub) if (href !== `${INTAKE_PATH}/review`) elsewhere.push(`${key} -> ${href}`);
-      if (hub.length > 0) assert.match(entry.drawn.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`), key);
+      // Each turns them away with the one way back, whatever else it draws.
+      assert.match(entry.drawn.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`), `${key} does not send the reviewer to Review`);
     }
     // Ready to send is the deciders' alone, and answers a reviewer as no programme, as it always has; nothing drawn for a
     // reviewer leads there.
     assert.deepEqual([...new Set(noProgramme)], ["ready"]);
     assert.deepEqual(links.filter((link) => pathOf(link.href) === "ready").map((link) => link.from), []);
+    // The one link under the term outside the intake drawn for them is that refusal's own fixed way on, to the term's
+    // page, which tells them there is no form here: on a page nothing drawn for them leads to.
+    assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], [`ready -> ${TERM_PATH}`]);
     assert.deepEqual(elsewhere, [], "a reviewer is offered a way into the hub other than Review");
     // Every other page on the list turns them away: Home by sending them to Review, the rest with the one refusal.
     const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "ready", "review", "review/applications/[uid]"].includes(path)).sort();
