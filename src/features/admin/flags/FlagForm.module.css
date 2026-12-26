@@ -42,7 +42,7 @@
   height: 100%;
 }
 
-/* About takes two parts of the row and the day one, as the board draws them. */
+/* About takes two parts of the row and the day one: a course's name is long, a day is short. */
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

@@ -565,14 +565,14 @@ test("deleting an account deletes its flags and keeps every opening, and a flag 
     reason: "Ran the welcome stall twice.",
     setByUid: by.uid,
     setByName: by.name,
-    setAt: new Date("2027-01-04T10:00:00Z"),
+    setAt: new Date("2027-03-17T10:00:00Z"),
     reasonByUid: by.uid,
     reasonByName: by.name,
-    reasonAt: new Date("2027-01-04T10:00:00Z"),
+    reasonAt: new Date("2027-03-17T10:00:00Z"),
     changedByUid: null,
     changedByName: null,
     changedAt: null,
-    lookAgainOn: "2027-09-06",
+    lookAgainOn: "2027-10-13",
   });
   const db = makeDb({
     ...seedWithWork(),

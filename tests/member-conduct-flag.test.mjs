@@ -142,21 +142,21 @@ const OPEN_FILE = [...FLAG_ROUTE, "open", "route.ts"];
 const LIST_FILE = ["app", "api", "admin", "flags", "open", "route.ts"];
 const CHOICES_FILE = ["app", "api", "admin", "flags", "choices", "route.ts"];
 
-const TODAY = "2027-01-04";
-const AT = new Date("2027-01-04T10:00:00Z");
+const TODAY = "2027-03-17";
+const AT = new Date("2027-03-17T10:00:00Z");
 const ZACH = { uid: "zach", name: "Zach Levin" };
 const ROWAN = { uid: "rowan", name: "Rowan Hale" };
 const COURSE = { kind: "course", termId: "spring-term", intakeId: "intake-one", courseId: "course-one", runId: "run-one", label: "A course, a term" };
 const OTHER_ABOUT = { kind: "other", label: "The welcome stall" };
 
-const entryInput = (over = {}) => ({ kind: "deprioritise", about: COURSE, reason: "Handed in no project after week four and stopped replying.", lookAgainOn: "2027-04-26", ...over });
+const entryInput = (over = {}) => ({ kind: "deprioritise", about: COURSE, reason: "Missed the week three session and the week four work without a word.", lookAgainOn: "2027-05-19", ...over });
 
 // ===========================================================================
 // The stored shape
 // ===========================================================================
 
 test("SHAPE: a flag set before there were several reads as one entry of the plain kind, due on the day it is read", () => {
-  const at = new Date("2026-10-20T10:00:00Z");
+  const at = new Date("2026-11-09T10:00:00Z");
   const doc = normalizeMemberConductFlag("amara", { uid: "amara", flagged: true, reason: "Left two sessions early without a word.", byUid: "rowan", byName: "Rowan Hale", at }, TODAY);
   assert.equal(doc.earlier, true);
   assert.equal(doc.entries.length, 1);
@@ -176,7 +176,7 @@ test("SHAPE: a flag set before there were several reads as one entry of the plai
 });
 
 test("SHAPE: a stored list keeps at most twenty, drops what is not an entry, and caps every field", () => {
-  const many = Array.from({ length: 25 }, (_, n) => ({ id: `flag${n}abcdefg`.slice(0, 12), kind: "record", about: OTHER_ABOUT, reason: "x".repeat(600), setByUid: "zach", setByName: "Zach Levin", setAt: AT, lookAgainOn: "2027-09-06" }));
+  const many = Array.from({ length: 25 }, (_, n) => ({ id: `flag${n}abcdefg`.slice(0, 12), kind: "record", about: OTHER_ABOUT, reason: "x".repeat(600), setByUid: "zach", setByName: "Zach Levin", setAt: AT, lookAgainOn: "2027-10-13" }));
   const doc = normalizeMemberConductFlag("amara", { entries: [{ id: "not an id!" }, ...many] }, TODAY);
   assert.equal(doc.entries.length, CONDUCT_FLAG_FIELD_LIMITS.entries);
   assert.equal(doc.entries[0].reason.length, CONDUCT_FLAG_FIELD_LIMITS.reason);
@@ -224,7 +224,7 @@ test("WRITE: a new flag needs its kind, what it is about, a reason and a day fro
     { about: { kind: "event", eventId: "a/b", label: "An event" } },
     { reason: "   " },
     { lookAgainOn: "2026-12-31" },
-    { lookAgainOn: "2032-01-05" },
+    { lookAgainOn: "2032-03-18" },
     { lookAgainOn: "2027-02-31" },
   ]) {
     assert.equal(parseFlagInput(entryInput(bad), TODAY).ok, false, JSON.stringify(bad));
@@ -242,7 +242,7 @@ test("WRITE: a change is any of the four parts, or Keep it with a day; nothing i
   assert.deepEqual(parseFlagChange({ reason: "New words." }, TODAY), { ok: true, value: { reason: "New words." } });
   assert.equal(parseFlagChange({}, TODAY).ok, false);
   assert.equal(parseFlagChange({ keep: true }, TODAY).ok, false, "Keep it needs the day to look again");
-  assert.deepEqual(parseFlagChange({ keep: true, lookAgainOn: "2027-09-06" }, TODAY), { ok: true, value: { lookAgainOn: "2027-09-06", keep: true } });
+  assert.deepEqual(parseFlagChange({ keep: true, lookAgainOn: "2027-10-13" }, TODAY), { ok: true, value: { lookAgainOn: "2027-10-13", keep: true } });
 });
 
 test("WRITE: twenty flags is the most a record holds", () => {
@@ -259,8 +259,8 @@ test("WRITE: twenty flags is the most a record holds", () => {
 
 test("WRITE: rewording by a second admin names them beside the admin who set it; a new kind names who changed it", () => {
   const added = addFlagEntry([], entryInput(), ZACH, AT, "firstflag001").entries;
-  const later = new Date("2027-01-06T15:00:00Z");
-  const reworded = changeFlagEntry(added, "firstflag001", { reason: "Handed in no project and said so in week six." }, ROWAN, later).entries[0];
+  const later = new Date("2027-03-19T15:00:00Z");
+  const reworded = changeFlagEntry(added, "firstflag001", { reason: "Missed the week three session, then wrote to say why." }, ROWAN, later).entries[0];
   assert.deepEqual([reworded.setByUid, reworded.setByName, reworded.setAt], ["zach", "Zach Levin", AT]);
   assert.deepEqual([reworded.reasonByUid, reworded.reasonByName, reworded.reasonAt], ["rowan", "Rowan Hale", later]);
   assert.equal(reworded.changedByUid, null, "new words are not a change of kind, about or day");
@@ -285,13 +285,13 @@ test("WRITE: removing a flag takes it and its words; one that is not there is re
 
 test("DAYS: a new flag is looked at again at the next term's start after the one running, else six months on", () => {
   const terms = [
-    { startsOn: "2026-09-28", endsOn: "2026-12-18" },
-    { startsOn: "2027-01-25", endsOn: "2027-04-02" },
-    { startsOn: "2027-04-26", endsOn: "2027-06-11" },
+    { startsOn: "2026-10-12", endsOn: "2026-12-11" },
+    { startsOn: "2027-01-18", endsOn: "2027-03-26" },
+    { startsOn: "2027-05-10", endsOn: "2027-06-25" },
   ];
-  assert.equal(defaultLookAgainOn(terms, "2027-02-10"), "2027-04-26");
+  assert.equal(defaultLookAgainOn(terms, "2027-02-10"), "2027-05-10");
   assert.equal(defaultLookAgainOn(terms, "2026-12-30"), "2027-06-30", "no term running");
-  assert.equal(defaultLookAgainOn(terms, "2027-05-01"), "2027-11-01", "no term after the one running");
+  assert.equal(defaultLookAgainOn(terms, "2027-06-01"), "2027-12-01", "no term after the one running");
   assert.equal(defaultLookAgainOn([], "2027-08-31"), "2028-02-29");
 });
 
@@ -301,11 +301,11 @@ test("DAYS: a new flag is looked at again at the next term's start after the one
 
 test("SENT: one person's record carries every flag with its reason and names, and no account id", () => {
   const added = addFlagEntry([], entryInput({ lookAgainOn: TODAY }), ZACH, AT, "firstflag001").entries;
-  const reworded = changeFlagEntry(added, "firstflag001", { reason: "New words." }, ROWAN, new Date("2027-01-04T12:00:00Z")).entries;
+  const reworded = changeFlagEntry(added, "firstflag001", { reason: "New words." }, ROWAN, new Date("2027-03-17T12:00:00Z")).entries;
   const openings = [
-    { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-01-04T09:00:00Z"), where: "record" },
-    { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-01-04T11:00:00Z"), where: "list" },
-    { actorUid: "rowan", actorName: "Rowan Hale", at: new Date("2027-01-03T11:00:00Z"), where: "record" },
+    { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-03-17T09:00:00Z"), where: "record" },
+    { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-03-17T11:00:00Z"), where: "list" },
+    { actorUid: "rowan", actorName: "Rowan Hale", at: new Date("2027-03-16T11:00:00Z"), where: "record" },
   ];
   const view = projectFlagRecordForAdmin(reworded, openings, TODAY);
   assert.deepEqual(Object.keys(view).sort(), ["entries", "openings"]);
@@ -320,19 +320,19 @@ test("SENT: one person's record carries every flag with its reason and names, an
   // Openings by admin and day: Zach's two today are one line.
   assert.deepEqual(
     view.openings.map((each) => [each.byName, each.day, each.count, each.where]),
-    [["Zach Levin", TODAY, 2, ["record", "list"]], ["Rowan Hale", "2027-01-03", 1, ["record"]]],
+    [["Zach Levin", TODAY, 2, ["record", "list"]], ["Rowan Hale", "2027-03-16", 1, ["record"]]],
   );
 });
 
 test("SENT: the Flags page carries whose, which kind, what about, who set it and when, and never a reason", () => {
-  const entries = addFlagEntry([], entryInput({ lookAgainOn: "2026-12-01" }), ZACH, AT, "firstflag001").entries;
-  const more = addFlagEntry(entries, entryInput({ kind: "prioritise", lookAgainOn: "2027-09-06" }), ROWAN, new Date("2027-01-05T10:00:00Z"), "secondflag01").entries;
-  const { rows } = projectFlagListForAdmin([{ uid: "amara", name: "Amara Okafor", goBy: null, entries: more }], "2027-01-06");
+  const entries = addFlagEntry([], entryInput({ lookAgainOn: "2027-02-24" }), ZACH, AT, "firstflag001").entries;
+  const more = addFlagEntry(entries, entryInput({ kind: "prioritise", lookAgainOn: "2027-10-13" }), ROWAN, new Date("2027-03-18T10:00:00Z"), "secondflag01").entries;
+  const { rows } = projectFlagListForAdmin([{ uid: "amara", name: "Amara Okafor", goBy: null, entries: more }], "2027-03-19");
   assert.deepEqual(rows.map((row) => [row.entryId, row.due]), [["firstflag001", true], ["secondflag01", false]], "those due come first");
   for (const row of rows) {
     assert.deepEqual(Object.keys(row).sort(), ["about", "due", "entryId", "goBy", "kind", "lookAgainOn", "name", "setAt", "setByName", "uid"]);
   }
-  assert.doesNotMatch(JSON.stringify(rows), /Handed in no project|stopped replying/);
+  assert.doesNotMatch(JSON.stringify(rows), /week three session|week four work/);
 });
 
 test("WORDS: what each kind does says only admins see it, and nothing of a marker for anybody else", () => {
@@ -582,7 +582,7 @@ async function flagWorld() {
     setByUid: by.uid, setByName: by.name, setAt: AT,
     reasonByUid: by.uid, reasonByName: by.name, reasonAt: AT,
     changedByUid: null, changedByName: null, changedAt: null,
-    lookAgainOn: "2099-01-04",
+    lookAgainOn: "2099-03-17",
   });
   seed["memberConductFlags/zach"] = { uid: "zach", entries: [entry("rowanflag001", "record", ROWAN_REASON, ROWAN)], updatedAt: AT };
   seed["memberConductFlags/amara"] = { uid: "amara", entries: [entry("zachflag0001", "deprioritise", REASON, ZACH, COURSE)], updatedAt: AT };
@@ -795,7 +795,7 @@ test("HANDLER: rewording by a second admin shows both names; removing deletes th
 
 test("HANDLER: a flag set before there were several reads as one entry and moves into the list on the first write, nothing lost", async () => {
   const { w, route } = await flagWorld();
-  const at = new Date("2026-10-20T10:00:00Z");
+  const at = new Date("2026-11-09T10:00:00Z");
   w.world.db.seed("memberConductFlags/dev", { uid: "dev", flagged: true, reason: OLD_REASON, byUid: "rowan", byName: "Rowan Hale", at });
   const opened = await w.call("zach", route.open.POST, { uid: "dev" });
   assert.equal(opened.body.entries.length, 1);

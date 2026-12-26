@@ -10,9 +10,9 @@ import { defaultLookAgainOn, flagDayWords, flagToday } from "@/lib/firestore/mem
  * WHAT A NEW FLAG CAN BE ABOUT, AND ITS DAY TO LOOK AGAIN: `GET
  * /api/admin/flags/choices`, for the form that adds or changes a flag.
  *
- *  - every course of every term, newest term first, as "Technical AI Safety,
- *    Spring 2027" with the ids a flag keeps (the term, the intake, the course
- *    and the run when named);
+ *  - every course of every term, newest term first, as "<course>, <term>"
+ *    with the ids a flag keeps (the term, the intake, the course and the run
+ *    when named);
  *  - the events of the last year and the next three months that were
  *    published or cancelled, newest first, as "<title>, <day>";
  *  - the day a new flag is looked at again unless the admin changes it, a
