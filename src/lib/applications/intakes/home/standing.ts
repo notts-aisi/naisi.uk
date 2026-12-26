@@ -178,6 +178,7 @@ export async function loadIntakeStanding(
           groupCount: groups.length,
           end: { over: end?.over ?? false, lastDateKey: end?.lastDateKey ?? null },
           completed: run.status === "completed",
+          cancelled: run.status === "cancelled",
           current: currentOf(run, now),
         }
       : null,

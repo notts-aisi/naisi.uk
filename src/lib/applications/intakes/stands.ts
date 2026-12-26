@@ -1,6 +1,7 @@
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { isValidDateKey, lastTaughtWeek, londonDateKey, londonWallClockOf, weekOpensOn, type WeekPlanEntry } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
+import { COURSE_RUN_STATUS_LABEL } from "@/lib/firestore/courses";
 import type { IntakeStatus, JoinMode } from "./model";
 
 /**
@@ -20,6 +21,9 @@ import type { IntakeStatus, JoinMode } from "./model";
  *  - `applying`: switched on, open, and its apply-by day not passed.
  *  - `rolling`: past the apply-by day and still switched on, until the day the
  *    early decisions are promised by has passed.
+ *  - `closed`: applications are closed (switched off, or a stored date
+ *    nobody can read, `../view.ts`) and nothing has been sent and the run has
+ *    no group yet.
  *  - `placing`: from then (or once applications are switched off with a place
  *    sent) until the run's groups have gone out.
  *  - `groups-out`: the groups have gone out, and week 1 is still ahead.
@@ -27,19 +31,27 @@ import type { IntakeStatus, JoinMode } from "./model";
  *  - `finished`: the run's last session is over.
  *  - `over`: the run is marked completed.
  *
+ * Beside them, `cancelled`: the run is marked cancelled. It has no week, and
+ * its line says so in the run's own word for it.
+ *
  * The run's own records win over the intake's dates once the run is under
  * way, as the run is what people are on. Nothing here locks anything: a
  * milestone being done or to come changes no rule anywhere else.
+ *
+ * WHERE THE APPLICATIONS STAND is one answer (`applicationsStandOf`), from
+ * the intake's worked-out status alone, which the stage, the milestone line,
+ * the head's line and a reviewer's head all take, so none of them can say
+ * something another does not.
  *
  * Not drawn, because no record says them yet: "Project weeks" (nothing marks a
  * week of the plan as a project week), the setup checklist's count of steps,
  * and when rolling applications close (no day for that is stored).
  */
 
-export type IntakeStage = "setting-up" | "applying" | "rolling" | "placing" | "groups-out" | "weeks" | "finished" | "over";
+export type IntakeStage = "setting-up" | "applying" | "rolling" | "closed" | "placing" | "groups-out" | "weeks" | "finished" | "over" | "cancelled";
 
-/** The order of the stages, for "has it got past this one". */
-const STAGE_ORDER: readonly IntakeStage[] = ["setting-up", "applying", "rolling", "placing", "groups-out", "weeks", "finished", "over"];
+/** The order of the stages, for "has it got past this one". A cancelled run is in no order: it has no line. */
+const STAGE_ORDER: readonly IntakeStage[] = ["setting-up", "applying", "rolling", "closed", "placing", "groups-out", "weeks", "finished", "over"];
 
 /** What the run an intake names says, as this file needs it. */
 export type StandsRun = {
@@ -56,6 +68,8 @@ export type StandsRun = {
   end: { over: boolean; lastDateKey: string | null };
   /** The run is marked completed. */
   completed: boolean;
+  /** The run is marked cancelled. */
+  cancelled: boolean;
   /**
    * Where the run's own plan is at the moment read (`programmeWeekNow`, the
    * programme's week on its lead's tabs): before its first week, in a week of
@@ -110,9 +124,35 @@ function earlyDecisionsOut(facts: StandsFacts, now: Date): boolean {
   return facts.resultsBy !== null && isValidDateKey(facts.resultsBy) && londonDateKey(now) > facts.resultsBy;
 }
 
+/** Where the applications stand: not open yet, open, past the deadline and still open, or closed. */
+export type ApplicationsStand = "not-open" | "open" | "rolling" | "closed";
+
+const APPLICATIONS_WORDS: Record<ApplicationsStand, string> = {
+  "not-open": "Not open yet",
+  open: "Applications open",
+  rolling: "Rolling applications",
+  closed: "Applications closed",
+};
+
+/**
+ * WHERE THE APPLICATIONS STAND, AND ITS WORDS: the one answer every head, the
+ * stage and the milestone line take. From the worked-out status alone, which
+ * already reads the switch, the dates and the term (`../view.ts`): an intake
+ * switched off, one taken off its term, one on an archived term and one with
+ * a stored date nobody can read are all closed, and say so, whoever reads it.
+ * A run under way or finished is shown as closed here too, as a reviewer has
+ * always been told.
+ */
+export function applicationsStandOf(facts: Pick<StandsFacts, "status">): { stand: ApplicationsStand; words: string } {
+  const stand: ApplicationsStand =
+    facts.status === "draft" ? "not-open" : facts.status === "open" ? "open" : facts.status === "past-deadline" ? "rolling" : "closed";
+  return { stand, words: APPLICATIONS_WORDS[stand] };
+}
+
 /** WHICH STAGE IS NOW. */
 export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
   const run = facts.run;
+  if (run?.cancelled) return "cancelled";
   if (facts.status === "completed" || run?.completed) return "over";
   if (run?.end.over) return "finished";
   const phase = runPhase(run, now);
@@ -121,23 +161,57 @@ export function stageOf(facts: StandsFacts, now: Date): IntakeStage {
   if (run?.groupsOutAt) return "groups-out";
   const groups = run?.groupCount ?? 0;
   if (facts.joinMode === "invitation") return facts.offerSent || groups > 0 ? "placing" : "setting-up";
-  switch (facts.status) {
-    case "draft":
+  switch (applicationsStandOf(facts).stand) {
+    case "not-open":
       return facts.offerSent ? "placing" : "setting-up";
     case "open":
       return "applying";
-    case "past-deadline":
+    case "rolling":
       return earlyDecisionsOut(facts, now) ? "placing" : "rolling";
-    default:
-      return facts.offerSent || groups > 0 ? "placing" : "setting-up";
+    case "closed":
+      return facts.offerSent || groups > 0 ? "placing" : "closed";
   }
 }
 
-/** The week under way, for the `weeks` stage; null otherwise. */
+/**
+ * THE WEEK UNDER WAY: the run's own week by its plan and the London date
+ * (`currentWeekFor`, read once into the facts), at the `weeks` stage and at
+ * no other. A taught week's number, or a week off's name. The head, the
+ * milestone line, the sentence, This week and a course's card all take the
+ * week from here, so they say the same week.
+ */
 export function weekOf(facts: StandsFacts, now: Date): StandsWeek | null {
+  if (stageOf(facts, now) !== "weeks") return null;
   const phase = runPhase(facts.run, now);
   if (phase?.phase !== "running") return null;
   return { weekNumber: phase.weekNumber, breakLabel: phase.breakLabel, of: taughtWeeks(facts.run).length };
+}
+
+/** A week off's name, as the head and This week say it: its own label, else "A week off". */
+export function weekOffWords(week: Pick<StandsWeek, "breakLabel">): string {
+  return week.breakLabel?.trim() || "A week off";
+}
+
+/**
+ * THE NEXT TAUGHT WEEK: the first week of the run's plan that opens after
+ * today in London, with its first day ("YYYY-MM-DD"), or null when no taught
+ * week is still ahead.
+ */
+export function nextWeekOf(facts: StandsFacts, now: Date): { weekNumber: number; opensOn: string } | null {
+  const run = facts.run;
+  if (!run || !isValidDateKey(run.startDate)) return null;
+  const today = londonDateKey(now);
+  for (const number of taughtWeeks(run)) {
+    const opens = weekOpensOn(run, number);
+    if (opens && opens > today) return { weekNumber: number, opensOn: opens };
+  }
+  return null;
+}
+
+/** "Week {n} starts on {day}.": the next taught week, for a week with no session. Null when none is ahead. */
+export function nextWeekStartsWords(facts: StandsFacts, now: Date): string | null {
+  const next = nextWeekOf(facts, now);
+  return next ? `Week ${next.weekNumber} starts on ${day(next.opensOn)}.` : null;
 }
 
 /** The day week 1 starts: the run's own plan's, else the intake's entry's. */
@@ -196,11 +270,14 @@ function byStage(stage: IntakeStage, own: IntakeStage | readonly IntakeStage[]):
 /**
  * EVERY MILESTONE, done, now or to come. A course joined by invitation has no
  * milestones about applications. "Rolling" is on the line only while
- * applications roll in (the applying and rolling stages). A milestone whose
- * day is not stored is drawn without one.
+ * applications roll in (the applying and rolling stages). Once applications
+ * are closed with nothing sent, the applications' milestone is now and says
+ * so, in the words the heads use. A milestone whose day is not stored is
+ * drawn without one. A cancelled run has no line: nothing on it is to come.
  */
 export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras = {}): Milestone[] {
   const stage = stageOf(facts, now);
+  if (stage === "cancelled") return [];
   const run = facts.run;
   const week = weekOf(facts, now);
   const firstWeek = weekOneDay(facts);
@@ -218,13 +295,17 @@ export function milestonesOf(facts: StandsFacts, now: Date, extras: LineExtras =
 
   if (facts.joinMode !== "invitation") {
     const openState = byStage(stage, "applying");
-    out.push({
-      key: "applications-open",
-      label: "Applications open",
-      when: openState === "now" ? "Now" : dayOf(facts.opensAt),
-      state: openState,
-    });
-    const deadlinePassed = past(now, facts.applyBy) || STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf("rolling");
+    out.push(
+      stage === "closed"
+        ? { key: "applications-open", label: applicationsStandOf(facts).words, when: "Now", state: "now" }
+        : {
+            key: "applications-open",
+            label: "Applications open",
+            when: openState === "now" ? "Now" : dayOf(facts.opensAt),
+            state: openState,
+          },
+    );
+    const deadlinePassed = past(now, facts.applyBy) || STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf("closed");
     out.push({ key: "early-deadline", label: "Early deadline", when: dayOf(facts.applyBy), state: deadlinePassed ? "done" : "to-come" });
     if (stage === "applying" || stage === "rolling") {
       out.push({
@@ -331,17 +412,21 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
   const firstWeek = weekOneDay(facts);
   const startsWords = firstWeek ? `Week 1 starts ${day(firstWeek)}` : null;
   const parts: (string | null)[] = [];
+  const applications = applicationsStandOf(facts).words;
   switch (stage) {
     case "setting-up":
-      parts.push("Setting up", "Not open yet", placesWords(places));
+      parts.push("Setting up", applications, placesWords(places));
       break;
     case "applying":
-      parts.push("Applications open", facts.applyBy ? `Apply by ${dayOf(facts.applyBy)}` : null, placesWords(places));
+      parts.push(applications, facts.applyBy ? `Apply by ${dayOf(facts.applyBy)}` : null, placesWords(places));
+      break;
+    case "closed":
+      parts.push(applications, placesWords(places));
       break;
     case "rolling": {
       const held = extras.held ?? null;
       parts.push(
-        "Rolling applications",
+        applications,
         facts.resultsBy ? `Early decisions by ${day(facts.resultsBy)}` : null,
         held === null ? null : places === null ? `${held} ${held === 1 ? "place" : "places"} offered` : `${held} of ${places} places offered`,
       );
@@ -359,7 +444,7 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
       const week = weekOf(facts, now);
       const taking = extras.takingPart ?? null;
       parts.push(
-        week && week.weekNumber !== null ? `Week ${week.weekNumber} of ${week.of}` : week?.breakLabel?.trim() || "A week off",
+        week && week.weekNumber !== null ? `Week ${week.weekNumber} of ${week.of}` : weekOffWords({ breakLabel: week?.breakLabel ?? null }),
         taking ? `${taking.people} ${taking.people === 1 ? "person" : "people"} in ${taking.groups} ${taking.groups === 1 ? "group" : "groups"}` : null,
       );
       break;
@@ -372,6 +457,10 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
     case "over":
       parts.push("Over");
       break;
+    case "cancelled":
+      // The run's own word for it, as its card and its settings say it.
+      parts.push(COURSE_RUN_STATUS_LABEL.cancelled);
+      break;
   }
   return parts.filter((part): part is string => typeof part === "string" && part !== "");
 }
@@ -383,21 +472,21 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
  */
 export function reviewerHeadLineOf(facts: Pick<StandsFacts, "status" | "applyBy" | "resultsBy">, places: number | null, now: Date): string[] {
   const parts: (string | null)[] = [];
-  switch (facts.status) {
-    case "draft":
-      parts.push("Not open yet");
+  const { stand, words } = applicationsStandOf(facts);
+  switch (stand) {
+    case "not-open":
+    case "closed":
+      parts.push(words);
       break;
     case "open":
-      parts.push("Applications open", facts.applyBy ? `Apply by ${dayOf(facts.applyBy)}` : null);
+      parts.push(words, facts.applyBy ? `Apply by ${dayOf(facts.applyBy)}` : null);
       break;
-    case "past-deadline":
+    case "rolling":
       parts.push(
-        "Rolling applications",
+        words,
         facts.resultsBy && isValidDateKey(facts.resultsBy) && londonDateKey(now) <= facts.resultsBy ? `Early decisions by ${day(facts.resultsBy)}` : null,
       );
       break;
-    default:
-      parts.push("Applications closed");
   }
   parts.push(placesWords(places));
   return parts.filter((part): part is string => typeof part === "string" && part !== "");
@@ -478,6 +567,8 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
         : "Past the early deadline, and applications are still open.";
       return { lead, rest: rest.join(" ") };
     }
+    case "closed":
+      return { lead: "Applications are closed.", rest: "" };
     case "placing": {
       const placing = said.placing;
       const goesOut = facts.run?.groupsGoOutOn ?? null;
@@ -531,6 +622,8 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
     }
     case "over":
       return { lead: "The course is over.", rest: "" };
+    case "cancelled":
+      return { lead: `${COURSE_RUN_STATUS_LABEL.cancelled}.`, rest: "" };
   }
 }
 
@@ -538,11 +631,9 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
 function nextWeekWords(facts: StandsFacts, now: Date): string {
   const run = facts.run;
   if (!run || !isValidDateKey(run.startDate)) return "";
+  const next = nextWeekOf(facts, now);
+  if (next) return `Week ${next.weekNumber} opens on ${day(next.opensOn)}.`;
   const today = londonDateKey(now);
-  for (const number of taughtWeeks(run)) {
-    const opens = weekOpensOn(run, number);
-    if (opens && opens > today) return `Week ${number} opens on ${day(opens)}.`;
-  }
   const last = run.end.lastDateKey;
   return last && last >= today ? `The last session is on ${day(last)}.` : "";
 }

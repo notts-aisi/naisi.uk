@@ -229,6 +229,73 @@ describe("1. where an intake stands", () => {
     assert.deepEqual(stands.reviewerHeadLineOf(facts({ status: "past-deadline" }), 24, when), ["Rolling applications", "Early decisions by Fri 5 Feb", "24 places"]);
     assert.deepEqual(stands.reviewerHeadLineOf(facts({ status: "draft" }), null, when), ["Not open yet"]);
   });
+
+  /** What every reader is told of one intake: the staff head, the reviewer's head, the line's applications milestone, the sentence. */
+  const toldOf = (f, when) => {
+    const line = stands.milestonesOf(f, when);
+    return {
+      stage: stands.stageOf(f, when),
+      head: stands.headLineOf(f, 24, when),
+      reviewer: stands.reviewerHeadLineOf(f, 24, when),
+      applications: byKey(line, "applications-open"),
+      now: line.filter((milestone) => milestone.state === "now").map((milestone) => milestone.label),
+      sentence: stands.lineSentenceOf(f, when),
+    };
+  };
+
+  test("applications switched off before they opened: closed, the same for every reader, and never Setting up", () => {
+    const when = at("2026-12-20T12:00:00Z");
+    const told = toldOf(facts({ status: "closed" }), when);
+    assert.equal(told.stage, "closed");
+    assert.deepEqual(told.head, ["Applications closed", "24 places"]);
+    assert.deepEqual(told.reviewer, told.head, "the staff head and the reviewer's head agree");
+    assert.deepEqual(told.applications, { key: "applications-open", label: "Applications closed", when: "Now", state: "now", ring: 2 });
+    assert.deepEqual(told.now, ["Applications closed"], "one milestone is now, and it says what the heads say");
+    assert.equal(byKey(stands.milestonesOf(facts({ status: "closed" }), when), "set-up").state, "done");
+    assert.deepEqual(told.sentence, { lead: "Applications are closed.", rest: "" });
+    // Still to open on its day, and switched on: setting up, as before.
+    assert.equal(stands.stageOf(facts({ status: "draft" }), when), "setting-up");
+  });
+
+  test("applications switched off after they came in and before any offer: closed, whether or not the early decisions' day has passed", () => {
+    for (const iso of ["2027-02-02T12:00:00Z", "2027-02-09T12:00:00Z"]) {
+      const when = at(iso);
+      const told = toldOf(facts({ status: "closed" }), when);
+      assert.equal(told.stage, "closed", iso);
+      assert.deepEqual(told.head, ["Applications closed", "24 places"], iso);
+      assert.deepEqual(told.reviewer, told.head, iso);
+      assert.deepEqual(told.now, ["Applications closed"], iso);
+      // The deadline passed by the clock: done, on its own day.
+      assert.deepEqual([byKey(stands.milestonesOf(facts({ status: "closed" }), when), "early-deadline").state], ["done"], iso);
+      assert.ok(!told.head.includes("Setting up") && !told.head.includes("Rolling applications"), iso);
+    }
+    // Once a place is sent, it is placing people, as before.
+    assert.equal(stands.stageOf(facts({ status: "closed", offerSent: true }), at("2027-02-02T12:00:00Z")), "placing");
+  });
+
+  test("a stored date nobody can read: closed for every reader, never Setting up now with a past opening day", () => {
+    // `../view.ts` reads an intake with an unreadable date as closed, and the date itself as none.
+    const when = at("2027-01-20T12:00:00Z");
+    const told = toldOf(facts({ status: "closed", applyBy: null }), when);
+    assert.equal(told.stage, "closed");
+    assert.deepEqual(told.head, ["Applications closed", "24 places"]);
+    assert.deepEqual(told.reviewer, told.head);
+    assert.deepEqual(told.now, ["Applications closed"]);
+    assert.notEqual(told.sentence.rest, "Applications open on Mon 11 Jan.");
+  });
+
+  test("a cancelled run: no week, no line, and the head says Cancelled", () => {
+    const when = at("2027-03-02T12:00:00Z");
+    const f = facts(
+      { status: "past-deadline", offerSent: true },
+      { cancelled: true, groupCount: 3, groupsOutAt: at("2027-02-10T10:00:00Z"), current: { phase: "running", weekNumber: 3, breakLabel: null } },
+    );
+    assert.equal(stands.stageOf(f, when), "cancelled");
+    assert.equal(stands.weekOf(f, when), null);
+    assert.deepEqual(stands.milestonesOf(f, when), []);
+    assert.deepEqual(stands.headLineOf(f, 24, when, { takingPart: { people: 21, groups: 3 } }), ["Cancelled"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Cancelled.", rest: "" });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -323,6 +390,7 @@ const NEVER = {
   conduct: "A conduct note only admins may read.",
   access: "A seat by the door, please, near the lift.",
   checkIn: "A check-in comment nobody but admins may tie to a name.",
+  checkInAnswer: "A check-in answer read by admins as a count alone.",
 };
 
 const extra = {
@@ -447,6 +515,101 @@ function stringsIn(value, out = []) {
 
 /** The home's view, read off the element the page returns: what leaves the server for the page. */
 const homeOf = (drawn) => drawn.element?.props?.home ?? null;
+
+const homeLib = await w.lib("applications", "intakes", "home", "load.ts");
+const personLib = await w.lib("courses", "personPage", "load.ts");
+const answerLib = await w.lib("surveys", "answer.ts");
+const surveyRepo = await w.lib("surveys", "repo.ts");
+const checkInIds = await w.lib("surveys", "checkIns", "ids.ts");
+const checkInTemplate = await w.lib("surveys", "checkIns", "template.ts");
+const surveyToken = await w.lib("surveys", "token.ts");
+const surveyDocs = await w.lib("firestore", "surveys.ts");
+const courseDocs = await w.lib("firestore", "courses.ts");
+
+/**
+ * Group A's week 3 check-in, opened after its session on Mon 15 Feb and
+ * answered by Amara with a comment. The check-in and Amara's row are written
+ * in the shape the opening writer writes them (`openCheckIn`), because that
+ * writer answers "no programme" for an intake's run: it reads the combined
+ * form alone. The answer goes through the product's own writer
+ * (`recordAnswer`), which keeps it beside her row.
+ */
+async function answeredCheckIn() {
+  const sessionKey = courseDocs.sessionKey(3, 1);
+  const surveyId = checkInIds.checkInSurveyId(SPRING, SPRING_A, sessionKey);
+  const opened = at("2027-02-15T20:05:00Z");
+  world.db.seed(`${surveyDocs.SURVEYS_COLLECTION}/${surveyId}`, {
+    kind: "checkIn",
+    privacy: "confidential",
+    name: "AGI Strategy, Group A, week 3",
+    title: "Week 3 check-in",
+    intro: "Group A, Mon 15 Feb, 6pm.",
+    items: checkInTemplate.checkInItems({ parts: [], hasReading: false }),
+    minutes: checkInTemplate.CHECK_IN_MINUTES,
+    audience: { kind: "checkIn", roundId: TERM, programmeId: INTAKE, groupId: SPRING_A, sessionKey, weekNumber: 3 },
+    programmeName: "AGI Strategy",
+    programmeKind: "fellowship",
+    runId: SPRING,
+    pairOf: null,
+    strand: null,
+    checkIn: { groupName: "Group A", startsAt: at("2027-02-15T18:00:00Z"), endsAt: at("2027-02-15T20:00:00Z") },
+    closesAt: at("2027-02-16T23:00:00Z"),
+    closedAt: null,
+    namesOffOn: "2027-06-30",
+    namesOffAt: null,
+    firstSentAt: opened,
+    presses: [{ id: "first-press", kind: "first", at: opened, count: 1, byUid: "rahul" }],
+    reached: 0,
+    tests: { survey: null, reminder: null },
+    testToken: null,
+    createdByUid: "rahul",
+    createdAt: opened,
+    updatedAt: opened,
+  });
+  const respondent = { kind: "account", uid: "amara" };
+  world.db.seed(`${surveyDocs.SURVEY_PEOPLE_COLLECTION}/${surveyDocs.surveyPersonId(surveyId, respondent)}`, {
+    surveyId,
+    roundId: TERM,
+    respondent,
+    token: surveyToken.mintSurveyToken(),
+    pressId: "first-press",
+    sentAt: opened,
+    delivery: null,
+    remindedAt: null,
+    reminders: 0,
+    answered: false,
+  });
+  const survey = await surveyRepo.readSurvey(world.db, surveyId);
+  const person = await surveyRepo.readPerson(world.db, surveyId, respondent);
+  assert.ok(surveyDocs.isCheckIn(survey) && person, "the check-in and Amara's row read as the product reads them");
+  const answered = await answerLib.recordAnswer(world.db, {
+    survey,
+    person,
+    raw: {
+      q_ci_useful: { type: "rating", value: 4 },
+      q_ci_most: { type: "text", text: NEVER.checkInAnswer },
+      q_ci_better: { type: "text", text: NEVER.checkIn },
+      q_ci_unclear: { type: "choices", optionIds: ["o_ci_nothing"] },
+      q_ci_confident: { type: "rating", value: 3 },
+    },
+    via: "link",
+    now: NOW,
+  });
+  assert.deepEqual(answered, { ok: true });
+}
+
+/** Spring's plan with a week off after week 3: Mon 22 Feb to Sun 28 Feb. */
+const PLAN_WITH_BREAK = [
+  ...[1, 2, 3].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })),
+  { kind: "break", label: "Reading week" },
+  ...[4, 5, 6, 7, 8].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })),
+];
+/** Wed 24 Feb 2027, noon in London: inside the week off. */
+const IN_THE_BREAK = at("2027-02-24T12:00:00Z");
+/** Mon 1 Mar 2027, noon in London: the Monday after it, week 4. */
+const MONDAY_AFTER = at("2027-03-01T12:00:00Z");
+/** Tue 30 Mar 2027, 1pm in London (summer time): week 8, the last taught week. */
+const LAST_WEEK = at("2027-03-30T12:00:00Z");
 
 describe("4. the home, the head and the intake's own address", () => {
   test("the home opens for an admin and the intake's lead; its reviewer is sent to Review; everybody else as today; nothing is written", async () => {
@@ -573,6 +736,156 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.ok(!reviewer.text.includes("Week 3 of 8"), "the reviewer was told the run's week");
     assert.match(reviewer.html, new RegExp(`href="${INTAKE_PATH}/review"`));
     assert.ok(!reviewer.html.includes(`${INTAKE_PATH}/home`));
+  });
+
+  test("Needs you puts the most pressing first: past due, then waiting, then a decision", () => {
+    const line = (key, tone) => ({ key, tone, title: key, detail: null, action: { href: "/", label: key } });
+    const ordered = homeLib.mostPressingFirst([line("requests", "accent"), line("to-place", "warning"), line("register-1", "danger"), line("week-4", "warning"), line("register-2", "danger")]);
+    assert.deepEqual(ordered.map((each) => each.key), ["register-1", "register-2", "to-place", "week-4", "requests"]);
+  });
+
+  test("People: only somebody with a place links to their page; staff are named in plain text, and every link opens", async () => {
+    fresh();
+    for (const who of ["zach", "tess"]) {
+      const drawn = await drawHome(who);
+      const { rows } = homeOf(drawn).people;
+      const linked = rows.filter((row) => row.href !== null).map((row) => row.uid);
+      const plain = rows.filter((row) => row.href === null).map((row) => row.uid);
+      assert.ok(linked.includes("amara") && linked.includes("bea"), `${who}: ${linked}`);
+      assert.ok(plain.includes("tess"), `${who}: the lead's own row is plain`);
+      for (const row of rows) {
+        const page = await personLib.loadTeamPersonPage(world.db, w.sessionOf(who), TERM, INTAKE, row.uid, NOW);
+        // A link only where the person's page shows them; no link where it would say there is nobody to show.
+        assert.equal(page.status === "ok", row.href !== null, `${who} → ${row.uid}: ${page.status}`);
+        if (row.href) assert.equal(row.href, `${INTAKE_PATH}/people/${row.uid}`);
+      }
+      assert.doesNotMatch(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/tess"`), who);
+      assert.match(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/amara"`), who);
+    }
+  });
+
+  test("a check-in with answers and a comment: an admin is sent each group's count, the lead no count, no answer and no comment", async () => {
+    fresh();
+    await answeredCheckIn();
+    const admin = homeOf(await drawHome("zach"));
+    const adminRow = admin.thisWeek.rows.find((row) => row.group === "Group A");
+    assert.equal(adminRow.checkIn, "1 of 1", "the admin is sent Group A's count");
+    const adminHtml = (await drawHome("zach")).html;
+    assert.match(adminHtml, /1 of 1 answered/);
+    for (const words of [NEVER.checkIn, NEVER.checkInAnswer]) {
+      assert.ok(!adminHtml.includes(words) && !JSON.stringify(stringsIn(admin)).includes(words), "an answer reached the admin's home");
+    }
+    const drawn = await drawHome("tess");
+    const lead = homeOf(drawn);
+    assert.equal(lead.thisWeek.showsCheckIn, false);
+    assert.ok(lead.thisWeek.rows.every((row) => row.checkIn === null), "a group's count reached the lead");
+    assert.ok(!/answered/.test(drawn.text), "a check-in's count reached the lead's page");
+    for (const words of [NEVER.checkIn, NEVER.checkInAnswer]) {
+      assert.ok(!drawn.html.includes(words), "an answer or the comment reached the lead's page");
+      assert.ok(!JSON.stringify(stringsIn(lead)).includes(words), "an answer or the comment reached the lead's view");
+    }
+  });
+
+  test("in a week off: no session rows, nothing about a session, and the day the next week starts; the head and the line say the same week", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { weekPlan: PLAN_WITH_BREAK });
+    w.at(IN_THE_BREAK);
+    try {
+      for (const who of ["zach", "tess"]) {
+        const drawn = await drawHome(who);
+        const home = homeOf(drawn);
+        assert.equal(home.stage, "weeks", who);
+        assert.deepEqual(
+          [home.thisWeek.weekNumber, home.thisWeek.title, home.thisWeek.rows, home.thisWeek.nextWeek],
+          [null, "Reading week", [], "Week 4 starts on Mon 1 Mar."],
+          who,
+        );
+        assert.match(drawn.text, /No sessions this week Week 4 starts on Mon 1 Mar\./, who);
+        assert.equal(home.milestones.find((milestone) => milestone.key === "weeks").when, "Now · Reading week", who);
+        assert.equal(home.sentence.lead, "Reading week this week.", who);
+        assert.ok(!home.needsYou.some((line) => line.key.startsWith("register-") && line.title.includes("22 Feb")), who);
+        const head = await drawLayout(who);
+        assert.match(head.text, /Reading week · 2 people in 2 groups/, who);
+        assert.doesNotMatch(head.text, /Week \d+ of 8/, who);
+      }
+      // A course's card says the same week, and no number that reads as a week.
+      const [card] = cardsOf(await w.draw(CoursesPage, "tess", {}))[0].cards;
+      assert.equal(card.line, "Reading week · 2 people in 2 groups");
+      assert.deepEqual(card.numbers[0], { value: "8", label: "weeks" });
+    } finally {
+      w.at(NOW);
+    }
+  });
+
+  test("on the Monday after a week off, and in the last taught week, This week is that week's, as the head and the line say", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { weekPlan: PLAN_WITH_BREAK });
+    try {
+      w.at(MONDAY_AFTER);
+      let home = homeOf(await drawHome("tess"));
+      assert.equal(home.thisWeek.weekNumber, 4);
+      assert.match(home.thisWeek.title, /^Week 4\b/);
+      assert.deepEqual(home.thisWeek.rows.map((row) => [row.group, row.when, row.register.label]), [
+        ["Group A", "Mon 1 Mar, 6pm", "Tonight"],
+        ["Group B", "Wed 3 Mar, 6pm", "In 2 days"],
+      ]);
+      const weeks = home.milestones.find((milestone) => milestone.key === "weeks");
+      assert.deepEqual([weeks.when, weeks.ring], ["Now · week 4", 4]);
+      assert.match((await drawLayout("tess")).text, /Week 4 of 8 · 2 people in 2 groups/);
+
+      w.at(LAST_WEEK);
+      home = homeOf(await drawHome("tess"));
+      assert.equal(home.thisWeek.weekNumber, 8);
+      assert.deepEqual(home.thisWeek.rows.map((row) => [row.group, row.when]), [
+        ["Group A", "Mon 29 Mar, 6pm"],
+        ["Group B", "Wed 31 Mar, 6pm"],
+      ]);
+      assert.equal(home.thisWeek.nextWeek, null, "no taught week is ahead");
+      assert.equal(home.milestones.find((milestone) => milestone.key === "weeks").when, "Now · week 8");
+      assert.match((await drawLayout("tess")).text, /Week 8 of 8 · 2 people in 2 groups/);
+    } finally {
+      w.at(NOW);
+    }
+  });
+
+  test("applications switched off with nothing sent: the admin's head, the reviewer's head, the line and the card all say closed", async () => {
+    for (const [why, patch] of [
+      ["switched off", { [`programmes.${INTAKE_TWO}.applications`]: "closed" }],
+      ["a stored date nobody can read", { [`programmes.${INTAKE_TWO}.applyBy`]: "not a date", [`programmes.${INTAKE_TWO}.opensAt`]: at("2027-01-04T09:00:00Z") }],
+    ]) {
+      fresh();
+      // The other intake names no run here, so nothing of a run decides where it stands.
+      world.db.poke(`admissionRounds/${TERM}`, { ...patch, [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"], [`programmes.${INTAKE_TWO}.runId`]: null });
+      const admin = await drawLayout("zach", on(INTAKE_TWO));
+      assert.match(admin.text, /Applications closed · 24 places/, why);
+      assert.doesNotMatch(admin.text, /Setting up|Not open yet/, why);
+      assert.match((await drawLayout("lloyd", on(INTAKE_TWO))).text, /Applications closed · 24 places/, `${why}: the reviewer`);
+      const home = homeOf(await drawHome("zach", on(INTAKE_TWO)));
+      assert.equal(home.stage, "closed", why);
+      assert.deepEqual(home.milestones.filter((milestone) => milestone.state === "now").map((milestone) => [milestone.label, milestone.when]), [["Applications closed", "Now"]], why);
+      assert.equal(home.sentence.lead, "Applications are closed.", why);
+      const card = cardsOf(await w.draw(CoursesPage, "zach", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
+      assert.equal(card.line, "Applications closed · 24 places", why);
+    }
+  });
+
+  test("a cancelled run shows no week, no register and nothing from its registers, and says it is cancelled", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { status: "cancelled" });
+    for (const who of ["zach", "tess"]) {
+      const home = homeOf(await drawHome(who));
+      assert.equal(home.stage, "cancelled", who);
+      assert.equal(home.thisWeek, null, who);
+      assert.deepEqual(home.milestones, [], who);
+      assert.deepEqual(home.sentence, { lead: "Cancelled.", rest: "" }, who);
+      assert.deepEqual(home.needsYou.filter((line) => /^(register-|week-|to-place)/.test(line.key)), [], who);
+      const head = await drawLayout(who);
+      assert.match(head.text, /Spring 2027 intake Cancelled · /, who);
+      assert.doesNotMatch(head.text, /Week \d+ of/, who);
+    }
+    const [card] = cardsOf(await w.draw(CoursesPage, "tess", {}))[0].cards;
+    assert.equal(card.line, "Cancelled");
+    assert.ok(!card.numbers.some((number) => /register/.test(number.label)), JSON.stringify(card.numbers));
   });
 
   test("Autumn's head and tabs are drawn exactly as before", async () => {

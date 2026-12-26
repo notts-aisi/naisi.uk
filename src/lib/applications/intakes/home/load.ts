@@ -23,7 +23,19 @@ import { isId } from "../../normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
 import type { EverybodyView, FilterKey, PersonOnCourse } from "../everybody/model";
-import { lineSentenceOf, milestonesOf, type IntakeStage, type LineSentence, type Milestone, type SentenceFacts } from "../stands";
+import {
+  lineSentenceOf,
+  milestonesOf,
+  nextWeekStartsWords,
+  weekOf,
+  weekOffWords,
+  type IntakeStage,
+  type LineSentence,
+  type Milestone,
+  type SentenceFacts,
+  type StandsFacts,
+  type StandsWeek,
+} from "../stands";
 import { loadIntakeStanding } from "./standing";
 
 /**
@@ -96,10 +108,14 @@ export type ThisWeekRow = {
 };
 
 export type ThisWeekView = {
-  weekNumber: number;
-  /** "Week {n} · {the week's own title}". */
+  /** The taught week under way, or null in a week off. */
+  weekNumber: number | null;
+  /** "Week {n} · {the week's own title}", or a week off's own name. */
   title: string;
+  /** A row a group's session this week; none in a week off or a week no group meets. */
   rows: ThisWeekRow[];
+  /** Under "No sessions this week": the day the next taught week starts, or null when none is ahead. */
+  nextWeek: string | null;
   /** The check-in column is drawn: an admin's. */
   showsCheckIn: boolean;
   /** All groups, where every session is. */
@@ -115,7 +131,12 @@ export type PeopleRow = {
   group: string;
   /** "Offered on Mon 18 Jan", or null. */
   note: string | null;
-  href: string;
+  /**
+   * Their page on the course, for somebody with a place on it (the People
+   * tab's rows, which are the only people that page shows); null for staff
+   * who hold none, whose name is plain text.
+   */
+  href: string | null;
 };
 
 export type PeopleCard = {
@@ -177,7 +198,18 @@ export type HomeOutcome =
 /** How many of the People card's rows are drawn before "See everybody". */
 export const PEOPLE_ROWS = 7;
 
-/** The filters the card counts, in the board's order, with their words. */
+/** How pressing a line is, by what its dot says: past due, then waiting, then a decision. */
+const PRESSING: Record<NeedLine["tone"], number> = { danger: 0, warning: 1, accent: 2 };
+
+/** Needs you's lines, most pressing first; lines as pressing as each other keep the order they were found in. */
+export function mostPressingFirst(lines: readonly NeedLine[]): NeedLine[] {
+  return lines
+    .map((line, at) => ({ line, at }))
+    .sort((a, b) => PRESSING[a.line.tone] - PRESSING[b.line.tone] || a.at - b.at)
+    .map(({ line }) => line);
+}
+
+/** The filters the card counts, in the order the card draws them, with their words. */
 const CARD_FILTERS: { key: FilterKey; label: string }[] = [
   { key: "everybody", label: "Everybody" },
   { key: "participants", label: "Participants" },
@@ -230,6 +262,13 @@ function noteOf(person: PersonOnCourse): string | null {
   return null;
 }
 
+/**
+ * Whether somebody has a place on the course: a participant's role, whatever
+ * stands of it. The People tab lists exactly these people, and a person's
+ * page shows nobody it does not list.
+ */
+const hasPlace = (person: PersonOnCourse) => person.roles.some((role) => role.kind === "participant");
+
 /** The People card: counts by role, then the first rows, from the list of everybody, never an address. */
 export function peopleCardOf(view: EverybodyView, base: string): PeopleCard {
   const listed = view.people.filter((person) => person.filters.length > 0);
@@ -242,7 +281,7 @@ export function peopleCardOf(view: EverybodyView, base: string): PeopleCard {
       pills: pillsOf(person),
       group: groupOf(person),
       note: noteOf(person),
-      href: `${base}/people/${encodeURIComponent(person.uid)}`,
+      href: hasPlace(person) ? `${base}/people/${encodeURIComponent(person.uid)}` : null,
     })),
     href: `${base}/people`,
   };
@@ -298,15 +337,27 @@ type RunReading = {
   ending: "finished" | "pushed";
 };
 
-/** This week's rows, in the order the sessions start. */
+/**
+ * THIS WEEK: the run's own week (`weekOf`, the week the head and the line
+ * say). In a taught week, a row for each group's session of it, in the order
+ * they start; in a week off, no row and nothing about any session read, and
+ * the day the next taught week starts.
+ */
 async function thisWeekOf(
   db: Firestore,
   reading: RunReading,
-  weekNumber: number,
+  week: StandsWeek,
+  facts: StandsFacts,
   reader: HomeReader,
   base: string,
   now: Date,
 ): Promise<ThisWeekView> {
+  const nextWeek = nextWeekStartsWords(facts, now);
+  const allHref = `${base}/groups/sessions`;
+  const weekNumber = week.weekNumber;
+  if (weekNumber === null) {
+    return { weekNumber: null, title: weekOffWords(week), rows: [], nextWeek, showsCheckIn: false, allHref };
+  }
   const { records, listed, ending } = reading;
   const [theme, reports, table] = await Promise.all([
     resolveWeekDoc(db, records.run.id, null, weekDocId(weekNumber)).then((found) => found.week?.title.trim() || null),
@@ -338,8 +389,9 @@ async function thisWeekOf(
     weekNumber,
     title: theme ? `Week ${weekNumber} · ${theme}` : `Week ${weekNumber}`,
     rows: rows.map(({ at: _at, ...row }) => row),
+    nextWeek,
     showsCheckIn: reader === "admin",
-    allHref: `${base}/groups/sessions`,
+    allHref,
   };
 }
 
@@ -471,11 +523,11 @@ export async function loadIntakeHome(
         })
       : null;
 
-  const weekNumber = stage === "weeks" && run ? (milestonesOf(facts, now).find((each) => each.key === "weeks")?.ring ?? null) : null;
-  const currentWeek = stage === "weeks" && weekNumber !== null && run?.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === weekNumber) ? weekNumber : null;
-  const thisWeek = reading && currentWeek !== null ? await thisWeekOf(db, reading, currentWeek, reader, base, now) : null;
+  // The week under way, as the head and the line say it (a week off included); null outside the weeks.
+  const week = weekOf(facts, now);
+  const thisWeek = reading && week ? await thisWeekOf(db, reading, week, facts, reader, base, now) : null;
 
-  // Needs you, most pressing first.
+  // Needs you, gathered here and handed over most pressing first (`mostPressingFirst`).
   const needsYou: NeedLine[] = reading ? await runLines(db, reading, stage, base) : [];
   const waiting = run ? await requestsWaitingOnRunOnce(db, user, run.id, { excused: reader === "admin" }) : 0;
   if (waiting > 0 && run) {
@@ -483,7 +535,7 @@ export async function loadIntakeHome(
   }
   const placing = placingOf(view);
   const toPlace = placing.coming - placing.placed;
-  if (run && toPlace > 0 && stage !== "finished" && stage !== "over") {
+  if (run && toPlace > 0 && stage !== "finished" && stage !== "over" && stage !== "cancelled") {
     needsYou.push({
       key: "to-place",
       tone: "warning",
@@ -509,7 +561,7 @@ export async function loadIntakeHome(
     said.rounds = { early, later };
   } else if (stage === "placing") {
     said.placing = placing;
-  } else if (thisWeek) {
+  } else if (thisWeek && thisWeek.weekNumber !== null) {
     const today = londonDateKey(now);
     const tomorrow = addDaysToKey(today, 1);
     let met = 0;
@@ -533,7 +585,7 @@ export async function loadIntakeHome(
       stage,
       milestones: milestonesOf(facts, now, { toPlace: run ? toPlace : null }),
       sentence: lineSentenceOf(facts, now, said),
-      needsYou,
+      needsYou: mostPressingFirst(needsYou),
       thisWeek,
       groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
       people: peopleCardOf(view, base),

@@ -101,7 +101,8 @@ async function numbersOf(db: Firestore, standing: IntakeStanding, termId: string
     case "setting-up":
       return [placesNumber, { value: String(weeks), label: plural(weeks, "week", "weeks") }, { value: String(view.reviewerUids.length), label: plural(view.reviewerUids.length, "reviewer", "reviewers") }];
     case "applying":
-    case "rolling": {
+    case "rolling":
+    case "closed": {
       const [sent, holders] = await Promise.all([countSent(db, termId, intakeId), readPlaceHolders(db, termId, intakeId)]);
       // Places sent and not given back: the place count's own word for them is "held".
       const { held: offered } = countPlaces(places, holders, { termId, intakeId });
@@ -116,7 +117,10 @@ async function numbersOf(db: Firestore, standing: IntakeStanding, termId: string
       const week = weekOf(standing.facts, now);
       const toFinish = await registersToFinish(db, standing, now);
       return [
-        { value: week?.weekNumber != null ? String(week.weekNumber) : "Off", label: `of ${week?.of ?? weeks} ${plural(week?.of ?? weeks, "week", "weeks")}` },
+        // The week under way of how many; in a week off, how many weeks it has (the card's line names the week off).
+        week?.weekNumber != null
+          ? { value: String(week.weekNumber), label: `of ${week.of} ${plural(week.of, "week", "weeks")}` }
+          : { value: String(weeks), label: plural(weeks, "week", "weeks") },
         { value: String(toFinish), label: plural(toFinish, "register to finish", "registers to finish") },
         { value: String(standing.takingPart ?? 0), label: "taking part" },
       ];

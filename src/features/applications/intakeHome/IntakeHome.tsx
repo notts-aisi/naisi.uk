@@ -67,6 +67,14 @@ function MilestoneLine({ milestones, sentence }: { milestones: Milestone[]; sent
       {sentence.rest ? ` ${sentence.rest}` : ""}
     </p>
   );
+  // A cancelled course has no milestones: its sentence alone says where it stands.
+  if (milestones.length === 0) {
+    return (
+      <Card as="section" padding="md" className={styles.lineCard} aria-label="Where this course stands">
+        {line}
+      </Card>
+    );
+  }
   return (
     <Card as="section" padding="md" className={styles.lineCard} aria-label="Where this course stands">
       <div className={styles.wide}>
@@ -170,7 +178,7 @@ function ThisWeek({ week }: { week: ThisWeekView }) {
         </Link>
       </div>
       {week.rows.length === 0 ? (
-        <EmptyState size="card" title="No group meets this week" body="A group’s sessions show here once it has a day and a time." />
+        <EmptyState size="card" title="No sessions this week" body={week.nextWeek ?? undefined} />
       ) : (
         <div className={styles.tableBox}>
           <table className={styles.table}>
@@ -302,7 +310,7 @@ function People({ card }: { card: PeopleCard }) {
               {card.rows.map((row) => (
                 <tr key={row.uid}>
                   <th scope="row" className={styles.rowName}>
-                    <Link href={row.href}>{row.name}</Link>
+                    {row.href ? <Link href={row.href}>{row.name}</Link> : row.name}
                   </th>
                   <td data-label="On this course as">
                     <span className={styles.pills}>
