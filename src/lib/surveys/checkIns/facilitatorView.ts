@@ -8,6 +8,7 @@ import { pageCodeShape } from "@/lib/qr/pageCode";
 import { answersOf, isOpen, peopleOf, sentCountOf } from "../repo";
 import { checkInSurveyId } from "./ids";
 import { facilitatorCount, windowState, type FacilitatorCount } from "./model";
+import { checkInProgrammeOf } from "./programme";
 import { readCheckInSession, readRegisterMarks } from "./sessionRead";
 import {
   closeConfirmWords,
@@ -24,7 +25,9 @@ import {
  * view of a check-in a facilitator ever reads.
  *
  *  - Before it is opened, within its window (from the session's start until
- *    11pm the next day): that it can be opened, when it would close, and
+ *    11pm the next day), on a run no intake names (`checkInProgrammeOf`, the
+ *    opener's own question: check-ins are not made for an intake yet, so
+ *    nothing is offered there): that it can be opened, when it would close, and
  *    which of the register's rows it can reach (the rows
  *    Publish has told, never the group's facilitators), so the button counts
  *    who it is for from the marks on the screen. An admin's register also
@@ -161,7 +164,8 @@ export async function checkInRegisterView(
       heading: totalsHeadingWords(survey.audience.weekNumber, survey.checkIn.groupName || group.name),
       ...totalsLines(count),
     };
-  } else if (window && !session.cancelled && windowState(window, now) === "now") {
+  } else if (window && !session.cancelled && windowState(window, now) === "now" && (await checkInProgrammeOf(db, runId)).state !== "intake") {
+    // Nothing to open on a run an intake names: the opener refuses it, by the same question.
     const [register, roster] = await Promise.all([
       readRegisterMarks(db, runId, group.id, session),
       loadToldRegisterMembers(db, runId, group.id, session.weekNumber),

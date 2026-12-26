@@ -6373,8 +6373,13 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
   [
-    "src/lib/surveys/checkIns/open.ts",
-    { doors: [], why: "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run it falls closed, and no check-in opens for an intake's group" },
+    "src/lib/surveys/checkIns/programme.ts",
+    {
+      doors: [],
+      why:
+        "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run " +
+        "it says so: the opener refuses it, no check-in opens for an intake's group, and the register's card offers nothing to open",
+    },
   ],
   [
     "src/lib/surveys/personFacts.ts",
