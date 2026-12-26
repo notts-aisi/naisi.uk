@@ -1,0 +1,192 @@
+import { londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
+import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME } from "../formState";
+import { INTAKE_LIMITS, type PhaseColour, type TimelinePhase, type TimelineWeek } from "../model";
+import { partsOf, type SetUpView } from "./model";
+
+/**
+ * AN INTAKE'S DATES AND WEEKS AS A FORM HOLDS THEM, and the change it sends.
+ * The Settings tab's Dates card and the guided page's Dates step hold the
+ * same form, so the two say and send the same.
+ *
+ * An instant (when applications open, apply by, when they close) is entered
+ * as a London day and time and sent as an ISO instant; a civil date (decisions
+ * by, groups go out, week 1) is entered and sent as a day. Nothing reads the
+ * browser's own zone.
+ *
+ * THE WEEKS are parts: runs of weeks in one phase, each with a session each
+ * week or none, in order from week 1. The form keeps each week's title and
+ * summary (the public page's) by its number, and a week before week 1 as it
+ * is, and sends the timeline they make with the run's week plan made from it
+ * (`writeWeekPlan`), only when the weeks changed.
+ *
+ * Pure, and safe in a browser.
+ */
+
+export type FormPart = { id: string; name: string; colour: PhaseColour; weeks: number; sessions: boolean };
+
+export type DatesForm = {
+  opensDay: string;
+  opensTime: string;
+  applyByDay: string;
+  applyByTime: string;
+  closesDay: string;
+  closesTime: string;
+  resultsBy: string;
+  groupsOut: string;
+  week1: string;
+  parts: FormPart[];
+};
+
+/** The time applications close on the day rolling applications end, when only the day was entered. */
+export const DEFAULT_ROLLING_END_TIME = "17:00";
+
+/** The names two parts are given when nobody has named them yet. */
+export const TAUGHT_WEEKS = "Taught weeks";
+export const PROJECT_WEEKS = "Project weeks";
+
+function clockOf(iso: string | null): { day: string; time: string } | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const wall = londonWallClockOf(at);
+  return { day: wall.dateKey, time: wall.hhmm };
+}
+
+/** The form for an intake as it is stored. An intake with no weeks yet starts with one part of the run's taught weeks, or none. */
+export function datesFormOf(view: Pick<SetUpView, "opensAt" | "applyBy" | "rollingEndsAt" | "resultsBy" | "groupsOutOn" | "week1" | "timeline" | "plan">): DatesForm {
+  const opens = clockOf(view.opensAt);
+  const closes = clockOf(view.applyBy);
+  const ends = clockOf(view.rollingEndsAt);
+  const parts: FormPart[] = partsOf(view.timeline).map((part, index) => ({
+    id: part.id || `part-${index + 1}`,
+    name: part.name,
+    colour: part.colour,
+    weeks: part.to - part.from + 1,
+    sessions: part.sessions,
+  }));
+  if (parts.length === 0) {
+    const taught = (view.plan ?? []).filter((slot) => slot.kind === "week").length;
+    if (taught > 0) parts.push({ id: "taught-weeks", name: TAUGHT_WEEKS, colour: "programme", weeks: taught, sessions: true });
+  }
+  return {
+    opensDay: opens?.day ?? "",
+    opensTime: opens?.time ?? DEFAULT_OPEN_TIME,
+    applyByDay: closes?.day ?? "",
+    applyByTime: closes?.time ?? DEFAULT_CLOSE_TIME,
+    closesDay: ends?.day ?? "",
+    closesTime: ends?.time ?? DEFAULT_ROLLING_END_TIME,
+    resultsBy: view.resultsBy ?? "",
+    groupsOut: view.groupsOutOn ?? "",
+    week1: view.week1 ?? "",
+    parts,
+  };
+}
+
+/** How many weeks the parts make. */
+export function totalWeeks(parts: readonly FormPart[]): number {
+  return parts.reduce((sum, part) => sum + part.weeks, 0);
+}
+
+/** The first and last week of each part, in order. */
+export function spansOf(parts: readonly FormPart[]): { from: number; to: number }[] {
+  let next = 1;
+  return parts.map((part) => {
+    const span = { from: next, to: next + part.weeks - 1 };
+    next += part.weeks;
+    return span;
+  });
+}
+
+/** The parts with the total set to `count`: the last part grows or shrinks, and parts left with no week go. */
+export function withTotal(parts: readonly FormPart[], count: number): FormPart[] {
+  const wanted = Math.max(0, Math.min(INTAKE_LIMITS.maxTimelineWeeks, Math.floor(count)));
+  const out = parts.map((part) => ({ ...part }));
+  if (out.length === 0) return wanted > 0 ? [{ id: "taught-weeks", name: TAUGHT_WEEKS, colour: "programme", weeks: wanted, sessions: true }] : [];
+  let diff = wanted - totalWeeks(out);
+  while (diff !== 0 && out.length > 0) {
+    const last = out[out.length - 1];
+    if (diff > 0) {
+      last.weeks += diff;
+      diff = 0;
+    } else {
+      const take = Math.min(last.weeks, -diff);
+      last.weeks -= take;
+      diff += take;
+      if (last.weeks === 0) out.pop();
+    }
+  }
+  return out;
+}
+
+/** A part added at the end: a week of project work with no session, under an id no part has. */
+export function withPartAdded(parts: readonly FormPart[]): FormPart[] {
+  const taken = new Set(parts.map((part) => part.id));
+  let n = parts.length + 1;
+  while (taken.has(`part-${n}`)) n += 1;
+  return [...parts.map((part) => ({ ...part })), { id: `part-${n}`, name: PROJECT_WEEKS, colour: "second", weeks: 1, sessions: false }];
+}
+
+/** The timeline the parts make: each week numbered in turn in its part's phase, keeping each number's title and summary, and a week 0 as it was. */
+export function timelineOfParts(
+  parts: readonly FormPart[],
+  stored: { phases: readonly TimelinePhase[]; weeks: readonly TimelineWeek[] },
+): { phases: (Omit<TimelinePhase, "sessions"> & { sessions: "weekly" | "none" })[]; weeks: TimelineWeek[] } {
+  const phases = parts.map((part) => ({ id: part.id, name: part.name.trim(), colour: part.colour, sessions: part.sessions ? ("weekly" as const) : ("none" as const) }));
+  const weeks: TimelineWeek[] = [];
+  const nought = stored.weeks.find((week) => week.number === 0);
+  if (nought) weeks.push({ ...nought, phaseId: nought.phaseId && phases.some((phase) => phase.id === nought.phaseId) ? nought.phaseId : null });
+  for (const [index, span] of spansOf(parts).entries()) {
+    for (let number = span.from; number <= span.to; number += 1) {
+      const kept = stored.weeks.find((week) => week.number === number);
+      weeks.push({ number, title: kept?.title ?? "", phaseId: parts[index].id, summary: kept?.summary ?? "" });
+    }
+  }
+  return { phases, weeks };
+}
+
+export type DatesBody = { ok: true; body: Record<string, unknown> } | { ok: false; error: string };
+
+export const DATES_NOT_REAL = "Give the dates and times as real ones.";
+export const NAME_EVERY_PART = "Give every part of the weeks a name.";
+export const TOO_MANY_WEEKS = `A course has at most ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`;
+
+/**
+ * What to send for the form: only the fields that differ from `from`, the
+ * weeks only when they changed (with the run's plan made from them), week 1
+ * never while it is fixed, and the dates' mark that somebody has said they
+ * are right, always: saving the dates is saying so.
+ */
+export function datesBody(
+  form: DatesForm,
+  from: DatesForm,
+  stored: { phases: readonly TimelinePhase[]; weeks: readonly TimelineWeek[] },
+  week1Fixed: boolean,
+): DatesBody {
+  const body: Record<string, unknown> = {};
+  const instant = (day: string, time: string, fallback: string) => (day ? londonWallClockToInstant(day, time || fallback).toISOString() : null);
+  try {
+    if (form.opensDay !== from.opensDay || form.opensTime !== from.opensTime) body.opensAt = instant(form.opensDay, form.opensTime, DEFAULT_OPEN_TIME);
+    if (form.applyByDay !== from.applyByDay || form.applyByTime !== from.applyByTime) {
+      body.applyBy = instant(form.applyByDay, form.applyByTime, DEFAULT_CLOSE_TIME);
+    }
+    if (form.closesDay !== from.closesDay || form.closesTime !== from.closesTime) {
+      body.rollingEndsAt = instant(form.closesDay, form.closesTime, DEFAULT_ROLLING_END_TIME);
+    }
+  } catch {
+    return { ok: false, error: DATES_NOT_REAL };
+  }
+  if (form.resultsBy !== from.resultsBy) body.resultsBy = form.resultsBy || null;
+  if (form.groupsOut !== from.groupsOut) body.groupsOutOn = form.groupsOut || null;
+  if (!week1Fixed && form.week1 !== from.week1) {
+    // A first day, once set, is changed and never cleared.
+    if (form.week1) body.week1 = form.week1;
+  }
+  if (JSON.stringify(form.parts) !== JSON.stringify(from.parts)) {
+    if (form.parts.some((part) => !part.name.trim())) return { ok: false, error: NAME_EVERY_PART };
+    if (totalWeeks(form.parts) > INTAKE_LIMITS.maxTimelineWeeks) return { ok: false, error: TOO_MANY_WEEKS };
+    body.timeline = timelineOfParts(form.parts, stored);
+    body.writeWeekPlan = true;
+  }
+  body.checked = { dates: true };
+  return { ok: true, body };
+}

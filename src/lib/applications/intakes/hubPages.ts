@@ -54,6 +54,7 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "surveys/[surveyId]",
   "ratings",
   "anonymous-feedback",
+  "settings",
 ]);
 
 /**

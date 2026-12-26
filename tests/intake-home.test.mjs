@@ -306,10 +306,11 @@ const labels = (tabs) => tabs.map((tab) => tab.label);
 
 describe("2. the tabs", () => {
   test("an intake's bar: Home first, then a tab only once its page opens for an intake and it has something in it", () => {
+    // CHANGED ON PURPOSE: an intake's own Settings tab is last, from the day the intake exists.
     const setUp = tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6 });
-    assert.deepEqual(labels(setUp), ["Home", "Review", "Ready to send", "People", "Weeks", "Application form"]);
+    assert.deepEqual(labels(setUp), ["Home", "Review", "Ready to send", "People", "Weeks", "Application form", "Settings"]);
     const offered = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 0, weeks: 6 });
-    assert.deepEqual(labels(offered), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form"]);
+    assert.deepEqual(labels(offered), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Settings"]);
     // A group already there has something in it before any offer.
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 2, weeks: 6 })).includes("Groups"));
     // From the day groups go out the delivery tabs join, each only once its page opens for an intake.
@@ -319,15 +320,16 @@ describe("2. the tabs", () => {
     }
     for (const tab of out) assert.ok(hubPages.INTAKE_HUB_PAGES.has(tab.segment), `${tab.segment} is drawn for an intake and does not open for one`);
     // Every page of the four opens for an intake now, so all four join on that day, in a combined form's order.
-    assert.deepEqual(labels(out), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys"]);
+    assert.deepEqual(labels(out), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
     // Before that day none of them is drawn, but for the one whose page is on screen.
     assert.ok(!labels(offered).some((label) => ["Attendance", "Coursework", "Messages", "Surveys"].includes(label)));
     assert.deepEqual(
       labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 2, weeks: 6, current: "surveys" })),
-      ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Surveys"],
+      ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Surveys", "Settings"],
     );
-    // No Overview, and no Settings, which does not open for an intake.
+    // No Overview, and not a combined form's Settings: an intake's Settings is its own page.
     assert.ok(!out.some((tab) => tab.segment === "overview" || tab.segment === "setup"));
+    assert.equal(out[out.length - 1].segment, "settings");
     // The page on screen keeps its tab.
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "groups" })).includes("Groups"));
     // A reviewer: Review alone, as today.

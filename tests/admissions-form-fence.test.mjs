@@ -625,6 +625,17 @@ const ROUND_SURFACES = {
       "forwards it to the programme's own address; a round of the older kind is no term to the hub's loader, and the page says " +
       "there is no programme here",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Settings, for an admin and the intake's lead, through loadIntakeSetUp, which reads the term as a term of its " +
+      "own kind (readTerm) and asks the caller's role on the intake at the point of use; a reviewer is sent to Review",
+    why:
+      "an intake's own Settings, which a programme on a combined form does not have (its Settings tab is setup, unchanged): " +
+      "loadIntakeSetUp answers one as combined and the page forwards it to the programme's own address; a round of the older kind " +
+      "is no term, and the page says there is no programme here",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
     perCourse: "not-found",
@@ -3150,6 +3161,22 @@ const ROUND_READERS = new Map([
       why:
         "reads a round by its id and asks it what it is through readTerm, which asks the contract's two questions; a combined form " +
         "and a round of the older kind are answered as no intake before anything else is read",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/setUp/load.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads one intake of a per-course term through readTerm, with its settings, its run, its places held and its own " +
+        "questions, for its Settings tab, the page that sets it up and its home's checklist",
+      asks: 0,
+      proof: ["const read = readTerm(snap.id, snap.data());", 'if (read.kind === "legacy") {'],
+      why:
+        "reads a round by its id and asks it what it is through readTerm, which asks the contract's two questions; a combined " +
+        "form is answered as combined to a caller with a role on the programme (its own Settings are unchanged) and as nothing to " +
+        "anybody else, and a round of the older kind is no term",
     },
   ],
   [
@@ -5694,6 +5721,19 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx",
     { doors: [], why: "an intake's home, through loadIntakeHome: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
+  ],
+  [
+    "src/lib/applications/intakes/setUp/load.ts",
+    {
+      doors: ["loadIntakeSetUp"],
+      why:
+        "one intake as its setting up shows it: the caller's role on the intake first, then its dates, places, weeks, lead and " +
+        "reviewers, its email tests and its own questions; it hands on plain data, and answers a combined form's programme as combined",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings/page.tsx",
+    { doors: [], why: "an intake's Settings, through loadIntakeSetUp: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
   ],
   [
     "src/features/applications/intakeHome/IntakeFrame.tsx",

@@ -2204,6 +2204,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the emulator seed holds an intake with a sent offer and a run in its taught weeks, and a spec opens its home as the lead.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings": {
+    reason:
+      "Course hub: an intake's Settings (its dates and weeks, places and groups, how people join, who leads and reviews, and what only an admin may change) for an intake of a per-course term, its lead and admins. Who it opens for, what a lead may and may not change on the server, and what the page draws are executed by tests/intake-set-up.test.mjs and tests/intake-settings.test.mjs against the in-memory store, with the real page, loader and route.",
+    coverWhen:
+      "When the emulator seed holds an intake of a per-course term with a lead, and a spec opens its Settings as the lead and as an admin.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     reason:
       "Course hub: Copy weeks from the course, a page of the Weeks tab; its every caller and the copy it sends (never an overwrite) are executed by tests/course-hub-weeks-tab.test.mjs, and its saved templates (listed, copied into empty weeks only, saved and deleted by admins) by tests/course-hub-weeks-templates.test.mjs.",
