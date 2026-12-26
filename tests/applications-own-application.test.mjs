@@ -254,6 +254,11 @@ const READS_THE_LISTS = {
     why: "search, for a programme's lead: the form's sent applications and decisions, read once and handed to the People tab's own reader for each programme the lead leads, so search finds exactly the tab's rows, an admin who applied included. It reads nobody until the term is marked as sent, when there is nothing left for anybody to learn early",
     holds: "after-the-send",
   },
+  "lib/applications/intakes/everybody/load.ts#formParticipants": {
+    kind: "everybody",
+    why: "everybody on a programme for its lead and admins: the form's sent applications and decisions handed to the People tab's own model, so the list's participants are exactly the tab's rows, an admin who applied included. It reads nobody until the term is marked as sent, when there is nothing left for anybody to learn early",
+    holds: "after-the-send",
+  },
   "lib/audience/load.ts#readPlaces": {
     kind: "everybody",
     why: "who a message may be for: everybody holding a place on each of the term's programmes, and everybody invited who has not answered, for an admin's tags and a programme lead's, an admin who applied included, by the hand-over's own test. It reads nobody until the term is marked as sent, when there is nothing left for anybody to learn early",

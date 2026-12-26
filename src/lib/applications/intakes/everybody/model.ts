@@ -115,7 +115,12 @@ export type Place = {
   replyBy: Day | null;
   /** The day they said they are coming, or accepted the invitation, when it is on record. */
   saidYesOn: Day | null;
-  /** The group their seat on the run is in, with whether Publish has told them. Null with no seat in a group. */
+  /**
+   * The group their seat on the run names, among the groups that still meet,
+   * with whether Publish has told them. For somebody who left, the group they
+   * were in while the seat still names it (a take-off clears it). Null with
+   * no seat in such a group.
+   */
   group: (GroupRef & { told: boolean }) | null;
   /** The day the place ended (gave it back, said no, left, taken off), when it is on record. */
   endedOn: Day | null;

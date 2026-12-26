@@ -516,6 +516,10 @@ const READERS = {
     kinds: ["now"],
     why: "search says the group somebody is in now: an admin's line reads the group their place names, and a facilitator's list is the group page's own rows (listGroups), which reads each week's group as the page does",
   },
+  "lib/applications/intakes/everybody/load.ts": {
+    kinds: ["now"],
+    why: "everybody on a course says the group each place is in now, the group its seat names, and the group a facilitator runs now; a session given to somebody is named by its own register's group and week as the register holds them, never worked out from a place",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {
