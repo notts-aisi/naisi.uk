@@ -5,7 +5,7 @@ import MessagesNotYours from "@/features/courses/updates/MessagesNotYours";
 import UpdateComposer from "@/features/courses/updates/UpdateComposer";
 import { StaffUpdatesSection } from "@/features/courses/updates/UpdatesList";
 import styles from "@/features/courses/updates/Messages.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { updateAudienceCounts } from "@/lib/courses/updates/audience";
 import { loadRunGroups, loadUpdatesFor, updateReadingOf } from "@/lib/courses/updates/readers";
 import { composerAudiences, staffUpdateRows } from "@/lib/courses/updates/views";
@@ -23,12 +23,16 @@ import { messageWriterOf } from "@/lib/messages/writers";
  * below it every update on the run the programme names, newest first, each
  * with who it was to and what its email did.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read; a reviewer is told the tab is the lead's
- * and an admin's. The updates are read through the one reader
- * (`updateReadingOf`), which answers "every update" for exactly those two on
- * the run their programme names. The press is the updates route, which asks
- * again who the caller is on the run.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided
+ * from the term before the run is read; a reviewer is told the tab is the
+ * lead's and an admin's. The term is a combined form or a term whose courses
+ * each take their own applications: an intake of one is drawn exactly as a
+ * programme is, because everything below the gate is the run's own (its
+ * groups, its places, its updates). The updates are read through the one
+ * reader (`updateReadingOf`), which answers "every update" for exactly those
+ * two on the run their programme or intake names. The press is the updates
+ * route, which asks again who the caller is on the run, through the same
+ * reading of both kinds of term (`runStaffingOf`).
  *
  * The board's "Next week's email" table belongs to the scheduled email's own
  * piece of work and is not drawn here.
@@ -37,6 +41,8 @@ import { messageWriterOf } from "@/lib/messages/writers";
  * where a message can be posted here as well. Drawn only when the programme
  * is one of this term's and Messages would start with it for the person
  * reading (`postTargetsOf`), so the link never opens an empty composer.
+ * Messages chooses its term from the combined forms alone, so for an intake
+ * it never would, and the link is not drawn.
  */
 export default async function ProgrammeMessagesPage({
   params,
@@ -45,7 +51,7 @@ export default async function ProgrammeMessagesPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <MessagesNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

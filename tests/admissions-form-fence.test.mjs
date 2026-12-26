@@ -640,10 +640,15 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Messages tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; the updates, their audiences and their counts are the run's own, read and sent through the " +
+      "run's updates route, and the way to Messages is not drawn, since Messages starts from a combined form only",
     why:
       "one programme's Messages tab, the updates to the people on the run it names. It reaches the round only " +
-      "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
@@ -6351,6 +6356,12 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind/route.ts",
     { doors: [], why: "reminding one group's facilitators about a register, for an intake as for a programme: a group of the intake's run" },
+  ],
+  // The Messages tab, moved onto loadHubProgrammeRun: everything under its
+  // gate is the run's own (its groups, its told places, its updates).
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages/page.tsx",
+    { doors: [], why: "the Messages tab, for an intake as for a programme: the updates on the run the intake names, and the composer's counts of that run's told places and facilitators" },
   ],
 ]);
 
