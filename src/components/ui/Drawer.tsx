@@ -30,6 +30,12 @@ type Props = {
    * to match PublicHeader's --bp-md. AppShell passes 60 to match --bp-lg.
    */
   closeAboveRem?: number;
+  /**
+   * The panel keeps only the device's safe-area insets as its padding and the
+   * consumer spaces its own contents: for a menu that has to fit a phone's
+   * screen. Off by default, so every other drawer keeps its 1.5rem.
+   */
+  flush?: boolean;
 };
 
 /**
@@ -47,6 +53,7 @@ export default function Drawer({
   ariaLabel,
   children,
   closeAboveRem = 48,
+  flush = false,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -118,7 +125,7 @@ export default function Drawer({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        className={`${styles.panel} ${open ? styles.panelOpen : ""}`}
+        className={`${styles.panel} ${flush ? styles.panelFlush : ""} ${open ? styles.panelOpen : ""}`}
       >
         {typeof children === "function" ? children(dismiss) : children}
       </div>

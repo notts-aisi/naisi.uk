@@ -793,11 +793,26 @@
 .drawerBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   flex: 1 1 auto;
   min-height: 0;
-  /* The panel pads by 1.5rem; the design's menu sits 12px from its edge. */
-  margin-inline: calc(var(--space-3) * -1);
+  /* The panel is flush (it keeps only the safe-area insets), so the menu
+     spaces itself: its rows sit 12px from the panel's edge, as designed. */
+  padding-inline: var(--space-3);
+}
+/* Two lines of a long name sit closer than a paragraph's, so a name that
+   wraps takes less of the screen. A one-line row is 44px whatever this says. */
+.drawerBody .navLink {
+  line-height: var(--leading-snug);
+}
+
+/* The search box, in its own place under the head, with no room under it
+   beyond its own 44px. */
+.drawerSearch {
+  flex: none;
+  padding-top: var(--space-1);
+}
+.drawerSearch > button {
+  margin: 0;
 }
 .drawerBody .nav {
   flex: 1 1 auto;
@@ -824,7 +839,8 @@
   border-top: 1px solid var(--color-border);
 }
 .drawerBody .navTermLabel {
-  padding-top: var(--space-1);
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 /* The brand on the left, Close on the right, ruled off from the list. */
@@ -835,7 +851,7 @@
   gap: var(--space-2);
   flex: none;
   min-height: 2.75rem;
-  padding: 0 0 var(--space-2) var(--space-2);
+  padding: 2px 0 2px var(--space-3);
   border-bottom: 1px solid var(--color-border);
   line-height: 1;
 }
@@ -867,7 +883,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   margin-top: 0;
-  padding-top: var(--space-2);
+  padding-block: 2px;
 }
 .drawerBody .userBlock {
   flex: 1 1 auto;

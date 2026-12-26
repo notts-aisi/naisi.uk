@@ -31,15 +31,16 @@ import {
   bottomBarFor,
   currentEntry,
   menuFor,
+  openingOnPage,
   reviewWords,
   roleInWords,
   sectionReview,
-  sectionStartingOpen,
   sectionWaiting,
   shownMenu,
   type NavEntry,
   type NavGroup,
   type NavRule,
+  type Opening,
 } from "./appNav";
 import styles from "./AppShell.module.css";
 
@@ -389,12 +390,19 @@ export default function AppShell({
 
   // WHICH SECTIONS ARE OPEN. Worked out from the page each time and never
   // stored: the section holding the current page starts open, and on a page
-  // no section holds a person's own work does (`sectionStartingOpen`). What
-  // somebody opens or closes holds for this page only, so each choice is
-  // kept with the address it was made on and reads as nothing elsewhere.
-  // On a laptop several may be open; on a phone one, so opening a section
-  // closes the other.
-  const startsOpen = sectionStartingOpen(visibleGroups, current, role === "admin");
+  // no section holds a person's own work does (`sectionStartingOpen`). Once
+  // the menu is drawn on a page, an answer that comes late does not close the
+  // section that started open (`openingOnPage`), unless the current page's own
+  // section changes. What somebody opens or closes holds for this page only,
+  // so each choice is kept with the address it was made on and reads as
+  // nothing elsewhere. On a laptop several may be open; on a phone one, so
+  // opening a section closes the other.
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const nextOpening = openingOnPage(opening, pathname, visibleGroups, current, role === "admin");
+  // Kept from one render to the next as React keeps what a render learned:
+  // set while rendering, only when it changed, so it settles at once.
+  if (nextOpening !== opening) setOpening(nextOpening);
+  const startsOpen = nextOpening.open;
   const [sidebarChoices, setSidebarChoices] = useState<{ path: string; open: Record<string, boolean> }>({ path: "", open: {} });
   const sidebarOwn = sidebarChoices.path === pathname ? sidebarChoices.open : {};
   const sidebarSectionOpen = (id: string) => sidebarOwn[id] ?? id === startsOpen;
@@ -814,6 +822,7 @@ export default function AppShell({
           id={NAV_DRAWER_ID}
           ariaLabel="App navigation"
           closeAboveRem={60}
+          flush
         >
           {(dismiss) => (
             <div className={styles.drawerBody}>
@@ -828,13 +837,15 @@ export default function AppShell({
                 </button>
               </div>
               {searches && (
-                <SearchButton
-                  programmes={findsProgrammes}
-                  onOpen={() => {
-                    setDrawerOpen(false);
-                    setSearchOpen(true);
-                  }}
-                />
+                <div className={styles.drawerSearch}>
+                  <SearchButton
+                    programmes={findsProgrammes}
+                    onOpen={() => {
+                      setDrawerOpen(false);
+                      setSearchOpen(true);
+                    }}
+                  />
+                </div>
               )}
               {/* Only the list scrolls, if it must: the brand and Close above
                   it and the name and Sign out below it stay on the screen. */}

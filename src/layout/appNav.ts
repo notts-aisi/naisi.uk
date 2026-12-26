@@ -482,6 +482,36 @@ export function sectionStartingOpen(groups: readonly NavGroup[], current: NavEnt
   return own?.id ?? null;
 }
 
+/** What started open on one page, and the section that held its current entry when it did. */
+export type Opening = { path: string; holding: string | null; open: string | null };
+
+/**
+ * WHAT STARTS OPEN, KEPT FOR THE PAGE. The menu is drawn before every answer
+ * it asks for has come (the groups somebody facilitates, the courses they are
+ * on, the courses listed under Courses), and an answer that comes late can
+ * change which section `sectionStartingOpen` would pick. Once a section is
+ * open on a page it stays the one that started open while the page and the
+ * section holding its current entry stay the same, so nothing closes under
+ * somebody reading it. A later answer opens a section only when none was
+ * open, or the one that was is no longer drawn. A new page, or a current
+ * entry in another section (an answer that adds the page's own entry), is
+ * worked out afresh. Hands back `previous` itself when nothing changed.
+ */
+export function openingOnPage(
+  previous: Opening | null,
+  path: string,
+  groups: readonly NavGroup[],
+  current: NavEntry | null,
+  isAdmin: boolean,
+): Opening {
+  const holding = sectionHolding(groups, current);
+  const fresh = sectionStartingOpen(groups, current, isAdmin);
+  if (!previous || previous.path !== path || previous.holding !== holding) return { path, holding, open: fresh };
+  if (previous.open === fresh) return previous;
+  const stillDrawn = previous.open !== null && groups.some((group) => group.id === previous.open);
+  return stillDrawn ? previous : { path, holding, open: fresh };
+}
+
 /** How many people wait to join, as a section's entries carry it: drawn on the section's heading while it is closed. */
 export function sectionWaiting(group: NavGroup, joinRequests: number): number {
   return group.entries.some((entry) => entry.count === "joinRequests") ? joinRequests : 0;
