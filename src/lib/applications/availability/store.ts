@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { AvailabilityMask } from "@/lib/admissions/availability";
-import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
+import { campusListOf, mainCampusOf, type MainCampus } from "@/lib/courses/campus";
 import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../intakes/collections";
 import {
@@ -10,13 +10,14 @@ import {
   normaliseAvailability,
   readDays,
   storedForm,
-  withMainCampus,
+  withCampuses,
   withUsualWeek,
   withWeek,
   withWeekRight,
   readWeek,
   viewOf,
   type AvailabilityRecord,
+  type CampusSave,
 } from "./model";
 
 /**
@@ -55,6 +56,22 @@ export function requireMainCampus(raw: unknown): MainCampus {
   const campus = mainCampusOf(raw);
   if (!campus) throw new AvailabilityError(MAIN_CAMPUS_REFUSED);
   return campus;
+}
+
+/**
+ * WHAT A SAVE SAYS ABOUT CAMPUSES, from a request's body: the main campus
+ * (`campus`, required, as `requireMainCampus`), and the two lists as ticked
+ * when the person saved (`weekdayCampuses`, `weekendCampuses`). A list is read
+ * through `campusListOf`: a value that is not one of the three is dropped, and
+ * a body that carries no list (a page drawn before the questions) leaves the
+ * stored one as it is, said or not said.
+ */
+export function campusSaveOf(body: Record<string, unknown> | null | undefined): CampusSave {
+  return {
+    mainCampus: requireMainCampus(body?.campus),
+    weekdayCampuses: campusListOf(body?.weekdayCampuses),
+    weekendCampuses: campusListOf(body?.weekendCampuses),
+  };
 }
 
 function refOf(db: Firestore, uid: string) {
@@ -115,19 +132,29 @@ export async function saveUsualWeek(
 }
 
 /**
- * WRITE THE MAIN CAMPUS ON ITS OWN, for the application's time step, where it
- * is saved as it is chosen. `campus` is one of the three (the caller has read
- * it through `mainCampusOf`); `options` are as `saveUsualWeek`'s. ONE merge
- * write and no read, so it is safe after a transaction's reads; the week is
- * left exactly as it is stored. It creates the record when there is none.
+ * WRITE THE CAMPUSES ON THEIR OWN, for the application's time step, where they
+ * are saved as they are chosen and ticked. `current` is the person's record as
+ * the caller read it inside `options.tx` (or just before, with no
+ * transaction), because a new main campus leaves the weekday list as stored;
+ * `save` is as `campusSaveOf` reads it. ONE merge write of the three fields,
+ * so the week is left exactly as it is stored. It creates the record when
+ * there is none.
  */
-export async function saveMainCampus(
+export async function saveCampuses(
   db: Firestore,
   uid: string,
-  campus: MainCampus,
+  current: AvailabilityRecord,
+  save: CampusSave,
   options: { tx?: Transaction; now?: Date } = {},
 ): Promise<void> {
-  const write = { mainCampus: requireMainCampus(campus), updatedAt: (options.now ?? new Date()).toISOString() };
+  const now = options.now ?? new Date();
+  const next = withCampuses(current, { ...save, mainCampus: requireMainCampus(save.mainCampus) }, now);
+  const write = {
+    mainCampus: next.mainCampus,
+    weekdayCampuses: next.weekdayCampuses === null ? null : [...next.weekdayCampuses],
+    weekendCampuses: next.weekendCampuses === null ? null : [...next.weekendCampuses],
+    updatedAt: now.toISOString(),
+  };
   const ref = refOf(db, uid);
   if (options.tx) options.tx.set(ref, write, { merge: true });
   else await ref.set(write, { merge: true });
@@ -135,15 +162,16 @@ export async function saveMainCampus(
 
 /**
  * The usual week, written by the person's own route: the same write, then the
- * record as it now stands. `campus`, when given, is written with it in the
- * same transaction (the route requires it; see `requireMainCampus`).
+ * record as it now stands. `campus`, when given, is what the save says about
+ * campuses (`campusSaveOf`), written with it in the same transaction (the
+ * route requires a main campus; see `requireMainCampus`).
  */
 export async function changeUsualWeek(
   db: Firestore,
   uid: string,
   days: unknown,
   now: Date,
-  campus?: MainCampus,
+  campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   const read = readDays(days);
   if (!read) throw new AvailabilityError(DAYS_REFUSED);
@@ -156,9 +184,9 @@ export async function changeUsualWeek(
   });
 }
 
-/** The record with the campus a save carried, or as it was when it carried none. */
-function withCampus(record: AvailabilityRecord, campus: MainCampus | undefined, now: Date): AvailabilityRecord {
-  return campus === undefined ? record : withMainCampus(record, requireMainCampus(campus), now);
+/** The record with the campuses a save carried, or as it was when it carried none. */
+function withCampus(record: AvailabilityRecord, campus: CampusSave | undefined, now: Date): AvailabilityRecord {
+  return campus === undefined ? record : withCampuses(record, { ...campus, mainCampus: requireMainCampus(campus.mainCampus) }, now);
 }
 
 /** One week as painted: only its differences from the usual week are kept. `campus` as `changeUsualWeek`'s. */
@@ -168,7 +196,7 @@ export async function changeWeek(
   monday: unknown,
   days: unknown,
   now: Date,
-  campus?: MainCampus,
+  campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const read = readDays(days);
@@ -197,7 +225,7 @@ export async function markWeekRight(
   days: unknown,
   usual: unknown,
   now: Date,
-  campus?: MainCampus,
+  campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const week = readDays(days);

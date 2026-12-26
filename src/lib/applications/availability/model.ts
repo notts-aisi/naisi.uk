@@ -10,7 +10,7 @@ import {
   type AvailabilityMask,
 } from "@/lib/admissions/availability";
 import { own } from "@/lib/applications/keys";
-import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
+import { campusAnswerOf, withCampusAnswer, type CampusList, type MainCampus } from "@/lib/courses/campus";
 import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 
 /**
@@ -35,8 +35,20 @@ import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/
  *    while they have not said. A record saved before the question existed has
  *    none and reads as not said. Written only by the person, with their week:
  *    every save on When you're free carries it, and the application's time
- *    step saves it on its own. It is read apart from the grid, so a week that
- *    cannot be read never hides a campus that can.
+ *    step saves it apart from the week, with the two lists below. It is read
+ *    apart from the grid, so a week that cannot be read never hides a campus
+ *    that can.
+ *  - `weekdayCampuses`: the campuses they can ALSO get to on weekdays (never
+ *    the main one), and `weekendCampuses`: the campuses they can get to at
+ *    weekends (any of the three). Each is null while NOT SAID, or a list,
+ *    which may be empty ("nowhere else"). A record saved before the questions
+ *    existed, or by anything that does not ask them, has none and reads not
+ *    said. Saved with the main campus, as ticked when the person saves or
+ *    sends; a save that does not carry a list leaves it as it was. A new main
+ *    campus leaves the weekday list; the weekend list stays as said. Read,
+ *    like the main campus, apart from the grid, each value through
+ *    `campusListOf` (`src/lib/courses/campus.ts`): anything that is not one
+ *    of the three is dropped.
  *
  * Changing the usual week leaves every stored week's differences as they
  * are: a difference is a difference from whatever the usual week then is.
@@ -93,6 +105,10 @@ export type AvailabilityRecord = {
   weeks: Record<string, WeekChange>;
   /** One of the three real campuses, or null while the person has not said. */
   mainCampus: MainCampus | null;
+  /** Where else they can get to on weekdays (never the main campus), or null while not said. */
+  weekdayCampuses: CampusList;
+  /** Where they can get to at weekends, or null while not said. */
+  weekendCampuses: CampusList;
   updatedAt: string | null;
 };
 
@@ -111,7 +127,15 @@ export type WeekReading = {
 export type Columns = boolean[][];
 
 export function emptyRecord(): AvailabilityRecord {
-  return { grid: { ...AVAILABILITY_GRID }, usualWeek: emptyMask(AVAILABILITY_GRID), weeks: {}, mainCampus: null, updatedAt: null };
+  return {
+    grid: { ...AVAILABILITY_GRID },
+    usualWeek: emptyMask(AVAILABILITY_GRID),
+    weeks: {},
+    mainCampus: null,
+    weekdayCampuses: null,
+    weekendCampuses: null,
+    updatedAt: null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -260,10 +284,10 @@ function normaliseWeek(raw: unknown): WeekChange {
 export function normaliseAvailability(raw: unknown): AvailabilityRecord {
   if (!raw || typeof raw !== "object") return emptyRecord();
   const data = raw as Record<string, unknown>;
-  // The campus is a fact of its own: read whatever the week reads as.
-  const mainCampus = mainCampusOf(data.mainCampus);
+  // The campuses are facts of their own: read whatever the week reads as.
+  const campuses = campusAnswerOf(data);
   // Masks on a geometry nobody here wrote cannot be decoded as this one.
-  if (!sameGrid(data.grid)) return { ...emptyRecord(), mainCampus };
+  if (!sameGrid(data.grid)) return { ...emptyRecord(), ...campuses };
   const usual = data.usualWeek && typeof data.usualWeek === "object" ? normalizeAvailabilityMask(data.usualWeek, AVAILABILITY_GRID) : emptyMask(AVAILABILITY_GRID);
   const usualWeek = sameGrid(usual) ? usual : emptyMask(AVAILABILITY_GRID);
   const weeks: Record<string, WeekChange> = {};
@@ -271,7 +295,7 @@ export function normaliseAvailability(raw: unknown): AvailabilityRecord {
   for (const key of Object.keys(stored).filter(isMonday).sort().slice(-MAX_WEEK_ENTRIES)) {
     weeks[key] = normaliseWeek(own(stored, key));
   }
-  return { grid: { ...AVAILABILITY_GRID }, usualWeek, weeks, mainCampus, updatedAt: instantOf(data.updatedAt) };
+  return { grid: { ...AVAILABILITY_GRID }, usualWeek, weeks, ...campuses, updatedAt: instantOf(data.updatedAt) };
 }
 
 // ---------------------------------------------------------------------------
@@ -357,9 +381,19 @@ export function withWeekRight(record: AvailabilityRecord, monday: string, now: D
   return prune({ ...record, weeks: { ...record.weeks, [monday]: entry }, updatedAt: now.toISOString() }, now, monday);
 }
 
-/** Writes the main campus, as the person chose it. Every week stays as it is. */
-export function withMainCampus(record: AvailabilityRecord, campus: MainCampus, now: Date): AvailabilityRecord {
-  return { ...record, mainCampus: campus, updatedAt: now.toISOString() };
+/**
+ * What a save carries about campuses: the main campus, and each list as the
+ * person ticked it when they saved, or null when the save does not carry it.
+ */
+export type CampusSave = { mainCampus: MainCampus; weekdayCampuses: CampusList; weekendCampuses: CampusList };
+
+/**
+ * Writes the campuses, as the person gave them (`withCampusAnswer`): the main
+ * campus, each list the save carries, a list it does not carry as it was, and
+ * the main campus out of the weekday list. Every week stays as it is.
+ */
+export function withCampuses(record: AvailabilityRecord, save: CampusSave, now: Date): AvailabilityRecord {
+  return { ...record, ...withCampusAnswer(record, save), updatedAt: now.toISOString() };
 }
 
 /** What a stored record is written as: plain fields, no undefined. */
@@ -374,6 +408,8 @@ export function storedForm(record: AvailabilityRecord): Record<string, unknown> 
       ]),
     ),
     mainCampus: record.mainCampus,
+    weekdayCampuses: record.weekdayCampuses === null ? null : [...record.weekdayCampuses],
+    weekendCampuses: record.weekendCampuses === null ? null : [...record.weekendCampuses],
     updatedAt: record.updatedAt,
   };
 }
@@ -395,6 +431,10 @@ export type AvailabilityView = {
   hasRecord: boolean;
   /** Their main campus, or null while they have not said. */
   mainCampus: MainCampus | null;
+  /** Where else they can get to on weekdays, or null while not said. */
+  weekdayCampuses: CampusList;
+  /** Where they can get to at weekends, or null while not said. */
+  weekendCampuses: CampusList;
 };
 
 export function viewOf(record: AvailabilityRecord, now: Date, hasRecord = true): AvailabilityView {
@@ -404,5 +444,13 @@ export function viewOf(record: AvailabilityRecord, now: Date, hasRecord = true):
     if (reading.markLost) lostMarks += 1;
     return { week, days: reading.mask.days, changed: reading.changed, confirmedAt: reading.confirmedAt };
   });
-  return { usual: [...record.usualWeek.days], weeks, lostMarks, hasRecord, mainCampus: record.mainCampus };
+  return {
+    usual: [...record.usualWeek.days],
+    weeks,
+    lostMarks,
+    hasRecord,
+    mainCampus: record.mainCampus,
+    weekdayCampuses: record.weekdayCampuses === null ? null : [...record.weekdayCampuses],
+    weekendCampuses: record.weekendCampuses === null ? null : [...record.weekendCampuses],
+  };
 }

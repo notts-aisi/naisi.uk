@@ -3,14 +3,16 @@ import { rateLimit } from "@/lib/rateLimit";
 import { APPLICANT_RATE_LIMITS, readJsonBody, tooManyAttempts } from "@/lib/applications/applicant/requests";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { viewOf } from "@/lib/applications/availability/model";
-import { AvailabilityError, changeWeek, requireMainCampus } from "@/lib/applications/availability/store";
+import { AvailabilityError, changeWeek, campusSaveOf } from "@/lib/applications/availability/store";
 
 /**
- * `PUT { week, days, campus }`: write one week of the caller's own record as
- * painted, and their main campus with it (one of the three real campuses; a
- * save without one is refused). `week` is a Monday, this week or one of the
- * next twelve. Only the differences from the usual week are kept, and a
- * change clears the week's "right" mark. Their own record only.
+ * `PUT { week, days, campus, weekdayCampuses, weekendCampuses }`: write one
+ * week of the caller's own record as painted, and their campuses with it (a
+ * main campus, one of the three real campuses, and the two lists as ticked:
+ * `campusSaveOf`; a save without a main campus is refused). `week` is a
+ * Monday, this week or one of the next twelve. Only the differences from the
+ * usual week are kept, and a change clears the week's "right" mark. Their own
+ * record only.
  */
 export async function PUT(req: Request) {
   const caller = await requireIntakeApplicant();
@@ -21,7 +23,7 @@ export async function PUT(req: Request) {
 
   const body = await readJsonBody(req);
   try {
-    const campus = requireMainCampus(body?.campus);
+    const campus = campusSaveOf(body);
     const now = new Date();
     const record = await changeWeek(db, user.uid, body?.week, body?.days, now, campus);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });

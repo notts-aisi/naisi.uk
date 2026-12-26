@@ -20,7 +20,12 @@
  *  - the person's main campus: every save carries it and none goes without
  *    it, it is one of the three real campuses and never Online, a record
  *    saved before it existed reads "not said", and only the session's own
- *    record takes it, whoever the caller is.
+ *    record takes it, whoever the caller is;
+ *  - where else they can get to on weekdays and at weekends: not said and
+ *    said-nowhere never read as each other, unknown values are dropped, a new
+ *    main campus leaves the weekday list and not the weekend one, a save that
+ *    carries no list leaves it as it was, and only the person's own record
+ *    takes them.
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -371,18 +376,22 @@ describe("the main campus, kept with the week", () => {
     assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
   });
 
-  test("saveMainCampus, for the application's time step: one merge write that leaves the week, and only a real campus", async () => {
+  test("saveCampuses, for the application's time step: one merge write of the three that leaves the week, and only a real main campus", async () => {
     const db = makeDb();
-    await store.saveMainCampus(db, "pat", "jubilee", { now: NOW });
-    assert.deepEqual(db.docs.get("availability/pat"), { mainCampus: "jubilee", updatedAt: NOW.toISOString() });
+    const save = (mainCampus, weekdayCampuses = null, weekendCampuses = null) => ({ mainCampus, weekdayCampuses, weekendCampuses });
+    await store.saveCampuses(db, "pat", model.emptyRecord(), save("jubilee"), { now: NOW });
+    assert.deepEqual(db.docs.get("availability/pat"), { mainCampus: "jubilee", weekdayCampuses: null, weekendCampuses: null, updatedAt: NOW.toISOString() });
     db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "jubilee" });
     await db.runTransaction(async (tx) => {
-      await store.saveMainCampus(db, "pat", "university-park", { tx, now: NOW });
+      const current = model.normaliseAvailability((await tx.get(db.collection("availability").doc("pat"))).data());
+      await store.saveCampuses(db, "pat", current, save("university-park", ["jubilee"], []), { tx, now: NOW });
     });
     assert.equal(db.docs.get("availability/pat").mainCampus, "university-park");
+    assert.deepEqual(db.docs.get("availability/pat").weekdayCampuses, ["jubilee"]);
+    assert.deepEqual(db.docs.get("availability/pat").weekendCampuses, []);
     assert.deepEqual(db.docs.get("availability/pat").usualWeek.days, USUAL);
     for (const campus of ["online", "Jubilee", "", null]) {
-      await assert.rejects(store.saveMainCampus(db, "pat", campus), { name: "AvailabilityError", message: campusWords.MAIN_CAMPUS_REFUSED });
+      await assert.rejects(store.saveCampuses(db, "pat", model.emptyRecord(), save(campus, [], [])), { name: "AvailabilityError", message: campusWords.MAIN_CAMPUS_REFUSED });
     }
     assert.equal(db.docs.get("availability/pat").mainCampus, "university-park");
   });
@@ -403,6 +412,140 @@ describe("the main campus, kept with the week", () => {
     for (const [user, extra] of [[null, {}], [person("rae", "rejected"), {}], [person("mo", "member"), { viewAs: true }]]) {
       asUser(user, extra);
       const res = await put(routes.usual, { days: USUAL, campus: "jubilee" });
+      assert.ok([401, 403].includes(res.status));
+      assert.equal(world.db.docs.size, 0);
+    }
+  });
+});
+
+describe("where else they can get to, on weekdays and at weekends", () => {
+  const USUAL = daysOf(USUAL_RUNS);
+  const stored = () => world.db.docs.get("availability/pat");
+  const recordWith = (fields) => ({ grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, ...fields });
+  const read = (fields) => model.normaliseAvailability(recordWith(fields));
+
+  test("not said and said-nowhere never read as each other: a week saved before the questions reads not said", () => {
+    const before = read({ mainCampus: "jubilee" });
+    assert.equal(before.weekdayCampuses, null);
+    assert.equal(before.weekendCampuses, null);
+    const nowhere = read({ mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] });
+    assert.deepEqual(nowhere.weekdayCampuses, []);
+    assert.deepEqual(nowhere.weekendCampuses, []);
+    for (const notAList of [null, undefined, "university-park", 3, {}, { 0: "jubilee" }]) {
+      assert.equal(read({ weekdayCampuses: notAList }).weekdayCampuses, null, String(notAList));
+      assert.equal(read({ weekendCampuses: notAList }).weekendCampuses, null, String(notAList));
+    }
+  });
+
+  test("unknown values are dropped on read, each campus once, in the questions' order, and the main campus is never a weekday one", () => {
+    const r = read({
+      mainCampus: "university-park",
+      weekdayCampuses: ["sutton-bonington", "online", "Jubilee", 3, null, "university-park", "jubilee", "jubilee"],
+      weekendCampuses: ["sutton-bonington", "online", "university-park", "kings-meadow"],
+    });
+    assert.deepEqual(r.weekdayCampuses, ["jubilee", "sutton-bonington"]);
+    assert.deepEqual(r.weekendCampuses, ["university-park", "sutton-bonington"]);
+    assert.deepEqual(read({ weekendCampuses: ["online"] }).weekendCampuses, [], "a said list of nothing it can read is said, and empty");
+    // Read apart from the grid, as the main campus is.
+    const unreadable = model.normaliseAvailability({ grid: {}, mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: [] });
+    assert.deepEqual(unreadable.weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(unreadable.weekendCampuses, []);
+  });
+
+  test("saved with the usual week, one week and This week is right, as ticked, and read back by the person", async () => {
+    asUser(person("pat", "member"));
+    let res = await put(routes.usual, { days: USUAL, campus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: ["jubilee"] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.availability.weekdayCampuses, ["university-park"]);
+    assert.deepEqual(res.body.availability.weekendCampuses, ["jubilee"]);
+    assert.deepEqual(stored().weekdayCampuses, ["university-park"]);
+    res = await put(routes.week, { week: NEXT_WEEK, days: daysOf([[2, 0, 4]]), campus: "jubilee", weekdayCampuses: [], weekendCampuses: [] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(stored().weekdayCampuses, [], "nowhere else, said");
+    assert.deepEqual(stored().weekendCampuses, [], "nowhere at weekends, said");
+    res = await routes.right.POST(
+      jsonReq({ week: NEXT_WEEK, days: daysOf([[2, 0, 4]]), usual: USUAL, campus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: ["sutton-bonington", "jubilee"] }),
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(stored().weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(stored().weekendCampuses, ["jubilee", "sutton-bonington"]);
+    const back = await routes.read.GET();
+    assert.deepEqual(back.body.availability.weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(back.body.availability.weekendCampuses, ["jubilee", "sutton-bonington"]);
+  });
+
+  test("a save that carries no lists leaves them as they were, said or not said", async () => {
+    asUser(person("pat", "member"));
+    // Not said stays not said: a page that does not ask never says "nowhere".
+    await put(routes.usual, { days: USUAL, campus: "jubilee" });
+    assert.equal(stored().weekdayCampuses, null);
+    assert.equal(stored().weekendCampuses, null);
+    assert.equal((await routes.read.GET()).body.availability.weekendCampuses, null);
+    // Said stays as said, the empty list included.
+    await put(routes.usual, { days: USUAL, campus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: [] });
+    await put(routes.week, { week: NEXT_WEEK, days: daysOf([[2, 0, 4]]), campus: "jubilee", weekdayCampuses: "not a list" });
+    assert.deepEqual(stored().weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(stored().weekendCampuses, []);
+  });
+
+  test("a new main campus leaves the weekday list; the weekend list stays exactly as said", async () => {
+    asUser(person("pat", "member"));
+    await put(routes.usual, { days: USUAL, campus: "jubilee", weekdayCampuses: ["university-park", "sutton-bonington"], weekendCampuses: ["sutton-bonington"] });
+    // A page that sends only the main campus: the weekday list loses it, the weekend list is untouched.
+    await put(routes.usual, { days: USUAL, campus: "university-park" });
+    assert.deepEqual(stored().weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(stored().weekendCampuses, ["sutton-bonington"], "the weekend list does not take the new main campus");
+    // A page that sends a weekday list naming the main campus: it is dropped there too.
+    await put(routes.usual, { days: USUAL, campus: "sutton-bonington", weekdayCampuses: ["sutton-bonington", "jubilee"], weekendCampuses: ["sutton-bonington"] });
+    assert.deepEqual(stored().weekdayCampuses, ["jubilee"]);
+    // And in the model, with no route.
+    const r = model.withCampuses(read({ mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: [] }), { mainCampus: "university-park", weekdayCampuses: null, weekendCampuses: null }, NOW);
+    assert.deepEqual(r.weekdayCampuses, []);
+    assert.deepEqual(r.weekendCampuses, []);
+    assert.equal(r.mainCampus, "university-park");
+  });
+
+  test("the week's other writers leave both lists as stored, not said included", async () => {
+    for (const lists of [{}, { weekdayCampuses: [], weekendCampuses: ["jubilee"] }]) {
+      const db = makeDb();
+      db.docs.set("availability/pat", recordWith({ mainCampus: "jubilee", ...lists }));
+      const expect = model.normaliseAvailability(db.docs.get("availability/pat"));
+      await store.saveUsualWeek(db, "pat", { days: daysOf([[2, 0, 4]]) }, { now: NOW });
+      await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), NOW);
+      await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), NOW);
+      await store.markWeekRight(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), daysOf([[4, 0, 4]]), NOW);
+      const after = model.normaliseAvailability(db.docs.get("availability/pat"));
+      assert.deepEqual(after.weekdayCampuses, expect.weekdayCampuses, JSON.stringify(lists));
+      assert.deepEqual(after.weekendCampuses, expect.weekendCampuses, JSON.stringify(lists));
+    }
+  });
+
+  test("a full write keeps not said as not said and an empty list as an empty list", () => {
+    const notSaid = model.storedForm(read({ mainCampus: "jubilee" }));
+    assert.equal(notSaid.weekdayCampuses, null);
+    assert.equal(notSaid.weekendCampuses, null);
+    const empty = model.storedForm(read({ mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }));
+    assert.deepEqual(empty.weekdayCampuses, []);
+    assert.deepEqual(empty.weekendCampuses, []);
+    assert.deepEqual(model.normaliseAvailability(empty).weekendCampuses, []);
+    assert.equal(model.normaliseAvailability(notSaid).weekendCampuses, null);
+  });
+
+  test("whoever the caller, only their own record takes the lists", async () => {
+    for (const role of ["pending", "member", "committee", "admin"]) {
+      asUser(person("pat", role));
+      world.db.docs.set("availability/zed", recordWith({ mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: [] }));
+      const zedBefore = JSON.stringify(world.db.docs.get("availability/zed"));
+      const sneaky = { uid: "zed", id: "zed", path: "availability/zed", ownerUid: "zed" };
+      const lists = { campus: "university-park", weekdayCampuses: ["jubilee"], weekendCampuses: ["jubilee", "university-park"] };
+      assert.equal((await put(routes.usual, { ...sneaky, days: USUAL, ...lists })).status, 200, role);
+      assert.equal(JSON.stringify(world.db.docs.get("availability/zed")), zedBefore, role);
+      assert.deepEqual(stored().weekdayCampuses, ["jubilee"], role);
+    }
+    // Signed out, a rejected account and a view-as session are refused first, and nothing is written.
+    for (const [user, extra] of [[null, {}], [person("rae", "rejected"), {}], [person("mo", "member"), { viewAs: true }]]) {
+      asUser(user, extra);
+      const res = await put(routes.usual, { days: USUAL, campus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: [] });
       assert.ok([401, 403].includes(res.status));
       assert.equal(world.db.docs.size, 0);
     }

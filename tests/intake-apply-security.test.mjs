@@ -290,7 +290,7 @@ describe("6. the lock under a race", () => {
     for (const [key, { reads }] of Object.entries(WRITERS)) {
       const body = found.get(key);
       const inside = body.slice(body.search(/\.runTransaction\s*\(/));
-      const firstWrite = inside.search(/\btx\.(?:set|update|create|delete)\s*\(|\bsaveUsualWeek\(|\bsaveMainCampus\(/);
+      const firstWrite = inside.search(/\btx\.(?:set|update|create|delete)\s*\(|\bsaveUsualWeek\(|\bsaveCampuses\(/);
       assert.ok(firstWrite !== -1, `${key} writes nothing: it is no writer`);
       for (const pattern of reads) {
         const at = inside.search(pattern);

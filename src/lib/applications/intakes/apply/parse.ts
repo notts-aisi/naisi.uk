@@ -5,7 +5,7 @@ import { NOTHING_TO_SAVE } from "./model";
  * Reading what a save asks for, from a request's JSON. Pure: it checks the
  * SHAPE only (which of four things is asked, and that the lists are lists),
  * and every value inside is read by the question it answers
- * (`./answers.ts`), or for a main campus by `mainCampusOf` in the store.
+ * (`./answers.ts`), or for the campuses by `campusSaveOf` in the store.
  * Nothing here names an account: a save is always the caller's own.
  */
 
@@ -26,7 +26,8 @@ export function parseSave(raw: unknown): Parsed {
   }
   if (raw.kind === "campus") {
     if (!Object.hasOwn(raw, "campus")) return { ok: false, error: NOTHING_TO_SAVE };
-    return { ok: true, body: { kind: "campus", campus: raw.campus } };
+    // The two lists as ticked, each read by `campusListOf` in the store: a list the body does not carry stays as it was.
+    return { ok: true, body: { kind: "campus", campus: raw.campus, weekdayCampuses: raw.weekdayCampuses, weekendCampuses: raw.weekendCampuses } };
   }
   return { ok: false, error: NOTHING_TO_SAVE };
 }

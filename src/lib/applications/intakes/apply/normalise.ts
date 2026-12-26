@@ -1,7 +1,7 @@
 import type { AvailabilityMask } from "@/lib/admissions/availability";
 import { normalizeAvailabilityMask, DEFAULT_AVAILABILITY_GRID } from "@/lib/admissions/availability";
 import { FIELD_LIMITS } from "@/lib/firestore/users";
-import { mainCampusOf } from "@/lib/courses/campus";
+import { campusAnswerOf } from "@/lib/courses/campus";
 import { aboutYouFromAccount } from "../../applicant/account";
 import { isId } from "../../keys";
 import type { AboutYou } from "../../model";
@@ -109,7 +109,7 @@ function readSnapshot(v: unknown): SharedSnapshot | null {
     aboutYou: readAbout(raw.aboutYou),
     answers: answerMap(raw.answers, APPLY_LIMITS.maxSavedAnswers),
     availability: readMask(raw.availability),
-    mainCampus: mainCampusOf(raw.mainCampus),
+    ...campusAnswerOf(raw),
     takenAt: tsToDate(raw.takenAt),
   };
 }

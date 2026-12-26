@@ -11,8 +11,13 @@ import { CAMPUS_LABEL, CAMPUS_REFUSAL } from "./campusWords";
  * released separately; the campus is what a group is told first.
  *
  * A person's main campus is one of the three real campuses, never Online, or
- * null while they have not said. It is kept with when they are free, and only
- * the person writes it (`src/lib/applications/availability/`).
+ * null while they have not said. Beside it, two lists: the campuses they can
+ * ALSO get to on weekdays (never the main one), and the campuses they can get
+ * to at weekends (any of the three). Each list is either not said (null) or
+ * said, and a said list may be empty. All three are kept with when they are
+ * free, and only the person writes them (`src/lib/applications/availability/`).
+ * Whether somebody can be placed in a group from all this is
+ * `./campusPlacing.ts`.
  *
  * WHO SETS A GROUP'S: whoever edits a group in the run editor (the group card,
  * a client-direct write the rules hold to exactly these values), and the
@@ -94,6 +99,74 @@ export function isMainCampus(value: unknown): value is MainCampus {
  */
 export function mainCampusOf(raw: unknown): MainCampus | null {
   return isMainCampus(raw) ? raw : null;
+}
+
+// ---------------------------------------------------------------------------
+// Where else a person can get to
+// ---------------------------------------------------------------------------
+
+/**
+ * A list of campuses a person can get to, or null while they have NOT SAID.
+ * A said list may be empty ("nowhere else", "nowhere at weekends"), and the
+ * two never read as each other: a record saved before the question, or by
+ * anything that does not ask it, has no list and reads null.
+ */
+export type CampusList = MainCampus[] | null;
+
+/**
+ * A stored list: null when it is not a list at all (not said), else the
+ * campuses it names, each once, in the order the questions offer them. A
+ * value that is not one of the three (Online included) is dropped.
+ */
+export function campusListOf(raw: unknown): CampusList {
+  if (!Array.isArray(raw)) return null;
+  return MAIN_CAMPUSES.filter((campus) => raw.includes(campus));
+}
+
+/**
+ * The campuses a person can ALSO get to on weekdays: a list as `campusListOf`
+ * reads it, less their main campus, which is never one of them.
+ */
+export function weekdayCampusesOf(raw: unknown, main: MainCampus | null): CampusList {
+  const list = campusListOf(raw);
+  return list === null ? null : list.filter((campus) => campus !== main);
+}
+
+/** What a person has said about campuses: their main one, where else on weekdays, where at weekends. */
+export type CampusAnswer = {
+  mainCampus: MainCampus | null;
+  weekdayCampuses: CampusList;
+  weekendCampuses: CampusList;
+};
+
+/** The three, each read through its own reader, from anything that carries them (a saved week, a sent copy). */
+export function campusAnswerOf(raw: unknown): CampusAnswer {
+  const data = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const mainCampus = mainCampusOf(data.mainCampus);
+  return {
+    mainCampus,
+    weekdayCampuses: weekdayCampusesOf(data.weekdayCampuses, mainCampus),
+    weekendCampuses: campusListOf(data.weekendCampuses),
+  };
+}
+
+/**
+ * A person's answer as it is after they give a main campus and, when a save
+ * carries them, the two lists. A list the save does not carry (null) stays as
+ * it was said, or not said. The main campus always leaves the weekday list;
+ * the weekend list stays exactly as the person said it.
+ */
+export function withCampusAnswer(
+  current: CampusAnswer,
+  next: { mainCampus: MainCampus; weekdayCampuses: CampusList; weekendCampuses: CampusList },
+): CampusAnswer {
+  const mainCampus = next.mainCampus;
+  const weekday = next.weekdayCampuses ?? current.weekdayCampuses;
+  return {
+    mainCampus,
+    weekdayCampuses: weekday === null ? null : weekday.filter((campus) => campus !== mainCampus),
+    weekendCampuses: next.weekendCampuses ?? current.weekendCampuses,
+  };
 }
 
 /**

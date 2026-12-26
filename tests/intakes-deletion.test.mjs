@@ -143,9 +143,16 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
     // What is a person's or a course's, not the term's.
     "savedAnswers/amara": { uid: "amara", answers: { year: "Second year" } },
     "savedAnswers/dev": { uid: "dev", answers: { year: "First year" } },
-    // Each with a main campus, kept with the week: it goes with the record, and only the person's.
-    "availability/amara": { uid: "amara", usualWeek: { mon: ["18:00"] }, mainCampus: "sutton-bonington" },
-    "availability/dev": { uid: "dev", usualWeek: { tue: ["18:00"] }, mainCampus: "jubilee" },
+    // Each with a main campus and where else they can get to, kept with the week: they go with the record, and
+    // only the person's.
+    "availability/amara": {
+      uid: "amara",
+      usualWeek: { mon: ["18:00"] },
+      mainCampus: "sutton-bonington",
+      weekdayCampuses: ["university-park"],
+      weekendCampuses: [],
+    },
+    "availability/dev": { uid: "dev", usualWeek: { tue: ["18:00"] }, mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: ["jubilee"] },
     "courseTestimonials/t1": { courseId: COURSE.agi, quote: "The reading groups were the best part of my week." },
     // The intakes' runs.
     [`courseRuns/${RUN.agiSpring}`]: { courseId: COURSE.agi, label: "Spring 2027", status: "draft" },
@@ -463,6 +470,8 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.equal(summary.warning, undefined, "a clean teardown carries no warning");
     assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("sutton-bonington"), "her main campus went with her week");
     assert.equal(db.read("availability/dev")?.mainCampus, "jubilee", "and nobody else's");
+    assert.deepEqual(db.read("availability/dev")?.weekdayCampuses, ["university-park"], "nor anybody else's lists");
+    assert.equal(db.read("availability/amara"), undefined, "her lists went with her week");
     assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("zq-kept-reversal-message"), "the message kept on a reversal goes with the decision document");
   });
 

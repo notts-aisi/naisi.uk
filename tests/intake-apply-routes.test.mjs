@@ -24,6 +24,11 @@
  * 6. The main campus on the time step: saved on the person's own record as it
  *    is chosen, only one of the three real campuses, never another person's,
  *    asked before a send, and copied with the week when it goes.
+ * 7. Where else they can get to on weekdays and at weekends: saved with the
+ *    main campus as ticked, an empty list as said, a body with no lists
+ *    leaving them as they were, a new main campus leaving the weekday list,
+ *    copied as they stood when the application is sent, and a send that waits
+ *    for nothing more than it did.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -87,6 +92,7 @@ describe("every applicant route refuses who it must, and touches nothing", () =>
   const calls = [
     ["save", (who, extra) => put(who, { kind: "start" }, extra)],
     ["save a main campus", (who, extra) => put(who, { kind: "campus", campus: "sutton-bonington" }, extra)],
+    ["save the campuses", (who, extra) => put(who, { kind: "campus", campus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: [] }, extra)],
     ["send", (who, extra) => send(who, extra)],
     ["ranking", (who, extra) => rank(who, [INTAKE], extra)],
     ["access (write)", (who, extra) => access(who, "step-free rooms", extra)],
@@ -337,6 +343,96 @@ describe("the main campus on the time step", () => {
     }
     const kept = applyNormalise.normaliseIntakeApplication(id, { ...raw, sharedSnapshot: { ...raw.sharedSnapshot, mainCampus: "jubilee" } });
     assert.equal(kept.sharedSnapshot.mainCampus, "jubilee");
+  });
+});
+
+describe("where else they can get to, on the time step", () => {
+  const listsOf = (uid) => {
+    const record = world.db.read(availabilityPath(uid)) ?? {};
+    return { mainCampus: record.mainCampus, weekdayCampuses: record.weekdayCampuses, weekendCampuses: record.weekendCampuses };
+  };
+  const campuses = (campus, weekdayCampuses, weekendCampuses) => ({ kind: "campus", campus, weekdayCampuses, weekendCampuses });
+
+  test("saved with the main campus as ticked, an empty list as said, on the person's own record only", async () => {
+    fresh();
+    const inesBefore = JSON.stringify(world.db.read(availabilityPath("ines")));
+    assert.equal((await put("bea", { ...campuses("jubilee", ["university-park"], ["jubilee", "sutton-bonington"]), uid: "ines" })).status, 200);
+    assert.deepEqual(listsOf("bea"), { mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: ["jubilee", "sutton-bonington"] });
+    assert.equal((await put("bea", campuses("jubilee", [], []))).status, 200);
+    assert.deepEqual(listsOf("bea"), { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, "nowhere else, and nowhere at weekends, said");
+    assert.equal(JSON.stringify(world.db.read(availabilityPath("ines"))), inesBefore);
+  });
+
+  test("a body that carries no lists leaves them as they were: not said stays not said", async () => {
+    fresh();
+    world.db.seed(availabilityPath("bea"), {});
+    assert.equal((await put("bea", { kind: "campus", campus: "jubilee" })).status, 200);
+    assert.equal(listsOf("bea").weekdayCampuses, null);
+    assert.equal(listsOf("bea").weekendCampuses, null);
+    assert.equal((await put("bea", campuses("jubilee", ["sutton-bonington"], []))).status, 200);
+    assert.equal((await put("bea", { kind: "campus", campus: "jubilee", weekdayCampuses: "nope" })).status, 200);
+    assert.deepEqual(listsOf("bea").weekdayCampuses, ["sutton-bonington"]);
+    assert.deepEqual(listsOf("bea").weekendCampuses, []);
+  });
+
+  test("unknown values are dropped; Online is never one; a new main campus leaves the weekday list and not the weekend one", async () => {
+    fresh();
+    assert.equal((await put("bea", campuses("jubilee", ["online", "University Park", "sutton-bonington", "jubilee"], ["online", "jubilee"]))).status, 200);
+    assert.deepEqual(listsOf("bea"), { mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: ["jubilee"] });
+    // A page that sends only the new main campus: the stored weekday list loses it.
+    assert.equal((await put("bea", { kind: "campus", campus: "sutton-bonington" })).status, 200);
+    assert.deepEqual(listsOf("bea"), { mainCampus: "sutton-bonington", weekdayCampuses: [], weekendCampuses: ["jubilee"] });
+    // The week is left as it was painted.
+    await put("bea", { kind: "week", days: FULL_WEEK });
+    assert.equal((await put("bea", campuses("university-park", ["jubilee"], ["university-park"]))).status, 200);
+    assert.deepEqual(world.db.read(availabilityPath("bea")).usualWeek.days, FULL_WEEK);
+  });
+
+  test("a send waits for the main campus and nothing more, and copies both lists as they stood", async () => {
+    fresh();
+    // Lists not said: the send goes, and the copy says not said.
+    world.db.seed(availabilityPath("ines"), { mainCampus: "jubilee" });
+    await fillIn("ines");
+    assert.equal((await send("ines")).status, 200);
+    const notSaid = world.db.read(appPath("ines")).sharedSnapshot;
+    assert.equal(notSaid.mainCampus, "jubilee");
+    assert.equal(notSaid.weekdayCampuses, null);
+    assert.equal(notSaid.weekendCampuses, null);
+    // Said, the empty one included: copied as said, and a later change leaves the copy as it was sent. (Wen, a
+    // waiting account, not Bea: the suite's sends share one throttle a person.)
+    fresh();
+    await fillIn("wen");
+    assert.equal((await put("wen", campuses("university-park", [], ["university-park", "jubilee"]))).status, 200);
+    assert.equal((await send("wen")).status, 200);
+    const said = world.db.read(appPath("wen")).sharedSnapshot;
+    assert.deepEqual(said.weekdayCampuses, []);
+    assert.deepEqual(said.weekendCampuses, ["jubilee", "university-park"]);
+    assert.equal((await put("wen", campuses("university-park", ["jubilee"], []), {}, INTAKE_TWO)).status, 200);
+    assert.deepEqual(world.db.read(appPath("wen")).sharedSnapshot.weekendCampuses, ["jubilee", "university-park"]);
+  });
+
+  test("lists said do not stand in for a main campus: the send is refused for the main campus alone", async () => {
+    fresh();
+    world.db.seed(availabilityPath("omar"), { weekdayCampuses: ["jubilee"], weekendCampuses: [] });
+    await fillIn("omar");
+    const stopped = await send("omar");
+    assert.equal(stopped.status, 400);
+    assert.deepEqual(stopped.body.issues.map((issue) => issue.message), [campusWords.MAIN_CAMPUS_NEEDED]);
+    assert.equal(world.db.read(appPath("omar")).stage, "started");
+  });
+
+  test("a sent copy from before the questions reads both lists not said; unknown values are dropped", () => {
+    const id = `${TERM}__${INTAKE}__bea`;
+    const raw = { termId: TERM, intakeId: INTAKE, uid: "bea", stage: "sent", sharedSnapshot: { aboutYou: {}, answers: {}, availability: null, mainCampus: "jubilee", takenAt: new Date() } };
+    const before = applyNormalise.normaliseIntakeApplication(id, raw).sharedSnapshot;
+    assert.equal(before.weekdayCampuses, null);
+    assert.equal(before.weekendCampuses, null);
+    const read = applyNormalise.normaliseIntakeApplication(id, {
+      ...raw,
+      sharedSnapshot: { ...raw.sharedSnapshot, weekdayCampuses: ["jubilee", "online", "sutton-bonington"], weekendCampuses: [] },
+    }).sharedSnapshot;
+    assert.deepEqual(read.weekdayCampuses, ["sutton-bonington"], "the main campus and anything not a campus are dropped");
+    assert.deepEqual(read.weekendCampuses, []);
   });
 });
 
@@ -644,6 +740,8 @@ describe("the day rolling applications end closes the intake to every applicant 
     await fillIn("omar");
     assert.equal((await put("tariq", { kind: "start" })).status, 200);
     await fillIn("tariq");
+    // A send waits for a main campus, and Tariq is none of the world's three who have one.
+    assert.equal((await put("tariq", { kind: "campus", campus: "jubilee" })).status, 200);
     assert.equal((await send("tariq")).status, 200);
     assert.equal(world.db.read(appPath("tariq")).afterDeadline, true, "sent after the apply-by date, before the day it ends");
 

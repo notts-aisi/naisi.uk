@@ -181,6 +181,8 @@ function formProps(
     answers: state.application?.answers ?? {},
     usual: state.week,
     mainCampus: state.mainCampus,
+    weekdayCampuses: state.weekdayCampuses,
+    weekendCampuses: state.weekendCampuses,
     started: state.application !== null,
     otherCourses: [...state.others.keys()].map((id) => own(ctx.term.programmes, id)?.shortName || own(ctx.term.programmes, id)?.name || id),
     filledShared,

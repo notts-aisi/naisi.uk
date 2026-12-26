@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { AvailabilityMask } from "@/lib/admissions/availability";
-import { AvailabilityError, saveMainCampus, saveUsualWeek } from "../../availability/store";
+import { AvailabilityError, campusSaveOf, saveCampuses, saveUsualWeek } from "../../availability/store";
 import { AVAILABILITY_GRID, normaliseAvailability } from "../../availability/model";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../collections";
 import { aboutYouFromAccount } from "../../applicant/account";
@@ -50,8 +50,8 @@ import { applySections, computeProgress, askedQuestions, type Problem, type Prog
 import { intakeTaking } from "./window";
 import { intakeViewOf } from "../view";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
-import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
-import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
+import type { CampusList, MainCampus } from "@/lib/courses/campus";
+import type { CampusSave } from "../../availability/model";
 
 /**
  * READING AND WRITING ONE PERSON'S APPLICATION TO ONE INTAKE of a per-course
@@ -121,6 +121,9 @@ export type OwnState = {
   week: string[];
   /** The person's main campus, kept with their week, or null while they have not said. */
   mainCampus: MainCampus | null;
+  /** Where else they can get to on weekdays, and where at weekends, each null while not said. */
+  weekdayCampuses: CampusList;
+  weekendCampuses: CampusList;
   ranking: TermRankingDoc | null;
   /** The person's applications to the OTHER intakes of the term, by intake id. */
   others: Map<string, IntakeApplicationDoc>;
@@ -164,6 +167,8 @@ export async function readOwnState(db: Firestore, reader: Reader, ctx: ApplyCont
     saved: normaliseSavedAnswers(uid, savedSnap.exists ? savedSnap.data() : null),
     week: [...availability.usualWeek.days],
     mainCampus: availability.mainCampus,
+    weekdayCampuses: availability.weekdayCampuses,
+    weekendCampuses: availability.weekendCampuses,
     ranking: rankSnap.exists ? normaliseTermRanking(rankSnap.id, rankSnap.data()) : null,
     others,
   };
@@ -259,7 +264,7 @@ export type SaveBody =
   | { kind: "start" }
   | { kind: "answers"; setId: string; answers: Record<string, unknown> }
   | { kind: "week"; days: unknown }
-  | { kind: "campus"; campus: unknown };
+  | { kind: "campus"; campus: unknown; weekdayCampuses?: unknown; weekendCampuses?: unknown };
 
 /** What a save found: whether it started the application. */
 export type Saved = { created: boolean };
@@ -306,10 +311,11 @@ function mergedSaved(
 
 /**
  * Save one thing of the caller's application: start it, answer a section,
- * paint their usual week, or choose their main campus (kept with the week, on
- * the person). The first of any of them CREATES the application, and only
- * while the intake is taking applications; once it has been sent, none of
- * them changes anything.
+ * paint their usual week, or say where they can get to (their main campus and
+ * the campuses they tick for weekdays and weekends, kept with the week, on the
+ * person). The first of any of them CREATES the application, and only while
+ * the intake is taking applications; once it has been sent, none of them
+ * changes anything.
  */
 export async function saveIntakeApplication(
   db: Firestore,
@@ -323,10 +329,12 @@ export async function saveIntakeApplication(
     const reader = readerOf(db, tx);
     const ctx = await openContext(db, reader, termId, intakeId, now, { needsTaking: true, uid: user.uid });
     const refs = ownRefs(db, ctx, user.uid);
-    const [appSnap, savedSnap, accountRead] = await Promise.all([
+    const [appSnap, savedSnap, accountRead, weekSnap] = await Promise.all([
       reader.doc(refs.application),
       body.kind === "answers" ? reader.doc(refs.saved) : Promise.resolve(null),
       readAccount(reader, db, user.uid),
+      // A new main campus leaves the weekday list as stored, so a campus save reads the person's record first.
+      body.kind === "campus" ? reader.doc(refs.availability) : Promise.resolve(null),
     ]);
     const existing = appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null;
     if (appSnap.exists && (!existing || existing.wasSent)) throw new ApplyRefusal(409, ALREADY_SENT);
@@ -336,12 +344,17 @@ export async function saveIntakeApplication(
 
     let toSaved: Record<string, { value: AnswerValue; updatedAt: Date }> | null = null;
     let toApplication: { setId: string; answers: Record<string, AnswerValue> } | null = null;
-    let toCampus: MainCampus | null = null;
+    let toCampus: CampusSave | null = null;
 
     if (body.kind === "campus") {
-      // One of the three real campuses: Online is no main campus, and nothing else is a campus.
-      toCampus = mainCampusOf(body.campus);
-      if (!toCampus) throw new ApplyRefusal(400, MAIN_CAMPUS_REFUSED);
+      // One of the three real campuses: Online is no main campus, and nothing else is a campus. Each list as ticked,
+      // anything not a campus dropped; a list the body does not carry stays as it was.
+      try {
+        toCampus = campusSaveOf({ campus: body.campus, weekdayCampuses: body.weekdayCampuses, weekendCampuses: body.weekendCampuses });
+      } catch (err) {
+        if (err instanceof AvailabilityError) throw new ApplyRefusal(err.status, err.message);
+        throw err;
+      }
     }
 
     if (body.kind === "answers") {
@@ -381,7 +394,10 @@ export async function saveIntakeApplication(
         throw err;
       }
     }
-    if (toCampus) await saveMainCampus(db, user.uid, toCampus, { tx, now });
+    if (toCampus) {
+      const current = normaliseAvailability(weekSnap?.exists ? weekSnap.data() : null);
+      await saveCampuses(db, user.uid, current, toCampus, { tx, now });
+    }
     if (toSaved) {
       tx.set(refs.saved, { uid: user.uid, answers: toSaved, updatedAt: FieldValue.serverTimestamp() });
     }
@@ -518,7 +534,7 @@ export const SOME_NEED_ATTENTION = "Some answers still need attention before you
  * Send the caller's application. The one writer of `stage: "sent"`.
  *
  * It takes NOTHING from the request. It reads the application, the saved
- * answers, the week, the main campus and the order the caller holds NOW, holds them to the
+ * answers, the week, the campuses and the order the caller holds NOW, holds them to the
  * stored questions with the same checks the screen runs (`./progress.ts`),
  * and writes, in the same transaction: the stage, when it was sent and
  * whether that was after the apply-by instant, and a snapshot of what the
@@ -607,7 +623,16 @@ export async function sendIntakeApplication(
       ? { ...AVAILABILITY_GRID, days: state.week }
       : null;
     // The main campus goes with the week, as it was at this moment: the send is refused above until it is said.
-    const snapshot: SharedSnapshot = { aboutYou: account.about, answers, availability, mainCampus: state.mainCampus, takenAt: now };
+    const snapshot: SharedSnapshot = {
+      aboutYou: account.about,
+      answers,
+      availability,
+      mainCampus: state.mainCampus,
+      // Where else they could get to, as it stood: a list not said yet goes as not said. The send waits for neither.
+      weekdayCampuses: state.weekdayCampuses,
+      weekendCampuses: state.weekendCampuses,
+      takenAt: now,
+    };
 
     const applyBy = ctx.entry.applyBy;
     const refs = ownRefs(db, ctx, user.uid);
