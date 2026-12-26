@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isId } from "@/lib/applications/normalise";
 import { parsePlacesBody, setGroupPlaces } from "@/lib/courses/placesAndName/set";
 import { PLACES_REFUSAL } from "@/lib/courses/placesAndName/words";
@@ -14,8 +14,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * are placed up to it and the group shows Full when it is reached. What the
  * programme's public page says about places is Settings', never this.
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`, the
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`, the
  * gate of the group's page and of the room, campus and time routes beside
  * this one). A reviewer of the programme is refused; anybody with no role on
  * it is told the programme is not there. A view-as session is turned away
@@ -28,6 +28,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * offered in it and not answered, a press that leaves the number as it is
  * included. A change writes one row of the group's History. NOBODY IS
  * EMAILED. The answer is built field by field.
+ *
+ * An intake of a per-course term is served the same way (`loadHubProgrammeRun`,
+ * the loader for a term of either kind), for its lead and an admin.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; groupId: string }> };
@@ -66,7 +69,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: PLACES_REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: PLACES_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;

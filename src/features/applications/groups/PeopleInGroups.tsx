@@ -1089,7 +1089,15 @@ export default function PeopleInGroups({ view, views, show = "columns" }: Props)
       )}
     </>
   );
-  const noGroupsCard = (
+  // An intake's groups are added on All groups: its Times view does not open.
+  const noGroupsCard = view.perCourse ? (
+    <section className={`${shared.card} ${styles.noGroups}`}>
+      <p className={shared.cardNote}>{words.NO_GROUPS_INTAKE}</p>
+      <Link href={withShow(`${boardHref}/sessions`, show)} className={shared.btn}>
+        {words.GO_TO_ALL_GROUPS}
+      </Link>
+    </section>
+  ) : (
     <section className={`${shared.card} ${styles.noGroups}`}>
       <p className={shared.cardNote}>{words.NO_GROUPS}</p>
       <Link href={withShow(`${boardHref}/times`, show)} className={shared.btn}>

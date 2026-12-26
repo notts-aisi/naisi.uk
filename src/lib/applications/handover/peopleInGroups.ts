@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { readPitchingWeek } from "@/lib/courses/pitching/week";
 import type { SessionUser } from "@/lib/firebase/session";
 import { opensProgrammeGroups, roleOnProgramme } from "../access";
+import { isPerCourseReading } from "../intakes/normalise";
 import { own } from "../keys";
 import { isId } from "../normalise";
 import { readProgrammePeople } from "../people/load";
@@ -61,6 +62,12 @@ export type PeopleInGroupsView = {
   hasTeams: boolean;
   /** Decisions have gone out. Until then nobody holds a place, and the line says so. */
   sent: boolean;
+  /**
+   * The programme is an intake of a per-course term, whose groups are added
+   * on All groups (its Times view does not open). Absent or false for a
+   * programme on a combined form.
+   */
+  perCourse?: boolean;
   /** The uids that hold a place on the programme: the People tab's answer. */
   holders: string[];
   /** What a card says of somebody that the run's list does not, by uid. */
@@ -105,6 +112,7 @@ export async function loadPeopleInGroups(
     pitchingWeek: null,
     hasTeams: programme.kind === "incubator",
     sent: form.decisionsSentAt !== null,
+    perCourse: isPerCourseReading(form),
     holders: [],
     people: {},
     invited: [],

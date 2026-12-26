@@ -1,10 +1,10 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun, loadProgrammeRun, type ProgrammeRunView } from "@/lib/applications/handover/programmeRun";
 import { own } from "@/lib/applications/keys";
 import type { ProgrammeSettings, QuestionSetDoc } from "@/lib/applications/model";
 import type { ApplicationForm } from "@/lib/applications/normalise";
-import { loadForm, loadQuestionSets } from "@/lib/applications/repo";
+import { loadForm, loadQuestionSets, loadTermForHub } from "@/lib/applications/repo";
 import { orderedSets } from "@/lib/applications/sections";
 import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -48,11 +48,43 @@ export async function askContext(
   const outcome = await loadProgrammeRun(db, actor, roundId, programmeId);
   if (outcome.status === "none") return refuse(404, NO_PROGRAMME);
   if (outcome.status === "not-yours") return refuse(403, LEADS_AND_ADMINS);
-  const { view } = outcome;
+  return contextAfter(db, outcome.view, roundId, programmeId, () => loadForm(db, roundId));
+}
+
+/**
+ * THE SAME, FOR A TERM OF EITHER KIND: a programme on a combined form, as
+ * `askContext` reads it, or an intake of a per-course term, read through
+ * `loadHubProgrammeRun` and `loadTermForHub` in the same shape, decided the
+ * same way. For the Facilitators view's one read and nothing else: asking,
+ * reminding, a test and a case still go through `askContext`, which answers a
+ * per-course term as no programme here. An intake's term carries no
+ * form-wide question order and no facilitating question, so its sets come out
+ * empty and nobody is listed as having offered.
+ */
+export async function hubAskContext(
+  db: Firestore,
+  actor: SessionUser,
+  roundId: string,
+  programmeId: string,
+): Promise<AskContext | AskRefusal> {
+  const outcome = await loadHubProgrammeRun(db, actor, roundId, programmeId);
+  if (outcome.status === "none") return refuse(404, NO_PROGRAMME);
+  if (outcome.status === "not-yours") return refuse(403, LEADS_AND_ADMINS);
+  return contextAfter(db, outcome.view, roundId, programmeId, () => loadTermForHub(db, roundId));
+}
+
+/** Everything else, once the gate has answered: the term again, its sets, the run and its live groups. */
+async function contextAfter(
+  db: Firestore,
+  view: ProgrammeRunView,
+  roundId: string,
+  programmeId: string,
+  readTerm: () => Promise<ApplicationForm | null>,
+): Promise<AskContext | AskRefusal> {
   if (!view.run) return refuse(409, view.blank === "run-gone" ? RUN_GONE : NO_RUN);
 
   const [form, stored, runSnap, groupSnap] = await Promise.all([
-    loadForm(db, roundId),
+    readTerm(),
     loadQuestionSets(db, roundId),
     db.collection("courseRuns").doc(view.run.id).get(),
     // One equality on one field, so no declared index.

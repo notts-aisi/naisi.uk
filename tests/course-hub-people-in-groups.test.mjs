@@ -338,6 +338,10 @@ describe("2. the view is the People tab's answers, field by field", () => {
       "holders",
       "invited",
       "people",
+      // Whether the programme is an intake of a per-course term, whose groups
+      // are added on All groups: a yes or no about the term, never about a
+      // person. False here, on a combined form.
+      "perCourse",
       "pitchingWeek",
       "programmeId",
       "programmeName",
@@ -347,6 +351,7 @@ describe("2. the view is the People tab's answers, field by field", () => {
       "viewer",
     ]);
     assert.equal(lead.hasTeams, false, "AGI Strategy is a fellowship");
+    assert.equal(lead.perCourse, false, "Autumn is a combined form");
     assert.deepEqual([...lead.holders].sort(), ["amara", "bea", "dev", "tariq"]);
     assert.deepEqual(lead.people.amara, { name: "Amara Okafor", detail: "BSc Mathematics · Graduating 2028", coming: true });
     assert.equal(lead.people.dev.coming, false);

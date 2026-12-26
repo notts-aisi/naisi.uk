@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "@/components/ui/Modal";
 import shared from "@/features/applications/editor/editor.module.css";
@@ -13,6 +13,7 @@ import { ARCHIVE_NOT_YOURS, ARCHIVE_SIGNED_OUT, restoreLinkWords, restoreQuestio
 import { groupPagePath } from "@/lib/courses/groupPage/words";
 import { NO_GROUPS_YET, UNKNOWN_OUTCOME } from "@/lib/courses/sessionChange/words";
 import { useHydrated } from "@/hooks/useHydrated";
+import { AddGroupButton, TimesActionsProvider, TimesActionsStatus, type TimesActionsSetup } from "@/features/applications/times/TimesActions";
 import { NO_FACILITATOR_YET, NO_ROOM_YET } from "./peopleInGroupsWords";
 import styles from "./AllGroups.module.css";
 
@@ -37,7 +38,17 @@ import styles from "./AllGroups.module.css";
  * Everything drawn is the server's (`loadAllGroups`); the state here is
  * whether the archived groups are open, which restore question is open and
  * what the last restore said.
+ *
+ * FOR AN INTAKE OF A PER-COURSE TERM, whose Times view does not open, "Add a
+ * group" is Times' own button and dialog drawn here (`addHere`), with the
+ * line under the heading saying what the last add came to. It writes through
+ * the same route, which decides again.
  */
+/** Times' controls' setup around the card, when Add a group is drawn here; the card alone otherwise. */
+function Adding({ setup, children }: { setup: TimesActionsSetup | null; children: ReactNode }) {
+  return setup ? <TimesActionsProvider setup={setup}>{children}</TimesActionsProvider> : <>{children}</>;
+}
+
 export default function AllGroups({
   roundId,
   programmeId,
@@ -56,6 +67,12 @@ export default function AllGroups({
     termRooms: { href: string; label: string };
     /** Times, opening its own Add a group; null while Times draws none (before decisions go out). */
     addGroup: { href: string; label: string } | null;
+    /**
+     * Times' own Add a group, drawn here: for an intake of a per-course term,
+     * whose Times view does not open. What it is handed is worked out on the
+     * server; null for a combined form, which links to Times instead.
+     */
+    addHere?: TimesActionsSetup | null;
     /** People in groups, for a refusal's way to put it right. */
     people: string;
     /** The programme's people, before the person, for a refusal's "Open Agnes’s page". */
@@ -104,6 +121,9 @@ export default function AllGroups({
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }, [saidFirst]);
 
+  // Times' Add a group, drawn here for an intake: its dialog and its line read the setup from around the card.
+  const addHere = links.addHere ?? null;
+
   const fixLinksOf = (groupId: string): ArchiveFixLinks => {
     const self = groupPagePath(roundId, programmeId, groupId);
     return { people: links.people, register: `${self}/register`, person: links.person, self };
@@ -117,63 +137,67 @@ export default function AllGroups({
         </p>
       )}
 
-      <section className={shared.card} aria-labelledby="all-groups-heading">
-        <div className={styles.head}>
-          <h2 id="all-groups-heading" className={shared.cardTitle}>
-            {W.GROUPS_HEADING}
-          </h2>
-          <div className={styles.headLinks}>
-            <Link href={links.weekRooms.href} className={styles.textLink}>
-              {links.weekRooms.label}
-            </Link>
-            <Link href={links.termRooms.href} className={styles.textLink}>
-              {links.termRooms.label}
-            </Link>
-            {links.addGroup && (
-              <Link href={links.addGroup.href} className={shared.btn}>
-                {links.addGroup.label}
+      <Adding setup={addHere}>
+        <section className={shared.card} aria-labelledby="all-groups-heading">
+          <div className={styles.head}>
+            <h2 id="all-groups-heading" className={shared.cardTitle}>
+              {W.GROUPS_HEADING}
+            </h2>
+            <div className={styles.headLinks}>
+              <Link href={links.weekRooms.href} className={styles.textLink}>
+                {links.weekRooms.label}
               </Link>
-            )}
+              <Link href={links.termRooms.href} className={styles.textLink}>
+                {links.termRooms.label}
+              </Link>
+              {links.addGroup && (
+                <Link href={links.addGroup.href} className={shared.btn}>
+                  {links.addGroup.label}
+                </Link>
+              )}
+              {links.addHere && <AddGroupButton suggested={null} className={shared.btn} />}
+            </div>
           </div>
-        </div>
-        <p className={shared.cardNote}>{W.NAMES_OPEN_PAGES}</p>
-        {view.rows.length === 0 ? (
-          <p className={styles.blank}>{NO_GROUPS_YET}</p>
-        ) : (
-          <div className={styles.scroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">{W.COLUMN.group}</th>
-                  <th scope="col">{W.COLUMN.meets}</th>
-                  <th scope="col">{W.COLUMN.room}</th>
-                  <th scope="col">{W.COLUMN.facilitators}</th>
-                  <th scope="col">{W.COLUMN.people}</th>
-                  {view.week !== null && <th scope="col">{view.week}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((row) => (
-                  <tr key={row.id}>
-                    <th scope="row" data-label={W.COLUMN.group}>
-                      <Link href={groupPagePath(roundId, programmeId, row.id)} className={styles.nameLink}>
-                        {row.name}
-                      </Link>
-                    </th>
-                    <td data-label={W.COLUMN.meets}>{row.meets}</td>
-                    <td data-label={W.COLUMN.room}>{row.room ?? <span className={styles.chipWarn}>{NO_ROOM_YET}</span>}</td>
-                    <td data-label={W.COLUMN.facilitators}>
-                      {row.facilitators ?? <span className={styles.chipWarn}>{NO_FACILITATOR_YET}</span>}
-                    </td>
-                    <td data-label={W.COLUMN.people}>{row.people}</td>
-                    {view.week !== null && <td data-label={view.week}>{row.week}</td>}
+          <p className={shared.cardNote}>{W.NAMES_OPEN_PAGES}</p>
+          {links.addHere && <TimesActionsStatus />}
+          {view.rows.length === 0 ? (
+            <p className={styles.blank}>{NO_GROUPS_YET}</p>
+          ) : (
+            <div className={styles.scroll}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">{W.COLUMN.group}</th>
+                    <th scope="col">{W.COLUMN.meets}</th>
+                    <th scope="col">{W.COLUMN.room}</th>
+                    <th scope="col">{W.COLUMN.facilitators}</th>
+                    <th scope="col">{W.COLUMN.people}</th>
+                    {view.week !== null && <th scope="col">{view.week}</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {view.rows.map((row) => (
+                    <tr key={row.id}>
+                      <th scope="row" data-label={W.COLUMN.group}>
+                        <Link href={groupPagePath(roundId, programmeId, row.id)} className={styles.nameLink}>
+                          {row.name}
+                        </Link>
+                      </th>
+                      <td data-label={W.COLUMN.meets}>{row.meets}</td>
+                      <td data-label={W.COLUMN.room}>{row.room ?? <span className={styles.chipWarn}>{NO_ROOM_YET}</span>}</td>
+                      <td data-label={W.COLUMN.facilitators}>
+                        {row.facilitators ?? <span className={styles.chipWarn}>{NO_FACILITATOR_YET}</span>}
+                      </td>
+                      <td data-label={W.COLUMN.people}>{row.people}</td>
+                      {view.week !== null && <td data-label={view.week}>{row.week}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </Adding>
 
       {view.archived.length > 0 && (
         <section className={shared.card} aria-labelledby="archived-groups-heading">

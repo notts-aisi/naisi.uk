@@ -8,7 +8,10 @@ import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { publishLinkWords } from "@/features/applications/groups/peopleInGroupsWords";
 import { ADD_A_GROUP } from "@/lib/courses/groupTimes/words";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { addGroupOffer } from "@/lib/applications/handover/timesLoad";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { own } from "@/lib/applications/keys";
 import { loadAllGroups } from "@/lib/courses/allGroups/load";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
@@ -38,9 +41,17 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
  * `?week=` (the old view's week) is read no more: an address that carries
  * it opens the view as it is.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read, as the tab's other views are. A reviewer is
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before the run is read, as the tab's other views are. A reviewer is
  * told the tab is the lead's and an admin's.
+ *
+ * AN INTAKE OF A PER-COURSE TERM is read the same way, through the loader for
+ * a term of either kind. It has no decision day, and its Times view does not
+ * open, so "Add a group" is Times' own button and dialog drawn here, offered
+ * as soon as the intake's run is there, and written through the same route
+ * (`addGroupOffer` works out what it starts on from the run's own groups). A
+ * combined form keeps its rule exactly: the link to Times', once decisions
+ * have gone out.
  *
  * AFTER A GROUP IS ARCHIVED from its page, the page comes here with
  * `?archived=<groupId>`, and "Group E is archived. Nobody was emailed." is
@@ -60,7 +71,7 @@ export default async function ProgrammeAllGroupsPage({
 }) {
   const [{ roundId, programmeId }, query, user] = await Promise.all([params, searchParams, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;
@@ -94,6 +105,10 @@ export default async function ProgrammeAllGroupsPage({
   const archivedGroup = archivedSnap?.exists ? normalizeCourseGroup(archivedSnap.id, archivedSnap.data() ?? {}) : null;
   const said = archivedGroup && archivedGroup.runId === run.id && archivedGroup.archived ? archivedSaidWords(archivedGroup.name) : null;
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
+  // An intake has no decision day and no Times view of its own yet: Times' Add a group is drawn here, from its run's groups.
+  const perCourse = isPerCourseReading(outcome.form);
+  const kind = own(outcome.form.programmes, view.programmeId)?.kind ?? "fellowship";
+  const offer = perCourse ? await addGroupOffer(db!, run.id, kind) : null;
 
   return (
     <GroupsFrame
@@ -114,7 +129,10 @@ export default async function ProgrammeAllGroupsPage({
           weekRooms: { href: weekRoomsPath(view.roundId, { programme: view.programmeId }), label: TO_WEEK_ROOMS },
           termRooms: { href: termRoomsPath(view.roundId, view.programmeId), label: TO_TERM_ROOMS },
           // Times' own Add a group, which Times draws only once decisions have gone out: before then, none.
-          addGroup: view.decisionsSent ? { href: `${groupsViewPath(view.roundId, view.programmeId, "times")}?add=1`, label: ADD_A_GROUP } : null,
+          addGroup:
+            !perCourse && view.decisionsSent ? { href: `${groupsViewPath(view.roundId, view.programmeId, "times")}?add=1`, label: ADD_A_GROUP } : null,
+          // For an intake, the same dialog here. Only Add a group is drawn, so no group of the run is handed to it.
+          addHere: offer ? { roundId: view.roundId, programmeId: view.programmeId, groups: [], counts: null, ...offer } : null,
           people: withShow(groupsPath(view.roundId, view.programmeId), show),
           person: `${base}/people`,
         }}

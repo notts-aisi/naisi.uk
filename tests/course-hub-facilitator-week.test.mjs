@@ -1198,9 +1198,9 @@ describe("9. the tree", () => {
     assert.match(leadWeek, /requireAdmissionsPage\(\)/);
     const door = leadWeek.indexOf("openLeadDoor(");
     assert.ok(door !== -1 && leadWeek.indexOf("loadGroupWeek(") > door, "the lead's week page loads before its door");
-    // The lead's door: an admin or the programme's lead, decided from the form.
+    // The lead's door: an admin or the programme's lead, decided from the term (a combined form or an intake's).
     const doorCode = codeOf(join(SRC, "lib/courses/facilitatorWeek/leadDoor.ts"));
-    assert.match(doorCode, /const outcome = await loadProgrammeRun\(db, user, roundId, programmeId\);/);
+    assert.match(doorCode, /const outcome = await loadHubProgrammeRun\(db, user, roundId, programmeId\);/);
     assert.match(doorCode, /viewer: view\.viewer === "admin" \? "admin" : "lead"/);
   });
 

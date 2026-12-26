@@ -4,7 +4,7 @@ import { boardShowOf } from "@/features/applications/groups/boardShow";
 import GroupsViews, { GroupsFrame } from "@/features/applications/groups/GroupsViews";
 import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -13,10 +13,16 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * group of the course run the programme names, and a way to change them,
  * through the routes the run editor's group card uses.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read. A reviewer is told the tab is the lead's
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before the run is read. A reviewer is told the tab is the lead's
  * and an admin's. The routes behind the view ask again who the caller is on
  * the run (`runStaffingOf`).
+ *
+ * AN INTAKE OF A PER-COURSE TERM is read the same way. Its view shows the
+ * run's groups and who facilitates each, changed by hand; nobody is listed as
+ * having offered to facilitate (an intake's form asks no such question), and
+ * the people an admin may make the case to are not read (see
+ * `loadFacilitatorsModel`), so nothing on the page asks anybody.
  */
 export default async function ProgrammeFacilitatorsPage({
   params,
@@ -27,7 +33,7 @@ export default async function ProgrammeFacilitatorsPage({
 }) {
   const [{ roundId, programmeId }, query, user] = await Promise.all([params, searchParams, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;

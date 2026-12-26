@@ -577,13 +577,17 @@ export function UseDialog({ weekday, start, when, close }: { weekday: number; st
  * meets at yet, if there is one, to start the dialog on. `startOpen` opens
  * it on arrival (All groups' "Add a group" leads here with `?add=1`); the
  * address then loses the mark, so a reload does not open it again.
+ * `className` is for a page that draws the button somewhere other than
+ * under the Times view's groups (All groups, for an intake).
  */
 export function AddGroupButton({
   suggested,
   startOpen = false,
+  className = `${shared.btn} ${styles.addGroup}`,
 }: {
   suggested: { weekday: number; start: number } | null;
   startOpen?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(startOpen);
   useEffect(() => {
@@ -595,7 +599,7 @@ export function AddGroupButton({
   }, [startOpen]);
   return (
     <>
-      <button type="button" className={`${shared.btn} ${styles.addGroup}`} onClick={() => setOpen(true)}>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
         <PlusIcon size={18} />
         {ADD_A_GROUP}
       </button>

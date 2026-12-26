@@ -3,7 +3,7 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import NotYours from "@/features/applications/groups/NotYours";
 import RegisterPageBody, { sessionParamOf } from "@/features/courses/register/RegisterPageBody";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { groupsPath } from "@/features/applications/groups/GroupsViews";
 import { gateGroupRegister } from "@/lib/courses/registerAccess";
 import { DIDNT_HAPPEN_MOVED_STAFF } from "@/lib/courses/registerCover/pageWords";
@@ -23,14 +23,18 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  * pages under /learn do not admit them, so their register is here. The page
  * around the grid is the facilitators' own (`RegisterPageBody`).
  *
- * THE GATE: `loadProgrammeRun`, the gate every Groups view uses (an admin
- * and the programme's lead, decided from the form), then the register's own
+ * THE GATE: `loadHubProgrammeRun`, the gate every Groups view uses (an admin
+ * and the programme's lead, decided from the term), then the register's own
  * (`gateGroupRegister`), restated because a page's only protection must not
  * be a level above it. The group must be a live group of the run the
  * programme names, or the page says, calmly, that it is not here. The
  * register's routes ask again on every read and every tap: a register's
  * notes are not sent to the lead, and whether each facilitator was there is
- * sent to admins and the lead who do not facilitate the group.
+ * sent to admins and the lead who do not facilitate the group. *
+ * A TERM OF EITHER KIND (`loadHubProgrammeRun`): a programme on a combined
+ * form, or an intake of a per-course term, whose run is its own. Everything
+ * after the gate is keyed by the run and the group, so the page reads the
+ * same for both.
  */
 
 export const dynamic = "force-dynamic";
@@ -45,7 +49,7 @@ export default async function ProgrammeGroupRegisterPage({
   const [{ roundId, programmeId, groupId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const session = sessionParamOf((await (searchParams ?? Promise.resolve({} as { session?: string | string[] }))).session);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;

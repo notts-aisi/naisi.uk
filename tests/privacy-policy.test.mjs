@@ -4095,7 +4095,7 @@ describe("the course hub passage", () => {
       sourceFilesNaming(/\bloadFacilitatorPeople\(/),
       new Map([
         ["src/lib/courses/facilitatorAsks/people.ts", "where the list is read from the term's applications"],
-        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view's model, read after askContext answers the programme's lead or an admin"],
+        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view's model, read after hubAskContext answers the programme's lead or an admin"],
         ["src/lib/courses/facilitatorAsks/act.ts", "an ask and its test, which take somebody from the list, behind the same gate"],
       ]),
       "reading the list of the people who would like to facilitate",
@@ -4105,7 +4105,7 @@ describe("the course hub passage", () => {
     );
     assert.match(
       load,
-      /const context = await askContext\(db, actor, roundId, programmeId\);\s*if \(!context\.ok\) return context;\s*const \{ form, programme, sets, run, groups \} = context;\s*const \[people, cases, runAsks, training, test, caseTest, lead, accounts\] = await Promise\.all\(\[\s*loadFacilitatorPeople\(db, form, sets, programme, actor\.uid\),\s*context\.viewer === "admin" \? loadCasePeople\(db, form, sets, programme, actor\.uid\) : Promise\.resolve\(\[\]\),/,
+      /const context = await hubAskContext\(db, actor, roundId, programmeId\);\s*if \(!context\.ok\) return context;\s*const \{ form, programme, sets, run, groups \} = context;\s*const \[people, cases, runAsks, training, test, caseTest, lead, accounts\] = await Promise\.all\(\[\s*loadFacilitatorPeople\(db, form, sets, programme, actor\.uid\),\s*context\.viewer === "admin" && !isPerCourseReading\(form\) \? loadCasePeople\(db, form, sets, programme, actor\.uid\) : Promise\.resolve\(\[\]\),/,
       "the Facilitators view reads the list before it asks whether the caller leads the programme",
     );
     // In the writer the list is read by one helper, which takes the gate's own answer.
@@ -4125,6 +4125,10 @@ describe("the course hub passage", () => {
     const context = withoutComments(read("src/lib/courses/facilitatorAsks/context.ts"));
     assert.match(context, /const outcome = await loadProgrammeRun\(db, actor, roundId, programmeId\);/);
     assert.match(context, /if \(outcome\.status === "not-yours"\) return refuse\(403, LEADS_AND_ADMINS\);/);
+    // The view's read is the same gate for a term of either kind: the programme's lead or an
+    // admin, and a reviewer refused, before anything else is read. Twice: askContext and hubAskContext.
+    assert.match(context, /const outcome = await loadHubProgrammeRun\(db, actor, roundId, programmeId\);\s*if \(outcome\.status === "none"\) return refuse\(404, NO_PROGRAMME\);\s*if \(outcome\.status === "not-yours"\) return refuse\(403, LEADS_AND_ADMINS\);/);
+    assert.equal((context.match(/if \(outcome\.status === "not-yours"\) return refuse\(403, LEADS_AND_ADMINS\);/g) ?? []).length, 2);
     assert.equal(applicationAccess.opensProgrammeGroups("lead"), true);
     assert.equal(applicationAccess.opensProgrammeGroups("reviewer"), false, "a programme's reviewer now reads the list of the people who would like to facilitate it");
     // Nothing the person asked opens reaches the list.
@@ -4262,7 +4266,7 @@ describe("the course hub passage", () => {
       sourceFilesNaming(/\bloadCasePeople\(/),
       new Map([
         ["src/lib/courses/facilitatorAsks/people.ts", "where the people holding a place who did not offer are read"],
-        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view's model, which reads them only when askContext answers an admin"],
+        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view's model, which reads them only when hubAskContext answers an admin, and never for an intake"],
         ["src/lib/courses/facilitatorAsks/act.ts", "a case ask and its test, refused before this read unless askContext answers an admin"],
       ]),
       "reading the people an admin may make the case to",
@@ -4300,7 +4304,7 @@ describe("the course hub passage", () => {
       sourceFilesNaming(/\b(?:listRunAsks|readAsk)\(/),
       new Map([
         ["src/lib/courses/facilitatorAsks/read.ts", "the readers of the record, which answer only documents that are what was asked for"],
-        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view, for the programme's lead and admins, behind askContext"],
+        ["src/lib/courses/facilitatorAsks/load.ts", "the Facilitators view, for the programme's lead and admins, behind hubAskContext"],
         ["src/lib/courses/facilitatorAsks/act.ts", "Remind, behind askContext, which reads the one ask it reminds somebody of"],
         ["src/lib/courses/facilitatorAsks/answerPage.ts", "the page the person asked opens, which shows an ask to nobody else"],
       ]),

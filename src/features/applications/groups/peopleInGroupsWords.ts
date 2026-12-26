@@ -252,6 +252,14 @@ export const EVERYONE_PLACED = "Everyone holding a place is in a group.";
 export const NO_GROUPS = "This run has no groups yet. Add them on the Times view.";
 
 export const GO_TO_TIMES = "Go to Times";
+
+/**
+ * The same, for an intake of a per-course term: its Times view does not
+ * open, and its groups are added on All groups.
+ */
+export const NO_GROUPS_INTAKE = "This run has no groups yet. Add them on All groups.";
+
+export const GO_TO_ALL_GROUPS = "Go to All groups";
 export const LOADING = "Loading the groups…";
 export const RETRY = "Try again";
 

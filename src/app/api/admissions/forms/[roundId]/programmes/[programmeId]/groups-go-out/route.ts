@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isId } from "@/lib/applications/normalise";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -15,11 +15,16 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * read by every sentence that names the day (`src/lib/courses/groupsGoOut.ts`).
  * It is the plan: nothing is sent on it, and Publish is pressed by hand.
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`, the
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`, the
  * gate of the Groups tab and the run's other settings). A reviewer of the programme
  * is refused; anybody with no role on it is told the programme is not
  * there. A view-as session is turned away first.
+ *
+ * An intake of a per-course term is served the same way (`loadHubProgrammeRun`,
+ * the loader for a term of either kind), for its lead and an admin. On an
+ * intake's run the day is read by the hub's head alone: the sentences that
+ * name it to people holding a place read combined forms.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -58,7 +63,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: NO_PROGRAMME }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: LEADS_AND_ADMINS }, { status: 403 });
   const { view } = outcome;

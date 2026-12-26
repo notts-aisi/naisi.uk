@@ -6,7 +6,7 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import GroupPage from "@/features/courses/groupPage/GroupPage";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { own } from "@/lib/applications/keys";
 import { loadGroupAttendance } from "@/lib/courses/groupAttendance/load";
 import { loadGroupPage } from "@/lib/courses/groupPage/load";
@@ -34,8 +34,8 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  * saved, and its history (`GroupPage`, from `loadGroupPage`). Every group
  * the Groups tab lists links here.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`, the gate every
- * Groups view uses), decided from the form before the run is read: a
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`, the gate every
+ * Groups view uses), decided from the term before the run is read: a
  * reviewer is told the tab is the lead's and an admin's, and anybody with no
  * role on the programme that there is no programme here. The group must be
  * a group of the run the programme names, or the page says, calmly, that it
@@ -65,7 +65,11 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  * a facilitator's place open from the week, and from the notice when a
  * session has started with nobody taking it (`?take=2` opens on week 2 with
  * them shown). "Write to Group C" is Messages, set to the group, wherever
- * Messages would start with it for this person.
+ * Messages would start with it for this person. *
+ * A TERM OF EITHER KIND (`loadHubProgrammeRun`): a programme on a combined
+ * form, or an intake of a per-course term, whose run is its own. Everything
+ * after the gate is keyed by the run and the group, so the page reads the
+ * same for both.
  */
 
 export const dynamic = "force-dynamic";
@@ -86,7 +90,7 @@ export default async function ProgrammeGroupPage({
   const weekParam = search.week;
   const week = typeof weekParam === "string" && /^\d{1,2}$/.test(weekParam) ? Number(weekParam) : take;
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;
