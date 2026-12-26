@@ -137,8 +137,11 @@ export default async function ProgrammeAllGroupsPage({
           // Times' own Add a group, which Times draws only once decisions have gone out: before then, none.
           addGroup:
             !perCourse && view.decisionsSent ? { href: `${groupsViewPath(view.roundId, view.programmeId, "times")}?add=1`, label: ADD_A_GROUP } : null,
-          // For an intake, the same dialog here. Only Add a group is drawn, so no group of the run is handed to it.
-          addHere: offer ? { roundId: view.roundId, programmeId: view.programmeId, groups: [], counts: null, ...offer } : null,
+          // For an intake, the same dialog here. Only Add a group is drawn, so no group of the run is handed to it. Its
+          // words name Publish only where Publish opens, which is not yet for an intake.
+          addHere: offer
+            ? { roundId: view.roundId, programmeId: view.programmeId, groups: [], counts: null, ...offer, publishOpens: hubPageOpens(perCourse, "groups/publish") }
+            : null,
           people: withShow(groupsPath(view.roundId, view.programmeId), show),
           person: `${base}/people`,
         }}

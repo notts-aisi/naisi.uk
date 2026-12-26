@@ -14,7 +14,6 @@ import { clockLabel } from "@/lib/applications/review/availabilityView";
 import { minutesFromTimeLocal } from "@/lib/admissions/availability";
 import { startOf } from "@/lib/courses/groupTimes/rules";
 import {
-  ADDS_EMAILS_NOBODY,
   ADD_A_GROUP,
   ADD_CONFIRM,
   ADD_TITLE,
@@ -36,6 +35,7 @@ import {
   TOLD_LEFT_OUT,
   USE_FOR_A_GROUP,
   WHICH_GROUP,
+  addsEmailsNobodyWords,
   canMakeHint,
   changeLabel,
   changeTitle,
@@ -99,6 +99,12 @@ export type TimesActionsSetup = {
   /** What "Add a group" suggests. */
   nextName: string;
   places: number | null;
+  /**
+   * Whether the programme's Publish page opens, so a new group's dialog may
+   * say Publish tells people their group: false for an intake, whose Publish
+   * page does not open yet. Left out, it does (a combined form's Times view).
+   */
+  publishOpens?: boolean;
 };
 
 type Ctx = { setup: TimesActionsSetup; say: (message: string) => void; message: string | null };
@@ -561,7 +567,7 @@ export function UseDialog({ weekday, start, when, close }: { weekday: number; st
           />
         )}
         {hint && <p className={shared.hint}>{hint}</p>}
-        <p className={shared.dialogText}>{chosen ? EMAILS_NOBODY : ADDS_EMAILS_NOBODY}</p>
+        <p className={shared.dialogText}>{chosen ? EMAILS_NOBODY : addsEmailsNobodyWords(setup.publishOpens !== false)}</p>
         <Problem text={problem} />
       </div>
     </DialogFrame>
@@ -664,7 +670,7 @@ export function AddDialog({ suggested, close }: { suggested: { weekday: number; 
           places={places}
           setPlaces={setPlaces}
         />
-        <p className={shared.dialogText}>{ADDS_EMAILS_NOBODY}</p>
+        <p className={shared.dialogText}>{addsEmailsNobodyWords(setup.publishOpens !== false)}</p>
         <Problem text={problem} />
       </div>
     </DialogFrame>

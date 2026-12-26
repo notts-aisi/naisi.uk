@@ -752,4 +752,19 @@ describe("7. the page hands its controls what the records say, and each dialog s
     assert.ok(!open.text.includes(words.EMAILS_NOBODY), "a new group's dialog talks of changing a time");
     assert.match(open.text, /Cancel Add the group$/);
   });
+
+  test("Add a group names Publish only where Publish opens: an intake's dialog says what adding does and nothing more", async () => {
+    const setup = await setupFor("zach");
+    // A combined form's Times view: the sentence as it was, Publish and all.
+    assert.equal(words.ADDS_EMAILS_NOBODY, "This adds the group and emails nobody. Publish tells people their group and when it meets.");
+    assert.ok(dialogText(setup, controls.AddDialog, { suggested: null }).text.includes(words.ADDS_EMAILS_NOBODY));
+    assert.ok(dialogText({ ...setup, publishOpens: true }, controls.AddDialog, { suggested: null }).text.includes(words.ADDS_EMAILS_NOBODY));
+    // An intake's All groups, where the Publish page does not open: no word of it.
+    const intake = dialogText({ ...setup, publishOpens: false }, controls.AddDialog, { suggested: null });
+    assert.ok(intake.text.includes("This adds the group and emails nobody."), intake.text);
+    assert.ok(!intake.text.includes("Publish"), intake.text);
+    // The page hands an intake's dialog the answer the hub's list of pages gives, and a combined form's none.
+    const page = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "groups", "sessions", "page.tsx"), "utf8");
+    assert.match(page, /\.\.\.offer, publishOpens: hubPageOpens\(perCourse, "groups\/publish"\)/);
+  });
 });
