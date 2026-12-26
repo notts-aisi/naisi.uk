@@ -17,7 +17,13 @@ type Props = {
   id?: string;
   /** Accessible label announced by screen readers. */
   ariaLabel: string;
-  children: ReactNode;
+  /**
+   * The panel's contents. A function is handed `dismiss`, the close that
+   * Escape and the scrim use, for a Close button of the consumer's own: it
+   * unwinds the history entry the drawer pushed, so the next Back press is
+   * not spent on nothing.
+   */
+  children: ReactNode | ((dismiss: () => void) => ReactNode);
   /**
    * Drawer auto-closes when the viewport crosses this rem value upward
    * (e.g. iPad rotates landscape, desktop devtools resize). Defaults to 48
@@ -114,7 +120,7 @@ export default function Drawer({
         aria-label={ariaLabel}
         className={`${styles.panel} ${open ? styles.panelOpen : ""}`}
       >
-        {children}
+        {typeof children === "function" ? children(dismiss) : children}
       </div>
     </div>,
     document.body,

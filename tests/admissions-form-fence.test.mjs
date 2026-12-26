@@ -5349,8 +5349,32 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/load.ts",
     {
-      doors: ["loadTermIntakes", "listCourseIntakes"],
-      why: "a term's intakes and a course's intakes across both kinds of term, for staff; nothing calls them yet",
+      // readEveryTerm added (December 2026): it hands every term of either
+      // kind on, so whoever calls it is a reader of a per-course term too.
+      doors: ["loadTermIntakes", "listCourseIntakes", "readEveryTerm"],
+      why:
+        "a term's intakes and a course's intakes across both kinds of term, for staff (nothing calls those two yet), " +
+        "and every term of either kind read (readEveryTerm), for the admin screens and the menu",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/menu.ts",
+    {
+      doors: ["loadIntakesMenu"],
+      why:
+        "the intakes the menu lists under Courses: every per-course term through readEveryTerm, each intake the " +
+        "caller has a role on (roleOnIntake, held to the bar of the role), by short name with the address its role " +
+        "opens, and its Review N from readIntakeList's own queue while it takes applications; it hands on names, " +
+        "addresses and counts, nothing else of the term",
+    },
+  ],
+  [
+    "src/app/api/admissions/programmes/menu/route.ts",
+    {
+      doors: [],
+      why:
+        "the menu's courses for the caller: the combined form's programmes and, through loadIntakesMenu, the " +
+        "per-course terms' intakes the caller has a role on, after the same gate (readsProgrammesFor)",
     },
   ],
   [

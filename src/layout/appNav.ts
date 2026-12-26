@@ -14,22 +14,38 @@
  * routes do that. This file only decides which links are drawn, and each
  * link's rule mirrors the gate of the page it leads to.
  *
- * To add an entry: one line in `APP_NAV` naming an address and a rule. To put
- * it in the phone's bottom bar as well: one more line in `BOTTOM_BAR`.
+ * THE MENU IS IN SECTIONS. Home, My courses, My work and Profile have no
+ * heading and are always drawn. Every other entry sits in a section whose
+ * heading opens and closes it: on a phone one section is open at a time, on
+ * a laptop several may be. Which section starts open is worked out from the
+ * page somebody is on, each time (`sectionStartingOpen`), and never stored.
+ * A section none of whose entries a person is shown is not drawn for them.
  *
- * Two parts of the menu are not a fixed list: Facilitating, whose entries are
- * the groups the person facilitates and the guide to their courses, made
- * from what `GET /api/messages` answers; and the programmes listed under
- * Programmes, term by term, made from what `GET
- * /api/admissions/programmes/menu` answers (`menuFor` puts both in). Their
- * addresses are written here as shapes (`FACILITATING_ADDRESSES`,
- * `PROGRAMME_ADDRESSES`), which the same test holds to page files.
+ * To add an entry: one line in a section of `APP_NAV` naming an address and
+ * a rule. To put it in the phone's bottom bar as well: one more line in
+ * `BOTTOM_BAR`.
+ *
+ * Three parts of the menu are not a fixed list, each made per person from
+ * an answer the shell asks for once (`menuFor` puts them in):
+ *
+ *  - a section for each course somebody is on now as a participant, named
+ *    after the course, from what `GET /api/courses/me` answers
+ *    (`learningSectionsOf`);
+ *  - Facilitating, whose entries are the groups the person facilitates and
+ *    the guide to their courses, from what `GET /api/messages` answers;
+ *  - the courses listed under Courses, term by term, from what `GET
+ *    /api/admissions/programmes/menu` answers.
+ *
+ * Their addresses are written here as shapes (`LEARNING_ADDRESSES`,
+ * `FACILITATING_ADDRESSES`, `PROGRAMME_ADDRESSES`), which the same test holds
+ * to page files.
  */
 
-import type { MenuTerm } from "@/lib/applications/programmes/menu";
+import { programmeAddressOf, type MenuTerm } from "@/lib/applications/programmes/menu";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { FACILITATOR_GUIDE } from "@/lib/courses/facilitatorGuide/words";
 import { UNNAMED_GROUP_WORDS, facilitatingCourses, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
+import type { LearningCourse } from "@/lib/courses/learningMenu";
 
 // ---------------------------------------------------------------------------
 // The menu
@@ -52,9 +68,10 @@ export type NavRule =
   | "events"
   | "admissions"
   | "courseAdmin"
-  | "membershipAdmin"
+  | "membership"
   | "messages"
-  | "facilitating";
+  | "facilitating"
+  | "learning";
 
 export type AdminSectionId = "people" | "programmes" | "courses" | "publicity" | "surveys" | "reports" | "site";
 
@@ -68,6 +85,11 @@ export type NavEntry = {
    * on its own address.
    */
   section?: AdminSectionId;
+  /**
+   * Lit on its own address only, never on one beneath it: Join requests,
+   * whose address (`/admin`) every other admin address sits beneath.
+   */
+  exact?: boolean;
   /** The count drawn on the entry. Today there is one: people waiting to join. */
   count?: "joinRequests";
   /**
@@ -87,13 +109,13 @@ export type NavEntry = {
    */
   also?: string[];
   /**
-   * A term's heading ("Spring 2027 · applying"), drawn above this entry: set
-   * on the first programme of each term under Programmes.
+   * A term's heading ("Spring 2027"), drawn above this entry: set on the
+   * first course of each term under Courses.
    */
   heading?: string;
-  /** Drawn in from the edge, under the entry above it: the programmes under Programmes. */
+  /** One of the courses listed under Courses, term by term. */
   nested?: boolean;
-  /** "Review 3" beside the name: applications waiting for this reader's reading on the programme. */
+  /** "Review 3" beside the name: applications waiting for this reader's reading on the course. */
   review?: number;
   /**
    * Said after the name to a screen reader only, as ", Spring 2027 ·
@@ -104,47 +126,87 @@ export type NavEntry = {
 };
 
 export type NavGroup = {
-  /** Null for the first group, which has no heading. */
+  /** The section's own name in code: "top", "courses", "facilitating", "course:<runId>", and so on. */
+  id: string;
+  /** Null for the first group, which has no heading and never closes. */
   label: string | null;
   entries: NavEntry[];
 };
 
 export const HOME_HREF = "/dashboard";
 
+/** The first group's id: Home, My courses, My work and Profile, with no heading. */
+export const TOP_GROUP = "top";
+/** The Courses section's id: the courses listed term by term, All courses and Edit courses. */
+export const COURSES_SECTION = "courses";
+
 export const APP_NAV: NavGroup[] = [
   {
+    id: TOP_GROUP,
     label: null,
     entries: [
       { label: "Home", href: HOME_HREF, rule: "memberAndUp" },
-      { label: "My programmes", href: "/learn", rule: "memberAndUp" },
+      { label: "My courses", href: "/learn", rule: "memberAndUp" },
+      // Not placed by the design: kept where it always was.
       { label: "My work", href: "/tasks", rule: "memberAndUp" },
       { label: "Profile", href: "/profile", rule: "memberAndUp" },
     ],
   },
   {
-    label: "Run NAISI",
+    id: COURSES_SECTION,
+    label: "Courses",
     entries: [
+      // Each course of the current terms is put in above these (`menuFor`).
       // Admins, and anybody named on a term's form or an older round: the
       // Programmes page, every programme of a term that is not over that the
       // person may open.
-      { label: "Programmes", href: PROGRAMMES_PATH, rule: "admissions", section: "programmes" },
+      { label: "All courses", href: PROGRAMMES_PATH, rule: "admissions", section: "programmes" },
       // The course pages, a section of their own since a course outlives its
       // terms: for admins, and for somebody who holds a course grant.
-      { label: "Courses", href: "/admin/courses", rule: "courseAdmin", section: "courses" },
-      { label: "People", href: "/admin/members", rule: "adminOnly", section: "people", count: "joinRequests" },
-      // The same word for somebody who is not an admin and looks after SU
-      // membership: the one page of People they can open. Nobody is shown both.
-      { label: "People", href: "/admin/membership", rule: "membershipAdmin", section: "people" },
-      { label: "Manage events", href: "/events/manage", rule: "events" },
-      // Writing to people: admins, a programme's lead and a group's
-      // facilitator, each to the people the picker gives them.
+      { label: "Edit courses", href: "/admin/courses", rule: "courseAdmin", section: "courses" },
+    ],
+  },
+  {
+    id: "people",
+    label: "People",
+    entries: [
+      { label: "Accounts", href: "/admin/members", rule: "adminOnly", section: "people" },
+      { label: "Join requests", href: "/admin", rule: "adminOnly", section: "people", count: "joinRequests", exact: true },
+      // Admins, and somebody who is not an admin and looks after SU
+      // membership: the one page of People they can open.
+      { label: "SU membership", href: "/admin/membership", rule: "membership", section: "people" },
+      { label: "Mailing list", href: "/admin/subscriptions", rule: "adminOnly", section: "people" },
+    ],
+  },
+  {
+    id: "writing",
+    label: "Writing to people",
+    entries: [
+      // Admins, a programme's lead and a group's facilitator, each to the
+      // people the picker gives them.
       { label: "Messages", href: "/messages", rule: "messages" },
       { label: "Newsletter", href: "/newsletter", rule: "newsletter" },
-      { label: "Publicity", href: "/admin/links", rule: "adminOnly", section: "publicity" },
-      { label: "Committee tasks", href: "/committee/tasks", rule: "suCommitteeAndUp" },
+    ],
+  },
+  {
+    id: "events",
+    label: "Events",
+    entries: [{ label: "Manage events", href: "/events/manage", rule: "events" }],
+  },
+  {
+    id: "committee",
+    label: "Committee",
+    entries: [
+      { label: "Tasks", href: "/committee/tasks", rule: "suCommitteeAndUp" },
       // Every committee member drafts worksheets: SU recognition gates the
       // task board, not this.
       { label: "Worksheets", href: "/worksheets", rule: "committeeAndUp" },
+    ],
+  },
+  {
+    id: "numbers",
+    label: "Numbers",
+    entries: [
       // Only admins make, send and read surveys (docs/surveys.md).
       { label: "Surveys", href: "/admin/surveys", rule: "adminOnly", section: "surveys" },
       // This term in numbers, Public numbers and Kairos: admins' reading of
@@ -153,10 +215,57 @@ export const APP_NAV: NavGroup[] = [
     ],
   },
   {
+    id: "site",
     label: "Site",
-    entries: [{ label: "Settings", href: "/admin/site-status", rule: "adminOnly", section: "site" }],
+    entries: [
+      { label: "Settings", href: "/admin/site-status", rule: "adminOnly", section: "site" },
+      { label: "Publicity", href: "/admin/links", rule: "adminOnly", section: "publicity" },
+    ],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// A course somebody is on: a section of its own, named after the course
+// ---------------------------------------------------------------------------
+
+/**
+ * The addresses a participant's course section leads to, as shapes, held to
+ * page files by `tests/app-frame.test.mjs`: the course's home, and the week
+ * their group is on.
+ */
+export const LEARNING_ADDRESSES = {
+  home: "/learn/[runId]",
+  week: "/learn/[runId]/weeks/[n]",
+} as const;
+
+/** The words of a participant's course section, in the order drawn. */
+export const COURSE_HOME_LABEL = "Course home";
+export const THIS_WEEK_LABEL = "This week";
+
+/** The id of a participant's section for one run. */
+export const learningSectionId = (runId: string) => `course:${runId}`;
+
+/**
+ * A section for each course somebody is on now as a participant, in the
+ * answer's order, named after the course: its home, then This week while the
+ * run is under way. Two courses of one name are told apart by the order they
+ * come in, and each is a section of its own.
+ */
+export function learningSectionsOf(courses: readonly LearningCourse[]): NavGroup[] {
+  return courses.map((course): NavGroup => {
+    const entries: NavEntry[] = [
+      { label: COURSE_HOME_LABEL, href: fillAddress(LEARNING_ADDRESSES.home, { runId: course.runId }), rule: "learning" },
+    ];
+    if (course.week !== null) {
+      entries.push({
+        label: THIS_WEEK_LABEL,
+        href: fillAddress(LEARNING_ADDRESSES.week, { runId: course.runId, n: String(course.week) }),
+        rule: "learning",
+      });
+    }
+    return { id: learningSectionId(course.runId), label: course.title, entries };
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Facilitating: the part of the menu made for one person
@@ -164,6 +273,8 @@ export const APP_NAV: NavGroup[] = [
 
 /** The part's heading, in the sidebar and in the phone's Menu. */
 export const FACILITATING_LABEL = "Facilitating";
+/** The part's id among the menu's sections. */
+export const FACILITATING_SECTION = "facilitating";
 
 /**
  * The addresses the Facilitating part leads to, as shapes, each segment in
@@ -222,6 +333,7 @@ export function facilitatingPartOf(groups: readonly FacilitatingGroup[]): NavGro
     return sameDetail ? [own, group.courseTitle.trim()].filter(Boolean).join(" · ") : own;
   };
   return {
+    id: FACILITATING_SECTION,
     label: FACILITATING_LABEL,
     entries: [
       ...groups.map(
@@ -251,73 +363,133 @@ export function facilitatingPartOf(groups: readonly FacilitatingGroup[]): NavGro
 }
 
 // ---------------------------------------------------------------------------
-// The programmes under Programmes
+// The courses under Courses
 // ---------------------------------------------------------------------------
 
 /**
- * The addresses the programmes under Programmes lead to, as shapes, held to
- * page files by `tests/app-frame.test.mjs`:
+ * The addresses the courses under Courses lead to, as shapes, held to page
+ * files by `tests/app-frame.test.mjs`:
  *
- *  - `overview`: a programme's Overview, which each entry opens;
+ *  - `overview`: a combined form's programme's Overview, which its entry
+ *    opens;
  *  - `programme`: the programme's own address, under which every one of its
- *    pages sits, so the entry is lit on all of them.
+ *    pages sits, so the entry is lit on all of them; an intake of a
+ *    per-course term opens here for an admin and its lead;
+ *  - `review`: an intake's Review tab, which its entry opens for a reviewer.
  */
 export const PROGRAMME_ADDRESSES = {
   overview: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/overview",
   programme: "/admin/admissions/forms/[roundId]/programmes/[programmeId]",
+  review: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/review",
 } as const;
 
-/** "Review 3": the words beside a programme with applications waiting for the reader. */
+/** "Review 3": the words beside a course with applications waiting for the reader. */
 export function reviewWords(count: number): string {
   return `Review ${count}`;
 }
 
 /**
- * The entries under Programmes for these terms, in the answer's order: each
- * programme by its name, opening its Overview, lit anywhere under its own
- * address, the first of each term carrying the term's heading. Each is the
- * way into the Programmes section, and drawn by the Programmes entry's own
- * rule, so nobody the entry is not drawn for is drawn these.
+ * The entries under Courses for these terms, in the answer's order: each
+ * course by its name, opening the address the answer gives, lit anywhere
+ * under the programme's own address, the first of each term carrying the
+ * term's heading. Each is a way into the Programmes section of the admin
+ * area, and drawn by the All courses entry's own rule, so nobody that entry
+ * is not drawn for is drawn these.
  */
 export function programmeEntriesOf(terms: readonly MenuTerm[]): NavEntry[] {
   const termsNaming = (name: string) => terms.filter((term) => term.programmes.some((each) => each.name === name)).length;
   return terms.flatMap((term) =>
-    term.programmes.map(
-      (programme, index): NavEntry => ({
+    term.programmes.map((programme, index): NavEntry => {
+      const own = programmeAddressOf(programme.href);
+      return {
         label: programme.name,
         href: programme.href,
         rule: "admissions",
         section: "programmes",
         nested: true,
-        also: [programme.href.replace(/\/overview$/, "")],
+        ...(own && own !== programme.href ? { also: [own] } : {}),
         ...(index === 0 ? { heading: term.heading } : {}),
         ...(programme.review > 0 ? { review: programme.review } : {}),
         ...(termsNaming(programme.name) > 1 ? { spoken: term.heading } : {}),
-      }),
-    ),
+      };
+    }),
   );
 }
 
 /**
- * The whole menu for somebody facilitating these groups, with these terms'
- * programmes: `APP_NAV` with the Facilitating part after the first group,
- * and the programmes straight after the Programmes entry. With neither,
- * `APP_NAV` itself, so somebody who facilitates nothing and has no
- * programme listed (or whose answer has not come) is drawn exactly the menu
- * they had.
+ * The whole menu for one person: `APP_NAV`, with a section for each course
+ * they are on now as a participant and then the Facilitating part after the
+ * first group, and the courses of these terms first in Courses. With none of
+ * the three, `APP_NAV` itself, so somebody who is on no course, facilitates
+ * nothing and has no course listed (or whose answers have not come) is drawn
+ * exactly the menu everybody starts with.
  */
-export function menuFor(groups: readonly FacilitatingGroup[], terms: readonly MenuTerm[] = []): NavGroup[] {
+export function menuFor(
+  groups: readonly FacilitatingGroup[],
+  terms: readonly MenuTerm[] = [],
+  courses: readonly LearningCourse[] = [],
+): NavGroup[] {
   const part = facilitatingPartOf(groups);
-  const programmes = programmeEntriesOf(terms);
-  const withProgrammes =
-    programmes.length === 0
+  const learning = learningSectionsOf(courses);
+  const listed = programmeEntriesOf(terms);
+  const withCourses =
+    listed.length === 0
       ? APP_NAV
-      : APP_NAV.map((group) => {
-          const at = group.entries.findIndex((entry) => entry.href === PROGRAMMES_PATH);
-          if (at < 0) return group;
-          return { ...group, entries: [...group.entries.slice(0, at + 1), ...programmes, ...group.entries.slice(at + 1)] };
-        });
-  return part ? [withProgrammes[0], part, ...withProgrammes.slice(1)] : withProgrammes;
+      : APP_NAV.map((group) => (group.id === COURSES_SECTION ? { ...group, entries: [...listed, ...group.entries] } : group));
+  if (!part && learning.length === 0) return withCourses;
+  return [withCourses[0], ...learning, ...(part ? [part] : []), ...withCourses.slice(1)];
+}
+
+/**
+ * The menu one person is shown: each entry their rule allows (`allows`, the
+ * shell's predicates), and only the sections left holding one.
+ */
+export function shownMenu(menu: readonly NavGroup[], allows: (rule: NavRule) => boolean): NavGroup[] {
+  return menu
+    .map((group) => ({ ...group, entries: group.entries.filter((entry) => allows(entry.rule)) }))
+    .filter((group) => group.entries.length > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Which section is open
+// ---------------------------------------------------------------------------
+
+/** The section an entry is drawn in, or null for the first group (or no entry). */
+export function sectionHolding(groups: readonly NavGroup[], entry: NavEntry | null): string | null {
+  if (!entry) return null;
+  const group = groups.find((each) => each.entries.includes(entry));
+  return group && group.label !== null ? group.id : null;
+}
+
+/**
+ * The section that starts open: the one holding the current page. On a page
+ * no section holds (Home, My courses, My work, Profile, or a page the menu
+ * does not hold), a person's own work starts open: the first of a course they
+ * are on as a participant, Facilitating, or Courses when it lists a course of
+ * theirs. An admin's start closed there, all of them, so the longest menu is
+ * at its shortest on Home. Null for none.
+ */
+export function sectionStartingOpen(groups: readonly NavGroup[], current: NavEntry | null, isAdmin: boolean): string | null {
+  const holding = sectionHolding(groups, current);
+  if (holding !== null) return holding;
+  if (isAdmin) return null;
+  const own = groups.find(
+    (group) =>
+      group.id.startsWith("course:") ||
+      group.id === FACILITATING_SECTION ||
+      (group.id === COURSES_SECTION && group.entries.some((entry) => entry.nested)),
+  );
+  return own?.id ?? null;
+}
+
+/** How many people wait to join, as a section's entries carry it: drawn on the section's heading while it is closed. */
+export function sectionWaiting(group: NavGroup, joinRequests: number): number {
+  return group.entries.some((entry) => entry.count === "joinRequests") ? joinRequests : 0;
+}
+
+/** The applications waiting for the reader across a section's courses: "Review N" on its heading while it is closed. */
+export function sectionReview(group: NavGroup): number {
+  return group.entries.reduce((sum, entry) => sum + (entry.review ?? 0), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -328,23 +500,20 @@ export function menuFor(groups: readonly FacilitatingGroup[], terms: readonly Me
  * The words in the phone's bottom bar, left to right. Each is a short name for
  * a menu entry, found by its address, so the bar can never offer a page the
  * person's menu does not. The shell adds Menu after them, which opens the
- * whole menu, so nothing the bar leaves out is out of reach.
+ * whole menu, so nothing the bar leaves out is out of reach: Profile is in
+ * the menu's first group.
  */
 export const BOTTOM_BAR: { label: string; href: string }[] = [
   { label: "Home", href: HOME_HREF },
-  { label: "Programme", href: "/learn" },
-  { label: "Profile", href: "/profile" },
+  { label: "Course", href: "/learn" },
 ];
 
 export const BOTTOM_BAR_MENU_LABEL = "Menu";
 
-/** A facilitator's bar: their group (or groups) and the guide, after Home and Programme. */
+/** A facilitator's bar: their group (or groups) and the guide, after Home and Course. */
 export const BAR_GROUP_LABEL = "Group";
 export const BAR_GROUPS_LABEL = "Groups";
 export const BAR_GUIDE_LABEL = "Guide";
-
-/** The words of `BOTTOM_BAR` a facilitator's bar keeps. Profile is one press away, in Menu. */
-const FACILITATOR_BAR_KEEPS = [HOME_HREF, "/learn"];
 
 /** One word in the bar: where it goes, and the entries it is lit for. */
 export type BarWord = { label: string; href: string; lights: string[] };
@@ -353,24 +522,27 @@ export type BarWord = { label: string; href: string; lights: string[] };
  * The words in the phone's bottom bar for one person, left to right, before
  * Menu, which the shell always draws last.
  *
- * Everybody but a facilitator: `BOTTOM_BAR`'s words for the entries they
- * have, each lit on its own entry, as the bar always was. A facilitator
- * (`facilitating`, the menu's Facilitating part): Home, Programme, then
- * Group, to their group's page, lit there and on its draw and pairs pages
- * (with two groups or more, Groups, to My programmes, which lists them, lit
- * on any of their groups), then Guide, to the guide's entry.
+ * Everybody: `BOTTOM_BAR`'s words for the entries they have, each lit on its
+ * own entry, and Course on the entries of their course sections too
+ * (`learning`), which are pages of the course area it opens. A facilitator
+ * (`facilitating`, the menu's Facilitating part) has two words more: Group,
+ * to their group's page, lit there and on its draw and pairs pages (with two
+ * groups or more, Groups, to My courses, which lists them, lit on any of
+ * their groups), then Guide, to the guide's entry.
  */
-export function bottomBarFor(entries: readonly NavEntry[], facilitating: NavGroup | null): BarWord[] {
+export function bottomBarFor(
+  entries: readonly NavEntry[],
+  facilitating: NavGroup | null,
+  learning: readonly NavEntry[] = [],
+): BarWord[] {
   const has = (href: string) => entries.some((entry) => entry.href === href);
-  if (!facilitating) {
-    return BOTTOM_BAR.filter((word) => has(word.href)).map((word) => ({ ...word, lights: [word.href] }));
-  }
+  const kept = BOTTOM_BAR.filter((word) => has(word.href)).map((word) => ({
+    ...word,
+    lights: word.href === "/learn" ? [word.href, ...learning.map((entry) => entry.href)] : [word.href],
+  }));
+  if (!facilitating) return kept;
   const guide = facilitating.entries[facilitating.entries.length - 1];
   const groups = facilitating.entries.slice(0, -1);
-  const kept = BOTTOM_BAR.filter((word) => FACILITATOR_BAR_KEEPS.includes(word.href) && has(word.href)).map((word) => ({
-    ...word,
-    lights: [word.href],
-  }));
   const group: BarWord =
     groups.length === 1
       ? { label: BAR_GROUP_LABEL, href: groups[0].href, lights: [groups[0].href] }
@@ -607,13 +779,16 @@ export function isAtOrUnder(pathname: string, href: string): boolean {
  * shown.
  *
  * An entry whose own address holds the page wins, the longest address first,
- * so "Courses" beats "Programmes" on a course page for somebody shown both.
- * An entry that is the way into an admin section holds only that section's
- * addresses, so "Surveys" is not lit on the reports beneath its address,
- * which belong to Reports. Failing that, the first entry that is a way into
- * the page's admin section, so "People" is lit on Join requests (`/admin`),
- * "Settings" on Email delivery and "Reports" on This term in numbers. Null
- * when nothing the person is shown leads here.
+ * so "Edit courses" beats "All courses" on a course page for somebody shown
+ * both. An entry that is the way into an admin section holds only that
+ * section's addresses, so "Surveys" is not lit on the reports beneath its
+ * address, which belong to Reports, and an entry marked `exact` holds its own
+ * address alone, so "Join requests" (`/admin`) is not lit beneath it.
+ * Failing that, the first entry that is a way into the page's admin section,
+ * one of the courses under Courses only when nothing else is, so "Accounts"
+ * is lit on Collaborators, "Settings" on Email delivery, "Reports" on This
+ * term in numbers and "All courses" on Requests. Null when nothing the person
+ * is shown leads here.
  */
 export function currentEntry(entries: readonly NavEntry[], pathname: string): NavEntry | null {
   const section = adminSectionFor(pathname);
@@ -621,8 +796,10 @@ export function currentEntry(entries: readonly NavEntry[], pathname: string): Na
   let bestLength = -1;
   for (const entry of entries) {
     // The longest of the entry's addresses that holds the page: its own, or
-    // one of `also` (a group's draw and pairs pages).
-    const held = [entry.href, ...(entry.also ?? [])].filter((href) => isAtOrUnder(pathname, href));
+    // one of `also` (a group's draw and pairs pages, a course's own address).
+    const held = [entry.href, ...(entry.also ?? [])].filter((href) =>
+      entry.exact ? pathname === href : isAtOrUnder(pathname, href),
+    );
     if (held.length === 0) continue;
     if (entry.section && section && entry.section !== section.id) continue;
     const length = Math.max(...held.map((href) => href.length));
@@ -633,7 +810,8 @@ export function currentEntry(entries: readonly NavEntry[], pathname: string): Na
   }
   if (best) return best;
   if (!section) return null;
-  return entries.find((entry) => entry.section === section.id) ?? null;
+  const ways = entries.filter((entry) => entry.section === section.id);
+  return ways.find((entry) => !entry.nested) ?? ways[0] ?? null;
 }
 
 /**

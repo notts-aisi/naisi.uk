@@ -216,10 +216,80 @@
   gap: 2px;
 }
 
-/* The type is the global .meta class (mono, capitals, tracked). This only
-   places it. */
-.navGroupLabel {
-  padding: var(--space-4) var(--space-3) 6px;
+/* === A section: a heading that opens and closes it, and its entries ======
+
+   The heading is a button the width of the menu, the same height as a row.
+   Its name is the global .meta class (mono, capitals, tracked), which only
+   sets the type: the colour comes from the button, so hover reaches it. A
+   closed section still shows its count before the chevron, which points
+   down when the section is closed and up when it is open. */
+.navSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-1);
+}
+
+.sectionHead {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: transparent;
+  text-align: left;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.sectionHead:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* A long name wraps rather than running under the count or the chevron. */
+.sectionLabel {
+  min-width: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* The count and the chevron: never shrunk, never covering the name. */
+.sectionEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.sectionChevron {
+  width: 0.75rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+.sectionHead[aria-expanded="true"] .sectionChevron {
+  transform: rotate(180deg);
+}
+
+/* The entries. `hidden` closes it: the rule below keeps that true over the
+   display this class sets. Each entry, and a term's heading, is drawn in
+   from the edge so it reads as the section's own. */
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sectionBody[hidden] {
+  display: none;
+}
+.sectionBody .navLink {
+  padding-left: calc(var(--space-3) + var(--space-4));
 }
 
 .navLink {
@@ -298,11 +368,11 @@
   flex-shrink: 0;
 }
 
-/* The programmes under Programmes: each term's heading, then its programmes,
-   both drawn in from the edge so they read as Programmes' own. The heading
-   is the global .meta class, as a group's heading is. */
+/* The courses under Courses: each term's heading, then its courses, both
+   drawn in from the edge so they read as the section's own. The heading is
+   the global .meta class, as a section's name is. */
 .navTermLabel {
-  padding: var(--space-3) var(--space-3) 6px calc(var(--space-3) + var(--space-4));
+  padding: var(--space-2) var(--space-3) 6px calc(var(--space-3) + var(--space-4));
 }
 .navNested {
   padding-left: calc(var(--space-3) + var(--space-4));
@@ -714,34 +784,88 @@
   border-radius: 1px;
 }
 
-/* Inside the Drawer (the phone's Menu). The drawer's own panel scrolls and
-   carries the notch and home-indicator insets; this fills it, so the foot
-   sits at the bottom when the menu is short and scrolls with it when the
-   menu is long. Rows here are 44px: a thumb, not a cursor. */
+/* Inside the Drawer (the phone's Menu): a panel over the page. The drawer's
+   own panel carries the notch and home-indicator insets; this fills its
+   height exactly, so the brand and Close stay at the top, the name and Sign
+   out at the foot, and only the list between them scrolls, and only if it
+   must. Sections are ruled off from each other, one open at a time. Every
+   row, heading and button here is 44px: a thumb, not a cursor. */
 .drawerBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
   /* The panel pads by 1.5rem; the design's menu sits 12px from its edge. */
   margin-inline: calc(var(--space-3) * -1);
 }
 .drawerBody .nav {
-  flex: 1 0 auto;
-  overflow-y: visible;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .drawerBody .navLink,
+.drawerBody .sectionHead,
 .drawerBody .signOut {
   min-height: 2.75rem;
 }
+.drawerBody .navSection {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: 1px solid var(--color-border);
+}
 
-.drawerBrand {
+/* The brand on the left, Close on the right, ruled off from the list. */
+.drawerHead {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex: none;
   min-height: 2.75rem;
-  margin-bottom: var(--space-2);
-  padding-inline: var(--space-2);
+  padding: 0 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
   line-height: 1;
+}
+
+.drawerClose {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.drawerClose:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+/* The foot on a phone: the name and Sign out on one row, so the foot is one
+   row's height. Sign out keeps its 44px and reads as the action it is. */
+.drawerBody .foot {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: 0;
+  padding-top: var(--space-2);
+}
+.drawerBody .userBlock {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.drawerBody .signOut {
+  width: auto;
+  flex: none;
+  color: var(--color-accent-text);
 }
 
 /* Escape hatch shown by StuckLoadingEscape after the shell has sat loading

@@ -286,11 +286,16 @@ describe("1. the route gives each reader the programmes they open, and refuses e
     }
   });
 
-  test("somebody taken off every form whose flag is still set: answered no terms after one query", async () => {
+  // CHANGED ON PURPOSE (December 2026): the route lists a per-course term's
+  // intakes under Courses too, so it reads every term of either kind beside
+  // the combined forms: two queries more, one equality each, and nothing past
+  // them for somebody on no term (tests/menu-courses.test.mjs holds the rest).
+  test("somebody taken off every form whose flag is still set: answered no terms after the terms' own queries", async () => {
     world.db.poke("users/nadia", { admissionsReviewer: true });
     const { value, reads } = await counted(() => ask(sessionFor("nadia")));
     assert.deepEqual([value.status, value.body], [200, { terms: [] }]);
-    assert.deepEqual(reads.queries, ["admissionRounds formVersion"]);
+    assert.deepEqual(reads.queries, ["admissionRounds formVersion", "admissionRounds formVersion", "admissionRounds formVersion"]);
+    assert.deepEqual([reads.docs, reads.getAll, reads.counts], [0, 0, 0]);
   });
 
   test("a flag that outlived its standing is refused: a pending account still carrying it", async () => {

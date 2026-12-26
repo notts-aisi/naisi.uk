@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import BrandMark from "@/components/BrandMark";
 import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
@@ -12,6 +12,7 @@ import { exitImpersonation } from "@/auth/impersonation";
 import { signOut } from "@/auth/signInWithGoogle";
 import { usePendingCount } from "@/features/admin/usePendingCount";
 import { useProgrammesMenu } from "@/features/applications/programmes/useProgrammesMenu";
+import { useLearningMenu } from "@/features/courses/useLearningMenu";
 import { useMenuAnswer } from "@/features/messages/useWritesMessages";
 import PeopleSearch, { SearchButton, useSlashToSearch } from "@/features/search/PeopleSearch";
 import { useSearches } from "@/features/search/useSearches";
@@ -25,12 +26,19 @@ import { ASK_THE_TEAM, ASK_THE_TEAM_PATH } from "@/lib/courses/teamAsk/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import {
   BOTTOM_BAR_MENU_LABEL,
+  FACILITATING_SECTION,
   barTitleFor,
   bottomBarFor,
   currentEntry,
   menuFor,
   reviewWords,
   roleInWords,
+  sectionReview,
+  sectionStartingOpen,
+  sectionWaiting,
+  shownMenu,
+  type NavEntry,
+  type NavGroup,
   type NavRule,
 } from "./appNav";
 import styles from "./AppShell.module.css";
@@ -57,6 +65,9 @@ type Viewer = {
   /** How many live groups the records name this person to facilitate
    *  (`useMenuAnswer`). Draws the Facilitating part only. */
   facilitatesGroups: number;
+  /** How many courses this person is on now as a participant, as their own
+   *  rows say (`useLearningMenu`). Draws a section for each, only. */
+  learnsCourses: number;
 };
 
 /*
@@ -106,12 +117,11 @@ const COURSE_ADMIN_ACCESS = (v: Viewer) =>
 const ADMISSIONS_ACCESS = (v: Viewer) =>
   v.role === "admin" || v.admissionsReviewer;
 
-// A non-admin holding `manageMembership` may use /admin/membership and nothing
-// else in the admin area, so they get a link straight to it. Admins are
-// excluded on purpose, exactly like the course link above: they already have
-// People, and the console is a page inside it.
-const MEMBERSHIP_ADMIN_ACCESS = (v: Viewer) =>
-  v.role !== "admin" && Boolean(v.permissions.manageMembership);
+// SU membership, in People: /admin/membership, whose page an admin opens and so
+// does a non-admin holding `manageMembership`, for whom it is the one page of
+// the admin area. The page's own gate, as the admin strip draws it.
+const MEMBERSHIP_ACCESS = (v: Viewer) =>
+  v.role === "admin" || Boolean(v.permissions.manageMembership);
 
 // Messages: admins, and whoever leads one of the term's programmes or
 // facilitates a group the picker gives them, which the records say and the
@@ -126,6 +136,11 @@ const MESSAGES_ACCESS = (v: Viewer) => v.role === "admin" || v.writesMessages;
 // guide are theirs from then. Each page and route asks the records again.
 const FACILITATING_ACCESS = (v: Viewer) => v.facilitatesGroups > 0;
 
+// A course somebody is on now, as a participant: their own rows say so, read
+// once (`useLearningMenu`, the answer `/learn` draws from). Each course's
+// pages ask the records again.
+const LEARNING_ACCESS = (v: Viewer) => v.learnsCourses > 0;
+
 /** The rule behind each name `appNav.ts` uses. Typed by `NavRule`, so an entry
  *  there cannot name a rule that is missing here. */
 const RULES: Record<NavRule, (v: Viewer) => boolean> = {
@@ -137,12 +152,44 @@ const RULES: Record<NavRule, (v: Viewer) => boolean> = {
   events: EVENTS_ACCESS,
   admissions: ADMISSIONS_ACCESS,
   courseAdmin: COURSE_ADMIN_ACCESS,
-  membershipAdmin: MEMBERSHIP_ADMIN_ACCESS,
+  membership: MEMBERSHIP_ACCESS,
   messages: MESSAGES_ACCESS,
   facilitating: FACILITATING_ACCESS,
+  learning: LEARNING_ACCESS,
 };
 
+/** How one copy of the menu (the sidebar's, or the phone's) is drawn. */
+type NavOpts = {
+  /** Names the landmark. */
+  label?: string;
+  /** Tells the sidebar's section ids from the drawer's, which are on the page at once. */
+  idPrefix: string;
+  onLinkClick?: () => void;
+  /** Draw an entry's line under its name: the phone's Menu does. */
+  details?: boolean;
+  isOpen: (section: string) => boolean;
+  onToggle: (section: string) => void;
+  /** The list, for bringing its current page into view. */
+  navRef?: Ref<HTMLElement>;
+};
+
+/**
+ * Scroll a menu's list so its current page is in view, if the list is taller
+ * than its window. Only the list moves: never the page, never the panel.
+ */
+function bringCurrentIntoView(list: HTMLElement | null): void {
+  const current = list?.querySelector<HTMLElement>('[aria-current="page"]');
+  if (!list || !current) return;
+  const box = list.getBoundingClientRect();
+  const row = current.getBoundingClientRect();
+  if (row.top < box.top) list.scrollTop -= box.top - row.top;
+  else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+}
+
 const NAV_DRAWER_ID = "app-nav-drawer";
+
+/** The phone's Menu's Close button, to a screen reader. */
+const CLOSE_MENU = "Close the menu";
 
 /** Routes whose <main> opts into the wider 100rem cap (`.mainWide`).
  *  The shell cap stays narrow by default and a
@@ -185,6 +232,10 @@ export default function AppShell({
   // somebody the Programmes entry is drawn for (see ADMISSIONS_ACCESS), so
   // nobody else costs the database anything. Until it answers, none.
   const programmeTerms = useProgrammesMenu(role === "admin" || admissionsReviewer);
+  // The courses this person is on now as a participant, each a section of
+  // its own: asked once, from the answer `/learn` draws from. Until it
+  // answers, none.
+  const learningCourses = useLearningMenu();
   // Search for a person or a group: drawn only for somebody its route answers,
   // and asked about only for somebody who could run something. Its label
   // promises programmes only to somebody a query can find one for.
@@ -310,16 +361,21 @@ export default function AppShell({
 
   const viewer: Viewer | null =
     role === "admin" || role === "committee" || role === "member"
-      ? { role, permissions, suRecognised, admissionsReviewer, writesMessages, facilitatesGroups: facilitating.length }
+      ? {
+          role,
+          permissions,
+          suRecognised,
+          admissionsReviewer,
+          writesMessages,
+          facilitatesGroups: facilitating.length,
+          learnsCourses: learningCourses.length,
+        }
       : null;
-  // The menu: `APP_NAV`, with the Facilitating part when the records name
-  // this person on a live group and the programmes under Programmes when the
-  // server lists some for them, each entry filtered by its rule.
-  const visibleGroups = viewer
-    ? menuFor(facilitating, programmeTerms)
-        .map((g) => ({ ...g, entries: g.entries.filter((entry) => RULES[entry.rule](viewer)) }))
-        .filter((g) => g.entries.length > 0)
-    : [];
+  // The menu: `APP_NAV`, with a section for each course this person is on
+  // now, the Facilitating part when the records name them on a live group,
+  // and the courses under Courses when the server lists some for them, each
+  // entry filtered by its rule and each section left with none dropped.
+  const visibleGroups = viewer ? shownMenu(menuFor(facilitating, programmeTerms, learningCourses), (rule) => RULES[rule](viewer)) : [];
   const visibleEntries = visibleGroups.flatMap((g) => g.entries);
   // The one entry marked as the current page, in the sidebar, the drawer and
   // the bottom bar alike. See `currentEntry` for how an admin page finds the
@@ -327,8 +383,38 @@ export default function AppShell({
   const current = currentEntry(visibleEntries, pathname);
   // The phone's bottom bar: its words, for the entries this person has, and a
   // facilitator's own shape, drawn only from the answer (`bottomBarFor`).
-  const facilitatingPart = visibleGroups.find((g) => g.entries.some((entry) => entry.rule === "facilitating")) ?? null;
-  const barWords = bottomBarFor(visibleEntries, facilitatingPart);
+  const facilitatingPart = visibleGroups.find((g) => g.id === FACILITATING_SECTION) ?? null;
+  const learningEntries = visibleGroups.filter((g) => g.id.startsWith("course:")).flatMap((g) => g.entries);
+  const barWords = bottomBarFor(visibleEntries, facilitatingPart, learningEntries);
+
+  // WHICH SECTIONS ARE OPEN. Worked out from the page each time and never
+  // stored: the section holding the current page starts open, and on a page
+  // no section holds a person's own work does (`sectionStartingOpen`). What
+  // somebody opens or closes holds for this page only, so each choice is
+  // kept with the address it was made on and reads as nothing elsewhere.
+  // On a laptop several may be open; on a phone one, so opening a section
+  // closes the other.
+  const startsOpen = sectionStartingOpen(visibleGroups, current, role === "admin");
+  const [sidebarChoices, setSidebarChoices] = useState<{ path: string; open: Record<string, boolean> }>({ path: "", open: {} });
+  const sidebarOwn = sidebarChoices.path === pathname ? sidebarChoices.open : {};
+  const sidebarSectionOpen = (id: string) => sidebarOwn[id] ?? id === startsOpen;
+  const toggleSidebarSection = (id: string) =>
+    setSidebarChoices({ path: pathname, open: { ...sidebarOwn, [id]: !sidebarSectionOpen(id) } });
+  const [drawerChoice, setDrawerChoice] = useState<{ path: string; open: string | null } | null>(null);
+  const drawerSection = drawerChoice !== null && drawerChoice.path === pathname ? drawerChoice.open : startsOpen;
+  const toggleDrawerSection = (id: string) => setDrawerChoice({ path: pathname, open: drawerSection === id ? null : id });
+
+  // The current page is always in view: if a list is taller than its window,
+  // it scrolls to that page by itself, when the page changes and when the
+  // phone's Menu opens.
+  const sidebarNav = useRef<HTMLElement | null>(null);
+  const drawerNav = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    bringCurrentIntoView(sidebarNav.current);
+  }, [pathname, startsOpen]);
+  useEffect(() => {
+    if (drawerOpen) bringCurrentIntoView(drawerNav.current);
+  }, [drawerOpen, pathname, startsOpen]);
   // Menu carries the line when the page somebody is on is one the bar has no
   // word for, so the bar always says where they are.
   const menuHoldsPage = current !== null && !barWords.some((word) => word.lights.includes(current.href));
@@ -385,56 +471,109 @@ export default function AppShell({
   // `details` draws an entry's line under its name (the Facilitating part's
   // "Wednesdays 3pm · Portland A21"): in the phone's Menu, and in the sidebar
   // only for two groups that share a name (`detailInSidebar`).
-  const renderNav = (opts: { label?: string; onLinkClick?: () => void; details?: boolean }): ReactNode => (
-    <nav className={styles.nav} aria-label={opts.label}>
-      {visibleGroups.map((group, gi) => (
-        <div key={group.label ?? `group-${gi}`} className={styles.navGroup}>
-          {group.label && (
-            <div className={`meta ${styles.navGroupLabel}`}>{group.label}</div>
+  const renderEntry = (entry: NavEntry, opts: NavOpts): ReactNode => {
+    const active = entry === current;
+    const count = entry.count === "joinRequests" ? pendingCount : 0;
+    return (
+      <Fragment key={entry.href}>
+        {/* A term's heading, above the first of its courses under Courses. */}
+        {entry.heading && (
+          <div className={`meta ${styles.navTermLabel}`}>{entry.heading}</div>
+        )}
+        <Link
+          href={entry.href}
+          className={`${styles.navLink} ${entry.nested ? styles.navNested : ""} ${active ? styles.active : ""}`}
+          aria-current={active ? "page" : undefined}
+          onClick={opts.onLinkClick}
+        >
+          {(opts.details || entry.detailInSidebar) && entry.detail ? (
+            <span className={styles.navText}>
+              <span>{entry.label}</span>
+              <span className={styles.navDetail}>{entry.detail}</span>
+            </span>
+          ) : (
+            <span>
+              {entry.label}
+              {entry.spoken && <span className={styles.srOnly}>, {entry.spoken}</span>}
+            </span>
           )}
-          {group.entries.map((entry) => {
-            const active = entry === current;
-            const count = entry.count === "joinRequests" ? pendingCount : 0;
-            return (
-              <Fragment key={entry.href}>
-              {/* A term's heading, above the first of its programmes under Programmes. */}
-              {entry.heading && (
-                <div className={`meta ${styles.navTermLabel}`}>{entry.heading}</div>
-              )}
-              <Link
-                href={entry.href}
-                className={`${styles.navLink} ${entry.nested ? styles.navNested : ""} ${active ? styles.active : ""}`}
-                aria-current={active ? "page" : undefined}
-                onClick={opts.onLinkClick}
-              >
-                {(opts.details || entry.detailInSidebar) && entry.detail ? (
-                  <span className={styles.navText}>
-                    <span>{entry.label}</span>
-                    <span className={styles.navDetail}>{entry.detail}</span>
-                  </span>
-                ) : (
-                  <span>
-                    {entry.label}
-                    {entry.spoken && <span className={styles.srOnly}>, {entry.spoken}</span>}
-                  </span>
-                )}
-                {count > 0 && (
-                  <span
-                    className={styles.navBadge}
-                    aria-label={`${count} waiting to join`}
-                  >
-                    {count}
-                  </span>
-                )}
-                {entry.review !== undefined && entry.review > 0 && (
-                  <span className={styles.navReview}>{reviewWords(entry.review)}</span>
-                )}
-              </Link>
-              </Fragment>
-            );
-          })}
+          {count > 0 && (
+            <span
+              className={styles.navBadge}
+              aria-label={`${count} waiting to join`}
+            >
+              {count}
+            </span>
+          )}
+          {entry.review !== undefined && entry.review > 0 && (
+            <span className={styles.navReview}>{reviewWords(entry.review)}</span>
+          )}
+        </Link>
+      </Fragment>
+    );
+  };
+
+  // A section: its heading, a button that opens and closes it, and its
+  // entries beneath. The heading keeps focus when it closes the section, so
+  // focus is never lost. Closed, the heading still shows the section's count
+  // (the people waiting to join, the applications waiting for this reader),
+  // and its entries are hidden, out of the tab order and out of what a
+  // screen reader reads.
+  const renderSection = (group: NavGroup, index: number, opts: NavOpts): ReactNode => {
+    const open = opts.isOpen(group.id);
+    const panelId = `${opts.idPrefix}-section-${index}`;
+    const waiting = open ? 0 : sectionWaiting(group, pendingCount);
+    const review = open ? 0 : sectionReview(group);
+    return (
+      <div key={group.id} className={styles.navSection}>
+        <button
+          type="button"
+          className={styles.sectionHead}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => opts.onToggle(group.id)}
+        >
+          <span className={`meta ${styles.sectionLabel}`}>{group.label}</span>
+          <span className={styles.sectionEnd}>
+            {waiting > 0 && (
+              <>
+                <span className={styles.navBadge} aria-hidden>
+                  {waiting}
+                </span>
+                <span className={styles.srOnly}>, {waiting} waiting to join</span>
+              </>
+            )}
+            {review > 0 && <span className={styles.navReview}>{reviewWords(review)}</span>}
+            <svg className={styles.sectionChevron} viewBox="0 0 12 8" aria-hidden="true" focusable="false">
+              <path
+                d="M1 1.5L6 6.5L11 1.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        </button>
+        <div id={panelId} className={styles.sectionBody} hidden={!open}>
+          {group.entries.map((entry) => renderEntry(entry, opts))}
         </div>
-      ))}
+      </div>
+    );
+  };
+
+  const renderNav = (opts: NavOpts): ReactNode => (
+    <nav className={styles.nav} aria-label={opts.label} ref={opts.navRef}>
+      {visibleGroups.map((group, gi) =>
+        group.label === null ? (
+          <div key={group.id} className={styles.navGroup}>
+            {group.entries.map((entry) => renderEntry(entry, opts))}
+          </div>
+        ) : (
+          renderSection(group, gi, opts)
+        ),
+      )}
     </nav>
   );
 
@@ -584,7 +723,13 @@ export default function AppShell({
               </button>
             </div>
             {searches && <SearchButton programmes={findsProgrammes} onOpen={() => setSearchOpen(true)} />}
-            {renderNav({ label: "Main" })}
+            {renderNav({
+              label: "Main",
+              idPrefix: "sidebar",
+              isOpen: sidebarSectionOpen,
+              onToggle: toggleSidebarSection,
+              navRef: sidebarNav,
+            })}
             {renderFoot()}
           </aside>
           <main
@@ -670,25 +815,43 @@ export default function AppShell({
           ariaLabel="App navigation"
           closeAboveRem={60}
         >
-          <div className={styles.drawerBody}>
-            <div className={styles.drawerBrand}>
-              <BrandMark size={28} className={styles.sidebarMark} />
+          {(dismiss) => (
+            <div className={styles.drawerBody}>
+              {/* The brand, and Close. Close unwinds the history entry the
+                  drawer pushed, as Escape, the scrim and Back do. */}
+              <div className={styles.drawerHead}>
+                <BrandMark size={28} className={styles.sidebarMark} />
+                <button type="button" className={styles.drawerClose} onClick={dismiss} aria-label={CLOSE_MENU}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </div>
+              {searches && (
+                <SearchButton
+                  programmes={findsProgrammes}
+                  onOpen={() => {
+                    setDrawerOpen(false);
+                    setSearchOpen(true);
+                  }}
+                />
+              )}
+              {/* Only the list scrolls, if it must: the brand and Close above
+                  it and the name and Sign out below it stay on the screen. */}
+              {renderNav({
+                idPrefix: "drawer",
+                onLinkClick: () => setDrawerOpen(false),
+                details: true,
+                isOpen: (id) => id === drawerSection,
+                onToggle: toggleDrawerSection,
+                navRef: drawerNav,
+              })}
+              {/* Quiet, permanent install route. Renders nothing when installed,
+                  on desktop, or on Android before Chrome offers its prompt. */}
+              <InstallLink />
+              {renderFoot()}
             </div>
-            {searches && (
-              <SearchButton
-                programmes={findsProgrammes}
-                onOpen={() => {
-                  setDrawerOpen(false);
-                  setSearchOpen(true);
-                }}
-              />
-            )}
-            {renderNav({ onLinkClick: () => setDrawerOpen(false), details: true })}
-            {/* Quiet, permanent install route. Renders nothing when installed,
-                on desktop, or on Android before Chrome offers its prompt. */}
-            <InstallLink />
-            {renderFoot()}
-          </div>
+          )}
         </Drawer>
         {searches && <PeopleSearch open={searchOpen} programmes={findsProgrammes} onClose={() => setSearchOpen(false)} />}
       </div>
@@ -723,7 +886,12 @@ export default function AppShell({
           aria-haspopup="dialog"
           aria-expanded={drawerOpen}
           aria-controls={NAV_DRAWER_ID}
-          onClick={() => setDrawerOpen(true)}
+          onClick={() => {
+            // The menu opens on the section holding the page, whatever was
+            // opened the last time it was up.
+            setDrawerChoice(null);
+            setDrawerOpen(true);
+          }}
         >
           <span className={styles.barLine} aria-hidden />
           <span>{BOTTOM_BAR_MENU_LABEL}</span>

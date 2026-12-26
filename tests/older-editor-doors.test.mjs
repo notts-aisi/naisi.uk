@@ -78,9 +78,12 @@ const DOORS = [
   },
   {
     file: "src/layout/appNav.ts",
-    line: '{ label: "Courses", href: "/admin/courses"',
+    // CHANGED ON PURPOSE (December 2026): the menu calls it "Edit courses",
+    // in its Courses section, so two things are not both called Courses; the
+    // admin strip's page keeps its name, so the two lines share the address.
+    line: 'href: "/admin/courses"',
     count: 3,
-    why: "the menu's Courses entry, in both menus, and the match that lights it",
+    why: "the menu's Edit courses entry, in both menus, and the admin strip's Courses page with the match that lights it",
     step: "step 8, when the older tree goes",
   },
   {

@@ -1669,12 +1669,21 @@ const BUILT = new Map([
     },
   ],
   [
-    // The menu's programmes as the shell reads them from the route: only an
-    // address that is a programme's Overview on this site is kept.
+    // The menu's courses as the shell reads them from the route: only an
+    // address that is a programme's Overview, its own address or its Review
+    // tab on this site is kept.
     "src/lib/applications/programmes/menu.ts",
     {
       built: ["href"],
-      from: "the route's answer, made by loadProgrammesMenu from a form's and a programme's ids, and kept only when it is a programme's Overview on this site (parseProgrammesMenu)",
+      from: "the route's answer, made by loadProgrammesMenu and loadIntakesMenu from a term's and a programme's ids, and kept only when it is a programme's Overview, own address or Review tab on this site (parseProgrammesMenu)",
+    },
+  ],
+  [
+    // The intakes the menu lists under Courses, on the server.
+    "src/lib/applications/intakes/menu.ts",
+    {
+      built: ["intakeHrefFor(each)"],
+      from: "a per-course term's id and an intake's id, as stored on the term, with the Review tab's segment for a reviewer (intakeHrefFor)",
     },
   ],
   [
