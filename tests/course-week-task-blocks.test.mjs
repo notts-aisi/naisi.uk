@@ -139,6 +139,57 @@ describe("today's editor carries both kinds, ids and all", () => {
     assert.equal(weekToMarkdown({ weekNumber: 3, title: "A week in sections", blocks: read.blocks }), markdown);
   });
 
+  test("a task's own paragraph that starts with a word another block opens with stays in the task, two tasks to a section", () => {
+    const blocks = sectionedWeekBlocks();
+    const para = (text) => ({ type: "p", runs: [{ text }] });
+    // Every word the reader takes as the start of another block, opening a plain paragraph of the task's own.
+    const ownWords = [
+      "Fill in the form on the made-up site first.",
+      "Talk it through with somebody before you write.",
+      "Reflect: what surprised you most?",
+      "Checklist of what to have open: the explorer and your notes.",
+      "Choose one pattern and stay with it.",
+      "Written answer drafts can live in the same document.",
+      "Send it to your facilitator if the link will not open.",
+    ];
+    taskOf(blocks).what = [...taskOf(blocks).what, ...ownWords.map(para)];
+    taskOf(blocks, "tk-s3").what = [para("Talk to the person next to you, then write one line.")];
+    const markdown = weekToMarkdown({ weekNumber: 3, title: "A week in sections", blocks });
+    for (const words of ownWords) assert.ok(markdown.includes(`\n\n${words}\n`), words);
+    const read = readPastedWeek({ markdown, weekNumber: 3, stored: blocks, mint: counter() });
+    assert.deepEqual(read.problems, []);
+    // The same blocks, the same ids, the same words.
+    assert.deepEqual(read.blocks, blocks);
+    assert.equal(read.minted, 0);
+    assert.deepEqual(read.removed, []);
+    assert.deepEqual(
+      toolSection(read.blocks).blocks.map((block) => [block.type, block.id]),
+      [["task", "tk-s1"], ["linkBox", "lb-s1"], ["task", "tk-s2"], ["task", "tk-s3"]],
+    );
+    assert.equal(weekToMarkdown({ weekNumber: 3, title: "A week in sections", blocks: read.blocks }), markdown);
+  });
+
+  test("a bold label after a task's words still opens its own block", () => {
+    const markdown = [
+      "# Week 3: Two kinds",
+      "### Part 1: A section {#pt-1}",
+      "**Task:** Try it {#tk-1}",
+      "**Settings:** a tick",
+      "Talk it through first.",
+      "**Reflect** {#rs-1}",
+      "- What changed your mind? {#rp-1}",
+      "**Task:** And another {#tk-2}",
+      "**Settings:** a tick",
+      "Fill in nothing; just do it.",
+    ].join("\n\n");
+    const read = readPastedWeek({ markdown, weekNumber: 3, stored: null, mint: counter() });
+    assert.deepEqual(read.problems, []);
+    const section = read.blocks.find((block) => block.type === "part");
+    assert.deepEqual(section.blocks.map((block) => block.type), ["task", "reflection", "task"]);
+    assert.deepEqual(section.blocks[0].what, [{ type: "p", runs: [{ text: "Talk it through first." }] }]);
+    assert.deepEqual(section.blocks[2].what, [{ type: "p", runs: [{ text: "Fill in nothing; just do it." }] }]);
+  });
+
   test("the Markdown says each setting in words, and every id is written in", () => {
     const markdown = weekToMarkdown({ weekNumber: 3, title: "A week in sections", blocks: sectionedWeekBlocks() });
     assert.match(markdown, /\*\*Task:\*\* Name a pattern \{#tk-s1\}\n\n\*\*Settings:\*\* a link and a short answer of up to 80 words · Google Drive or Docs only · 25 minutes\n\n\*\*Label on the link box:\*\* Link to your notes\n\n\*\*Question for the short answer:\*\* What did you name it, and why\?/);

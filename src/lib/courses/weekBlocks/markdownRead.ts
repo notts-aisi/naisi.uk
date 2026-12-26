@@ -695,6 +695,27 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
   return { kind: found.label === "task" ? "task" : "linkBox", id: found.id, rest: found.rest };
 }
 
+/**
+ * Whether this token ends a task's "what to do" (or the line under a link
+ * box's label): only what opens the next block as "Copy as Markdown" writes
+ * it, which is an id on a line of its own (words, a table), another Task or
+ * Link box line, or a label in bold ("**Reflect**", "**Fill in: ...**",
+ * "**Talk:** ...", "**Checklist**", "**Choose one** ...", "**Written
+ * answer** ..."). A plain paragraph of the task's own that happens to start
+ * with the same word ("Fill in the form", "Talk it through", "Reflect: ...")
+ * is the task's, so a task copied out and pasted back keeps every word. A
+ * heading, a table and a list of sources end it too (the caller asks).
+ */
+function endsNewKindWords(token: Token): boolean {
+  if (standaloneId(token)) return true;
+  if (token.type !== "paragraph") return false;
+  if (newKindLine(token) !== null) return true;
+  const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
+  const first = runs[0];
+  // The label word itself in bold, and a label by the reader's one rule.
+  return first?.bold === true && labelOf([first]) !== null && labelOf(runs) !== null;
+}
+
 /** The lines under a Task or a Link box line that set it, each opened by its bold label. */
 const NEW_KIND_SETTING = /^(settings|label on the link box|question for the short answer)\s*:$/i;
 
@@ -1272,7 +1293,8 @@ class Reader {
     const body: Token[] = [];
     for (; from + used < tokens.length; used += 1) {
       const token = tokens[from + used];
-      if (this.isBoundary(token) || token.type === "heading" || token.type === "table") break;
+      // Only a block's own opening line ends what to do: a plain paragraph of it that starts "Fill in" or "Talk" stays.
+      if (endsNewKindWords(token) || token.type === "heading" || token.type === "table") break;
       if (token.type === "list" && this.sourcesFrom(token as Tokens.List)) break;
       body.push(token);
     }

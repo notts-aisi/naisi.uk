@@ -352,7 +352,10 @@ From the news or a film. Leave a link to it here.
   answer. Then `Google Drive or Docs only` when only those two sites are
   taken (`any site` otherwise, on a link box), and its minutes.
 - What follows a task's settings, up to the next block, is what to do.
-  What follows a link box's is the one line under its label.
+  What follows a link box's is the one line under its label. Only a block's
+  own opening line ends it (an id on a line of its own, another Task or Link
+  box line, or a bold label such as `**Reflect**`), so a plain paragraph of
+  the task's that starts "Fill in" or "Talk" stays in the task.
 - On the week page a person's task is a row of their own
   (`courseExerciseResponses`, kind `task`, keyed on the task's id): its link
   and short answer save as they type, and "Finish the task" finishes it,
@@ -360,6 +363,12 @@ From the news or a film. Leave a link to it here.
   holds a link. A link is one https address, at most 500 characters, and on
   Google Drive or Docs alone where the block says so, by the check an
   application's link questions use. No staff page reads either yet.
+- Once what finishes a task changes after somebody saved, a save keeps only
+  the parts the task asks for now: a part it no longer asks for is neither
+  refused nor stored, and what was saved for it stays as it was.
+- A section's time on the page is its tasks' and link boxes' minutes added
+  up only when every block of it that takes time carries a number, or the
+  section was written with no time; otherwise the time it was written with.
 
 ### Your case study
 
