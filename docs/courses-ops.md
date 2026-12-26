@@ -2857,15 +2857,23 @@ list of what waits for feedback. The facilitator's cut never links here. Read by
 functions beside it (`model.ts`, `words.ts`). NOTHING ON IT WRITES: Move is
 its own page, and the notes write through their own routes.
 
-**Who opens it.** The programme's own gate (`loadProgrammeRun`, from the form,
-before anything else is read): an admin or the programme's lead. A reviewer is
-told it is the lead's and an admin's; anybody with no role on the programme,
-the lead of another programme among them, is told there is no programme here.
-Then the person must be a row of the People tab for this reader
-(`loadProgrammePeople`, whose rows are the people whose application the reader
-may open); anybody else, whether or not the account exists, gets one calm
-sentence. The admin tree is closed in a view-as session, as everywhere under
-`/admin`.
+**Who opens it.** The programme's own gate (`loadHubProgrammeRun`, from the
+term, before anything else is read): an admin or the programme's lead. A
+reviewer is told it is the lead's and an admin's; anybody with no role on the
+programme, the lead of another programme among them, is told there is no
+programme here. Then the person must be a row of the People tab for this
+reader (`loadHubProgrammePeople`, whose rows are the people whose application
+the reader may open); anybody else, whether or not the account exists, gets
+one calm sentence. The admin tree is closed in a view-as session, as
+everywhere under `/admin`.
+
+**On an intake of a per-course term** the page is the same, its rows the list
+of everybody on the course (`docs/applications.md`, "Who is on an intake, in
+the hub"). It reads nothing only the combined form holds: no application line
+or day the place became theirs, no week of when they are free, and no Claude
+or Pangram (an intake keeps its own with its decisions; the form's place
+would say Claude hasn't read it). A week's "Read" link waits for the
+Coursework tab, which does not open for an intake yet.
 
 **Somebody the Coursework tab has no row for.** The tab's rows are the people
 holding a place, the facilitators of the run's live groups, and anybody placed

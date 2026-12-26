@@ -2427,6 +2427,21 @@ applications after decision day, and a per-course term has neither. The public
 pages read one through one reader (see "What the public sees" below), and
 `/apply/<termId>` is not found.
 
+**Who is on an intake, in the hub.** The People tab, a person's page, moving
+somebody to another group for good, a one-week visit to another group's
+session, "In the group since week N" and the notes about a person read a term
+of either kind too. Who is on an intake is the list of everybody on the course
+(`src/lib/applications/intakes/everybody/`), never the combined form: the tab
+is that list drawn in the tab's own table (`loadHubProgrammePeople`,
+`src/lib/applications/people/hubLoad.ts`), and the pages and routes about one
+person refuse anybody who holds no place on the intake by that list
+(`holdsPlaceOnIntake`), whatever their seat on the run says. What only the
+combined form holds is not read for an intake: when somebody is free (their
+week is on their own record, which no staff screen reads yet), a degree line,
+the reason somebody gave a place back, the application's line on a person's
+page and Claude's and Pangram's reads beside it. The tab draws no column or
+filter for when people are free on an intake.
+
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
 and lists the per-course terms; a per-course term has its own page at
