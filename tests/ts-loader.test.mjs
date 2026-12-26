@@ -1589,6 +1589,12 @@ const USERS = new Map([
       "imports are stubbed so that nothing reaches a project",
   ],
   [
+    "course-campuses.test.mjs",
+    "it loads the campus module and its words, which are TypeScript, to hold a group's four campuses, a person's " +
+      "three, the match placing will read and the rules' list against one list in the code. The two modules import " +
+      "nothing but each other, so the loader is given no stubs: nothing in the graph reaches a project",
+  ],
+  [
     "course-explainers.test.mjs",
     "it drives scheduling and cancelling an explainer, its page, the review's list, both kinds of session ticket, " +
       "Home, the overview, \"Week N is open\" and the week's page on the facilitator week's world, and runs the " +
