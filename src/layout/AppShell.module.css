@@ -810,10 +810,21 @@
 .drawerBody .signOut {
   min-height: 2.75rem;
 }
+/* Rows sit edge to edge here, as the design draws them: at 44px a row is
+   already a thumb's width apart from the next, and the gaps were most of
+   what an admin's menu lacked to fit the screen. */
+.drawerBody .nav,
+.drawerBody .navGroup,
+.drawerBody .navSection,
+.drawerBody .sectionBody {
+  gap: 0;
+}
 .drawerBody .navSection {
   margin-top: 0;
-  padding-top: 2px;
   border-top: 1px solid var(--color-border);
+}
+.drawerBody .navTermLabel {
+  padding-top: var(--space-1);
 }
 
 /* The brand on the left, Close on the right, ruled off from the list. */
@@ -927,7 +938,8 @@
 @media (prefers-reduced-motion: reduce) {
   .shell,
   .sidebar,
-  .floatingControls {
+  .floatingControls,
+  .sectionChevron {
     transition: none;
   }
   .shellExitingRight,
