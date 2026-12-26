@@ -279,7 +279,26 @@ describe("2. the caps", () => {
     ["goFurtherHeading", (b) => withBlockIn(b, "gf-1", (block) => ({ ...block, heading: long(L.goFurtherHeading) }))],
     ["maxGoFurther", (b) => withBlockIn(b, "gf-1", (block) => ({ ...block, items: many(L.maxGoFurther + 1, () => block.items[0]) }))],
     ["handsOnHeading", (b) => withBlockIn(b, "ho-1", (block) => ({ ...block, heading: long(L.handsOnHeading) }))],
+    ["taskTitle", (b) => withTaskIn(b, { title: long(L.taskTitle) })],
+    ["taskLinkLabel", (b) => withTaskIn(b, { linkLabel: long(L.taskLinkLabel) })],
+    ["taskQuestion", (b) => withTaskIn(b, { question: long(L.taskQuestion) })],
+    ["maxTaskAnswerWords", (b) => withTaskIn(b, { closes: "tick", answerWords: L.maxTaskAnswerWords + 1 })],
+    ["maxBlockMinutes", (b) => withTaskIn(b, { minutes: L.maxBlockMinutes + 1 })],
+    ["linkBoxLabel", (b) => withLinkBoxIn(b, { label: long(L.linkBoxLabel) })],
+    ["linkBoxHint", (b) => withLinkBoxIn(b, { hint: long(L.linkBoxHint) })],
   ];
+
+  /** The week with a task added to its first part, `over` replacing some of its fields. */
+  function withTaskIn(blocks, over) {
+    const task = { id: "tk-z1", type: "task", title: "A task", what: [], closes: "link-and-answer", linkLabel: "Your link", question: "Why?", answerWords: 50, driveOnly: true, minutes: 10, ...over };
+    return withBlockIn(blocks, "pt-1", (part) => ({ ...part, blocks: [...part.blocks, task] }));
+  }
+
+  /** The week with a link box added to its first part, `over` replacing some of its fields. */
+  function withLinkBoxIn(blocks, over) {
+    const box = { id: "lb-z1", type: "linkBox", label: "Your link", hint: "", driveOnly: false, minutes: 5, ...over };
+    return withBlockIn(blocks, "pt-1", (part) => ({ ...part, blocks: [...part.blocks, box] }));
+  }
 
   /** Caps that are floors, not ceilings: each is broken the other way, by having too few. */
   const UNDER = [

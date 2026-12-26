@@ -33,8 +33,9 @@ import {
  * plain text), Outcomes, Content note, Part, Cases (the case study), In the
  * session and Go further. A Part holds its own blocks in order: plain Text,
  * Source, Reflection stop, Choose one, Table, Written answer, Cases (a talk
- * or pitch inside the part), Fill-in boxes and Checklist. Nothing nests
- * deeper than that.
+ * or pitch inside the part), Fill-in boxes, Checklist, Task and Link box.
+ * Nothing nests deeper than that. Every page calls a Part a SECTION; the
+ * store keeps its name, so no stored week changes.
  *
  * STABLE IDS. Every block, and every thing a person answers or ticks inside
  * one (a source, a reflection prompt, a pack, a case, a fill-in box, a
@@ -131,7 +132,9 @@ export type BlockType =
   | "checklist"
   | "inTheSession"
   | "goFurther"
-  | "handsOn";
+  | "handsOn"
+  | "task"
+  | "linkBox";
 
 /** The blocks a week's top level may hold. */
 export const TOP_LEVEL_TYPES: readonly BlockType[] = [
@@ -146,7 +149,11 @@ export const TOP_LEVEL_TYPES: readonly BlockType[] = [
   "handsOn",
 ];
 
-/** The blocks a Part may hold. */
+/**
+ * The blocks a Part may hold. A Part is what every page calls a SECTION: the
+ * word is the pages', never the store's. A Task and a Link box sit only
+ * inside one.
+ */
 export const PART_CHILD_TYPES: readonly BlockType[] = [
   "text",
   "source",
@@ -157,7 +164,27 @@ export const PART_CHILD_TYPES: readonly BlockType[] = [
   "cases",
   "fillIn",
   "checklist",
+  "task",
+  "linkBox",
 ];
+
+/**
+ * What finishes a Task: a tick, a link, a short answer, or a link and a
+ * short answer. Whatever it asks, "Finish the task" is the press that
+ * finishes it, and the press is what counts.
+ */
+export const TASK_CLOSES = ["tick", "link", "answer", "link-and-answer"] as const;
+export type TaskCloses = (typeof TASK_CLOSES)[number];
+
+/** Whether a task with this closing asks for a link. */
+export function closesWithLink(closes: TaskCloses): boolean {
+  return closes === "link" || closes === "link-and-answer";
+}
+
+/** Whether a task with this closing asks for a short answer. */
+export function closesWithAnswer(closes: TaskCloses): boolean {
+  return closes === "answer" || closes === "link-and-answer";
+}
 
 // ---------------------------------------------------------------------------
 // The blocks
@@ -520,6 +547,55 @@ export type HandsOnBlock = {
   body: Prose;
 };
 
+/**
+ * A TASK: something to do in a week that is not a reading or the written
+ * answer ("Find a feature"), inside a section. Its title, what to do, and what
+ * finishes it: a tick, a link, a short answer, or a link and a short answer.
+ * The person presses "Finish the task" to finish it, whatever it asks for.
+ *
+ * Its id is what the person's own record of it keys on
+ * (`courseExerciseResponses`, kind "task"): the link and the short answer as
+ * typed, and when it was first finished. Nothing else about the person is
+ * here.
+ */
+export type TaskBlock = {
+  id: string;
+  type: "task";
+  /** "Find a feature". */
+  title: string;
+  /** What to do: its steps, a link to open. */
+  what: Prose;
+  closes: TaskCloses;
+  /** The words over the box for the link ("Link to your notes"); "" when it asks for none. */
+  linkLabel: string;
+  /** The question the short answer answers; "" when it asks for none. */
+  question: string;
+  /** The most words the short answer takes (1 to 300), or null when it asks for none. */
+  answerWords: number | null;
+  /** Only a Google Drive or Google Docs address is taken for its link. */
+  driveOnly: boolean;
+  /** How long it takes, in whole minutes, or null when nobody has said. */
+  minutes: number | null;
+};
+
+/**
+ * A LINK BOX: a label and a box for one https address, where somebody
+ * leaves a link to their work, inside a section. With `driveOnly` on, only a
+ * Google Drive or Google Docs address is taken, as an application's link
+ * questions work. Done once it holds a link.
+ */
+export type LinkBoxBlock = {
+  id: string;
+  type: "linkBox";
+  /** "A story where a check failed". */
+  label: string;
+  /** One line under the label, or "". */
+  hint: string;
+  driveOnly: boolean;
+  /** How long it takes, in whole minutes, or null when nobody has said. */
+  minutes: number | null;
+};
+
 export type PartChild =
   | TextBlock
   | SourceBlock
@@ -529,7 +605,9 @@ export type PartChild =
   | WrittenAnswerBlock
   | CasesBlock
   | FillInBlock
-  | ChecklistBlock;
+  | ChecklistBlock
+  | TaskBlock
+  | LinkBoxBlock;
 
 /** A step of the path: a heading, its time, framing text, then its blocks in order. */
 export type PartBlock = {
@@ -601,6 +679,8 @@ export const ID_PREFIX = {
   goFurther: "gf",
   handsOn: "ho",
   answerBox: "wb",
+  task: "tk",
+  linkBox: "lb",
 } as const;
 
 export type IdPrefix = (typeof ID_PREFIX)[keyof typeof ID_PREFIX];
@@ -1038,6 +1118,44 @@ function readHandsOn(raw: Raw, id: string): HandsOnBlock | null {
   return { id, type: "handsOn", heading: oneLine(raw.heading, L.handsOnHeading), body };
 }
 
+/** A whole number of minutes, 0 to the cap, or null for none (or one that cannot be trusted). */
+function readMinutes(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= L.maxBlockMinutes ? value : null;
+}
+
+function readTask(raw: Raw, id: string): TaskBlock | null {
+  const title = oneLine(raw.title, L.taskTitle);
+  const closes = TASK_CLOSES.includes(raw.closes as TaskCloses) ? (raw.closes as TaskCloses) : null;
+  if (!title || !closes) return null;
+  const words = raw.answerWords;
+  return {
+    id,
+    type: "task",
+    title,
+    what: sanitizeProse(raw.what),
+    closes,
+    linkLabel: oneLine(raw.linkLabel, L.taskLinkLabel),
+    question: oneLine(raw.question, L.taskQuestion),
+    answerWords:
+      typeof words === "number" && Number.isInteger(words) && words >= 1 && words <= L.maxTaskAnswerWords ? words : null,
+    driveOnly: raw.driveOnly === true,
+    minutes: readMinutes(raw.minutes),
+  };
+}
+
+function readLinkBox(raw: Raw, id: string): LinkBoxBlock | null {
+  const label = oneLine(raw.label, L.linkBoxLabel);
+  if (!label) return null;
+  return {
+    id,
+    type: "linkBox",
+    label,
+    hint: oneLine(raw.hint, L.linkBoxHint),
+    driveOnly: raw.driveOnly === true,
+    minutes: readMinutes(raw.minutes),
+  };
+}
+
 function readBlock(value: unknown, seen: Seen, inPart: boolean): WeekBlock | null {
   const raw = asRaw(value);
   if (!raw || typeof raw.type !== "string") return null;
@@ -1079,6 +1197,10 @@ function readBlock(value: unknown, seen: Seen, inPart: boolean): WeekBlock | nul
       return readGoFurther(raw, id);
     case "handsOn":
       return readHandsOn(raw, id);
+    case "task":
+      return readTask(raw, id);
+    case "linkBox":
+      return readLinkBox(raw, id);
   }
   return null;
 }
@@ -1263,6 +1385,10 @@ export function blockLabel(block: WeekBlock): string {
       return block.heading || "Go further";
     case "handsOn":
       return block.heading || "Hands-on route";
+    case "task":
+      return block.title;
+    case "linkBox":
+      return block.label;
   }
 }
 
@@ -1306,6 +1432,10 @@ function placeOf(block: WeekBlock, partNumber: number | null): string {
       return `“${block.title || "Fill in"}”`;
     case "checklist":
       return inPart ? `${inPart}’s checklist` : "A checklist";
+    case "task":
+      return `${inPart ? `${inPart}’s task` : "The task"} “${block.title}”`;
+    case "linkBox":
+      return `${inPart ? `${inPart}’s link box` : "The link box"} “${block.label}”`;
   }
 }
 
@@ -1534,6 +1664,35 @@ function blockProblems(block: WeekBlock, partNumber: number | null, out: string[
       if (block.body.length === 0) out.push(`${where} is empty.`);
       proseProblems(where, block.body, out, L.proseChars * 2);
       break;
+    case "task":
+      if (!block.title) out.push(`${where} has no title.`);
+      tooLong(where, "the title", block.title, L.taskTitle, out);
+      if (!TASK_CLOSES.includes(block.closes)) out.push(`${where}: say what finishes it: a tick, a link, a short answer, or a link and a short answer.`);
+      proseProblems(where, block.what, out);
+      tooLong(where, "the words over its link", block.linkLabel, L.taskLinkLabel, out);
+      tooLong(where, "the question for its short answer", block.question, L.taskQuestion, out);
+      if (closesWithLink(block.closes) && !block.linkLabel) out.push(`${where} asks for a link: give the box a label.`);
+      if (closesWithAnswer(block.closes)) {
+        if (!block.question) out.push(`${where} asks for a short answer: give it a question.`);
+        if (block.answerWords === null) out.push(`${where} asks for a short answer: say the most words it takes.`);
+      }
+      if (block.answerWords !== null && (!Number.isInteger(block.answerWords) || block.answerWords < 1 || block.answerWords > L.maxTaskAnswerWords)) {
+        out.push(`${where}: a short answer takes at most 1 to ${L.maxTaskAnswerWords} words.`);
+      }
+      minutesProblems(where, block.minutes, out);
+      break;
+    case "linkBox":
+      if (!block.label) out.push(`${where} has no label.`);
+      tooLong(where, "the label", block.label, L.linkBoxLabel, out);
+      tooLong(where, "the line under the label", block.hint, L.linkBoxHint, out);
+      minutesProblems(where, block.minutes, out);
+      break;
+  }
+}
+
+function minutesProblems(where: string, minutes: number | null, out: string[]): void {
+  if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > L.maxBlockMinutes)) {
+    out.push(`${where}: minutes are a whole number from 0 to ${L.maxBlockMinutes}.`);
   }
 }
 
@@ -1548,7 +1707,9 @@ export function weekBlocksProblems(blocks: readonly WeekBlock[]): string[] {
   let partNumber = 0;
   for (const block of blocks) {
     if (!TOP_LEVEL_TYPES.includes(block.type)) {
-      out.push(`${placeOf(block, null)} has to sit inside a part.`);
+      // The two kinds that came with sections are named by the pages' word for a part.
+      const inside = block.type === "task" || block.type === "linkBox" ? "a section" : "a part";
+      out.push(`${placeOf(block, null)} has to sit inside ${inside}.`);
       continue;
     }
     if (block.type === "part") partNumber += 1;

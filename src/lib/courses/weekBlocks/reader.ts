@@ -7,9 +7,11 @@ import {
   SOURCE_KIND_LABEL,
   isBlockWeek,
   type GoFurtherItem,
+  type LinkBoxBlock,
   type PartBlock,
   type SourceFields,
   type SourceKind,
+  type TaskBlock,
   type ThisWeekBlock,
   type ThisWeekRow,
   type When,
@@ -274,6 +276,21 @@ export function weekFillInBoxes(week: ReadableWeek): WeekFillInBox[] {
         )
       : [],
   );
+}
+
+/**
+ * The week's Task blocks, each with the section it sits in (a task sits only
+ * in one). A week written before blocks has none.
+ */
+export function weekTaskBlocks(week: ReadableWeek): Array<{ block: TaskBlock; partId: string | null }> {
+  if (!isBlockWeek(week)) return [];
+  return placed(week.blocks).flatMap(({ block, part }) => (block.type === "task" ? [{ block, partId: part?.id ?? null }] : []));
+}
+
+/** The week's Link box blocks, each with the section it sits in. A week written before blocks has none. */
+export function weekLinkBoxes(week: ReadableWeek): Array<{ block: LinkBoxBlock; partId: string | null }> {
+  if (!isBlockWeek(week)) return [];
+  return placed(week.blocks).flatMap(({ block, part }) => (block.type === "linkBox" ? [{ block, partId: part?.id ?? null }] : []));
 }
 
 /** The week's checklist items: a block week's Checklist blocks' items; otherwise its checklist, as stored. */

@@ -13,6 +13,7 @@ import {
   type GoFurtherBlock,
   type GoFurtherItem,
   type HandsOnBlock,
+  type LinkBoxBlock,
   type OutcomesBlock,
   type Pack,
   type PartBlock,
@@ -22,6 +23,8 @@ import {
   type SourceFields,
   type SourceKind,
   type TableBlock,
+  type TaskBlock,
+  type TaskCloses,
   type TextBlock,
   type ThisWeekBlock,
   type ThisWeekRow,
@@ -663,6 +666,48 @@ function isSendLine(token: Token): boolean {
   return token.type === "paragraph" && /^send (?:it|them|your \w+) to your facilitator\b/i.test((token as Tokens.Paragraph).text.trim());
 }
 
+/**
+ * A paragraph whose first line opens with one of `labels` in bold ("**Settings:**"),
+ * and what follows the label, with the id at the end of the line taken off.
+ * Only a bold label counts, so a guide's own sentence that starts with the
+ * same word stays the guide's sentence.
+ */
+function boldLabelled(token: Token, labels: RegExp): { label: string; id: string; rest: RawRun[] } | null {
+  if (token.type !== "paragraph") return null;
+  const { id, runs } = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []);
+  const first = runs[0];
+  if (!first || first.bold !== true) return null;
+  const found = labels.exec(first.text.trim());
+  if (!found) return null;
+  return { label: found[1].toLowerCase(), id, rest: trimStart(runs.slice(1)) };
+}
+
+/**
+ * THE LINE THAT OPENS A TASK OR A LINK BOX: "**Task:** Find a feature
+ * {#tk-...}" or "**Link box:** A story where a check failed {#lb-...}". It
+ * carries an id mark, which is how it is told from a guide's own sentence
+ * that happens to start with a bold "Task:": a new one is written with any
+ * id (`{#tk-1}`), and the paste gives it a fresh one.
+ */
+function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest: RawRun[] } | null {
+  const found = boldLabelled(token, /^(task|link box)\s*:$/i);
+  if (!found || !found.id) return null;
+  return { kind: found.label === "task" ? "task" : "linkBox", id: found.id, rest: found.rest };
+}
+
+/** The lines under a Task or a Link box line that set it, each opened by its bold label. */
+const NEW_KIND_SETTING = /^(settings|label on the link box|question for the short answer)\s*:$/i;
+
+/** "a link and a short answer of up to 80 words": what finishes a task, and the most words its answer takes. */
+const CLOSES_WORDS = /^(a tick|a link|a short answer|a link and a short answer)(?:\s+of\s+up\s+to\s+(\d+)\s+words?)?$/i;
+
+const CLOSES_OF: Record<string, TaskCloses> = {
+  "a tick": "tick",
+  "a link": "link",
+  "a short answer": "answer",
+  "a link and a short answer": "link-and-answer",
+};
+
 /** Text in "Mixed CASE like THIS" made sentence case, keeping "I". */
 function sentenceCase(text: string): string {
   const lowered = text
@@ -1167,7 +1212,104 @@ class Reader {
     if (standaloneId(token)) return true;
     if (token.type !== "paragraph") return false;
     const runs = takeId(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []).runs;
-    return labelOf(runs) !== null || isSendLine(token);
+    return labelOf(runs) !== null || isSendLine(token) || newKindLine(token) !== null;
+  }
+
+  // ---- A task and a link box ----
+
+  /**
+   * "**Task:** Find a feature {#tk-...}" or "**Link box:** ... {#lb-...}",
+   * then its lines that set it ("**Settings:** a link and a short answer of
+   * up to 80 words · Google Drive or Docs only · 30 minutes", "**Label on the
+   * link box:** ...", "**Question for the short answer:** ..."), then what to
+   * do (a task) or the line under the label (a link box), up to the next
+   * block of the section.
+   */
+  newKind(
+    opened: { kind: "task" | "linkBox"; id: string; rest: RawRun[] },
+    tokens: readonly Token[],
+    from: number,
+    where: string,
+  ): { block: TaskBlock | LinkBoxBlock | null; used: number } {
+    const name = lineText(opened.rest).trim();
+    const what = opened.kind === "task" ? "A Task" : "A Link box";
+    let closes: TaskCloses | null = null;
+    let answerWords: number | null = null;
+    let driveOnly = false;
+    let minutes: number | null = null;
+    let linkLabel = "";
+    let question = "";
+    let used = 0;
+    for (; from + used < tokens.length; used += 1) {
+      const setting = boldLabelled(tokens[from + used], NEW_KIND_SETTING);
+      if (!setting) break;
+      const words = lineText(setting.rest).trim();
+      if (setting.label === "label on the link box") {
+        linkLabel = words;
+        continue;
+      }
+      if (setting.label === "question for the short answer") {
+        question = words;
+        continue;
+      }
+      for (const segment of splitRuns(setting.rest, " · ").map(lineText).map((text) => text.trim()).filter(Boolean)) {
+        const closing = CLOSES_WORDS.exec(segment);
+        const time = /^(\d{1,3})\s+minutes?$/i.exec(segment);
+        if (closing && opened.kind === "task") {
+          closes = CLOSES_OF[closing[1].toLowerCase()];
+          answerWords = closing[2] ? Number(closing[2]) : null;
+        } else if (/^google drive or docs only$/i.test(segment)) {
+          driveOnly = true;
+        } else if (/^any site$/i.test(segment)) {
+          driveOnly = false;
+        } else if (time) {
+          minutes = Number(time[1]);
+        } else {
+          this.problems.push(`${where}: “${segment}” isn’t something ${what.toLowerCase()} can be set to.`);
+        }
+      }
+    }
+    const body: Token[] = [];
+    for (; from + used < tokens.length; used += 1) {
+      const token = tokens[from + used];
+      if (this.isBoundary(token) || token.type === "heading" || token.type === "table") break;
+      if (token.type === "list" && this.sourcesFrom(token as Tokens.List)) break;
+      body.push(token);
+    }
+    if (!name) {
+      this.problems.push(`${where}: ${what} line needs ${opened.kind === "task" ? "a title" : "a label"} after it.`);
+      return { block: null, used };
+    }
+    if (opened.kind === "linkBox") {
+      const hint = body
+        .filter((token) => token.type === "paragraph")
+        .map((token) => lineText(paragraphRuns(token, this.counts)))
+        .join(" ")
+        .trim();
+      if (body.some((token) => token.type !== "paragraph" && token.type !== "space")) {
+        this.problems.push(`${where}: under a Link box line goes one line of words, nothing more.`);
+      }
+      return { block: { id: opened.id, type: "linkBox", label: name, hint, driveOnly, minutes }, used };
+    }
+    if (closes === null) {
+      this.problems.push(`${where}: say what finishes the task “${name}” on a Settings line: a tick, a link, a short answer, or a link and a short answer.`);
+      closes = "tick";
+    }
+    return {
+      block: {
+        id: opened.id,
+        type: "task",
+        title: name,
+        what: proseOf(body, this.counts, this.leftOut),
+        closes,
+        linkLabel,
+        question,
+        answerWords,
+        driveOnly,
+        minutes,
+      },
+      used,
+    };
   }
 
   // ---- A part ----
@@ -1337,6 +1479,14 @@ class Reader {
         flushText();
         const { id, text } = headingParts(token as Tokens.Heading, this.counts);
         pendingText = { id, heading: text, tokens: [] };
+        continue;
+      }
+      const opened = newKindLine(token);
+      if (opened) {
+        flushText();
+        const { block, used } = this.newKind(opened, tokens, i + 1, where);
+        if (block) blocks.push(block);
+        i += used;
         continue;
       }
       if (token.type === "paragraph") {
@@ -1828,6 +1978,16 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         break;
     }
     for (const sub of parts.slice(1)) partNumber = topSubsection(reader, sub, blocks, partNumber, kind);
+  }
+
+  // A Task or a Link box line anywhere but in a section would be read as words: say so instead.
+  const opened = rest.filter((token) => newKindLine(token) !== null).length;
+  const read = blocks.reduce(
+    (n, block) => n + (block.type === "part" ? block.blocks.filter((child) => child.type === "task" || child.type === "linkBox").length : 0),
+    0,
+  );
+  if (opened > read) {
+    reader.problems.push("A Task or a Link box line sits outside a section: move it under a section’s heading (“### Part 2: ...”).");
   }
 
   const refused = [...new Set(reader.counts.refused)];
