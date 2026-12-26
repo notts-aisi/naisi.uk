@@ -4881,6 +4881,10 @@ describe("the course hub passage", () => {
       new Map([
         ["src/lib/applications/status/coming.ts", "the one reading of whether somebody has said they are coming, and when"],
         ["src/lib/applications/people/model.ts", "the People tab's Coming? column, for the programme's lead and admins"],
+        [
+          "src/lib/applications/intakes/everybody/model.ts",
+          "everybody on a programme, for its lead and admins alone: whether somebody holding a place has said they are coming, and the day, as the People tab's Coming? column says it",
+        ],
         ["src/lib/courses/whosComing.ts", "a facilitator's who's coming: a yes or a no beside a first name"],
       ]),
       "reading whether somebody has said they are coming",
