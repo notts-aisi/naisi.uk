@@ -30,7 +30,8 @@ import { normalizeCourseRun } from "@/lib/firestore/courses";
  * programme names, or the page says, calmly, that it is not here. The
  * register's routes ask again on every read and every tap: a register's
  * notes are not sent to the lead, and whether each facilitator was there is
- * sent to admins and the lead who do not facilitate the group. *
+ * sent to admins and the lead who do not facilitate the group.
+ *
  * A TERM OF EITHER KIND (`loadHubProgrammeRun`): a programme on a combined
  * form, or an intake of a per-course term, whose run is its own. Everything
  * after the gate is keyed by the run and the group, so the page reads the

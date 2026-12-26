@@ -65,7 +65,8 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  * a facilitator's place open from the week, and from the notice when a
  * session has started with nobody taking it (`?take=2` opens on week 2 with
  * them shown). "Write to Group C" is Messages, set to the group, wherever
- * Messages would start with it for this person. *
+ * Messages would start with it for this person.
+ *
  * A TERM OF EITHER KIND (`loadHubProgrammeRun`): a programme on a combined
  * form, or an intake of a per-course term, whose run is its own. Everything
  * after the gate is keyed by the run and the group, so the page reads the

@@ -1221,7 +1221,7 @@ export default function PeopleInGroups({ view, views, show = "columns" }: Props)
     <GroupsFrame views={views} beside={beside}>
       <div className={styles.split} data-panel={panel ? "open" : undefined}>
         <div className={styles.body}>
-          <p className={styles.line}>{view.sent ? words.boardLine(counts) : words.NOBODY_YET}</p>
+          <p className={styles.line}>{view.sent ? words.boardLine(counts) : view.perCourse ? words.HOLD_FROM_OFFER : words.NOBODY_YET}</p>
           {placedSince.length > 0 && (
             <p className={styles.placedSince} role="status">
               {words.placedSinceWords(placedSince, admin).lead}{" "}

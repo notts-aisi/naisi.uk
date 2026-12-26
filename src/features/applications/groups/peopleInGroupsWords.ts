@@ -37,6 +37,14 @@ export function boardLine(counts: {
 /** The line before decisions have gone out, when nobody holds a place yet. */
 export const NOBODY_YET = "Nobody holds a place until decisions go out.";
 
+/**
+ * The same line for an intake of a per-course term, which has no decision
+ * day: a person holds a place from the send of their offer, or from their
+ * yes to an invitation (each writes their row on the run), and To place lists
+ * them from then.
+ */
+export const HOLD_FROM_OFFER = "People hold a place once their offer is sent, or once they accept an invitation.";
+
 /** "4 still to place", beside "Publish groups…". */
 export function stillToPlace(count: number): string {
   return `${count} still to place`;

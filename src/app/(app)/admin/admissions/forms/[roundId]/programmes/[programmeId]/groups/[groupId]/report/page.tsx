@@ -22,7 +22,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * whoever took the session the address names in a facilitator's place,
  * while it holds). Anybody else who reaches the programme is told calmly
  * that it is not here. The report route asks again on Send, and the report
- * says whose place its writer took. *
+ * says whose place its writer took.
+ *
  * A TERM OF EITHER KIND (`loadHubProgrammeRun`): a programme on a combined
  * form, or an intake of a per-course term, whose run is its own. Everything
  * after the gate is keyed by the run and the group, so the page reads the
