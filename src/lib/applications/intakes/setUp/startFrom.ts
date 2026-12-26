@@ -51,8 +51,7 @@ import { timelineFromThemes, updateIntake, type ConfigureOptions, type CopiedFro
  * emailed.
  */
 
-export const NO_LAST_INTAKE =
-  "There is nothing to start from: this course has no intake on an earlier term, and a term with one combined application form can’t be started from.";
+export const NO_LAST_INTAKE = "There is nothing to start from: no earlier term took applications for this course on its own.";
 export const ALREADY_STARTED = "This intake was started from another term already.";
 export const ALREADY_OPENED = "Applications have been opened on this intake, so it can no longer be started from another term.";
 export const ALREADY_SET = "This intake already has some of its dates, places or weeks set, and starting from another term never overwrites them.";
