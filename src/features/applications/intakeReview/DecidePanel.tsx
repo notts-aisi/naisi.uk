@@ -329,7 +329,11 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
       {inviting ? (
         <InterviewDialog
           open={inviting}
-          onClose={() => setInviting(false)}
+          onClose={() => {
+            // Closing reads the panel again, so the dialog opened next shows, and sends back, what is true now.
+            setInviting(false);
+            void refresh();
+          }}
           api={api}
           uid={uid}
           current={panel.meeting ? { mode: panel.meeting.mode, day: panel.meeting.day, time: panel.meeting.time, place: panel.meeting.place, link: panel.meeting.link, message: panel.message } : null}
@@ -339,9 +343,9 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           tested={panel.interviewTested}
           sharedInbox={panel.sharedInbox}
           onSent={(told) => {
+            // The dialog has closed itself, which reads the panel again.
             setSaid(told);
             setPicked(null);
-            void refresh();
           }}
           onTested={(told) => {
             setSaid(told);

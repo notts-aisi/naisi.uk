@@ -522,6 +522,7 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     const changedToPast = await invite("tess", "bea", { at: t(6) }, t(7));
     assert.deepEqual([changedToPast.status, changedToPast.error], [400, modelLib.INTERVIEW_HAS_PASSED], "a change is held to every check a first invitation is");
     await decide("tess", "bea", { kind: "met", notes: "Good." }, t(8));
+    assert.equal((await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value.mayInvite, false, "once met, the panel offers no change");
     const afterMet = await invite("tess", "bea", { at: new Date("2027-01-28T15:00:00Z") }, t(8));
     assert.deepEqual([afterMet.status, afterMet.error], [409, modelLib.INTERVIEW_MET_ALREADY]);
     await decide("tess", "bea", accept, t(8));
@@ -676,6 +677,35 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     assert.ok(said.includes("We’ve found a new time for our conversation:") && said.includes("Thu 28 Jan, 10:30am"), said);
     assert.equal((await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value.lastEmailWent, true);
   });
+
+  test("a change before any email of the interview reached them goes as the first invitation; once one has, it says it is a new time", async () => {
+    reset(seed());
+    world.mailFate = () => "suppressed";
+    assert.equal((await deliver("tess", "bea", await invite("tess", "bea"))).emailed, false);
+    world.mailFate = null;
+    // Nobody told them of a time, so the change is no new time: the whole first invitation, at the time it gives.
+    const changed = await invite("tess", "bea", { at: new Date("2027-01-28T10:30:00Z") }, t(7), 1);
+    assert.equal(changed.ok, true, JSON.stringify(changed));
+    assert.equal(changed.value.moved, undefined);
+    assert.equal(world.db.read(decisionPath("bea")).sent[1].moved, undefined, "the history does not call it a change of time either");
+    assert.equal((await deliver("tess", "bea", changed)).emailed, true);
+    const first = textOf(world.mail.at(-1));
+    for (const sentence of ["Thank you for applying. We’d like to talk to you before we decide:", "Thu 28 Jan, 10:30am", "Come and talk to us.", "If you can’t make it, reply to this email and we’ll find another time."]) {
+      assert.ok(first.includes(sentence), sentence);
+    }
+    assert.ok(!first.includes("new time for our conversation") && !first.includes("Tue 26 Jan"), first);
+    // That one reached them: the next change is a new time, and its email says so.
+    const again = await invite("tess", "bea", { at: new Date("2027-01-29T10:30:00Z") }, t(8), 2);
+    assert.equal(again.value.moved, true);
+    assert.equal(world.db.read(decisionPath("bea")).sent[2].moved, true);
+    await deliver("tess", "bea", again);
+    assert.ok(textOf(world.mail.at(-1)).includes("We’ve found a new time for our conversation:"));
+    // A change whose own email did not go leaves them told of an earlier time: the change after it is still a new time.
+    world.mailFate = () => "suppressed";
+    assert.equal((await deliver("tess", "bea", await invite("tess", "bea", { at: new Date("2027-01-30T10:30:00Z") }, t(9), 3))).emailed, false);
+    world.mailFate = null;
+    assert.equal((await invite("tess", "bea", { at: new Date("2027-01-31T10:30:00Z") }, t(9), 4)).value.moved, true);
+  });
 });
 
 describe("6. an interview may follow the waiting list, and the waiting list an interview", () => {
@@ -827,5 +857,23 @@ describe("9. the interview's route, as every kind of caller", () => {
     const stale = await post("tess", body("bea", { time: "16:30", seen: view.sends }));
     assert.deepEqual([stale.status, stale.body.error], [409, "This application changed since you opened it. Close this and open it again."]);
     for (const bad of [-1, 1.5, "1", 99]) assert.equal((await post("tess", body("bea", { time: "17:00", seen: bad }))).status, 400, String(bad));
+  });
+
+  test("a press from an out-of-date panel is refused; closing the dialog reads the panel again, and the next press goes through once", async () => {
+    reset(seed());
+    const panelOf = async (who) => (await call(who, panelRoute.GET, { ...P, uid: "bea" })).body.panel;
+    // The lead opens the dialog on a panel that has seen nothing sent; an admin invites the same person meanwhile.
+    const opened = await panelOf("tess");
+    assert.deepEqual([opened.sends, opened.meeting], [0, null]);
+    assert.equal((await post("zach", body("bea"))).status, 200);
+    const stale = await post("tess", body("bea", { time: "16:00", seen: opened.sends }));
+    assert.deepEqual([stale.status, stale.body.error], [409, modelLib.INTERVIEW_CHANGED_SINCE]);
+    // Closing the dialog reads the panel again: opened again, it shows the interview as it is, and sends its count.
+    const reopened = await panelOf("tess");
+    assert.deepEqual([reopened.sends, reopened.meeting.time, reopened.meeting.place], [1, "15:30", PLACE]);
+    const through = await post("tess", body("bea", { time: "16:00", seen: reopened.sends }));
+    assert.deepEqual([through.status, through.body.emailed], [200, true]);
+    assert.equal(world.mail.length, 2, "the admin's invitation and the lead's change, one email each");
+    assert.deepEqual(world.db.read(decisionPath("bea")).sent.map((each) => each.byUid), ["zach", "tess"]);
   });
 });

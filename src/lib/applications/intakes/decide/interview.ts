@@ -5,6 +5,8 @@ import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { isReviewable } from "../apply/model";
 import { canDecide } from "../access";
 import { isIdPart } from "../collections";
+import type { IntakeDecisionDoc } from "../review/decision";
+import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
 import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
@@ -45,10 +47,13 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * AN INTERVIEW STILL OPEN IS CHANGED THE SAME WAY, until they are marked as
  * met: the same checks, a further entry in `sent`, and the new day, time and
  * place replace the old on the decision and on the person's `result`, so
- * nothing the person reads keeps the old time. The old ones stay in the
- * history: each interview's entry in `sent` keeps its own `meeting`, with who
- * sent it and when. Its email is the same, with a first sentence saying it is
- * a new time (`moved`). A change to exactly what they have already is refused.
+ * nothing the person reads keeps the old time. The old ones are kept in the
+ * history through every later send (a reversal starts the record again):
+ * each interview's entry in `sent` keeps its own `meeting`, with who sent it
+ * and when. Its email is the same, with a first sentence saying it is a new
+ * time (`moved`), once an email of that interview has reached the person;
+ * until one has, a change goes as the first invitation, complete. A change to
+ * exactly what they have already is refused.
  * A press from a screen that saw a different number of sends (`seen`: a double
  * press, or another decider's send since) is refused, so one press emails once.
  *
@@ -69,6 +74,20 @@ import { OUTCOME_KIND_LABEL } from "./words";
  */
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
+
+/**
+ * Whether an email of the interview still open has reached the person: its first invitation or a change since, each
+ * the last sends of the decision with a day and a time, read off each send's own marker as Ready to send reads it.
+ */
+function toldOfOpenInterview(raw: Record<string, unknown>, decision: IntakeDecisionDoc): boolean {
+  const marks = own(raw, "emails");
+  for (let at = decision.sent.length - 1; at >= 0 && decision.sent[at].outcome === "interview" && decision.sent[at].meeting; at -= 1) {
+    const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
+    const record = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+    if (record && (record.doneAt || record.outcome === "went")) return true;
+  }
+  return false;
+}
 
 export async function inviteToInterview(
   db: Firestore,
@@ -110,7 +129,8 @@ export async function inviteToInterview(
     ) {
       return refuse(409, INTERVIEW_SAME_AS_BEFORE);
     }
-    const moved = before !== null;
+    // A new time only to somebody told of this interview: until one of its emails has gone, a change goes as the first invitation.
+    const moved = before !== null && decision !== null && toldOfOpenInterview(facts.decisionRaw, decision);
     // A result is only ever written by a send, so one with nothing sent behind it cannot be read as fresh.
     if (app.resultWasSent && (!decision || decision.sent.length === 0)) return refuse(409, NOTHING_TO_SEND);
     if (sendsStored(facts.decisionRaw, sentBefore) >= MAX_SENDS) return refuse(409, SENT_TOO_OFTEN);

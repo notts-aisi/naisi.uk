@@ -118,7 +118,6 @@ export const NOTHING_TO_SEND = "There is nothing waiting to be sent for this app
 export const NOT_SENT_APPLICATION = "That application has not been sent, so it cannot be decided.";
 export const NO_INTERVIEW_TO_TICK = "A Let’s talk email has to be sent before a person can be marked as met.";
 export const FINAL_AFTER_MET = "Mark them as met before choosing what happens next.";
-export const INTERVIEW_AGAIN = "An interview has already been sent. Choose what happens next.";
 export const ON_THE_WAITING_LIST_ALREADY = "They are on the waiting list already. Choose what happens next.";
 export const INTERVIEW_FROM_ITS_DIALOG = "Invite them to interview from its own dialog, which sends it straight away.";
 export const CHOOSE_THE_DAY = "Choose the day.";
@@ -194,9 +193,9 @@ export const INTERVIEW_DIALOG = {
   cancel: "Cancel",
   send: (firstName: string) => `Invite ${firstName.trim() || "them"} by email`,
   /** Changing an interview that is still open: the same dialog, filled with what it says now. */
-  changeTitle: (name: string) => `Change ${name.trim() || "their"}’s interview`,
+  changeTitle: (name: string) => (name.trim() ? `Change ${name.trim()}’s interview` : "Change the interview"),
   changeButton: "Change the interview",
   changeSend: (firstName: string) => `Change it and email ${firstName.trim() || "them"}`,
-  changeNote: "Their page then shows the new day, time and place only. The email starts by saying it is a new time.",
+  changeNote: "Their page then shows the new day, time and place only. If they were emailed about it, the email starts by saying it is a new time.",
   testSent: (to: string) => `The Interview test went to ${to}, as two emails: one in person, and one remote at a new time.`,
 } as const;
