@@ -87,12 +87,23 @@ const ID_LENGTH = 12;
 const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const ENTRY_ID = /^[A-Za-z0-9]{1,40}$/;
 
-/** A new flag's id: twelve letters and digits from the platform's random source. */
+/** The bytes at or above this are thrown away, so each of the 62 characters is as likely as the next. */
+const UNBIASED_BELOW = 256 - (256 % ID_ALPHABET.length);
+
+/** A new flag's id: twelve letters and digits from the platform's random source, each drawn evenly. */
 export function mintFlagEntryId(taken: Iterable<string> = []): string {
   const used = new Set(taken);
+  const bytes = new Uint8Array(ID_LENGTH * 2);
   for (;;) {
-    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(ID_LENGTH));
-    const id = Array.from(bytes, (byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join("");
+    let id = "";
+    while (id.length < ID_LENGTH) {
+      globalThis.crypto.getRandomValues(bytes);
+      for (const byte of bytes) {
+        if (byte >= UNBIASED_BELOW) continue;
+        id += ID_ALPHABET[byte % ID_ALPHABET.length];
+        if (id.length === ID_LENGTH) break;
+      }
+    }
     if (!used.has(id) && id !== EARLIER_FLAG_ID) return id;
   }
 }
