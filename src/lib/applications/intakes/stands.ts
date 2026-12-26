@@ -182,7 +182,7 @@ function weeksLabel(run: StandsRun | null): string {
   const weeks = taughtWeeks(run);
   if (weeks.length === 0) return "Weeks";
   if (weeks.length === 1) return `Week ${weeks[0]}`;
-  return `Weeks ${weeks[0]} to ${weeks[weeks.length - 1]}`;
+  return `Weeks ${Math.min(...weeks)} to ${Math.max(...weeks)}`;
 }
 
 /** The milestone's state by the stage it belongs to: before it, it is to come; at it, now; after it, done. */
