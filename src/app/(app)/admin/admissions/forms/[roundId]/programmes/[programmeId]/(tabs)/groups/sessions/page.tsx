@@ -10,6 +10,7 @@ import { publishLinkWords } from "@/features/applications/groups/peopleInGroupsW
 import { ADD_A_GROUP } from "@/lib/courses/groupTimes/words";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { addGroupOffer } from "@/lib/courses/groupTimes/offer";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import { loadAllGroups } from "@/lib/courses/allGroups/load";
@@ -115,9 +116,12 @@ export default async function ProgrammeAllGroupsPage({
     <GroupsFrame
       views={views}
       beside={
-        <Link href={withShow(`${groupsPath(view.roundId, view.programmeId)}/publish`, show)} className={shared.btn}>
-          {publishLinkWords(view.viewer)}
-        </Link>
+        // What Publish sends, drawn only where Publish opens: not yet for an intake.
+        hubPageOpens(perCourse, "groups/publish") ? (
+          <Link href={withShow(`${groupsPath(view.roundId, view.programmeId)}/publish`, show)} className={shared.btn}>
+            {publishLinkWords(view.viewer)}
+          </Link>
+        ) : null
       }
     >
       <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} perCourse={perCourse} />
