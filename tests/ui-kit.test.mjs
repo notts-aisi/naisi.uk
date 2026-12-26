@@ -809,6 +809,20 @@ describe("the empty state", () => {
     assert.match(css, /@media \(max-width: 48rem\)[^@]*\.card \{/);
   });
 
+  test("the line size is one quiet paragraph, the sentence and its second line run on, with no room round it", () => {
+    assert.equal(
+      draw(EmptyState, { title: "Nothing needs you.", body: "Requests to decide show here.", size: "line" }),
+      '<div class="root line"><p class="lineText">Nothing needs you. Requests to decide show here.</p></div>',
+    );
+    assert.equal(draw(EmptyState, { title: "Nothing here yet.", size: "line" }), '<div class="root line"><p class="lineText">Nothing here yet.</p></div>');
+    const css = cssOf("components", "ui", "EmptyState.module.css");
+    const line = ruleOf(css, ".root.line");
+    for (const declaration of ["display: block;", "margin: 0;", "padding: 0;", "text-align: start;"]) assert.ok(line.includes(declaration), declaration);
+    assert.match(ruleOf(css, ".lineText"), /color: var\(--color-text-muted\);/);
+    // The phone block gives `.root` room of its own; the line's two classes outrank it.
+    assert.match(css, /@media \(max-width: 48rem\)[^@]*\.root \{/);
+  });
+
   test("the rule for what it says is written on the component", () => {
     assert.match(read("components", "ui", "EmptyState.tsx"), /offers a next step only if this\s+\* person can take it/);
   });

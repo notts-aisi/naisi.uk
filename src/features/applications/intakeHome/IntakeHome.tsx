@@ -132,7 +132,8 @@ function NeedsYou({ lines }: { lines: NeedLine[] }) {
         )}
       </div>
       {lines.length === 0 ? (
-        <EmptyState size="card" title="Nothing needs you" body="Registers left unfinished, weeks not ready and requests to decide show here." />
+        // One quiet line: the card's heading already says what the list is.
+        <EmptyState size="line" title="Nothing needs you." body="Registers left unfinished, weeks not ready and requests to decide show here." />
       ) : (
         <ul className={styles.needs}>
           {lines.map((line) => (

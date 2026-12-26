@@ -838,6 +838,24 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.ok(!reviewer.html.includes(`${INTAKE_PATH}/home`));
   });
 
+  test("Needs you with nothing in it is one quiet line, the kit's own, never a block", async () => {
+    fresh();
+    // The term's other intake names no run, so nothing of a run needs anybody.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.runId`]: null });
+    const drawn = await drawHome("zach", on(INTAKE_TWO));
+    assert.deepEqual(homeOf(drawn).needsYou, []);
+    const needs = drawn.html.slice(drawn.html.indexOf('id="needs-you"'), drawn.html.indexOf('id="people"'));
+    assert.ok(
+      needs.includes('<div class="root line"><p class="lineText">Nothing needs you. Registers left unfinished, weeks not ready and requests to decide show here.</p></div>'),
+      needs,
+    );
+    assert.ok(!/class="root card"|class="root"/.test(needs), "an empty Needs you is drawn as a block");
+    // With something in it, the list as before.
+    const busy = await drawHome("tess");
+    assert.ok(homeOf(busy).needsYou.length > 0);
+    assert.ok(!busy.html.includes("Nothing needs you"));
+  });
+
   test("Needs you puts the most pressing first: past due, then waiting, then a decision", () => {
     const line = (key, tone) => ({ key, tone, title: key, detail: null, action: { href: "/", label: key } });
     const ordered = homeLib.mostPressingFirst([line("requests", "accent"), line("to-place", "warning"), line("register-1", "danger"), line("week-4", "warning"), line("register-2", "danger")]);
