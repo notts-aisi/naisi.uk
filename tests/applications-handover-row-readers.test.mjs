@@ -202,6 +202,15 @@ const READERS = {
       "the run's own list and keeps only the rows served to the caller: every row for an admin, and for the " +
       "programme's lead the rows the board serves them, so a lead's suggestion is made from nobody else",
   },
+  "lib/applications/intakes/everybody/load.ts": {
+    kind: "staff",
+    asks: 1,
+    why:
+      "everybody on an intake, and the hub's answer of who holds a place there, for an admin and the intake's lead " +
+      "alone: it reads the run's rows for who the run has accepted with no application on file, and keeps only the " +
+      "rows served to the caller, every row for an admin and for the lead the rows their intake's hand-over wrote " +
+      "and those made by hand; of each it takes the person and the status, and nothing else of the row is handed on",
+  },
   "lib/firestore/accountDeletion.ts": {
     kind: "no-content",
     proof: ['["courseApplications", "courseApplicationsDeleted"]'],

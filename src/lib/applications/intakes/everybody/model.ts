@@ -25,9 +25,11 @@ import type { IntakeApplicationDoc } from "../apply/model";
  * An intake of a per-course term and a programme on a combined form are read
  * into the same facts by the loader, so a screen draws one shape. What
  * differs is only where a place is written: the person's own intake
- * application for an intake, and the combined form's application and
- * decision for a programme (read through the People tab's own model there,
- * so the two cannot disagree about who holds a place).
+ * application for an intake (or, for somebody no application on file gave a
+ * place, the intake's run alone: their seat, or its accepted row), and the
+ * combined form's application and decision for a programme (read through the
+ * People tab's own model there, so the two cannot disagree about who holds a
+ * place).
  *
  * ## Being named is not standing
  *
@@ -136,6 +138,14 @@ export type Place = {
     /** The place came by an invitation they accepted. */
     byInvitation: boolean;
   };
+  /**
+   * No application on file gave this place: it is on the record only as their
+   * seat on the run, or the run's accepted row for them (somebody added to the
+   * course by hand, or a course whose people were put on it by hand). A fact
+   * about where the place is written, for a screen to use. It is not a role,
+   * and it is not a second place.
+   */
+  noApplication: boolean;
 };
 
 /**
@@ -145,7 +155,8 @@ export type Place = {
  *  - `facilitator`: the run's groups that still meet, each one they facilitate.
  *  - `track-lead`: the run's own list of track leads.
  *  - `cover`: the registers that name them as given a session, while each holds.
- *  - `participant`: their application, and their seat on the run.
+ *  - `participant`: their application, and their seat on the run; or, with no
+ *    application on file that gave the place, the run alone (`place.noApplication`).
  */
 export type HeldRole =
   | { kind: "lead"; from: "term"; standing: RoleStanding }
@@ -241,7 +252,11 @@ export type AccountFact = {
 /** A participant, with their place worked out by the term's own rule. */
 export type ParticipantFact = {
   uid: string;
-  /** The name their application or row carries, said when the account holds no name. */
+  /**
+   * The name their application or row carries, said when the account holds no
+   * name. With no application on file, the name the reader sees on their
+   * account (`nameSeenBy`), as no record carries one.
+   */
   nameOnRecord: string;
   place: Place;
 };
@@ -310,6 +325,27 @@ export type SentPlace = {
   saidYesOn: Day | null;
   endedOn: Day | null;
   byInvitation: boolean;
+  /** Nothing was sent on any application: the run alone holds the place (`NO_APPLICATION_SENT`). */
+  noApplication: boolean;
+};
+
+/**
+ * A PLACE NO APPLICATION ON FILE GAVE, before the run is asked: somebody the
+ * intake's run holds a place for (their seat, or its accepted row) and no
+ * application of theirs was sent one. Nothing was offered or answered on any
+ * record, so no day is known; they hold a place and are in no group yet
+ * (`coming`), and `placeOf` lays their seat over it by the one rule every
+ * place follows: placed in a group that still meets, finished, left or taken
+ * off, each as their seat says.
+ */
+export const NO_APPLICATION_SENT: SentPlace = {
+  status: "coming",
+  offeredOn: null,
+  replyBy: null,
+  saidYesOn: null,
+  endedOn: null,
+  byInvitation: false,
+  noApplication: true,
 };
 
 /**
@@ -334,6 +370,7 @@ export function placeOf(
     group: group && seat ? { id: group.id, name: group.name, told: seat.told } : null,
     endedOn: sent.endedOn,
     marks: { secondPlace: false, byInvitation: sent.byInvitation },
+    noApplication: sent.noApplication,
   };
   if (seat && (seat.status === "withdrawn" || seat.status === "removed")) {
     base.status = seat.status === "removed" ? "taken-off" : "left";
@@ -364,7 +401,7 @@ export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result"
   const offeredOn = dayOf(result.sentAt);
   const answer = application.reply?.answer ?? null;
   const answeredOn = dayOf(application.reply?.at ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false };
+  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, noApplication: false };
   if (result.outcome === "accept") {
     if (answer === "cannot") return { ...sent, status: "gave-back", endedOn: answeredOn };
     if (answer === "coming") return { ...sent, status: "coming", saidYesOn: answeredOn };
@@ -394,7 +431,7 @@ export function formSentPlace(
 ): SentPlace {
   const standing = formStandingOf(application);
   const offeredOn = dayOf(application.freedPlace?.offeredAt ?? application.result?.publishedAt ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false };
+  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, noApplication: false };
   if (category === "invited") return { ...sent, status: "invited", replyBy: dayOfKey(application.invitation?.replyBy) };
   if (category === "gave-back") {
     const released = standing.kind === "released" ? standing : null;
@@ -558,7 +595,17 @@ function rankOf(roles: readonly HeldRole[], groupAt: ReadonlyMap<string, number>
   return rank === 100 ? rank + (place.group ? (groupAt.get(place.group.id) ?? 99) : 99) : rank;
 }
 
-const FALLBACK_NAME = "NAISI member";
+/** What the list calls somebody whose account is gone, or holds no name, when no record names them either. */
+export const FALLBACK_NAME = "NAISI member";
+
+/**
+ * THE NAME ONE READER SEES FOR ONE ACCOUNT, by the one rule (`nameForViewer`,
+ * for the reader's role), or `fallback` for an account that is gone. Every
+ * name the list and the hub's holders carry is decided here.
+ */
+export function nameSeenBy(viewer: { role: string }, account: AccountFact | undefined, fallback: string): string {
+  return account ? nameForViewer(viewer, account.names, fallback) : fallback;
+}
 
 /**
  * THE LIST, for one reader the gate let through (`reader`), with that
@@ -570,11 +617,7 @@ export function everybodyView(facts: EverybodyFacts, reader: { kind: EverybodyRe
   const recordName = new Map(facts.participants.map((participant) => [participant.uid, participant.nameOnRecord] as const));
   const addresses = ADDRESSES_SHOWN_TO.includes(reader.kind);
   const viewer = { role: reader.role };
-  const nameOf = (uid: string) => {
-    const account = facts.accounts.get(uid);
-    const fallback = recordName.get(uid)?.trim() || FALLBACK_NAME;
-    return account ? nameForViewer(viewer, account.names, fallback) : fallback;
-  };
+  const nameOf = (uid: string) => nameSeenBy(viewer, facts.accounts.get(uid), recordName.get(uid)?.trim() || FALLBACK_NAME);
   const emailOf = (uid: string) => (addresses ? (facts.accounts.get(uid)?.email ?? null) : null);
   const groupAt = new Map(facts.groups.map((group, at) => [group.id, at] as const));
 
