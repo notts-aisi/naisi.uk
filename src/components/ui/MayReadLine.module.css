@@ -1,0 +1,13 @@
+/* One quiet line by a field where staff write about a person. */
+
+.line {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-snug);
+  color: var(--color-text-muted);
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Nothing: one line of text that wraps. */
+}

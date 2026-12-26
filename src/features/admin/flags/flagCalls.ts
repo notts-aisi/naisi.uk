@@ -1,0 +1,71 @@
+"use client";
+
+import type { FlagAbout, FlagKind, FlagListRow, FlagRecordView } from "@/lib/firestore/memberConductFlags";
+
+/**
+ * The browser's half of the flag routes. `memberConductFlags/{uid}` is shut
+ * to every browser, so each of these is a request to an admin route, and the
+ * route decides who may ask.
+ *
+ * Reading is an opening, recorded by the route before it answers: `openRecord`
+ * for one person's record, `openList` for the Flags page. Every write answers
+ * `{ ok, id }` and nothing of a flag, so a screen that shows the record reads
+ * it back through `openRecord` after a write.
+ */
+
+/** A course, an event or something else: what a flag may be about, as the form offers it. */
+export type CourseChoice = { termId: string; intakeId: string; courseId: string | null; runId: string | null; label: string };
+export type EventChoice = { eventId: string; label: string };
+export type FlagChoices = { courses: CourseChoice[]; events: EventChoice[]; lookAgainOn: string };
+
+export type FlagInputBody = { kind: FlagKind; about: FlagAbout; reason: string; lookAgainOn: string };
+export type FlagChangeBody = Partial<FlagInputBody> & { keep?: true };
+
+async function ask<T>(url: string, init: RequestInit, fallback: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new Error(fallback);
+  }
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !body) throw new Error(body?.error ?? fallback);
+  return body;
+}
+
+const recordPath = (uid: string) => `/api/admin/members/${encodeURIComponent(uid)}/conduct-flag`;
+
+/** Open one person's record: recorded by the route before it answers. */
+export function openRecord(uid: string): Promise<FlagRecordView> {
+  return ask<FlagRecordView>(`${recordPath(uid)}/open`, { method: "POST" }, "Could not open the flags.");
+}
+
+/** Draw the Flags page: one opening naming everybody on it, recorded before it answers. */
+export function openList(): Promise<{ rows: FlagListRow[] }> {
+  return ask<{ rows: FlagListRow[] }>("/api/admin/flags/open", { method: "POST" }, "Could not open the list of flags.");
+}
+
+/** What a flag may be about, and the day a new one is looked at again unless changed. */
+export function readChoices(): Promise<FlagChoices> {
+  return ask<FlagChoices>("/api/admin/flags/choices", { method: "GET" }, "Could not read the courses and events.");
+}
+
+export async function addFlag(uid: string, body: FlagInputBody): Promise<void> {
+  await ask<{ ok: true; id: string }>(
+    recordPath(uid),
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    "Could not save the flag.",
+  );
+}
+
+export async function changeFlag(uid: string, entryId: string, body: FlagChangeBody): Promise<void> {
+  await ask<{ ok: true; id: string }>(
+    `${recordPath(uid)}/${encodeURIComponent(entryId)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    "Could not save the change.",
+  );
+}
+
+export async function removeFlag(uid: string, entryId: string): Promise<void> {
+  await ask<{ ok: true; id: string }>(`${recordPath(uid)}/${encodeURIComponent(entryId)}`, { method: "DELETE" }, "Could not remove the flag.");
+}
