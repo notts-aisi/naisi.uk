@@ -575,6 +575,15 @@ const READERS = {
       "the visit through the staff visit's own writer, behind its own refusals (a seat Publish has not told never " +
       "reaches a write); it shows no member a placement and names nobody to a facilitator",
   },
+  "lib/applications/intakes/everybody/load.ts": {
+    kind: "staff",
+    proof: ['if (!opensProgrammeGroups(role)) return { ok: false, status: "not-yours" };'],
+    told: 1,
+    why:
+      "everybody on a course in a term, for its lead and admins alone, who place people: each place's group comes from " +
+      "every seat on the run the course names, as the People tab and the allocation board show them, with whether " +
+      "Publish has told the seat so a screen can say so; it shows no member a placement and names nobody to a facilitator",
+  },
   "lib/applications/people/load.ts": {
     kind: "staff",
     proof: ['if (!opensProgrammeGroups(role)) return { status: "not-yours" };'],
