@@ -143,7 +143,8 @@ function somethingSet(read: StartFromRead, courseWeeks: Timeline): boolean {
   const { entry, settings, settingsData, run } = read;
   const dates = [entry.opensAt, entry.applyBy, entry.rollingEndsAt, entry.resultsBy, entry.week1, run?.groupsGoOutOn ?? null].some((value) => value !== null);
   const places = entry.places !== null || settings.peoplePerGroup !== null || settingsData?.sessionsMode !== undefined;
-  const joining: boolean = entry.joinMode !== ("form" satisfies JoinMode);
+  // A new intake joins by its form: any other way was set by somebody.
+  const joining = entry.joinMode !== "form";
   const timeline = settings.timeline;
   const ownTimeline = (timeline.phases.length > 0 || timeline.weeks.length > 0) && !sameTimeline(timeline, courseWeeks);
   const ownPlan = (run?.weekPlan ?? []).some((slot) => slot.kind === "week");
