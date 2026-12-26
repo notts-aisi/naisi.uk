@@ -91,6 +91,52 @@ describe("Ready to send", () => {
   });
 });
 
+describe("a send past the places, on the screen", () => {
+  const receipt = (over) => ({ sent: 2, emailed: 2, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null, ...over });
+
+  test("a press stopped part-way says what went and what did not, and asks again for the rows of that press still waiting", async () => {
+    const { receiptWords, askAfterBatch } = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
+    const stopped = receipt({ pastPlaces: 1, overPlaces: { offers: 4, places: 3 } });
+    assert.equal(receiptWords(stopped), "2 sent, 2 emailed. 1 left where they were, because sending them would go past the places.");
+    const ready = [row({ uid: "cora", name: "Cora Hale" }), row({ uid: "dina", name: "Dina Ward", outcome: "decline", kind: null }), row({ uid: "eli" })];
+    assert.deepEqual(askAfterBatch(stopped, ["bea", "cora", "dina"], ready), { kind: "all", uids: ["cora", "dina"], emailing: 1, over: { offers: 4, places: 3 } });
+    // Nothing of that press still waiting, or nothing stopped for the places: no question.
+    assert.equal(askAfterBatch(stopped, ["bea"], ready), null);
+    assert.equal(askAfterBatch(receipt({}), ["cora"], ready), null);
+    // Room came back by the end of the press: no question, and the words say to press Send again.
+    const roomAgain = receipt({ pastPlaces: 1 });
+    assert.equal(askAfterBatch(roomAgain, ["cora"], ready), null);
+    assert.match(receiptWords(roomAgain), /There is room for them now: press Send again\.$/);
+  });
+
+  test("the client carries the two numbers of the server's question on the error it throws", async () => {
+    const client = await loadTs("features/applications/intakeReview/decideClient.ts");
+    const realFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ error: "That’s 4 offers for 3 places. Send anyway?", overPlaces: { offers: 4, places: 3 } }), { status: 409 });
+      await assert.rejects(client.sendAll("/api/x/decide", ["bea"]), (err) => {
+        assert.ok(err instanceof client.DecideError);
+        assert.deepEqual([err.message, err.overPlaces], ["That’s 4 offers for 3 places. Send anyway?", { offers: 4, places: 3 }]);
+        return true;
+      });
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+      await assert.rejects(client.sendOne("/api/x/decide", "bea"), (err) => err.overPlaces === null);
+      let body = null;
+      globalThis.fetch = async (_, init) => {
+        body = JSON.parse(init.body);
+        return new Response(JSON.stringify({ ok: true, emailed: true, why: null }), { status: 200 });
+      };
+      await client.sendOne("/api/x/decide", "bea", "", true);
+      assert.deepEqual(body, { uid: "bea", message: "", confirmOverPlaces: true });
+      await client.sendOne("/api/x/decide", "bea");
+      assert.deepEqual(body, { uid: "bea", message: "" }, "the yes is sent only after the question");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
 describe("the decide panel", () => {
   test("it is drawn in the application page's named place, and says nothing sends from there until it has loaded", async () => {
     const Slot = (await loadTs("features/applications/intakeReview/DecidePanelSlot.tsx")).default;

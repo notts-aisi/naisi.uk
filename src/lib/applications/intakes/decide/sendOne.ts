@@ -34,7 +34,7 @@ import {
   type OverPlaces,
 } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
-import { countPlaces, overPlaces, readIntakeApplications } from "./places";
+import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { Done, Refusal } from "./store";
@@ -227,7 +227,7 @@ export async function sendDecision(
     // PLACES, COUNTED, in this transaction: an acceptance that would take the places held past the number set is
     // asked about first, whoever sends it. Everybody else's applications are counted, and this one is added.
     if (outcome === "accept" && entry.places !== null && input.confirmOverPlaces !== true) {
-      const count = countPlaces(entry.places, await readIntakeApplications(db, termId, intakeId, tx), { termId, intakeId, exceptUid: uid });
+      const count = countPlaces(entry.places, await readPlaceHolders(db, termId, intakeId, tx), { termId, intakeId, exceptUid: uid });
       const over = overPlaces(count, 1);
       if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
     }

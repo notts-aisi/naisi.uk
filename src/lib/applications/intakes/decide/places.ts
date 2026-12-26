@@ -23,11 +23,16 @@ import { holdsAPlace } from "./state";
  *    an accepted invitation (taking it up is the saying).
  *  - No number set (`places` null) means nothing is ever checked against it.
  *
- * Every read is the intake's applications by two equalities on fields every
- * writer stores (`termId`, `intakeId`), the shape the review screens already
- * read, so it needs no declared index. A send reads it INSIDE its own
+ * THE READ IS NARROW: only the intake's applications whose `result` is an
+ * acceptance or an invitation, the only ones that can hold a place
+ * (`termId` and `intakeId` equal, `result.outcome` in the two: equalities
+ * alone, which need no declared index). A send reads it INSIDE its own
  * transaction (`./sendOne.ts`), so two sends racing for the last place meet:
- * the second reads the first one's result and is asked.
+ * the second reads the first one's result and is asked. Narrow because that
+ * read holds what it reads until the send commits, and an application still
+ * being written (an applicant's autosave) has no result, so it never waits on
+ * a send. A transaction's reads are serializable, so an application that comes
+ * to hold a place while the send is open still makes the send read again.
  *
  * STAFF ONLY. An applicant never reads a number of places or anything about
  * being over it: no applicant route and no public page reaches this file
@@ -82,9 +87,20 @@ export function overPlaces(count: Pick<PlacesCount, "places" | "held">, adding: 
   return offers > count.places ? { offers, places: count.places } : null;
 }
 
-/** The intake's applications, read in the caller's transaction when it hands one, else alone. */
-export async function readIntakeApplications(db: Firestore, termId: string, intakeId: string, tx?: Transaction): Promise<IntakeApplicationDoc[]> {
-  const query = db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId);
+/** The results that can hold a place: an acceptance, and an invitation once it is taken up. */
+const PLACE_OUTCOMES = ["accept", "invitation"];
+
+/**
+ * The intake's applications that can hold a place (their result is one of
+ * `PLACE_OUTCOMES`), read in the caller's transaction when it hands one, else
+ * alone. `holdsAPlace` still decides which of them do.
+ */
+export async function readPlaceHolders(db: Firestore, termId: string, intakeId: string, tx?: Transaction): Promise<IntakeApplicationDoc[]> {
+  const query = db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("result.outcome", "in", PLACE_OUTCOMES);
   const snap = tx ? await tx.get(query) : await query.get();
   const out: IntakeApplicationDoc[] = [];
   for (const doc of snap.docs) {
@@ -107,5 +123,5 @@ export async function readIntakePlaces(db: Firestore, termId: string, intakeId: 
   if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
   const entry = own(normalisePerCourseTerm(termSnap.id, stored).programmes, intakeId);
   if (!entry) return null;
-  return countPlaces(entry.places, await readIntakeApplications(db, termId, intakeId), { termId, intakeId });
+  return countPlaces(entry.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId });
 }

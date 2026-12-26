@@ -114,12 +114,12 @@ export const NOT_DELIVERED_PREFIX = "The email did not go";
  */
 export type OverPlaces = { offers: number; places: number };
 
-/** "That’s 41 offers for 40 places. Send anyway?" */
+/** "That’s 13 offers for 12 places. Send anyway?" */
 export function overPlacesQuestion({ offers, places }: OverPlaces): string {
   return `That’s ${offers} ${offers === 1 ? "offer" : "offers"} for ${places} ${places === 1 ? "place" : "places"}. Send anyway?`;
 }
 
-/** The yes to that question, on a button that emails: "Send anyway and email Ella Novak", "Send anyway and email 26 people". */
+/** The yes to that question, on a button that emails: "Send anyway and email <their name>", "Send anyway and email 7 people". */
 export function sendAnywayLabel(emailing: { name: string } | { count: number }): string {
   if ("name" in emailing) return `Send anyway and email ${emailing.name.trim() || "them"}`;
   return `Send anyway and email ${emailing.count} ${emailing.count === 1 ? "person" : "people"}`;

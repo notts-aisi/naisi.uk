@@ -34,9 +34,11 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  *    is an admin's own press, with a message the admin edits first.
  *  - PLACES ARE COUNTED when an acceptance is sent. A send, or "Send n now",
  *    that would take the places held past the number set on the intake asks
- *    first ("That’s 41 offers for 40 places. Send anyway?"), whoever is
+ *    first ("That’s 13 offers for 12 places. Send anyway?"), whoever is
  *    sending, and goes only on the yes. The numbers are the server's, read
- *    as the send is made.
+ *    as the send is made. A press that somebody else's send stopped part-way
+ *    says what went and what did not, and asks again for the ones left, with
+ *    the numbers as they stand; Back leaves them ready to send.
  *  - A SENT decision whose email did not go (held, suppressed or refused) is
  *    listed with "Send the email again". Nothing says an email went that did
  *    not.
@@ -56,11 +58,16 @@ const toldOf = (done: Told, what: string, name = ""): string => {
 };
 
 /** What "Send n now" did, in words. */
-const receiptWords = (done: SendAllReceipt): string =>
+export const receiptWords = (done: SendAllReceipt): string =>
   [
     done.left ? `Sent ${done.sent}. ${done.left} are left: press Send again.` : `${done.sent} sent, ${done.emailed} emailed.`,
     done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
     done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
+    done.pastPlaces
+      ? done.overPlaces
+        ? `${done.pastPlaces} left where they were, because sending them would go past the places.`
+        : `${done.pastPlaces} left where they were, because they would have gone past the places. There is room for them now: press Send again.`
+      : "",
     done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
     done.stayedWaiting ? `${done.stayedWaiting} stayed waiting, see Approvals.` : "",
   ]
@@ -68,9 +75,25 @@ const receiptWords = (done: SendAllReceipt): string =>
     .join(" ");
 
 /** A send the server asked about, because it would go past the places: one person's, or the ticked rows'. */
-type Asking =
+export type Asking =
   | { kind: "one"; uid: string; name: string; message: string; over: OverPlaces }
   | { kind: "all"; uids: string[]; emailing: number; over: OverPlaces };
+
+/** A row "Send n now" can send: tested, the caller's to press, and not a second place. */
+const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace;
+
+/**
+ * After a "Send n now" that somebody else's send stopped part-way: the same
+ * question again, for the rows of that press still waiting, with the numbers
+ * as they stand. Null when nothing was stopped for the places, or nothing of
+ * it is still waiting.
+ */
+export function askAfterBatch(done: SendAllReceipt, pressed: readonly string[], ready: readonly ReadyRow[]): Asking | null {
+  if (!done.pastPlaces || !done.overPlaces) return null;
+  const left = ready.filter((row) => pressed.includes(row.uid) && canSend(row));
+  if (left.length === 0) return null;
+  return { kind: "all", uids: left.map((row) => row.uid), emailing: left.filter((row) => row.kind !== null).length, over: done.overPlaces };
+}
 
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
   const [view, setView] = useState<ReadyView>(initial);
@@ -86,15 +109,20 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(initial.interviews.map((row) => [row.uid, row.notes])));
   const [asking, setAsking] = useState<Asking | null>(null);
 
-  /** `onOver` is handed the two numbers when the server asks before going past the places: nothing went. */
-  async function act(run: () => Promise<string | void>, onOver?: (over: OverPlaces) => void) {
+  /**
+   * `onOver` is handed the two numbers when the server asks before going past the places: nothing went. `then` is
+   * handed the list as it is after the press, once it has been read again.
+   */
+  async function act(run: () => Promise<string | void>, onOver?: (over: OverPlaces) => void, then?: (fresh: ReadyView) => void) {
     setBusy(true);
     setError(null);
     setSaid(null);
     try {
       const told = await run();
-      setView(await loadReady(paths.api));
+      const fresh = await loadReady(paths.api);
+      setView(fresh);
       if (told) setSaid(told);
+      then?.(fresh);
     } catch (err) {
       if (onOver && err instanceof DecideError && err.overPlaces) onOver(err.overPlaces);
       else setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
@@ -119,6 +147,22 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
     }
   }
 
+  /** "Send n now" over these rows: asked first when it would go past the places, and asked again if somebody else's send stops it part-way. */
+  function sendTicked(uids: string[], emailing: number) {
+    let done: SendAllReceipt | null = null;
+    void act(
+      async () => {
+        done = await sendAll(paths.api, uids);
+        return receiptWords(done);
+      },
+      (over) => setAsking({ kind: "all", uids, emailing, over }),
+      (fresh) => {
+        const again = done ? askAfterBatch(done, uids, fresh.ready) : null;
+        if (again) setAsking(again);
+      },
+    );
+  }
+
   async function showPreview(row: ReadyRow) {
     setError(null);
     try {
@@ -129,7 +173,6 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
     }
   }
 
-  const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace;
   const ticked = view.ready.filter((row) => canSend(row) && !off.includes(row.uid));
   const untested = view.tests.filter((test) => test.state !== "fresh" && test.waiting > 0);
   const others = view.tests.filter((test) => test.state !== "fresh" && test.waiting === 0);
@@ -253,14 +296,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               type="button"
               className={`${styles.confirm} ${styles.wideButton}`}
               disabled={busy || ticked.length === 0}
-              onClick={() => {
-                const uids = ticked.map((row) => row.uid);
-                const emailing = ticked.filter((row) => row.kind !== null).length;
-                void act(
-                  async () => receiptWords(await sendAll(paths.api, uids)),
-                  (over) => setAsking({ kind: "all", uids, emailing, over }),
-                );
-              }}
+              onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
             >
               Send {ticked.length} now
             </HydratedButton>

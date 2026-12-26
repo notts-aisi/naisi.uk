@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
-import { DECIDE_LIMITS, overPlacesQuestion } from "./model";
+import { DECIDE_LIMITS, overPlacesQuestion, type OverPlaces } from "./model";
 import { overPlaces, readIntakePlaces } from "./places";
 import { readReadyToSend } from "./read";
 import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
@@ -25,13 +25,15 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  *
  * PLACES ARE COUNTED FIRST. When the acceptances this press would send would
  * take the places held past the number set on the intake, nothing is sent:
- * the answer is the question ("That’s 41 offers for 40 places. Send
+ * the answer is the question ("That’s 13 offers for 12 places. Send
  * anyway?") with its two numbers, and the press goes only when it is made
  * again with the sender's yes (`confirmOverPlaces`), which every send in it
  * then carries. Without the yes each send still asks inside its own
  * transaction, so a send that lands from elsewhere while this press runs
- * stops the one that would go past, which is left where it was, ready to
- * send, with the question as the reason.
+ * stops each one that would go past, which is left where it was, ready to
+ * send. The receipt then says how many (`pastPlaces`) and carries the
+ * question's two numbers for them as they stand once the press is done
+ * (`overPlaces`), so the screen can ask again for exactly those.
  */
 
 export type SendAllReceipt = {
@@ -47,6 +49,10 @@ export type SendAllReceipt = {
   left?: number;
   /** Sent, and the account stays waiting because its university email is not confirmed: an admin approves it from Approvals. Absent when none. */
   stayedWaiting?: number;
+  /** Left where they were because, by the time each was sent, it would have gone past the places. Absent when none. */
+  pastPlaces?: number;
+  /** The question for those, with the count as it stands once the press is done. Absent when none would still go past. */
+  overPlaces?: OverPlaces;
 };
 
 export async function sendAllReady(
@@ -88,6 +94,11 @@ export async function sendAllReady(
       continue;
     }
     const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);
+    if (!sent.ok && sent.overPlaces) {
+      // Somebody else's send tipped the count while this press ran: this one stays, to be asked about.
+      receipt.pastPlaces = (receipt.pastPlaces ?? 0) + 1;
+      continue;
+    }
     if (!sent.ok) {
       receipt.skipped += 1;
       receipt.firstRefusal ??= sent.error;
@@ -98,6 +109,11 @@ export async function sendAllReady(
     const delivery = await deliverSentDecision(db, actor, termId, intakeId, row.uid, sent.value);
     if (delivery.emailed) receipt.emailed += 1;
     else if (sent.value.kind) receipt.notEmailed += 1;
+  }
+  if (receipt.pastPlaces) {
+    const count = await readIntakePlaces(db, termId, intakeId);
+    const over = count ? overPlaces(count, receipt.pastPlaces) : null;
+    if (over) receipt.overPlaces = over;
   }
   return { ok: true, value: receipt };
 }
