@@ -526,7 +526,8 @@ export default function BlockWeek({
   const goToSection = (id: string) => {
     const isSection = sections.rows.some((row) => row.id === id && row.number !== null);
     setChosen({ open: new Set([...openIds, id]), selected: isSection ? id : selectedId });
-    if (typeof document !== "undefined") document.getElementById(anchor(id))?.scrollIntoView({ block: "start" });
+    // Once the section is drawn open: a closed one is not on the page to scroll to.
+    if (typeof window !== "undefined") window.requestAnimationFrame(() => document.getElementById(anchor(id))?.scrollIntoView({ block: "start" }));
   };
   const sectionCounts = {
     done: sections.rows.filter((row) => sectionDone(row)).length,
