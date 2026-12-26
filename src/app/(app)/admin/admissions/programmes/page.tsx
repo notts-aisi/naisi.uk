@@ -75,7 +75,7 @@ export default async function ProgrammesPage() {
       </header>
 
       {courseTerms.length > 0 && (
-        <section className={shared.card} aria-label="Terms by course">
+        <section className={`${shared.card} ${styles.termsByCourse}`} aria-label="Terms by course">
           <h2 className={shared.cardTitle}>Terms by course</h2>
           <p className={shared.cardNote}>Each course in these terms takes its own applications.</p>
           <ul className={termStyles.termList}>

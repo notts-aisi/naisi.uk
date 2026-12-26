@@ -1203,6 +1203,20 @@ describe("5. the Courses page", () => {
     assert.match((await drawLayout("zach", on(INTAKE_TWO))).text, /Setting up · Joined by invitation/);
   });
 
+  test("the term's heading under the Terms by course card has the room every term's heading has, from a token", async () => {
+    fresh();
+    const drawn = await w.draw(CoursesPage, "zach", {});
+    assert.match(drawn.html, /<section class="card termsByCourse" aria-label="Terms by course">/);
+    const css = readFileSync(join(REPO_ROOT, "src", "features", "applications", "editor", "ProgrammesList.module.css"), "utf8");
+    const rule = (selector) => css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
+    // The same room a term's section leaves under itself, the token and no number of its own.
+    assert.match(rule(".termsByCourse"), /margin-bottom: var\(--space-8\);/);
+    assert.match(rule(".term"), /margin-bottom: var\(--space-8\);/);
+    // The intakes' own term section, which follows the card, leaves the same.
+    const cards = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeCards.module.css"), "utf8");
+    assert.match(cards.slice(cards.indexOf("\n.term {")).split("}")[0], /margin-bottom: var\(--space-8\);/);
+  });
+
   test("the page's opening line is written for what the reader does there, an intake's reviewer included", async () => {
     fresh();
     const lede = async (who) => {
