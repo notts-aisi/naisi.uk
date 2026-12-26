@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { redirect } from "next/navigation";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { guideEyebrow } from "@/lib/courses/guide/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { weekHref } from "../links";
@@ -10,8 +11,8 @@ import { guideDoor } from "./door";
 
 /**
  * The gate both of a programme's guide pages ask first, and what they draw
- * from the run's records: the programme's name and label, its lead's first
- * name, and the way back.
+ * from the run's records: the programme's name and label, the first name of
+ * whoever leads the programme or intake that names the run, and the way back.
  *
  * OPEN TO EXACTLY THE PEOPLE THE RUN'S WEEK 1 OPENS TO (`guideDoor`).
  * Everybody else is sent where the week page sends them: a reviewer or a
@@ -44,14 +45,21 @@ export async function openGuidePage(runId: string, page: "start-here" | "glossar
     redirect(access.isReviewer || access.isTrackLead ? `/learn/${encodeURIComponent(runId)}/admissions` : "/learn");
   }
   const db = getAdminDb() ?? null;
-  const programme = db ? await runProgrammeOf(db, access.run.id).catch(() => null) : null;
+  const [programme, lead] = db
+    ? await Promise.all([
+        runProgrammeOf(db, access.run.id).catch(() => null),
+        // Who leads the programme or intake that names the run, while they stand: they read reflections, on an
+        // intake as on a programme, so Start here's line about who reads them names them.
+        readRunLead(db, access.run.id).catch(() => null),
+      ])
+    : [null, null];
   const programmeName = programme?.shortName || access.run.courseTitle || "Your programme";
   return {
     access,
     db,
     programmeName,
     eyebrow: guideEyebrow(programme?.kind ?? null, programmeName),
-    leadFirstName: programme?.leadFirstName ?? null,
+    leadFirstName: lead?.firstName || null,
     backHref: door === "week-one" ? weekHref(runId, 1) : `/learn/${encodeURIComponent(runId)}`,
   };
 }

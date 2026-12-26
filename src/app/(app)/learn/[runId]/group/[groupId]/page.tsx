@@ -450,11 +450,14 @@ export default async function GroupHomePage({
   // counts, and the updates this group's page shows, through the one reader.
   // An archived group has no count, so no way to write to it.
   const runGroups = await loadRunGroups(db, runId);
-  const [[groupCount], reading, model, programme, notes, queueRead] = await Promise.all([
+  const [[groupCount], reading, model, programme, runLead, notes, queueRead] = await Promise.all([
     updateAudienceCounts(db, access.run, runGroups, { groupIds: [groupId] }, access.user.uid),
     updateReadingOf(db, access.user, access.run, runGroups),
     loadFacilitatorGroup(db, access.run, group, { isAdmin: access.isAdmin, actor: access.user }, now),
     runProgrammeOf(db, runId),
+    // Who leads the programme or intake that names the run, while they stand, for the lines saying who reads the
+    // group's notes and a facilitator's own work: an intake's lead reads both, as a programme's does.
+    readRunLead(db, runId).catch(() => null),
     readGroupNotes(db, group, access.user),
     // The review queue's written answers half: null on a run of the summer's weeks. With it, whose weeks this
     // reader may open in the reading view.
@@ -737,7 +740,7 @@ export default async function GroupHomePage({
           others.map((person) => person.firstName || firstNameOf(person.name)),
           model.facilitators.some((person) => person.uid === access.user.uid),
         )}
-        whoLine={notesWhoLine(groupName, programme?.leadFirstName ? { firstName: programme.leadFirstName, isReader: false } : null)}
+        whoLine={notesWhoLine(groupName, runLead?.firstName ? { firstName: runLead.firstName, isReader: false } : null)}
         notes={notes}
         writeFor={facilitatesThisGroup ? groupId : null}
         headingId="group-notes"
@@ -889,7 +892,7 @@ export default async function GroupHomePage({
             boxesFirstRead={boxesRead ? { runId, ...boxesRead } : null}
             ownLine={
               groupWeek.ownLeftOut
-                ? facilitatorsWorkLine(programme?.leadFirstName ?? null)
+                ? facilitatorsWorkLine(runLead?.firstName || null)
                 : groupWeek.ownApart
                   ? ownCountedApartLine(groupWeek.of)
                   : null

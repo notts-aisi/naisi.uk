@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { CourseWeekDoc } from "@/lib/firestore/courses";
@@ -48,6 +49,8 @@ export async function loadWeekPreview(
     resolveWeekDoc(db, run.id, groupId, weekId),
     runProgrammeOf(db, run.id).catch(() => null),
   ]);
+  // Who leads the programme or intake that names the run, as the member's own week names them under what they read.
+  const leadFirstName = programme ? programme.leadFirstName : (await readRunLead(db, run.id).catch(() => null))?.firstName || null;
   const stored = resolved.week;
   if (!stored || !isBlockWeek(stored)) return null;
   // The week's own fields, with no date and nothing of a group's copy's own.
@@ -107,6 +110,7 @@ export async function loadWeekPreview(
     askToSwap: [],
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
+    leadFirstName,
     shownCrest: null,
     forkedWeekIds: resolved.source === "group" ? [week.id] : [],
     // A place that has finished, in no group: it takes part, and writes nothing.

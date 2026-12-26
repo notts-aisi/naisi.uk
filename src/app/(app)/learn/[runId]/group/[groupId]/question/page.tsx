@@ -3,6 +3,7 @@ import QuestionView from "@/features/courses/coursework/QuestionView";
 import { NoWeekToRead } from "@/features/courses/coursework/ReadingView";
 import { getRunAccess, getSessionUser } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/addressableId";
 import { readFirstOfKind, readQuestionFilter } from "@/lib/courses/coursework/question";
 import { loadGroupQuestion } from "@/lib/courses/coursework/questionLoad";
@@ -83,7 +84,12 @@ export default async function GroupQuestionPage({
     !group.archived && isNamedWithStanding(access.user, "courseGroups.facilitatorUids", group.facilitatorUids);
   if (!facilitatesThisGroup && !facts.isAdmin && !facts.isLead) redirect(runHome);
 
-  const programme = await runProgrammeOf(db, runId).catch(() => null);
+  const [programme, lead] = await Promise.all([
+    runProgrammeOf(db, runId).catch(() => null),
+    // Who leads the programme or intake that names the run, while they stand: they read reflections with names and a
+    // facilitator's own work, on an intake as on a programme, so the lines saying who reads them name them.
+    readRunLead(db, runId).catch(() => null),
+  ]);
   const groupPath = `${runHome}/group/${encodeURIComponent(groupId)}`;
   const groupLabel = group.name.trim() || "Your group";
   // The group's page admits its live facilitators and admins; the lead, who has no page for the group here, goes back to the run's home.
@@ -105,7 +111,7 @@ export default async function GroupQuestionPage({
     personBase: `${groupPath}/coursework`,
     back,
     crumb: back,
-    leadFirstName: programme?.leadFirstName ?? null,
+    leadFirstName: lead?.firstName || null,
     // The page where lines are picked to read out admits the group's live facilitators and admins, never the lead.
     readOutHref: facilitatesThisGroup || facts.isAdmin ? (weekNumber) => `${groupPath}/reflections?week=${weekNumber}` : null,
     // A facilitator's page is the one group's own: nothing to choose between here.

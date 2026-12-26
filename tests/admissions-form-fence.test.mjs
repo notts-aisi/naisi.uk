@@ -6007,7 +6007,32 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/learn/[runId]/group/[groupId]/page.tsx",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    {
+      doors: [],
+      why:
+        "readRunLead for who leads the run: who to ask about an archived group, and the lead named in the lines saying who " +
+        "reads the group's notes and a facilitator's own work, which an intake's lead reads as a programme's does; nothing of the term is read",
+    },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
+    { doors: [], why: "readRunLead for the lead named in the lines saying who reads reflections with names and a facilitator's own work, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/weeks/[n]/page.tsx",
+    { doors: [], why: "readRunLead for the lead named in the line saying who reads the notes a group shares, which an intake's lead reads on its Attendance tab as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/overview/route.ts",
+    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead a week page names where it says who reads somebody's work, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/features/courses/guide/pageGate.ts",
+    { doors: [], why: "readRunLead for the lead Start here names where it says who reads somebody's reflections, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/weeksTab/preview.ts",
+    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead the preview of a member's week names where it says who reads their work, as the member's own week does; nothing of the term is read" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
