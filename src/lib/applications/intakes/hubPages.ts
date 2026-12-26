@@ -9,7 +9,9 @@
  * entry in `tests/admissions-form-fence.test.mjs` says it does with an
  * intake: a page that serves one is here, and nothing here is a page that
  * does not. So the step that opens a page to an intake adds it here, and its
- * tab and the links to it are drawn from then on.
+ * tab and the links to it are drawn from then on. `tests/intake-hub-links.test.mjs`
+ * walks every page here and every link between them, as an intake's lead, an
+ * admin and its reviewer, and fails on a link to a page that is not here.
  *
  * Pure, and imported by client components: no reads.
  */
