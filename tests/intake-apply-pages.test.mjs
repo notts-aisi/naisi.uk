@@ -144,6 +144,30 @@ describe("/apply/<term>/<course>", () => {
     assert.ok(html.includes("MEMBERSPHRASETWO"), "the saved answer is in the form");
   });
 
+  test("the time step asks the main campus, then where else on weekdays and where at weekends, nothing ticked before a main campus", async () => {
+    // Bea has answered everything but the main campus, so the form opens on the time step.
+    seeded();
+    const at = new Date("2026-11-01T10:00:00Z");
+    world.db.seed("savedAnswers/bea", {
+      uid: "bea",
+      answers: { hope: { value: "one two three four five six", updatedAt: at }, how: { value: "A little", updatedAt: at }, done: { value: ["Python"], updatedAt: at } },
+    });
+    world.db.seed(appPath("bea"), { ...world.db.read(appPath("bea")), answers: { [OWN_A]: { explain: "one two three four" } } });
+    const checkboxes = (html, name) =>
+      (html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [])
+        .filter((tag) => tag.includes(`name="${name}"`))
+        .map((tag) => ({ value: tag.match(/value="([^"]*)"/)?.[1], checked: tag.includes('checked=""') }));
+    const { html } = await draw(applyPage, "bea");
+    const said = text(html);
+    assert.match(said, /Your main campus We'll try to place you there\. Jubilee University Park Sutton Bonington On weekdays, I can also get to Free buses run between campuses on weekdays\./);
+    assert.match(said, /At weekends, I can get to The free buses don't run at weekends\. Jubilee University Park Sutton Bonington/);
+    assert.ok([...checkboxes(html, "intake-main-campus-weekdays"), ...checkboxes(html, "intake-main-campus-weekends")].every((tick) => !tick.checked), "nothing ticked with no main campus");
+    assert.equal(checkboxes(html, "intake-main-campus-weekdays").length, 3, "no main campus to leave out yet");
+    assert.equal(checkboxes(html, "intake-main-campus-weekends").length, 3);
+    // With a main campus said, the form opens on a later step: the ticks' defaults then are held in
+    // tests/course-campuses.test.mjs, on the one form model both pages draw from.
+  });
+
   test("a rejected account is told, in one sentence, and is shown no form", async () => {
     seeded();
     const { html } = await draw(applyPage, "rex");
@@ -246,5 +270,63 @@ describe("/profile/availability", () => {
     reset(applySeed());
     world.db.seed("availability/bea", {});
     assert.ok(radios((await draw(freePage, "bea", { args: noParams })).html).every((radio) => !radio.checked));
+  });
+
+  /** The ticks of one set, by the name the page gives it: each one's value and whether it is ticked. */
+  const ticks = (html, name) =>
+    (html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [])
+      .filter((tag) => tag.includes(`name="${name}"`))
+      .map((tag) => ({ value: tag.match(/value="([^"]*)"/)?.[1], checked: tag.includes('checked=""') }));
+
+  test("under the main campus, where else on weekdays and where at weekends, in the picture's words; defaults while not said", async () => {
+    seeded();
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "sutton-bonington" });
+    const { html } = await draw(freePage, "bea", { args: noParams });
+    const said = text(html);
+    assert.match(
+      said,
+      /Your main campus We'll try to place you there\. Jubilee University Park Sutton Bonington On weekdays, I can also get to Free buses run between campuses on weekdays\. Jubilee University Park At weekends, I can get to The free buses don't run at weekends\. Jubilee University Park Sutton Bonington/,
+    );
+    assert.ok(said.indexOf("At weekends, I can get to") < said.indexOf("Usual week"), "all three above the week's tabs");
+    // Weekdays: the other two, none ticked to start. Weekends: all three, the main one ticked to start.
+    assert.deepEqual(ticks(html, "free-main-campus-weekdays"), [
+      { value: "jubilee", checked: false },
+      { value: "university-park", checked: false },
+    ]);
+    assert.deepEqual(ticks(html, "free-main-campus-weekends"), [
+      { value: "jubilee", checked: false },
+      { value: "university-park", checked: false },
+      { value: "sutton-bonington", checked: true },
+    ]);
+    assert.doesNotMatch(said, /Online/);
+  });
+
+  test("lists already said are ticked as said: the main campus unticked for weekends stays unticked, and an empty list ticks nothing", async () => {
+    seeded();
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: ["university-park"] });
+    let { html } = await draw(freePage, "bea", { args: noParams });
+    assert.deepEqual(ticks(html, "free-main-campus-weekdays"), [
+      { value: "university-park", checked: false },
+      { value: "sutton-bonington", checked: true },
+    ]);
+    assert.deepEqual(ticks(html, "free-main-campus-weekends").filter((tick) => tick.checked).map((tick) => tick.value), ["university-park"]);
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), weekdayCampuses: [], weekendCampuses: [] });
+    ({ html } = await draw(freePage, "bea", { args: noParams }));
+    assert.ok([...ticks(html, "free-main-campus-weekdays"), ...ticks(html, "free-main-campus-weekends")].every((tick) => !tick.checked));
+  });
+
+  test("with no main campus yet, nothing is ticked anywhere", async () => {
+    reset(applySeed());
+    world.db.seed("availability/bea", {});
+    const { html } = await draw(freePage, "bea", { args: noParams });
+    assert.equal(ticks(html, "free-main-campus-weekdays").length, 3, "no main campus to leave out yet");
+    assert.ok([...ticks(html, "free-main-campus-weekdays"), ...ticks(html, "free-main-campus-weekends")].every((tick) => !tick.checked));
+  });
+
+  test("a view-as session is shown none of the member's campuses", async () => {
+    seeded();
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: ["university-park"] });
+    const { html } = await draw(freePage, "bea", { viewAs: true, args: noParams });
+    assert.doesNotMatch(html, /On weekdays|At weekends|sutton-bonington|university-park|type="checkbox"/);
   });
 });

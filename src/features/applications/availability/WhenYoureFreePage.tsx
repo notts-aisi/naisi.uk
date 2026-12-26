@@ -9,9 +9,9 @@ import { formatSiteDate } from "@/lib/datetime/siteTime";
 import { AVAILABILITY_GRID, type AvailabilityView } from "@/lib/applications/availability/model";
 import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admissions/availabilityModel";
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
-import { MainCampusChoice } from "@/features/courses/CampusChoice";
+import { CampusQuestions } from "@/features/courses/CampusChoice";
 import { useHydrated } from "@/hooks/useHydrated";
-import type { MainCampus } from "@/lib/courses/campus";
+import { campusFormOf, campusSaveOfForm, sameTicks, type CampusForm } from "@/lib/courses/campusForm";
 import { MAIN_CAMPUS_NEEDED_TO_SAVE } from "@/lib/courses/campusWords";
 import { FREE_WORDS } from "./words";
 import styles from "./availability.module.css";
@@ -50,9 +50,12 @@ function daysOf(columns: DayColumns): string[] {
  * so on its tab, leaving the page asks first, and painting done while a save
  * is in flight is kept when the save comes back.
  *
- * THE MAIN CAMPUS sits above the weeks, and every save carries it (the usual
- * week, one week, "This week is right"): nothing on the page saves until one
- * is chosen, and choosing another counts as a change to save.
+ * THE CAMPUSES sit above the weeks, each question in its own card: the main
+ * campus, then where else the person can get to on weekdays and at weekends.
+ * Every save carries all three, as ticked at that moment (the usual week, one
+ * week, "This week is right"): nothing on the page saves until a main campus
+ * is chosen, and changing any tick counts as a change to save. A default
+ * tick alone is not a change.
  */
 export default function WhenYoureFreePage({
   initial,
@@ -67,7 +70,7 @@ export default function WhenYoureFreePage({
   const [tab, setTab] = useState<string>(USUAL);
   const [first, setFirst] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, DayColumns>>({});
-  const [campus, setCampus] = useState<MainCampus | null>(initial.mainCampus);
+  const [campuses, setCampuses] = useState<CampusForm>(() => campusFormOf(initial));
   const [campusMissing, setCampusMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
@@ -91,7 +94,7 @@ export default function WhenYoureFreePage({
 
   const draft = own(drafts, tab);
   const columns = draft ?? storedFor(tab);
-  const campusChanged = campus !== view.mainCampus;
+  const campusChanged = !sameTicks(campuses, campusFormOf(view));
   const dirty = unsaved(tab) || campusChanged;
   const anyUnsaved = Object.keys(drafts).some(unsaved) || campusChanged;
 
@@ -116,18 +119,26 @@ export default function WhenYoureFreePage({
     setSaid(null);
   }
 
-  function chooseCampus(next: MainCampus) {
-    setCampus(next);
-    setCampusMissing(false);
+  function changeCampuses(next: CampusForm) {
+    setCampuses(next);
+    if (next.mainCampus !== null) setCampusMissing(false);
     setSaid(null);
   }
 
   /** No save goes without a main campus: say so by the cards and in the line under the button. */
   function campusFirst(): boolean {
-    if (campus !== null) return true;
+    if (campuses.mainCampus !== null) return true;
     setCampusMissing(true);
     setSaid({ ok: false, text: MAIN_CAMPUS_NEEDED_TO_SAVE });
     return false;
+  }
+
+  /** What every save carries about campuses: as ticked now, defaults included. */
+  const campusBody = () => campusSaveOfForm(campuses) ?? {};
+
+  /** The stored campuses came back: the ticks are now what is said, so a new main campus leaves the weekend's. */
+  function campusesSaved(next: AvailabilityView) {
+    setCampuses(campusFormOf(next));
   }
 
   type Answer = { availability?: AvailabilityView; error?: string };
@@ -170,10 +181,11 @@ export default function WhenYoureFreePage({
     try {
       const { ok, data } =
         key === USUAL
-          ? await send("/api/availability/usual", "PUT", { days, campus })
-          : await send("/api/availability/week", "PUT", { week: key, days, campus });
+          ? await send("/api/availability/usual", "PUT", { days, ...campusBody() })
+          : await send("/api/availability/week", "PUT", { week: key, days, ...campusBody() });
       if (!ok || !data?.availability) throw new Error(data?.error ?? FREE_WORDS.notSaved);
       settle(key, data.availability, days);
+      campusesSaved(data.availability);
       setSaid({ ok: true, text: FREE_WORDS.saved });
     } catch (err) {
       setSaid({ ok: false, text: err instanceof Error ? err.message : FREE_WORDS.notSaved });
@@ -190,7 +202,7 @@ export default function WhenYoureFreePage({
     setBusy(true);
     setSaid(null);
     try {
-      const { ok, data } = await send("/api/availability/week/right", "POST", { week: key, days, usual: view.usual, campus });
+      const { ok, data } = await send("/api/availability/week/right", "POST", { week: key, days, usual: view.usual, ...campusBody() });
       if (!ok || !data?.availability) {
         if (data?.availability) {
           // Refused with the fresh week: show it, and the painting that was made on the old one goes.
@@ -206,6 +218,7 @@ export default function WhenYoureFreePage({
         throw new Error(data?.error ?? FREE_WORDS.notSaved);
       }
       settle(key, data.availability, days);
+      campusesSaved(data.availability);
       setSaid({ ok: true, text: FREE_WORDS.saved });
     } catch (err) {
       setSaid({ ok: false, text: err instanceof Error ? err.message : FREE_WORDS.notSaved });
@@ -253,15 +266,14 @@ export default function WhenYoureFreePage({
         </p>
       ) : null}
 
-      <div className={styles.campusBox}>
-        <MainCampusChoice
-          name="free-main-campus"
-          value={campus}
-          onChange={chooseCampus}
-          error={campusMissing && campus === null ? MAIN_CAMPUS_NEEDED_TO_SAVE : null}
-          disabled={!hydrated || busy}
-        />
-      </div>
+      <CampusQuestions
+        name="free-main-campus"
+        form={campuses}
+        onChange={changeCampuses}
+        error={campusMissing && campuses.mainCampus === null ? MAIN_CAMPUS_NEEDED_TO_SAVE : null}
+        disabled={!hydrated || busy}
+        boxClassName={styles.campusBox}
+      />
 
       <div className={styles.tabs} role="group" aria-label="Week">
         <HydratedButton type="button" className={styles.tab} aria-pressed={tab === USUAL} onClick={() => choose(USUAL)}>

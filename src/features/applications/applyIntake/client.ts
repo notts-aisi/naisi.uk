@@ -45,7 +45,10 @@ export type SaveBody =
   | { kind: "start" }
   | { kind: "answers"; setId: string; answers: Record<string, unknown> }
   | { kind: "week"; days: string[] }
-  | { kind: "campus"; campus: string };
+  | { kind: "campus"; campus: string; weekdayCampuses: string[]; weekendCampuses: string[] };
+
+/** What a campus save carries: the main campus, and the weekday and weekend ticks as they stand. */
+export type CampusSaveBody = { campus: string; weekdayCampuses: string[]; weekendCampuses: string[] };
 
 export const saveRequest = (termId: string, intakeId: string, body: SaveBody, leaving = false) =>
   call<{ created: boolean }>(base(termId, intakeId), "PUT", body, leaving);

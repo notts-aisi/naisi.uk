@@ -10,14 +10,14 @@ import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import RankList from "@/features/applications/apply/RankList";
 import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
 import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications/apply/icons";
-import { MainCampusChoice } from "@/features/courses/CampusChoice";
+import { CampusQuestions } from "@/features/courses/CampusChoice";
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
 import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import { MAIN_CAMPUS_ID, computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
-import type { MainCampus } from "@/lib/courses/campus";
+import { campusFormOf, campusSaveOfForm, type CampusForm } from "@/lib/courses/campusForm";
 import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
@@ -106,7 +106,12 @@ export default function IntakeApply(props: ApplyProps) {
     return out;
   });
   const [days, setDays] = useState(props.usual);
-  const [mainCampus, setMainCampus] = useState<MainCampus | null>(props.mainCampus);
+  // The main campus and where else they can get to: saved together whenever the person changes any of them.
+  const [campuses, setCampuses] = useState<CampusForm>(() => campusFormOf(props));
+  // Whether both lists are said on the person's record. While one is not, its ticks are a default, and a send
+  // first saves what is ticked, so the copy sent is what the page showed.
+  const [listsSaid, setListsSaid] = useState(props.weekdayCampuses !== null && props.weekendCampuses !== null);
+  const mainCampus = campuses.mainCampus;
   const columns = useMemo(() => columnsOf(days), [days]);
   const [order, setOrder] = useState(props.ranking.items.map((item) => item.intakeId));
   const [ranked, setRanked] = useState(props.ranking.ranked);
@@ -251,9 +256,13 @@ export default function IntakeApply(props: ApplyProps) {
     saver.weekChanged(nextDays);
   };
 
-  const chooseCampus = (next: MainCampus) => {
-    setMainCampus(next);
-    saver.campusChanged(next);
+  const changeCampuses = (next: CampusForm) => {
+    setCampuses(next);
+    // Nothing is saved without a main campus: ticks made before one is chosen go with it.
+    const save = campusSaveOfForm(next);
+    if (!save) return;
+    saver.campusChanged(save);
+    setListsSaid(true);
   };
 
   async function reorder(ids: string[]) {
@@ -281,6 +290,12 @@ export default function IntakeApply(props: ApplyProps) {
     setAttempted(true);
     setSendError(null);
     setSending(true);
+    // A tick shown by default is an answer once the person sends: what is ticked now is what is stored.
+    const ticked = listsSaid ? null : campusSaveOfForm(campuses);
+    if (ticked) {
+      saver.campusChanged(ticked);
+      setListsSaid(true);
+    }
     // The answers, then what is in the access-requirements box: nothing is sent unless both are held.
     const stopped = await whatStopsASend({
       flush: () => saver.flush(false, true),
@@ -429,10 +444,10 @@ export default function IntakeApply(props: ApplyProps) {
     const campusProblem = current.problems.find((problem) => problem.questionId === MAIN_CAMPUS_ID) ?? null;
     body = (
       <div className={form.body}>
-        <MainCampusChoice
+        <CampusQuestions
           name="intake-main-campus"
-          value={mainCampus}
-          onChange={chooseCampus}
+          form={campuses}
+          onChange={changeCampuses}
           error={attempted && campusProblem ? campusProblem.message : null}
           disabled={!hydrated}
         />

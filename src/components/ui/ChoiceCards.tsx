@@ -87,3 +87,70 @@ export default function ChoiceCards<T extends string>({
     </fieldset>
   );
 }
+
+type TickCardsProps<T extends string> = Omit<ChoiceCardsProps<T>, "value" | "onChange"> & {
+  /** The ticked values: none ticks no card. */
+  value: readonly T[];
+  /** The ticked values after a tick or an untick, in the order the cards are drawn. */
+  onChange: (value: T[]) => void;
+};
+
+/**
+ * ANY OF A FEW, AS CARDS: `ChoiceCards`' fieldset, legend, lines and layout,
+ * with the kit's square `OptionRow` ticks, so any number of cards (none
+ * included) can be ticked. Controlled: `value` and `onChange`.
+ */
+export function TickCards<T extends string>({
+  name,
+  legend,
+  ariaLabel,
+  line,
+  options,
+  value,
+  onChange,
+  columns = 1,
+  note,
+  error,
+  disabled = false,
+}: TickCardsProps<T>) {
+  const describedBy = [line ? `${name}-line` : "", note ? `${name}-note` : "", error ? `${name}-error` : ""].filter(Boolean).join(" ");
+  const toggle = (option: T, on: boolean) =>
+    onChange(options.map((each) => each.value).filter((each) => (each === option ? on : value.includes(each))));
+  return (
+    <fieldset className={styles.set} aria-label={ariaLabel} aria-describedby={describedBy || undefined}>
+      <legend className={styles.legend}>{legend}</legend>
+      {line ? (
+        <p id={`${name}-line`} className={styles.line}>
+          {line}
+        </p>
+      ) : null}
+      <div className={styles.frame}>
+        <div className={styles.cards} data-columns={columns}>
+          {options.map((option) => (
+            <OptionRow
+              key={option.value}
+              type="checkbox"
+              name={name}
+              value={option.value}
+              checked={value.includes(option.value)}
+              onChange={(event) => toggle(option.value, event.currentTarget.checked)}
+              disabled={disabled}
+            >
+              {option.label}
+            </OptionRow>
+          ))}
+        </div>
+      </div>
+      {note ? (
+        <p id={`${name}-note`} className={styles.note}>
+          {note}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${name}-error`} className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}

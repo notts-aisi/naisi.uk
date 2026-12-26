@@ -1,8 +1,9 @@
 /**
  * THE WORDS OF A CAMPUS: a group's four (Jubilee, University Park, Sutton
  * Bonington and Online), the control that sets a group's, how a page or an
- * email says where a group meets when it has a campus and no room yet, and the
- * question that asks a person for their main campus.
+ * email says where a group meets when it has a campus and no room yet, the
+ * question that asks a person for their main campus, and the two under it
+ * that ask where else they can get to on weekdays and at weekends.
  *
  * Pure, with no imports but the campus type, so the group editor and the
  * campus picker in the browser, the server pages, the calendar, the
@@ -97,3 +98,19 @@ export const MAIN_CAMPUS_NEEDED_TO_SAVE = "Choose your main campus before you sa
 
 /** A route's refusal of a main campus that is missing or is not one of the three. */
 export const MAIN_CAMPUS_REFUSED = "Choose your main campus: Jubilee, University Park or Sutton Bonington.";
+
+// ---------------------------------------------------------------------------
+// Where else a person can get to, under the main campus
+// ---------------------------------------------------------------------------
+
+/** The weekday question's heading: the campuses other than the main one, as ticks. */
+export const WEEKDAY_CAMPUSES_TITLE = "On weekdays, I can also get to";
+
+/** The line under it. */
+export const WEEKDAY_CAMPUSES_LINE = "Free buses run between campuses on weekdays.";
+
+/** The weekend question's heading: all three campuses, as ticks. */
+export const WEEKEND_CAMPUSES_TITLE = "At weekends, I can get to";
+
+/** The line under it. */
+export const WEEKEND_CAMPUSES_LINE = "The free buses don’t run at weekends.";

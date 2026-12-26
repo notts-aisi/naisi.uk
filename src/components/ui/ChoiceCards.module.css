@@ -1,6 +1,7 @@
 /*
   ChoiceCards: one of a few, as the kit's round OptionRow cards, one or two
-  a row, with a legend, a line above and a note or an error below.
+  a row, with a legend, a line above and a note or an error below. TickCards
+  (the same file) draws any of a few with the same rules, as square ticks.
 */
 
 .set {

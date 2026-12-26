@@ -1,11 +1,11 @@
-import { saveRequest, type Done, type SaveBody } from "./client";
+import { saveRequest, type CampusSaveBody, type Done, type SaveBody } from "./client";
 
 /**
  * SAVING AS SOMEBODY GOES, one section at a time: the queue behind
  * `useApplySaver`, with no React in it so it can be run in a test.
  *
  * The screen says WHAT changed (a question of a section with the value it has
- * now, the week, or the main campus); the queue decides WHEN: a couple of
+ * now, the week, or the campuses); the queue decides WHEN: a couple of
  * seconds after the last change, at the latest after a longer stretch of
  * typing, at once when the person moves on, and when the screen is put away
  * (`dispose`, which sends what is waiting with `keepalive`, so a link
@@ -40,7 +40,7 @@ const RETRY_MAX_MS = 30_000;
 /** Statuses after which nothing the person does here can be saved. */
 const STOPS = new Set([401, 403, 404, 409]);
 
-type Pending = { sections: Map<string, Map<string, unknown>>; week: string[] | null; campus: string | null };
+type Pending = { sections: Map<string, Map<string, unknown>>; week: string[] | null; campus: CampusSaveBody | null };
 type Sender = (body: SaveBody, leaving: boolean) => Promise<Done<{ created: boolean }>>;
 
 export class SaveQueue {
@@ -107,8 +107,9 @@ export class SaveQueue {
     this.touch();
   }
 
-  campusChanged(campus: string) {
-    this.pending.campus = campus;
+  /** The main campus and both lists, as they stand: they go as one save, the newest winning. */
+  campusChanged(campus: CampusSaveBody) {
+    this.pending.campus = { campus: campus.campus, weekdayCampuses: [...campus.weekdayCampuses], weekendCampuses: [...campus.weekendCampuses] };
     this.answered("campus");
     this.touch();
   }
@@ -151,7 +152,7 @@ export class SaveQueue {
     const bodies: SaveBody[] = [];
     for (const [setId, held] of taken.sections) bodies.push({ kind: "answers", setId, answers: Object.fromEntries(held) });
     if (taken.week) bodies.push({ kind: "week", days: taken.week });
-    if (taken.campus) bodies.push({ kind: "campus", campus: taken.campus });
+    if (taken.campus) bodies.push({ kind: "campus", ...taken.campus });
     if (bodies.length === 0) bodies.push({ kind: "start" });
     for (let at = 0; at < bodies.length; at += 1) {
       const body = bodies[at];
@@ -215,7 +216,7 @@ export class SaveQueue {
     for (const body of later) {
       if (body.kind === "answers") back.sections.set(body.setId, new Map(Object.entries(body.answers)));
       else if (body.kind === "week") back.week = body.days;
-      else if (body.kind === "campus") back.campus = body.campus;
+      else if (body.kind === "campus") back.campus = { campus: body.campus, weekdayCampuses: body.weekdayCampuses, weekendCampuses: body.weekendCampuses };
     }
     this.restore(back);
   }
