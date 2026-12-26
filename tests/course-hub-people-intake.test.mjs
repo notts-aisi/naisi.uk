@@ -420,22 +420,24 @@ const PERSONAS = [
 // ---------------------------------------------------------------------------
 
 describe("1. the People tab, a person's page, Move and Visit, for an intake", () => {
+  // CHANGED ON PURPOSE: the reviewer on Amara's page was told "…can open Coursework", on a page that is not
+  // Coursework. An intake's reviewer is now told of the page they are on.
   const PAGES = [
-    ["the People tab", pages.people, on(), "People"],
-    ["Amara's page", pages.person, about("amara"), "Coursework"],
-    ["moving Amara", pages.move, about("amara"), "Groups"],
-    ["a visit for Amara", pages.visit, about("amara"), "Groups"],
+    ["the People tab", pages.people, on(), "Only the programme’s lead and admins can open People"],
+    ["Amara's page", pages.person, about("amara"), "Only the course’s lead and admins can open a person’s page"],
+    ["moving Amara", pages.move, about("amara"), "Only the programme’s lead and admins can open Groups"],
+    ["a visit for Amara", pages.visit, about("amara"), "Only the programme’s lead and admins can open Groups"],
   ];
 
   test("everybody but the intake's lead and an admin is answered as on an Autumn programme, and nothing is written", async () => {
     fresh();
     const before = everything();
-    for (const [label, Page, params, tab] of PAGES) {
+    for (const [label, Page, params, refusal] of PAGES) {
       for (const [who, what] of PERSONAS) {
         if (who === "zach" || who === "tess") continue;
         const page = await draw(Page, who, params);
         if (who === "lloyd") {
-          assert.match(page.text, new RegExp(`Only the programme’s lead and admins can open ${tab}`), `${label}, ${what}`);
+          assert.ok(page.text.includes(refusal), `${label}, ${what}: ${page.text.slice(0, 300)}`);
         } else if (who === "nadia" || who === "claudia") {
           assert.match(page.text, /There is no programme here/, `${label}, ${what}`);
         } else {
@@ -486,6 +488,24 @@ describe("1. the People tab, a person's page, Move and Visit, for an intake", ()
       autumn.text.includes("People lists everyone who holds a place or gave it back, by name, with their replies and when they’re free, so only the programme’s lead or an admin can open it."),
       autumn.text,
     );
+    assert.match(autumn.html, new RegExp(`href="${autumnPath}/applications"[^>]*>Go to applications<`));
+  });
+
+  test("the intake's reviewer on a person's page is told of that page, and sent to Review; a combined form's reviewer is told what they were", async () => {
+    fresh();
+    const intake = await draw(pages.person, "lloyd", about("amara"));
+    assert.ok(intake.text.includes("Only the course’s lead and admins can open a person’s page"), intake.text);
+    assert.ok(
+      intake.text.includes("A person’s page shows their coursework, their attendance and the team’s notes on them, by name, so only the course’s lead or an admin can open it."),
+      intake.text,
+    );
+    assert.ok(!intake.text.includes("Coursework shows"), "the reviewer is told of Coursework on a page that is not it");
+    assert.match(intake.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`));
+    // Lloyd reviews AGI Strategy on Autumn's form too: there a person's page answers in the words it always had.
+    const autumnPath = `/admin/admissions/forms/${ROUND}/programmes/${AGI}`;
+    const autumn = await draw(pages.person, "lloyd", { roundId: ROUND, programmeId: AGI, uid: "amara" });
+    assert.ok(autumn.text.includes("Only the programme’s lead and admins can open Coursework"), autumn.text);
+    assert.ok(autumn.text.includes("Coursework shows what everybody holding a place has written, by name"), autumn.text);
     assert.match(autumn.html, new RegExp(`href="${autumnPath}/applications"[^>]*>Go to applications<`));
   });
 

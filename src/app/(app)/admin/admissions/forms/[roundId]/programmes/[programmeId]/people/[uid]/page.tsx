@@ -1,10 +1,16 @@
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, Refusal, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import NotYours from "@/features/applications/groups/NotYours";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import PersonPage from "@/features/courses/personPage/PersonPage";
 import { loadTeamPersonPage } from "@/lib/courses/personPage/load";
-import { BACK_TO_PEOPLE, PERSON_NOT_HERE, PERSON_NOT_HERE_TITLE } from "@/lib/courses/personPage/words";
+import {
+  BACK_TO_PEOPLE,
+  PERSON_NOT_HERE,
+  PERSON_NOT_HERE_TITLE,
+  PERSON_PAGE_NOT_YOURS,
+  PERSON_PAGE_NOT_YOURS_TITLE,
+} from "@/lib/courses/personPage/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -19,7 +25,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadTeamPersonPage`, through
  * `loadHubProgrammeRun`), decided from the term before anybody is read, for a
  * programme on a combined form or an intake of a per-course term; a reviewer
- * is told it is the lead's and an admin's, and anybody with no role on the
+ * is told it is the lead's and an admin's (an intake's reviewer told of a
+ * person's page by name, with the way to its Review; a combined form's in the
+ * Coursework words it always had), and anybody with no role on the
  * programme is told there is no programme here. Somebody who is not a row of
  * the People tab for this reader, whether or not they exist, gets one calm
  * answer. Each section is read only for a reader who may see it (see
@@ -37,7 +45,17 @@ export default async function TeamPersonPage({ params }: { params: Promise<{ rou
   const db = getAdminDb();
   const outcome = db ? await loadTeamPersonPage(db, user, roundId, programmeId, uid) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" perCourse={outcome.perCourse} />;
+  if (outcome.status === "not-yours") {
+    // An intake's reviewer is told of the page they are on; a combined form's reviewer keeps the words they had.
+    if (outcome.perCourse) {
+      return (
+        <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title={PERSON_PAGE_NOT_YOURS_TITLE}>
+          {PERSON_PAGE_NOT_YOURS}
+        </ReviewerRefusal>
+      );
+    }
+    return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" />;
+  }
   if (outcome.status === "not-here") {
     return (
       <Refusal title={PERSON_NOT_HERE_TITLE} href={outcome.back} action={BACK_TO_PEOPLE}>

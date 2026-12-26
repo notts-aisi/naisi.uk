@@ -214,6 +214,16 @@ export const PERSON_NOT_HERE_TITLE = "Nobody to show here";
 export const PERSON_NOT_HERE = "There is nobody by that address on this programme, or they aren’t yours to read here.";
 export const BACK_TO_PEOPLE = "Go to People";
 
+/**
+ * What an intake's reviewer is told on a person's page, which is its lead's
+ * and an admin's: the page they are on, by name, with the one way back every
+ * page of an intake gives them. A combined form's reviewer keeps the words
+ * they had.
+ */
+export const PERSON_PAGE_NOT_YOURS_TITLE = "Only the course’s lead and admins can open a person’s page";
+export const PERSON_PAGE_NOT_YOURS =
+  "A person’s page shows their coursework, their attendance and the team’s notes on them, by name, so only the course’s lead or an admin can open it.";
+
 /** The facilitator's line at the foot of their cut. */
 export const FACILITATOR_FOOT =
   "You see their work and attendance for your group, and the feedback you wrote. Applications, notes and contact details are for the programme team.";
