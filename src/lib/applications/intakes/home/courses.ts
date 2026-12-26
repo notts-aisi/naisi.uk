@@ -71,7 +71,8 @@ async function registersToFinish(db: Firestore, standing: IntakeStanding, now: D
   }
   let count = 0;
   for (const group of standing.groups) {
-    for (const facts of groupSessions({ run, registers }, group, now).values()) if (facts.tag === "not-finished") count += 1;
+    // "Not finished" is only ever a register that is owed (`registerOwed`, which groupSessions asks); said again here.
+    for (const facts of groupSessions({ run, registers }, group, now).values()) if (facts.tag === "not-finished" && facts.owed) count += 1;
   }
   return count;
 }
@@ -101,8 +102,9 @@ async function numbersOf(db: Firestore, standing: IntakeStanding, termId: string
     case "applying":
     case "rolling": {
       const [sent, holders] = await Promise.all([countSent(db, termId, intakeId), readPlaceHolders(db, termId, intakeId)]);
-      const held = countPlaces(places, holders, { termId, intakeId }).held;
-      return [{ value: String(sent), label: "sent" }, { value: String(held), label: "offered" }, placesNumber];
+      // Places sent and not given back: the place count's own word for them is "held".
+      const { held: offered } = countPlaces(places, holders, { termId, intakeId });
+      return [{ value: String(sent), label: "sent" }, { value: String(offered), label: "offered" }, placesNumber];
     }
     case "placing":
     case "groups-out": {
