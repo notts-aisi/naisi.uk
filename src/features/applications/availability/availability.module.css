@@ -127,6 +127,15 @@
   overflow-x: auto;
 }
 
+/* The main campus, above the weeks: a card of its own, as the week's. */
+.campusBox {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -250,5 +259,9 @@
 
   .actions .primary {
     flex: 1 1 auto;
+  }
+
+  .campusBox {
+    padding: 16px;
   }
 }

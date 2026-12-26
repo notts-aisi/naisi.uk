@@ -1592,7 +1592,7 @@ names" below). Step 6, Publish, is an admin's alone.
    place, or the groups having gone out since the board was loaded refuses
    the whole move with nothing written, in one sentence that says who stopped
    it. Nobody is emailed. Once the groups have gone out the button is not
-   there: each move asks its own question. Give each group its campus (University Park, Jubilee or Online) and
+   there: each move asks its own question. Give each group its campus (Jubilee, University Park, Sutton Bonington or Online) and
    the room it meets in every week on the group's own page (its Room row: the
    Room panel holds both), or on Circles. The campus emails nobody: it saves
    as it is chosen. On the group's page the room's own button says how many

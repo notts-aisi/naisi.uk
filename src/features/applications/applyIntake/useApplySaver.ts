@@ -44,7 +44,8 @@ export function useApplySaver({ termId, intakeId, started }: { termId: string; i
 
   const changed = useCallback((setId: string, questionId: string, value: unknown) => queue.current?.changed(setId, questionId, value), []);
   const weekChanged = useCallback((days: string[]) => queue.current?.weekChanged(days), []);
+  const campusChanged = useCallback((campus: string) => queue.current?.campusChanged(campus), []);
   const flush = useCallback((leaving = false, confirm = false) => queue.current?.flush(leaving, confirm) ?? Promise.resolve(true), []);
   const failure = useCallback(() => queue.current?.failure() ?? null, []);
-  return { state, changed, weekChanged, flush, failure };
+  return { state, changed, weekChanged, campusChanged, flush, failure };
 }

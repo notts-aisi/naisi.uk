@@ -5,12 +5,12 @@ import { saveRequest, type Done, type SaveBody } from "./client";
  * `useApplySaver`, with no React in it so it can be run in a test.
  *
  * The screen says WHAT changed (a question of a section with the value it has
- * now, or the week); the queue decides WHEN: a couple of seconds after the
- * last change, at the latest after a longer stretch of typing, at once when
- * the person moves on, and when the screen is put away (`dispose`, which
- * sends what is waiting with `keepalive`, so a link followed in the app, the
- * browser's Back and a closed tab each lose nothing). One request is in
- * flight at a time.
+ * now, the week, or the main campus); the queue decides WHEN: a couple of
+ * seconds after the last change, at the latest after a longer stretch of
+ * typing, at once when the person moves on, and when the screen is put away
+ * (`dispose`, which sends what is waiting with `keepalive`, so a link
+ * followed in the app, the browser's Back and a closed tab each lose
+ * nothing). One request is in flight at a time.
  *
  * NOTHING IS SAVED UNTIL THE PERSON HAS DONE SOMETHING: the first save creates
  * the application, and somebody who opened the page and left has not started one.
@@ -40,11 +40,11 @@ const RETRY_MAX_MS = 30_000;
 /** Statuses after which nothing the person does here can be saved. */
 const STOPS = new Set([401, 403, 404, 409]);
 
-type Pending = { sections: Map<string, Map<string, unknown>>; week: string[] | null };
+type Pending = { sections: Map<string, Map<string, unknown>>; week: string[] | null; campus: string | null };
 type Sender = (body: SaveBody, leaving: boolean) => Promise<Done<{ created: boolean }>>;
 
 export class SaveQueue {
-  private pending: Pending = { sections: new Map(), week: null };
+  private pending: Pending = { sections: new Map(), week: null, campus: null };
   private began: boolean;
   private flight: Promise<boolean> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -67,7 +67,7 @@ export class SaveQueue {
 
   /** Whether anything is waiting to be saved. */
   get dirty(): boolean {
-    return this.pending.sections.size > 0 || this.pending.week !== null;
+    return this.pending.sections.size > 0 || this.pending.week !== null || this.pending.campus !== null;
   }
 
   /** The refusal that stopped, or last failed, a save: its sentence and whether it is for good. Null when there is none. */
@@ -107,6 +107,12 @@ export class SaveQueue {
     this.touch();
   }
 
+  campusChanged(campus: string) {
+    this.pending.campus = campus;
+    this.answered("campus");
+    this.touch();
+  }
+
   /** Changing a refused answer takes it out of the refused set; once it is empty the refusal no longer stands. */
   private answered(...keys: string[]) {
     let removed = false;
@@ -127,7 +133,7 @@ export class SaveQueue {
       return true;
     }
     const taken = this.pending;
-    this.pending = { sections: new Map(), week: null };
+    this.pending = { sections: new Map(), week: null, campus: null };
     this.onState({ kind: "saving" });
     const attempt = this.run(taken, leaving);
     this.flight = attempt;
@@ -145,6 +151,7 @@ export class SaveQueue {
     const bodies: SaveBody[] = [];
     for (const [setId, held] of taken.sections) bodies.push({ kind: "answers", setId, answers: Object.fromEntries(held) });
     if (taken.week) bodies.push({ kind: "week", days: taken.week });
+    if (taken.campus) bodies.push({ kind: "campus", campus: taken.campus });
     if (bodies.length === 0) bodies.push({ kind: "start" });
     for (let at = 0; at < bodies.length; at += 1) {
       const body = bodies[at];
@@ -185,6 +192,7 @@ export class SaveQueue {
       this.pending.sections.set(setId, now);
     }
     if (taken.week && this.pending.week === null) this.pending.week = taken.week;
+    if (taken.campus && this.pending.campus === null) this.pending.campus = taken.campus;
   }
 
   /**
@@ -195,9 +203,10 @@ export class SaveQueue {
    * would be refused again.
    */
   private restoreAfterRefusal(later: SaveBody[], refused: SaveBody, questionId: string | undefined) {
-    const back: Pending = { sections: new Map(), week: null };
+    const back: Pending = { sections: new Map(), week: null, campus: null };
     if (refused.kind === "answers") this.refused.add(questionId !== undefined ? `${refused.setId}\u0000${questionId}` : `${refused.setId}\u0000*`);
     if (refused.kind === "week") this.refused.add("week");
+    if (refused.kind === "campus") this.refused.add("campus");
     if (refused.kind === "answers" && questionId !== undefined) {
       const rest = new Map(Object.entries(refused.answers));
       rest.delete(questionId);
@@ -206,6 +215,7 @@ export class SaveQueue {
     for (const body of later) {
       if (body.kind === "answers") back.sections.set(body.setId, new Map(Object.entries(body.answers)));
       else if (body.kind === "week") back.week = body.days;
+      else if (body.kind === "campus") back.campus = body.campus;
     }
     this.restore(back);
   }

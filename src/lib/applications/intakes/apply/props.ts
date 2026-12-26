@@ -1,4 +1,5 @@
 import type { QuestionSegment } from "@/lib/answers/questionMaths";
+import type { MainCampus } from "@/lib/courses/campus";
 import type { ConfirmTarget } from "./confirmTarget";
 import type { AboutYou } from "../../model";
 import type { FormQuestionType } from "../formModel";
@@ -73,6 +74,8 @@ export type ApplyProps = {
   answers: Record<string, Record<string, AnswerValue>>;
   /** The person's usual week, as seven strings of hex. */
   usual: string[];
+  /** The person's main campus, kept with their week, or null while they have not said. */
+  mainCampus: MainCampus | null;
   /** Whether the application exists already. */
   started: boolean;
   /** Courses the person has another application to, for the second-application summary. */

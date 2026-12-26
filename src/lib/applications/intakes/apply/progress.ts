@@ -1,4 +1,6 @@
 import { own } from "../../keys";
+import { isMainCampus, type MainCampus } from "@/lib/courses/campus";
+import { MAIN_CAMPUS_NEEDED } from "@/lib/courses/campusWords";
 import type { FormQuestion, FormSet } from "../formModel";
 import { questionProblem, valueIn } from "./answers";
 import { ORDER_FIRST, type AnswerValue } from "./model";
@@ -15,7 +17,9 @@ import { ORDER_FIRST, type AnswerValue } from "./model";
  *  2. The term's shared sections, each of the ones that asks anything but the
  *     availability grid.
  *  3. The course's own sections, except the one marked as its time question.
- *  4. Time and availability: the grid, then the course's time question.
+ *  4. Time and availability: the person's main campus, the grid, then the
+ *     course's time question. The main campus is asked on every
+ *     application and stops a send until it is chosen.
  *  5. Your choices, only for somebody whose term holds a second application
  *     of theirs.
  *  6. Check and send.
@@ -62,6 +66,13 @@ export type Problem = { setId: string | null; questionId: string | null; message
 
 export const NO_TIME_PAINTED = "Mark the times you are usually free.";
 
+/**
+ * The question id the time step's main campus problem carries. A problem with
+ * no set and no question is the order's (`ORDER_FIRST`), so this one always
+ * names itself.
+ */
+export const MAIN_CAMPUS_ID = "main-campus";
+
 /** What is wrong in one section, question by question, and whether it counts as done. */
 export function sectionProblems(set: FormSet, valueOf: (questionId: string) => AnswerValue | undefined): Problem[] {
   const out: Problem[] = [];
@@ -95,6 +106,8 @@ export type ProgressInput = {
   sharedHeld: Readonly<Record<string, { value: AnswerValue }>>;
   /** The person's usual week. */
   week: readonly string[] | null;
+  /** The person's main campus, or null while they have not said. */
+  mainCampus: MainCampus | null;
   /** Whether the term holds a second application of theirs, which needs the order. */
   needsRanking: boolean;
   /** Whether the person has put their applications in an order. */
@@ -171,6 +184,9 @@ export function computeProgress(input: ProgressInput): Progress {
     });
   }
   const timeProblems: Problem[] = [];
+  if (!isMainCampus(input.mainCampus)) {
+    timeProblems.push({ setId: sections.timeSet?.id ?? null, questionId: MAIN_CAMPUS_ID, message: MAIN_CAMPUS_NEEDED });
+  }
   if (sections.grid?.question.required && !weekHasTime(input.week)) {
     timeProblems.push({ setId: sections.grid.setId, questionId: sections.grid.question.id, message: NO_TIME_PAINTED });
   }
@@ -179,8 +195,8 @@ export function computeProgress(input: ProgressInput): Progress {
     id: "time",
     kind: "time",
     setId: sections.timeSet?.id ?? null,
-    // Done when nothing it asks is missing. Where the term's grid is absent or not required it never
-    // blocks, and it never holds the count short of its total.
+    // Done when nothing it asks is missing: the main campus always, the week where the term's grid is
+    // required. Where the grid is absent or not required the week never blocks.
     done: timeProblems.length === 0,
     optional: false,
     counts: sections.timeSet ? sectionCounts(sections.timeSet, appValue(sections.timeSet.id)) : null,

@@ -3,12 +3,15 @@ import { rateLimit } from "@/lib/rateLimit";
 import { APPLICANT_RATE_LIMITS, readJsonBody, tooManyAttempts } from "@/lib/applications/applicant/requests";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { viewOf } from "@/lib/applications/availability/model";
-import { AvailabilityError, changeUsualWeek } from "@/lib/applications/availability/store";
+import { AvailabilityError, changeUsualWeek, requireMainCampus } from "@/lib/applications/availability/store";
 
 /**
- * `PUT { days }`: write the caller's own usual week (seven hex strings on the
- * grid). It creates the record when there is none and leaves every stored
- * week's differences as they are. Their own record only.
+ * `PUT { days, campus }`: write the caller's own usual week (seven hex strings
+ * on the grid) and their main campus (one of the three real campuses, never
+ * Online), in one transaction. A save with no main campus is refused: the
+ * form cannot be saved without it. It creates the record when there is none
+ * and leaves every stored week's differences as they are. Their own record
+ * only.
  */
 export async function PUT(req: Request) {
   const caller = await requireIntakeApplicant();
@@ -19,8 +22,9 @@ export async function PUT(req: Request) {
 
   const body = await readJsonBody(req);
   try {
+    const campus = requireMainCampus(body?.campus);
     const now = new Date();
-    const record = await changeUsualWeek(db, user.uid, body?.days, now);
+    const record = await changeUsualWeek(db, user.uid, body?.days, now, campus);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });
   } catch (err) {
     if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });

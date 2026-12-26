@@ -44,7 +44,8 @@ async function call<T>(url: string, method: "PUT" | "POST", body: unknown, keepa
 export type SaveBody =
   | { kind: "start" }
   | { kind: "answers"; setId: string; answers: Record<string, unknown> }
-  | { kind: "week"; days: string[] };
+  | { kind: "week"; days: string[] }
+  | { kind: "campus"; campus: string };
 
 export const saveRequest = (termId: string, intakeId: string, body: SaveBody, leaving = false) =>
   call<{ created: boolean }>(base(termId, intakeId), "PUT", body, leaving);

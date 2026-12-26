@@ -21,11 +21,14 @@
  * 5. The test of the confirmation email is sent to the caller's own address
  *    by an admin or the intake's lead, refused for everybody else, goes stale
  *    when the template's words change, and lets an admin open the intake.
+ * 6. The main campus on the time step: saved on the person's own record as it
+ *    is chosen, only one of the three real campuses, never another person's,
+ *    asked before a send, and copied with the week when it goes.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, OWN_A, OWN_TWO, SHARED_A, appPath, accessPath, applySeed, availabilityPath, rankingPath, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { makeWorld } from "./lib/handoverWorld.mjs";
 
@@ -53,6 +56,9 @@ const confirmationTest = await lib("applications", "intakes", "confirmationTest.
 const confirmationWords = await lib("applications", "intakes", "confirmationWords.ts");
 const normalise = await lib("applications", "intakes", "normalise.ts");
 const mine = await lib("applications", "intakes", "apply", "mine.ts");
+const progressLib = await lib("applications", "intakes", "apply", "progress.ts");
+const applyNormalise = await lib("applications", "intakes", "apply", "normalise.ts");
+const campusWords = await lib("courses", "campusWords.ts");
 
 // The class `NextResponse` is, taken from a response a route gives a signed-out caller.
 {
@@ -80,6 +86,7 @@ async function fillIn(who) {
 describe("every applicant route refuses who it must, and touches nothing", () => {
   const calls = [
     ["save", (who, extra) => put(who, { kind: "start" }, extra)],
+    ["save a main campus", (who, extra) => put(who, { kind: "campus", campus: "sutton-bonington" }, extra)],
     ["send", (who, extra) => send(who, extra)],
     ["ranking", (who, extra) => rank(who, [INTAKE], extra)],
     ["access (write)", (who, extra) => access(who, "step-free rooms", extra)],
@@ -240,7 +247,7 @@ describe("a body that is not a save", () => {
   test("is 400, and writes nothing", async () => {
     fresh();
     const before = everything();
-    for (const body of [undefined, null, [], "start", {}, { kind: "answers" }, { kind: "answers", setId: 5, answers: {} }, { kind: "week", days: "x" }, { kind: "launch" }]) {
+    for (const body of [undefined, null, [], "start", {}, { kind: "answers" }, { kind: "answers", setId: 5, answers: {} }, { kind: "week", days: "x" }, { kind: "campus" }, { kind: "launch" }]) {
       const answer = await call("bea", saveRoute.PUT, P(), { body });
       assert.equal(answer.status, 400, JSON.stringify(body));
     }
@@ -249,6 +256,87 @@ describe("a body that is not a save", () => {
     assert.equal((await put("bea", answers(OWN_A, { explain: 5 }))).status, 400);
     assert.equal((await put("bea", { kind: "week", days: ["f", "f"] })).status, 400);
     assert.equal(everything(), before);
+  });
+});
+
+describe("the main campus on the time step", () => {
+  const campusOf = (uid) => world.db.read(availabilityPath(uid))?.mainCampus;
+  /** The world's applicants have said theirs; this one has a record that says nothing yet. */
+  const notSaid = (uid) => world.db.seed(availabilityPath(uid), {});
+
+  test("a member and a pending account each save their own as they choose it, and the week is left as it is", async () => {
+    fresh();
+    notSaid("bea");
+    const first = await put("bea", { kind: "campus", campus: "university-park" });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.created, true, "choosing a campus starts the application, as any save does");
+    assert.equal(campusOf("bea"), "university-park");
+    await put("bea", { kind: "week", days: FULL_WEEK });
+    assert.equal((await put("bea", { kind: "campus", campus: "sutton-bonington" })).status, 200);
+    assert.equal(campusOf("bea"), "sutton-bonington");
+    assert.deepEqual(world.db.read(availabilityPath("bea")).usualWeek.days, FULL_WEEK, "the week is as it was painted");
+    assert.equal((await put("wen", { kind: "campus", campus: "jubilee" })).status, 200);
+    assert.equal(campusOf("wen"), "jubilee");
+  });
+
+  test("only one of the three real campuses: Online, a label or anything else is refused, and nothing is written", async () => {
+    fresh();
+    const before = everything();
+    for (const campus of ["online", "Online", "Jubilee", "Sutton Bonington", "kings-meadow", "", null, 3, ["jubilee"]]) {
+      const answer = await put("bea", { kind: "campus", campus });
+      assert.equal(answer.status, 400, JSON.stringify(campus));
+      assert.equal(answer.body.error, campusWords.MAIN_CAMPUS_REFUSED, JSON.stringify(campus));
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("whoever is signed in saves their own, never another person's", async () => {
+    fresh();
+    const inesBefore = JSON.stringify(world.db.read(availabilityPath("ines")));
+    const hostile = { uid: "ines", email: "ines@example.com", applicationId: `${TERM}__${INTAKE}__ines` };
+    assert.equal((await put("bea", { kind: "campus", campus: "sutton-bonington", ...hostile })).status, 200);
+    assert.equal(campusOf("bea"), "sutton-bonington");
+    // The intake's lead and an admin, applying or not, are people like any other here.
+    for (const who of ["tess", "zach"]) {
+      const answer = await put(who, { kind: "campus", campus: "sutton-bonington", ...hostile });
+      assert.ok([200, 409].includes(answer.status), `${who}: ${answer.status}`);
+      if (answer.status === 200) assert.equal(campusOf(who), "sutton-bonington");
+    }
+    assert.equal(JSON.stringify(world.db.read(availabilityPath("ines"))), inesBefore);
+  });
+
+  test("a send is refused until it is chosen, in the form's own words, and then goes with the week", async () => {
+    fresh();
+    notSaid("ines");
+    await fillIn("ines");
+    const stopped = await send("ines");
+    assert.equal(stopped.status, 400);
+    const issue = stopped.body.issues.find((each) => each.questionId === progressLib.MAIN_CAMPUS_ID);
+    assert.ok(issue, JSON.stringify(stopped.body));
+    assert.equal(issue.message, campusWords.MAIN_CAMPUS_NEEDED);
+    assert.equal(world.mail.length, 0);
+    assert.equal(world.db.read(appPath("ines")).stage, "started");
+    assert.equal((await put("ines", { kind: "campus", campus: "sutton-bonington" })).status, 200);
+    assert.equal((await send("ines")).status, 200);
+    const snapshot = world.db.read(appPath("ines")).sharedSnapshot;
+    assert.equal(snapshot.mainCampus, "sutton-bonington");
+    assert.deepEqual(snapshot.availability.days, FULL_WEEK);
+    // Changed later, the sent copy is as it was sent. (Ines, not Bea: the suite's sends share one throttle a person.)
+    assert.equal((await put("ines", { kind: "campus", campus: "jubilee" }, {}, INTAKE_TWO)).status, 200);
+    assert.equal(campusOf("ines"), "jubilee");
+    assert.equal(world.db.read(appPath("ines")).sharedSnapshot.mainCampus, "sutton-bonington");
+  });
+
+  test("a sent application from before the question reads no main campus", () => {
+    const id = `${TERM}__${INTAKE}__bea`;
+    const raw = { termId: TERM, intakeId: INTAKE, uid: "bea", stage: "sent", sharedSnapshot: { aboutYou: {}, answers: {}, availability: null, takenAt: new Date() } };
+    assert.equal(applyNormalise.normaliseIntakeApplication(id, raw).sharedSnapshot.mainCampus, null);
+    for (const stored of ["online", "Jubilee", 3]) {
+      const read = applyNormalise.normaliseIntakeApplication(id, { ...raw, sharedSnapshot: { ...raw.sharedSnapshot, mainCampus: stored } });
+      assert.equal(read.sharedSnapshot.mainCampus, null, String(stored));
+    }
+    const kept = applyNormalise.normaliseIntakeApplication(id, { ...raw, sharedSnapshot: { ...raw.sharedSnapshot, mainCampus: "jubilee" } });
+    assert.equal(kept.sharedSnapshot.mainCampus, "jubilee");
   });
 });
 
@@ -265,6 +353,7 @@ describe("after sending, every route that writes changes nothing", () => {
       () => put("bea", answers(OWN_A, { explain: "a changed answer for the reading" })),
       () => put("bea", answers(SHARED_A, { hope: words(12) })),
       () => put("bea", { kind: "week", days: Array.from({ length: 7 }, () => "0".repeat(12)) }),
+      () => put("bea", { kind: "campus", campus: "university-park" }),
       () => put("bea", { kind: "start" }),
       () => send("bea"),
     ];

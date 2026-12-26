@@ -168,8 +168,10 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByRole("heading", { name: "The reading" }).waitFor({ timeout: WAIT });
       await page.getByLabel("Explain what the first reading argues.").fill(WORDS.explain);
       await carryOn(page);
-      // The time step: the week by typing, then the course's time question.
+      // The time step: the main campus (the send waits for it), the week by typing, then the course's time question.
       await page.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+      await page.getByRole("group", { name: "Your main campus" }).getByText("Jubilee", { exact: true }).click();
+      assert.ok(await page.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is chosen");
       await page.getByRole("button", { name: "Add times by typing instead" }).click();
       await page.getByLabel("From", { exact: true }).fill("6pm");
       await page.getByLabel("To", { exact: true }).fill("9pm");

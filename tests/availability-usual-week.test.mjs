@@ -16,7 +16,11 @@
  *    request carries;
  *  - a stored value that cannot be read gives an empty week, never a full one;
  *  - the staff reader answers given / none-given / not-on-file, with the
- *    week's differences, and a combined form's reader is unchanged.
+ *    week's differences, and a combined form's reader is unchanged;
+ *  - the person's main campus: every save carries it and none goes without
+ *    it, it is one of the three real campuses and never Online, a record
+ *    saved before it existed reads "not said", and only the session's own
+ *    record takes it, whoever the caller is.
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -109,6 +113,7 @@ const painted = {
   ...(await loader.loadTs("lib/applications/handover/paintedWeekOfAvailability.ts")),
 };
 const availability = await loader.loadTs("lib/admissions/availability.ts");
+const campusWords = await loader.loadTs("lib/courses/campusWords.ts");
 const routes = {
   read: await loader.loadTs("app/api/availability/route.ts"),
   usual: await loader.loadTs("app/api/availability/usual/route.ts"),
@@ -138,11 +143,14 @@ function paint(runs) {
   return columns;
 }
 const daysOf = (runs) => availability.encodeMask(paint(runs), GRID);
+/** The main campus every save on When you're free carries; a body that names its own (or `campus: undefined`) keeps it. */
+const CAMPUS = "jubilee";
+const withCampus = (body) => (body && typeof body === "object" && !Object.hasOwn(body, "campus") ? { campus: CAMPUS, ...body } : body);
 const jsonReq = (body) =>
   new Request("https://example.test/api/availability", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(withCampus(body)),
   });
 
 const USUAL_RUNS = [
@@ -289,6 +297,115 @@ describe("one person's week, end to end", () => {
     const last = model.changeableWeeks(new Date(NOW.getTime() - 7 * 86400000))[0];
     assert.equal((await put(routes.week, { week: last, days: good })).status, 400);
     assert.equal(world.db.docs.size, 0, "a refused body writes nothing");
+  });
+});
+
+describe("the main campus, kept with the week", () => {
+  const USUAL = daysOf(USUAL_RUNS);
+  const stored = () => world.db.docs.get("availability/pat");
+
+  test("saved with the usual week, changed by one week's save and by This week is right, and read back", async () => {
+    asUser(person("pat", "member"));
+    let res = await put(routes.usual, { days: USUAL, campus: "jubilee" });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.availability.mainCampus, "jubilee");
+    assert.equal(stored().mainCampus, "jubilee");
+    res = await put(routes.week, { week: NEXT_WEEK, days: daysOf([[2, 0, 4]]), campus: "sutton-bonington" });
+    assert.equal(res.status, 200);
+    assert.equal(stored().mainCampus, "sutton-bonington");
+    assert.ok(stored().weeks[NEXT_WEEK], "the week is saved with it");
+    assert.deepEqual(stored().usualWeek.days, USUAL, "and the usual week is as it was");
+    res = await routes.right.POST(jsonReq({ week: NEXT_WEEK, days: daysOf([[2, 0, 4]]), usual: USUAL, campus: "university-park" }));
+    assert.equal(res.status, 200);
+    assert.equal(stored().mainCampus, "university-park");
+    const read = await routes.read.GET();
+    assert.equal(read.body.availability.mainCampus, "university-park");
+  });
+
+  test("no save goes without one, and Online or anything not one of the three is refused; nothing is written", async () => {
+    asUser(person("pat", "member"));
+    for (const campus of [undefined, null, "", "online", "Online", "Jubilee", "Sutton Bonington", "kings-meadow", 3, ["jubilee"], { campus: "jubilee" }]) {
+      const label = JSON.stringify(campus) ?? "missing";
+      for (const [name, call] of [
+        ["usual", () => put(routes.usual, { days: USUAL, campus })],
+        ["week", () => put(routes.week, { week: NEXT_WEEK, days: USUAL, campus })],
+        ["right", () => routes.right.POST(jsonReq({ week: NEXT_WEEK, days: USUAL, usual: daysOf([]), campus }))],
+      ]) {
+        const res = await call();
+        assert.equal(res.status, 400, `${name}, ${label}`);
+        assert.equal(res.body.error, campusWords.MAIN_CAMPUS_REFUSED, `${name}, ${label}`);
+      }
+    }
+    assert.equal(world.db.docs.size, 0, "a refused save writes nothing");
+    // A stored campus is not a pass for a save that carries none.
+    world.db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "jubilee" });
+    const before = JSON.stringify(stored());
+    assert.equal((await put(routes.usual, { days: daysOf([[2, 0, 4]]), campus: undefined })).status, 400);
+    assert.equal(JSON.stringify(stored()), before);
+  });
+
+  test("a record saved before the question reads not said, and keeps its week", async () => {
+    asUser(person("pat", "member"));
+    world.db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, updatedAt: NOW.toISOString() });
+    const read = await routes.read.GET();
+    assert.equal(read.body.availability.mainCampus, null);
+    assert.deepEqual(read.body.availability.usual, USUAL);
+    assert.equal(model.normaliseAvailability({ grid: GRID, usualWeek: { ...GRID, days: USUAL } }).mainCampus, null);
+    for (const garbled of ["online", "Online", "Jubilee", "", 3, null, {}]) {
+      assert.equal(model.normaliseAvailability({ grid: GRID, usualWeek: { ...GRID, days: USUAL }, mainCampus: garbled }).mainCampus, null, String(garbled));
+    }
+    // A week that cannot be read never hides a campus that can.
+    const unreadable = model.normaliseAvailability({ grid: {}, mainCampus: "sutton-bonington" });
+    assert.equal(unreadable.mainCampus, "sutton-bonington");
+    assert.deepEqual(unreadable.usualWeek.days, daysOf([]));
+  });
+
+  test("changing the usual week another way keeps the campus as it is", async () => {
+    const db = makeDb();
+    db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "sutton-bonington" });
+    await store.saveUsualWeek(db, "pat", { days: daysOf([[2, 0, 4]]) }, { now: NOW });
+    assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
+    await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), NOW);
+    assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
+    await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), NOW);
+    assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
+  });
+
+  test("saveMainCampus, for the application's time step: one merge write that leaves the week, and only a real campus", async () => {
+    const db = makeDb();
+    await store.saveMainCampus(db, "pat", "jubilee", { now: NOW });
+    assert.deepEqual(db.docs.get("availability/pat"), { mainCampus: "jubilee", updatedAt: NOW.toISOString() });
+    db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "jubilee" });
+    await db.runTransaction(async (tx) => {
+      await store.saveMainCampus(db, "pat", "university-park", { tx, now: NOW });
+    });
+    assert.equal(db.docs.get("availability/pat").mainCampus, "university-park");
+    assert.deepEqual(db.docs.get("availability/pat").usualWeek.days, USUAL);
+    for (const campus of ["online", "Jubilee", "", null]) {
+      await assert.rejects(store.saveMainCampus(db, "pat", campus), { name: "AvailabilityError", message: campusWords.MAIN_CAMPUS_REFUSED });
+    }
+    assert.equal(db.docs.get("availability/pat").mainCampus, "university-park");
+  });
+
+  test("whoever the caller, only their own record takes it", async () => {
+    // A member, a facilitator and a lead are signed-in people like any other; an admin cannot write somebody else's either.
+    for (const role of ["pending", "member", "committee", "admin"]) {
+      asUser(person("pat", role));
+      world.db.docs.set("availability/zed", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "jubilee" });
+      const zedBefore = JSON.stringify(world.db.docs.get("availability/zed"));
+      const sneaky = { uid: "zed", id: "zed", path: "availability/zed", ownerUid: "zed" };
+      assert.equal((await put(routes.usual, { ...sneaky, days: USUAL, campus: "sutton-bonington" })).status, 200, role);
+      assert.equal((await put(routes.week, { ...sneaky, week: NEXT_WEEK, days: USUAL, campus: "sutton-bonington" })).status, 200, role);
+      assert.equal(JSON.stringify(world.db.docs.get("availability/zed")), zedBefore, role);
+      assert.equal(stored().mainCampus, "sutton-bonington", role);
+    }
+    // Signed out, a rejected account and a view-as session are refused first, and nothing is written.
+    for (const [user, extra] of [[null, {}], [person("rae", "rejected"), {}], [person("mo", "member"), { viewAs: true }]]) {
+      asUser(user, extra);
+      const res = await put(routes.usual, { days: USUAL, campus: "jubilee" });
+      assert.ok([401, 403].includes(res.status));
+      assert.equal(world.db.docs.size, 0);
+    }
   });
 });
 

@@ -73,6 +73,31 @@ describe("typing is never lost", () => {
     assert.equal(sent.find((each) => each.body.kind === "answers").body.answers.hope, "two");
   });
 
+  test("the main campus too: it goes as a save of its own, the newest choice wins, and it starts an application as any save does", async () => {
+    const { q, sent } = queue({ started: false });
+    q.campusChanged("university-park");
+    q.campusChanged("sutton-bonington");
+    q.weekChanged(["f", "f", "f", "f", "f", "f", "f"]);
+    await q.dispose();
+    assert.deepEqual(sent.map((each) => each.body.kind).sort(), ["campus", "week"]);
+    assert.deepEqual(sent.find((each) => each.body.kind === "campus").body, { kind: "campus", campus: "sutton-bonington" });
+    assert.equal(q.dirty, false);
+  });
+
+  test("a main campus the server will not take is dropped and says why, until another is chosen", async () => {
+    const { q, sent, states } = queue({ answers: [refusal(400, "Choose your main campus: Jubilee, University Park or Sutton Bonington.")] });
+    q.campusChanged("online");
+    assert.equal(await q.flush(), false);
+    assert.equal(q.failure().final, true);
+    assert.equal(q.dirty, false, "the refused campus is not sent again");
+    assert.equal(await q.flush(), false, "not saved while the refused choice stands");
+    q.campusChanged("jubilee");
+    assert.equal(q.failure(), null, "choosing again takes the refusal away");
+    assert.equal(await q.flush(), true);
+    assert.deepEqual(sent.at(-1).body, { kind: "campus", campus: "jubilee" });
+    assert.equal(states.at(-1).kind, "saved");
+  });
+
   test("a screen nobody typed in sends nothing, and starts no application", async () => {
     const { q, sent } = queue({ started: false });
     await q.dispose();
@@ -223,6 +248,15 @@ describe("the screen keeps the promises a browser would test", () => {
     assert.match(hook, /current\.dispose\(\)/, "the cleanup that runs on every way out of the screen");
     assert.match(hook, /addEventListener\("beforeunload"/);
     assert.match(hook, /addEventListener\("pagehide"/);
+  });
+
+  test("the time step asks the main campus first, saves it as it is chosen, and says it is missing once a send was tried", () => {
+    const time = screen.slice(screen.indexOf('current?.kind === "time"'), screen.indexOf('current?.kind === "rank"'));
+    assert.ok(time.indexOf("<MainCampusChoice") !== -1 && time.indexOf("<MainCampusChoice") < time.indexOf("<AvailabilityStep"), "the campus above the week, as on the board");
+    assert.match(time, /error=\{attempted && campusProblem \? campusProblem\.message : null\}/);
+    assert.match(screen, /saver\.campusChanged\(next\)/);
+    assert.match(screen, /mainCampus,\n\s+needsRanking/, "the screen's own walk asks the campus, as the send does");
+    assert.match(hook, /campusChanged/);
   });
 
   test("Send is held while anything required is missing, and the screen says what, each a way to its step", () => {

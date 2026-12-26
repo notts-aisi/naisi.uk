@@ -1,7 +1,7 @@
 import "server-only";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { AvailabilityMask } from "@/lib/admissions/availability";
-import { AvailabilityError, saveUsualWeek } from "../../availability/store";
+import { AvailabilityError, saveMainCampus, saveUsualWeek } from "../../availability/store";
 import { AVAILABILITY_GRID, normaliseAvailability } from "../../availability/model";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../collections";
 import { aboutYouFromAccount } from "../../applicant/account";
@@ -50,6 +50,8 @@ import { applySections, computeProgress, askedQuestions, type Problem, type Prog
 import { intakeTaking } from "./window";
 import { intakeViewOf } from "../view";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
+import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 
 /**
  * READING AND WRITING ONE PERSON'S APPLICATION TO ONE INTAKE of a per-course
@@ -117,6 +119,8 @@ export type OwnState = {
   application: IntakeApplicationDoc | null;
   saved: SavedAnswersDoc;
   week: string[];
+  /** The person's main campus, kept with their week, or null while they have not said. */
+  mainCampus: MainCampus | null;
   ranking: TermRankingDoc | null;
   /** The person's applications to the OTHER intakes of the term, by intake id. */
   others: Map<string, IntakeApplicationDoc>;
@@ -147,6 +151,7 @@ export async function readOwnState(db: Firestore, reader: Reader, ctx: ApplyCont
     refs.ranking,
     ...refs.others.map((other) => other.ref),
   ]);
+  const availability = normaliseAvailability(weekSnap.exists ? weekSnap.data() : null);
   const others = new Map<string, IntakeApplicationDoc>();
   refs.others.forEach((other, at) => {
     const snap = otherSnaps[at];
@@ -157,7 +162,8 @@ export async function readOwnState(db: Firestore, reader: Reader, ctx: ApplyCont
   return {
     application: appSnap.exists ? normaliseIntakeApplication(appSnap.id, appSnap.data()) : null,
     saved: normaliseSavedAnswers(uid, savedSnap.exists ? savedSnap.data() : null),
-    week: [...normaliseAvailability(weekSnap.exists ? weekSnap.data() : null).usualWeek.days],
+    week: [...availability.usualWeek.days],
+    mainCampus: availability.mainCampus,
     ranking: rankSnap.exists ? normaliseTermRanking(rankSnap.id, rankSnap.data()) : null,
     others,
   };
@@ -187,6 +193,7 @@ export function progressOf(ctx: ApplyContext, state: OwnState): Progress {
     answers: state.application?.answers ?? {},
     sharedHeld: state.saved.answers,
     week: state.week,
+    mainCampus: state.mainCampus,
     needsRanking: needsRanking(state),
     ranked: rankingCovers(state.ranking, applied),
   });
@@ -251,7 +258,8 @@ function setOf(ctx: ApplyContext, setId: string): FormSet | null {
 export type SaveBody =
   | { kind: "start" }
   | { kind: "answers"; setId: string; answers: Record<string, unknown> }
-  | { kind: "week"; days: unknown };
+  | { kind: "week"; days: unknown }
+  | { kind: "campus"; campus: unknown };
 
 /** What a save found: whether it started the application. */
 export type Saved = { created: boolean };
@@ -297,10 +305,11 @@ function mergedSaved(
 }
 
 /**
- * Save one thing of the caller's application: start it, answer a section, or
- * paint their usual week. The first of any of them CREATES the application,
- * and only while the intake is taking applications; once it has been sent,
- * none of them changes anything.
+ * Save one thing of the caller's application: start it, answer a section,
+ * paint their usual week, or choose their main campus (kept with the week, on
+ * the person). The first of any of them CREATES the application, and only
+ * while the intake is taking applications; once it has been sent, none of
+ * them changes anything.
  */
 export async function saveIntakeApplication(
   db: Firestore,
@@ -327,6 +336,13 @@ export async function saveIntakeApplication(
 
     let toSaved: Record<string, { value: AnswerValue; updatedAt: Date }> | null = null;
     let toApplication: { setId: string; answers: Record<string, AnswerValue> } | null = null;
+    let toCampus: MainCampus | null = null;
+
+    if (body.kind === "campus") {
+      // One of the three real campuses: Online is no main campus, and nothing else is a campus.
+      toCampus = mainCampusOf(body.campus);
+      if (!toCampus) throw new ApplyRefusal(400, MAIN_CAMPUS_REFUSED);
+    }
 
     if (body.kind === "answers") {
       const set = setOf(ctx, body.setId);
@@ -365,6 +381,7 @@ export async function saveIntakeApplication(
         throw err;
       }
     }
+    if (toCampus) await saveMainCampus(db, user.uid, toCampus, { tx, now });
     if (toSaved) {
       tx.set(refs.saved, { uid: user.uid, answers: toSaved, updatedAt: FieldValue.serverTimestamp() });
     }
@@ -501,7 +518,7 @@ export const SOME_NEED_ATTENTION = "Some answers still need attention before you
  * Send the caller's application. The one writer of `stage: "sent"`.
  *
  * It takes NOTHING from the request. It reads the application, the saved
- * answers, the week and the order the caller holds NOW, holds them to the
+ * answers, the week, the main campus and the order the caller holds NOW, holds them to the
  * stored questions with the same checks the screen runs (`./progress.ts`),
  * and writes, in the same transaction: the stage, when it was sent and
  * whether that was after the apply-by instant, and a snapshot of what the
@@ -589,7 +606,8 @@ export async function sendIntakeApplication(
     const availability: AvailabilityMask | null = state.week.some((day) => /[1-9a-f]/i.test(day))
       ? { ...AVAILABILITY_GRID, days: state.week }
       : null;
-    const snapshot: SharedSnapshot = { aboutYou: account.about, answers, availability, takenAt: now };
+    // The main campus goes with the week, as it was at this moment: the send is refused above until it is said.
+    const snapshot: SharedSnapshot = { aboutYou: account.about, answers, availability, mainCampus: state.mainCampus, takenAt: now };
 
     const applyBy = ctx.entry.applyBy;
     const refs = ownRefs(db, ctx, user.uid);

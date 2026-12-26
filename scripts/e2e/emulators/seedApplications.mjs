@@ -50,9 +50,13 @@ async function call(cookie, method, url, body) {
   return text;
 }
 
+/** Every application asks the person's main campus on its time step, and is not sent without it. */
+const MAIN_CAMPUS = { kind: "campus", campus: "university-park" };
+
 async function fillFoundations(cookie, saying, link = null) {
   const url = api(INTAKE.foundations);
   await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, MAIN_CAMPUS);
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.long}`, ...(link ? { link } : {}) } });
 }
@@ -62,6 +66,7 @@ export async function sendAsSeeded(who, intake, saying) {
   const cookie = await sessionCookieFor(who);
   const url = api(intake);
   await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, MAIN_CAMPUS);
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.foundationsOwn, answers: { explain: `${saying} ${WORDS.long}` } });
   await call(cookie, "POST", `${url}/send`, {});
@@ -72,6 +77,7 @@ export async function sendAsSeededPolicy(who, saying) {
   const cookie = await sessionCookieFor(who);
   const url = api(INTAKE.policy);
   await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, MAIN_CAMPUS);
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.policyOwn, answers: { why: saying } });
   await call(cookie, "POST", `${url}/send`, {});
@@ -102,6 +108,7 @@ export async function seedApplications(origin = ORIGIN) {
   const ivy = await sessionCookieFor(PEOPLE.ivy);
   const closedUrl = api(INTAKE.closed);
   await call(ivy, "PUT", closedUrl, { kind: "start" });
+  await call(ivy, "PUT", closedUrl, MAIN_CAMPUS);
   await call(ivy, "PUT", closedUrl, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `Ivy writes: ${WORDS.long}` } });
   await call(ivy, "PUT", closedUrl, { kind: "answers", setId: SETS.closedOwn, answers: { why: "Ivy wanted this course." } });
   await call(ivy, "POST", `${closedUrl}/send`, {});

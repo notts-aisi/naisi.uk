@@ -1,4 +1,5 @@
 import type { AvailabilityMask } from "@/lib/admissions/availability";
+import type { MainCampus } from "@/lib/courses/campus";
 import type { AboutYou } from "../../model";
 import type { ApplicationReply, ApplicationResult } from "./outcome";
 
@@ -58,6 +59,11 @@ export type SharedSnapshot = {
   answers: Record<string, AnswerValue>;
   /** The usual week as it was, or null when the person had painted none. */
   availability: AvailabilityMask | null;
+  /**
+   * The person's main campus as it was, kept with the week (`availability/{uid}.mainCampus`), or null for a
+   * snapshot taken before the question existed. Read by whoever reads the snapshot's week, and by nobody new.
+   */
+  mainCampus: MainCampus | null;
   takenAt: Date | null;
 };
 

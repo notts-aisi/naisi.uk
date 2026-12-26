@@ -52,6 +52,9 @@ const STYLESHEETS = [
   "@/features/applications/apply/availability.module.css",
   "./availability.module.css",
   "./check.module.css",
+  // The main campus question on the time step and on When you're free: the kit's ChoiceCards, built on OptionRow.
+  "./ChoiceCards.module.css",
+  "./OptionRow.module.css",
 ];
 const made = makeWorld("__intakeApplyPages", [
   ...STYLESHEETS.map((path) => [path, CLASS_NAMES]),
@@ -215,8 +218,33 @@ describe("/profile/availability", () => {
 
   test("a view-as session is shown the notice and nothing of the member's week", async () => {
     seeded();
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "sutton-bonington" });
     const { html } = await draw(freePage, "bea", { viewAs: true, args: noParams });
     assert.doesNotMatch(html, /ffffffffffff/, "no painted week is in the markup");
     assert.ok(!html.includes("bea@example.com"));
+    assert.doesNotMatch(html, /Your main campus|sutton-bonington/, "nor the member's main campus");
+  });
+
+  test("the main campus is asked above the weeks: three cards in order, the person's own ticked, never Online", async () => {
+    const radios = (html) => (html.match(/<input[^>]*type="radio"[^>]*>/g) ?? []).map((tag) => ({ value: tag.match(/value="([^"]*)"/)?.[1], checked: tag.includes('checked=""') }));
+    seeded();
+    world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "sutton-bonington" });
+    const { html } = await draw(freePage, "bea", { args: noParams });
+    const said = text(html);
+    assert.match(said, /Your main campus We'll try to place you there\. Jubilee University Park Sutton Bonington/);
+    assert.ok(said.indexOf("Your main campus") < said.indexOf("Usual week"), "above the week's tabs");
+    assert.deepEqual(radios(html), [
+      { value: "jubilee", checked: false },
+      { value: "university-park", checked: false },
+      { value: "sutton-bonington", checked: true },
+    ]);
+    assert.doesNotMatch(said, /Online/);
+    // A record saved before the question, and somebody with no record at all: no card ticked.
+    seeded();
+    assert.equal(world.db.read("availability/bea").mainCampus, undefined);
+    assert.ok(radios((await draw(freePage, "bea", { args: noParams })).html).every((radio) => !radio.checked));
+    reset(applySeed());
+    world.db.seed("availability/bea", {});
+    assert.ok(radios((await draw(freePage, "bea", { args: noParams })).html).every((radio) => !radio.checked));
   });
 });

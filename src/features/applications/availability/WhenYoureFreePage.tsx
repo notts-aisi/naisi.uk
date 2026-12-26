@@ -9,6 +9,9 @@ import { formatSiteDate } from "@/lib/datetime/siteTime";
 import { AVAILABILITY_GRID, type AvailabilityView } from "@/lib/applications/availability/model";
 import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admissions/availabilityModel";
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
+import { MainCampusChoice } from "@/features/courses/CampusChoice";
+import type { MainCampus } from "@/lib/courses/campus";
+import { MAIN_CAMPUS_NEEDED_TO_SAVE } from "@/lib/courses/campusWords";
 import { FREE_WORDS } from "./words";
 import styles from "./availability.module.css";
 import { HydratedButton } from "@/components/ui/Hydrated";
@@ -45,6 +48,10 @@ function daysOf(columns: DayColumns): string[] {
  * Painting is never lost silently: a tab with painting that is not saved says
  * so on its tab, leaving the page asks first, and painting done while a save
  * is in flight is kept when the save comes back.
+ *
+ * THE MAIN CAMPUS sits above the weeks, and every save carries it (the usual
+ * week, one week, "This week is right"): nothing on the page saves until one
+ * is chosen, and choosing another counts as a change to save.
  */
 export default function WhenYoureFreePage({
   initial,
@@ -58,6 +65,8 @@ export default function WhenYoureFreePage({
   const [tab, setTab] = useState<string>(USUAL);
   const [first, setFirst] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, DayColumns>>({});
+  const [campus, setCampus] = useState<MainCampus | null>(initial.mainCampus);
+  const [campusMissing, setCampusMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -80,8 +89,9 @@ export default function WhenYoureFreePage({
 
   const draft = own(drafts, tab);
   const columns = draft ?? storedFor(tab);
-  const dirty = unsaved(tab);
-  const anyUnsaved = Object.keys(drafts).some(unsaved);
+  const campusChanged = campus !== view.mainCampus;
+  const dirty = unsaved(tab) || campusChanged;
+  const anyUnsaved = Object.keys(drafts).some(unsaved) || campusChanged;
 
   useEffect(() => {
     if (!anyUnsaved) return;
@@ -102,6 +112,20 @@ export default function WhenYoureFreePage({
   function edit(next: DayColumns) {
     setDrafts((d) => ({ ...d, [tab]: next }));
     setSaid(null);
+  }
+
+  function chooseCampus(next: MainCampus) {
+    setCampus(next);
+    setCampusMissing(false);
+    setSaid(null);
+  }
+
+  /** No save goes without a main campus: say so by the cards and in the line under the button. */
+  function campusFirst(): boolean {
+    if (campus !== null) return true;
+    setCampusMissing(true);
+    setSaid({ ok: false, text: MAIN_CAMPUS_NEEDED_TO_SAVE });
+    return false;
   }
 
   type Answer = { availability?: AvailabilityView; error?: string };
@@ -136,7 +160,7 @@ export default function WhenYoureFreePage({
   }
 
   async function save() {
-    if (busy) return;
+    if (busy || !campusFirst()) return;
     const key = tab;
     const days = daysOf(columns);
     setBusy(true);
@@ -144,8 +168,8 @@ export default function WhenYoureFreePage({
     try {
       const { ok, data } =
         key === USUAL
-          ? await send("/api/availability/usual", "PUT", { days })
-          : await send("/api/availability/week", "PUT", { week: key, days });
+          ? await send("/api/availability/usual", "PUT", { days, campus })
+          : await send("/api/availability/week", "PUT", { week: key, days, campus });
       if (!ok || !data?.availability) throw new Error(data?.error ?? FREE_WORDS.notSaved);
       settle(key, data.availability, days);
       setSaid({ ok: true, text: FREE_WORDS.saved });
@@ -158,13 +182,13 @@ export default function WhenYoureFreePage({
 
   /** "This week is right": the week as shown, and the usual week it was drawn from, in one request. */
   async function markRight() {
-    if (busy || tab === USUAL) return;
+    if (busy || tab === USUAL || !campusFirst()) return;
     const key = tab;
     const days = daysOf(columns);
     setBusy(true);
     setSaid(null);
     try {
-      const { ok, data } = await send("/api/availability/week/right", "POST", { week: key, days, usual: view.usual });
+      const { ok, data } = await send("/api/availability/week/right", "POST", { week: key, days, usual: view.usual, campus });
       if (!ok || !data?.availability) {
         if (data?.availability) {
           // Refused with the fresh week: show it, and the painting that was made on the old one goes.
@@ -226,6 +250,16 @@ export default function WhenYoureFreePage({
           {FREE_WORDS.lostMarks(view.lostMarks)}
         </p>
       ) : null}
+
+      <div className={styles.campusBox}>
+        <MainCampusChoice
+          name="free-main-campus"
+          value={campus}
+          onChange={chooseCampus}
+          error={campusMissing && campus === null ? MAIN_CAMPUS_NEEDED_TO_SAVE : null}
+          disabled={busy}
+        />
+      </div>
 
       <div className={styles.tabs} role="group" aria-label="Week">
         <HydratedButton type="button" className={styles.tab} aria-pressed={tab === USUAL} onClick={() => choose(USUAL)}>

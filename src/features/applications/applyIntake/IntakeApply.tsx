@@ -10,12 +10,14 @@ import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import RankList from "@/features/applications/apply/RankList";
 import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
 import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications/apply/icons";
+import { MainCampusChoice } from "@/features/courses/CampusChoice";
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
 import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
-import { computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
+import { MAIN_CAMPUS_ID, computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
+import type { MainCampus } from "@/lib/courses/campus";
 import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
@@ -104,6 +106,7 @@ export default function IntakeApply(props: ApplyProps) {
     return out;
   });
   const [days, setDays] = useState(props.usual);
+  const [mainCampus, setMainCampus] = useState<MainCampus | null>(props.mainCampus);
   const columns = useMemo(() => columnsOf(days), [days]);
   const [order, setOrder] = useState(props.ranking.items.map((item) => item.intakeId));
   const [ranked, setRanked] = useState(props.ranking.ranked);
@@ -149,10 +152,11 @@ export default function IntakeApply(props: ApplyProps) {
       answers,
       sharedHeld: heldShared,
       week: days,
+      mainCampus,
       needsRanking: props.ranking.needed,
       ranked,
     });
-  }, [values, days, ranked, props]);
+  }, [values, days, mainCampus, ranked, props]);
 
   const steps = progress.steps;
   const secondSummary = !props.started && props.ranking.needed && props.otherCourses.length > 0;
@@ -245,6 +249,11 @@ export default function IntakeApply(props: ApplyProps) {
     const nextDays = columnsToMask(next, GRID).days;
     setDays(nextDays);
     saver.weekChanged(nextDays);
+  };
+
+  const chooseCampus = (next: MainCampus) => {
+    setMainCampus(next);
+    saver.campusChanged(next);
   };
 
   async function reorder(ids: string[]) {
@@ -417,8 +426,16 @@ export default function IntakeApply(props: ApplyProps) {
     title = W.STEP_NAMES.time;
     lede = W.TIME_LEDE;
     const timeSet = props.timeSection;
+    const campusProblem = current.problems.find((problem) => problem.questionId === MAIN_CAMPUS_ID) ?? null;
     body = (
       <div className={form.body}>
+        <MainCampusChoice
+          name="intake-main-campus"
+          value={mainCampus}
+          onChange={chooseCampus}
+          error={attempted && campusProblem ? campusProblem.message : null}
+          disabled={!hydrated}
+        />
         <AvailabilityStep grid={GRID} columns={columns} onChange={paint} />
         <p className={form.help}>{W.TIME_SAVED_ON_ACCOUNT}</p>
         {timeSet ? sectionView(timeSet, false) : null}

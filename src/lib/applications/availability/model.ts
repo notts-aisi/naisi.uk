@@ -10,6 +10,7 @@ import {
   type AvailabilityMask,
 } from "@/lib/admissions/availability";
 import { own } from "@/lib/applications/keys";
+import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
 import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 
 /**
@@ -29,6 +30,13 @@ import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/
  *    that week and not in the usual week; `removed`: in the usual week and
  *    not free that week), each as a mask's `days`, and `confirmedAt`, when the
  *    person said "This week is right" (null otherwise).
+ *  - `mainCampus`: the person's main campus, one of the three real campuses
+ *    (`MAIN_CAMPUSES` in `src/lib/courses/campus.ts`, never Online), or null
+ *    while they have not said. A record saved before the question existed has
+ *    none and reads as not said. Written only by the person, with their week:
+ *    every save on When you're free carries it, and the application's time
+ *    step saves it on its own. It is read apart from the grid, so a week that
+ *    cannot be read never hides a campus that can.
  *
  * Changing the usual week leaves every stored week's differences as they
  * are: a difference is a difference from whatever the usual week then is.
@@ -83,6 +91,8 @@ export type AvailabilityRecord = {
   usualWeek: AvailabilityMask;
   /** Keyed by a Monday, `YYYY-MM-DD`. */
   weeks: Record<string, WeekChange>;
+  /** One of the three real campuses, or null while the person has not said. */
+  mainCampus: MainCampus | null;
   updatedAt: string | null;
 };
 
@@ -101,7 +111,7 @@ export type WeekReading = {
 export type Columns = boolean[][];
 
 export function emptyRecord(): AvailabilityRecord {
-  return { grid: { ...AVAILABILITY_GRID }, usualWeek: emptyMask(AVAILABILITY_GRID), weeks: {}, updatedAt: null };
+  return { grid: { ...AVAILABILITY_GRID }, usualWeek: emptyMask(AVAILABILITY_GRID), weeks: {}, mainCampus: null, updatedAt: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -250,8 +260,10 @@ function normaliseWeek(raw: unknown): WeekChange {
 export function normaliseAvailability(raw: unknown): AvailabilityRecord {
   if (!raw || typeof raw !== "object") return emptyRecord();
   const data = raw as Record<string, unknown>;
+  // The campus is a fact of its own: read whatever the week reads as.
+  const mainCampus = mainCampusOf(data.mainCampus);
   // Masks on a geometry nobody here wrote cannot be decoded as this one.
-  if (!sameGrid(data.grid)) return emptyRecord();
+  if (!sameGrid(data.grid)) return { ...emptyRecord(), mainCampus };
   const usual = data.usualWeek && typeof data.usualWeek === "object" ? normalizeAvailabilityMask(data.usualWeek, AVAILABILITY_GRID) : emptyMask(AVAILABILITY_GRID);
   const usualWeek = sameGrid(usual) ? usual : emptyMask(AVAILABILITY_GRID);
   const weeks: Record<string, WeekChange> = {};
@@ -259,7 +271,7 @@ export function normaliseAvailability(raw: unknown): AvailabilityRecord {
   for (const key of Object.keys(stored).filter(isMonday).sort().slice(-MAX_WEEK_ENTRIES)) {
     weeks[key] = normaliseWeek(own(stored, key));
   }
-  return { grid: { ...AVAILABILITY_GRID }, usualWeek, weeks, updatedAt: instantOf(data.updatedAt) };
+  return { grid: { ...AVAILABILITY_GRID }, usualWeek, weeks, mainCampus, updatedAt: instantOf(data.updatedAt) };
 }
 
 // ---------------------------------------------------------------------------
@@ -345,6 +357,11 @@ export function withWeekRight(record: AvailabilityRecord, monday: string, now: D
   return prune({ ...record, weeks: { ...record.weeks, [monday]: entry }, updatedAt: now.toISOString() }, now, monday);
 }
 
+/** Writes the main campus, as the person chose it. Every week stays as it is. */
+export function withMainCampus(record: AvailabilityRecord, campus: MainCampus, now: Date): AvailabilityRecord {
+  return { ...record, mainCampus: campus, updatedAt: now.toISOString() };
+}
+
 /** What a stored record is written as: plain fields, no undefined. */
 export function storedForm(record: AvailabilityRecord): Record<string, unknown> {
   return {
@@ -356,6 +373,7 @@ export function storedForm(record: AvailabilityRecord): Record<string, unknown> 
         { added: [...week.added], removed: [...week.removed], confirmedAt: week.confirmedAt, confirmedReading: week.confirmedReading },
       ]),
     ),
+    mainCampus: record.mainCampus,
     updatedAt: record.updatedAt,
   };
 }
@@ -375,6 +393,8 @@ export type AvailabilityView = {
   lostMarks: number;
   /** Whether the person has a record at all (the usual week comes from an application, or from here). */
   hasRecord: boolean;
+  /** Their main campus, or null while they have not said. */
+  mainCampus: MainCampus | null;
 };
 
 export function viewOf(record: AvailabilityRecord, now: Date, hasRecord = true): AvailabilityView {
@@ -384,5 +404,5 @@ export function viewOf(record: AvailabilityRecord, now: Date, hasRecord = true):
     if (reading.markLost) lostMarks += 1;
     return { week, days: reading.mask.days, changed: reading.changed, confirmedAt: reading.confirmedAt };
   });
-  return { usual: [...record.usualWeek.days], weeks, lostMarks, hasRecord };
+  return { usual: [...record.usualWeek.days], weeks, lostMarks, hasRecord, mainCampus: record.mainCampus };
 }

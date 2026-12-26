@@ -1,6 +1,8 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { AvailabilityMask } from "@/lib/admissions/availability";
+import { mainCampusOf, type MainCampus } from "@/lib/courses/campus";
+import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../intakes/collections";
 import {
   AVAILABILITY_GRID,
@@ -8,6 +10,7 @@ import {
   normaliseAvailability,
   readDays,
   storedForm,
+  withMainCampus,
   withUsualWeek,
   withWeek,
   withWeekRight,
@@ -42,6 +45,17 @@ export const USUAL_MOVED =
 
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
+
+/**
+ * THE MAIN CAMPUS A SAVE CARRIES: one of the three real campuses, or the
+ * refusal. Every save on When you're free sends the person's main campus with
+ * the week, and the form cannot be saved without it; Online is no main campus.
+ */
+export function requireMainCampus(raw: unknown): MainCampus {
+  const campus = mainCampusOf(raw);
+  if (!campus) throw new AvailabilityError(MAIN_CAMPUS_REFUSED);
+  return campus;
+}
 
 function refOf(db: Firestore, uid: string) {
   return db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid));
@@ -100,26 +114,61 @@ export async function saveUsualWeek(
   else await ref.set(write, { merge: true });
 }
 
-/** The usual week, written by the person's own route: the same write, then the record as it now stands. */
-export async function changeUsualWeek(db: Firestore, uid: string, days: unknown, now: Date): Promise<AvailabilityRecord> {
+/**
+ * WRITE THE MAIN CAMPUS ON ITS OWN, for the application's time step, where it
+ * is saved as it is chosen. `campus` is one of the three (the caller has read
+ * it through `mainCampusOf`); `options` are as `saveUsualWeek`'s. ONE merge
+ * write and no read, so it is safe after a transaction's reads; the week is
+ * left exactly as it is stored. It creates the record when there is none.
+ */
+export async function saveMainCampus(
+  db: Firestore,
+  uid: string,
+  campus: MainCampus,
+  options: { tx?: Transaction; now?: Date } = {},
+): Promise<void> {
+  const write = { mainCampus: requireMainCampus(campus), updatedAt: (options.now ?? new Date()).toISOString() };
+  const ref = refOf(db, uid);
+  if (options.tx) options.tx.set(ref, write, { merge: true });
+  else await ref.set(write, { merge: true });
+}
+
+/**
+ * The usual week, written by the person's own route: the same write, then the
+ * record as it now stands. `campus`, when given, is written with it in the
+ * same transaction (the route requires it; see `requireMainCampus`).
+ */
+export async function changeUsualWeek(
+  db: Firestore,
+  uid: string,
+  days: unknown,
+  now: Date,
+  campus?: MainCampus,
+): Promise<AvailabilityRecord> {
   const read = readDays(days);
   if (!read) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withUsualWeek(normaliseAvailability(snap.exists ? snap.data() : null), read, now);
+    const next = withCampus(withUsualWeek(normaliseAvailability(snap.exists ? snap.data() : null), read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
 }
 
-/** One week as painted: only its differences from the usual week are kept. */
+/** The record with the campus a save carried, or as it was when it carried none. */
+function withCampus(record: AvailabilityRecord, campus: MainCampus | undefined, now: Date): AvailabilityRecord {
+  return campus === undefined ? record : withMainCampus(record, requireMainCampus(campus), now);
+}
+
+/** One week as painted: only its differences from the usual week are kept. `campus` as `changeUsualWeek`'s. */
 export async function changeWeek(
   db: Firestore,
   uid: string,
   monday: unknown,
   days: unknown,
   now: Date,
+  campus?: MainCampus,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const read = readDays(days);
@@ -127,7 +176,7 @@ export async function changeWeek(
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withWeek(normaliseAvailability(snap.exists ? snap.data() : null), monday, read, now);
+    const next = withCampus(withWeek(normaliseAvailability(snap.exists ? snap.data() : null), monday, read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
@@ -139,6 +188,7 @@ export async function changeWeek(
  * page drew it from. If the stored usual week is no longer that, nothing is
  * written and the refusal carries the fresh view. Otherwise the week is saved
  * when it differs from what is stored, and stamped, together or not at all.
+ * `campus` as `changeUsualWeek`'s, written in the same transaction.
  */
 export async function markWeekRight(
   db: Firestore,
@@ -147,6 +197,7 @@ export async function markWeekRight(
   days: unknown,
   usual: unknown,
   now: Date,
+  campus?: MainCampus,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const week = readDays(days);
@@ -160,7 +211,7 @@ export async function markWeekRight(
       throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, snap.exists) });
     }
     if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
-    record = withWeekRight(record, monday, now);
+    record = withCampus(withWeekRight(record, monday, now), campus, now);
     tx.set(ref, storedForm(record));
     return record;
   });
