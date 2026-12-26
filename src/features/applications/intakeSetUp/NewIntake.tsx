@@ -90,6 +90,16 @@ export default function NewIntake({
   const [datesForm, setDatesForm] = useState<DatesForm>(() => datesFormOf(view));
   const [placesForm, setPlacesForm] = useState<PlacesForm>(() => placesFormOf(view));
   const [joinForm, setJoinForm] = useState<JoinMode>(view.joinMode);
+  // When the stored intake changes under the page (a save, or Start from, drawn again from the server), the
+  // forms start again from what is stored: a form left from before would send its old values back as changes.
+  const storedKey = JSON.stringify([datesFormOf(view), placesFormOf(view), view.joinMode]);
+  const [seenKey, setSeenKey] = useState(storedKey);
+  if (seenKey !== storedKey) {
+    setSeenKey(storedKey);
+    setDatesForm(datesFormOf(view));
+    setPlacesForm(placesFormOf(view));
+    setJoinForm(view.joinMode);
+  }
   const [testTo, setTestTo] = useState<TestTo>("me");
   const [testNote, setTestNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);

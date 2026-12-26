@@ -65,7 +65,10 @@ export default function WhoSection({ view, idPrefix }: { view: SetUpView; idPref
       <div className={styles.whoHead}>
         <h3 className={styles.kicker}>Lead</h3>
         {admin && !choosingLead && (
-          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => setChoosingLead(true)} disabled={busy || view.takenOff}>
+          <HydratedUiButton type="button" variant="ghost" size="sm" onClick={() => {
+              setLeadPick(view.lead?.uid ?? "");
+              setChoosingLead(true);
+            }} disabled={busy || view.takenOff}>
             {view.lead ? CHANGE_THE_LEAD : (
               <>
                 <span aria-hidden="true">+ </span>
