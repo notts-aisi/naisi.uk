@@ -417,6 +417,8 @@ export const JOINED_BY_INVITATION = "Joined by invitation";
 export type HeadExtras = {
   /** Places held, at the rolling stage. */
   held?: number | null;
+  /** At the rolling stage, how many applications came by the deadline: with none, there are no early decisions to give a day for. */
+  earlyRound?: number | null;
   /** People taking part and the groups they are in, while a week is under way. */
   takingPart?: { people: number; groups: number } | null;
 };
@@ -453,7 +455,8 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
       const held = extras.held ?? null;
       parts.push(
         applications,
-        facts.resultsBy ? `Early decisions by ${day(facts.resultsBy)}` : null,
+        // Nobody applied by the deadline: no early round, so no day it is decided by (as the sentence says).
+        facts.resultsBy && extras.earlyRound !== 0 ? `Early decisions by ${day(facts.resultsBy)}` : null,
         held === null ? null : places === null ? `${held} ${held === 1 ? "place" : "places"} offered` : `${held} of ${places} places offered`,
       );
       break;

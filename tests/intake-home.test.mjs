@@ -283,6 +283,12 @@ describe("1. where an intake stands", () => {
     assert.deepEqual(said(0, 1), { lead: "Nobody applied in the early round.", rest: "1 application has come since the deadline, and is read as places allow." });
     assert.deepEqual(said(0, 4), { lead: "Nobody applied in the early round.", rest: "4 applications have come since the deadline, and are read as places allow." });
     for (const later of [0, 1, 4]) assert.ok(!/0 applications|Decide them by/.test(Object.values(said(0, later)).join(" ")), String(later));
+    // The head over every page of the intake agrees: no early round, no day for its decisions; one or more, the day.
+    const head = (earlyRound) => stands.headLineOf(f, 24, when, { held: 3, earlyRound });
+    assert.deepEqual(head(0), ["Rolling applications", "3 of 24 places offered"]);
+    assert.deepEqual(head(1), ["Rolling applications", "Early decisions by Fri 5 Feb", "3 of 24 places offered"]);
+    assert.deepEqual(head(23), ["Rolling applications", "Early decisions by Fri 5 Feb", "3 of 24 places offered"]);
+    assert.deepEqual(head(null), head(23), "not counted: said as before");
     // One, and several: as before.
     assert.deepEqual(said(1, 0), { lead: "The early round is 1 application.", rest: "Decide them by Fri 5 Feb." });
     assert.deepEqual(said(23, 4), {
@@ -911,7 +917,7 @@ describe("4. the home, the head and the intake's own address", () => {
     const person = (uid, name, kinds, filters, isAdmin = false) => ({ uid, name, email: null, isAdmin, roles: kinds.map(role), filters });
     const counts = (over) => ({ everybody: 0, participants: 0, facilitators: 0, reviewers: 0, leads: 0, admins: 0, offered: 0, coming: 0, left: 0, "gave-back": 0, ...over });
     const view = (people, admins, over) => ({ termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "AGI Strategy", reader: "admin", runId: null, people, admins, counts: counts(over) });
-    // The tester's world: the lead, two reviewers and the site's admin. The admin who also reviews is listed once.
+    // A lead, two reviewers and the site's admin, one of the reviewers an admin too, who is listed once.
     const lead = person("lena", "Lena Marsh", ["lead"], ["everybody", "leads"]);
     const rowan = person("rowan", "Rowan Thorne", ["reviewer"], ["everybody", "reviewers"]);
     const both = person("sabi", "Sabi Oaks", ["reviewer"], ["everybody", "reviewers", "admins"], true);
@@ -1055,6 +1061,31 @@ describe("4. the home, the head and the intake's own address", () => {
       const card = cardsOf(await w.draw(CoursesPage, "zach", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
       assert.equal(card.line, "Applications closed · 24 places", why);
     }
+  });
+
+  test("rolling with nobody in the early round: the head gives no day for early decisions, and gives it once one came", async () => {
+    fresh();
+    // The term's other intake: its deadline passed on Wed 10 Feb, its early decisions due Thu 25 Feb, no run.
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.runId`]: null,
+      [`programmes.${INTAKE_TWO}.applications`]: "open",
+      [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-02-10T23:59:00Z"),
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-25",
+    });
+    const headOf = async () => (await drawLayout("zach", on(INTAKE_TWO))).text;
+    assert.equal(homeOf(await drawHome("zach", on(INTAKE_TWO))).stage, "rolling");
+    let head = await headOf();
+    assert.match(head, /Rolling applications/);
+    assert.ok(!head.includes("Early decisions by"), head.slice(0, 300));
+    assert.equal(homeOf(await drawHome("zach", on(INTAKE_TWO))).sentence.lead, "Nobody applied in the early round.");
+    // One application sent by the deadline: the day is given again.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {} }));
+    head = await headOf();
+    assert.match(head, /Rolling applications · Early decisions by Thu 25 Feb/);
+    // One that came after it alone does not make an early round.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {}, afterDeadline: true }));
+    assert.ok(!(await headOf()).includes("Early decisions by"));
+    assert.equal(world.mail.length, 0);
   });
 
   test("applications switched off with some still to decide: the sentence says how many, the Review tab's own number", async () => {
