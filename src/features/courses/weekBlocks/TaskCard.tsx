@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
 import Chip from "@/components/ui/Chip";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
@@ -278,9 +278,9 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
             </p>
           ) : (
             <>
-              <Button type="button" fullWidth onClick={() => void finish()} disabled={!canWrite || finishing || problem !== null}>
+              <HydratedUiButton type="button" fullWidth onClick={() => void finish()} disabled={!canWrite || finishing || problem !== null}>
                 {finishing ? FINISHING : FINISH_THE_TASK}
-              </Button>
+              </HydratedUiButton>
               {missing && <p className={styles.caption}>{addFirstWords(missing)}</p>}
               {problem && problem.kind === "overWords" && <p className={styles.error}>{finishProblemWords(problem)}</p>}
             </>

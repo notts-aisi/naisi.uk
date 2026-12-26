@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import ProgressBar from "@/components/ui/ProgressBar";
-import Button from "@/components/ui/Button";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import PageEnter from "@/components/motion/PageEnter";
 import type { OverviewPayload, OverviewThisWeekRow } from "@/app/api/courses/runs/[runId]/overview/route";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
@@ -1287,7 +1287,7 @@ function SectionsThisWeek({
           const line = sectionLineWords(row);
           return (
             <li key={row.id} className={styles.sectionItem}>
-              <button
+              <HydratedButton
                 type="button"
                 className={styles.sectionRow}
                 aria-current={selected === row.id ? "true" : undefined}
@@ -1312,7 +1312,7 @@ function SectionsThisWeek({
                     {NEXT_SECTION}
                   </Chip>
                 ) : null)}
-              </button>
+              </HydratedButton>
               {whenOf(row) && <p className={styles.sectionWhen}>{whenOf(row)}</p>}
               {lineOf(row)}
             </li>
@@ -1373,7 +1373,7 @@ function SectionFrame({
   const body = anchor(id);
   return (
     <div className={styles.sectionFrame} data-open={open ? "true" : "false"} data-selected={selected ? "true" : "false"}>
-      <button type="button" className={styles.sectionToggle} aria-expanded={open} aria-controls={body} onClick={onToggle}>
+      <HydratedButton type="button" className={styles.sectionToggle} aria-expanded={open} aria-controls={body} onClick={onToggle}>
         {mark && done ? <DoneMark /> : <span className={styles.numberMark} aria-hidden="true">{number}</span>}
         <span className={styles.sectionToggleText}>
           <span className={styles.sectionToggleTitle}>{title}</span>
@@ -1382,22 +1382,22 @@ function SectionFrame({
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.sectionChevron}>
           <path d="M6 9l6 6 6-6" />
         </svg>
-      </button>
+      </HydratedButton>
       <div className={styles.sectionBody}>
         {children}
         {(back || forward) && (
           <div className={styles.sectionWays}>
             {back ? (
-              <button type="button" className={styles.quietButton} onClick={back.go}>
+              <HydratedButton type="button" className={styles.quietButton} onClick={back.go}>
                 {back.label}
-              </button>
+              </HydratedButton>
             ) : (
               <span />
             )}
             {forward && (
-              <Button type="button" onClick={forward.go}>
+              <HydratedUiButton type="button" onClick={forward.go}>
                 {forward.label}
-              </Button>
+              </HydratedUiButton>
             )}
           </div>
         )}
