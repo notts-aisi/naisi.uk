@@ -526,7 +526,7 @@ const HANDS_ON = new Map([
       why:
         "hands a combined form's sent applications to the People tab's own model (programmePeople), whose rows are who " +
         "holds a place by holdsPlaceOn, which passes over anybody who has left the term, so everybody on a programme is " +
-        "exactly the tab's rows; the second place it marks is holdingOf's, which holds nothing for somebody who has left",
+        "exactly the tab's rows; a place is marked a second place only by the admin's exception the decision names, and only while it holds",
     },
   ],
   [

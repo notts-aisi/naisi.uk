@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { canReadApplication, opensProgrammeGroups, roleOnProgramme } from "@/lib/applications/access";
-import { holdingOf } from "@/lib/applications/decisions";
+import { placementFor } from "@/lib/applications/decisions";
 import { RUNS_COLLECTION, readRun } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
 import type { ApplicationDoc, DecisionDoc, ProgrammeSettings } from "@/lib/applications/model";
@@ -14,7 +14,9 @@ import { listDecisions, listSentApplications } from "@/lib/applications/staffRep
 import { isTimed } from "@/lib/applications/freedPlaces/groups";
 import { groupTagOf } from "@/lib/courses/programmeAttendance";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
+import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
@@ -23,8 +25,8 @@ import { UNNAMED_APPLICANT } from "@/lib/applications/review/people";
 import { nameOnRecord } from "@/lib/applications/handover/holders";
 import type { IntakeApplicationDoc } from "../apply/model";
 import { normaliseIntakeApplication } from "../apply/normalise";
-import { holdsAPlace } from "../apply/replyRules";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import { readSecondPlacesSent } from "../decide/read";
 import { isPerCourseReading } from "../normalise";
 import {
   accountFactOf,
@@ -32,7 +34,6 @@ import {
   formSentPlace,
   holdersOf,
   intakeSentPlace,
-  placeHolds,
   placeOf,
   type AccountFact,
   type CoverFact,
@@ -59,8 +60,11 @@ import {
  * anybody on it is read. A reviewer of the course is answered `not-yours`;
  * everybody else (signed out, a member, somebody taking the course, a
  * facilitator, the lead of another course, committee with no role on it, and
- * a view-as session, which IS the member it views as) is answered `none`, as
- * for a course that is not there. Never an empty list.
+ * any view-as session, whoever it views as) is answered `none`, as for a
+ * course that is not there. Never an empty list. A view-as session is refused
+ * by its marker before anything is read, as the staff routes' own guard
+ * refuses one: its session IS the member viewed, so the gate alone would let
+ * a session viewing the lead read as the lead.
  *
  * ## What is read, for a course of about 40 people
  *
@@ -69,11 +73,16 @@ import {
  *    a session (each one equality on `runId`, the last with one more on
  *    `cover.kind`, so no declared index);
  *  - every site admin (one equality on `role`);
+ *  - with a session given to somebody, who leads the programme naming the run
+ *    (`readRunLead`, the one door: the terms of both kinds and the lead's own
+ *    account);
  *  - the accounts named, by id, in one read: the lead, the reviewers, the
  *    facilitators, anybody covering, and the people offered a place;
  *  - for an intake: the intake's applications (one equality on its two ids),
- *    and for each person holding a place, their own applications to the term
- *    (one equality on two fields each), to see a place on another course;
+ *    and which of its places were sent as a second place in the term, off its
+ *    own decisions, through the deciders' own reader (`readSecondPlacesSent`,
+ *    which asks the reader's role on THIS intake again); never another
+ *    intake's record;
  *  - for a programme on a combined form, once decisions have gone out: the
  *    form's sent applications and its decisions, as the People tab reads them.
  *
@@ -182,23 +191,14 @@ const intakeNameOnRecord = (application: IntakeApplicationDoc): string =>
   application.displayName.trim() || application.sharedSnapshot?.aboutYou.preferredName.trim() || UNNAMED_APPLICANT;
 
 /**
- * Whether each of these people holds a place on another intake of the term:
- * their own applications to the term (one equality on each of two fields, as
- * the send and the reply ask it), by `holdsAPlace`.
+ * Whether this intake's place was given as a second place, as its own record
+ * says: an invitation carries the admin who made it one (`secondPlaceByUid`,
+ * on the person's own application), and an accept was sent as one when the
+ * send marked its decision (`secondSent`, read by the deciders' reader).
  */
-async function secondPlacesOf(db: Firestore, termId: string, intakeId: string, uids: readonly string[]): Promise<Set<string>> {
-  const found = await Promise.all(
-    uids.map(async (uid) => {
-      const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid).get();
-      return snap.docs.some((doc) => {
-        const other = normaliseIntakeApplication(doc.id, doc.data());
-        return other !== null && other.termId === termId && other.uid === uid && other.intakeId !== intakeId && holdsAPlace(other);
-      })
-        ? uid
-        : null;
-    }),
-  );
-  return new Set(found.filter((uid): uid is string => uid !== null));
+function intakeSecondPlace(application: Pick<IntakeApplicationDoc, "uid" | "result" | "secondPlaceByUid">, secondSent: ReadonlySet<string>): boolean {
+  if (application.result?.outcome === "invitation") return application.secondPlaceByUid !== null;
+  return application.result?.outcome === "accept" && secondSent.has(application.uid);
 }
 
 /** Everybody an intake sent a place or an invitation to, with their place. */
@@ -208,20 +208,19 @@ async function intakeParticipants(
   intakeId: string,
   seats: ReadonlyMap<string, SeatFact>,
   groups: ReadonlyMap<string, GroupRef>,
-  withSecondPlaces: boolean,
+  secondSent: ReadonlySet<string>,
 ): Promise<ParticipantFact[]> {
-  const sent = (await intakeApplicationsOf(db, termId, intakeId))
-    .map((application) => ({ application, sent: intakeSentPlace(application) }))
-    .filter((each): each is { application: IntakeApplicationDoc; sent: NonNullable<ReturnType<typeof intakeSentPlace>> } => each.sent !== null);
-  const holding = sent
-    .filter(({ application, sent: place }) => placeHolds(placeOf(place, seats.get(application.uid) ?? null, groups, false)))
-    .map(({ application }) => application.uid);
-  const second = withSecondPlaces && holding.length > 0 ? await secondPlacesOf(db, termId, intakeId, holding) : new Set<string>();
-  return sent.map(({ application, sent: place }) => ({
-    uid: application.uid,
-    nameOnRecord: intakeNameOnRecord(application),
-    place: placeOf(place, seats.get(application.uid) ?? null, groups, second.has(application.uid)),
-  }));
+  const out: ParticipantFact[] = [];
+  for (const application of await intakeApplicationsOf(db, termId, intakeId)) {
+    const sent = intakeSentPlace(application);
+    if (!sent) continue;
+    out.push({
+      uid: application.uid,
+      nameOnRecord: intakeNameOnRecord(application),
+      place: placeOf(sent, seats.get(application.uid) ?? null, groups, intakeSecondPlace(application, secondSent)),
+    });
+  }
+  return out;
 }
 
 /**
@@ -279,7 +278,6 @@ async function formParticipants(
     today: londonDateKey(now),
   });
   const byUid = new Map(applications.map((application) => [application.uid, application] as const));
-  const invitable = new Set(form.programmeIds);
   const out: ParticipantFact[] = [];
   for (const row of model.rows) {
     const application = byUid.get(row.uid);
@@ -288,24 +286,21 @@ async function formParticipants(
     out.push({
       uid: row.uid,
       nameOnRecord: nameOnRecord(application),
-      place: placeOf(sent, seats.get(row.uid) ?? null, groups, holdsTwoPlaces(form, programme.id, application, decisions.get(row.uid) ?? null, invitable)),
+      place: placeOf(sent, seats.get(row.uid) ?? null, groups, formSecondPlace(form, programme.id, application, decisions.get(row.uid) ?? null)),
     });
   }
   return out;
 }
 
-/** A combined form's own answer to whether somebody holds a place here and on another of its programmes. */
-function holdsTwoPlaces(
-  form: ApplicationForm,
-  programmeId: string,
-  application: ApplicationDoc,
-  decision: DecisionDoc | null,
-  invitable: ReadonlySet<string>,
-): boolean {
-  if (!application.sent) return false;
+/**
+ * Whether this programme's place was given as a second place, as the
+ * decision says: an admin's exception names the programme, and it is not the
+ * place the person's own ranking gave them (`placementFor`).
+ */
+function formSecondPlace(form: ApplicationForm, programmeId: string, application: ApplicationDoc, decision: DecisionDoc | null): boolean {
+  if (!application.sent || !decision?.exception?.programmeIds.includes(programmeId)) return false;
   const ranked = rankedProgrammes(form, application.sent).map((programme) => programme.id);
-  const { places } = holdingOf({ uid: application.uid, ranked, decision, application }, invitable);
-  return places.includes(programmeId) && places.some((id) => id !== programmeId);
+  return placementFor(ranked, decision) !== programmeId;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +347,7 @@ export async function loadEverybodyOnIntake(
   now: Date = new Date(),
 ): Promise<EverybodyOutcome> {
   if (!isId(termId) || !isId(intakeId)) return { status: "none" };
+  if (await viewingAs(actor)) return { status: "none" };
   const form = await loadTermForHub(db, termId);
   if (!form) return { status: "none" };
   const programme = own(form.programmes, intakeId);
@@ -369,9 +365,15 @@ export async function loadEverybodyOnIntake(
     adminsOf(db),
   ]);
   const groups = new Map(groupDocs.map((group) => [group.id, { id: group.id, name: groupNameOf(group) }] as const));
-  const participants = perCourse
-    ? await intakeParticipants(db, form.round.id, programme.id, seats, groups, true)
-    : await formParticipants(db, actor, form, programme, groupDocs, run?.id ?? null, seats, groups, now);
+  const [participants, runLead] = await Promise.all([
+    perCourse
+      ? readSecondPlacesSent(db, actor, form.round.id, programme.id).then((secondSent) =>
+          intakeParticipants(db, form.round.id, programme.id, seats, groups, secondSent),
+        )
+      : formParticipants(db, actor, form, programme, groupDocs, run?.id ?? null, seats, groups, now),
+    // Who leads the programme naming the run, by the one door, only when a session was given to somebody.
+    run && covers.length > 0 ? readRunLead(db, run.id) : Promise.resolve(null),
+  ]);
 
   const named = [
     programme.leadUid ?? "",
@@ -391,6 +393,7 @@ export async function loadEverybodyOnIntake(
       courseName: programme.shortName.trim() || programme.name.trim(),
       runId: run?.id ?? null,
       leadUid: programme.leadUid,
+      runLeadUid: runLead?.uid ?? null,
       reviewerUids: programme.reviewerUids,
       groups: groupDocs.map((group) => ({ id: group.id, name: groupNameOf(group), facilitatorUids: group.facilitatorUids })),
       trackLeadUids: run?.trackLeadUids ?? [],
@@ -408,7 +411,21 @@ export async function loadEverybodyOnIntake(
 // The narrow answer the course hub reads
 // ---------------------------------------------------------------------------
 
-const NO_PLACES = (): HubPlaces => ({ holders: [], seats: new Map() });
+/**
+ * Whether the session in hand is an admin viewing the site as somebody: its
+ * marker is live. Refused before anything is read, as the staff routes' own
+ * guard (`assertNotImpersonating`) refuses one.
+ */
+async function viewingAs(actor: SessionUser | null): Promise<boolean> {
+  return actor !== null && markerIsLive(await getImpersonator(), actor.uid);
+}
+
+export type HubPlacesOutcome =
+  | { status: "ok"; places: HubPlaces }
+  /** No such course on the term, no role on it, or a view-as session. */
+  | { status: "none" }
+  /** A role on the course that is neither an admin's nor its lead's. Nothing was read. */
+  | { status: "not-yours" };
 
 /**
  * WHO HOLDS A PLACE ON THIS COURSE, AND EACH ONE'S SEAT ON ITS RUN, for a
@@ -418,26 +435,31 @@ const NO_PLACES = (): HubPlaces => ({ holders: [], seats: new Map() });
  * application, and not somebody who has left the run or been taken off it).
  *
  * For an admin and the course's lead (`everybodyGate`), as every screen that
- * asks it is today; nothing for anybody else. `form` is the term as the
- * caller read it, through `loadTermForHub` or `loadForm`.
+ * asks it is today. Anybody else is REFUSED, in the list's own words
+ * (`none`, `not-yours`), never answered as a course nobody holds a place on,
+ * so a screen built on it refuses instead of drawing an empty course. `form`
+ * is the term as the caller read it, through `loadTermForHub` or `loadForm`.
  */
 export async function hubPlacesOn(
   db: Firestore,
   actor: SessionUser | null,
   form: ApplicationForm,
   programmeId: string,
-): Promise<HubPlaces> {
+): Promise<HubPlacesOutcome> {
+  if (await viewingAs(actor)) return { status: "none" };
   const programme = own(form.programmes, programmeId);
-  if (!programme || !everybodyGate(actor, form, programmeId).ok) return NO_PLACES();
+  if (!programme) return { status: "none" };
+  const gate = everybodyGate(actor, form, programmeId);
+  if (!gate.ok) return { status: gate.status };
   const run = await runOf(db, programme.runId);
   const seats = run ? await seatsOf(db, run.id) : new Map<string, SeatFact>();
   const holders = isPerCourseReading(form)
-    ? holdersOf(await intakeParticipants(db, form.round.id, programme.id, seats, new Map(), false))
+    ? holdersOf(await intakeParticipants(db, form.round.id, programme.id, seats, new Map(), new Set()))
     : await listPlaceHolders(db, form, programme.id);
   const out = new Map<string, HubSeat>();
   for (const holder of holders) {
     const seat = seats.get(holder.uid);
     if (seat && (seat.status === "active" || seat.status === "completed")) out.set(holder.uid, { groupId: seat.groupId, told: seat.told });
   }
-  return { holders, seats: out };
+  return { status: "ok", places: { holders, seats: out } };
 }

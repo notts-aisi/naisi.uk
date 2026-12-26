@@ -371,7 +371,7 @@ const NAMES_THE_INTAKE_STAFF_DATA = new Map([
   ],
   [
     "src/lib/applications/intakes/decide/read.ts",
-    "reads an intake's decisions for its deciders' Ready to send and decide panel after the caller's role on the intake is known; server-only, imported by staff routes and pages alone, and it hands out only what it chooses for a decider",
+    "reads an intake's decisions for its deciders' Ready to send and decide panel, and which of the intake's places were sent as a second place for the list of everybody on the course, each after the caller's role on the intake is known; server-only, imported by staff routes and pages and by that list's loader, which serves a course's lead and admins alone, and it hands out only what it chooses for a decider (for the list, account ids)",
   ],
   [
     "src/lib/applications/intakes/decide/sendOne.ts",

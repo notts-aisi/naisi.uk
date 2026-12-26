@@ -125,7 +125,13 @@ export type Place = {
   /** The day the place ended (gave it back, said no, left, taken off), when it is on record. */
   endedOn: Day | null;
   marks: {
-    /** They hold a place on another course of this term as well. */
+    /**
+     * THIS place was given as a second place in the term, as its own record
+     * says: an admin's exception naming this programme on a combined form, an
+     * invitation an admin made a second place, or an accept sent as one. Only
+     * while the place holds. A mark on this course's place, never inferred
+     * from the person's other courses, so their first course carries none.
+     */
     secondPlace: boolean;
     /** The place came by an invitation they accepted. */
     byInvitation: boolean;
@@ -207,9 +213,12 @@ export type EverybodyView = {
   people: PersonOnCourse[];
   admins: AdminOnSite[];
   /**
-   * How many people each filter shows. `everybody` counts each person once,
-   * admins included; `participants` is the number of people taking the
-   * course, and counts no admin who holds no place.
+   * How many people each filter shows: who HOLDS something, so a lapsed role
+   * counts in no filter, and somebody whose only tie to the course is a
+   * lapsed role is listed in `people` (marked lapsed, for staff to mend) and
+   * counted nowhere. `everybody` counts each person once, and counts the site
+   * admins, as the People list's own total does; `participants` is the number
+   * of people taking the course, and counts no admin who holds no place.
    */
   counts: Record<FilterKey, number>;
 };
@@ -247,6 +256,11 @@ export type EverybodyFacts = {
   courseName: string;
   runId: string | null;
   leadUid: string | null;
+  /**
+   * Who leads the programme that names the run, while they stand, as the one
+   * door says it (`readRunLead`): what a session given to somebody is held to.
+   */
+  runLeadUid: string | null;
   reviewerUids: readonly string[];
   /** The run's groups that still meet, in the order every tab lists them. */
   groups: readonly { id: string; name: string; facilitatorUids: readonly string[] }[];
@@ -416,15 +430,16 @@ function standingOf(accounts: EverybodyFacts["accounts"], uid: string, authority
 /**
  * Whether somebody given a session still runs things on the course: the bar
  * the session is given behind (`runsThingsOn`), asked of what was read. An
- * admin or a committee member; the run's track lead, the course's lead or
- * a facilitator of one of its groups that still meets, each still standing.
+ * admin or a committee member; the run's track lead, the lead of the
+ * programme that names the run (`runLeadUid`, the door's answer) or a
+ * facilitator of one of its groups that still meets, each still standing.
  */
 function runsThingsHere(facts: EverybodyFacts, uid: string): boolean {
   const account = facts.accounts.get(uid);
   if (!account) return false;
   if (account.standing.role === "admin" || account.standing.role === "committee") return true;
   if (facts.trackLeadUids.includes(uid) && holdsStanding(account.standing, "courseRuns.trackLeadUids")) return true;
-  if (facts.leadUid === uid && holdsStanding(account.standing, "admissionRounds.leadUid")) return true;
+  if (facts.runLeadUid !== null && facts.runLeadUid === uid) return true;
   return facts.groups.some(
     (group) => group.facilitatorUids.includes(uid) && holdsStanding(account.standing, "courseGroups.facilitatorUids"),
   );
@@ -489,10 +504,11 @@ const placeIn = (roles: readonly HeldRole[]): Place | null => {
  * THE FILTERS ONE PERSON IS UNDER. One rule, for the counts and for every
  * screen's list:
  *
- *  - Everybody: anybody with a role on the course, an admin, and a
- *    participant who holds a place, has been offered one or has left. Not
- *    somebody who gave a place back or said no to an invitation: they are
- *    listed under `gave-back` alone.
+ *  - Everybody: anybody holding a role on the course (a lapsed one does
+ *    not count: the person is listed, marked lapsed, under no filter), an
+ *    admin, and a participant who holds a place, has been offered one or has
+ *    left. Not somebody who gave a place back or said no to an invitation:
+ *    they are listed under `gave-back` alone.
  *  - Participants and Coming: a place said yes to, placed or finished.
  *  - Facilitators, Reviewers, Leads: the role, while it holds.
  *  - Offered: a place or an invitation not answered yet.
@@ -501,7 +517,7 @@ const placeIn = (roles: readonly HeldRole[]): Place | null => {
 export function filtersOf(roles: readonly HeldRole[], isAdmin: boolean): FilterKey[] {
   const place = placeIn(roles);
   const status = place?.status ?? null;
-  const staff = roles.some((role) => role.kind !== "participant");
+  const staff = roles.some((role) => role.kind !== "participant" && role.standing === "holds");
   const gone = status === "gave-back" || status === "declined";
   const out: FilterKey[] = [];
   if (isAdmin || staff || (place !== null && !gone)) out.push("everybody");
@@ -575,7 +591,8 @@ export function everybodyView(facts: EverybodyFacts, reader: { kind: EverybodyRe
 
   const counts = Object.fromEntries([...ROLE_FILTERS, ...STATUS_FILTERS].map((key) => [key, 0])) as Record<FilterKey, number>;
   for (const person of people) for (const key of person.filters) counts[key] += 1;
-  // An admin with no role on the course is in Everybody and Admins, once.
+  // An admin with no role on the course is in Everybody and Admins, once. Everybody counts the site admins
+  // because the People list's own total does; Participants, the number taking the course, counts none of them.
   for (const uid of admins) {
     if (roles.has(uid)) continue;
     counts.everybody += 1;
@@ -606,7 +623,9 @@ export type HubSeat = { groupId: string | null; told: boolean };
  * WHO HOLDS A PLACE, AND WHERE EACH ONE SITS: what the hub's screens ask of
  * a combined form through `listPlaceHolders`, in that shape (`holders`, by
  * name, the way `placeHoldersOn` sorts them), with each holder's seat on the
- * run beside it.
+ * run beside it. Only holders have a seat here, and only one still on the
+ * run: it carries no seat status, so a screen that must tell somebody who
+ * left from somebody not placed yet reads the run's seats itself.
  */
 export type HubPlaces = {
   holders: PlaceHolder[];

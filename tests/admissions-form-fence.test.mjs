@@ -5489,7 +5489,7 @@ const PER_COURSE_READERS = new Map([
       doors: ["loadEverybodyOnIntake"],
       why:
         "everybody on one course in a term, for an admin and the course's lead, for a term of either kind: an intake's own " +
-        "applications and run, or a combined form's People tab model; hands on the list, never the term",
+        "applications and run, or a combined form's People tab model, and who leads the run through readRunLead to hold a session given to somebody to its bar; hands on the list, never the term",
     },
   ],
   [

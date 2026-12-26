@@ -5,46 +5,60 @@
  *   src/lib/applications/intakes/everybody/load.ts    who may have it, and the reads
  *
  * There is no route or page for it yet, so the gate is held here where every
- * future screen will meet it: `loadEverybodyOnIntake`, handed the session a
- * request would arrive with. A view-as session IS the member it views as
- * (the session is swapped), so it is asked here as that member's session.
+ * future screen will meet it: `loadEverybodyOnIntake` and `hubPlacesOn`,
+ * handed the session a request would arrive with. A view-as session is the
+ * member it views as, AND carries a live marker: it is refused by the marker,
+ * whoever it views, the lead included.
  *
  * Held, for a term of EITHER kind:
  *
  *  1. WHO: an admin and the course's own lead are given the list; a reviewer
- *     is told it is not theirs; everybody else (signed out, a member, somebody
- *     taking the course, a facilitator of one of its groups, the lead of
- *     another course of the term, committee with no role on it, SU-recognised
- *     or not, and a view-as session as a member) is answered as for a course
- *     that is not there. Never an empty list, and nothing is written.
- *  2. EACH PLACE, from records built the way the deciding package and the
- *     person's own reply leave them: a place sent and not answered, "I'm
- *     coming", "I can't make it", an invitation not answered, accepted and
- *     turned down, a second place in the term, placed in a group and told or
- *     not, left, and taken off. For Autumn's combined form, the People tab's
- *     own seed, unchanged, and the People tab's own rows agree with the list.
+ *     is told it is not theirs; everybody else (signed out, a pending account,
+ *     a member, somebody taking the course, a facilitator of one of its
+ *     groups, the lead of another course of the term, the lead of the same
+ *     course on Autumn's form, committee with no role on it, SU-recognised or
+ *     not, and any view-as session) is answered as for a course that is not
+ *     there. Never an empty list, and nothing is written.
+ *  2. EACH PLACE, made by the product's own writers wherever they run in this
+ *     store: the decision (`changeDecision`), the send (`sendDecision`), the
+ *     invitation (`inviteToIntake`), the person's reply (`recordIntakeReply`),
+ *     and on Autumn's form the second place (`giveSecondPlace`). A place sent
+ *     and not answered, "I'm coming", "I can't make it", an invitation not
+ *     answered, accepted and turned down, a second place, placed in a group
+ *     and told or not, left, taken off, put back after a take-off, finished;
+ *     and nobody on hold, told not this time, or kept back for a check. For
+ *     Autumn's combined form, the People tab's own seed, unchanged, and the
+ *     People tab's own rows agree with the list.
  *  3. ROLES AND STANDING: the lead, reviewers, facilitators by group, the
- *     run's track lead, a session given today; a lead and a reviewer who no
- *     longer meet the bar are returned lapsed and counted in no filter of
- *     their kind.
+ *     run's track lead, a session given today; a lead or a reviewer who no
+ *     longer meets the bar, or whose account is gone, is listed lapsed and
+ *     counted nowhere.
  *  4. WHAT IT NEVER HOLDS: no field outside the list below, no application
- *     answer, no reply's reason, no access requirement, no score, no conduct
- *     record, and the account's address only to an admin and the lead.
+ *     answer, no reply's reason, no decider's message, no hold's reason, no
+ *     access requirement, no score, no conduct record, and the account's
+ *     address only to an admin and the lead.
  *  5. THE NARROW ANSWER the hub reads: for a combined form exactly
  *     `listPlaceHolders`, for an intake the same rule as the list, with each
- *     holder's seat; nothing for anybody the gate refuses.
+ *     holder's seat; a refusal, never an empty course, for anybody else.
  *
- * Real: both modules and everything under them, the person's reply
- * (`recordIntakeReply`), the People tab's model and loader. Faked: what the
- * hand-over world fakes (the Admin SDK handle, the session, the mail door).
+ * WHAT IS PLANTED, AND WHY: the seats (allocation, Publish, leaving, a
+ * take-off and putting somebody back are course routes with their own suites,
+ * and none of them is the reply, the invitation or the send; each seat here is
+ * stored as `tests/lib/peopleWorld.mjs`'s `seat` stores one), the registers
+ * that name a session given to somebody (the cover route's own suite drives
+ * it), one review and the private and conduct records (planted only to prove
+ * the list never reads them), and the mark of an application kept back for a
+ * check (the applicant's own send writes it for a waiting account, which
+ * `tests/intake-kept-back.test.mjs` drives; the decision and the send here are
+ * real, and both refuse it).
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, COURSE, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
-import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
-import { A as AUTUMN_A, AGI, B as AUTUMN_B, C as AUTUMN_C, ROUND, peopleSeed, ANSWER as AUTUMN_ANSWER, ACCESS as AUTUMN_ACCESS, SAM_SAID } from "./lib/peopleWorld.mjs";
+import { A as AUTUMN_A, AGI, B as AUTUMN_B, C as AUTUMN_C, ROUND, TAIS, peopleSeed, ANSWER as AUTUMN_ANSWER, ACCESS as AUTUMN_ACCESS, SAM_SAID } from "./lib/peopleWorld.mjs";
 
 /** Tue 16 Feb 2027, noon in London: week 2 of Spring. Every read here is handed its own clock; this pins the rest. */
 const NOW = new Date("2027-02-16T12:00:00Z");
@@ -55,6 +69,11 @@ const { world, reset, lib, sessionOf } = made;
 const load = await lib("applications", "intakes", "everybody", "load.ts");
 const model = await lib("applications", "intakes", "everybody", "model.ts");
 const replies = await lib("applications", "intakes", "apply", "replyStore.ts");
+const decideLib = await lib("applications", "intakes", "decide", "store.ts");
+const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
+const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
+const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const formSecondPlace = await lib("applications", "intake", "secondPlace.ts");
 const repo = await lib("applications", "repo.ts");
 const people = await lib("applications", "people", "load.ts");
 
@@ -63,6 +82,11 @@ const people = await lib("applications", "people", "load.ts");
 // ---------------------------------------------------------------------------
 
 const at = (iso) => new Date(iso);
+/** The decisions, the sends, the invitations, and the replies (the store's own clock stamps a reply). */
+const DECIDED_ON = at("2027-01-28T10:00:00Z");
+const SENT_ON = at("2027-01-29T10:00:00Z");
+const INVITED_ON = at("2027-02-01T10:00:00Z");
+const REPLIED_ON = at("2027-02-02T10:00:00Z");
 
 const SPRING_A = "agi-spring-2027-group-a__grp00011";
 const SPRING_B = "agi-spring-2027-group-b__grp00012";
@@ -71,6 +95,8 @@ const SPRING_B = "agi-spring-2027-group-b__grp00012";
 const NEVER = {
   answer: "An answer only the committee reads about strategy.",
   reason: "Lectures clash with every session this term.",
+  message: "A message from the deciders that only the person reads.",
+  hold: "Waiting to hear about the person's timetable.",
   access: "A step-free room, please, near the lift.",
   score: "A reviewer's note that only deciders read.",
   conduct: "A conduct note only admins may read.",
@@ -83,11 +109,15 @@ const extra = {
   kofi: session("kofi", "member", false, "Kofi Asante"),
   sana: session("sana", "member", false, "Sana Malik"),
   hugo: session("hugo", "committee", false, "Hugo Brandt"),
+  lena: session("lena", "member", false, "Lena Fischer"),
+  milo: session("milo", "member", false, "Milo Grant"),
+  pia: session("pia", "member", false, "Pia Moreau"),
+  hana: session("hana", "member", false, "Hana Novak"),
+  keira: session("keira", "member", false, "Keira Doyle"),
 };
+const nameOf = (uid) => (extra[uid] ?? CAST[uid]).displayName;
 
-const result = (outcome, sentAt = at("2027-01-29T10:00:00Z")) => ({ outcome, sentAt, message: "", bookingLink: null, suggestedIntake: null });
-
-/** A person's own application to an intake, sent, as the send leaves it. */
+/** A person's own application to an intake, sent, before anything is decided about it. */
 function sentApp(uid, intakeId, over = {}) {
   return {
     termId: TERM,
@@ -95,7 +125,7 @@ function sentApp(uid, intakeId, over = {}) {
     courseId: null,
     uid,
     email: `${uid}@example.com`,
-    displayName: (extra[uid] ?? CAST[uid]).displayName,
+    displayName: nameOf(uid),
     via: "form",
     stage: "sent",
     answers: { [`${intakeId}-own`]: { why: NEVER.answer } },
@@ -108,17 +138,15 @@ function sentApp(uid, intakeId, over = {}) {
   };
 }
 
-/** The row the send writes on the run beside a place. */
-const row = (runId, uid, intakeId, status = "accepted") => ({
-  runId,
-  courseId: runId === RUN_TWO ? "alignment-research__c0urse04" : COURSE.agi,
-  uid,
-  displayName: uid,
-  status,
-  fromForm: { roundId: TERM, programmeId: intakeId },
-});
+/** Every email an intake can send, tested as its wording stands: what a send and an invitation ask first. */
+const KINDS = ["accept", "lets-talk", "another-course", "invitation", "not-this-time", "reversal", "second-place"];
+function tested(intakeId) {
+  const emailTests = {};
+  for (const kind of KINDS) emailTests[kind] = { byUid: "zach", at: DECIDED_ON, wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) };
+  return { termId: TERM, intakeId, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests, outcomeWording: {}, questionsLockedAt: null };
+}
 
-/** A learner's seat as allocation and Publish leave one. */
+/** A learner's seat as allocation and Publish leave one (`peopleWorld.mjs`'s `seat`): placed and told, unless said. */
 const seat = (runId, uid, groupId, over = {}) => ({
   runId,
   courseId: COURSE.agi,
@@ -136,7 +164,7 @@ const seat = (runId, uid, groupId, over = {}) => ({
   ...over,
 });
 
-/** A register whose session was given to somebody. */
+/** A register whose session was given to somebody, as the cover route stores one. */
 const givenRegister = (runId, groupId, weekNumber, byUid, until) => ({
   runId,
   groupId,
@@ -147,26 +175,45 @@ const givenRegister = (runId, groupId, weekNumber, byUid, until) => ({
   cover: { kind: "given", byUid, at: at("2027-02-15T09:00:00Z"), covering: ["sofia"], grantedByUid: "tess", grantedAt: at("2027-02-15T09:00:00Z"), until },
 });
 
+const must = (answer, what) => {
+  assert.equal(answer?.ok, true, `${what}: ${JSON.stringify(answer)}`);
+  return answer;
+};
+const ACCEPT = { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null };
+const decide = (uid, change, who = "tess") => decideLib.changeDecision(world.db, sessionOf(who), TERM, INTAKE, uid, change, DECIDED_ON);
+const send = (uid, who = "tess", message = "") => sendLib.sendDecision(world.db, sessionOf(who), TERM, INTAKE, uid, { message }, SENT_ON);
+const invite = (who, uid, message = "") => inviteLib.inviteToIntake(world.db, sessionOf(who), TERM, INTAKE_TWO, uid, INVITED_ON, { message });
+const reply = (uid, intakeId, answer, reason = "") =>
+  replies.recordIntakeReply(world.db, { uid, displayName: nameOf(uid) }, TERM, intakeId, answer, reason, REPLIED_ON);
+
+/** Everybody AGI Strategy sends a place to, by the lead's decision and send. */
+const ACCEPTED = ["amara", "rahul", "dev", "tariq", "nina", "omar", "ines", "bea", "lena", "milo"];
+
 /**
  * SPRING 2027. AGI Strategy (`INTAKE`) takes applications by its form: Tess
  * leads it, Lloyd reviews it, its run has Group A (Rahul) and Group B
  * (Sofia), and Claudia is given Group B's week 2 until midnight. Alignment
  * Research (`INTAKE_TWO`) is joined by invitation, led by Nadia.
  *
- * On AGI Strategy: Amara and Rahul said they are coming and are in Group A,
- * told; Dev said so and is in Group B, not told; Tariq was sent a place and
- * has not answered; Nina said she can't make it; Omar left the run; Ines was
- * taken off it; Bea said she is coming and holds a second place, an
- * invitation an admin made to Alignment Research, which she accepted. Kofi
- * was told not this time and Sana never sent hers.
+ * On AGI Strategy, every place decided and sent by Tess unless said: Amara
+ * and Rahul said they are coming and are in Group A, told; Dev said so and is
+ * in Group B, not told; Tariq has not answered; Nina said she can't make it;
+ * Omar left the run; Ines was taken off it; Lena was taken off and put back,
+ * in Group B; Milo finished; Bea said she is coming and is in no group. Pia
+ * already held a place on Alignment Research, so hers here is a second place
+ * an admin sent. Kofi was told not this time, Hana is on hold, Keira's
+ * application is kept back for a check, and Sana never sent hers.
  *
- * On Alignment Research: Bea (above), Kofi invited and not answered, Sana
- * invited and said no thanks.
+ * On Alignment Research, invited by Nadia unless said: Pia accepted (her
+ * first place); Bea accepted an invitation an admin made her second place;
+ * Kofi has not answered; Sana said no thanks.
  */
 async function springWorld() {
   const seed = applySeed();
   const term = seed[`admissionRounds/${TERM}`];
   term.programmes[INTAKE_TWO].joinMode = "invitation";
+  seed[settingsPath(INTAKE)] = tested(INTAKE);
+  seed[settingsPath(INTAKE_TWO)] = tested(INTAKE_TWO);
   seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
   seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running" };
   for (const [uid, who] of Object.entries(extra)) seed[`users/${uid}`] = userDoc(who);
@@ -179,22 +226,14 @@ async function springWorld() {
   });
   seed["courseGroups/agi-spring-2027-old__grp00013"] = groupDoc({ runId: RUN.agiSpring, name: "Group Z", facilitatorUids: ["yusuf"], archived: true });
 
-  for (const uid of ["amara", "rahul", "dev", "tariq", "nina", "omar", "ines", "bea"]) {
-    seed[appPath(uid, INTAKE)] = sentApp(uid, INTAKE, { result: result("accept") });
-    seed[`courseApplications/${RUN.agiSpring}__${uid}`] = row(RUN.agiSpring, uid, INTAKE);
-  }
+  for (const uid of [...ACCEPTED, "pia", "kofi", "hana"]) seed[appPath(uid, INTAKE)] = sentApp(uid, INTAKE);
   seed[appPath("bea", INTAKE)].email = NEVER.appliedAddress;
-  seed[appPath("kofi", INTAKE)] = sentApp("kofi", INTAKE, { result: result("not-this-time") });
+  // Kept back for a check, as the applicant's own send stores it for a waiting account (planted: see the head).
+  seed[appPath("keira", INTAKE)] = sentApp("keira", INTAKE, { keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: at("2027-01-20T10:00:00Z") } });
   seed[appPath("sana", INTAKE)] = sentApp("sana", INTAKE, { stage: "started", sentAt: null });
-  const invitation = (uid, over = {}) =>
-    sentApp(uid, INTAKE_TWO, { via: "invitation", stage: "started", sentAt: null, invitedByUid: "nadia", result: result("invitation", at("2027-02-01T10:00:00Z")), reply: null, ...over });
-  seed[appPath("bea", INTAKE_TWO)] = invitation("bea", { invitedByUid: "zach", secondPlaceByUid: "zach" });
-  seed[appPath("kofi", INTAKE_TWO)] = invitation("kofi");
-  seed[appPath("sana", INTAKE_TWO)] = invitation("sana");
 
   // Where the committee's thoughts and a person's private answers are kept: the list reads none of them.
   seed[`intakeReviews/${TERM}__${INTAKE}__amara__lloyd`] = { termId: TERM, intakeId: INTAKE, applicantUid: "amara", reviewerUid: "lloyd", notes: NEVER.score, scores: { q: 9 } };
-  seed[`intakeDecisions/${TERM}__${INTAKE}__amara`] = { termId: TERM, intakeId: INTAKE, uid: "amara", outcome: "accept", message: NEVER.score };
   seed[`admissionApplicationPrivate/${TERM}__amara`] = { roundId: TERM, uid: "amara", accessRequirements: NEVER.access };
   seed["memberConductFlags/amara"] = { uid: "amara", reason: NEVER.conduct, setByUid: "zach", setAt: at("2027-01-01T10:00:00Z") };
 
@@ -205,23 +244,46 @@ async function springWorld() {
     ...givenRegister(RUN.agiSpring, SPRING_A, 1, "tess", undefined),
     cover: { kind: "self", byUid: "tess", at: at("2027-02-09T18:00:00Z"), covering: ["rahul"] },
   };
-  reset(seed, { now: () => at("2027-02-02T10:00:00Z") });
+  reset(seed, { now: () => REPLIED_ON });
+
+  // Pia's first place: Nadia's invitation to Alignment Research, accepted.
+  must(await invite("nadia", "pia"), "Nadia invites Pia");
+  assert.equal((await reply("pia", INTAKE_TWO, "accepted")).changed, true);
+
+  // AGI Strategy decides, and sends.
+  for (const uid of ACCEPTED) must(await decide(uid, uid === "amara" ? { ...ACCEPT, message: NEVER.message } : ACCEPT), `decide ${uid}`);
+  must(await decide("pia", ACCEPT), "decide pia");
+  must(await decide("kofi", { ...ACCEPT, outcome: "not-this-time" }), "decide kofi");
+  must(await decide("hana", { kind: "hold", reason: NEVER.hold, lookAgainOn: null }), "hold hana");
+  for (const uid of [...ACCEPTED, "kofi"]) must(await send(uid), `send ${uid}`);
+  // Pia holds a place elsewhere, so this one is a second place: the lead may not send it, an admin does, with a message.
+  assert.equal((await send("pia")).status, 403, "a lead's send of a second place is refused");
+  const second = must(await send("pia", "zach", "A second place, with our thanks."), "an admin sends Pia's second place");
+  assert.equal(second.value.secondPlace, true);
+  // Keira's application is kept back: no decision is taken on it, so nothing can be sent.
+  assert.equal((await decide("keira", ACCEPT)).ok, false, "a kept-back application takes no decision");
+
+  // Alignment Research's invitations: Bea's is an admin's second place, the others Nadia's.
+  must(await invite("zach", "bea", "A second place on Alignment Research."), "Zach invites Bea");
+  must(await invite("nadia", "kofi"), "Nadia invites Kofi");
+  must(await invite("nadia", "sana"), "Nadia invites Sana");
 
   // Each answer the person's own reply route writes.
-  const reply = (uid, intakeId, answer, reason = "") =>
-    replies.recordIntakeReply(world.db, { uid, displayName: (extra[uid] ?? CAST[uid]).displayName }, TERM, intakeId, answer, reason, at("2027-02-02T10:00:00Z"));
-  for (const uid of ["amara", "rahul", "dev", "omar", "ines", "bea"]) await reply(uid, INTAKE, "coming");
+  for (const uid of ["amara", "rahul", "dev", "omar", "ines", "bea", "lena", "milo"]) await reply(uid, INTAKE, "coming");
   await reply("nina", INTAKE, "cannot", NEVER.reason);
   await reply("bea", INTAKE_TWO, "accepted");
   await reply("sana", INTAKE_TWO, "declined");
 
-  // Then the groups, as allocation, Publish, leaving and a take-off leave the seats.
+  // Then the seats, as allocation, Publish, leaving, a take-off and putting somebody back leave them (planted: see the head).
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__amara`, seat(RUN.agiSpring, "amara", SPRING_A));
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__rahul`, seat(RUN.agiSpring, "rahul", SPRING_A));
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__dev`, seat(RUN.agiSpring, "dev", SPRING_B, { allocatedEmailAt: null }));
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__omar`, seat(RUN.agiSpring, "omar", SPRING_B, { status: "withdrawn", droppedOutAt: at("2027-02-12T10:00:00Z") }));
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__ines`, seat(RUN.agiSpring, "ines", null, { status: "removed", droppedOutAt: at("2027-02-15T09:00:00Z"), allocatedEmailAt: null }));
+  world.db.seed(`courseEnrolments/${RUN.agiSpring}__lena`, seat(RUN.agiSpring, "lena", SPRING_B, { droppedOutAt: at("2027-02-08T09:00:00Z"), putBackAt: at("2027-02-09T09:00:00Z") }));
+  world.db.seed(`courseEnrolments/${RUN.agiSpring}__milo`, seat(RUN.agiSpring, "milo", SPRING_A, { status: "completed" }));
   world.db.seed(`courseEnrolments/${RUN.agiSpring}__sofia`, seat(RUN.agiSpring, "sofia", SPRING_B, { role: "facilitator" }));
+  world.mail.length = 0;
 }
 
 /**
@@ -254,6 +316,7 @@ const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [p
 /** [uid or null, what they are, what they are answered]. */
 const SPRING_READERS = [
   [null, "somebody signed out", "none"],
+  ["wen", "an account waiting for approval", "none"],
   ["nobody", "a member on nothing", "none"],
   ["amara", "somebody taking the course", "none"],
   ["rahul", "a facilitator of one of its groups, taking it too", "none"],
@@ -261,6 +324,7 @@ const SPRING_READERS = [
   ["lloyd", "its reviewer", "not-yours"],
   ["tess", "its lead", "ok"],
   ["nadia", "the lead of another course of the term", "none"],
+  ["claudia", "the lead of the same course on Autumn's form, given a session here today", "none"],
   ["hugo", "committee, not SU-recognised, with no role on it", "none"],
   ["yusuf", "SU-recognised committee with no role on it", "none"],
   ["zach", "an admin", "ok"],
@@ -295,11 +359,20 @@ describe("1. who is given the list", () => {
     assert.equal(world.mail.length, 0);
   });
 
-  test("a view-as session is the member it views as, and is refused as that member", async () => {
+  test("a view-as session is refused by its marker, even one viewing the lead", async () => {
     await springWorld();
-    // An admin viewing as Amara arrives with Amara's session: the swap is the whole of view-as.
-    assert.equal((await spring("amara")).status, "none");
-    assert.equal((await spring("tess")).status, "ok", "the same course, read by its lead, is there");
+    const form = await repo.loadTermForHub(world.db, TERM);
+    // An admin viewing as Tess arrives with Tess's session and a live marker: the session alone would pass the gate.
+    world.viewAs = true;
+    try {
+      assert.deepEqual(await spring("tess"), { status: "none" }, "viewing as the lead");
+      assert.deepEqual(await spring("amara"), { status: "none" }, "viewing as a member");
+      assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf("tess"), form, INTAKE), { status: "none" }, "the hub's answer too");
+    } finally {
+      world.viewAs = false;
+    }
+    assert.equal((await spring("tess")).status, "ok", "the lead's own session is let in");
+    assert.equal((await load.hubPlacesOn(world.db, sessionOf("tess"), form, INTAKE)).status, "ok");
   });
 
   test("an Autumn programme: the admin and its lead; a reviewer told it is not theirs; nobody else; nothing written", async () => {
@@ -349,8 +422,17 @@ describe("2. each place on an intake", () => {
     assert.equal(status("nina"), "gave-back", "\"I can't make it\"");
     assert.equal(status("omar"), "left");
     assert.equal(status("ines"), "taken-off");
+    assert.equal(status("lena"), "placed", "put back after a take-off");
+    assert.equal(status("milo"), "finished");
+    assert.equal(status("pia"), "offered", "a second place sent and not answered");
     assert.equal(personOf(view, "kofi"), null, "told not this time: not on the course");
+    assert.equal(personOf(view, "hana"), null, "on hold: not on the course");
+    assert.equal(personOf(view, "keira"), null, "kept back for a check: not on the course");
     assert.equal(personOf(view, "sana"), null, "never sent: not on the course");
+    assert.deepEqual(placeOf(view, "lena").group, { id: SPRING_B, name: "Group B", told: true });
+    assert.deepEqual(placeOf(view, "milo").group, { id: SPRING_A, name: "Group A", told: true });
+    assert.ok(personOf(view, "lena").filters.includes("participants") && !personOf(view, "lena").filters.includes("left"));
+    assert.ok(personOf(view, "milo").filters.includes("participants"));
 
     assert.deepEqual(placeOf(view, "amara").group, { id: SPRING_A, name: "Group A", told: true });
     assert.deepEqual(placeOf(view, "dev").group, { id: SPRING_B, name: "Group B", told: false });
@@ -371,19 +453,46 @@ describe("2. each place on an intake", () => {
     assert.equal(placeOf(view, "sana").status, "declined");
     assert.equal(placeOf(view, "bea").status, "coming");
     assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: true, byInvitation: true });
+    assert.deepEqual(placeOf(view, "pia").marks, { secondPlace: false, byInvitation: true }, "Pia's first place");
     assert.equal(placeOf(view, "kofi").marks.byInvitation, false, "an invitation not answered has brought no place yet");
     assert.ok(personOf(view, "kofi").filters.includes("offered"));
     assert.ok(personOf(view, "sana").filters.includes("gave-back") && !personOf(view, "sana").filters.includes("everybody"));
   });
 
-  test("the second place is marked on both courses, and on nobody else", async () => {
+  test("a second place is marked on the place that IS the second, by its own record, and on nothing else", async () => {
     await springWorld();
-    const { view } = await spring("zach");
-    assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: true, byInvitation: false });
-    for (const person of view.people) {
-      const place = placeOf(view, person.uid);
-      if (place && person.uid !== "bea") assert.equal(place.marks.secondPlace, false, person.uid);
+    const marked = (view) => view.people.filter((person) => placeOf(view, person.uid)?.marks.secondPlace).map((person) => person.uid);
+    // AGI Strategy: Pia's accept was sent as a second place (the decision's own mark); Bea's place here is her first.
+    for (const who of ["tess", "zach"]) {
+      const { view } = await spring(who);
+      assert.deepEqual(marked(view), ["pia"], who);
+      assert.deepEqual(placeOf(view, "bea").marks, { secondPlace: false, byInvitation: false }, `${who}: Bea's first place`);
     }
+    // Alignment Research: Bea's invitation was made a second place (its own mark); Pia's place there is her first.
+    for (const who of ["nadia", "zach"]) assert.deepEqual(marked((await spring(who, INTAKE_TWO)).view), ["bea"], who);
+  });
+
+  test("a place on a course the person has since left makes no other place a second one", async () => {
+    await springWorld();
+    // Bea leaves Alignment Research's run. Her application there still says she holds a place, as nothing a leave
+    // does changes an intake's application, and her place on AGI Strategy was her first all along.
+    world.db.seed(`courseEnrolments/${RUN_TWO}__bea`, { ...seat(RUN_TWO, "bea", null), courseId: "alignment-research__c0urse04", status: "withdrawn", droppedOutAt: at("2027-02-14T10:00:00Z") });
+    const there = (await spring("nadia", INTAKE_TWO)).view;
+    assert.equal(placeOf(there, "bea").status, "left");
+    assert.equal(placeOf(there, "bea").marks.secondPlace, false, "a place that no longer holds is no second place");
+    const here = (await spring("tess")).view;
+    assert.equal(placeOf(here, "bea").marks.secondPlace, false);
+  });
+
+  test("the intake's decisions are read only for a decider of THIS intake", async () => {
+    await springWorld();
+    const read = await lib("applications", "intakes", "decide", "read.ts");
+    assert.deepEqual([...(await read.readSecondPlacesSent(world.db, sessionOf("tess"), TERM, INTAKE))], ["pia"]);
+    assert.deepEqual([...(await read.readSecondPlacesSent(world.db, sessionOf("zach"), TERM, INTAKE))], ["pia"]);
+    for (const uid of ["nadia", "lloyd", "amara", "yusuf"]) {
+      assert.deepEqual([...(await read.readSecondPlacesSent(world.db, sessionOf(uid), TERM, INTAKE))], [], uid);
+    }
+    assert.deepEqual([...(await read.readSecondPlacesSent(world.db, sessionOf("nadia"), TERM, INTAKE_TWO))], [], "Alignment Research sent no accept");
   });
 
   test("an intake's place agrees with holdsAPlace for everybody sent one", async () => {
@@ -429,6 +538,7 @@ describe("2. each place on an Autumn programme, from the People tab's own seed",
     assert.equal(status(admin, "sana"), "declined");
     for (const uid of ["ines", "sana"]) assert.equal(personOf(lead, uid), null, `${uid} is not the lead's to read`);
     for (const uid of ["wen", "omar"]) assert.equal(personOf(admin, uid), null, `${uid} is on nobody's AGI Strategy list`);
+    for (const view of [lead, admin]) for (const person of view.people) assert.equal(placeOf(view, person.uid)?.marks.secondPlace ?? false, false, person.uid);
 
     assert.deepEqual(placeOf(lead, "amara").group, { id: AUTUMN_B, name: "Group B", told: true });
     assert.deepEqual(placeOf(lead, "kofi").group, { id: AUTUMN_B, name: "Group B", told: false });
@@ -456,6 +566,25 @@ describe("2. each place on an Autumn programme, from the People tab's own seed",
         if (row.category !== "holding") assert.ok(!holding, `${row.uid} holds no place on the tab`);
       }
     }
+  });
+
+  test("an admin's exception marks the second programme's place, and only that one", async () => {
+    autumnWorld();
+    // Wen holds Technical AI Safety, her first choice. An admin gives her a second place on AGI Strategy, by the
+    // second place's own writer (it emails her the admin's message; the mail door records it and sends nothing).
+    const given = await formSecondPlace.giveSecondPlace(world.db, sessionOf("zach"), ROUND, "wen", {
+      programmeId: AGI,
+      reason: "Room in the Tuesday group.",
+      message: "We'd like to offer you a second place.",
+    });
+    assert.equal(given.ok, true, JSON.stringify(given));
+    const agi = (await autumn("zach")).view;
+    assert.equal(placeOf(agi, "wen").status, "offered");
+    assert.deepEqual(placeOf(agi, "wen").marks, { secondPlace: true, byInvitation: false });
+    assert.equal(placeOf((await autumn("claudia")).view, "wen").marks.secondPlace, true, "the programme's lead reads the mark too");
+    const tais = (await everybody("zach", ROUND, TAIS, AUTUMN_NOW)).view;
+    assert.ok(model.placeHolds(placeOf(tais, "wen")), "her first place");
+    assert.equal(placeOf(tais, "wen").marks.secondPlace, false, "her first place carries no mark");
   });
 
   test("before decisions have gone out, nobody is a participant, as on the People tab", async () => {
@@ -493,15 +622,16 @@ describe("3. roles and standing", () => {
     assert.deepEqual(personOf(view, "tess").roles.map((role) => role.kind), ["lead"], "a lead covering a register themselves is the lead");
     assert.deepEqual(view.admins.map((admin) => admin.uid), ["zach"]);
     assert.equal(personOf(view, "zach"), null, "an admin with no role on the course is in admins alone");
+    // Everybody counts the site admin (Zach, named on nothing here), as the People list's own total does.
     assert.deepEqual(view.counts, {
-      everybody: 12,
-      participants: 4,
+      everybody: 15,
+      participants: 6,
       facilitators: 2,
       reviewers: 1,
       leads: 1,
       admins: 1,
-      offered: 1,
-      coming: 4,
+      offered: 2,
+      coming: 6,
       left: 2,
       "gave-back": 1,
     });
@@ -531,7 +661,24 @@ describe("3. roles and standing", () => {
     assert.deepEqual(roleOf(view, "lloyd", "reviewer"), { kind: "reviewer", from: "term", standing: "lapsed" });
     assert.equal(view.counts.leads, 0);
     assert.equal(view.counts.reviewers, 0);
-    assert.ok(personOf(view, "tess").filters.includes("everybody") && !personOf(view, "tess").filters.includes("leads"));
+    assert.deepEqual(personOf(view, "tess").filters, [], "listed, marked lapsed, and counted nowhere");
+    assert.deepEqual(personOf(view, "lloyd").filters, []);
+    assert.equal(view.counts.everybody, 13, "the two whose only tie is a lapsed role are not in Everybody");
+  });
+
+  test("a lead and a reviewer whose accounts are gone are listed lapsed, and counted nowhere", async () => {
+    await springWorld();
+    await world.db.collection("users").doc("tess").delete();
+    await world.db.collection("users").doc("lloyd").delete();
+    const { view } = await spring("zach");
+    assert.deepEqual(roleOf(view, "tess", "lead"), { kind: "lead", from: "term", standing: "lapsed" });
+    assert.deepEqual(roleOf(view, "lloyd", "reviewer"), { kind: "reviewer", from: "term", standing: "lapsed" });
+    for (const uid of ["tess", "lloyd"]) {
+      assert.equal(personOf(view, uid).name, "NAISI member", `${uid}: an account that is gone has no name to show`);
+      assert.equal(personOf(view, uid).email, null);
+      assert.deepEqual(personOf(view, uid).filters, []);
+    }
+    assert.deepEqual([view.counts.leads, view.counts.reviewers, view.counts.everybody], [0, 0, 13]);
   });
 
   test("the same on Autumn, and an account that is gone stands for nothing", async () => {
@@ -652,8 +799,8 @@ describe("4. what the list never holds", () => {
     for (const [uid] of SPRING_READERS.filter(([, , want]) => want !== "ok")) {
       const outcome = await spring(uid);
       assert.ok(!JSON.stringify(outcome).includes("@"), `${uid} is handed no address`);
-      const places = await load.hubPlacesOn(world.db, asWho(uid), await repo.loadTermForHub(world.db, TERM), INTAKE);
-      assert.deepEqual([places.holders, [...places.seats]], [[], []], `${uid} is handed no holder`);
+      const answer = await load.hubPlacesOn(world.db, asWho(uid), await repo.loadTermForHub(world.db, TERM), INTAKE);
+      assert.deepEqual(answer, { status: outcome.status }, `${uid} is refused by the hub's answer as by the list`);
     }
     assert.deepEqual(model.ADDRESSES_SHOWN_TO, ["admin", "lead"]);
   });
@@ -678,7 +825,9 @@ describe("5. who holds a place, and where each sits", () => {
     autumnWorld();
     const form = await repo.loadTermForHub(world.db, ROUND);
     for (const uid of ["claudia", "zach"]) {
-      const places = await load.hubPlacesOn(world.db, sessionOf(uid), form, AGI);
+      const answer = await load.hubPlacesOn(world.db, sessionOf(uid), form, AGI);
+      assert.equal(answer.status, "ok", uid);
+      const { places } = answer;
       assert.deepEqual(places.holders, await people.listPlaceHolders(world.db, form, AGI), uid);
       for (const holder of places.holders) assert.deepEqual(Object.keys(holder).sort(), ["name", "uid"]);
       assert.deepEqual(Object.fromEntries(places.seats), {
@@ -688,27 +837,30 @@ describe("5. who holds a place, and where each sits", () => {
         zach: { groupId: AUTUMN_A, told: true },
       });
     }
-    for (const uid of ["lloyd", "rahul", "tess", "amara", null]) {
-      const places = await load.hubPlacesOn(world.db, asWho(uid), form, AGI);
-      assert.deepEqual(places.holders, [], String(uid));
+    for (const [uid, want] of [["lloyd", "not-yours"], ["rahul", "none"], ["tess", "none"], ["amara", "none"], [null, "none"]]) {
+      assert.deepEqual(await load.hubPlacesOn(world.db, asWho(uid), form, AGI), { status: want }, String(uid));
     }
   });
 
   test("an intake: the holders are the list's, by the name on their record, with their seats", async () => {
     await springWorld();
     const form = await repo.loadTermForHub(world.db, TERM);
-    const places = await load.hubPlacesOn(world.db, sessionOf("tess"), form, INTAKE);
-    assert.deepEqual(places.holders.map((holder) => holder.uid), ["amara", "bea", "dev", "rahul", "tariq"]);
+    const answer = await load.hubPlacesOn(world.db, sessionOf("tess"), form, INTAKE);
+    assert.equal(answer.status, "ok");
+    const { places } = answer;
+    assert.deepEqual(places.holders.map((holder) => holder.uid), ["amara", "bea", "dev", "lena", "milo", "pia", "rahul", "tariq"]);
     assert.deepEqual(places.holders[0], { uid: "amara", name: "Amara Okafor" });
     assert.deepEqual(Object.fromEntries(places.seats), {
       amara: { groupId: SPRING_A, told: true },
       dev: { groupId: SPRING_B, told: false },
+      lena: { groupId: SPRING_B, told: true },
+      milo: { groupId: SPRING_A, told: true },
       rahul: { groupId: SPRING_A, told: true },
     });
     const { view } = await spring("tess");
     const holding = view.people.filter((person) => { const place = placeOf(view, person.uid); return place && model.placeHolds(place); }).map((person) => person.uid);
     assert.deepEqual(holding.sort(), places.holders.map((holder) => holder.uid).sort(), "the list and the hub agree");
-    assert.deepEqual((await load.hubPlacesOn(world.db, sessionOf("lloyd"), form, INTAKE)).holders, [], "a reviewer");
-    assert.deepEqual((await load.hubPlacesOn(world.db, sessionOf("nadia"), form, INTAKE)).holders, [], "another course's lead");
+    assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf("lloyd"), form, INTAKE), { status: "not-yours" }, "a reviewer");
+    assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf("nadia"), form, INTAKE), { status: "none" }, "another course's lead");
   });
 });
