@@ -119,7 +119,7 @@ export default async function ProgrammeAllGroupsPage({
         </Link>
       }
     >
-      <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} />
+      <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} perCourse={perCourse} />
       <AllGroups
         roundId={view.roundId}
         programmeId={view.programmeId}
