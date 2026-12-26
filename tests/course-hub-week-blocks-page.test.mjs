@@ -78,14 +78,19 @@ describe("1. a week written as blocks, drawn", () => {
     inOrder(text, [
       "Fellowship: AGI Strategy · Week 1 of 6",
       "Who keeps the lamps",
+      // This week lists the week's sections, worked out from them, each with when it is due for
+      // Chloe's group (the stored task that covers it), and keeps the stored count and its lines.
       "This week",
       "0 of 1 done",
-      "Work through the three parts below, writing in the boxes as you go",
-      "About 60 minutes",
+      "Start with what you think",
+      "About 5 minutes · write a sentence or two",
+      "Next",
       "Before your first session, Tue 3 Nov, if you can",
-      "Talk and short answer",
-      "None this week",
-      "You will pick a topic at the end of the session",
+      "Two keepers' views",
+      "About 45 minutes · tick both pieces and write a sentence or two",
+      "Before your first session, Tue 3 Nov, if you can",
+      "What would change your mind?",
+      "About 10 minutes · write a sentence or two",
       "In all: About 60 minutes",
       "Do what you can before the session. Short of time? Do part 1.",
       "Why this week",
@@ -97,7 +102,7 @@ describe("1. a week written as blocks, drawn", () => {
       "About 60 minutes",
       "Work through the parts in order.",
       "Write your answers in the boxes below. They save as you type.",
-      "Part 1",
+      "Section 1",
       "About 5 minutes",
       "Start with what you think",
       "Write before you read anything.",
@@ -106,7 +111,7 @@ describe("1. a week written as blocks, drawn", () => {
       "Who should pay for the lamp oil?",
       "Rahul, Sofia, Claudia and admins can read your reflections. Other fellows can’t.",
       "Rahul or Sofia may read a line out in the session, without your name.",
-      "Part 2",
+      "Section 2",
       "About 45 minutes",
       "Two keepers' views",
       "Two very different keepers.",
@@ -123,7 +128,7 @@ describe("1. a week written as blocks, drawn", () => {
       "Reflect",
       "Where do the two keepers disagree?",
       "Which scene felt most true?",
-      "Part 3",
+      "Section 3",
       "What would change your mind?",
       "Look back at your number from part 1.",
       "What would you need to see next year?",
@@ -154,11 +159,15 @@ describe("1. a week written as blocks, drawn", () => {
     // Two sources to tick, each a link that opens beside the page.
     assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2);
     assert.match(html, /href="https:\/\/example\.com\/diary" target="_blank" rel="noopener noreferrer"/);
-    // No Start here or Glossary until those pages exist, and no bar.
+    // No Start here or Glossary until those pages exist.
     assert.doesNotMatch(text, /Start here|Glossary/);
-    assert.doesNotMatch(html, /role="progressbar"/);
-    // "On this page", with the parts.
-    inOrder(text, ["On this page", "This week", "0 of 1", "Why this week", "Before the session", "Start with what you think", "Two keepers' views", "What would change your mind?", "In the session", "Go further"]);
+    // This week's bar is the count's own, and the sections down the left are This week itself: no
+    // "On this page" beside a week in sections.
+    assert.equal((html.match(/role="progressbar"/g) ?? []).length, 1);
+    assert.doesNotMatch(text, /On this page/);
+    assert.match(html, /<nav[^>]*aria-label="This week’s sections"/);
+    // The first section not done is the one open on a phone and in the middle on a laptop; the others are shut.
+    assert.deepEqual([...html.matchAll(/data-open="(true|false)" data-selected="(true|false)"/g)].map((m) => `${m[1]} ${m[2]}`), ["true true", "false false", "false false"]);
   });
 
   test("week 2 holds every kind of block: what this page draws, and nothing of what a later page will", async () => {
@@ -169,20 +178,26 @@ describe("1. a week written as blocks, drawn", () => {
       "This week",
       // Chloe has done nothing and has no pack or case yet. "Parts 1 to 3" still holds readings to tick, so its row
       // is open, as it always was; the case study holds nothing but the case, so its row says Waiting. Every task counts.
+      // This week lists the sections and the case study, each with when it is due (the stored task that
+      // covers it), and the stored count: every task counts, as it always did. A section or the case
+      // that waits on the facilitator's slip says so under its row.
       "0 of 3 done",
-      "Not done yet: Parts 1 to 3 below: two shared readings, then your pack",
+      "Not done yet: Start with a base rate",
+      "About 20 minutes · tick both pieces and write a sentence or two",
       "Before your session, Tue 10 Nov",
-      "Part 4: your forecast, the week’s written answer (200 to 300 words)",
+      "Two ways to be wrong",
+      "Your pack",
+      "20 to 30 minutes · tick your pick’s reading",
+      "Before your session, Tue 10 Nov",
+      "Waiting for your pack Waiting",
+      "Your forecast, the week’s written answer",
+      "About 30 minutes · send your answer",
       "By the end of Mon 9 Nov",
-      "Waiting: Your case study: a 3-minute talk on a case from your pack",
+      "Plan and pitch",
+      "Your case study",
+      "get ready for your talk",
       "At your session, Tue 10 Nov",
       "Waiting for your case Waiting",
-      "Part 5 and the pitch",
-      "None this week",
-      "They come back in a later week",
-      "Optional, not counted: Hands-on route (optional, for coders)",
-      "An hour or more",
-      "Any time; not counted in the total",
       "In all: About 2 hours",
       "Why this week",
       "Forecasts are only useful if someone checks them. This week practises base rates and calibration, using a short guide.",
@@ -194,7 +209,7 @@ describe("1. a week written as blocks, drawn", () => {
       "Write to the society",
       "Before the session",
       "About 70 minutes, plus your forecast",
-      "Part 1",
+      "Section 1",
       "Start with a base rate",
       "A field guide to base rates",
       "section 2, “Counting”, of The forecaster’s handbook",
@@ -203,7 +218,7 @@ describe("1. a week written as blocks, drawn", () => {
       "Example Press · 2023",
       "Only the first table.",
       "Pick a question you care about. What is its base rate?",
-      "Part 2",
+      "Section 2",
       "Overconfidence, explained",
       "Score your own forecasts",
       "Notebook",
@@ -213,12 +228,12 @@ describe("1. a week written as blocks, drawn", () => {
       "Where were you most overconfident this year?",
       "Write a number.",
       "Write a reason.",
-      "Part 3",
+      "Section 3",
       "Your pack",
       "If you take markets, keep to how prices form, not to trading advice.",
-      "Part 4",
+      "Section 4",
       "Your forecast, the week’s written answer",
-      "Part 5",
+      "Section 5",
       "Plan and pitch",
       // The fill-in boxes (the action plan on week 6's page), drawn since week 6's
       // piece: the title, the count, each numbered heading with its hint and
@@ -262,7 +277,8 @@ describe("1. a week written as blocks, drawn", () => {
     assert.match(html, /<span class="sourceLead">section 2, “Counting”, of <\/span><a class="sourceTitle" href="https:\/\/example\.org\/handbook" target="_blank" rel="noopener noreferrer">The forecaster’s handbook/);
     // The hands-on route and Go further are closed until opened, and both are listed beside the page.
     assert.equal((html.match(/<details class="goDetails">/g) ?? []).length, 2);
-    inOrder(textOf(html), ["On this page", "In the session", "Go further", "Where to go next", "Hands-on route"]);
+    // Both sit in the middle under the week's sections, which This week lists down the left.
+    inOrder(textOf(html), ["In the session", "Go further", "Where to go next", "Hands-on route"]);
     // The row that is only offered carries the drawn line, never a mark that says done or not done.
     assert.doesNotMatch(textOf(html), /Not done yet: Hands-on route/);
     // The written answer is drawn now (its own page, the written answers
@@ -270,7 +286,7 @@ describe("1. a week written as blocks, drawn", () => {
     // that order, inside its part. Its two lines used to stand in the list
     // below as drawing nothing; they are held here as drawn, as strictly.
     inOrder(text, [
-      "Part 4",
+      "Section 4",
       "Your forecast, the week’s written answer",
       "Written answer",
       "Will your pack’s question come true by next year?",
@@ -278,7 +294,7 @@ describe("1. a week written as blocks, drawn", () => {
       "Give three reasons, from your pack.",
       "A strong answer names its base rate and says what would change it.",
       "Keep it: you will check it in the last week.",
-      "Part 5",
+      "Section 5",
     ]);
     // The packs are drawn (packs and cases): the Choose one a
     // facilitator gives out, with the line that says so, the questions to
@@ -608,9 +624,11 @@ describe("4. counts by This week's tasks", () => {
     assert.match(page.text, /0 of 1 done/, "one source still to tick");
     page = await w.weekPage("chloe", 1, sources("k1"));
     assert.match(page.text, /1 of 1 done/);
-    // The task's Done, and each of the three parts' Done chips.
-    assert.match(page.text, /Before your first session, Tue 3 Nov, if you can Done/);
-    for (const head of ["Part 1 · About 5 minutes Done", "Part 2 · About 45 minutes Done", "Part 3 · About 10 minutes Done"]) {
+    // Each section's Done in This week, and each of the three sections' Done chips.
+    for (const row of ["Start with what you think About 5 minutes · write a sentence or two Done", "What would change your mind? About 10 minutes · write a sentence or two Done"]) {
+      assert.ok(page.text.includes(row), row);
+    }
+    for (const head of ["Section 1 · About 5 minutes Done", "Section 2 · About 45 minutes Done", "Section 3 · About 10 minutes Done"]) {
       assert.ok(page.text.includes(head), head);
     }
   });
@@ -622,8 +640,8 @@ describe("4. counts by This week's tasks", () => {
     await w.writeBox("chloe", "k1-rp4", "w01", "Two.");
     const page = await w.weekPage("chloe", 1, sources("k1"));
     // Part 2 is done, parts 1 and 3 are not, and so the task is not.
-    assert.match(page.text, /Part 2 · About 45 minutes Done Two keepers' views/);
-    assert.match(page.text, /Part 1 · About 5 minutes Start with what you think/);
+    assert.match(page.text, /Section 2 · About 45 minutes Done Two keepers' views/);
+    assert.match(page.text, /Section 1 · About 5 minutes Start with what you think/);
     assert.match(page.text, /0 of 1 done/);
   });
 
@@ -647,7 +665,8 @@ describe("4. counts by This week's tasks", () => {
     assert.deepEqual(task.covers, ["k1-p1", "k1-p2", "k1-p3"]);
     assert.equal(task.whenText, "Before session 1, if you can");
     const page = await w.weekPage("chloe", 1);
-    assert.match(page.text, /This week 0 of 1 done Not done yet: Work through the three parts below/);
+    // This week lists the sections the task covers, under the task's own count.
+    assert.match(page.text, /This week 0 of 1 done 1 Not done yet: Start with what you think/);
     // A task whose words name nothing pastes with nothing covered, and is not counted.
     const blocks = weekOneBlocks("k3");
     blocks[0].rows[0].what = "Read and reflect before the session";
@@ -656,29 +675,30 @@ describe("4. counts by This week's tasks", () => {
     w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, pasted);
     const week3 = await w.weekPage("chloe", 3, sources("k3"));
     assert.doesNotMatch(week3.text, /\d of \d done/);
-    assert.match(week3.text, /This week Read and reflect before the session/);
+    // This week still lists the week's sections, with no count.
+    assert.match(week3.text, /This week 1 Not done yet: Start with what you think/);
   });
 
   test("work due the day before is due by the course's own time, on the reader's own day", async () => {
     // By the end of the day before, as the course says when it sets no time.
     let page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes By the end of Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes · send your answer By the end of Mon 9 Nov /);
     assert.equal((await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek.dayBeforeTime, null);
     // The course sets noon: the same task, the same day, by its time.
     w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes By noon on Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes · send your answer By noon on Mon 9 Nov /);
     const week2 = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek;
     assert.equal(week2.dayBeforeTime, "12:00");
     assert.deepEqual(week2.rows[1].due, { dateKey: "2026-11-09", moved: false });
     // On the day itself.
     at("2026-11-09T08:00:00Z");
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes By noon today, Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes · send your answer By noon today, Mon 9 Nov /);
     // Any other time is said as the house says a time.
     w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes By 5:30pm today, Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes · send your answer By 5:30pm today, Mon 9 Nov /);
     // The offered row and the row with nothing to do travel as they are, and count for nothing.
     const rows = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek.rows;
     assert.deepEqual(rows.map((row) => row.type), ["task", "task", "task", "none", "optional"]);

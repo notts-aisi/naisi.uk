@@ -1,12 +1,15 @@
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
+import { FINISH_FAILED } from "@/lib/courses/handIns/words";
 import { REFLECTION_NOT_SAVED } from "@/lib/courses/memberPageWords";
 import { routeRefusalOf } from "../routeRefusal";
 
 /**
  * THE WRITES OF A PERSON'S OWN BOXES ON A WEEK PAGE: a reflection box
- * (`ReflectStop`, `PUT /api/courses/runs/[runId]/reflections/[promptId]`) and
- * a fill-in box (`FillInCard`, `PUT /api/courses/runs/[runId]/fill-in-boxes/
- * [boxId]`). Each sends what the box holds and resolves to the stored row.
+ * (`ReflectStop`, `PUT /api/courses/runs/[runId]/reflections/[promptId]`), a
+ * fill-in box (`FillInCard`, `PUT /api/courses/runs/[runId]/fill-in-boxes/
+ * [boxId]`), a task's link and short answer and its "Finish the task"
+ * (`TaskCard`), and a link box (`LinkBoxCard`). Each sends what the box holds
+ * and resolves to the stored row.
  *
  * A write that did not land rejects with the words the box says under itself:
  * the route's own sentence when the route refused it ("Only somebody taking
@@ -65,4 +68,53 @@ export function putFillIn(args: BoxWrite & { boxId: string }): Promise<ExerciseR
   return storedRow(() =>
     fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/fill-in-boxes/${encodeURIComponent(args.boxId)}`, put(args)),
   );
+}
+
+/**
+ * A person's own task, saved as they type: its link and its short answer as
+ * they stand (`PUT /api/courses/runs/[runId]/tasks/[taskId]`).
+ */
+export function putTask(args: { runId: string; weekId: string; taskId: string; linkUrl: string; text: string; keepalive: boolean }): Promise<ExerciseResponseWire> {
+  return storedRow(() =>
+    fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/tasks/${encodeURIComponent(args.taskId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weekId: args.weekId, linkUrl: args.linkUrl, text: args.text }),
+      keepalive: args.keepalive,
+    }),
+  );
+}
+
+/** A person's own link box, saved as they type its one link (`PUT /api/courses/runs/[runId]/link-boxes/[boxId]`). */
+export function putLinkBox(args: { runId: string; weekId: string; boxId: string; linkUrl: string; keepalive: boolean }): Promise<ExerciseResponseWire> {
+  return storedRow(() =>
+    fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/link-boxes/${encodeURIComponent(args.boxId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weekId: args.weekId, linkUrl: args.linkUrl }),
+      keepalive: args.keepalive,
+    }),
+  );
+}
+
+/**
+ * "Finish the task" (`POST /api/courses/runs/[runId]/tasks/[taskId]/finish`):
+ * resolves to when it was first finished, or rejects with the route's own
+ * sentence (what to add first), or the connection's when no answer came back.
+ */
+export async function finishTask(args: { runId: string; weekId: string; taskId: string }): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/tasks/${encodeURIComponent(args.taskId)}/finish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weekId: args.weekId }),
+    });
+  } catch {
+    throw new Error(FINISH_FAILED);
+  }
+  if (!res.ok) throw (await routeRefusalOf(res)) ?? new Error(FINISH_FAILED);
+  const body = (await res.json().catch(() => null)) as { finishedAt?: unknown } | null;
+  if (typeof body?.finishedAt !== "string") throw new Error(FINISH_FAILED);
+  return body.finishedAt;
 }

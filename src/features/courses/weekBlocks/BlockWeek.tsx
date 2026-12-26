@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
+import ProgressBar from "@/components/ui/ProgressBar";
+import Button from "@/components/ui/Button";
 import PageEnter from "@/components/motion/PageEnter";
 import type { OverviewPayload, OverviewThisWeekRow } from "@/app/api/courses/runs/[runId]/overview/route";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
@@ -26,7 +28,6 @@ import {
   inAllWords,
   itemsWords,
   ofWords,
-  partWords,
   readOutWords,
   reflectionsReadByWords,
   taskWhenWords,
@@ -57,6 +58,20 @@ import {
   type WeekBlock,
 } from "@/lib/courses/weekBlocks/model";
 import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
+import { hasSections, weekSections, type SectionRow } from "@/lib/courses/weekBlocks/sections";
+import {
+  NEXT_SECTION,
+  SECTIONS_NAV,
+  goToSectionWords,
+  lookBackWords,
+  minutesWords,
+  sectionCaptionWords,
+  sectionLineWords,
+  sectionTimeWords,
+  sectionWords,
+  sectionsDoneWords,
+} from "@/lib/courses/weekBlocks/sectionWords";
+import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
 import {
   boxesFilled,
   isCounted,
@@ -96,6 +111,9 @@ import ReflectStop from "./ReflectStop";
 import SourceCard, { SourceTitle } from "./SourceCard";
 import { WeekGuideLinks } from "../guide/GuideLinks";
 import WrittenAnswerCard from "./WrittenAnswerCard";
+import TaskCard from "./TaskCard";
+import LinkBoxCard from "./LinkBoxCard";
+import WeekSessionCard from "./WeekSessionCard";
 import {
   DRAFT,
   DUE_TODAY,
@@ -333,6 +351,13 @@ export default function BlockWeek({
     isWritten: (boxId) => Boolean(ownRows.byId.get(boxId)?.text?.trim()),
     // Sent once its first-sent time is stored: editing it after, or a reviewer opening it, changes nothing.
     isSent: (answerId) => Boolean(ownRows.byId.get(answerId)?.written?.firstSentAt),
+    // A task once finished, a link box while it holds a link: the reader's own rows, by the block's id.
+    isHandedIn: (blockId) => {
+      const row = ownRows.byId.get(blockId);
+      if (row?.kind === "task") return Boolean(row.finishedAt);
+      if (row?.kind === "linkBox") return Boolean(row.linkUrl?.trim());
+      return false;
+    },
     packOf: (chooseOneId) => (participant ? picks.packOf(chooseOneId) : null),
     isReady: (talkId) => participant && picks.isReady(talkId),
     caseOf: (talkId) => (participant ? picks.caseOf(talkId) : null),
@@ -453,6 +478,14 @@ export default function BlockWeek({
     overviewWeek?.thisWeek?.answersReadBy === "lead"
       ? facilitatorFillInReadersWords(leadFirstName, title)
       : fillInReadersWords(facilitatorNames, leadFirstName, title);
+  // Who reads a task's link and answer, and a link box's link: the group's own facilitators, the lead and
+  // admins (a facilitator's own, the lead and admins alone). Never a group visited for one week.
+  const handInOpenFor = ownWorkIsTheLeads
+    ? [...(leadFirstName ? [leadFirstName] : []), "the admins"]
+    : [...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : []), "the admins"];
+  const handInReaders = ownWorkIsTheLeads
+    ? facilitatorTaskReadersWords(leadFirstName)
+    : taskReadersWords([...groupFacilitatorNames, ...(leadFirstName ? [leadFirstName] : [])]);
   /** "Draft" for a part or a task whose fill-in boxes are started and not done; null otherwise. */
   const draftOf = (needs: TaskNeeds, done: boolean): string | null => {
     if (!participant || done || needs.fillInIds.length === 0) return null;
@@ -462,6 +495,37 @@ export default function BlockWeek({
     .filter((row): row is Extract<ThisWeekRow, { type: "task" }> => row.type === "task")
     .map((row) => taskNeeds(blocks, row));
   const counts = tasksDone(taskNeedsList, state);
+
+  // THE WEEK IN SECTIONS (a Part, in the store): This week worked out from them, each with its own
+  // done mark, the first one not done open on a phone and in the middle on a laptop.
+  const sectioned = hasSections(blocks);
+  const sections = weekSections(blocks);
+  const sectionDone = (row: SectionRow): boolean => participant && row.counted && taskDone(row.needs, state);
+  const nextSection = participant ? (sections.rows.find((row) => row.counted && !sectionDone(row)) ?? null) : null;
+  const firstSectionId = sections.rows.find((row) => row.number !== null)?.id ?? null;
+  const startOpen = nextSection && nextSection.number !== null ? nextSection.id : firstSectionId;
+  // Which sections are open, and which one the middle shows, settled once the reader's own work has
+  // loaded, so a section never closes under somebody as they finish it.
+  const [chosen, setChosen] = useState<{ open: ReadonlySet<string>; selected: string | null } | null>(null);
+  if (chosen === null && (!participant || ownRows.loaded)) setChosen({ open: new Set(startOpen ? [startOpen] : []), selected: startOpen });
+  const openIds: ReadonlySet<string> = chosen?.open ?? new Set(startOpen ? [startOpen] : []);
+  const selectedId = chosen?.selected ?? startOpen;
+  const toggleSection = (id: string) => {
+    const open = new Set(openIds);
+    if (open.has(id)) open.delete(id);
+    else open.add(id);
+    setChosen({ open, selected: selectedId });
+  };
+  /** A row of This week pressed: that section open, in the middle on a laptop, and scrolled to. */
+  const goToSection = (id: string) => {
+    const isSection = sections.rows.some((row) => row.id === id && row.number !== null);
+    setChosen({ open: new Set([...openIds, id]), selected: isSection ? id : selectedId });
+    if (typeof document !== "undefined") document.getElementById(anchor(id))?.scrollIntoView({ block: "start" });
+  };
+  const sectionCounts = {
+    done: sections.rows.filter((row) => sectionDone(row)).length,
+    of: sections.rows.filter((row) => row.counted).length,
+  };
 
   // Done, as everywhere (`weekDone`): every counted tick, and the old Submit or everything written sent.
   const asks = weekWritingNeeds(blocks);
@@ -555,6 +619,8 @@ export default function BlockWeek({
     if (block.type === "goFurther" || block.type === "handsOn") placePredictions();
     switch (block.type) {
       case "thisWeek":
+        // A week in sections lists them in This week, worked out from them, in its own place.
+        if (sectioned) break;
         rail.push({ id: anchor(block.id), label: THIS_WEEK, count: participant && counts.of > 0 ? ofWords(counts.done, counts.of) : null, mark: null, indent: false });
         body.push(
           <ThisWeekBox
@@ -624,6 +690,10 @@ export default function BlockWeek({
         const done = participant && isCounted(needs) && taskDone(needs, state);
         const chip = answerChipOf(block);
         const draft = draftOf(needs, done);
+        const number = partNumber.get(block.id) ?? 1;
+        const row = sections.rows.find((each) => each.id === block.id) ?? null;
+        const previousRow = sections.rows.filter((each) => each.number !== null && each.number === number - 1)[0] ?? null;
+        const nextRow = sections.rows.filter((each) => each.number !== null && each.number === number + 1)[0] ?? null;
         rail.push({
           id: anchor(block.id),
           label: block.title,
@@ -632,10 +702,23 @@ export default function BlockWeek({
           indent: true,
         });
         body.push(
-          <PartView
+          <SectionFrame
             key={block.id}
+            id={block.id}
+            number={number}
+            title={block.title}
+            time={row ? sectionTimeWords(row) : block.time}
+            done={done}
+            mark={participant && isCounted(needs)}
+            open={openIds.has(block.id)}
+            selected={selectedId === block.id}
+            onToggle={() => toggleSection(block.id)}
+            back={previousRow ? { label: lookBackWords(number - 1), go: () => goToSection(previousRow.id) } : null}
+            forward={nextRow ? { label: goToSectionWords(number + 1, nextRow.title), go: () => goToSection(nextRow.id) } : null}
+          >
+          <PartView
             part={block}
-            number={partNumber.get(block.id) ?? 1}
+            number={number}
             done={done}
             chip={chip}
             draft={draft}
@@ -684,9 +767,14 @@ export default function BlockWeek({
                 waitingSaidAbove,
                 blocks,
                 fillInReaders,
+                handIn: {
+                  openFor: handInOpenFor,
+                  readers: handInReaders,
+                },
               })
             }
-          />,
+          />
+          </SectionFrame>,
         );
         break;
       }
@@ -731,8 +819,143 @@ export default function BlockWeek({
 
   placePredictions();
 
-  const sections = sharedNotes?.sections ?? [];
-  if (sections.length > 0) rail.push({ id: "shared-notes", label: SHARED_NOTES_SHORT, count: null, mark: null, indent: false });
+  const sharedNotesSections = sharedNotes?.sections ?? [];
+  if (sharedNotesSections.length > 0) rail.push({ id: "shared-notes", label: SHARED_NOTES_SHORT, count: null, mark: null, indent: false });
+
+  /** Whether a task of the week's own This week covers this section. */
+  const storedCovers = (id: string): boolean => (thisWeekBlock?.rows ?? []).some((row) => row.type === "task" && row.covers.includes(id));
+  /** The talk a row covers, as its line says it: the case given and the person's own mark. */
+  const talkLineOf = (talkId: string): { hasCases: boolean; caseTitle: string | null; ready: boolean } | null => {
+    const talk = allBlocks(blocks).find((candidate): candidate is CasesBlock => candidate.type === "cases" && candidate.id === talkId);
+    if (!talk) return null;
+    const found = findCase(talk, picks.caseOf(talk.id));
+    return { hasCases: talk.groups.some((group) => group.cases.length > 0), caseTitle: found ? found.item.title : null, ready: picks.isReady(talk.id) };
+  };
+
+  // This week, worked out from the sections: the stored block's count and its lines under it stay the
+  // count every other page shows (the one count), and a week with none counts its sections.
+  const thisWeekNode = sectioned ? (
+    <SectionsThisWeek
+      rows={sections.rows}
+      totalMinutes={sections.totalMinutes}
+      count={
+        participant
+          ? thisWeekBlock
+            ? counts.of > 0
+              ? { words: doneWords(counts.done, counts.of), done: counts.done, of: counts.of }
+              : null
+            : sectionCounts.of > 0
+              ? { words: sectionsDoneWords(sectionCounts.done, sectionCounts.of), done: sectionCounts.done, of: sectionCounts.of }
+              : null
+          : null
+      }
+      stored={thisWeekBlock}
+      learner={participant}
+      done={sectionDone}
+      next={nextSection?.id ?? null}
+      selected={selectedId}
+      onPick={goToSection}
+      whenOf={(row) => {
+        // When it is due, for the reader's own group: the stored This week task that covers it, as before.
+        const index = (thisWeekBlock?.rows ?? []).findIndex((each) => each.type === "task" && each.covers.includes(row.id));
+        const stored = index >= 0 ? thisWeekBlock?.rows[index] : undefined;
+        if (!stored || stored.type !== "task") return null;
+        const fromOverview = overviewWeek?.thisWeek?.rows[index];
+        const dueOn = fromOverview && fromOverview.type === "task" && fromOverview.what === stored.what ? fromOverview.due : null;
+        return taskWhenWords(stored.when, dueOn, { first, todayKey, dayBeforeTime: overviewWeek?.thisWeek?.dayBeforeTime ?? null, whenText: stored.whenText });
+      }}
+      waitsOf={(row) => participant && taskWaitsOn(row.needs, waiting, state) !== null}
+      lineOf={(row) => {
+        if (!participant) return null;
+        const waits = taskWaitsOn(row.needs, waiting, state);
+        if (waits) {
+          return (
+            <p className={styles.taskWhen}>
+              <span>{waitingForWords(waits)}</span> <span className={weekly.plainChip}>{WAITING}</span>
+            </p>
+          );
+        }
+        // A talk it holds: the case given, and the person's own ready mark, as This week always said.
+        const talk = row.needs.talkIds.length > 0 ? talkLineOf(row.needs.talkIds[0]) : null;
+        const draft = draftOf(row.needs, sectionDone(row));
+        return (
+          <>
+            {talk?.hasCases && (
+              <p className={styles.taskWhen}>
+                {YOUR_CASE_LABEL} {talk.caseTitle ?? NOT_GIVEN_YET}
+              </p>
+            )}
+            {/* The ready mark, where This week counts the talk: the case study, or a pitch a task of the week covers. */}
+            {talk && !talk.ready && (talk.hasCases || !thisWeekBlock || storedCovers(row.id)) && <p className={styles.taskWhen}>{NOT_READY_YET}</p>}
+            {row.needs.answerIds.length > 0
+              ? answerTaskLine(row.needs.answerIds, null)
+              : draft && <p className={fillIn.taskDraft}>{draftFilledWords(boxesFilled(row.needs, state.isWritten).filled, row.needs.fillInIds.length)}</p>}
+          </>
+        );
+      }}
+    />
+  ) : null;
+
+  if (sectioned) {
+    return (
+      <div className={styles.page}>
+        <div className={`${weekly.bar} ${styles.phoneBar}`}>
+          <div className={weekly.barStart}>
+            <Link href={payload.beforeGroups ? "/learn" : runHomeHref} className={weekly.back}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={weekly.icon}>
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+              <span>{payload.programme?.name || payload.run.courseTitle || "Your programme"}</span>
+            </Link>
+          </div>
+          <div className={weekly.barTitle}>Week {weekNumber}</div>
+          <div className={weekly.barEnd} />
+        </div>
+
+        <WeekSavesProvider registry={saves.registry}>
+          <PageEnter direction="up" className={styles.sectioned}>
+            <div className={styles.headArea}>{header}</div>
+            <nav className={styles.sectionsNav} aria-label={SECTIONS_NAV}>
+              {thisWeekNode}
+            </nav>
+            <div className={styles.main}>
+              {/* One count on the page: This week carries it, so the box above the week keeps only its line. */}
+              {work && <WeekStatus work={work} counts={{ done: 0, of: 0 }} line={statusLine} />}
+              <WeekFeedback cards={feedbackCards} programme={payload.programme?.name ?? ""} answerBoxes={answerBoxLabels} />
+              <PacingBanner
+                runId={runId}
+                viewedWeek={weekNumber}
+                currentWeek={payload.currentWeek}
+                pacedByGroup={payload.calendarSource === "group"}
+              />
+              {leadCards}
+              {body}
+              {sharedNotesSections.length > 0 && (
+                <div id="shared-notes" className={styles.sharedNotes}>
+                  {sharedNotesSections.map((section) => (
+                    <GroupSharedNotes key={section.groupId} section={section} weekNumber={weekNumber} />
+                  ))}
+                </div>
+              )}
+              <WeekWays runId={runId} prev={prev?.weekNumber ?? null} next={next} landmark />
+              {learner && (
+                <div>
+                  <Link href={`${runHomeHref}/progress`} className={weekly.footLink}>
+                    See your progress week by week
+                  </Link>
+                </div>
+              )}
+            </div>
+            {learner && !beforeGroups && (
+              <aside className={styles.side}>
+                <WeekSessionCard runId={runId} data={payload} />
+              </aside>
+            )}
+          </PageEnter>
+        </WeekSavesProvider>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -764,9 +987,9 @@ export default function BlockWeek({
           />
           {leadCards}
           {body}
-          {sections.length > 0 && (
+          {sharedNotesSections.length > 0 && (
             <div id="shared-notes" className={styles.sharedNotes}>
-              {sections.map((section) => (
+              {sharedNotesSections.map((section) => (
                 <GroupSharedNotes key={section.groupId} section={section} weekNumber={weekNumber} />
               ))}
             </div>
@@ -1001,6 +1224,186 @@ function ThisWeekBox({
 }
 
 // ---------------------------------------------------------------------------
+// This week, worked out from the sections; a section that opens and closes
+// ---------------------------------------------------------------------------
+
+/**
+ * THIS WEEK FOR A WEEK IN SECTIONS: each section (and a case study at the top
+ * of a week written before sections) with its time and what finishes it, a
+ * done mark for somebody taking part, "Next" on the first not done, the
+ * week's time when every section has its minutes, and the count with its
+ * bar. Each row takes the reader to its section. Under the rows, what the
+ * stored This week says under its table, and its "In all", as before.
+ */
+function SectionsThisWeek({
+  rows,
+  totalMinutes,
+  count,
+  stored,
+  learner,
+  done,
+  next,
+  selected,
+  onPick,
+  waitsOf,
+  whenOf,
+  lineOf,
+}: {
+  rows: readonly SectionRow[];
+  totalMinutes: number | null;
+  /** The count and its words, or null for somebody only reading, or a week that counts nothing. */
+  count: { words: string; done: number; of: number } | null;
+  /** The week's own This week block, for the lines under its table; null for a week with none. */
+  stored: ThisWeekBlock | null;
+  learner: boolean;
+  done: (row: SectionRow) => boolean;
+  next: string | null;
+  selected: string | null;
+  onPick: (id: string) => void;
+  /** All that is left of a row waits on the facilitator's slip: its mark says Waiting. */
+  waitsOf: (row: SectionRow) => boolean;
+  /** When a row is due for the reader's group, from the stored This week task that covers it, or null. */
+  whenOf: (row: SectionRow) => string | null;
+  /** A row's line about the reader's own work in it (a written answer, boxes started, a slip waiting), or null. */
+  lineOf: (row: SectionRow) => ReactNode;
+}) {
+  const id = "block-this-week";
+  return (
+    <section id={id} className={styles.thisWeek} aria-labelledby={`${id}-title`}>
+      <div className={styles.twHead}>
+        <h2 id={`${id}-title`} className={styles.h2}>
+          {THIS_WEEK}
+        </h2>
+        {count && <p className={styles.twCount}>{count.words}</p>}
+        {totalMinutes !== null && <p className={styles.twTotal}>{minutesWords(totalMinutes)}</p>}
+      </div>
+      {count && <ProgressBar value={count.done} max={count.of} />}
+      <ul className={styles.tasks} role="list">
+        {rows.map((row) => {
+          const isDone = learner && done(row);
+          const line = sectionLineWords(row);
+          return (
+            <li key={row.id} className={styles.sectionItem}>
+              <button
+                type="button"
+                className={styles.sectionRow}
+                aria-current={selected === row.id ? "true" : undefined}
+                onClick={() => onPick(row.id)}
+              >
+                {!row.counted ? <NoneMark /> : isDone ? <DoneMark /> : <NumberMark n={row.number} />}
+                <span className={styles.taskBody}>
+                  <span className={styles.taskWhat}>
+                    {learner && row.counted && (
+                      <span className={styles.srOnly}>{waitsOf(row) ? WAITING : isDone ? TASK_MARK_WORDS.done : TASK_MARK_WORDS.notDone}: </span>
+                    )}
+                    {row.title}
+                  </span>
+                  {line && <span className={styles.taskMeta}>{line}</span>}
+                </span>
+                {learner && row.counted && (isDone ? (
+                  <Chip tone="success" size="sm">
+                    {TASK_DONE}
+                  </Chip>
+                ) : next === row.id ? (
+                  <Chip tone="accent" size="sm">
+                    {NEXT_SECTION}
+                  </Chip>
+                ) : null)}
+              </button>
+              {whenOf(row) && <p className={styles.sectionWhen}>{whenOf(row)}</p>}
+              {lineOf(row)}
+            </li>
+          );
+        })}
+      </ul>
+      {stored?.total && <p className={styles.inAll}>{inAllWords(stored.total)}</p>}
+      {stored && <Prose prose={stored.note} className={styles.twNote} linkClassName={styles.inlineLink} tableClassName={styles.table} codeClassName={styles.code} />}
+    </section>
+  );
+}
+
+/** A section's number in its round mark, or the drawn line for a row with no number (a case study). */
+function NumberMark({ n }: { n: number | null }) {
+  if (n === null) return <OpenMark />;
+  return (
+    <span className={styles.numberMark} aria-hidden="true">
+      {n}
+    </span>
+  );
+}
+
+/**
+ * ONE SECTION: on a phone, a button with its mark, title and time that opens
+ * and closes it (the first one not done starts open); on a laptop, shown in
+ * the middle when it is the one chosen, with its head and the ways to the
+ * sections either side under it. Closed is drawn and hidden, so nothing typed
+ * in it is lost.
+ */
+function SectionFrame({
+  id,
+  number,
+  title,
+  time,
+  done,
+  mark,
+  open,
+  selected,
+  onToggle,
+  back,
+  forward,
+  children,
+}: {
+  id: string;
+  number: number;
+  title: string;
+  time: string;
+  done: boolean;
+  /** It is counted, for somebody taking part: its mark says done or its number. */
+  mark: boolean;
+  open: boolean;
+  selected: boolean;
+  onToggle: () => void;
+  back: { label: string; go: () => void } | null;
+  forward: { label: string; go: () => void } | null;
+  children: ReactNode;
+}) {
+  const body = anchor(id);
+  return (
+    <div className={styles.sectionFrame} data-open={open ? "true" : "false"} data-selected={selected ? "true" : "false"}>
+      <button type="button" className={styles.sectionToggle} aria-expanded={open} aria-controls={body} onClick={onToggle}>
+        {mark && done ? <DoneMark /> : <span className={styles.numberMark} aria-hidden="true">{number}</span>}
+        <span className={styles.sectionToggleText}>
+          <span className={styles.sectionToggleTitle}>{title}</span>
+          {(time || (mark && done)) && <span className={styles.sectionToggleCaption}>{sectionCaptionWords(mark && done, time)}</span>}
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.sectionChevron}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <div className={styles.sectionBody}>
+        {children}
+        {(back || forward) && (
+          <div className={styles.sectionWays}>
+            {back ? (
+              <button type="button" className={styles.quietButton} onClick={back.go}>
+                {back.label}
+              </button>
+            ) : (
+              <span />
+            )}
+            {forward && (
+              <Button type="button" onClick={forward.go}>
+                {forward.label}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Text, outcomes, the content note
 // ---------------------------------------------------------------------------
 
@@ -1112,7 +1515,7 @@ function PartView({
     <section id={id} className={styles.part} aria-labelledby={`${id}-title`}>
       <div className={styles.partHead}>
         <p className={styles.partEyebrow}>
-          <span className={styles.partNumber}>{partWords(number)}</span>
+          <span className={styles.partNumber}>{sectionWords(number)}</span>
           {part.time && (
             <>
               <span className={styles.partSep} aria-hidden="true">
@@ -1196,6 +1599,8 @@ type ChildContext = {
   blocks: WeekBlock[];
   /** Who reads the reader's own boxes on a fill-in card titled so. */
   fillInReaders: (title: string) => string;
+  /** A task's and a link box's: who the link must open for, and who reads what is left there. */
+  handIn: { openFor: readonly string[]; readers: string };
 };
 
 type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: string | null };
@@ -1359,6 +1764,46 @@ function renderPartChild(child: PartChild, rest: PartChild[], ctx: ChildContext)
             ownBoxes={ctx.learner}
             canWrite={ctx.canWrite}
             readers={ctx.fillInReaders(child.title)}
+            due={ctx.due}
+            now={ctx.now}
+            onSaved={ctx.ownRows.apply}
+          />
+        ),
+      };
+    case "task":
+      return {
+        used: 1,
+        node: (
+          <TaskCard
+            block={child}
+            runId={ctx.runId}
+            weekId={ctx.weekId}
+            row={ctx.ownRows.byId.get(child.id) ?? null}
+            loaded={ctx.ownRows.loaded}
+            ownBox={ctx.learner}
+            canWrite={ctx.canWrite}
+            openFor={ctx.handIn.openFor}
+            readers={ctx.handIn.readers}
+            due={ctx.due}
+            now={ctx.now}
+            onSaved={ctx.ownRows.apply}
+          />
+        ),
+      };
+    case "linkBox":
+      return {
+        used: 1,
+        node: (
+          <LinkBoxCard
+            block={child}
+            runId={ctx.runId}
+            weekId={ctx.weekId}
+            row={ctx.ownRows.byId.get(child.id) ?? null}
+            loaded={ctx.ownRows.loaded}
+            ownBox={ctx.learner}
+            canWrite={ctx.canWrite}
+            openFor={ctx.handIn.openFor}
+            readers={ctx.handIn.readers}
             due={ctx.due}
             now={ctx.now}
             onSaved={ctx.ownRows.apply}
