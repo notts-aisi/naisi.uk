@@ -986,10 +986,13 @@ test("MODEL: the summary counts every admissions collection the sweep touches", 
     "admissionAssessmentsDeleted",
     "admissionReviewsDeleted",
     "admissionReviewsAuthoredDeleted",
-    "conductFlagDeleted",
   ]) {
     assert.ok(names.includes(key), `the summary does not report ${key}`);
   }
+  // CHANGED ON PURPOSE: whether an account had a flag is learnt only by
+  // opening its record, which is recorded, so the summary an admin's deletion
+  // answers with no longer says whether a flag went with the account.
+  assert.ok(!names.some((name) => /conduct|flag/i.test(name)), "the summary says whether the account had a flag");
   // And every REQUIRED key is initialised, so a collection the sweep failed
   // on reports 0 rather than `undefined` in a 207 body. `warning` is the one
   // optional member and is absent on a clean teardown by design.

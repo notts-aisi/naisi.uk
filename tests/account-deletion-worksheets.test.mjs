@@ -588,7 +588,8 @@ test("deleting an account deletes its flags and keeps every opening, and a flag 
 
   const summary = await deleteAccountCascade(auth, db, UID);
 
-  assert.equal(summary.conductFlagDeleted, true);
+  // Whether the account had a flag is not in the summary an admin's deletion answers with.
+  assert.ok(!Object.keys(summary).some((key) => /conduct|flag/i.test(key)), "the summary says whether the account had a flag");
   assert.ok(db.deletes.includes(`memberConductFlags/${UID}`), "the account's flags were not deleted");
   assert.equal(db.has(`memberConductFlags/${UID}`), false);
   assert.ok(!db.deletes.some((path) => path.startsWith("recordOpenings/")), "an opening was deleted");

@@ -110,7 +110,6 @@ const HELD_BACK = {
   admissionAssessmentsDeleted: "how many assessments were made of the person's answers: a fact about what the committee did",
   coursePlacementNotesDeleted: "how many notes staff wrote about the person's placement on a course: what the committee wrote about them",
   memberNotesDeleted: "how many notes staff kept about the person: what the committee wrote about them",
-  conductFlagDeleted: "whether a conduct flag about the person went: a fact only the committee holds",
   intakeApplicationsDeleted:
     "how many applications to a per-course term's intakes went; held back with the rest of that term's counts, which " +
     "sit beside the counts of what was decided and written about the person",
