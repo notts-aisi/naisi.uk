@@ -117,6 +117,8 @@ async function fillIn(who) {
   assert.equal((await put(who, answers(SHARED_A, { hope: words(10) }))).status, 200);
   assert.equal((await put(who, answers(OWN_A, { explain: words(5) }))).status, 200);
   assert.equal((await put(who, { kind: "week", days: FULL_WEEK })).status, 200);
+  // Every application asks the person's main campus, and is not sent without it.
+  assert.equal((await put(who, { kind: "campus", campus: "jubilee" })).status, 200);
 }
 const list = (who, query = "", extra = {}) => call(who, listRoute.GET, Q(), { query, ...extra });
 const one = (who, uid, extra = {}) => call(who, oneRoute.GET, { ...Q(), uid }, extra);
