@@ -2134,9 +2134,14 @@
   color: var(--color-text-muted);
 }
 
+/* A control on its own beside the group's line, not a link in a sentence: a
+   thumb's 44px each way, its two words kept at the row's end. */
 .wkSeeIt {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  min-width: 44px;
   min-height: 44px;
   font-size: var(--text-sm);
   font-weight: 600;

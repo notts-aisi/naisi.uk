@@ -771,6 +771,11 @@ describe("6. the lead's and admins' view of a group's week", () => {
       assert.match(drawn.text, /Each group’s week/);
     }
     for (const who of ["lloyd", "tess"]) assert.equal(find((await attendanceTab(who)).element, "GroupWeeksCard").length, 0, who);
+    // Each group's "See it" is a control on its own beside the group's line, not a link in a sentence: at least 44px
+    // each way on a phone (it was 38px wide), its words kept at the row's end, and never squeezed by a long line.
+    const css = readFileSync(join(SRC, "features", "courses", "facilitator", "facilitator.module.css"), "utf8");
+    const seeIt = css.slice(css.indexOf("\n.wkSeeIt {")).split("}")[0];
+    for (const declaration of ["min-width: 44px;", "min-height: 44px;", "flex: none;", "justify-content: flex-end;"]) assert.ok(seeIt.includes(declaration), declaration);
     // A run of weeks written before blocks is offered no such card.
     reset(facilitatorWeekSeed({ [`courseRuns/${RUN.agi}/weeks/w03`]: { weekNumber: 3, title: "Week 3", summary: "", published: true, materials: [], checklist: [], exercises: [] } }));
     assert.equal(find((await attendanceTab("claudia")).element, "GroupWeeksCard").length, 0);
