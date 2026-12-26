@@ -651,9 +651,10 @@ const READERS = {
   },
   "lib/courses/coursework/door.ts": {
     kind: "staff",
-    proof: ['.map((doc) => (doc.data() ?? {}).uid)', "const outcome = await loadProgrammeRun(db, user, roundId, programmeId);"],
+    proof: ['.map((doc) => (doc.data() ?? {}).uid)', "const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);"],
     why:
-      "the coursework door's scrub list, for Claude's best answers and a week's review, each an admin's alone: the " +
+      "the coursework door's scrub list, for Claude's best answers and a week's review, each an admin's alone, on a " +
+      "programme of a combined form or an intake of a per-course term: the " +
       "run's seats are read for WHO is on it, so their names can be swapped out of what is sent. No group or seat is " +
       "shown or sent",
   },

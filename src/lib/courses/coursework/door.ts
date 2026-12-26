@@ -2,8 +2,9 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isInTerm } from "@/lib/applications/decisions";
 import { placeHoldersOn, type PlaceHolder } from "@/lib/applications/handover/holders";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
-import { loadForm } from "@/lib/applications/repo";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import { COURSE_EXPLAINERS_COLLECTION } from "@/lib/firestore/courseExplainers";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
@@ -15,15 +16,20 @@ import { COURSEWORK_DOOR_WORDS } from "./claudeWords";
 
 /**
  * THE DOOR TO A PROGRAMME'S COURSEWORK FOR CLAUDE AND PANGRAM: the same door
- * as the programme's Coursework tab. Decided from the form before the run is
- * read (`loadProgrammeRun`): an admin or the programme's lead; a reviewer is
- * told it is theirs; anybody with no role on the programme, or no programme,
- * is answered as a programme that is not there. Pangram's routes then turn
- * the lead away too (`adminOnly`).
+ * as the programme's Coursework tab. Decided from the term before the run is
+ * read (`loadHubProgrammeRun`, a programme on a combined form or an intake of
+ * a per-course term, the same answers for both): an admin or the programme's
+ * lead; a reviewer is told it is theirs; anybody with no role on the
+ * programme, or no programme, is answered as a programme that is not there.
+ * Pangram's routes then turn the lead away too (`adminOnly`).
  *
- * Behind it: who holds a place on the programme now (`placeHoldersOn`, the
- * People tab's set), the run's live groups and facilitators, and the run's
- * weeks with coursework.
+ * Behind it: who holds a place on the programme now, the run's live groups
+ * and facilitators, and the run's weeks with coursework. On a combined form
+ * who holds a place is the People tab's set (`placeHoldersOn`), nobody until
+ * decision day. An intake has no decision day: each place is its own,
+ * sent to one person, so who holds one is the hub's one answer for an intake
+ * (`hubPlacesOn`: a place sent and still held, never somebody who left the
+ * run or was taken off it), which also refuses a view-as session.
  */
 
 export type DoorRefusal = { ok: false; status: number; error: string };
@@ -49,19 +55,30 @@ export async function openCourseworkDoor(
   programmeId: string,
   options: { adminOnly?: string } = {},
 ): Promise<CourseworkDoor | DoorRefusal> {
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return { ok: false, status: 404, error: COURSEWORK_DOOR_WORDS.notHere };
   if (outcome.status === "not-yours") return { ok: false, status: 403, error: COURSEWORK_DOOR_WORDS.notYours };
-  const { view } = outcome;
+  const { view, form } = outcome;
   if (options.adminOnly && view.viewer !== "admin") return { ok: false, status: 403, error: options.adminOnly };
   if (!view.run) return { ok: false, status: 409, error: COURSEWORK_DOOR_WORDS.noRun };
   const runId = view.run.id;
 
-  const form = await loadForm(db, roundId);
-  if (!form) return { ok: false, status: 404, error: COURSEWORK_DOOR_WORDS.notHere };
-  // Nobody holds a place until decision day, and a list of everybody read
-  // before it could tell the person looking where their own application
-  // stands: so nothing is read until the term is marked as sent.
+  if (isPerCourseReading(form)) {
+    // An intake: the places sent and still held, by the hub's one answer,
+    // asked before anybody's seat or week is read here. It answers a
+    // view-as session as a course that is not there.
+    const places = await hubPlacesOn(db, user, form, programmeId);
+    if (places.status === "not-yours") return { ok: false, status: 403, error: COURSEWORK_DOOR_WORDS.notYours };
+    if (places.status !== "ok") return { ok: false, status: 404, error: COURSEWORK_DOOR_WORDS.notHere };
+    const people = await loadRunPeople(db, runId);
+    const weeks = await loadRunWeeks(db, runId, [...people.facilitatorsOf.keys()], archivedRecordGroupsOf(people));
+    return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders: places.places.holders, people, weeks };
+  }
+
+  // A combined form, as the gate read it. Nobody holds a place until
+  // decision day, and a list of everybody read before it could tell the
+  // person looking where their own application stands: so nothing is read
+  // until the term is marked as sent.
   if (form.decisionsSentAt === null) return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders: [], people: NOBODY, weeks: [] };
   const [applications, decisions, people] = await Promise.all([
     listSentApplications(db, form),

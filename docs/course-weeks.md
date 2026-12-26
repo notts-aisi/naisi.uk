@@ -605,8 +605,9 @@ editor under `/admin/courses` stays an admin's.
   history, its preview and Copy weeks load the term through
   `loadHubProgrammeRun`, and the routes they send decide the lead through
   `programmeLedBy`, which reads both. The week's review, its notes and its
-  explainers still need the combined form (they read who holds a place), so
-  for an intake they say there is no programme here.
+  explainers open for an intake too, through the coursework door, which reads
+  who holds a place by the term's own kind (an intake's places sent and still
+  held).
 - **States.** Ready is `weekIsReady` (marked, on a published week); Empty is a
   week with nothing in it, or with no page; Draft is anything else, published
   or not. A published week that is not marked ready still opens to each

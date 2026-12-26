@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import ExplainerEmail from "@/emails/ExplainerEmail";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import type { DoorRefusal } from "@/lib/courses/coursework/door";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { resolveSessions } from "@/lib/courses/sessions";
@@ -56,6 +56,10 @@ import { EXPLAINER_PUSH, EXPLAINER_WORDS, explainerEmailWords } from "./words";
  * CANCEL (`cancelExplainer`): stamps the record cancelled and closes its
  * tasks (archived), so every ticket drops it. Nobody is emailed, so an email
  * that has gone is never followed by another.
+ *
+ * A programme here is one on a combined form or an intake of a per-course
+ * term: the review's door and Cancel's gate both read the term through
+ * `loadHubProgrammeRun`, and everything after them is the run's.
  */
 
 /** One person who may explain: on the committee, or an admin. */
@@ -300,7 +304,7 @@ export async function cancelExplainer(
   input: { roundId: string; programmeId: string; explainerId: string },
   now: Date,
 ): Promise<{ ok: true; archived: number } | DoorRefusal> {
-  const outcome = await loadProgrammeRun(db, user, input.roundId, input.programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, input.roundId, input.programmeId);
   if (outcome.status === "none") return { ok: false, status: 404, error: EXPLAINER_WORDS.notHere };
   if (outcome.status === "not-yours" || outcome.view.viewer !== "admin") {
     return { ok: false, status: 403, error: EXPLAINER_WORDS.onlyAdmins };

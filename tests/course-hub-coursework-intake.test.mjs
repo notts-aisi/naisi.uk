@@ -1,0 +1,952 @@
+/**
+ * AN INTAKE'S COURSEWORK, READ THROUGH THE COURSE HUB: the coursework door,
+ * the Coursework tab and one person's coursework, a week's review, its notes
+ * and Schedule an explainer, and every route behind them, for an intake of a
+ * term whose courses each take their own applications.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The world is `tests/lib/facilitatorWeekWorld.mjs` (Autumn's AGI Strategy
+ * programme on its combined form, its run in its third week, untouched) with
+ * Spring 2027 beside it (`termDoc` in `tests/lib/perCourseTermWorld.mjs`):
+ * the AGI Strategy intake names the AGI course's Spring run, Tess leads it and
+ * Lloyd reviews it, and the term's other intake is Nadia's. On the Spring run
+ * there is one group, Spring Tuesdays (Fern facilitating), whose week 1
+ * session was on Tue 9 Feb 2027; the run's week 1 is written as blocks, with a
+ * written answer. The places, as the intake's own records say:
+ *
+ *  - Mo said he is coming and is placed in the group, told;
+ *  - Hamza said he is coming and is placed, not told yet;
+ *  - Una said she is coming and is in no group yet;
+ *  - Freya was sent a place and has not answered;
+ *  - Yasmin accepted an invitation;
+ *  - Omar said he is coming and then left the run; Kofi was taken off it;
+ *  - Farah said she can't make it; Sam was told not this time; Chloe never
+ *    sent her application.
+ *
+ * So the people holding a place are Freya, Hamza, Mo, Una and Yasmin, and
+ * nobody else. Each application is stored as the send, the invitation and
+ * the reply leave one (planted here: `tests/intake-everybody.test.mjs` drives
+ * those writers and holds the same states through the source this door reads).
+ *
+ * Mo's week 1 holds a reflection, a written answer sent with his week, a
+ * private note on a reading, a rating for the team from Tess and one from
+ * Zach, Pangram's reading of his answer, Claude's draft grade and a line in
+ * Claude's review, and a draft of his end-of-week note. Una, who holds a place
+ * in no group yet, has two notes saved from week 1: one kept for the
+ * course's leads and one for admins alone.
+ *
+ * Claude is a stub that records each request and answers what a test says;
+ * Pangram is the real client with `fetch` faked; the mail door records and
+ * sends nothing. Every name, address and word is made up.
+ *
+ * Held:
+ *
+ *  1. THE DOOR answers an intake for its lead and an admin, with exactly the
+ *     people the source says hold a place; a reviewer is told it is not
+ *     theirs; everybody else, and a view-as session, as a course that is not
+ *     there. Autumn's door answers as before.
+ *  2. THE COURSEWORK TAB and 3. ONE PERSON'S COURSEWORK open for the intake's
+ *     lead and an admin, with the intake's people; everybody else is answered
+ *     as on an Autumn programme.
+ *  4. A WEEK'S REVIEW, ITS NOTES AND SCHEDULE AN EXPLAINER open for an admin;
+ *     the intake's lead reads the review's "admins only" and the notes kept
+ *     for leads, as on Autumn.
+ *  5. WHAT MUST NOT WIDEN: as the intake's lead and as a facilitator, nothing
+ *     of Claude's or Pangram's, no private note and no note kept for admins is
+ *     in what they are served.
+ *  6. EVERY ROUTE, as every kind of reader, with the exact status of the
+ *     action done for an admin and nothing written or emailed by a refusal;
+ *     a view-as session refused every write first.
+ *  7. WHAT IS SENT AND WHO IS EMAILED: Claude is sent the intake's people
+ *     only; a follow-up emails the person's group's facilitator and nobody
+ *     else; an explainer emails whoever explains. Every write lands on the
+ *     intake's run, and nothing of Autumn's changes.
+ */
+import { after, afterEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
+import { account, enrolment } from "./lib/hubAttendanceWorld.mjs";
+import { makeFacilitatorPagesWorld } from "./lib/facilitatorPagesWorld.mjs";
+import { AGI, NOW, ROUND, RUN, facilitatorWeekSeed } from "./lib/facilitatorWeekWorld.mjs";
+import { INTAKE, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
+
+mock.timers.enable({ apis: ["Date"], now: NOW });
+after(() => mock.timers.reset());
+
+const CLAUDE_STUB = `
+export const CLAUDE_MODEL = "claude-opus-5-5";
+export function claudeConfigured() { return true; }
+export async function askClaudeForJson(input) {
+  globalThis.__cwiClaude.asked.push(input);
+  return globalThis.__cwiClaude.answer;
+}`;
+const PUSH_STUB = "export async function mirrorTaskEmailToPush(uid, note) { globalThis.__cwiClaude.pushes.push({ uid, ...note }); }";
+globalThis.__cwiClaude = { asked: [], answer: { ok: false, reason: "No answer set." }, pushes: [] };
+
+const w = await makeFacilitatorPagesWorld("__cwIntake", [
+  ["@/lib/ai/claude", CLAUDE_STUB],
+  ["@/lib/push/taskNotifications", PUSH_STUB],
+]);
+const { world } = w;
+
+const PROGRAMME = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
+const TABS = join(PROGRAMME, "(tabs)");
+const pages = {
+  tab: (await w.loadTs(join(TABS, "coursework", "page.tsx"))).default,
+  person: (await w.loadTs(join(PROGRAMME, "coursework", "[uid]", "page.tsx"))).default,
+  review: (await w.loadTs(join(TABS, "weeks", "[weekId]", "review", "page.tsx"))).default,
+  explainer: (await w.loadTs(join(TABS, "weeks", "[weekId]", "review", "explainer", "page.tsx"))).default,
+  notes: (await w.loadTs(join(TABS, "weeks", "[weekId]", "notes", "page.tsx"))).default,
+};
+const R = {
+  best: await w.formRoute("programmes", "[programmeId]", "coursework", "best-answers"),
+  pangramWeek: await w.formRoute("programmes", "[programmeId]", "coursework", "pangram"),
+  pangramPerson: await w.formRoute("programmes", "[programmeId]", "coursework", "[uid]", "pangram"),
+  review: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "review"),
+  followUp: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "review", "follow-up"),
+  schedule: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "explainers"),
+  cancel: await w.formRoute("programmes", "[programmeId]", "explainers", "[explainerId]"),
+  draft: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "draft"),
+  save: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "[uid]", "save"),
+  discard: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "[uid]"),
+};
+const { openCourseworkDoor } = await w.loadTs(join("lib", "courses", "coursework", "door.ts"));
+const { hubPlacesOn } = await w.loadTs(join("lib", "applications", "intakes", "everybody", "load.ts"));
+const { loadTermForHub } = await w.loadTs(join("lib", "applications", "repo.ts"));
+const { listPlaceHolders } = await w.loadTs(join("lib", "applications", "people", "load.ts"));
+const { fingerprintOf } = await w.loadTs(join("lib", "courses", "coursework", "input.ts"));
+const { REVIEW_WORDS, LEAD_REVIEW_WORDS } = await w.loadTs(join("lib", "courses", "weekReview", "words.ts"));
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+const SPRING = RUN.agiSpring;
+const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00009";
+const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
+const AUTUMN_PATH = `/admin/admissions/forms/${ROUND}/programmes/${AGI}`;
+/** Wed 10 Feb 2027 at 10am: Spring Tuesdays met for week 1 last night, and meets for week 2 next Tuesday. */
+const WEEK_ONE_MET = "2027-02-10T10:00:00Z";
+
+const AGREED_13 = new Date("2027-01-05T09:00:00Z");
+const AGREED_15 = new Date("2027-01-06T09:00:00Z");
+const SENT_ON = new Date("2027-01-29T10:00:00Z");
+const REPLIED_ON = new Date("2027-02-01T10:00:00Z");
+const TOLD_ON = new Date("2027-02-05T18:00:00Z");
+const WRITTEN = new Date("2027-02-08T09:00:00Z");
+const SUBMITTED = new Date("2027-02-09T12:00:00Z");
+
+/** Mo's written answer: long enough for Pangram. */
+const MO_ANSWER =
+  "The keepers should be paid by the harbour board, because the board already collects a fee from every ship that " +
+  "docks, and the light is what lets those ships dock safely at night. Asking the town to pay would put the cost on " +
+  "people who never sail, while the shipping lines would keep every saving the light gives them. A small rise in the " +
+  "docking fee would cover the oil and the wages for a whole year.";
+const MO_REFLECTION = "About thirty, though half of them are automatic now.";
+/** Words only an admin may ever be served, each planted where its kind is kept. */
+const ADMIN_ONLY = {
+  privateNote: "I skimmed the diary and did not finish it.",
+  hand: "Seems unsure about the base rate and says so twice.",
+  draft: "Mo argues for the harbour board clearly and could push further.",
+  adminNote: "A note about Una kept for admins alone.",
+  bestPick: "The clearest case for the harbour board.",
+};
+/**
+ * A note kept for the course's leads, and the team's two ratings: the lead
+ * reads all three, as an Autumn programme's lead does (every rating on an
+ * answer is shown to every reader its gate admits, the admin's comment
+ * included: `teamRatingsOf`).
+ */
+const LEAD_NOTE = "Una spoke up well in the first session.";
+const LEAD_RATING = "Takes a side and defends it.";
+const ADMIN_RATING = "Clear, though it never names a base rate.";
+
+/** The places the intake sent, and what each person answered. `seat` is their seat on the Spring run, if any. */
+const PLACES = {
+  mo: { name: "Mo Lindgren", result: "accept", reply: "coming", seat: { groupId: SPRING_GROUP, allocatedEmailAt: TOLD_ON } },
+  hamza: { name: "Hamza Qureshi", result: "accept", reply: "coming", seat: { groupId: SPRING_GROUP, allocatedEmailAt: null } },
+  una: { name: "Una Byrne", result: "accept", reply: "coming" },
+  freya: { name: "Freya Thompson", result: "accept" },
+  yasmin: { name: "Yasmin Farouk", result: "invitation", reply: "accepted" },
+  omar: { name: "Omar Haddad", result: "accept", reply: "coming", seat: { groupId: SPRING_GROUP, status: "withdrawn", droppedOutAt: new Date("2027-02-06T10:00:00Z") } },
+  kofi: { name: "Kofi Asante", result: "accept", reply: "coming", seat: { groupId: null, status: "removed", droppedOutAt: new Date("2027-02-07T10:00:00Z"), allocatedEmailAt: null } },
+  farah: { name: "Farah Hussain", result: "accept", reply: "cannot" },
+  sam: { name: "Sam Whitfield", result: "not-this-time" },
+  chloe: { name: "Chloe Nguyen", stage: "started" },
+};
+/** Who holds a place, by the name on their record, as the source sorts them. */
+const HOLDERS = ["freya", "hamza", "mo", "una", "yasmin"];
+
+const appPath = (uid) => `intakeApplications/${TERM}__${INTAKE}__${uid}`;
+const rowId = (uid, itemId) => `${SPRING}__${uid}__w01__${itemId}`;
+
+/** One application to the intake, as the send, the invitation and the reply leave it. */
+function application(uid, { name, result = null, reply = null, stage = "sent" }) {
+  return {
+    termId: TERM,
+    intakeId: INTAKE,
+    courseId: null,
+    uid,
+    email: `${uid}@example.com`,
+    displayName: name,
+    via: "form",
+    stage,
+    answers: {},
+    sharedSnapshot: null,
+    sentAt: stage === "sent" ? new Date("2027-01-20T10:00:00Z") : null,
+    afterDeadline: false,
+    createdAt: new Date("2027-01-18T10:00:00Z"),
+    updatedAt: REPLIED_ON,
+    ...(result ? { result: { outcome: result, sentAt: SENT_ON, message: "", bookingLink: null, suggestedIntake: null } } : {}),
+    ...(reply ? { reply: { answer: reply, at: REPLIED_ON, reason: "" } } : {}),
+  };
+}
+
+/** The Spring run's week 1: the fixture week's blocks, and a written answer in a fourth part. */
+function springWeekOne() {
+  const prompt = [{ type: "p", runs: [{ text: "Who should pay for the lamp oil, and why?" }] }];
+  return {
+    weekNumber: 1,
+    title: "The first lamps",
+    summary: "",
+    guideBlocks: [],
+    materials: [],
+    exercises: [],
+    checklist: [],
+    questions: [],
+    estimatedMinutes: null,
+    published: true,
+    blocks: [
+      ...weekOneBlocks("k1"),
+      {
+        id: "k1-p4",
+        type: "part",
+        title: "Your keeper's plan",
+        time: "About 30 minutes",
+        framing: [],
+        blocks: [{ id: "k1-wa", type: "writtenAnswer", prompt, boxes: [], guidance: [], words: null, due: "dayBefore" }],
+      },
+    ],
+  };
+}
+
+function rating(raterUid, raterRole, value, comment) {
+  const at = new Date("2027-02-09T21:00:00Z");
+  return { runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, itemId: "k1-wa", rating: value, comment, raterUid, raterRole, programmeLabel: "AGI Strategy Fellowship, Spring 2027", createdAt: at, updatedAt: at };
+}
+
+/** A note about Una saved from week 1's notes, as the save route keeps one. */
+function memberNote(audience, text) {
+  const at = new Date("2027-02-10T08:00:00Z");
+  return { uid: "una", text, authorUid: "zach", draftedByClaude: true, runId: SPRING, programmeLabel: "AGI Strategy Fellowship, Spring 2027", audience, suggest: [], kind: "weekly", weekId: "w01", weekNumber: 1, builtFrom: [], createdAt: at, updatedAt: at, editedByUid: "" };
+}
+
+/** Autumn's world as the coursework suites have it, and Spring 2027 beside it. */
+function intakeSeed() {
+  const s = facilitatorWeekSeed();
+  s[`admissionRounds/${TERM}`] = termDoc();
+  s[`courseRuns/${SPRING}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-08" });
+  s[`courseRuns/${SPRING}/weeks/w01`] = springWeekOne();
+  s[`courseGroups/${SPRING_GROUP}`] = groupDoc({
+    runId: SPRING,
+    name: "Spring Tuesdays",
+    facilitatorUids: ["fern"],
+    session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" },
+  });
+  s["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
+  s["users/nico"] = account("nico", "Nico Brennan", "committee", false);
+  s["users/fern"] = account("fern", "Fern Adler");
+  for (const [uid, name] of [["mo", "Mo Lindgren"], ["una", "Una Byrne"]]) {
+    s[`users/${uid}`] = { ...account(uid, name), courseworkUseAgreedAt: AGREED_13, policyVersion: "terms.1+privacy.15", policyAgreedAt: AGREED_15 };
+  }
+  for (const [uid, place] of Object.entries(PLACES)) {
+    s[appPath(uid)] = application(uid, place);
+    if (place.seat) s[`courseEnrolments/${SPRING}__${uid}`] = enrolment(uid, place.seat.groupId, { runId: SPRING, createdAt: TOLD_ON, updatedAt: TOLD_ON, ...place.seat });
+  }
+
+  // Mo's week 1, as the week page, its Submit and the team's routes leave it.
+  s[`courseExerciseResponses/${rowId("mo", "k1-rp1")}`] = {
+    runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-rp1", kind: "reflection", responseType: "text",
+    text: MO_REFLECTION, submittedAt: null, reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: WRITTEN,
+  };
+  s[`courseExerciseResponses/${rowId("mo", "k1-wa")}`] = {
+    runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-wa", responseType: "text",
+    text: MO_ANSWER, words: MO_ANSWER.split(/\s+/).length, submittedAt: SUBMITTED, firstSentAt: SUBMITTED,
+    reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: SUBMITTED,
+  };
+  s[`courseWeekWork/${SPRING}__mo__w01`] = { runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, submittedAt: SUBMITTED, firstSubmittedAt: SUBMITTED, submitCount: 1, updatedAt: SUBMITTED };
+  s[`courseProgress/${SPRING}__mo__k1-s1`] = {
+    runId: SPRING, uid: "mo", weekNumber: 1, itemKind: "material", itemId: "k1-s1", completed: true, completedAt: WRITTEN,
+    hasPublicComment: false, privateNote: ADMIN_ONLY.privateNote, updatedAt: WRITTEN,
+  };
+  s[`courseWorkRatings/${SPRING}__mo__w01__tess`] = rating("tess", "lead", 8, LEAD_RATING);
+  s[`courseWorkRatings/${SPRING}__mo__w01__zach`] = rating("zach", "admin", 6, ADMIN_RATING);
+  s[`coursePangramChecks/${SPRING}__mo`] = {
+    runId: SPRING,
+    uid: "mo",
+    parts: {
+      [rowId("mo", "k1-wa")]: {
+        label: "AI-Assisted", headline: "Moderately AI-assisted", fractionAi: 0.1, fractionAiAssisted: 0.6, fractionHuman: 0.3,
+        hash: fingerprintOf(MO_ANSWER), worthALook: true, at: "2027-02-09T22:00:00.000Z", weekId: "w01", kind: "written", words: 70,
+      },
+    },
+  };
+  const reviewedAt = new Date("2027-02-10T09:00:00Z");
+  s[`courseWeekReviews/${SPRING}__w01`] = {
+    runId: SPRING,
+    weekId: "w01",
+    weekNumber: 1,
+    grades: { state: "ready", at: reviewedAt, askedByUid: "zach", model: "claude-opus-5-5", fingerprint: "f", sent: 1, items: [{ uid: "mo", rowId: rowId("mo", "k1-wa"), questionKey: "written:k1-wa", grade: 7, hash: fingerprintOf(MO_ANSWER) }] },
+    themes: null,
+    hands: {
+      state: "ready", at: reviewedAt, askedByUid: "zach", model: "claude-opus-5-5", fingerprint: "g",
+      sent: { answers: 2, reflections: 0, reports: 0 }, labels: { "Fellow 1": "mo", "Fellow 2": "omar" }, groupLabels: {},
+      // Omar left the run: a line about him is never drawn.
+      list: [{ uid: "mo", why: ADMIN_ONLY.hand, answers: 1, reports: 0 }, { uid: "omar", why: "Omar's line, never drawn.", answers: 1, reports: 0 }],
+    },
+    uids: ["mo", "omar"],
+  };
+  s[`courseNoteDrafts/${SPRING}__w01__mo`] = {
+    runId: SPRING, weekId: "w01", weekNumber: 1, uid: "mo", text: ADMIN_ONLY.draft, builtFrom: [], raters: {},
+    fingerprint: "d", model: "claude-opus-5-5", at: reviewedAt, askedByUid: "zach",
+  };
+  s["memberNotes/spring-leads"] = memberNote("leads", LEAD_NOTE);
+  s["memberNotes/spring-admins"] = memberNote("admins", ADMIN_ONLY.adminNote);
+  s[`courseBestAnswers/${SPRING}__w01`] = {
+    runId: SPRING, weekId: "w01", weekNumber: 1,
+    questions: [{ key: "written:k1-wa", kind: "written", text: "Who should pay for the lamp oil, and why?", picks: [{ uid: "mo", reason: ADMIN_ONLY.bestPick }, { uid: "omar", reason: "Omar's pick, never named." }] }],
+    hard: "", labels: { "Fellow 1": "mo", "Fellow 2": "omar" }, uids: ["mo", "omar"], fingerprint: "b", sent: 2, leftOut: 0,
+    model: "claude-opus-5-5", askedByUid: "zach", at: "2027-02-10T09:00:00.000Z",
+  };
+  return s;
+}
+
+const realFetch = globalThis.fetch;
+/** Pangram's own client, its requests answered here. */
+function fakePangram() {
+  process.env.PANGRAM_API_KEY = "test-key";
+  globalThis.fetch = async (url, init = {}) => {
+    const address = String(url);
+    if (!address.startsWith("https://text.external-api.pangram.com/")) throw new Error(`unexpected fetch to ${address}`);
+    if (init.method === "POST") return new Response(JSON.stringify({ task_id: "t1" }), { status: 200 });
+    return new Response(
+      JSON.stringify({ stage: "STAGE_SUCCESS", prediction_short: "Human", headline: "Fully human-written", fraction_ai: 0, fraction_ai_assisted: 0, fraction_human: 1 }),
+      { status: 200 },
+    );
+  };
+}
+
+/** Start again from the seed, the clock on the morning after Spring's week 1 session. */
+function reset() {
+  w.reset(intakeSeed());
+  // Nadia is named on the term, so the admissions pages' gate admits her as it does the other leads.
+  world.db.poke("users/nadia", { admissionsReviewer: true });
+  w.at(WEEK_ONE_MET);
+  globalThis.__cwiClaude = { asked: [], answer: { ok: false, reason: "No answer set." }, pushes: [] };
+  fakePangram();
+}
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  delete process.env.PANGRAM_API_KEY;
+});
+
+/** Everybody the suite asks as, with what each is on Spring 2027. */
+const PERSONAS = [
+  ["zach", "an admin"],
+  ["tess", "the intake's lead"],
+  ["lloyd", "the intake's reviewer"],
+  ["nadia", "the lead of the term's other intake"],
+  ["claudia", "the lead of an Autumn programme, on another run of the same course"],
+  ["fern", "a facilitator of the intake's group"],
+  ["mo", "a participant placed in that group"],
+  ["yusuf", "SU-recognised committee, named on nothing of Spring's"],
+  ["nico", "committee the Students' Union does not recognise"],
+  ["nobody", "a member on nothing"],
+  [null, "somebody signed out"],
+];
+
+const everything = () => w.everything();
+const at = (weekId = "w01") => ({ roundId: TERM, programmeId: INTAKE, weekId });
+const INTAKE_PARAMS = { roundId: TERM, programmeId: INTAKE };
+const draw = (Page, who, params, searchParams = {}) => w.draw(Page, who, params, searchParams);
+
+/** Every element below `element` whose component is called `name`, by its props, through server components. */
+function findProps(element, name, out = []) {
+  if (!element || typeof element !== "object") return out;
+  if (Array.isArray(element)) {
+    for (const child of element) findProps(child, name, out);
+    return out;
+  }
+  if (typeof element.type === "function" && element.type.name === name) out.push(element.props);
+  if (typeof element.type === "function") {
+    try {
+      // What it draws, its children among them: they are not walked a second time.
+      return findProps(element.type(element.props), name, out);
+    } catch {
+      // A component that needs a hook runs only in a browser: its children are walked as they are.
+    }
+  }
+  const children = element.props?.children;
+  if (children !== undefined) findProps(children, name, out);
+  return out;
+}
+
+/** The door as `who`, as a route hands it the session. */
+async function door(who, roundId = TERM, programmeId = INTAKE, options = {}) {
+  world.user = w.sessionOf(who);
+  return openCourseworkDoor(world.db, w.sessionOf(who), roundId, programmeId, options);
+}
+
+// ---------------------------------------------------------------------------
+// 1. The door
+// ---------------------------------------------------------------------------
+
+describe("1. the coursework door, for an intake", () => {
+  test("the intake's lead and an admin: exactly the people the source says hold a place, the run's facilitator, its week", async () => {
+    reset();
+    const before = everything();
+    const form = await loadTermForHub(world.db, TERM);
+    for (const who of ["zach", "tess"]) {
+      const opened = await door(who);
+      assert.equal(opened.ok, true, `${who}: ${JSON.stringify(opened)}`);
+      assert.equal(opened.viewer, who === "zach" ? "admin" : "lead");
+      assert.equal(opened.runId, SPRING);
+      assert.equal(opened.programmeName, "AGI Strategy");
+      assert.deepEqual(opened.holders.map((holder) => holder.uid), HOLDERS, who);
+      assert.deepEqual(opened.holders, (await hubPlacesOn(world.db, w.sessionOf(who), form, INTAKE)).places.holders, `${who}: the door and the source disagree`);
+      assert.deepEqual([...opened.people.facilitators], ["fern"]);
+      assert.equal(opened.people.groupOf.get("mo"), SPRING_GROUP);
+      assert.deepEqual(opened.weeks.map((week) => week.weekId), ["w01"]);
+    }
+    assert.equal(everything(), before, "opening the door wrote something");
+  });
+
+  test("each state: offered, coming in no group, placed and told, placed and not told, an invitation accepted hold one; left, taken off, gave back, not this time and never sent do not", async () => {
+    reset();
+    const opened = await door("tess");
+    const holding = new Set(opened.holders.map((holder) => holder.uid));
+    for (const [uid, holds] of [
+      ["freya", true],
+      ["una", true],
+      ["mo", true],
+      ["hamza", true],
+      ["yasmin", true],
+      ["omar", false],
+      ["kofi", false],
+      ["farah", false],
+      ["sam", false],
+      ["chloe", false],
+    ]) {
+      assert.equal(holding.has(uid), holds, `${uid} (${PLACES[uid].result ?? PLACES[uid].stage}${PLACES[uid].reply ? `, ${PLACES[uid].reply}` : ""})`);
+    }
+    // By the name on their record, as a combined form's holders are.
+    assert.deepEqual(opened.holders.find((holder) => holder.uid === "yasmin"), { uid: "yasmin", name: "Yasmin Farouk" });
+  });
+
+  test("everybody else: a reviewer is told it is not theirs, the rest as a course that is not there; Pangram's admins-only is said to the lead", async () => {
+    reset();
+    for (const [who, what] of PERSONAS) {
+      if (who === null || who === "zach" || who === "tess") continue;
+      const opened = await door(who);
+      assert.deepEqual([opened.ok, opened.status], [false, who === "lloyd" ? 403 : 404], what);
+    }
+    const leadOnly = await door("tess", TERM, INTAKE, { adminOnly: "Admins only." });
+    assert.deepEqual([leadOnly.ok, leadOnly.status, leadOnly.error], [false, 403, "Admins only."]);
+  });
+
+  test("a view-as session is refused by its marker, even one viewing the lead, before anybody is read", async () => {
+    reset();
+    world.viewAs = true;
+    try {
+      const opened = await door("tess");
+      assert.deepEqual([opened.ok, opened.status], [false, 404]);
+    } finally {
+      world.viewAs = false;
+    }
+    assert.equal((await door("tess")).ok, true);
+  });
+
+  test("Autumn's door answers as before: the form's own holders, for its lead and an admin, and nobody of Spring's", async () => {
+    reset();
+    const form = await loadTermForHub(world.db, ROUND);
+    for (const who of ["claudia", "zach"]) {
+      const opened = await door(who, ROUND, AGI);
+      assert.equal(opened.ok, true, who);
+      assert.equal(opened.runId, RUN.agi);
+      assert.deepEqual(opened.holders, await listPlaceHolders(world.db, form, AGI), who);
+      assert.ok(!opened.holders.some((holder) => ["mo", "freya", "yasmin"].includes(holder.uid)));
+    }
+    // The intake's lead leads nothing on Autumn's form.
+    assert.deepEqual([(await door("tess", ROUND, AGI)).ok, (await door("tess", ROUND, AGI)).status], [false, 404]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The Coursework tab
+// ---------------------------------------------------------------------------
+
+/** The rows' names on the tab, in the order drawn. */
+function rowNames(drawn) {
+  const tables = findProps(drawn.element, "CourseworkTable");
+  assert.equal(tables.length, 1, `no table:\n${drawn.text}`);
+  return tables[0].view.sections.map((section) => [section.title, section.rows.map((row) => row.uid)]);
+}
+
+describe("2. the Coursework tab, for an intake", () => {
+  test("an admin: the run's group with its facilitator, Mo and Hamza (not told yet) in it, everybody else holding a place in no group", async () => {
+    reset();
+    const before = everything();
+    const drawn = await draw(pages.tab, "zach", INTAKE_PARAMS);
+    assert.equal(drawn.to, null);
+    assert.deepEqual(rowNames(drawn), [
+      ["Spring Tuesdays", ["fern", "hamza", "mo"]],
+      ["Not in a group yet", ["freya", "una", "yasmin"]],
+    ]);
+    assert.ok(drawn.text.includes("5 holding a place · 1 facilitating"), drawn.text);
+    assert.ok(drawn.text.includes("Not told yet"), "an admin is told Hamza has not been told");
+    // Who opens the tab, as it is true of an intake: its own lead by name.
+    assert.ok(drawn.text.includes("Only Tess and admins can open Coursework."), drawn.text);
+    assert.ok(!drawn.text.includes("Only admins can open Coursework."));
+    // Each row opens the person's week on the intake; nobody who left, was taken off, gave a place back or never had one.
+    const opens = (uid) => new RegExp(`href="${INTAKE_PATH}/coursework/${uid}[?"]`).test(drawn.html);
+    for (const uid of [...HOLDERS, "fern"]) assert.ok(opens(uid), `no way into ${uid}'s week`);
+    for (const uid of ["omar", "kofi", "farah", "sam", "chloe"]) assert.ok(!opens(uid), uid);
+    // Under the table, for an admin alone: Claude's best answers and Pangram, asked of the intake's own routes.
+    const panels = findProps(drawn.element, "CourseworkWeekPanels");
+    assert.equal(panels.length, 1);
+    assert.deepEqual([panels[0].roundId, panels[0].programmeId, panels[0].viewer], [TERM, INTAKE, "admin"]);
+    assert.ok(!drawn.html.includes(AUTUMN_PATH), "a link into Autumn's programme");
+    assert.equal(everything(), before, "drawing the tab wrote something");
+  });
+
+  test("the intake's lead: the same people, Hamza not in a group yet, and no panel under the table", async () => {
+    reset();
+    const drawn = await draw(pages.tab, "tess", INTAKE_PARAMS);
+    assert.deepEqual(rowNames(drawn), [
+      ["Spring Tuesdays", ["fern", "mo"]],
+      ["Not in a group yet", ["freya", "hamza", "una", "yasmin"]],
+    ]);
+    assert.ok(drawn.text.includes("Only you and admins can open Coursework."));
+    assert.ok(!drawn.text.includes("Not told yet"));
+    assert.equal(findProps(drawn.element, "CourseworkWeekPanels").length, 0);
+    assert.doesNotMatch(drawn.html, /Pangram|Best answers/);
+  });
+
+  test("everybody else is answered as on an Autumn programme, and nothing is written", async () => {
+    reset();
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      if (who === "zach" || who === "tess") continue;
+      const drawn = await draw(pages.tab, who, INTAKE_PARAMS);
+      if (who === "lloyd") assert.match(drawn.text, /Only the programme’s lead and admins can open Coursework/, what);
+      else if (who === "nadia" || who === "claudia") assert.match(drawn.text, /There is no programme here/, what);
+      else assert.equal(drawn.to, "/dashboard", what);
+      assert.ok(!drawn.text.includes("Mo Lindgren"), `${what}: somebody on the intake was named`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("Autumn's tab is drawn for its own lead as before, and the intake's lead is shown no programme there", async () => {
+    reset();
+    const autumn = await draw(pages.tab, "claudia", { roundId: ROUND, programmeId: AGI });
+    assert.equal(findProps(autumn.element, "CourseworkTable").length, 1);
+    assert.ok(autumn.text.includes("Only you and admins can open Coursework."));
+    assert.ok(!autumn.text.includes("Mo Lindgren"));
+    assert.match((await draw(pages.tab, "tess", { roundId: ROUND, programmeId: AGI })).text, /There is no programme here/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. One person's coursework
+// ---------------------------------------------------------------------------
+
+const person = (who, uid, week = "1") => draw(pages.person, who, { ...INTAKE_PARAMS, uid }, { week });
+
+describe("3. one person's coursework, for an intake", () => {
+  test("an admin reads Mo's week 1: his words, the team's ratings, his private note, Claude's draft grade line, Pangram, and the column beside", async () => {
+    reset();
+    const before = everything();
+    const drawn = await person("zach", "mo");
+    assert.equal(drawn.to, null);
+    for (const said of [MO_ANSWER, MO_REFLECTION, LEAD_RATING, ADMIN_RATING, ADMIN_ONLY.privateNote, "Pangram: worth a look"]) {
+      assert.ok(drawn.text.includes(said), `an admin is not served ${JSON.stringify(said)}\n${drawn.text}`);
+    }
+    // Claude's draft grade, or the line saying it shows once the admin's own rating is saved.
+    assert.ok(drawn.text.includes(REVIEW_WORDS.gradeOf(7)) || drawn.text.includes(REVIEW_WORDS.gradeAfterYourRating), "the draft grade is not drawn for an admin");
+    const beside = findProps(drawn.element, "PersonBeside");
+    assert.deepEqual(beside.map((props) => [props.roundId, props.programmeId, props.runId, props.viewer]), [[TERM, INTAKE, SPRING, "admin"]]);
+    assert.equal(everything(), before);
+  });
+
+  test("the intake's lead reads Mo's words and the ratings, and is drawn no column beside: its notes route reads a combined form alone", async () => {
+    reset();
+    const drawn = await person("tess", "mo");
+    assert.equal(drawn.to, null);
+    assert.ok(drawn.text.includes(MO_ANSWER));
+    for (const said of [LEAD_RATING, ADMIN_RATING]) assert.ok(drawn.text.includes(said), `the lead is not served the team's rating ${JSON.stringify(said)}`);
+    assert.equal(findProps(drawn.element, "PersonBeside").length, 0, "an intake's lead is drawn the notes column");
+    assert.ok(!drawn.html.includes("<aside"));
+    // Autumn's lead still has it.
+    const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "chloe" });
+    assert.equal(findProps(autumn.element, "PersonBeside").length, 1);
+  });
+
+  test("everybody holding a place opens; somebody who left, was taken off, gave a place back or never had one is a calm not-here", async () => {
+    reset();
+    for (const uid of [...HOLDERS, "fern"]) {
+      const drawn = await person("tess", uid);
+      assert.equal(drawn.to, null, uid);
+      assert.ok(!drawn.text.includes("There’s no coursework to show here"), `${uid} is not here`);
+    }
+    for (const uid of ["omar", "kofi", "farah", "sam", "chloe", "amara"]) {
+      const drawn = await person("tess", uid);
+      assert.ok(drawn.text.includes("There’s no coursework to show here"), `${uid}:\n${drawn.text}`);
+      assert.ok(drawn.text.includes("This person doesn’t hold a place on AGI Strategy or facilitate one of its groups."));
+    }
+  });
+
+  test("everybody else is answered as on an Autumn programme, and nothing is written", async () => {
+    reset();
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      if (who === "zach" || who === "tess") continue;
+      const drawn = await person(who, "mo");
+      if (who === "lloyd") assert.match(drawn.text, /Only the programme’s lead and admins can open Coursework/, what);
+      else if (who === "nadia" || who === "claudia") assert.match(drawn.text, /There is no programme here/, what);
+      else assert.equal(drawn.to, "/dashboard", what);
+      assert.ok(!drawn.text.includes(MO_ANSWER), `${what} was served Mo's words`);
+    }
+    assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. A week's review, its notes and Schedule an explainer
+// ---------------------------------------------------------------------------
+
+describe("4. a week's review, its notes and Schedule an explainer, for an intake", () => {
+  test("the review: an admin's, with Claude's line about Mo and none about Omar, who left; the follow-up names the group's facilitator", async () => {
+    reset();
+    const before = everything();
+    const drawn = await draw(pages.review, "zach", at());
+    assert.equal(drawn.to, null);
+    assert.ok(drawn.text.includes("Week 1 review"), drawn.text);
+    assert.ok(drawn.text.includes(ADMIN_ONLY.hand), "Claude's line about Mo is not drawn");
+    assert.ok(!drawn.text.includes("Omar's line"), "a line about somebody who left the run is drawn");
+    assert.ok(drawn.text.includes("Ask Fern to have a word with Mo"), drawn.text);
+    assert.equal(findProps(drawn.element, "ReviewPress").length > 0, true, "no press on the page");
+    assert.equal(everything(), before);
+  });
+
+  test("the review: the intake's lead is told it is for admins, and nothing of it is drawn", async () => {
+    reset();
+    const drawn = await draw(pages.review, "tess", at());
+    assert.ok(drawn.text.includes(LEAD_REVIEW_WORDS.title));
+    assert.ok(!drawn.text.includes(ADMIN_ONLY.hand));
+    assert.ok(!drawn.text.includes("Mo Lindgren"));
+  });
+
+  test("the notes: an admin is drawn Claude's draft about Mo; the intake's lead the note kept for leads, and neither the draft nor the admins' note", async () => {
+    reset();
+    const admin = await draw(pages.notes, "zach", at());
+    assert.equal(admin.to, null);
+    assert.ok(admin.text.includes(ADMIN_ONLY.draft), `an admin is not drawn the draft:\n${admin.text}`);
+    const lead = await draw(pages.notes, "tess", at());
+    assert.equal(lead.to, null);
+    assert.ok(lead.text.includes(LEAD_NOTE), `the lead is not drawn the note kept for leads:\n${lead.text}`);
+    for (const never of [ADMIN_ONLY.draft, ADMIN_ONLY.adminNote]) assert.ok(!lead.text.includes(never), `the lead is drawn ${JSON.stringify(never)}`);
+  });
+
+  test("Schedule an explainer: an admin is offered the intake's group's next session; the lead is told the review is for admins", async () => {
+    reset();
+    const drawn = await draw(pages.explainer, "zach", at());
+    assert.equal(drawn.to, null);
+    const forms = findProps(drawn.element, "ExplainerForm");
+    assert.equal(forms.length, 1, drawn.text);
+    assert.deepEqual(forms[0].choices.map((choice) => [choice.groupId, choice.sessionKey]), [[SPRING_GROUP, "w02"]]);
+    assert.deepEqual([forms[0].roundId, forms[0].programmeId], [TERM, INTAKE]);
+    const lead = await draw(pages.explainer, "tess", at());
+    assert.ok(lead.text.includes(LEAD_REVIEW_WORDS.title));
+    assert.equal(findProps(lead.element, "ExplainerForm").length, 0);
+  });
+
+  test("everybody else is answered on all three as on an Autumn programme, and nothing is written", async () => {
+    reset();
+    const before = everything();
+    for (const Page of [pages.review, pages.notes, pages.explainer]) {
+      for (const [who, what] of PERSONAS) {
+        if (who === "zach" || who === "tess") continue;
+        const drawn = await draw(Page, who, at());
+        if (who === "lloyd") assert.match(drawn.text, /Only the programme’s lead and admins can open Weeks/, what);
+        else if (who === "nadia" || who === "claudia") assert.match(drawn.text, /There is no programme here/, what);
+        else assert.equal(drawn.to, "/dashboard", what);
+      }
+    }
+    assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. What must not widen
+// ---------------------------------------------------------------------------
+
+describe("5. as the intake's lead and as a facilitator, nothing of Claude's or Pangram's, no private note and no admins' note", () => {
+  test("on every page of this family, drawn as Tess and as Fern", async () => {
+    reset();
+    const drawn = [
+      ["the tab", pages.tab, INTAKE_PARAMS, {}],
+      ["Mo's week", pages.person, { ...INTAKE_PARAMS, uid: "mo" }, { week: "1" }],
+      ["the review", pages.review, at(), {}],
+      ["the notes", pages.notes, at(), {}],
+      ["Schedule an explainer", pages.explainer, at(), {}],
+    ];
+    for (const who of ["tess", "fern"]) {
+      for (const [label, Page, params, searchParams] of drawn) {
+        const page = await draw(Page, who, params, searchParams);
+        for (const [kind, words] of Object.entries(ADMIN_ONLY)) {
+          assert.ok(!page.html.includes(words), `${who} is served the ${kind} on ${label}`);
+        }
+        assert.doesNotMatch(page.html, /Pangram|Draft grade|Claude’s draft grade/, `${who} on ${label}`);
+      }
+    }
+  });
+
+  test("an admin is served each of them, so the check above can fail", async () => {
+    reset();
+    const served = [
+      (await person("zach", "mo")).text,
+      (await draw(pages.review, "zach", at())).text,
+      (await draw(pages.notes, "zach", at())).text,
+    ].join("\n");
+    for (const kind of ["privateNote", "hand", "draft"]) assert.ok(served.includes(ADMIN_ONLY[kind]), kind);
+    // The note kept for admins is on the notes page's admin view only when it was saved from the week, as it was.
+    const notes = (await draw(pages.notes, "zach", at())).text;
+    assert.ok(notes.includes(ADMIN_ONLY.adminNote) || notes.includes(LEAD_NOTE), "no saved note is drawn for an admin");
+    const best = await w.call("zach", R.best.GET, INTAKE_PARAMS, { query: "?week=w01" });
+    assert.ok(JSON.stringify(best.body).includes(ADMIN_ONLY.bestPick));
+  });
+
+  test("no email address of anybody on the intake is on any page of this family, for an admin or the lead", async () => {
+    reset();
+    for (const who of ["zach", "tess"]) {
+      for (const page of [
+        await draw(pages.tab, who, INTAKE_PARAMS),
+        await person(who, "mo"),
+        await draw(pages.review, who, at()),
+        await draw(pages.notes, who, at()),
+        await draw(pages.explainer, who, at()),
+      ]) {
+        assert.doesNotMatch(page.html, /@example\.com/, who);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Every route
+// ---------------------------------------------------------------------------
+
+const BEST_ANSWER = {
+  ok: true,
+  value: { questions: [{ question: "Q1", picks: [{ fellow: "Fellow 1", reason: "Fellow 1 counts the lamps still lit." }] }], hard: "Nothing stood out as hard." },
+  model: "claude-opus-5-5",
+  usage: { inputTokens: 1, outputTokens: 1 },
+};
+const NOTE_ANSWER = { ok: true, value: { note: "The fellow makes a clear case for the harbour board." }, model: "claude-opus-5-5", usage: { inputTokens: 1, outputTokens: 1 } };
+/** Claude refusing a review: the press still reaches Claude, and keeps each part as failed. */
+const NO_REVIEW = { ok: false, reason: "Claude is busy." };
+
+/** The hash the admin's review page hands the press. */
+async function seenNow() {
+  const drawn = await draw(pages.review, "zach", at());
+  const presses = findProps(drawn.element, "ReviewPress");
+  assert.ok(presses.length > 0, `no press on the page:\n${drawn.text}`);
+  return presses[0].seen;
+}
+
+const EXPLAINER = { topic: "Base rates, again", explainerUid: "nadia", minutes: 10, sessions: [{ groupId: SPRING_GROUP, sessionKey: "w02" }] };
+
+/**
+ * Every route the five pages send, on the intake. Each is an admin's alone
+ * (`canRunTerm`, asked first): `ok` is what an admin is answered with the
+ * action done, each row seeded to reach it (`needs`: the review's hash, or an
+ * explainer already scheduled), and `claude` what Claude answers. `mails` is
+ * who an admin's press emails.
+ */
+const ROUTES = [
+  { label: "Claude's best answers, read", handler: R.best.GET, params: INTAKE_PARAMS, query: "?week=w01", ok: 200 },
+  { label: "Claude's best answers, asked", handler: R.best.POST, params: INTAKE_PARAMS, body: () => ({ weekId: "w01" }), claude: BEST_ANSWER, ok: 200, asks: 1 },
+  { label: "who a week's Pangram check would send", handler: R.pangramWeek.GET, params: INTAKE_PARAMS, query: "?week=w01", ok: 200 },
+  { label: "Pangram on Mo, read", handler: R.pangramPerson.GET, params: { ...INTAKE_PARAMS, uid: "mo" }, ok: 200 },
+  { label: "Pangram on Mo, checked", handler: R.pangramPerson.POST, params: { ...INTAKE_PARAMS, uid: "mo" }, body: () => ({ weekId: "w01" }), ok: 200 },
+  { label: "Review with Claude", handler: R.review.POST, params: at(), needs: "seen", body: (ctx) => ({ seen: ctx.seen }), claude: NO_REVIEW, ok: 200, asks: 3 },
+  { label: "Ask Fern to have a word with Mo", handler: R.followUp.POST, params: at(), body: () => ({ uid: "mo" }), ok: 200, mails: ["fern@example.com"] },
+  { label: "Schedule an explainer", handler: R.schedule.POST, params: at(), body: () => EXPLAINER, ok: 200, mails: ["nadia@example.com"] },
+  { label: "Cancel an explainer", handler: R.cancel.DELETE, params: INTAKE_PARAMS, needs: "explainer", ok: 200 },
+  { label: "Draft Mo's note again", handler: R.draft.POST, params: at(), body: () => ({ uid: "mo", again: true }), claude: NOTE_ANSWER, ok: 200, asks: 1 },
+  { label: "Save Mo's note", handler: R.save.POST, params: { ...at(), uid: "mo" }, body: () => ({ text: "Mo makes a clear case.", audience: "leads" }), ok: 200 },
+  { label: "Discard Mo's draft", handler: R.discard.DELETE, params: { ...at(), uid: "mo" }, ok: 200 },
+];
+
+/** A fresh world for one request, with what the row needs made first. */
+async function prepared(row) {
+  reset();
+  const ctx = {};
+  if (row.needs === "seen") ctx.seen = await seenNow();
+  if (row.needs === "explainer") {
+    const scheduled = await w.call("zach", R.schedule.POST, at(), { body: EXPLAINER });
+    assert.equal(scheduled.status, 200, JSON.stringify(scheduled.body));
+    ctx.explainerId = scheduled.body.explainerId;
+  }
+  world.mail.length = 0;
+  globalThis.__cwiClaude.asked = [];
+  if (row.claude) globalThis.__cwiClaude.answer = row.claude;
+  const params = row.needs === "explainer" ? { ...row.params, explainerId: ctx.explainerId } : row.params;
+  return { params, body: row.body ? row.body(ctx) : undefined, query: row.query ?? "" };
+}
+
+describe("6. every route the pages send, on the intake", () => {
+  for (const row of ROUTES) {
+    test(`${row.label} (${row.handler.name}): done for an admin; refused for everybody else, who changes and sends nothing`, async () => {
+      for (const [who, what] of PERSONAS) {
+        const { params, body, query } = await prepared(row);
+        const before = everything();
+        const answer = await w.call(who, row.handler, params, { body, query });
+        if (who === "zach") {
+          assert.equal(answer.status, row.ok, `${what}: ${JSON.stringify(answer.body)}`);
+          assert.deepEqual(world.mail.map((message) => message.to), row.mails ?? [], `${what}: who was emailed`);
+          assert.equal(globalThis.__cwiClaude.asked.length, row.asks ?? 0, `${what}: how often Claude was asked`);
+        } else {
+          assert.equal(answer.status, who === null ? 401 : 403, `${what}: ${JSON.stringify(answer.body)}`);
+          assert.equal(everything(), before, `${what}: a refusal wrote something`);
+          assert.equal(world.mail.length, 0, `${what}: a refusal emailed somebody`);
+          assert.equal(globalThis.__cwiClaude.asked.length, 0, `${what}: a refusal asked Claude`);
+        }
+      }
+    });
+  }
+
+  test("a view-as session is refused every write first, and nothing is written, sent or asked", async () => {
+    for (const row of ROUTES) {
+      if (row.handler.name === "GET") continue;
+      const { params, body, query } = await prepared(row);
+      const before = everything();
+      const answer = await w.call("zach", row.handler, params, { body, query, viewAs: true });
+      assert.equal(answer.status, 403, `${row.label} (${row.handler.name})`);
+      assert.equal(everything(), before, row.label);
+      assert.equal(world.mail.length, 0, row.label);
+      assert.equal(globalThis.__cwiClaude.asked.length, 0, row.label);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. What is sent, who is emailed, and where it lands
+// ---------------------------------------------------------------------------
+
+/** The paths that differ between two readings of the store. */
+function changed(before, after) {
+  const read = (text) => new Map(JSON.parse(text));
+  const was = read(before);
+  const now = read(after);
+  return [...new Set([...was.keys(), ...now.keys()])].filter((path) => JSON.stringify(was.get(path)) !== JSON.stringify(now.get(path))).sort();
+}
+
+describe("7. what is sent, who is emailed, and where each write lands", () => {
+  test("Claude is sent the intake's people's work alone: Mo's, never Omar's, who left, nor a name", async () => {
+    reset();
+    globalThis.__cwiClaude.answer = BEST_ANSWER;
+    const asked = await w.call("zach", R.best.POST, INTAKE_PARAMS, { body: { weekId: "w01" } });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const [{ message }] = globalThis.__cwiClaude.asked;
+    assert.ok(message.includes(MO_REFLECTION), "Mo's reflection was not sent");
+    assert.doesNotMatch(message, /Mo Lindgren|Omar|Haddad|@example\.com/);
+    // The answer names Mo back, and only somebody holding a place.
+    assert.deepEqual(asked.body.result.questions.flatMap((question) => question.picks.map((pick) => pick.uid)), ["mo"]);
+  });
+
+  test("a stored pick for somebody who left is never named, and Pangram's week counts the intake's people", async () => {
+    reset();
+    const best = await w.call("zach", R.best.GET, INTAKE_PARAMS, { query: "?week=w01" });
+    assert.deepEqual(best.body.result.questions[0].picks.map((pick) => [pick.uid, pick.name]), [["mo", "Mo Lindgren"]]);
+    const plan = await w.call("zach", R.pangramWeek.GET, INTAKE_PARAMS, { query: "?week=w01" });
+    assert.deepEqual(plan.body.people, [{ uid: "mo", answers: 1 }]);
+    // Pangram on somebody who left the run is a person not on it.
+    assert.equal((await w.call("zach", R.pangramPerson.GET, { ...INTAKE_PARAMS, uid: "omar" })).status, 404);
+  });
+
+  test("the follow-up emails Mo's group's one facilitator, and says so; none for somebody who holds no place", async () => {
+    reset();
+    const before = everything();
+    const asked = await w.call("zach", R.followUp.POST, at(), { body: { uid: "mo" } });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    assert.equal(asked.body.emailed, 1);
+    assert.deepEqual(world.mail.map((message) => message.to), ["fern@example.com"]);
+    const paths = changed(before, everything());
+    assert.deepEqual(paths.map((path) => path.split("/")[0]), ["tasks"]);
+    const task = world.db.read(paths[0]);
+    assert.equal(task.sourceRef.cohortId, SPRING);
+    assert.deepEqual(task.completerUids, ["fern"]);
+    // Omar left the run; Hamza holds a place and is in the group, so he could be asked about too.
+    world.mail.length = 0;
+    assert.equal((await w.call("zach", R.followUp.POST, at(), { body: { uid: "omar" } })).status, 404);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("an explainer emails whoever explains and nobody in the group; cancelling it emails nobody; both on the intake's run", async () => {
+    reset();
+    const before = everything();
+    const scheduled = await w.call("zach", R.schedule.POST, at(), { body: EXPLAINER });
+    assert.equal(scheduled.status, 200, JSON.stringify(scheduled.body));
+    assert.deepEqual([scheduled.body.tasks, scheduled.body.emailed], [1, 1]);
+    assert.deepEqual(world.mail.map((message) => message.to), ["nadia@example.com"]);
+    const explainer = world.db.read(`courseExplainers/${scheduled.body.explainerId}`);
+    assert.equal(explainer.runId, SPRING);
+    assert.ok(changed(before, everything()).every((path) => path.startsWith("courseExplainers/") || path.startsWith("tasks/")));
+    world.mail.length = 0;
+    const cancelled = await w.call("zach", R.cancel.DELETE, { ...INTAKE_PARAMS, explainerId: scheduled.body.explainerId });
+    assert.equal(cancelled.status, 200);
+    assert.equal(world.mail.length, 0);
+    // Autumn's programme cannot cancel the intake's explainer, nor reach it as its own.
+    assert.equal((await w.call("zach", R.cancel.DELETE, { roundId: ROUND, programmeId: AGI, explainerId: scheduled.body.explainerId })).status, 404);
+  });
+
+  test("a note saved from the week is kept from the intake's run, about Mo, and the draft goes", async () => {
+    reset();
+    const before = everything();
+    const saved = await w.call("zach", R.save.POST, { ...at(), uid: "mo" }, { body: { text: "Mo makes a clear case.", audience: "leads" } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const note = world.db.read(`memberNotes/${saved.body.id}`);
+    assert.deepEqual([note.uid, note.runId, note.weekId, note.audience], ["mo", SPRING, "w01", "leads"]);
+    assert.equal(world.db.read(`courseNoteDrafts/${SPRING}__w01__mo`), undefined);
+    assert.deepEqual(changed(before, everything()), [`courseNoteDrafts/${SPRING}__w01__mo`, `memberNotes/${saved.body.id}`].sort());
+    // Somebody who left the run has no note to save, and nothing is written.
+    const left = everything();
+    assert.equal((await w.call("zach", R.save.POST, { ...at(), uid: "omar" }, { body: { text: "Omar.", audience: "leads" } })).status, 404);
+    assert.equal(everything(), left);
+  });
+
+  test("every write for the intake leaves everything of Autumn's as it was", async () => {
+    const autumnOf = () =>
+      JSON.stringify(
+        world.db
+          .paths()
+          .filter((path) => !path.includes(SPRING) && !path.startsWith("tasks/") && !path.startsWith("memberNotes/") && !path.startsWith("courseExplainers/"))
+          .sort()
+          .map((path) => [path, world.db.read(path)]),
+      );
+    for (const row of ROUTES) {
+      if (row.handler.name === "GET") continue;
+      const { params, body, query } = await prepared(row);
+      const before = autumnOf();
+      const answer = await w.call("zach", row.handler, params, { body, query });
+      assert.equal(answer.status, row.ok, `${row.label}: ${JSON.stringify(answer.body)}`);
+      assert.equal(autumnOf(), before, `${row.label} changed something of Autumn's`);
+    }
+  });
+});

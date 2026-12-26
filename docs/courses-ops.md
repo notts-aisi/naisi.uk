@@ -5392,9 +5392,11 @@ admin's.
 
 ### The Coursework tab, `.../programmes/[programmeId]/coursework`
 
-For the programme's lead and admins (the Groups and Attendance tabs' gate,
-`loadProgrammeRun`); a reviewer is told it is theirs. A row per person holding
-a place (the People tab's set, in a group or not yet), anybody else placed in
+For the programme's lead and admins (the Groups and Weeks tabs' gate,
+`loadHubProgrammeRun`, a programme on a combined form or an intake of a
+per-course term); a reviewer is told it is theirs. A row per person holding
+a place (on a combined form the People tab's set; on an intake its places sent
+and still held, `hubPlacesOn`; in a group or not yet), anybody else placed in
 one of the run's live groups, and each facilitator, marked as facilitating;
 grouped by group, each group's head naming its facilitators. A column per
 week of the run's plan written as blocks, read in the week the person reads

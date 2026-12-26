@@ -20,7 +20,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * ?week=N`); a name opens the person's page.
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadCourseworkTab`, through
- * `loadProgrammeRun`), decided from the form before the run is read. A
+ * `loadHubProgrammeRun`: a programme on a combined form or an intake of a
+ * per-course term, whose rows are the places sent and still held), decided
+ * from the term before the run is read. A
  * reviewer is told the tab is the lead's and an admin's; somebody with no
  * role on the programme is told there is no programme here. A placement
  * Publish has not told is shown to admins alone: to the lead that person

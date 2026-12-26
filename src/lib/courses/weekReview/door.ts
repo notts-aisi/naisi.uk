@@ -14,7 +14,7 @@ import { REVIEW_WORDS } from "./words";
 /**
  * THE DOOR TO A WEEK'S REVIEW (privacy v15: what Claude returns is seen by
  * admins only). The programme's coursework door first (`openCourseworkDoor`,
- * decided from the form before the run is read), turning away everybody but
+ * decided from the term before the run is read), turning away everybody but
  * an admin (`adminOnly`): the programme's lead included, who reads a calm
  * "Admins only" on the page instead. Then the run, the week (a taught week of
  * its plan) and every live group's session of that week: when it starts,

@@ -494,17 +494,25 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Coursework tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; its rows are the intake's places sent and still held (hubPlacesOn) and the run's facilitators",
     why:
-      "the programme's Coursework tab, for its lead and admins. It reaches the round only through loadProgrammeRun, " +
-      "which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "the programme's Coursework tab, for its lead and admins. It reaches the round only through loadHubProgrammeRun, " +
+      "which reads a combined form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one person's coursework for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the person holds a place sent on the intake or a seat on its run, and the intake's lead " +
+      "is drawn no column of notes, whose route reads a combined form alone",
     why:
       "one person's coursework on the programme, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
+      "of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]": {
     kind: "form",
@@ -765,24 +773,33 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a week's review for an intake of a per-course term too, an admin's alone, through loadHubProgrammeRun and the " +
+      "coursework door, which read a term of either kind; who is reviewed is the intake's places sent and still held",
     why:
-      "A week's review, an admin's alone: loadProgrammeRun first, which reads the round through the form's own " +
-      "loader and answers 'none' for a round that is not a form, then the review's own door",
+      "A week's review, an admin's alone: loadHubProgrammeRun first, which reads a combined form as the form's own " +
+      "loader does and answers 'none' for a round of the older kind, then the review's own door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/explainer": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Schedule an explainer for an intake of a per-course term too, an admin's alone, through loadHubProgrammeRun and " +
+      "the review's door, which read a term of either kind; the sessions offered are the groups of the intake's run",
     why:
-      "Schedule an explainer, under a week's review, an admin's alone: loadProgrammeRun first, which reads the " +
-      "round through the form's own loader and answers 'none' for a round that is not a form, then the review's own door",
+      "Schedule an explainer, under a week's review, an admin's alone: loadHubProgrammeRun first, which reads a combined " +
+      "form as the form's own loader does and answers 'none' for a round of the older kind, then the review's own door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/notes": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a week's notes about people for an intake of a per-course term too, through loadHubProgrammeRun and the " +
+      "coursework door, which read a term of either kind; an admin's drafts and the lead's saved notes are the intake's run's",
     why:
-      "A week's notes about people, an admin's drafts and the lead's saved notes: loadProgrammeRun first, which reads " +
-      "the round through the form's own loader and answers 'none' for a round that is not a form, then the week's door",
+      "A week's notes about people, an admin's drafts and the lead's saved notes: loadHubProgrammeRun first, which reads " +
+      "a combined form as the form's own loader does and answers 'none' for a round of the older kind, then the week's door",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]": {
     kind: "form",
@@ -1075,80 +1092,110 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Review with Claude for an intake of a per-course term too, an admin's alone, through openWeekReview and the " +
+      "coursework door, which read a term of either kind; whose work is sent is the intake's places sent and still held",
     why:
       "Review with Claude on a week of the programme's run, an admin's alone, through openWeekReview and the " +
-      "coursework door, which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) " +
-      "for a round that is not a form, before anybody's work is read",
+      "coursework door, which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does " +
+      "and answering 'none' (a 404) for a round of the older kind, before anybody's work is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/follow-up": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a follow-up from a week's review for an intake of a per-course term too, an admin's alone: the person holds a " +
+      "place sent on the intake, and the task and its email go to their group's facilitators on the intake's run",
     why:
       "A follow-up task from a week's review, an admin's alone, through openWeekReview and the coursework door, " +
-      "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that " +
-      "is not a form, before anybody is read or a task is made",
+      "which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does and answering " +
+      "'none' (a 404) for a round of the older kind, before anybody is read or a task is made",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/explainers": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "scheduling an explainer for an intake of a per-course term too, an admin's alone, through openWeekReview: the " +
+      "sessions are the next ones of the intake's run's groups, and the one email goes to whoever explains",
     why:
       "Scheduling an explainer from a week's review, an admin's alone, through openWeekReview and the coursework " +
-      "door, which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round " +
-      "that is not a form, before anybody is read or anything is written",
+      "door, which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does and " +
+      "answering 'none' (a 404) for a round of the older kind, before anybody is read or anything is written",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/explainers/[explainerId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "cancelling an explainer for an intake of a per-course term too, an admin's alone, through loadHubProgrammeRun, " +
+      "which reads a term of either kind; only an explainer on the intake's own run is cancelled, and nobody is emailed",
     why:
-      "Cancelling an explainer, an admin's alone, through loadProgrammeRun, which reads the round through the form's " +
-      "own loader and answers 'none' (a 404) for a round that is not a form, before the explainer is read",
+      "Cancelling an explainer, an admin's alone, through loadHubProgrammeRun, which reads a combined form as the form's " +
+      "own loader does and answers 'none' (a 404) for a round of the older kind, before the explainer is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/draft": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Claude's draft of one person's end-of-week note for an intake of a per-course term too, an admin's alone: the " +
+      "person holds a place sent on the intake, and their work is read from the intake's run",
     why:
       "Claude drafts one person's end-of-week note, an admin's alone, through openWeekNotes and the coursework door, " +
-      "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is " +
-      "not a form, before anybody's work is read",
+      "which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does and answering " +
+      "'none' (a 404) for a round of the older kind, before anybody's work is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]/save": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "saving an end-of-week note for an intake of a per-course term too, an admin's alone: the person holds a place " +
+      "sent on the intake, and the note is kept from the intake's run",
     why:
       "Save an end-of-week note, an admin's alone, through openWeekNotes and the coursework door, which starts from " +
-      "loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not a form, before " +
-      "a draft is read or a note kept",
+      "loadHubProgrammeRun, reading a combined form as the form's own loader does and answering 'none' (a 404) for a " +
+      "round of the older kind, before a draft is read or a note kept",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "discarding an end-of-week draft for an intake of a per-course term too, an admin's alone: the draft is the " +
+      "intake's run's own",
     why:
       "Discard an end-of-week draft, an admin's alone, through openWeekNotes and the coursework door, which starts " +
-      "from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not a form, " +
-      "before a draft is read or deleted",
+      "from loadHubProgrammeRun, reading a combined form as the form's own loader does and answering 'none' (a 404) " +
+      "for a round of the older kind, before a draft is read or deleted",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/best-answers": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Claude's best answers for an intake of a per-course term too, an admin's alone, through openCourseworkDoor, " +
+      "which reads a term of either kind; whose answers are read is the intake's places sent and still held",
     why:
       "Claude's best answers to a week of the programme's run, an admin's alone, through openCourseworkDoor, " +
-      "which starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round " +
-      "that is not a form, before anybody's coursework is read",
+      "which starts from loadHubProgrammeRun, reading a combined form as the form's own loader does and answering " +
+      "'none' (a 404) for a round of the older kind, before anybody's coursework is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/pangram": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "who a week's Pangram check would send for an intake of a per-course term too, an admin's alone, through " +
+      "openCourseworkDoor: the intake's places sent and still held, never a facilitator's own work",
     why:
       "who a week's Pangram check would send, an admin's alone, through openCourseworkDoor, which answers " +
-      "'none' (a 404) for a round that is not a form before anybody's coursework is read",
+      "'none' (a 404) for a round of the older kind before anybody's coursework is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/pangram": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Pangram's readings of one person's coursework for an intake of a per-course term too, an admin's alone, " +
+      "through openCourseworkDoor: the person holds a place sent on the intake",
     why:
       "Pangram's readings of one person's coursework, an admin's alone, through openCourseworkDoor, which " +
-      "answers 'none' (a 404) for a round that is not a form before their coursework is read",
+      "answers 'none' (a 404) for a round of the older kind before their coursework is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     kind: "form",
@@ -5781,7 +5828,13 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/coursework/door.ts",
-    { doors: [], why: "readRunLead for the lead's uid among the run's staff, whose names are scrubbed; the door itself loads the programme through loadProgrammeRun and loadForm, which answer none for an intake" },
+    {
+      doors: ["openCourseworkDoor"],
+      why:
+        "the coursework door for a term of either kind, through loadHubProgrammeRun: who holds a place is the combined " +
+        "form's after decision day, or an intake's places sent and still held (hubPlacesOn); readRunLead for the lead's " +
+        "uid among the run's staff, whose names are scrubbed. Hands on the programme's name, its run and its holders",
+    },
   ],
   [
     "src/lib/courses/excused/ask.ts",
@@ -6146,6 +6199,130 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups-go-out/route.ts",
     { doors: [], why: "the day groups go out, for an intake as for a programme, written on the run the intake names; it emails nobody" },
+  ],
+  // The coursework door and everything that opens through it, moved onto
+  // loadHubProgrammeRun: the Coursework tab, a person's coursework, a week's
+  // review, its notes and Schedule an explainer, and their routes. Who holds a
+  // place on an intake is the hub's one answer (hubPlacesOn).
+  [
+    "src/lib/courses/coursework/load.ts",
+    {
+      doors: ["openCoursework", "loadPersonCoursework"],
+      why:
+        "the Coursework tab's gate and one person's coursework, for a term of either kind through loadHubProgrammeRun: " +
+        "who holds a place by the term's own kind (listPlaceHolders on a combined form, hubPlacesOn for an intake); " +
+        "hands on the term, the run and its holders",
+    },
+  ],
+  [
+    "src/lib/courses/coursework/tabLoad.ts",
+    {
+      doors: ["loadCourseworkTab"],
+      why: "the Coursework tab, behind openCoursework, for an intake as for a programme; readRunLead for an intake's lead's first name, which runProgrammeOf reads from combined forms alone",
+    },
+  ],
+  [
+    "src/lib/courses/coursework/bestAnswers.ts",
+    { doors: ["loadBestAnswers", "askBestAnswers"], why: "Claude's best answers to a week, an admin's alone, through openCourseworkDoor: an intake's places sent and still held, read on its run" },
+  ],
+  [
+    "src/lib/courses/coursework/pangram.ts",
+    {
+      doors: ["loadPersonPangram", "checkPersonPangram", "pangramWeekPlan"],
+      why: "Pangram on coursework, an admin's alone, through openCourseworkDoor: an intake's places sent and still held, read on its run",
+    },
+  ],
+  [
+    "src/lib/courses/weekReview/door.ts",
+    { doors: ["openWeekReview"], why: "a week's review door, an admin's alone, through openCourseworkDoor; the week and its groups are the intake's run's" },
+  ],
+  [
+    "src/lib/courses/weekReview/store.ts",
+    { doors: ["loadWeekReview", "askWeekReview"], why: "a week's review, read and asked of Claude, behind openWeekReview: for an intake, its run's week and its places sent and still held" },
+  ],
+  [
+    "src/lib/courses/weekReview/followUp.ts",
+    { doors: ["askFollowUp"], why: "a follow-up from a week's review behind openWeekReview: the person holds a place sent on the intake, and their group's facilitators on its run are emailed" },
+  ],
+  [
+    "src/lib/courses/explainers/schedule.ts",
+    {
+      doors: ["loadExplainerForm", "scheduleExplainer", "cancelExplainer"],
+      why: "Schedule an explainer behind openWeekReview, and Cancel through loadHubProgrammeRun: the sessions of the intake's run's groups, and an explainer on that run alone",
+    },
+  ],
+  [
+    "src/lib/courses/weekNotes/door.ts",
+    { doors: ["openWeekNotes"], why: "a week's notes door through openCourseworkDoor; the week and its groups are the intake's run's" },
+  ],
+  [
+    "src/lib/courses/weekNotes/store.ts",
+    {
+      doors: ["loadWeekNotes", "draftWeekNote", "saveWeekNote", "discardWeekNote"],
+      why:
+        "a week's notes behind openWeekNotes: for an intake, its run's drafts and notes about its places sent and still " +
+        "held. Who offered to facilitate is read through loadForm, which answers null for an intake, whose application asks nobody",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
+    { doors: [], why: "the Coursework tab, for an intake as for a programme: rows from the intake's places sent and still held, panels an admin's alone" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
+    { doors: [], why: "one person's coursework, for an intake as for a programme; an intake's lead is drawn no column of notes, whose route reads a combined form alone" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/page.tsx",
+    { doors: [], why: "a week's review, an admin's alone, for an intake as for a programme: the intake's lead is told it is for admins" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/explainer/page.tsx",
+    { doors: [], why: "Schedule an explainer, an admin's alone, for an intake as for a programme: the sessions of the intake's run's groups" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/notes/page.tsx",
+    { doors: [], why: "a week's notes about people, for an intake as for a programme: an admin's drafts, and the lead's saved notes kept for leads from the intake's run" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/best-answers/route.ts",
+    { doors: [], why: "Claude's best answers, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/pangram/route.ts",
+    { doors: [], why: "who a week's Pangram check would send, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/pangram/route.ts",
+    { doors: [], why: "Pangram on one person's coursework, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/route.ts",
+    { doors: [], why: "Review with Claude, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/review/follow-up/route.ts",
+    { doors: [], why: "a follow-up from a week's review, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/explainers/route.ts",
+    { doors: [], why: "scheduling an explainer, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/explainers/[explainerId]/route.ts",
+    { doors: [], why: "cancelling an explainer, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/draft/route.ts",
+    { doors: [], why: "Claude's draft of an end-of-week note, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]/save/route.ts",
+    { doors: [], why: "saving an end-of-week note, an admin's alone (canRunTerm first), for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]/notes/[uid]/route.ts",
+    { doors: [], why: "discarding an end-of-week draft, an admin's alone (canRunTerm first), for an intake as for a programme" },
   ],
 ]);
 

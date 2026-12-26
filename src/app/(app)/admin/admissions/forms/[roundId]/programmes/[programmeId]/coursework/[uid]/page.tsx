@@ -29,7 +29,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * they have anything in, else the newest that has begun for them.
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadPersonCoursework`, through
- * `loadProgrammeRun`), decided from the form before the run is read, as it
+ * `loadHubProgrammeRun`: a programme on a combined form or an intake of a
+ * per-course term), decided from the term before the run is read, as it
  * always was; a reviewer is told it is the lead's and an admin's. The person
  * must hold a place on the programme or facilitate one of its run's groups,
  * or the page says, calmly, that they do not. Everything about the week is
@@ -49,7 +50,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * on their answers; for the programme's lead (privacy v15), only the notes
  * kept for admins and the programme's leads, and the lead's own, through the
  * programme's route, which asks the lead's place again. Never Claude or
- * Pangram for the lead, and nothing at all on the lead's own page.
+ * Pangram for the lead, and nothing at all on the lead's own page. An
+ * intake's lead is drawn no column yet: the programme's notes route reads a
+ * combined form alone. An admin's column is the same on both kinds of term
+ * (the admins' notes route and Pangram's, run by run).
  */
 
 export const dynamic = "force-dynamic";
@@ -88,8 +92,10 @@ export default async function PersonCourseworkPage({
   const { view } = outcome;
   const viewer = view.viewer === "admin" ? "admin" : "lead";
   // The lead's own page has nothing beside it: notes about somebody are never shown to them.
+  // Nor has an intake's lead's: their column reads the programme's notes route, which reads a
+  // combined form alone, so for an intake it waits for that route rather than say there is no programme.
   const beside =
-    viewer === "lead" && view.self ? null : (
+    viewer === "lead" && (view.self || outcome.perCourse) ? null : (
       <PersonBeside
         roundId={view.roundId}
         programmeId={view.programmeId}
