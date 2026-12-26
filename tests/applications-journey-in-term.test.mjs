@@ -520,6 +520,16 @@ const HANDS_ON = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/everybody/load.ts",
+    {
+      to: "src/lib/applications/handover/holders.ts",
+      why:
+        "hands a combined form's sent applications to the People tab's own model (programmePeople), whose rows are who " +
+        "holds a place by holdsPlaceOn, which passes over anybody who has left the term, so everybody on a programme is " +
+        "exactly the tab's rows; the second place it marks is holdingOf's, which holds nothing for somebody who has left",
+    },
+  ],
+  [
     "src/lib/surveys/audience.ts",
     {
       to: "src/lib/applications/handover/holders.ts",
