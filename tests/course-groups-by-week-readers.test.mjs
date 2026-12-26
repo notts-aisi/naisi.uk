@@ -214,6 +214,25 @@ const ASKS_OWN = /\breadsGroupIdFor\(|\.belongsTo\(|\.copyGroupOf\(|\b(?:ownGrou
 const ASKS_WEEK = new RegExp(`${ASKS_SESSION.source}|${ASKS_OWN.source}`);
 
 /**
+ * WHO IS DUE WHERE, THE ONE RULE (`src/lib/courses/dueAt/`): its calls ask
+ * the session's group (the session a place is due at, a session's roster,
+ * places left at it, the one line a week) or the group a place belongs to
+ * that week (`ownGroupOf`, `visitsAt`, `movedInBy`). A call counts only in a
+ * file that imports the module, or in the module itself, since some of its
+ * names (`dueSessionOf`, `linesOf`, `ownGroupOf`) are also private helpers
+ * elsewhere that mean something else.
+ */
+const DUE_AT_FILE = /^lib\/courses\/dueAt\//;
+const IMPORTS_DUE_AT = /from\s*["']@\/lib\/courses\/dueAt\/[\w]+["']|from\s*["']\.{1,2}\/(?:[\w.]+\/)*dueAt\/[\w]+["']/;
+const DUE_AT_SESSION = /\b(?:dueSessionOf|dueSessionsOf|isDueAt|onRegisterOf|rosterOf|peopleDueAt|placesLeft|weekLineOf|linesOf)\(/;
+const DUE_AT_OWN = /\b(?:ownGroupOf|visitsAt|movedInBy)\(/;
+const usesDueAt = (file, code) => DUE_AT_FILE.test(file) || IMPORTS_DUE_AT.test(code);
+/** Whether a file's code asks the session's group for a week, directly or through the one rule. */
+const asksSession = (file, code) => ASKS_SESSION.test(code) || (usesDueAt(file, code) && DUE_AT_SESSION.test(code));
+/** Whether a file's code asks the group a place belongs to for a week, directly or through the one rule. */
+const asksOwn = (file, code) => ASKS_OWN.test(code) || (usesDueAt(file, code) && DUE_AT_OWN.test(code));
+
+/**
  * Every file that reads a place's group and a week's mark, due session or
  * register rows, and every file that asks the session's group for a week,
  * with which group it means (one or more of three), each with its reason:
@@ -243,7 +262,7 @@ const READERS = {
   },
   "lib/courses/visit/plan.ts": {
     kinds: ["week", "own"],
-    why: "what a one-week visit would do: the weeks offered are those of the groups the place belongs to (sessionsWithGroup of belonging(place)), the host is never the group they belong to that week (ownGroupForWeek), a session's places left count everybody whose session that week is the group's (placesLeftInWeek), and their next session back is the one they are due at in their own group (sessionsWithGroup)",
+    why: "what a one-week visit would do: the weeks offered are those of the groups the place belongs to (sessionsWithGroup of belonging(place)), the host is never the group they belong to that week (ownGroupForWeek), a session's places left count everybody due at the group's session that week (placesLeftInWeek, the one rule's placesLeft), and their next session back is the one they are due at in their own group (sessionsWithGroup)",
   },
   "lib/courses/visit/save.ts": {
     kinds: ["week", "own"],
@@ -279,7 +298,7 @@ const READERS = {
   },
   "lib/courses/visit/places.ts": {
     kinds: ["week"],
-    why: "places left in a group's session for one week count everybody whose session that week is the group's (groupForWeek): its own people, visitors in, less its people away",
+    why: "places left in a group's session for one week, as a visit asks them: the one rule's count (peopleDueAt and placesLeft in lib/courses/dueAt/roster.ts), everybody due at the group's session that week: its own people, visitors in, less its people away",
   },
   "app/api/courses/groups/[groupId]/attendance/route.ts": {
     kinds: ["week"],
@@ -291,7 +310,7 @@ const READERS = {
   },
   "lib/courses/facilitatorGroup.ts": {
     kinds: ["week", "own"],
-    why: "the facilitator's own page counts who is expected at each week's session as the people whose session that week is the group's (inGroupForWeek), a visitor in included and a member away not; a visitor's line names the group they belong to that week (ownGroupForWeek) and a member's line the group they visit (visitInWeek)",
+    why: "the facilitator's own page counts who is expected at each week's session as the people due at it (isDueAt, the one rule), a visitor in included and a member away not; the visits standing to the group are the one rule's (visitsAt); a visitor's line names the group they belong to that week (ownGroupForWeek) and a member's line the group they visit (visitInWeek)",
   },
   "lib/email/courseFacilitatorEmails.ts": {
     kinds: ["week", "own"],
@@ -311,7 +330,7 @@ const READERS = {
   },
   "lib/courses/attendanceMirror.ts": {
     kinds: ["week"],
-    why: "the rollup on a place, rebuilt from each week's register of the session's group that week, a one-week visit's host for its week (sessionsWithGroup)",
+    why: "the rollup on a place, rebuilt from the register of each session they were due at (dueSessionsOf, the one rule), a one-week visit's host for its week, and each register read as the one line it holds for them (recomputeRollup, through lib/courses/dueAt/line.ts)",
   },
   "lib/courses/finishing/record.ts": {
     kinds: ["week"],
@@ -323,7 +342,7 @@ const READERS = {
   },
   "lib/courses/registerAccess.ts": {
     kinds: ["week", "own"],
-    why: "who is a row of a group's register in a week (the session's group that week, so a visitor is a row of the host's for that week alone and not of their own), whose figures a register's change rebuilds; and the group a visitor belongs to that week, which their line on the host's register names, and the line on their own group's register for that week (ownGroupForWeek)",
+    why: "who is a row of a group's register in a week (isDueAt, the one rule: a visitor is a row of the host's for that week alone and not of their own), whose figures a register's change rebuilds (onRegisterOf); and the group a visitor belongs to that week, which their line on the host's register names, and the line on their own group's register for that week (visitsAt, made of ownGroupForWeek)",
   },
   "lib/courses/weekWork/readers.ts": {
     kinds: ["week", "own"],
@@ -427,7 +446,7 @@ const READERS = {
   },
   "lib/courses/weekRooms/load.ts": {
     kinds: ["week"],
-    why: "the week's rooms count away and online on a session's register only for the people whose session that week is the row's (inGroupForWeek, groupForWeek), so a line left by somebody since moved is not counted, a visitor to that session is, and somebody away on a visit is not counted on their own group's",
+    why: "the week's rooms count away and online on a session's register only for the people due at that session (isDueAt, the one rule), so a line left by somebody since moved is not counted, a visitor to that session is, and somebody away on a visit is not counted on their own group's",
   },
   "lib/courses/sessionChange/roomWrite.ts": {
     kinds: ["week"],
@@ -488,6 +507,18 @@ const READERS = {
     kinds: ["week", "now"],
     why: "who sees a session's meeting link reads the group a seat is in now for the group's link, and, for one session's key, the person whose session that week is the group's: a visitor sees the host's link for that week alone (groupForWeek), never its standing link; the run overview hands a visitor their own group's card for the sessions they are due at there, and the host's session of the visit's week on the visiting card",
   },
+  "lib/courses/dueAt/rule.ts": {
+    kinds: ["week", "own"],
+    why: "the one rule: the session a place is due at in a week (dueSessionOf, made of ownGroupForWeek and visitInWeek), every session it was due at (dueSessionsOf), whether it is a row of a group's register (onRegisterOf, isDueAt), whether it moved into its group (movedInBy, of belonging(place)), and its visits as one group's register sees them (visitsAt)",
+  },
+  "lib/courses/dueAt/roster.ts": {
+    kinds: ["week", "own"],
+    why: "a session's roster from the one rule: everybody due at it, and underneath the group's own people that week (ownGroupOf) due at another group's session; places left at it are the group's places less the people due there",
+  },
+  "lib/courses/dueAt/line.ts": {
+    kinds: ["week"],
+    why: "the one line a person has for a week, read off the register of the session they were due at that week (dueSessionOf, dueSessionsOf), a one-week visit's host for its week",
+  },
   "lib/courses/groupsByWeek.ts": {
     kinds: ["week", "own"],
     why: "the helpers made of the one question: stretches, a register's rows for a week, and the sessions somebody was due at across their groups, a visit's host included; and the place as the groups it belongs to (belonging) and the visits that stand once those change",
@@ -536,7 +567,7 @@ describe("the tree: every reader of a week's group says which group it means", (
           file !== "lib/firestore/courseEnrolments.ts" &&
           ((WEEK_READER.test(code) &&
             ((HANDLES_PLACES.test(code) && READS_GROUP_ID.test(code)) || READS_PLACE_GROUP.test(code) || READS_GROUP_PEOPLE.test(code))) ||
-            ASKS_SESSION.test(code)),
+            asksSession(file, code)),
       )
       .map(([file]) => file)
       .sort();
@@ -566,6 +597,14 @@ describe("the tree: every reader of a week's group says which group it means", (
     assert.equal(ASKS_SESSION.test("belongs: (weekNumber) => weekStates.dueWith(person.uid, group.id, weekNumber),"), true);
     assert.equal(ASKS_OWN.test("belongs: (weekNumber) => weekStates.dueWith(person.uid, group.id, weekNumber),"), false);
     assert.equal(ASKS_SESSION.test("type T = { dueWith: (uid: string) => boolean };"), false);
+    // The one rule's calls count where the module is imported, and nowhere else.
+    const imported = 'import { isDueAt } from "@/lib/courses/dueAt/rule";\n';
+    assert.equal(asksSession("lib/x.ts", `${imported}isDueAt(seat, { groupId, weekNumber })`), true);
+    assert.equal(asksSession("lib/x.ts", "isDueAt(seat, { groupId, weekNumber })"), false);
+    assert.equal(asksSession("lib/x.ts", "function dueSessionOf(source, weekNumber) {}"), false);
+    assert.equal(asksOwn("lib/x.ts", `${imported}visitsAt(seat, group.id)`), true);
+    assert.equal(asksOwn("lib/courses/dueAt/roster.ts", "ownGroupOf(place, week)"), true);
+    assert.equal(asksSession("lib/x.ts", 'import { placesLeft } from "./dueAt/roster";\nplacesLeft(group, places, 2)'), true);
   });
 
   test("each entry asks what it says it means, and nothing it does not: the session's group (`week`), the group they belong to (`own`); every reason is written down", () => {
@@ -576,8 +615,8 @@ describe("the tree: every reader of a week's group says which group it means", (
       for (const kind of entry.kinds) assert.ok(["week", "own", "now"].includes(kind), `${file}: unknown kind ${kind}`);
       assert.equal(new Set(entry.kinds).size, entry.kinds.length, `${file}: a kind listed twice`);
       assert.ok(entry.why.length >= 40, `${file} needs its reason written down`);
-      assert.equal(ASKS_SESSION.test(code), entry.kinds.includes("week"), `${file}: listed ${entry.kinds.includes("week") ? "as" : "not as"} reading the session's group, and it ${ASKS_SESSION.test(code) ? "asks" : "never asks"} it`);
-      assert.equal(ASKS_OWN.test(code), entry.kinds.includes("own"), `${file}: listed ${entry.kinds.includes("own") ? "as" : "not as"} reading the group they belong to, and it ${ASKS_OWN.test(code) ? "asks" : "never asks"} it`);
+      assert.equal(asksSession(file, code), entry.kinds.includes("week"), `${file}: listed ${entry.kinds.includes("week") ? "as" : "not as"} reading the session's group, and it ${asksSession(file, code) ? "asks" : "never asks"} it`);
+      assert.equal(asksOwn(file, code), entry.kinds.includes("own"), `${file}: listed ${entry.kinds.includes("own") ? "as" : "not as"} reading the group they belong to, and it ${asksOwn(file, code) ? "asks" : "never asks"} it`);
     }
   });
 
@@ -608,6 +647,156 @@ describe("the tree: every reader of a week's group says which group it means", (
       .filter(([file, code]) => file !== "lib/courses/staffMove/board.ts" && /\bsaveBoardMove\s*\(/.test(code))
       .map(([file]) => file);
     assert.deepEqual(boardReaching, ["app/api/courses/runs/[runId]/allocate/route.ts"]);
+  });
+});
+
+// ===========================================================================
+// Who is due where: one rule in one place
+// ===========================================================================
+
+/**
+ * THE ONE RULE'S HOME: the module (`lib/courses/dueAt/`), the record itself
+ * with its normaliser and its two readers (`groupForWeek`, `ownGroupForWeek`
+ * in `lib/firestore/courseEnrolments.ts`), and the helpers made of them
+ * (`lib/courses/groupsByWeek.ts`), which the module is built on.
+ */
+const RULE_HOME = /^lib\/courses\/dueAt\/|^lib\/firestore\/courseEnrolments\.ts$|^lib\/courses\/groupsByWeek\.ts$/;
+/** A read of a place's record: a `visits` or `groupsByWeek` property. */
+const READS_RECORD = /\??\.\s*(?:visits|groupsByWeek)\b/;
+
+/**
+ * Every file outside the rule's home whose code reads a property named
+ * `visits` or `groupsByWeek`, and what for:
+ *
+ *  - `writes`: a writer of a visit or a move (or the removal or leaving that
+ *    takes them away with the place), reading the record to rewrite it;
+ *  - `not-a-place`: the property is not a place's record (a route's answer, a
+ *    request kind, a removal's plan, a count);
+ *  - `elsewhere`: reads a place's record for something that is not a
+ *    register, a count or places (a card's words, the copy of a week somebody
+ *    works in, whether a request still stands, whether a plan may change);
+ *  - `later`: still reads a place's record itself to decide a register, a
+ *    count or places, and moves in a later step.
+ *
+ * A reader of the record that is not listed fails, and so does an entry that
+ * no longer reads it: the list is checked in both directions.
+ */
+const RECORD_READERS = {
+  "app/(app)/dashboard/HomeProgramme.tsx": { kind: "not-a-place", why: "the visits on the overview route's answer, which the route worked out; Home draws the visiting card from them" },
+  "features/courses/nextSession/NextSessionCards.tsx": { kind: "not-a-place", why: "the visits on the overview route's answer, which the cards of a person's next session are drawn from" },
+  "app/(app)/dashboard/page.tsx": { kind: "not-a-place", why: "how many requests to go to another session are waiting, a count of requests and not of anybody's place" },
+  "features/courses/requests/RequestsList.tsx": { kind: "not-a-place", why: "the request kind named visits on the Requests page, not a place's record" },
+  "lib/courses/requests/kinds.ts": { kind: "not-a-place", why: "the request kinds, one of them named visits, not a place's record" },
+  "lib/courses/registerCorrection/pageWords.ts": { kind: "not-a-place", why: "a count of visits ended by a corrected column, for its words, not a place's record" },
+  "lib/courses/takeOff/send.ts": { kind: "not-a-place", why: "the removal plan's visits that end, each with whom to email, as the plan worked them out" },
+  "lib/courses/takeOff/plan.ts": { kind: "not-a-place", why: "the visits a removal ends, as the removal's own plan of them worked them out, with whom each tells" },
+  "lib/courses/takeOff/words.ts": { kind: "not-a-place", why: "the removal's facts about the visits that end, for the sentence that says so" },
+  "lib/courses/personPage/load.ts": { kind: "not-a-place", why: "the visits on the person's attendance as the Attendance tab worked it out (a map by week), never the place's record" },
+  "app/api/courses/runs/[runId]/allocate/route.ts": { kind: "writes", why: "a move on the allocation board writes the place's group, deletes a record of groups by week on a plain move, and keeps the visits that still stand" },
+  "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "writes", why: "placing somebody on an open run writes their group, deletes any record of groups by week and keeps the visits that still stand" },
+  "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts": { kind: "writes", why: "taking somebody off the run ends their visits with the place: it reads them to take their words off the hosts' registers and to keep them as the visits they had when removed" },
+  "lib/courses/leaveRun.ts": { kind: "writes", why: "leaving the run takes a person's own words off the registers of the sessions their visits are to, read from the place as it is written" },
+  "lib/courses/joiningOnline/gone.ts": { kind: "writes", why: "takes somebody's word that they are joining online off the hosts' registers of the visits a leaving or a removal hands it" },
+  "lib/courses/groupFacilitators.ts": { kind: "writes", why: "making somebody a group's facilitator rewrites their place (its visits and record deleted), and first takes their words that they are joining online off the hosts' registers of the visits as stored" },
+  "lib/courses/moveFromWeek.ts": { kind: "writes", why: "the one writer of a move from a week: it rewrites the record of groups by week and keeps the visits that still stand in the same write" },
+  "lib/courses/registerCorrection/column.ts": { kind: "writes", why: "a corrected column that moves lines to another session ends a visit to it, writing the place without that week's visit" },
+  "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: arranging one adds it to the place's visits and calling it off takes it away" },
+  "lib/courses/visit/hostOff.ts": { kind: "writes", why: "a host's session called off ends the visits to it, writing each place without that week's visit" },
+  "lib/courses/visit/plan.ts": { kind: "writes", why: "the plan of a visit to be written or called off: the weeks a visit stands in and the visits behind the person, before the save writes it" },
+  "lib/courses/visit/removed.ts": { kind: "writes", why: "taking somebody off the run tells the hosts of the visits still to come, which go with the removal" },
+  "lib/courses/coursework/gather.ts": { kind: "elsewhere", why: "the copies of a week somebody's written work is on: the groups their record names, never a register" },
+  "lib/courses/coursework/questionLoad.ts": { kind: "elsewhere", why: "whether a person's record of groups by week means a week's answer is on another group's copy, for the page of one question" },
+  "lib/courses/writtenAnswers/reviewPage.ts": { kind: "elsewhere", why: "whether a person's record of groups by week means a week's written answer is on another group's copy, for its deadline" },
+  "lib/courses/weekCopy.ts": { kind: "elsewhere", why: "the copy of a week somebody works in, the group their record says they belonged to that week" },
+  "lib/courses/groupResolve.ts": { kind: "elsewhere", why: "the calendars of the groups a person's record names, read to date the weeks they spent in each" },
+  "lib/courses/groupArchive/read.ts": { kind: "elsewhere", why: "whether a group may be archived: places whose visits are to it still hold a week in it" },
+  "lib/courses/moveRequest/standing.ts": { kind: "elsewhere", why: "whether a person's own request to change group for good still stands, read off the record a move leaves" },
+  "lib/courses/staffMove/plan.ts": { kind: "elsewhere", why: "the visits still to come that a staff move names in its words, and the line label for them" },
+  "lib/courses/visit/card.ts": { kind: "elsewhere", why: "the visitor's own cards: each visit they have, the group they stay in that week and their next session back" },
+  "lib/courses/visit/reading.ts": { kind: "elsewhere", why: "the weeks somebody visited a group, so the host reads their work for those weeks alone" },
+  "lib/courses/weekPlanEdit/facts.ts": { kind: "elsewhere", why: "whether any place carries a visit or a record of groups by week, which holds the run's plan of weeks still" },
+  "lib/courses/groupPage/load.ts": { kind: "later", why: "a group's page finds its visitors in, and the groups their names come from, off each place's visits itself, which decides a session's people on the page; it moves in a later step, when the page reads a session's roster (rosterOf)" },
+};
+
+describe("who is due where: one rule in one place", () => {
+  const files = [...walkSource(SRC)].map((file) => [inSrc(file), stripSource(readFileSync(file, "utf8"), { keepStrings: false })]);
+
+  test("no file outside the rule's home reads a place's visits or record of groups by week unlisted, and every entry still reads one", () => {
+    const found = files
+      .filter(([file, code]) => !RULE_HOME.test(file) && READS_RECORD.test(code))
+      .map(([file]) => file)
+      .sort();
+    const listed = Object.keys(RECORD_READERS).sort();
+    assert.deepEqual(
+      { missing: found.filter((file) => !listed.includes(file)), extra: listed.filter((file) => !found.includes(file)) },
+      { missing: [], extra: [] },
+      "A file reads a place's visits or groupsByWeek itself (missing): ask the one rule in lib/courses/dueAt/ instead, or say what it reads them for; or an entry no longer reads them (extra): take it off.",
+    );
+  });
+
+  test("every entry says what it reads them for, and one that still decides a register, a count or places moves in a later step", () => {
+    for (const [file, entry] of Object.entries(RECORD_READERS)) {
+      assert.ok(["writes", "not-a-place", "elsewhere", "later"].includes(entry.kind), `${file}: unknown kind ${entry.kind}`);
+      assert.ok(entry.why.length >= 40, `${file} needs its reason written down`);
+      if (entry.kind === "later") assert.match(entry.why, /moves in a later step/, `${file}: say when it moves`);
+    }
+  });
+
+  test("the rule's home is where the record is read: the module reads a place's visits itself", () => {
+    const home = files.filter(([file, code]) => RULE_HOME.test(file) && READS_RECORD.test(code)).map(([file]) => file).sort();
+    assert.deepEqual(home, ["lib/courses/dueAt/rule.ts", "lib/courses/groupsByWeek.ts", "lib/firestore/courseEnrolments.ts"]);
+  });
+
+  test("the module is pure: no server-only, no Admin SDK, no reads or writes, no clock", () => {
+    const moduleFiles = files.filter(([file]) => /^lib\/courses\/dueAt\//.test(file));
+    assert.deepEqual(moduleFiles.map(([file]) => file).sort(), ["lib/courses/dueAt/line.ts", "lib/courses/dueAt/noSession.ts", "lib/courses/dueAt/roster.ts", "lib/courses/dueAt/rule.ts"]);
+    for (const [file, code] of moduleFiles) {
+      assert.doesNotMatch(code, /server-only|firebase-admin|firebase\/firestore|\.collection\(|\.getAll\(|\.get\(\)|runTransaction|new Date\(\)|Date\.now\(/, `${file} reads, writes or reads the clock`);
+    }
+  });
+
+  test("the register's roster, the rollup and places left ask the module", () => {
+    const code = Object.fromEntries(files);
+    assert.match(code["lib/courses/registerAccess.ts"], /!isDueAt\(e, \{ groupId, weekNumber: forWeek \}\)/, "a week's rows are the people due at that session");
+    assert.match(code["lib/courses/registerAccess.ts"], /!onRegisterOf\(e, groupId, null\)/, "whose figures a register's change rebuilds");
+    assert.match(code["lib/courses/registerAccess.ts"], /visitsAt\(e, groupId\)/, "who is visiting from, and away at");
+    assert.match(code["lib/courses/attendanceMirror.ts"], /dueSessionsOf\(/, "the rollup reads the registers of the sessions they were due at");
+    assert.match(code["lib/courses/attendanceRollup.ts"], /lineOfRegister\(register, input\.joinedWeekNumber\)/, "each register is read as the one line it holds");
+    assert.match(code["lib/courses/attendanceRollup.ts"], /rollupOfLines\(/);
+    assert.match(code["lib/courses/visit/places.ts"], /placesLeft\(group, places, weekNumber\)/, "places left at a session");
+  });
+});
+
+/**
+ * THE MARK OF A WEEK WITH NO SESSION (`sessions: "none"` on a plan's week) is
+ * read by one helper, `weekHasSession` in `lib/courses/dueAt/noSession.ts`,
+ * and `resolveSessions` skips such a week through it. Every other file that
+ * compares a `sessions` value with "none" is a writer that keeps the mark, or
+ * reads an intake's timeline (a phase's sessions), never the run's plan.
+ */
+const NONE_MARK = /\bsessions\s*[!=]==\s*["']none["']|["']none["']\s*[!=]==\s*[\w.?]*\bsessions\b/;
+const NONE_MARK_FILES = {
+  "lib/courses/dueAt/noSession.ts": "the one reader of a plan week's mark: whether the week has a session",
+  "lib/courses/weekPlanEdit/model.ts": "the Weeks tab's steps keep a week's mark through a move, an insert and a removal",
+  "lib/courses/weekPlanEdit/fromTimeline.ts": "writes the run's plan marks from an intake's timeline, and compares two plans' marks to see what changes",
+  "lib/applications/intakes/model.ts": "whether a phase of an intake's timeline has sessions, a timeline's mark and not the run's plan",
+  "lib/applications/intakes/normalise.ts": "reads a stored phase's mark on an intake's timeline",
+  "lib/applications/intakes/setUp/model.ts": "a phase of an intake's timeline as the Dates step shows it",
+  "lib/applications/intakes/write.ts": "keeps a phase's mark when an intake's timeline is saved",
+};
+
+describe("a week with no session: one helper reads the mark", () => {
+  test("every file that compares a sessions value with none is listed, and every entry does", () => {
+    const found = [...walkSource(SRC)]
+      .filter((file) => NONE_MARK.test(stripSource(readFileSync(file, "utf8"), { keepStrings: true })))
+      .map(inSrc)
+      .sort();
+    assert.deepEqual(found, Object.keys(NONE_MARK_FILES).sort());
+  });
+
+  test("resolveSessions asks the helper", () => {
+    const sessions = stripSource(readFileSync(join(SRC, "lib/courses/sessions.ts"), "utf8"), { keepStrings: true });
+    assert.match(sessions, /if \(!weekHasSession\(entry\)\) return;/);
   });
 });
 

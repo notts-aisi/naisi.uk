@@ -1,5 +1,5 @@
 import "server-only";
-import { inGroupForWeek } from "@/lib/courses/groupsByWeek";
+import { isDueAt, visitsAt } from "@/lib/courses/dueAt/rule";
 import { joinsLaterOf, type JoinsLater } from "@/lib/courses/staffMove/joins";
 import { visitingLineWords } from "@/lib/courses/visit/words";
 import { ownGroupForWeek, visitInWeek } from "@/lib/firestore/courseEnrolments";
@@ -419,9 +419,8 @@ export async function loadFacilitatorGroup(
     .flatMap((entry) => entry.people)
     .filter(({ row, enrolment }) => row.left === null && enrolment.status === "active")
     .flatMap(({ row, enrolment }) => {
-      const weeks = (enrolment.visits ?? [])
-        .map((visit) => visit.weekNumber)
-        .filter((weekNumber) => visitInWeek(enrolment, weekNumber)?.groupId === group.id)
+      const weeks = visitsAt(enrolment, group.id)
+        .into.map((visit) => visit.weekNumber)
         .sort((a, b) => a - b);
       return weeks.length > 0 ? [{ uid: row.uid, name: row.name, weeks }] : [];
     })
@@ -439,7 +438,7 @@ export async function loadFacilitatorGroup(
     expectedIn: Object.fromEntries(
       ordered.map((facts) => [
         facts.session.weekNumber,
-        listed.people.filter(({ row, enrolment }) => row.left === null && inGroupForWeek(enrolment, group.id, facts.session.weekNumber)).length +
+        listed.people.filter(({ row, enrolment }) => row.left === null && isDueAt(enrolment, { groupId: group.id, weekNumber: facts.session.weekNumber })).length +
           // A visitor in that week is expected at the session too.
           visitorsIn(facts.session.weekNumber).length,
       ]),

@@ -1,4 +1,5 @@
 import "server-only";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { normalizeVisitRequest, type VisitRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { liveWaitingVisitRequests } from "@/lib/courses/visitRequest/page";
 import type { Firestore } from "firebase-admin/firestore";
@@ -10,7 +11,7 @@ import { loadForm } from "@/lib/applications/repo";
 import { requestShownTo } from "@/lib/courses/requests/load";
 import type { SessionUser } from "@/lib/firebase/session";
 import { readLastEmailed, type LastEmailed } from "@/lib/courses/termRoomsEmail/record";
-import { inGroupForWeek, type PlaceByWeek } from "@/lib/courses/groupsByWeek";
+import type { PlaceByWeek } from "@/lib/courses/groupsByWeek";
 import { normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeExcusedRequest } from "@/lib/firestore/courseExcusedRequests";
@@ -242,7 +243,7 @@ export async function loadWeekRooms(
         // Somebody's line on a register counts for the row only when their group that week is the row's.
         inGroup: (uid: string, groupId: string, weekNumber: number) => {
           const place = places.get(uid);
-          return place ? inGroupForWeek(place, groupId, weekNumber) : false;
+          return place ? isDueAt(place, { groupId, weekNumber }) : false;
         },
       };
     }),

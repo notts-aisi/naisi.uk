@@ -1,4 +1,5 @@
 import "server-only";
+import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import type { Firestore } from "firebase-admin/firestore";
 import { clockWords, namesInWords } from "@/lib/courses/facilitatingEmail";
@@ -19,7 +20,6 @@ import {
 } from "@/lib/firestore/courseAttendance";
 import {
   enrolmentHasLeft,
-  groupForWeek,
   normalizeCourseEnrolment,
   placementIsShownTo,
   type CourseEnrolmentDoc,
@@ -551,7 +551,7 @@ function lastMarkedWeekOf(sessionOf: WeekSessions, weeks: readonly number[], uid
  * group of its own, and is listed where a register last marked it).
  */
 function weekGroupOf(enrolment: CourseEnrolmentDoc, listedIn: string, weekNumber: number): string | null {
-  return differsByWeek(enrolment) ? groupForWeek(enrolment, weekNumber) : listedIn;
+  return differsByWeek(enrolment) ? (dueSessionOf(enrolment, weekNumber)?.groupId ?? null) : listedIn;
 }
 
 /** One person's row. `over`: the run's last session is over (`runEndOf`). */

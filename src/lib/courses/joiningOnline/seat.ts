@@ -1,7 +1,8 @@
 import "server-only";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { FieldValue, type DocumentReference, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { nextSessionByWeek } from "@/lib/courses/cantMakeIt/seat";
-import { everInGroup, inGroupForWeek } from "@/lib/courses/groupsByWeek";
+import { everInGroup } from "@/lib/courses/groupsByWeek";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -97,7 +98,7 @@ function takesPartIn(
   if (seat.uid !== user.uid || seat.runId !== runId) return false;
   if (seat.role !== "learner" || seat.status !== "active") return false;
   if (!seat.groupId || group.runId !== runId || group.archived) return false;
-  if (weekNumber === null ? !everInGroup(seat, group.id) : !inGroupForWeek(seat, group.id, weekNumber)) return false;
+  if (weekNumber === null ? !everInGroup(seat, group.id) : !isDueAt(seat, { groupId: group.id, weekNumber })) return false;
   if (!placementIsTold(seat)) return false;
   return isNamedWithStanding(user, "courseEnrolments.uid", seat.uid);
 }

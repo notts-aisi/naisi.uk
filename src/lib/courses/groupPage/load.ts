@@ -1,5 +1,5 @@
 import "server-only";
-import { inGroupForWeek } from "@/lib/courses/groupsByWeek";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { joinsLaterOf } from "@/lib/courses/staffMove/joins";
 import type { Firestore } from "firebase-admin/firestore";
 import { firstNameOfUser, readNamingProgramme, readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
@@ -355,7 +355,7 @@ export async function loadGroupPage(
     // Somebody moved into the group mid-term is one of a week's people only
     // from the week they joined it: before it they are listed as joining
     // later (`joinsLaterOf`), with no word said, in no count of who said what.
-    const inWeek = (seat: CourseEnrolmentDoc) => inGroupForWeek(seat, group.id, session.weekNumber);
+    const inWeek = (seat: CourseEnrolmentDoc) => isDueAt(seat, { groupId: group.id, weekNumber: session.weekNumber });
     // Somebody from another group at this session for one week: one of its people that week.
     const visitingIn = visitors.seats.filter((seat) => visitInWeek(seat, session.weekNumber)?.groupId === group.id);
     const visitingLine = (seat: CourseEnrolmentDoc) => {
@@ -401,7 +401,7 @@ export async function loadGroupPage(
     const onlineUids = new Set(keysOf(register?.[ONLINE_SAID]));
     // A word in advance still stands while the line is still theirs: excused, on their word.
     const cantUids = new Set(keysOf(register?.[EXCUSED_IN_ADVANCE]).filter((uid) => records[uid] === "excused"));
-    const inWeek = (seat: CourseEnrolmentDoc) => inGroupForWeek(seat, group.id, session.weekNumber);
+    const inWeek = (seat: CourseEnrolmentDoc) => isDueAt(seat, { groupId: group.id, weekNumber: session.weekNumber });
     const visitingIn = visitors.seats.filter((seat) => visitInWeek(seat, session.weekNumber)?.groupId === group.id);
     const everyone = [...seats.filter(inWeek).map((seat) => seat.uid), ...visitingIn.map((seat) => seat.uid)];
     return {

@@ -1,4 +1,5 @@
 import "server-only";
+import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import type { DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { firstNameOfUser, fullNameOfUser } from "@/lib/courses/programmeLead";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
@@ -7,7 +8,7 @@ import { visitsEndedByRemoval, NO_VISITS_ENDED, type RemovalVisits } from "@/lib
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { attendanceDocId } from "@/lib/firestore/courseAttendance";
-import { groupForWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
@@ -95,7 +96,7 @@ export async function nextRegisterWeek(
 ): Promise<number | null> {
   const sessions = resolveSessions(run, group)
     .filter((session) => !session.cancelled)
-    .filter((session) => session.weekNumber >= place.joinedWeekNumber && groupForWeek(place, session.weekNumber) === group.id)
+    .filter((session) => session.weekNumber >= place.joinedWeekNumber && dueSessionOf(place, session.weekNumber)?.groupId === group.id)
     .map((session) => ({ session, at: sessionInstants(session).startsAt?.getTime() ?? Number.POSITIVE_INFINITY }))
     .sort((a, b) => a.at - b.at || a.session.weekNumber - b.session.weekNumber || a.session.occurrence - b.session.occurrence);
   if (sessions.length === 0) return null;

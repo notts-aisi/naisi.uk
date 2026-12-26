@@ -1,10 +1,11 @@
 import "server-only";
+import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import type { Firestore } from "firebase-admin/firestore";
 import { previewNextWeekEmails, type NextWeekEmailPreview } from "@/lib/courses/nextWeekEmail";
 import type { ResolvedSession } from "@/lib/courses/sessions";
 import { dayWords } from "@/lib/courses/sessionChange/words";
 import type { CoursesConfig } from "@/lib/firestore/config";
-import { groupForWeek, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 
@@ -103,7 +104,7 @@ async function peopleInGroupByWeek(
     if (enrolment.runId !== runId || !enrolment.groupId) continue;
     if (enrolment.status !== "active" || !enrolment.uid || !placementIsTold(enrolment)) continue;
     for (const [weekNumber, uids] of told) {
-      if (groupForWeek(enrolment, weekNumber) === groupId) uids.add(enrolment.uid);
+      if (dueSessionOf(enrolment, weekNumber)?.groupId === groupId) uids.add(enrolment.uid);
     }
   }
   return new Map([...told].map(([weekNumber, uids]) => [weekNumber, uids.size] as const));
