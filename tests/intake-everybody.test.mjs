@@ -38,13 +38,17 @@
  * (`recordIntakeReply`), the People tab's model and loader. Faked: what the
  * hand-over world fakes (the Admin SDK handle, the session, the mail door).
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, COURSE, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed } from "./lib/intakeApplyWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { A as AUTUMN_A, AGI, B as AUTUMN_B, C as AUTUMN_C, ROUND, peopleSeed, ANSWER as AUTUMN_ANSWER, ACCESS as AUTUMN_ACCESS, SAM_SAID } from "./lib/peopleWorld.mjs";
+
+/** Tue 16 Feb 2027, noon in London: week 2 of Spring. Every read here is handed its own clock; this pins the rest. */
+const NOW = new Date("2027-02-16T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const made = makeWorld("__intakeEverybody");
 const { world, reset, lib, sessionOf } = made;
@@ -58,8 +62,6 @@ const people = await lib("applications", "people", "load.ts");
 // The world
 // ---------------------------------------------------------------------------
 
-/** Tue 16 Feb 2027, noon in London: week 2 of Spring. */
-const NOW = new Date("2027-02-16T12:00:00Z");
 const at = (iso) => new Date(iso);
 
 const SPRING_A = "agi-spring-2027-group-a__grp00011";
