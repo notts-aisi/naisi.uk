@@ -43,6 +43,11 @@ export function handInLinkProblem(typed: string, driveOnly: boolean): LinkProble
   return null;
 }
 
+/** Where "Check it opens" goes: the address as the platform's parser writes it out, never the typed text; null for none. */
+export function handInLinkHref(typed: string): string | null {
+  return answerLinkTarget(typed.trim(), { httpsOnly: true })?.href ?? null;
+}
+
 /** The site a link goes to, for its chip and its Open button ("docs.google.com"), or null for one that is not a link. */
 export function handInLinkHost(typed: string): string | null {
   return answerLinkTarget(typed.trim(), { httpsOnly: true })?.host ?? null;

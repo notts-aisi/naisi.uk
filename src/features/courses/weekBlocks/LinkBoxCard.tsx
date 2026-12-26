@@ -4,7 +4,7 @@ import { useCallback, useId, useRef, useState } from "react";
 import Chip from "@/components/ui/Chip";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
-import { googleLinkKind, handInLinkHost, linkBoxProblem, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
+import { googleLinkKind, handInLinkHref, linkBoxProblem, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
 import {
   CHECK_IT_OPENS,
   GOOGLE_DOCS_LINK,
@@ -97,7 +97,7 @@ export default function LinkBoxCard({ block, runId, weekId, row, loaded, ownBox,
 
   const showBox = ownBox && loaded;
   const google = problem === null && link.trim() ? googleLinkKind(link) : null;
-  const host = problem === null && link.trim() ? handInLinkHost(link) : null;
+  const href = problem === null && link.trim() ? handInLinkHref(link) : null;
   const savedAt = row?.savedAt ? new Date(row.savedAt) : null;
   const pending = touched && link.trim() !== stored.trim();
 
@@ -132,10 +132,10 @@ export default function LinkBoxCard({ block, runId, weekId, row, loaded, ownBox,
                 if (canWrite) void saver.flush();
               }}
             />
-            {(google || host) && (
+            {href && (
               <div className={styles.linkRow}>
                 {google ? <Chip tone="success" size="sm">{google === "docs" ? GOOGLE_DOCS_LINK : GOOGLE_DRIVE_LINK}</Chip> : <span />}
-                <a className={styles.checkLink} href={link.trim()} target="_blank" rel="noopener noreferrer">
+                <a className={styles.checkLink} href={href} target="_blank" rel="noopener noreferrer">
                   {CHECK_IT_OPENS}
                   <OpensElsewhere />
                 </a>

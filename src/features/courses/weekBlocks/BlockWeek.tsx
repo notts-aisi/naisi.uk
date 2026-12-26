@@ -113,7 +113,6 @@ import { WeekGuideLinks } from "../guide/GuideLinks";
 import WrittenAnswerCard from "./WrittenAnswerCard";
 import TaskCard from "./TaskCard";
 import LinkBoxCard from "./LinkBoxCard";
-import WeekSessionCard from "./WeekSessionCard";
 import {
   DRAFT,
   DUE_TODAY,
@@ -289,6 +288,12 @@ type Props = {
    * facilitators pair them, and on every other week.
    */
   pairs?: readonly OwnPair[];
+  /**
+   * The person's next session, drawn on the right of a week in sections on a
+   * laptop: the member's page hands Home's own card (`WeekSessionCard`); the
+   * Weeks tab's preview hands none.
+   */
+  sessionCard?: ReactNode;
 };
 
 const NO_PAIRS: readonly OwnPair[] = [];
@@ -313,6 +318,7 @@ export default function BlockWeek({
   routes = null,
   predictions = null,
   pairs = NO_PAIRS,
+  sessionCard = null,
 }: Props) {
   const runHomeHref = `/learn/${encodeURIComponent(runId)}`;
   const todayKey = londonDateKey(new Date());
@@ -946,11 +952,7 @@ export default function BlockWeek({
                 </div>
               )}
             </div>
-            {learner && !beforeGroups && (
-              <aside className={styles.side}>
-                <WeekSessionCard runId={runId} data={payload} />
-              </aside>
-            )}
+            {sessionCard && <aside className={styles.side}>{sessionCard}</aside>}
           </PageEnter>
         </WeekSavesProvider>
       </div>
@@ -1277,7 +1279,7 @@ function SectionsThisWeek({
         {count && <p className={styles.twCount}>{count.words}</p>}
         {totalMinutes !== null && <p className={styles.twTotal}>{minutesWords(totalMinutes)}</p>}
       </div>
-      {count && <ProgressBar value={count.done} max={count.of} />}
+      {count && <ProgressBar value={count.done} max={count.of} ariaLabel={count.words} />}
       <ul className={styles.tasks} role="list">
         {rows.map((row) => {
           const isDone = learner && done(row);
