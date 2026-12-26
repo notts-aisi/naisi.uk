@@ -30,7 +30,7 @@
  */
 import { beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { makeWorld } from "./lib/handoverWorld.mjs";
@@ -46,13 +46,17 @@ const {
   FACILITATING_SECTION,
   bottomBarFor,
   currentEntry,
+  fillAddress,
   menuFor,
+  openingOnPage,
+  PROGRAMME_ADDRESSES,
   sectionReview,
   sectionStartingOpen,
   sectionWaiting,
   shownMenu,
 } = await loadPure("layout/appNav.ts");
 const { learningCoursesOf, askLearningMenu, UNNAMED_COURSE_WORDS } = await loadPure("lib/courses/learningMenu.ts");
+const { askMyRuns } = await loadPure("features/courses/askMyRuns.ts");
 
 // ---------------------------------------------------------------------------
 // The readers, as the shell's rules see them
@@ -66,14 +70,14 @@ const { learningCoursesOf, askLearningMenu, UNNAMED_COURSE_WORDS } = await loadP
 const SPRING = "spring-t3";
 const AUTUMN = "autumn-f2";
 const bare = (round, programme) => `/admin/admissions/forms/${round}/programmes/${programme}`;
-const GROUP_C = { groupId: "g-c", runId: "r-agi", name: "Group C", slot: "Tuesdays 6pm", room: "Room B8", courseId: "c-agi", courseTitle: "AGI Strategy" };
-const ON_TAIS = { runId: "r-tais", title: "Technical AI Safety", week: 3 };
+const GROUP_C = { groupId: "g-c", runId: "r-agi", name: "Group C", slot: "Wednesdays 3pm", room: "Room B8", courseId: "c-agi", courseTitle: "AGI Strategy" };
+const ON_TAIS = { runId: "r-tais", title: "Technical AI Safety", week: 4 };
 
 /** A per-course term as the route answers it for each reader. */
 const SPRING_FOR = {
   admin: { heading: "Spring 2027", programmes: [
     { name: "Technical AI Safety", href: bare(SPRING, "tais"), review: 0 },
-    { name: "AGI Strategy", href: bare(SPRING, "agi"), review: 9 },
+    { name: "AGI Strategy", href: bare(SPRING, "agi"), review: 7 },
   ] },
   lead: { heading: "Spring 2027", programmes: [{ name: "Technical AI Safety", href: bare(SPRING, "tais"), review: 0 }] },
   reviewer: { heading: "Spring 2027", programmes: [{ name: "AGI Strategy", href: `${bare(SPRING, "agi")}/review`, review: 4 }] },
@@ -131,12 +135,12 @@ describe("1. reader by reader: the sections and entries, in order", () => {
   test("a participant: their course is a section named after it, with its home and This week", () => {
     assert.deepEqual(words(menuOf(READERS.participant)), [
       TOP,
-      ["Technical AI Safety", [["Course home", "/learn/r-tais"], ["This week", "/learn/r-tais/weeks/3"]]],
+      ["Technical AI Safety", [["Course home", "/learn/r-tais"], ["This week", "/learn/r-tais/weeks/4"]]],
     ]);
     // Somebody on two courses gets a section each; a course in a break has no This week.
     const two = menuOf({ ...READERS.participant, courses: [ON_TAIS, { runId: "r-gov", title: "AI Governance", week: null }] });
     assert.deepEqual(words(two).slice(1), [
-      ["Technical AI Safety", [["Course home", "/learn/r-tais"], ["This week", "/learn/r-tais/weeks/3"]]],
+      ["Technical AI Safety", [["Course home", "/learn/r-tais"], ["This week", "/learn/r-tais/weeks/4"]]],
       ["AI Governance", [["Course home", "/learn/r-gov"]]],
     ]);
   });
@@ -190,19 +194,19 @@ describe("1. reader by reader: the sections and entries, in order", () => {
   });
 
   test("an admin: every section, Autumn's programmes then Spring's intakes, and the join requests on their entry", () => {
-    assert.deepEqual(words(menuOf(READERS.admin), 3), [
+    assert.deepEqual(words(menuOf(READERS.admin), 5), [
       TOP,
       [
         "Courses",
         [
           ["AGI Strategy", `${bare(AUTUMN, "agi")}/overview`, "term: Autumn 2026"],
           ["Technical AI Safety", bare(SPRING, "tais"), "term: Spring 2027"],
-          ["AGI Strategy", bare(SPRING, "agi"), "Review 9"],
+          ["AGI Strategy", bare(SPRING, "agi"), "Review 7"],
           ["All courses", "/admin/admissions/programmes"],
           ["Edit courses", "/admin/courses"],
         ],
       ],
-      ["People", [["Accounts", "/admin/members"], ["Join requests", "/admin", "3 waiting"], ["SU membership", "/admin/membership"], ["Mailing list", "/admin/subscriptions"]]],
+      ["People", [["Accounts", "/admin/members"], ["Join requests", "/admin", "5 waiting"], ["SU membership", "/admin/membership"], ["Mailing list", "/admin/subscriptions"]]],
       ["Writing to people", [["Messages", "/messages"], ["Newsletter", "/newsletter"]]],
       ["Events", [["Manage events", "/events/manage"]]],
       ["Committee", [["Tasks", "/committee/tasks"], ["Worksheets", "/worksheets"]]],
@@ -251,8 +255,8 @@ describe("1. reader by reader: the sections and entries, in order", () => {
     const admin = menuOf(READERS.admin);
     const people = admin.find((group) => group.id === "people");
     const courses = admin.find((group) => group.id === COURSES_SECTION);
-    assert.deepEqual([sectionWaiting(people, 3), sectionWaiting(courses, 3)], [3, 0]);
-    assert.deepEqual([sectionReview(courses), sectionReview(people)], [9, 0]);
+    assert.deepEqual([sectionWaiting(people, 5), sectionWaiting(courses, 5)], [5, 0]);
+    assert.deepEqual([sectionReview(courses), sectionReview(people)], [7, 0]);
     assert.equal(sectionReview(menuOf(READERS.reviewerOfAnIntake).find((group) => group.id === COURSES_SECTION)), 4);
   });
 
@@ -313,7 +317,7 @@ describe("2. the section holding the current page starts open", () => {
 
   test("on a page no section holds, a person's own work starts open: their course, Facilitating, or Courses", () => {
     assert.equal(openOn(READERS.participant, "/dashboard"), "course:r-tais");
-    assert.equal(openOn(READERS.participant, "/learn/r-tais/weeks/3"), "course:r-tais");
+    assert.equal(openOn(READERS.participant, "/learn/r-tais/weeks/4"), "course:r-tais");
     assert.equal(openOn(READERS.facilitator, "/dashboard"), FACILITATING_SECTION);
     assert.equal(openOn(READERS.facilitator, "/learn/r-agi/group/g-c/register"), FACILITATING_SECTION);
     assert.equal(openOn(READERS.facilitator, "/messages"), "writing");
@@ -325,6 +329,32 @@ describe("2. the section holding the current page starts open", () => {
     assert.equal(openOn(READERS.coursePermission, "/admin/courses"), COURSES_SECTION);
     assert.equal(openOn(READERS.member, "/dashboard"), null);
     assert.equal(openOn(READERS.committee, "/dashboard"), null);
+  });
+
+  test("a section open on a page does not close under somebody when a late answer arrives", () => {
+    // Somebody who facilitates and is on a course: the groups answer first, the courses later.
+    const early = menuOf({ rules: [...MEMBER, "facilitating", "learning"], groups: [GROUP_C] });
+    const late = menuOf({ rules: [...MEMBER, "facilitating", "learning"], groups: [GROUP_C], courses: [ON_TAIS] });
+    const currentOn = (menu, path) => currentEntry(menu.flatMap((group) => group.entries), path);
+    const first = openingOnPage(null, "/dashboard", early, currentOn(early, "/dashboard"), false);
+    assert.equal(first.open, FACILITATING_SECTION);
+    // On their own, the courses would open first; drawn on the page already, Facilitating stays.
+    assert.equal(sectionStartingOpen(late, currentOn(late, "/dashboard"), false), "course:r-tais");
+    const after = openingOnPage(first, "/dashboard", late, currentOn(late, "/dashboard"), false);
+    assert.equal(after, first, "the section that started open closed when the courses came");
+    // Nothing was open yet: the late answer opens its section.
+    const nothing = openingOnPage(null, "/dashboard", menuOf(READERS.member), null, false);
+    assert.equal(nothing.open, null);
+    assert.equal(openingOnPage(nothing, "/dashboard", late, currentOn(late, "/dashboard"), false).open, "course:r-tais");
+    // The answer brings the page's own entry, in another section: worked out afresh.
+    const onWeek = openingOnPage(first, "/learn/r-tais/weeks/4", early, currentOn(early, "/learn/r-tais/weeks/4"), false);
+    assert.equal(onWeek.open, FACILITATING_SECTION, "My courses holds the page until the courses come");
+    assert.equal(openingOnPage(onWeek, "/learn/r-tais/weeks/4", late, currentOn(late, "/learn/r-tais/weeks/4"), false).open, "course:r-tais");
+    // Another page: afresh.
+    assert.equal(openingOnPage(after, "/learn/r-agi/group/g-c", late, currentOn(late, "/learn/r-agi/group/g-c"), false).open, FACILITATING_SECTION);
+    assert.equal(openingOnPage(after, "/profile", late, currentOn(late, "/profile"), false).open, "course:r-tais");
+    // The shell keeps it from one render to the next.
+    assert.match(read("layout", "AppShell.tsx"), /const nextOpening = openingOnPage\(opening, pathname, visibleGroups, current, role === "admin"\);/);
   });
 });
 
@@ -343,7 +373,7 @@ const row = (over = {}) => ({
   roles: ["learner"],
   membership: "enrolled",
   archived: false,
-  currentWeek: { phase: "running", weekNumber: 3, anchorWeekNumber: 3, breakLabel: null },
+  currentWeek: { phase: "running", weekNumber: 4, anchorWeekNumber: 4, breakLabel: null },
   totalWeeks: 8,
   pacedByGroup: false,
   groupName: "Group C",
@@ -354,7 +384,7 @@ const row = (over = {}) => ({
 
 describe("3. a participant's courses, from the answer /learn draws from", () => {
   test("a course somebody learns on now, with the week their group is on", () => {
-    assert.deepEqual(learningCoursesOf([row()]), [{ runId: "r-tais", title: "Technical AI Safety", week: 3 }]);
+    assert.deepEqual(learningCoursesOf([row()]), [{ runId: "r-tais", title: "Technical AI Safety", week: 4 }]);
   });
 
   test("not a course they are on now: an offer, a facilitator's run, a reviewer's, archived, completed, cancelled, past its last week", () => {
@@ -390,32 +420,67 @@ describe("3. a participant's courses, from the answer /learn draws from", () => 
     assert.equal(learningCoursesOf([row(), row()]).length, 1, "one run drawn twice");
   });
 
-  const answering = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-  async function askWith(fetcher, waitMs) {
+  /** The shared request as the hooks get it: what the route answered, or a request that failed. */
+  const answered = (ok, body) => async () => ({ ok, status: ok ? 200 : 401, body });
+
+  test("the shell's ask: an answer is drawn, and a refusal, a failure and a slow one are no courses", async () => {
+    assert.deepEqual(await askLearningMenu(answered(true, { runs: [row()] })), [{ runId: "r-tais", title: "Technical AI Safety", week: 4 }]);
+    assert.deepEqual(await askLearningMenu(answered(false, { runs: [row()] })), []);
+    assert.deepEqual(await askLearningMenu(async () => { throw new Error("offline"); }), []);
+    assert.deepEqual(await askLearningMenu(() => new Promise(() => {}), 20), []);
+    // The shell letting go answers nothing at once.
+    const shell = new AbortController();
+    const asked = askLearningMenu(() => new Promise(() => {}), 60_000, shell.signal);
+    shell.abort();
+    assert.deepEqual(await asked, []);
+  });
+
+  test("one request on a page: the menu and Home share one on its way, and the next ask after it starts afresh", async () => {
     const real = globalThis.fetch;
-    globalThis.fetch = fetcher;
+    const calls = [];
+    let land;
+    globalThis.fetch = (url, init) => {
+      calls.push([url, init?.cache ?? null, init?.signal ?? null]);
+      return new Promise((resolve) => (land = () => resolve({ ok: true, status: 200, json: async () => ({ runs: [row()] }) })));
+    };
     try {
-      return await askLearningMenu(waitMs);
+      const menu = askMyRuns();
+      const home = askMyRuns();
+      assert.equal(menu, home, "Home asked again while the menu's request was on its way");
+      assert.deepEqual(calls, [["/api/courses/me", "no-store", null]], "the shared request can be called off by one of the two");
+      land();
+      assert.deepEqual((await home).body, { runs: [row()] });
+      // Back: the next ask (a later page, a manual refresh) asks afresh.
+      const later = askMyRuns();
+      assert.equal(calls.length, 2);
+      land();
+      await later;
     } finally {
       globalThis.fetch = real;
     }
-  }
-
-  test("the shell's ask: an answer is drawn, and a refusal, a failure and a slow one are no courses", async () => {
-    assert.deepEqual(await askWith(answering(200, { runs: [row()] })), [{ runId: "r-tais", title: "Technical AI Safety", week: 3 }]);
-    assert.deepEqual(await askWith(answering(401, { runs: [row()] })), []);
-    assert.deepEqual(await askWith(async () => { throw new Error("offline"); }), []);
-    let signal = null;
-    assert.deepEqual(await askWith((url, init) => ((signal = init.signal), new Promise(() => {})), 20), []);
-    assert.equal(signal.aborted, true);
+    // A request that fails is an answer that is not ok, never a throw.
+    globalThis.fetch = async () => {
+      throw new Error("offline");
+    };
+    try {
+      assert.deepEqual(await askMyRuns(), { ok: false, status: 0, body: null });
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 
-  test("the shell asks the answer /learn draws from, once, and keeps nothing in the browser", () => {
-    const lib = read("lib", "courses", "learningMenu.ts");
-    assert.match(lib, /fetch\("\/api\/courses\/me", \{ cache: "no-store", signal: controller\.signal \}\)/);
+  test("the menu, Home and /learn ask through the one shared request, and keep nothing in the browser", () => {
+    const shared = read("features", "courses", "askMyRuns.ts");
+    assert.match(shared, /fetch\("\/api\/courses\/me", \{ cache: "no-store" \}\)/);
     const hook = read("features", "courses", "useLearningMenu.ts");
+    assert.match(hook, /askLearningMenu\(askMyRuns, undefined, controller\.signal\)/);
     assert.match(hook, /\}, \[asks, uid, role\]\);/);
-    assert.doesNotMatch(`${hook}\n${lib}`, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+    const runs = read("features", "courses", "useMyRuns.ts");
+    assert.match(runs, /askMyRuns\(\)/);
+    assert.doesNotMatch(runs, /fetch\(/, "useMyRuns asks the route itself, beside the shared request");
+    const lib = read("lib", "courses", "learningMenu.ts");
+    assert.doesNotMatch(lib, /fetch\(/, "the menu's reader asks the route itself, beside the shared request");
+    assert.doesNotMatch(`${hook}\n${lib}\n${shared}\n${runs}`, /localStorage|sessionStorage|indexedDB|document\.cookie/);
     assert.match(read("layout", "AppShell.tsx"), /const learningCourses = useLearningMenu\(\);/);
   });
 });
@@ -424,7 +489,30 @@ describe("3. a participant's courses, from the answer /learn draws from", () => 
 // 4. The intakes under Courses, on the server
 // ---------------------------------------------------------------------------
 
-const made = makeWorld("__menuCourses");
+/**
+ * Next's data cache, standing in: a result is stored only once the function
+ * it wraps has returned, under the call's own key, and handed back to the
+ * next call with that key. Emptied before each test, as a minute passing
+ * would empty it; `kept` says what it holds.
+ */
+globalThis.__menuCache = { store: new Map() };
+const CACHE_STAND_IN = `
+export function unstable_cache(cb, keys) {
+  return async (...args) => {
+    const store = globalThis.__menuCache.store;
+    const key = JSON.stringify([keys, args]);
+    if (store.has(key)) return store.get(key);
+    const value = await cb(...args);
+    store.set(key, value);
+    return value;
+  };
+}`;
+const kept = () => [...globalThis.__menuCache.store.keys()].map((key) => JSON.parse(key)[1]);
+
+const made = makeWorld("__menuCourses", [
+  ["next/cache", CACHE_STAND_IN],
+  ["next/navigation", "export function unstable_rethrow() {}"],
+]);
 const { world, reset, loadTs, sessionOf } = made;
 const { loadIntakesMenu, intakeHrefFor } = await loadTs(join("lib", "applications", "intakes", "menu.ts"));
 const { GET } = await loadTs(join("app", "api", "admissions", "programmes", "menu", "route.ts"));
@@ -485,7 +573,65 @@ async function touched(fn) {
   }
 }
 
-beforeEach(() => seedSpring());
+/**
+ * The intake applications' query, counted and, for the intakes `holds` picks,
+ * held until `let()`. `release()` lets everything go and puts the database
+ * back, and waits for anything still running to come back.
+ */
+function holdApplications(holds = () => false) {
+  const collection = world.db.collection;
+  let asked = 0;
+  let open;
+  const gate = new Promise((resolve) => (open = resolve));
+  const waiting = [];
+  world.db.collection = (path) => {
+    const ref = collection(path);
+    if (path !== "intakeApplications") return ref;
+    return {
+      where: (...first) => ({
+        where: (...second) => {
+          const query = ref.where(...first).where(...second);
+          return {
+            get: () => {
+              asked += 1;
+              if (!holds(second[2])) return query.get();
+              const answer = gate.then(() => query.get());
+              waiting.push(answer);
+              return answer;
+            },
+          };
+        },
+      }),
+    };
+  };
+  return {
+    asked: () => asked,
+    let: () => open(),
+    release: async () => {
+      open();
+      await Promise.allSettled(waiting);
+      // What the counts do after their reads come back, before the next test.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      world.db.collection = collection;
+    },
+  };
+}
+
+/** How many times the intake applications were asked for while `fn` ran. */
+async function applicationsAsked(fn) {
+  const held = holdApplications();
+  try {
+    await fn();
+    return held.asked();
+  } finally {
+    await held.release();
+  }
+}
+
+beforeEach(() => {
+  seedSpring();
+  globalThis.__menuCache.store.clear();
+});
 
 describe("4. the intakes under Courses, as every kind of reader", () => {
   test("an admin: every intake, at its own address, with their own queue on each", async () => {
@@ -543,32 +689,121 @@ describe("4. the intakes under Courses, as every kind of reader", () => {
     assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
   });
 
-  test("a slow count leaves the entries standing, with no count", async () => {
-    const collection = world.db.collection;
-    world.db.collection = (path) => {
-      const ref = collection(path);
-      if (path !== "intakeApplications") return ref;
-      return Object.assign(Object.create(ref), { where: () => ({ where: () => ({ get: () => new Promise(() => {}) }) }) });
-    };
+  test("a slow count leaves the entries standing, each intake on its own: one slow intake costs no other its number", async () => {
+    const held = holdApplications((intakeId) => intakeId === INTAKE);
     try {
       assert.deepEqual(await menuAs("zach", 20), [
         {
           heading: "Spring 2027",
           programmes: [
             { name: "AGI Strategy", href: `${HUB}/${INTAKE}`, review: 0 },
-            { name: "Alignment Research", href: `${HUB}/${INTAKE_TWO}`, review: 0 },
+            { name: "Alignment Research", href: `${HUB}/${INTAKE_TWO}`, review: 1 },
           ],
         },
       ]);
     } finally {
-      world.db.collection = collection;
+      await held.release();
     }
   });
 
-  test("the address each role opens", () => {
-    for (const [role, href] of [["admin", `${HUB}/x`], ["lead", `${HUB}/x`], ["reviewer", `${HUB}/x/review`]]) {
-      assert.equal(intakeHrefFor({ termId: TERM, intakeId: "x", role }), href, role);
+  test("a count it stopped waiting for is not asked again while it runs, and once back the minute's copy answers", async () => {
+    const held = holdApplications((intakeId) => intakeId === INTAKE);
+    try {
+      assert.equal((await menuAs("tess", 20))[0].programmes[0].review, 0, "a count not back in time is drawn as none");
+      assert.equal(held.asked(), 1);
+      assert.equal((await menuAs("tess", 20))[0].programmes[0].review, 0);
+      assert.equal(held.asked(), 1, "the count was asked again while the first was still running");
+      held.let();
+      // The next load waits on the same count, still running, and has its number.
+      assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
+      assert.equal(held.asked(), 1);
+      // And the load after that is answered from the minute's copy, reading nothing.
+      assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
+      assert.equal(held.asked(), 1);
+    } finally {
+      await held.release();
     }
+  });
+
+  // The intake's home is drawn at the intake's own address, by the page that
+  // answers PROGRAMME_ADDRESSES.programme. The menu sends an admin and the lead
+  // there and a reviewer to the Review tab: held here so the two cannot drift.
+  test("an admin's and the lead's entry opens the intake's own address, where its home is drawn; a reviewer's its Review tab", async () => {
+    const own = fillAddress(PROGRAMME_ADDRESSES.programme, { roundId: TERM, programmeId: INTAKE });
+    const review = fillAddress(PROGRAMME_ADDRESSES.review, { roundId: TERM, programmeId: INTAKE });
+    assert.equal((await menuAs("zach"))[0].programmes[0].href, own);
+    assert.equal((await menuAs("tess"))[0].programmes[0].href, own);
+    assert.equal((await menuAs("lloyd"))[0].programmes[0].href, review);
+    for (const [role, href] of [["admin", own], ["lead", own], ["reviewer", review]]) {
+      assert.equal(intakeHrefFor({ termId: TERM, intakeId: INTAKE, role }), href, role);
+    }
+    const programmePage = join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "page.tsx");
+    assert.ok(existsSync(programmePage), "no page answers the intake's own address");
+  });
+
+  test("a decider's Review N is what is still to be read or decided, as the deciders' list stages it; a reviewer's is their queue", async () => {
+    const decide = (uid, over = {}) =>
+      world.db.collection("intakeDecisions").doc(`${TERM}__${INTAKE}__${uid}`).set({ termId: TERM, intakeId: INTAKE, uid, ...over });
+    // Bea's decided and not yet sent (Ready to send): waiting for nobody's reading.
+    await decide("bea", { outcome: "accept", decidedByUid: "tess", decidedAt: new Date() });
+    assert.equal((await menuAs("tess"))[0].programmes[0].review, 1, "a decided, unsent application counted for the lead");
+    assert.equal((await menuAs("zach"))[0].programmes[0].review, 1, "a decided, unsent application counted for an admin");
+    // A reviewer's number is their own queue, as the tab draws it: Bea's is still in Lloyd's batch, unread by him.
+    assert.equal((await menuAs("lloyd"))[0].programmes[0].review, 1);
+    // Ines's decision sent too: nothing waits for a decider; Lloyd's queue is as it was.
+    globalThis.__menuCache.store.clear();
+    await decide("ines", { outcome: "not-this-time", decidedByUid: "tess", decidedAt: new Date(), sentAt: new Date(), sentByUid: "tess" });
+    assert.equal((await menuAs("tess"))[0].programmes[0].review, 0);
+    assert.equal((await menuAs("zach"))[0].programmes[0].review, 0);
+    assert.equal((await menuAs("lloyd"))[0].programmes[0].review, 1);
+  });
+
+  test("each reader's count is kept for a minute, theirs alone: a load inside the minute reads no application", async () => {
+    // A first load reads the applications, once per counted intake.
+    assert.equal(await applicationsAsked(() => menuAs("tess")), 1);
+    // Inside the minute: the minute's copy, nothing read.
+    assert.equal(await applicationsAsked(() => menuAs("tess")), 0);
+    // Another reader on the same intake has an entry of their own, never the lead's number.
+    let lloyd = null;
+    assert.equal(await applicationsAsked(async () => (lloyd = await menuAs("lloyd"))), 1);
+    assert.equal(lloyd[0].programmes[0].review, 1);
+    assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
+    // Kept per reader and intake, keyed by the account and the two facts its standing rests on.
+    assert.deepEqual(
+      kept().map(([who, termId, intakeId]) => [who.uid, who.role, who.suRecognised, termId, intakeId]).sort(),
+      [
+        ["lloyd", "committee", true, TERM, INTAKE],
+        ["tess", "committee", true, TERM, INTAKE],
+      ],
+    );
+    // Standing changed is another key: never the number the account had.
+    world.db.poke("users/tess", { role: "admin" });
+    assert.equal(await applicationsAsked(() => menuAs("tess")), 2, "an admin's two intakes are counted afresh");
+  });
+
+  test("a count that fails is never kept: the next load asks again", async () => {
+    const collection = world.db.collection;
+    world.db.collection = (path) => {
+      if (path === "intakeApplications") throw new Error("unavailable");
+      return collection(path);
+    };
+    try {
+      assert.equal((await menuAs("tess"))[0].programmes[0].review, 0);
+    } finally {
+      world.db.collection = collection;
+    }
+    assert.deepEqual(kept(), [], "a failed count was kept");
+    assert.equal(await applicationsAsked(() => menuAs("tess")), 1);
+    assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
+  });
+
+  test("nothing is kept for an intake the reader has no role on, and the rest of the menu is never kept", async () => {
+    await menuAs("nobody");
+    await menuAs("claudia");
+    assert.deepEqual(kept(), []);
+    const source = read("lib", "applications", "intakes", "menu.ts");
+    assert.match(source, /const count = keptIntakeWaiting\(who, listed\.termId, listed\.intakeId\)/);
+    assert.doesNotMatch(source, /keptForAMinute/, "the list of intakes is kept, not only its counts");
   });
 
   test("nothing in the answer names a person, and nothing is written", async () => {
@@ -605,7 +840,8 @@ describe("4b. the route: the combined form's programmes, then the intakes", () =
     // In no batch, so their queue is empty: the two applications are the deciders' to read.
     const { body } = await ask("yusuf");
     assert.deepEqual(body.terms, [{ heading: "Spring 2027", programmes: [{ name: "AGI Strategy", href: `${HUB}/${INTAKE}/review`, review: 0 }] }]);
-    // Put in the batch, the one application in it is theirs.
+    // Put in the batch, the one application in it is theirs (once the minute's copy has gone).
+    globalThis.__menuCache.store.clear();
     world.db.poke(settingsPath(INTAKE), { batches: [{ id: "b1", label: "First batch", applicantUids: ["bea"], reviewerUids: ["yusuf"] }] });
     assert.equal((await ask("yusuf")).body.terms[0].programmes[0].review, 1);
   });
@@ -666,6 +902,19 @@ describe("5. the shell draws sections that open and close, and keeps nothing abo
     assert.match(css, /\.drawerBody \.navLink,\s*\.drawerBody \.sectionHead,\s*\.drawerBody \.signOut \{\s*min-height: 2\.75rem;/);
     assert.match(css, /\.drawerClose \{[^}]*width: 2\.75rem;[^}]*height: 2\.75rem;/);
     assert.match(css, /\.drawerBody \.nav \{\s*flex: 1 1 auto;\s*min-height: 0;\s*overflow-y: auto;/);
+    // The phone's panel keeps only the device's insets and spaces the menu
+    // itself; nothing in it is under 44px, the search box included.
+    assert.match(shell, /closeAboveRem=\{60\}\s*flush\s*>/);
+    assert.match(read("components", "ui", "Drawer.module.css"), /\.panelFlush \{\s*padding: env\(safe-area-inset-top, 0px\)/);
+    assert.match(css, /\.drawerSearch > button \{\s*margin: 0;\s*\}/);
+    const heights = [...css.matchAll(/(\.drawer[A-Za-z]*[^{]*)\{([^}]*)\}/g)].flatMap(([, selector, body]) =>
+      [...body.matchAll(/(?:^|;)\s*(min-height|height|width): ([^;]+);/g)].map(([, property, value]) => [selector.trim(), property, value.trim()]),
+    );
+    assert.ok(heights.length >= 4, "the phone menu's sizes were not read");
+    for (const [selector, property, value] of heights) {
+      // 0 lets a flexed list shrink and auto takes the content's own; every other size is a thumb's at least.
+      assert.ok(value === "0" || value === "auto" || value === "2.75rem", `${selector} ${property}: ${value}`);
+    }
     // The sidebar keeps its own fixed place, and its collapse.
     assert.match(css, /\.sidebar \{[^}]*position: fixed;/);
   });
