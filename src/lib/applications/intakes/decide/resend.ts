@@ -11,6 +11,7 @@ import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
 import {
   EMAIL_KIND_OF,
+  INTERVIEW_TIME_GONE_RESEND,
   NOTHING_TO_SEND_AGAIN,
   NOT_FOUND_ERROR,
   type DecideOutcome,
@@ -33,8 +34,9 @@ import type { OutcomeEmailKind } from "./words";
  * whether the term takes writes, and rebuilds the email from what the send
  * stored on the person's own application: nothing is read from the request but
  * who. An interview sent with a day and a time is the Interview email again,
- * signed with its sender's first name as their account reads now; one sent the
- * older way is the Let’s talk email. It writes only the email's own marker.
+ * signed with its sender's first name as their account reads now, and refused
+ * once its time has passed; one sent the older way is the Let’s talk email. It
+ * writes only the email's own marker.
  */
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
@@ -45,6 +47,7 @@ export async function resendDecisionEmail(
   termId: string,
   intakeId: string,
   uid: string,
+  now: Date = new Date(),
 ): Promise<Done<Delivery> | Refusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
   const planned = await db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
@@ -101,6 +104,8 @@ export async function resendDecisionEmail(
     const kind: OutcomeEmailKind | null =
       rawSent?.second === true ? "second-place" : invites ? "invitation" : meeting ? "interview" : EMAIL_KIND_OF[outcome];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // An interview whose time has gone is not sent again: nobody is invited to a time that has passed.
+    if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // Whoever sent the interview signs it again, by the name their account gives now.
     let senderName = "";
     if (meeting) {
@@ -143,6 +148,8 @@ export async function resendDecisionEmail(
         ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
         ...(kind === "waiting-list" || kind === "interview" ? { firstName: firstNameOf(app.displayName) } : {}),
         ...(meeting ? { meeting, senderName } : {}),
+        // A change to an interview still open says so again: it is the same email.
+        ...(meeting && last.moved ? { moved: true as const } : {}),
       },
     };
   });

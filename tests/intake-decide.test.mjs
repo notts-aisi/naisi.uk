@@ -686,7 +686,7 @@ describe("what Ready to send lists is what the one stage function says", () => {
 });
 
 describe("a booking link is https, and is refused when a decider saves anything else", () => {
-  test("http is refused at the door and again by the writer, and an https link is kept", async () => {
+  test("an interview chosen with a booking link is refused at the door and by the writer, and a Meet link must be https", async () => {
     const parse = await lib("applications", "intakes", "decide", "parse.ts");
     // An interview is no longer chosen with a booking link at all: the door and the writer both refuse it.
     const talkWith = (bookingLink) => ({ kind: "decide", outcome: "interview", message: "Come and talk.", bookingLink });

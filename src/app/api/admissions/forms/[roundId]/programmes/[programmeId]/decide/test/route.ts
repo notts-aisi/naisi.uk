@@ -5,7 +5,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { parseTestKind, parseTestWhere } from "@/lib/applications/intakes/decide/parse";
 import { prepareOutcomeTest, recordOutcomeTest } from "@/lib/applications/intakes/decide/outcomeRecord";
-import { OUTCOME_EMAIL_KINDS, OUTCOME_SAMPLE, type OutcomeEmailKind } from "@/lib/applications/intakes/decide/words";
+import { OUTCOME_EMAIL_KINDS, OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED, type OutcomeEmailKind } from "@/lib/applications/intakes/decide/words";
 import { sendIntakeOutcomeTest } from "@/lib/email/intakeOutcome";
 import { NOT_DELIVERED_ME, NOT_DELIVERED_SHARED, testAddressFor } from "@/lib/applications/intakes/testDestination";
 import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";
@@ -30,7 +30,8 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * the session (401); the body (400); who may, decided before anything is sent
  * (404, the one answer for no term, no intake and anybody who is not an admin or that intake's lead). The email goes to the address on the
  * CALLER'S session and nowhere else, its subject marked as a test, drawn with
- * made-up sentences where a person's own words would go. Only when it was
+ * made-up sentences where a person's own words would go. The Interview kind is
+ * two such emails, its two forms, and is recorded only when both went. Only when it was
  * delivered is it recorded, in a transaction that asks again who may and
  * whether the wording is still the one that was sent. Nobody but the caller is
  * emailed.
@@ -66,24 +67,29 @@ export async function POST(req: Request, ctx: Ctx) {
     const where = testAddressFor(to.value, user.email, "Your account has no email address to send a test to.");
     if (!where.ok) return NextResponse.json({ error: where.error }, { status: where.status });
 
-    const sent = await sendIntakeOutcomeTest({
-      kind,
-      to: where.address,
-      byUid: user.uid,
-      termId: roundId,
-      intakeId: programmeId,
-      course: prepared.course,
-      term: prepared.term,
-      message: OUTCOME_SAMPLE.message,
-      bookingLink: OUTCOME_SAMPLE.bookingLink,
-      otherCourse: OUTCOME_SAMPLE.otherCourse,
-      firstName: OUTCOME_SAMPLE.firstName,
-      meeting: OUTCOME_SAMPLE.meeting,
-      senderName: OUTCOME_SAMPLE.senderName,
-      wording: prepared.settings.outcomeWording[kind] ?? null,
-    });
-    if (sent.delivered.length === 0) {
-      return NextResponse.json({ error: to.value === "shared" ? NOT_DELIVERED_SHARED : NOT_DELIVERED_ME }, { status: 409 });
+    // The Interview email has two forms, and its test sends both (in person; remote at a new time), so whichever form an
+    // invitation then takes has reached the tester. Every other kind is one email. Recorded only when every one went.
+    for (const sample of kind === "interview" ? [OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED] : [OUTCOME_SAMPLE]) {
+      const sent = await sendIntakeOutcomeTest({
+        kind,
+        to: where.address,
+        byUid: user.uid,
+        termId: roundId,
+        intakeId: programmeId,
+        course: prepared.course,
+        term: prepared.term,
+        message: sample.message,
+        bookingLink: sample.bookingLink,
+        otherCourse: sample.otherCourse,
+        firstName: sample.firstName,
+        meeting: sample.meeting,
+        senderName: sample.senderName,
+        moved: sample.moved,
+        wording: prepared.settings.outcomeWording[kind] ?? null,
+      });
+      if (sent.delivered.length === 0) {
+        return NextResponse.json({ error: to.value === "shared" ? NOT_DELIVERED_SHARED : NOT_DELIVERED_ME }, { status: 409 });
+      }
     }
     const recorded = await recordOutcomeTest(db, user, roundId, programmeId, kind, prepared.fingerprint, to.value);
     if (!recorded.ok) return NextResponse.json({ error: recorded.error }, { status: recorded.status });

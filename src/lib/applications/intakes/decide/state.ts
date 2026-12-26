@@ -1,4 +1,5 @@
 import type { IntakeDecisionDoc } from "../review/decision";
+import { NOT_FINAL_OUTCOMES } from "./model";
 
 /**
  * WHAT A DECISION'S RECORD SAYS ABOUT WHERE IT STANDS, as pure functions of
@@ -20,8 +21,8 @@ export function lastSentOutcome(decision: IntakeDecisionDoc | null): string | nu
   return last ? (last.outcome ?? "unreadable") : null;
 }
 
-/** The sent outcomes a decision stays open after. Matches `NOT_FINAL_OUTCOMES` in `./model.ts`. */
-const NOT_FINAL: readonly string[] = ["interview", "waiting-list"];
+/** The sent outcomes a decision stays open after: the one list, in `./model.ts`. */
+const NOT_FINAL: readonly string[] = NOT_FINAL_OUTCOMES;
 
 /**
  * What the decision says is waiting to be sent: the chosen outcome, when it is

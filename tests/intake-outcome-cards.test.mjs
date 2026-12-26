@@ -185,27 +185,38 @@ describe("2. each outcome draws its own card and nothing of another", () => {
     assert.ok(html.includes('href="/events"'));
   });
 
-  test("the waiting list says its one sentence, the decider's words after it, its email's two sentences, and nothing about places or chances", async () => {
+  test("the waiting list's card is its sentences and the decider's words, and NOTHING else: no title, no chip, nothing about places or chances", async () => {
     fresh();
-    plant("bea", result("waiting-list", { message: "We will know more after the first week." }));
-    const html = decoded(await markup("bea"));
-    const card = html.slice(html.indexOf("data-outcome-slot"));
-    const said = card.replace(/<[^>]*>/g, "\n").split("\n").map((line) => line.trim()).filter(Boolean);
-    const first = said.indexOf("Thank you for applying. We can’t offer you a place yet and have put you on the waiting list.");
-    assert.ok(first >= 0, said.join(" | "));
-    assert.deepEqual(said.slice(first, first + 4), [
+    // The whole of what the named place holds, as text: any sentence added to the card fails here, wherever it is.
+    const slotText = (html) => {
+      const at = html.indexOf('data-outcome-slot="waiting-list"');
+      assert.ok(at >= 0, "the card is drawn in its named place");
+      const open = html.lastIndexOf("<div", at);
+      let depth = 0;
+      let end = open;
+      for (const match of html.slice(open).matchAll(/<\/?div\b[^>]*>/g)) {
+        depth += match[0].startsWith("</") ? -1 : 1;
+        if (depth === 0) {
+          end = open + match.index + match[0].length;
+          break;
+        }
+      }
+      return html.slice(open, end).replace(/<[^>]*>/g, "\n").split("\n").map((line) => line.trim()).filter(Boolean);
+    };
+    const SITE = [
       "Thank you for applying. We can’t offer you a place yet and have put you on the waiting list.",
-      "We will know more after the first week.",
       "If we can offer you one, we’ll email you. You don’t need to do anything.",
       "If you no longer want a place, email ai-safety@uonsu.com and tell us.",
-    ]);
-    for (const line of [said[first], said[first + 2], said[first + 3]]) {
-      assert.doesNotMatch(line, /capacit|\bfull\b|\bplaces\b|\bspaces?\b|\bnumbers?\b|\bchances?\b|\blikely\b|\bposition\b|\d/i, line);
+    ];
+    plant("bea", result("waiting-list", { message: "We will know more after the first week." }));
+    const html = decoded(await markup("bea"));
+    assert.deepEqual(slotText(html), [SITE[0], "We will know more after the first week.", SITE[1], SITE[2]]);
+    plant("bea", result("waiting-list"));
+    assert.deepEqual(slotText(decoded(await markup("bea"))), SITE, "with no words of the decider's, the site's three and nothing more");
+    for (const line of SITE) {
+      assert.doesNotMatch(line.replace("ai-safety@uonsu.com", ""), /capacit|\bfull\b|\bplaces\b|\bspaces?\b|\bnumbers?\b|\bchances?\b|\blikely\b|\bposition\b|\bqueue\b|\branked?\b|\d/i, line);
     }
     assert.ok(!html.includes("I’m coming"), "nothing to answer");
-    plant("bea", result("waiting-list"));
-    const bare = decoded(await markup("bea"));
-    assert.ok(bare.includes("If we can offer you one, we’ll email you."));
   });
 
   test("an interview with a day and a time shows them in London time, with the place, or with the link", async () => {

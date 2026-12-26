@@ -62,8 +62,18 @@ export const sendOne = (api: string, uid: string, message = "", confirmOverPlace
 export const sendAll = (api: string, uids: string[], confirmOverPlaces = false) =>
   call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", confirmOverPlaces ? { uids, confirmOverPlaces } : { uids });
 export const resendEmail = (api: string, uid: string) => call<Told>(`${decideApiOf(api)}/resend`, "POST", { uid });
-/** "Invite to interview": the London day ("2027-02-04") and time ("14:00"), in person with a place or remote with a link, and the decider's line. Sent at once. */
-export type InterviewBody = { uid: string; mode: "in-person" | "remote"; day: string; time: string; place: string; link: string; message: string };
+/** "Invite to interview", or a change to one still open: the London day ("2027-02-04") and time ("14:00"), in person with a place or remote with a link, and the decider's line. Sent at once. */
+export type InterviewBody = {
+  uid: string;
+  mode: "in-person" | "remote";
+  day: string;
+  time: string;
+  place: string;
+  link: string;
+  message: string;
+  /** How many sends the panel saw: a press from a screen that is out of date is refused. */
+  seen: number;
+};
 export const inviteToInterview = (api: string, body: InterviewBody) => call<Told>(`${decideApiOf(api)}/interview`, "POST", body);
 export const sendTest = (api: string, kind: string, to: TestTo = "me") =>
   call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind, to });

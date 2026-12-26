@@ -17,7 +17,9 @@ import review from "./intakeReview.module.css";
  * "INVITE TO INTERVIEW", THE DIALOG IT IS SENT FROM: in person (the decider
  * says where) or remote (they paste a Meet link), a day, a time, the place or
  * the link, and a line to the person. One press decides it and emails the
- * person at once; it never waits in Ready to send.
+ * person at once; it never waits in Ready to send. An interview still open,
+ * before they have met, is changed in the same dialog, opened with what it
+ * says now; the email then says it is a new time.
  *
  * The Interview email has to have been tested for this intake first, as every
  * outcome email does: until it is, the dialog says so and offers the test,
@@ -26,11 +28,18 @@ import review from "./intakeReview.module.css";
  * decides; this only draws what the panel's own read said.
  */
 
+/** What an interview still open says now: the dialog opens with it, to be changed. */
+export type InterviewNow = { mode: "in-person" | "remote"; day: string; time: string; place: string; link: string; message: string };
+
 type Props = {
   open: boolean;
   onClose: () => void;
   api: string;
   uid: string;
+  /** An interview still open, when this changes it; null for a first invitation. */
+  current: InterviewNow | null;
+  /** How many sends the panel saw, sent back with the press. */
+  seen: number;
   /** The name on their application, for the title. */
   name: string;
   firstName: string;
@@ -43,13 +52,14 @@ type Props = {
   onTested: (told: string) => void;
 };
 
-export default function InterviewDialog({ open, onClose, api, uid, name, firstName, tested, sharedInbox, onSent, onTested }: Props) {
-  const [mode, setMode] = useState<"in-person" | "remote">("in-person");
-  const [day, setDay] = useState("");
-  const [time, setTime] = useState("");
-  const [place, setPlace] = useState("");
-  const [link, setLink] = useState("");
-  const [message, setMessage] = useState("");
+export default function InterviewDialog({ open, onClose, api, uid, current, seen, name, firstName, tested, sharedInbox, onSent, onTested }: Props) {
+  const [mode, setMode] = useState<"in-person" | "remote">(current?.mode ?? "in-person");
+  const [day, setDay] = useState(current?.day ?? "");
+  const [time, setTime] = useState(current?.time ?? "");
+  const [place, setPlace] = useState(current?.place ?? "");
+  const [link, setLink] = useState(current?.link ?? "");
+  const [message, setMessage] = useState(current?.message ?? "");
+  const title = current ? D.changeTitle(name) : D.title(name);
   const [testTo, setTestTo] = useState<TestTo>("me");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,10 +80,10 @@ export default function InterviewDialog({ open, onClose, api, uid, name, firstNa
   }
 
   return (
-    <Modal open={open} onClose={onClose} ariaLabel={D.title(name)} width="md" sheet>
+    <Modal open={open} onClose={onClose} ariaLabel={title} width="md" sheet>
       {(dismiss) => (
         <div className={styles.dialog}>
-          <h2 className={styles.title}>{D.title(name)}</h2>
+          <h2 className={styles.title}>{title}</h2>
           <fieldset className={styles.modes}>
             <legend className="visually-hidden">{`${D.inPerson} or ${D.remote.toLowerCase()}`}</legend>
             <OptionRow type="radio" name={`interview-mode-${uid}`} checked={mode === "in-person"} onChange={() => setMode("in-person")} description={D.inPersonHint}>
@@ -110,6 +120,7 @@ export default function InterviewDialog({ open, onClose, api, uid, name, firstNa
           </label>
           <p className={styles.note}>{mode === "in-person" ? D.emailGives : D.emailGivesRemote}</p>
           <p className={styles.note}>{D.pill}</p>
+          {current ? <p className={styles.note}>{D.changeNote}</p> : null}
           {!tested ? (
             <div className={styles.stack}>
               <p className={review.note}>{testFirst(OUTCOME_KIND_LABEL.interview)}</p>
@@ -121,7 +132,7 @@ export default function InterviewDialog({ open, onClose, api, uid, name, firstNa
                 onClick={() =>
                   void run(async () => {
                     const went = await sendTest(api, "interview", testTo);
-                    onTested(`The ${OUTCOME_KIND_LABEL.interview} test went to ${went.sentTo}.`);
+                    onTested(D.testSent(went.sentTo));
                   })
                 }
               >
@@ -144,13 +155,14 @@ export default function InterviewDialog({ open, onClose, api, uid, name, firstNa
               disabled={busy || !ready}
               onClick={() =>
                 void run(async () => {
-                  const done = await inviteToInterview(api, { uid, mode, day, time, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "", message });
+                  const done = await inviteToInterview(api, { uid, mode, day, time, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "", message, seen });
                   dismiss();
-                  onSent(done.emailed ? "Invited to interview, and emailed." : `Invited to interview. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.`);
+                  const what = current ? "Interview changed" : "Invited to interview";
+                  onSent(done.emailed ? `${what}, and emailed.` : `${what}. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.`);
                 })
               }
             >
-              {D.send(firstName)}
+              {current ? D.changeSend(firstName) : D.send(firstName)}
             </HydratedButton>
           </div>
         </div>

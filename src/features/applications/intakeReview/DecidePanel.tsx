@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Select from "@/components/ui/Select";
 import type { PanelView } from "@/lib/applications/intakes/decide/read";
-import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
+import { DECIDE_LIMITS, INTERVIEW_DIALOG, NOT_DELIVERED_PREFIX, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
 import AssessmentBlock from "./AssessmentBlock";
 import InterviewDialog from "./InterviewDialog";
@@ -53,7 +53,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
     setPanel(loaded);
     setNotes(loaded.interview.notes);
     // An edit starts from what was chosen: a waiting decision's words go back in their boxes.
-    if (loaded.waiting) {
+    // An interview decided and left waiting before it had its own dialog is not chosen again here: nothing is picked.
+    if (loaded.waiting && loaded.outcome !== "interview") {
       setPicked(loaded.outcome);
       if (loaded.outcome === "waiting-list") setLine(loaded.message);
       if (loaded.outcome === "suggest") {
@@ -105,6 +106,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   if (!panel) return <section className={styles.panel}><p className={review.note}>{error ?? "Loading."}</p></section>;
 
   const wasDecline = panel.outcome === "decline";
+  // What became of the last send's email, said as the other sends on these screens say it.
+  const emailLine = panel.lastEmailWent === false ? `${NOT_DELIVERED_PREFIX}: send it again from Ready to send.` : panel.lastEmailWent ? "They were emailed." : "";
   const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : panel.state === "waiting-list" ? AFTER_WAITING_LIST : FIRST_FOUR;
   const met = panel.interview.metOn !== null;
   const canChoose = panel.state === "open" || panel.state === "waiting-list" || (panel.state === "interview-sent" && met);
@@ -189,12 +192,14 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
         <>
           {panel.state === "waiting-list" ? (
             <p>
-              On the waiting list since {panel.waitingListOn ?? "they were told"}, and emailed. Choose what happens next, or invite them to interview.
+              On the waiting list since {panel.waitingListOn ?? "they were told"}. {emailLine} Choose what happens next, or invite them to interview.
             </p>
           ) : null}
           {panel.state === "interview-sent" ? (
             <div className={styles.stack}>
-              <p>Invited {panel.interview.invitedOn ?? ""}. Mark them as met when you have talked, then choose what happens next.</p>
+              <p>
+                Invited {panel.interview.invitedOn ?? ""}. {emailLine} Mark them as met when you have talked, then choose what happens next.
+              </p>
               {panel.meeting ? (
                 <p className={review.note}>
                   {panel.meeting.when}, {panel.meeting.mode === "in-person" ? `in person: ${panel.meeting.place}` : `remote: ${panel.meeting.link}`}
@@ -314,7 +319,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           {panel.mayInvite ? (
             <div className={styles.stack}>
               <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => setInviting(true)}>
-                {OUTCOME_LABEL.interview}
+                {panel.meeting ? INTERVIEW_DIALOG.changeButton : OUTCOME_LABEL.interview}
               </HydratedButton>
               <span className={review.note}>This one sends straight away, from its own dialog, and emails {panel.firstName || "them"}.</span>
             </div>
@@ -327,6 +332,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           onClose={() => setInviting(false)}
           api={api}
           uid={uid}
+          current={panel.meeting ? { mode: panel.meeting.mode, day: panel.meeting.day, time: panel.meeting.time, place: panel.meeting.place, link: panel.meeting.link, message: panel.message } : null}
+          seen={panel.sends}
           name={panel.name}
           firstName={panel.firstName}
           tested={panel.interviewTested}

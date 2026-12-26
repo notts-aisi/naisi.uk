@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { londonWallClockOf } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
 import { namesFor } from "../../editor/people";
 import { isId } from "../../keys";
@@ -446,12 +447,22 @@ export type PanelView = {
   bookingLink: string;
   suggestedIntakeId: string | null;
   interview: { invitedOn: string | null; metOn: string | null; notes: string };
-  /** The open interview's day and time in London, how and where; null for one sent with a booking link, and when none is open. */
-  meeting: { when: string; mode: "in-person" | "remote"; place: string; link: string } | null;
+  /**
+   * The open interview's day and time in London ("Tue 26 Jan, 3pm"), with the London day and clock the dialog changes
+   * them from, how and where; null for one sent with a booking link, and when none is open.
+   */
+  meeting: { when: string; day: string; time: string; mode: "in-person" | "remote"; place: string; link: string } | null;
   /** The day they were put on the waiting list, while they are on it; null otherwise. */
   waitingListOn: string | null;
-  /** "Invite to interview" may be pressed: nothing final has been sent and no interview is open. */
+  /**
+   * Whether the last send's email went: true when the address took it, false when it did not (held, suppressed or
+   * refused, or not yet finished), null when nothing has been sent.
+   */
+  lastEmailWent: boolean | null;
+  /** "Invite to interview" may be pressed: nothing final has been sent, and no interview is open that they have met at. */
   mayInvite: boolean;
+  /** How many sends the decision holds now: the dialog sends it back, so a press from an older screen is refused. */
+  sends: number;
   /** The Interview email has been tested for this intake as it is worded now, so an invitation can go. */
   interviewTested: boolean;
   /** The society's shared inbox, which a test can be sent to, or null when none is set. */
@@ -491,10 +502,18 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
     !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : waitingListIsOpen(decision) ? "waiting-list" : "interview-sent";
   const meeting = decision && interviewIsOpen(decision) ? decision.meeting : null;
   const since = onWaitingListSince(decision);
+  const raw = decision ? (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data() : undefined;
+  // Whether the last send's email went, read off its marker as Ready to send reads it.
+  let lastEmailWent: boolean | null = null;
+  if (decision && decision.sent.length > 0) {
+    const marks = raw ? own(raw as Record<string, unknown>, "emails") : undefined;
+    const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${decision.sent.length - 1}`) : undefined;
+    const record = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+    lastEmailWent = Boolean(record && (record.doneAt || record.outcome === "went"));
+  }
   // The admin-only block is built only for an admin: for anybody else the key is never there.
   let assessment: AssessmentBlock | undefined;
   if (canReadAssessment(user, world.access, { termId, intakeId, uid })) {
-    const raw = (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data();
     const current = currentFingerprint({ app, entry: world.context.entry, term: world.context.term }, world.context.sets, intakeId);
     assessment = await assessmentBlockOf(db, intakeId, (raw as Record<string, unknown> | undefined)?.assessment, current);
   }
@@ -511,9 +530,13 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       bookingLink: decision?.bookingLink ?? "",
       suggestedIntakeId: decision?.suggestedIntake?.intakeId ?? null,
       interview: { invitedOn: day(decision?.interview.invitedAt ?? null), metOn: day(decision?.interview.metAt ?? null), notes: decision?.interview.notes ?? "" },
-      meeting: meeting ? { when: meetingWhen(meeting.at), mode: meeting.mode, place: meeting.place, link: meeting.link } : null,
+      meeting: meeting
+        ? { when: meetingWhen(meeting.at), day: londonWallClockOf(meeting.at).dateKey, time: londonWallClockOf(meeting.at).hhmm, mode: meeting.mode, place: meeting.place, link: meeting.link }
+        : null,
       waitingListOn: since ? day(since) : null,
-      mayInvite: state === "open" || state === "waiting-list",
+      lastEmailWent,
+      mayInvite: state === "open" || state === "waiting-list" || (state === "interview-sent" && !decision?.interview.metAt),
+      sends: decision?.sent.length ?? 0,
       interviewTested: world.settings !== null && outcomeTestStanding("interview", world.settings).state === "fresh",
       sharedInbox: sharedInboxAddress(),
       secondPlace: held.has(uid),

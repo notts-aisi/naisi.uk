@@ -11,6 +11,7 @@ import {
   DECIDE_OUTCOMES,
   INTERVIEW_FROM_ITS_DIALOG,
   LOOK_AGAIN_NOT_A_DATE,
+  MAX_SENDS,
   MEET_LINK_NOT_OPENABLE,
   NEEDS_A_HOLD_REASON,
   NEEDS_A_SUGGESTED_COURSE,
@@ -98,7 +99,9 @@ const WALL_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
  * rule over https, as a booking link is), and the decider's line to them,
  * which is required as an interview's message always has been. A day and time
  * the clocks skip in London is refused rather than moved. Whether the time has
- * passed is asked by the writer, which holds the clock.
+ * passed is asked by the writer, which holds the clock. `seen`, when sent, is
+ * how many sends the caller's screen saw, so a press from a screen that is out
+ * of date is refused rather than sent twice.
  */
 export function parseInterviewInvite(body: unknown): Parsed<InterviewInvite> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
@@ -116,9 +119,15 @@ export function parseInterviewInvite(body: unknown): Parsed<InterviewInvite> {
   if (mode === "in-person" && !place) return bad(SAY_WHERE);
   if (mode === "remote" && !bookingLinkTarget(link)) return bad(MEET_LINK_NOT_OPENABLE);
   if (!message) return bad(NEEDS_YOUR_MESSAGE);
+  // How many sends the screen saw, when it says: a whole number, or absent. Anything else cannot be read.
+  let seen: number | null = null;
+  if (body.seen !== undefined && body.seen !== null) {
+    if (typeof body.seen !== "number" || !Number.isInteger(body.seen) || body.seen < 0 || body.seen > MAX_SENDS) return bad();
+    seen = body.seen;
+  }
   return {
     ok: true,
-    value: { uid: body.uid, message, meeting: { at, mode, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "" } },
+    value: { uid: body.uid, message, meeting: { at, mode, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "" }, seen },
   };
 }
 

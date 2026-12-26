@@ -95,6 +95,11 @@ export type InterviewInvite = {
   uid: string;
   message: string;
   meeting: { at: Date; mode: MeetingMode; place: string; link: string };
+  /**
+   * How many sends the caller's screen saw on the decision when the dialog opened, or null when it did not say.
+   * A press made from a screen that is out of date (a double press, or another decider's send since) is refused.
+   */
+  seen: number | null;
 };
 
 export const NOT_FOUND_ERROR = "Not found";
@@ -122,6 +127,10 @@ export const NOT_A_LONDON_TIME = "That time doesn’t happen in London on that d
 export const SAY_WHERE = "Say where you’ll meet.";
 export const MEET_LINK_NOT_OPENABLE = "That link could not be opened from here. Paste the full Meet link, starting with https://.";
 export const INTERVIEW_HAS_PASSED = "That day and time have passed. Choose one still to come.";
+export const INTERVIEW_MET_ALREADY = "You have marked them as met. Choose what happens next.";
+export const INTERVIEW_SAME_AS_BEFORE = "They already have that day, time and place. Change one of them first.";
+export const INTERVIEW_CHANGED_SINCE = "This application changed since you opened it. Close this and open it again.";
+export const INTERVIEW_TIME_GONE_RESEND = "That interview’s time has passed, so its email is not sent again. Change the interview to a new time instead.";
 export const SENT_TOO_OFTEN = "This application has had twelve decisions sent. Ask an admin to look at the record.";
 export const DECIDED_OFFLINE = "This decision cannot be read, so it cannot be changed. Ask an admin.";
 export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which only an admin can send. An admin will send it.";
@@ -184,4 +193,10 @@ export const INTERVIEW_DIALOG = {
   pill: "Their Decision pill reads “Interview” until you decide.",
   cancel: "Cancel",
   send: (firstName: string) => `Invite ${firstName.trim() || "them"} by email`,
+  /** Changing an interview that is still open: the same dialog, filled with what it says now. */
+  changeTitle: (name: string) => `Change ${name.trim() || "their"}’s interview`,
+  changeButton: "Change the interview",
+  changeSend: (firstName: string) => `Change it and email ${firstName.trim() || "them"}`,
+  changeNote: "Their page then shows the new day, time and place only. The email starts by saying it is a new time.",
+  testSent: (to: string) => `The Interview test went to ${to}, as two emails: one in person, and one remote at a new time.`,
 } as const;

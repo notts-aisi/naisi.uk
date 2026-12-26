@@ -40,6 +40,8 @@ type Args = {
   meeting?: ResultMeeting | null;
   /** The first name of whoever sent the interview, signed under their line. */
   senderName?: string;
+  /** The interview changes one still open: its first sentence says it is a new time. */
+  moved?: boolean;
 };
 
 /** Said when an Interview email is asked for with no day, time and place: it is never drawn half. */
@@ -59,6 +61,7 @@ function valuesOf(args: Args): OutcomeValues {
     firstName: args.firstName ?? "",
     meeting: args.meeting ?? null,
     senderName: args.senderName ?? "",
+    moved: args.moved === true,
   };
 }
 

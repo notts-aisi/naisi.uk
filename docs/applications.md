@@ -2881,13 +2881,21 @@ the person has been told something. A decision keeps twelve sends, and a thirtee
   it has its own dialog on the application, which decides and sends it in one transaction, with a day and a
   time (typed in London time, stored as an instant; a time the clocks skip is refused), in person with a
   place or remote with a Meet link (held to the site's link rule over https), and the decider's line, which is
-  required. It is refused when the time has passed, when an interview is still open, after a final outcome, and
-  when the Interview email has not been tested for the intake as it is worded now; the dialog offers the test.
-  The day, time and place or link are one small map, `meeting`, on the decision (with who sent it) and on the
-  person's `result` (without). After it the application shows "Invited" until a decider ticks "Met", with
-  notes, and only then is what happens next chosen; a new interview starts not met and keeps the notes. An
+  required. It is refused when the time has passed, after a final outcome, and when the Interview email has not
+  been tested for the intake as it is worded now; the dialog offers the test, which sends both of the email's
+  forms (in person; remote at a new time) to the tester. The day, time and place or link are one small map,
+  `meeting`, on the decision (with who sent it) and on the person's `result` (without), and each interview's
+  entry in `sent[]` keeps its own. AN INTERVIEW STILL OPEN IS CHANGED from the same dialog, opened with what it
+  says now, until they are marked as met: the same checks, a further entry in `sent[]` (marked `moved`), the new
+  day, time and place in place of the old on the decision and the `result`, so nothing the person reads keeps the
+  old time, and the same email with a first sentence saying it is a new time. A change to exactly what they
+  have is refused, and so is a press from a screen that saw another number of sends (`seen`), so a double press
+  or two deciders at once email once. A resend of an interview whose time has passed is refused. After it the
+  application shows "Invited" until a decider ticks "Met", with notes, and only then is what happens next
+  chosen; a new interview starts not met and keeps the notes. An
   interview sent the older way, with a booking link, reads and is sent again as it always was, and an older
-  decided and unsent one is still sent from Ready to send as a Let's talk; choosing one is refused now.
+  decided and unsent one is still sent from Ready to send as a Let's talk (its panel says it waits there and has
+  nothing chosen); choosing one is refused now.
 - **The waiting list** is chosen like any outcome, with the decider's own words if they wish, and sent through
   Ready to send with its own test, as its own email. Somebody on it holds no place (`holdsAPlace`), counts
   against no number of places, is on no course's list of people, and may hold or be offered a place on another

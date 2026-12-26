@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { confirmationTestStanding, confirmationWordingFingerprint, type ConfirmationTestStanding } from "../confirmationTest";
 import type { IntakeSettingsDoc } from "../model";
-import { OUTCOME_SAMPLE, OUTCOME_SAMPLE_REMOTE, outcomeLines, type OutcomeEmailKind } from "./words";
+import { OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED, outcomeLines, type OutcomeEmailKind } from "./words";
 
 /**
  * THE TEST OF EACH OF AN INTAKE'S OUTCOME EMAILS, AND WHETHER IT STILL COUNTS.
@@ -19,7 +19,8 @@ import { OUTCOME_SAMPLE, OUTCOME_SAMPLE_REMOTE, outcomeLines, type OutcomeEmailK
 
 /**
  * What an intake's kind says now: the email's own sentences with fixed sample values, and the intake's own wording.
- * The Interview email has two forms, in person and remote, and is taken over both; every other kind over the one.
+ * The Interview email is taken over its two test forms (in person; remote at a new time), which together carry every
+ * sentence it can say; every other kind over the one.
  */
 export function outcomeWordingFingerprint(
   kind: OutcomeEmailKind,
@@ -28,7 +29,7 @@ export function outcomeWordingFingerprint(
 ): string {
   const worded = settings.outcomeWording[kind];
   const parts: unknown[] = [kind, worded?.subject ?? "", worded?.body ?? "", lines];
-  if (kind === "interview") parts.push(outcomeLines(kind, OUTCOME_SAMPLE_REMOTE, worded));
+  if (kind === "interview") parts.push(outcomeLines(kind, OUTCOME_SAMPLE_MOVED, worded));
   const line = JSON.stringify(parts);
   return createHash("sha256").update(line, "utf8").digest("hex");
 }

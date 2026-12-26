@@ -40,6 +40,7 @@ import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { ResultMeeting } from "../apply/outcome";
+import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
 /**
@@ -118,6 +119,8 @@ export type SentDecision = {
   meeting?: ResultMeeting | null;
   /** The first name of whoever sent an interview, as staff are named to applicants. */
   senderName?: string;
+  /** The interview changes the day, time or place of one still open. */
+  moved?: true;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
   placeGivenBack?: boolean;
   /**
@@ -252,7 +255,7 @@ export async function sendDecision(
     const words = secondPlace ? message : decision.message;
     const bookingLink = outcome === "interview" ? decision.bookingLink : "";
     const sentList = [
-      ...decision.sent.map((each) => ({ at: each.at, byUid: each.byUid, outcome: each.outcome })),
+      ...sendHistory(decision),
       { at: now, byUid: actor.uid, outcome, ...(secondPlace || invitation?.secondPlace ? { second: true } : {}) },
     ];
     tx.update(facts.decisionRef, {
@@ -310,6 +313,21 @@ export async function sendDecision(
   });
 }
 
+/**
+ * The decision's earlier sends, as each is written back beside a new one: when, by whom and what, and for an interview
+ * its own day, time and place and whether it changed one still open. So a later send keeps the whole history of times a
+ * person was given.
+ */
+export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): Record<string, unknown>[] {
+  return (decision?.sent ?? []).map((each) => ({
+    at: each.at,
+    byUid: each.byUid,
+    outcome: each.outcome,
+    ...(each.meeting ? { meeting: { at: each.meeting.at, mode: each.meeting.mode, place: each.meeting.place, link: each.meeting.link } } : {}),
+    ...(each.moved ? { moved: true } : {}),
+  }));
+}
+
 /** How many sends the stored record holds, readable or not: what refuses a thirteenth. */
 export function sendsStored(raw: Record<string, unknown>, read: number): number {
   return Math.max(Array.isArray(raw.sent) ? raw.sent.length : 0, read);
@@ -360,6 +378,7 @@ export async function deliverSentDecision(
       firstName: sent.firstName,
       meeting: sent.meeting,
       senderName: sent.senderName,
+      moved: sent.moved === true,
     });
     if (result.delivered.length > 0) {
       // It went: from here the claim is never let go, whatever happens to the finish writes (an account id is logged, never an address).

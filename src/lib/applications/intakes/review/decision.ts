@@ -52,8 +52,12 @@ export type DecisionInterview = { invitedAt: Date | null; metAt: Date | null; no
  */
 export type DecisionMeeting = ResultMeeting & { byUid: string };
 
-/** One send of the decision to the applicant: when, by whom, and what it was. */
-export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null };
+/**
+ * One send of the decision to the applicant: when, by whom, and what it was. An interview's send also keeps its day,
+ * time and place or link (`meeting`), and `moved` when it changed the time of an interview still open, so the history
+ * says every time a person was given and who gave it.
+ */
+export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null; meeting: ResultMeeting | null; moved: boolean };
 
 /**
  * One reversal of a sent decision: when, by whom, and why, and the message to
@@ -131,7 +135,7 @@ function readSends(v: unknown): DecisionSend[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, DECISION_LIMITS.maxSent).map((entry) => {
     const raw = asRecord(entry);
-    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome) };
+    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome), meeting: readMeeting(raw.meeting), moved: raw.moved === true };
   });
 }
 

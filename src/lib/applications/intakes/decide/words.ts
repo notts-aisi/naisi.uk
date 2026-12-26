@@ -106,6 +106,8 @@ export type OutcomeValues = {
   meeting?: ResultMeeting | null;
   /** The first name of whoever sent an interview, as staff are named to applicants. "" leaves the line unsigned. */
   senderName?: string;
+  /** The interview changes the day, time or place of one still open: its first sentence says so. */
+  moved?: boolean;
 };
 
 export type OutcomeLines = {
@@ -143,10 +145,14 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
   senderName: "Sample sender",
 };
 
-/** The same values with the interview held remotely: the fingerprint of the Interview email covers both forms. */
-export const OUTCOME_SAMPLE_REMOTE: OutcomeValues = {
+/**
+ * The Interview email's other form: held remotely, at a new time for an interview already sent. Its test sends this as
+ * well as the first, and its fingerprint covers both, so every sentence the kind can carry has reached the sender.
+ */
+export const OUTCOME_SAMPLE_MOVED: OutcomeValues = {
   ...OUTCOME_SAMPLE,
   meeting: { at: new Date("2030-01-15T14:00:00Z"), mode: "remote", place: "", link: "https://example.org/meet" },
+  moved: true,
 };
 
 export const OUTCOME_LINK_LABEL = "Open your application on the site";
@@ -157,6 +163,8 @@ const NO_THIS_TIME = "We can’t offer you a place this time.";
 const SIGN_OFF = "NAISI";
 /** The email's own way to say no more: a reply reaches the society's inbox. The page says it with the address. */
 export const WAITING_LIST_REPLY = "If you no longer want a place, reply to this email and tell us.";
+/** The interview email's first line when it changes the day, time or place of an interview already sent. */
+export const INTERVIEW_MOVED_FIRST = "Here’s a new time for our conversation about your application:";
 /** The interview email's closing line, its first words in bold. */
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
@@ -211,7 +219,7 @@ function outcomeLinesRaw(
         ...base,
         subject: ownSubject || `Can we meet? ${v.course}`,
         greeting: greetingOf(v.firstName),
-        received: INTERVIEW_FIRST,
+        received: v.moved ? INTERVIEW_MOVED_FIRST : INTERVIEW_FIRST,
         ...(meeting
           ? {
               card: {
