@@ -688,6 +688,10 @@ const READERS = new Map([
     who: "other",
     why: "a candidate lead's or reviewer's account display name for the form editor's picker, never the full name a person gave",
   }],
+  ["src/lib/applications/intakes/setUp/load.ts", {
+    who: "other",
+    why: "an intake's setting up hands its admin and lead the editor picker's display name for each candidate lead and reviewer (eligibleReviewers' fullName, the account's display name), never the full name a person gave",
+  }],
   ["src/lib/applications/editor/views.ts", {
     who: "other",
     why: "carries the editor picker's display name for a candidate, under a property called fullName",
