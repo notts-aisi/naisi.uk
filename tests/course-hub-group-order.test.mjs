@@ -366,6 +366,12 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
+  [
+    "src/features/courses/intakeMutations.ts",
+    "The intake's setting-up door to its routes: make a term, add a course, change an intake and send the confirmation " +
+      "email's test, addressed by the term's id and the intake's id, sending what changed. None lists a run's groups.",
+  ],
   // ADDED (December 2026), with the deciding screens of an intake.
   [
     "src/features/applications/intakeReview/decideClient.ts",
