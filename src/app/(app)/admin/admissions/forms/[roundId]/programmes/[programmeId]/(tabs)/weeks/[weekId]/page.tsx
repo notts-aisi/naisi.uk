@@ -7,7 +7,7 @@ import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import styles from "@/features/applications/weeks/weeks.module.css";
 import ExplainerList from "@/features/courses/explainers/ExplainerList";
 import explainerStyles from "@/features/courses/explainers/explainers.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { explainersFromWeek } from "@/lib/courses/explainers/readers";
 import { WEEK_EXPLAINER_WORDS } from "@/lib/courses/explainers/words";
 import { facilitatorGuideReader, facilitatorGuideWriter } from "@/lib/courses/facilitatorGuide/access";
@@ -29,10 +29,15 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * set, its facilitator guide loaded, and it is previewed as a fellow reads it
  * and marked ready.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), as the tab is.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), as the tab
+ * is, on a term of either kind: a programme on a combined form, or an intake
+ * of a per-course term, whose run is its own. A reviewer is told the tab is
+ * the lead's and an admin's; the lead of another programme or intake, and
+ * anybody with no role on it, are shown there is no programme here.
  * `weekId` must be a taught week of the run's plan ("w03"): anything else
  * goes back to the tab. Every control on the page sends its own route, which
- * asks again who the caller is.
+ * asks again who the caller is (the run's routes decide the lead through
+ * `programmeLedBy`, which reads terms of either kind).
  *
  * The facilitator guide box reads the course's guide here, after the guide's
  * own gate (`facilitatorGuideReader`): the titles loaded in the week's two
@@ -55,7 +60,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * lowest week ticked), names the week under the tick on every week's page.
  * WEEK 1 OPEN EARLY (ready, decisions sent, groups not gone out) adds a line
  * to the unpublish question: it closes week 1, Start here and the Glossary
- * to everybody holding a place.
+ * to everybody holding a place. A per-course term has no decision day, and
+ * week 1's door does not open early on an intake's run, so an intake's week
+ * 1 never carries the line.
  *
  * HOW IT LANDED is read in the browser from the run's look back, whose
  * route admits both the admins and the lead this page is drawn for; the page
@@ -73,7 +80,7 @@ export default async function ProgrammeWeekPage({
 }) {
   const [{ roundId, programmeId, weekId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

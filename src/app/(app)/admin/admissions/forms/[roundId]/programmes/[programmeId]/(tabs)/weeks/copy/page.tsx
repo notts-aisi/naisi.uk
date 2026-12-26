@@ -5,7 +5,7 @@ import CopyWeeks from "@/features/applications/weeks/CopyWeeks";
 import SavedTemplates from "@/features/applications/weeks/SavedTemplates";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import styles from "@/features/applications/weeks/weeks.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { loadCopySources } from "@/lib/courses/weeksTab/copy";
 import { readTabRun } from "@/lib/courses/weeksTab/load";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -28,8 +28,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  *    empty (`src/lib/courses/weeksTab/fill.ts`); for an admin, "Delete…" with
  *    its question, and "Save this term's weeks as a template".
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), as the tab is.
- * The lead copies a template in; saving and deleting one are an admin's.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), as the tab
+ * is, on a term of either kind (a programme on a combined form, or an intake
+ * of a per-course term, which copies into its own run). The lead copies a
+ * template in; saving and deleting one are an admin's.
  */
 export default async function CopyWeeksPage({
   params,
@@ -38,7 +40,7 @@ export default async function CopyWeeksPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

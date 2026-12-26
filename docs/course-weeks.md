@@ -600,6 +600,13 @@ editor under `/admin/courses` stays an admin's.
   for a week's session plan and notes (its course-wide places are an
   admin's alone).
   Everybody else gets one refusal, decided before anything of the run is read.
+  A programme here is one on Autumn's combined form or an intake of a term
+  whose courses each take their own applications: the tab, a week's page, its
+  history, its preview and Copy weeks load the term through
+  `loadHubProgrammeRun`, and the routes they send decide the lead through
+  `programmeLedBy`, which reads both. The week's review, its notes and its
+  explainers still need the combined form (they read who holds a place), so
+  for an intake they say there is no programme here.
 - **States.** Ready is `weekIsReady` (marked, on a published week); Empty is a
   week with nothing in it, or with no page; Draft is anything else, published
   or not. A published week that is not marked ready still opens to each
