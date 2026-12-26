@@ -71,8 +71,8 @@ export function stepsToCount(
 export function markedPlan(plan: readonly WeekPlanEntry[], noSessions: ReadonlySet<number>): WeekPlanEntry[] {
   return plan.map((entry) => {
     if (entry.kind !== "week") return entry;
-    const week: WeekPlanEntry = { kind: "week", weekNumber: entry.weekNumber, weekId: entry.weekId };
-    return noSessions.has(entry.weekNumber) ? { ...week, sessions: "none" } : week;
+    const week = { kind: "week" as const, weekNumber: entry.weekNumber, weekId: entry.weekId };
+    return noSessions.has(entry.weekNumber) ? { ...week, sessions: "none" as const } : week;
   });
 }
 

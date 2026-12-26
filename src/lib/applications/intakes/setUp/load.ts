@@ -144,7 +144,9 @@ export async function loadIntakeSetUp(
       groupsOutOn: run?.groupsGoOutOn ?? null,
       week1: entry.week1,
       week1Fixed,
-      plan: run ? run.weekPlan.map((slot) => (slot.kind === "week" ? { kind: "week", weekNumber: slot.weekNumber } : { kind: "break" })) : null,
+      plan: run
+        ? run.weekPlan.map((slot) => (slot.kind === "week" ? { kind: "week" as const, weekNumber: slot.weekNumber } : { kind: "break" as const }))
+        : null,
       timeline: { phases: settings.timeline.phases.map((phase) => ({ ...phase })), weeks: settings.timeline.weeks.map((week) => ({ ...week })) },
       places: entry.places,
       held: counted.held,
