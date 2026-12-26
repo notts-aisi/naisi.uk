@@ -26,8 +26,8 @@ import styles from "./IntakeFrame.module.css";
  * The head: the way back to Courses, the course's name, the term,
  * and one line worked out from the intake's dates, its switch and its run's
  * records (`loadIntakeStanding`, `../../../lib/applications/intakes/stands.ts`),
- * never the term's stored status: "Applications open · Apply by Sun 24 Jan ·
- * 40 places", "Week 3 of 8 · 38 people in 5 groups". Then who leads it, and
+ * never the term's stored status: "Applications open · Apply by {day} ·
+ * {n} places", "Week {n} of {m} · {n} people in {g} groups". Then who leads it, and
  * the way to the requests waiting on its run, as a programme's head has.
  *
  * Drawn for whoever the head's own gate let in (an admin, the intake's lead,

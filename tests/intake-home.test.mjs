@@ -73,24 +73,24 @@ const at = (iso) => new Date(iso);
 // 1. Where an intake stands, worked out
 // ---------------------------------------------------------------------------
 
-/** A course of the fixtures' own, as its facts stand, with each stage's changes laid over. */
+/** A course of the suite's own, as its facts stand, with each stage's changes laid over. */
 function facts(over = {}, run = {}) {
   return {
     status: "draft",
     joinMode: "form",
-    opensAt: at("2027-01-04T09:00:00Z"),
-    applyBy: at("2027-01-24T23:59:00Z"),
-    resultsBy: "2027-01-29",
-    week1: "2027-02-08",
-    setUpOn: at("2026-12-21T10:00:00Z"),
+    opensAt: at("2027-01-11T09:00:00Z"),
+    applyBy: at("2027-01-31T23:59:00Z"),
+    resultsBy: "2027-02-05",
+    week1: "2027-02-15",
+    setUpOn: at("2026-12-14T10:00:00Z"),
     offerSent: false,
     run: {
-      startDate: "2027-02-08",
+      startDate: "2027-02-15",
       weekPlan: Array.from({ length: 6 }, (_, i) => ({ kind: "week", weekNumber: i + 1, weekId: `w0${i + 1}` })),
-      groupsGoOutOn: "2027-02-03",
+      groupsGoOutOn: "2027-02-10",
       groupsOutAt: null,
       groupCount: 0,
-      end: { over: false, lastDateKey: "2027-03-19" },
+      end: { over: false, lastDateKey: "2027-03-26" },
       completed: false,
       current: { phase: "before", weekNumber: null, breakLabel: null },
       ...run,
@@ -105,20 +105,20 @@ const byKey = (line, key) => line.find((milestone) => milestone.key === key);
 
 describe("1. where an intake stands", () => {
   test("setting up: Setting up is now, applications are to come, and there is no Rolling", () => {
-    const when = at("2026-12-21T12:00:00Z");
+    const when = at("2026-12-14T12:00:00Z");
     const f = facts();
     assert.equal(stands.stageOf(f, when), "setting-up");
     const line = stands.milestonesOf(f, when);
     assert.deepEqual(keys(line), ["set-up", "applications-open", "early-deadline", "early-decisions", "groups", "weeks", "certificates"]);
     assert.deepEqual(byKey(line, "set-up"), { key: "set-up", label: "Setting up", when: "Now", state: "now", ring: 1 });
-    assert.equal(byKey(line, "applications-open").when, "Mon 4 Jan");
+    assert.equal(byKey(line, "applications-open").when, "Mon 11 Jan");
     assert.equal(byKey(line, "groups").label, "Groups out");
-    assert.equal(byKey(line, "groups").when, "Wed 3 Feb");
+    assert.equal(byKey(line, "groups").when, "Wed 10 Feb");
     assert.equal(byKey(line, "weeks").label, "Weeks 1 to 6");
-    assert.equal(byKey(line, "weeks").when, "From Mon 8 Feb");
-    assert.equal(byKey(line, "certificates").when, "After Fri 19 Mar");
-    assert.deepEqual(stands.headLineOf(f, 40, when), ["Setting up", "Not open yet", "40 places"]);
-    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Setting up.", rest: "Applications open on Mon 4 Jan." });
+    assert.equal(byKey(line, "weeks").when, "From Mon 15 Feb");
+    assert.equal(byKey(line, "certificates").when, "After Fri 26 Mar");
+    assert.deepEqual(stands.headLineOf(f, 24, when), ["Setting up", "Not open yet", "24 places"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Setting up.", rest: "Applications open on Mon 11 Jan." });
   });
 
   test("applications open: Rolling is on the line to come, and the sentence says the counts it is given", () => {
@@ -137,84 +137,84 @@ describe("1. where an intake stands", () => {
       weeks: "to-come",
       certificates: "to-come",
     });
-    assert.equal(byKey(line, "set-up").when, "Mon 21 Dec");
-    assert.equal(byKey(line, "rolling").when, "After Sun 24 Jan");
-    assert.deepEqual(stands.headLineOf(f, 40, when), ["Applications open", "Apply by Sun 24 Jan", "40 places"]);
-    assert.deepEqual(stands.lineSentenceOf(f, when, { applications: { sent: 34, started: 12 } }), {
+    assert.equal(byKey(line, "set-up").when, "Mon 14 Dec");
+    assert.equal(byKey(line, "rolling").when, "After Sun 31 Jan");
+    assert.deepEqual(stands.headLineOf(f, 24, when), ["Applications open", "Apply by Sun 31 Jan", "24 places"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when, { applications: { sent: 17, started: 5 } }), {
       lead: "Applications are open.",
-      rest: "34 have been sent so far, and 12 more people have started. The early deadline is Sun 24 Jan, 11:59pm.",
+      rest: "17 have been sent so far, and 5 more people have started. The early deadline is Sun 31 Jan, 11:59pm.",
     });
   });
 
   test("past the deadline and rolling: Rolling is now, and the head counts the places offered", () => {
-    const when = at("2027-01-26T12:00:00Z");
+    const when = at("2027-02-02T12:00:00Z");
     const f = facts({ status: "past-deadline", offerSent: true });
     assert.equal(stands.stageOf(f, when), "rolling");
     const line = stands.milestonesOf(f, when);
     assert.equal(byKey(line, "rolling").state, "now");
     assert.equal(byKey(line, "early-deadline").state, "done");
     assert.equal(byKey(line, "rolling").ring, 4);
-    assert.deepEqual(stands.headLineOf(f, 40, when, { held: 6 }), ["Rolling applications", "Early decisions by Fri 29 Jan", "6 of 40 places offered"]);
-    assert.deepEqual(stands.lineSentenceOf(f, when, { rounds: { early: 41, later: 9 } }), {
-      lead: "The early round is 41 applications.",
-      rest: "Decide them by Fri 29 Jan. 9 more have come since the deadline, and are read as places allow.",
+    assert.deepEqual(stands.headLineOf(f, 24, when, { held: 3 }), ["Rolling applications", "Early decisions by Fri 5 Feb", "3 of 24 places offered"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when, { rounds: { early: 23, later: 4 } }), {
+      lead: "The early round is 23 applications.",
+      rest: "Decide them by Fri 5 Feb. 4 more have come since the deadline, and are read as places allow.",
     });
   });
 
   test("once the early decisions are out: Groups is now, Rolling leaves the line, and it says how many are still to place", () => {
-    const when = at("2027-02-01T12:00:00Z");
-    const f = facts({ status: "past-deadline", offerSent: true }, { groupCount: 5 });
+    const when = at("2027-02-08T12:00:00Z");
+    const f = facts({ status: "past-deadline", offerSent: true }, { groupCount: 3 });
     assert.equal(stands.stageOf(f, when), "placing");
-    const line = stands.milestonesOf(f, when, { toPlace: 6 });
+    const line = stands.milestonesOf(f, when, { toPlace: 4 });
     assert.ok(!keys(line).includes("rolling"));
-    assert.deepEqual(byKey(line, "groups"), { key: "groups", label: "Groups", when: "Now · 6 to place", state: "now", ring: 5 });
-    assert.deepEqual(stands.headLineOf(f, 40, when), ["Placing people in groups", "Groups go out on Wed 3 Feb", "Week 1 starts Mon 8 Feb"]);
-    assert.deepEqual(stands.lineSentenceOf(f, when, { placing: { coming: 37, placed: 31 } }), {
-      lead: "37 people are coming.",
-      rest: "31 are in a group and 6 aren’t yet. Groups go out on Wed 3 Feb.",
+    assert.deepEqual(byKey(line, "groups"), { key: "groups", label: "Groups", when: "Now · 4 to place", state: "now", ring: 5 });
+    assert.deepEqual(stands.headLineOf(f, 24, when), ["Placing people in groups", "Groups go out on Wed 10 Feb", "Week 1 starts Mon 15 Feb"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when, { placing: { coming: 19, placed: 15 } }), {
+      lead: "19 people are coming.",
+      rest: "15 are in a group and 4 aren’t yet. Groups go out on Wed 10 Feb.",
     });
   });
 
   test("groups gone out: the groups are done on the day they went, and the weeks are next", () => {
-    const when = at("2027-02-05T12:00:00Z");
-    const f = facts({ status: "past-deadline", offerSent: true }, { groupCount: 5, groupsOutAt: at("2027-02-03T10:00:00Z") });
+    const when = at("2027-02-12T12:00:00Z");
+    const f = facts({ status: "past-deadline", offerSent: true }, { groupCount: 3, groupsOutAt: at("2027-02-10T10:00:00Z") });
     assert.equal(stands.stageOf(f, when), "groups-out");
     const line = stands.milestonesOf(f, when);
-    assert.deepEqual(byKey(line, "groups"), { key: "groups", label: "Groups out", when: "Wed 3 Feb", state: "done", ring: 5 });
+    assert.deepEqual(byKey(line, "groups"), { key: "groups", label: "Groups out", when: "Wed 10 Feb", state: "done", ring: 5 });
     assert.equal(byKey(line, "weeks").state, "now");
-    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Groups have gone out.", rest: "Week 1 starts on Mon 8 Feb." });
+    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Groups have gone out.", rest: "Week 1 starts on Mon 15 Feb." });
   });
 
   test("a taught week under way: the circle holds the week, the head says which, and the sentence what is next", () => {
-    const when = at("2027-02-23T12:00:00Z");
+    const when = at("2027-03-02T12:00:00Z");
     const f = facts(
       { status: "past-deadline", offerSent: true },
-      { groupCount: 5, groupsOutAt: at("2027-02-03T10:00:00Z"), current: { phase: "running", weekNumber: 3, breakLabel: null } },
+      { groupCount: 3, groupsOutAt: at("2027-02-10T10:00:00Z"), current: { phase: "running", weekNumber: 3, breakLabel: null } },
     );
     assert.equal(stands.stageOf(f, when), "weeks");
     const line = stands.milestonesOf(f, when);
     assert.deepEqual(byKey(line, "weeks"), { key: "weeks", label: "Weeks 1 to 6", when: "Now · week 3", state: "now", ring: 3 });
-    assert.deepEqual(stands.headLineOf(f, 40, when, { takingPart: { people: 38, groups: 5 } }), ["Week 3 of 6", "38 people in 5 groups"]);
-    const next = { group: "Group B", at: at("2027-02-23T18:00:00Z") };
-    assert.deepEqual(stands.lineSentenceOf(f, when, { thisWeek: { met: 1, of: 5, next } }), {
+    assert.deepEqual(stands.headLineOf(f, 24, when, { takingPart: { people: 21, groups: 3 } }), ["Week 3 of 6", "21 people in 3 groups"]);
+    const next = { group: "Group B", at: at("2027-03-02T18:00:00Z") };
+    assert.deepEqual(stands.lineSentenceOf(f, when, { thisWeek: { met: 1, of: 3, next } }), {
       lead: "Week 3 is under way.",
-      rest: "One of five groups has met, and Group B meets tonight at 6pm. Week 4 opens on Mon 1 Mar.",
+      rest: "One of three groups has met, and Group B meets tonight at 6pm. Week 4 opens on Mon 8 Mar.",
     });
   });
 
   test("after the last session: Certificates is now and every other milestone done", () => {
-    const when = at("2027-03-22T12:00:00Z");
-    const f = facts({ status: "closed", offerSent: true }, { groupCount: 5, groupsOutAt: at("2027-02-03T10:00:00Z"), end: { over: true, lastDateKey: "2027-03-19" }, current: { phase: "after", weekNumber: null, breakLabel: null } });
+    const when = at("2027-03-29T12:00:00Z");
+    const f = facts({ status: "closed", offerSent: true }, { groupCount: 3, groupsOutAt: at("2027-02-10T10:00:00Z"), end: { over: true, lastDateKey: "2027-03-26" }, current: { phase: "after", weekNumber: null, breakLabel: null } });
     assert.equal(stands.stageOf(f, when), "finished");
     const line = stands.milestonesOf(f, when);
     assert.deepEqual(Object.values(states(line)), ["done", "done", "done", "done", "done", "done", "now"]);
-    assert.equal(byKey(line, "weeks").when, "Mon 8 Feb to Fri 19 Mar");
-    assert.deepEqual(stands.headLineOf(f, 40, when), ["Finished on Fri 19 Mar"]);
-    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "The course finished on Fri 19 Mar.", rest: "Certificates come next." });
+    assert.equal(byKey(line, "weeks").when, "Mon 15 Feb to Fri 26 Mar");
+    assert.deepEqual(stands.headLineOf(f, 24, when), ["Finished on Fri 26 Mar"]);
+    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "The course finished on Fri 26 Mar.", rest: "Certificates come next." });
   });
 
   test("a course joined by invitation has no milestones about applications", () => {
-    const when = at("2027-02-23T12:00:00Z");
+    const when = at("2027-03-02T12:00:00Z");
     const f = facts({ joinMode: "invitation", offerSent: true }, { groupCount: 1, current: { phase: "running", weekNumber: 3, breakLabel: null } });
     const line = stands.milestonesOf(f, when);
     assert.deepEqual(keys(line), ["set-up", "groups", "weeks", "certificates"]);
@@ -225,8 +225,8 @@ describe("1. where an intake stands", () => {
   });
 
   test("a reviewer's head says where the applications stand and nothing of the run", () => {
-    const when = at("2027-01-26T12:00:00Z");
-    assert.deepEqual(stands.reviewerHeadLineOf(facts({ status: "past-deadline" }), 40, when), ["Rolling applications", "Early decisions by Fri 29 Jan", "40 places"]);
+    const when = at("2027-02-02T12:00:00Z");
+    assert.deepEqual(stands.reviewerHeadLineOf(facts({ status: "past-deadline" }), 24, when), ["Rolling applications", "Early decisions by Fri 5 Feb", "24 places"]);
     assert.deepEqual(stands.reviewerHeadLineOf(facts({ status: "draft" }), null, when), ["Not open yet"]);
   });
 });

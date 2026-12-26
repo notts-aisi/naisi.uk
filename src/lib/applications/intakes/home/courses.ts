@@ -46,7 +46,7 @@ export type IntakeCard = {
   intakeId: string;
   name: string;
   crest: ShownCrest;
-  /** Where it stands, in one line: "Applications open · Apply by Sun 24 Jan". */
+  /** Where it stands, in one line: "Applications open · Apply by {day}". */
   line: string;
   /** Three numbers for the stage; none for a reviewer. */
   numbers: IntakeCardNumber[];

@@ -97,7 +97,7 @@ export type ThisWeekRow = {
 
 export type ThisWeekView = {
   weekNumber: number;
-  /** "Week 3 · How might we know what a model is really doing?" */
+  /** "Week {n} · {the week's own title}". */
   title: string;
   rows: ThisWeekRow[];
   /** The check-in column is drawn: an admin's. */

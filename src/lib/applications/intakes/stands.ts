@@ -162,7 +162,7 @@ export type Milestone = {
   key: MilestoneKey;
   /** "Set up", "Setting up", "Applications open", "Groups out", "Weeks 1 to 8". */
   label: string;
-  /** Under the label: a day, "Now", "Now · week 3", "From Mon 8 Feb", or "" for a milestone whose day is not stored. */
+  /** Under the label: a day, "Now", "Now · week {n}", "From {day}", or "" for a milestone whose day is not stored. */
   when: string;
   state: MilestoneState;
   /** What its circle holds: its place in the line, or in the taught weeks the week under way. */
@@ -315,7 +315,7 @@ export type HeadExtras = {
   takingPart?: { people: number; groups: number } | null;
 };
 
-/** "40 places", or null with no number set. */
+/** "{n} places", or null with no number set. */
 export function placesWords(places: number | null): string | null {
   if (places === null) return null;
   return `${places} ${places === 1 ? "place" : "places"}`;
@@ -431,7 +431,7 @@ export type SentenceFacts = {
 /** One sentence under the line: what is happening, in bold, then what is next. */
 export type LineSentence = { lead: string; rest: string };
 
-/** "Sun 24 Jan, 11:59pm". */
+/** "{day}, {time}": a day and its London clock. */
 const dayAndClock = (at: Date) => `${londonDayLabel(at)}, ${londonClockLabel(at)}`;
 
 /** From 5pm in London a session is "tonight", as the register's own tags say it. */
@@ -534,7 +534,7 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
   }
 }
 
-/** "Week 4 opens on Mon 1 Mar.": the next taught week of the plan, by its own day. "" when there is none. */
+/** "Week {n} opens on {day}.": the next taught week of the plan, by its own day. "" when there is none. */
 function nextWeekWords(facts: StandsFacts, now: Date): string {
   const run = facts.run;
   if (!run || !isValidDateKey(run.startDate)) return "";
