@@ -735,7 +735,8 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "one week's page for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
-      "either kind; the week is read and written by the run the intake names, through the run's own routes",
+      "either kind; the week is read and written by the run the intake names, through the run's own routes, and, " +
+      "for an admin, the course's facilitator guide, which every run of the course shares",
     why:
       "one week's page on a programme's Weeks tab, for its lead and admins. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
@@ -5869,7 +5870,7 @@ const PER_COURSE_READERS = new Map([
   // an intake.
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/page.tsx",
-    { doors: [], why: "one week's page, for an intake as for a programme: the run the intake names, read and written through the run's own routes" },
+    { doors: [], why: "one week's page, for an intake as for a programme: the run the intake names, read and written through the run's own routes, and, for an admin, the course's facilitator guide, which every run of the course shares" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history/page.tsx",

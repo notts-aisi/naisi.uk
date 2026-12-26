@@ -41,6 +41,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { PLAN_W3 } from "./lib/facilitatorGuideFixture.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
 import { COURSE_TWO, INTAKE, INTAKE_TWO, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
@@ -79,6 +80,7 @@ const R = {
   templates: await courseRoute("[courseId]", "templates"),
   template: await courseRoute("templates", "[templateId]"),
   guide: await courseRoute("[courseId]", "facilitator-guide", "[slot]"),
+  materialNotes: await courseRoute("runs", "[runId]", "material-notes"),
   groupWeek: await courseRoute("groups", "[groupId]", "weeks", "[weekId]", "blocks"),
 };
 const { settingsFingerprint } = await loadTs(join("lib", "courses", "weekSettings", "model.ts"));
@@ -94,6 +96,11 @@ const AT = { runId: SPRING, weekId: "w01" };
 const W1 = `courseRuns/${SPRING}/weeks/w01`;
 /** A template of the AGI course, saved from Autumn's run. */
 const TEMPLATE = "agi-strategy-autumn-2026__tpl00001";
+/** The line over an intake's weeks, and over an Autumn programme's, word for word. */
+const INTAKE_WEEKS_LINE =
+  "Weeks open to people once their groups have gone out: then every published week opens to every group. Have each ready 7 days before its first session.";
+const AUTUMN_WEEKS_LINE =
+  "Week 1 opens to everyone holding a place once it’s marked ready. Once groups go out, every published week opens to every group. Have each ready 7 days before its first session.";
 
 /** Everybody the suite asks as, with what each is on Spring 2027. */
 const PERSONAS = [
@@ -105,6 +112,7 @@ const PERSONAS = [
   ["fern", "a facilitator of a group on the intake's run"],
   ["mo", "a member placed in that group"],
   ["yusuf", "SU-recognised committee, named on nothing of Spring's"],
+  ["nico", "committee the Students' Union does not recognise, named on nothing"],
   ["drew", "a course drafter"],
   ["nobody", "a member on nothing"],
   [null, "somebody signed out"],
@@ -120,6 +128,7 @@ function intakeSeed() {
   seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
   seed["users/fern"] = account("fern", "Fern Adler");
   seed["users/mo"] = account("mo", "Mo Lindgren");
+  seed["users/nico"] = account("nico", "Nico Brennan", "committee", false);
   seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
     runId: SPRING,
     name: "Spring Tuesdays",
@@ -219,8 +228,43 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
       assert.ok(!page.html.includes(PROGRAMME_PATH), `${who}: a link into Autumn's programme`);
       // Week 1 of an intake never says it is open early: a per-course term has no decision day.
       assert.ok(!page.text.includes("everybody holding a place"), who);
+      // The line over the weeks says what is true of an intake: nothing opens before groups go out.
+      assert.ok(page.text.includes(INTAKE_WEEKS_LINE), `${who}: the intake's line over the weeks`);
+      assert.ok(!page.text.includes(AUTUMN_WEEKS_LINE), `${who}: Autumn's line over the weeks`);
     }
     assert.equal(everything(), before, "drawing the page writes nothing");
+  });
+
+  test("the facilitator guide's paste box is an admin's on an intake; the intake's lead has the link to the guide's week", async () => {
+    const lead = await draw("tess", WeekPage, at("w01"));
+    assert.ok(lead.text.includes("Facilitator guide"), "the box's label");
+    assert.ok(lead.text.includes("Open week 1 of the facilitator guide"), "the read-only link");
+    for (const absent of ["Week 1 session plan", "Week 1 notes", "Nothing is loaded here yet."]) {
+      assert.ok(!lead.text.includes(absent), `the intake's lead is shown ${JSON.stringify(absent)}`);
+    }
+    const admin = await draw("zach", WeekPage, at("w01"));
+    assert.ok(admin.text.includes("Week 1 session plan"), "an admin loads the guide on an intake's week");
+    assert.ok(admin.text.includes("Open week 1 of the facilitator guide"));
+    // An Autumn programme's lead, as before.
+    const autumn = await draw("claudia", WeekPage, { roundId: ROUND, programmeId: AGI, weekId: "w03" });
+    assert.ok(autumn.text.includes("Week 3 session plan"), "an Autumn programme's lead loads the guide as before");
+  });
+
+  test("what Ready means is said for the kind of term: true for an intake, Autumn's word for word", async () => {
+    const intake = await ask("tess", R.ready.PUT, AT, { body: { ready: true } });
+    assert.equal(intake.status, 200, JSON.stringify(intake.body));
+    const page = await draw("tess", WeekPage, at("w01"));
+    assert.ok(page.text.includes("Ready: people can open week 1 once their groups have gone out."), page.text);
+    assert.ok(!page.text.includes("Ready: everyone holding a place can open week 1."));
+    const history = await draw("tess", HistoryPage, at("w01"));
+    assert.ok(history.text.includes(INTAKE_WEEKS_LINE) && !history.text.includes(AUTUMN_WEEKS_LINE), "the history's line over the weeks");
+
+    const autumn = await ask("claudia", R.ready.PUT, { runId: RUN.agi, weekId: "w01" }, { body: { ready: true } });
+    assert.equal(autumn.status, 200, JSON.stringify(autumn.body));
+    const autumnPage = await draw("claudia", WeekPage, { roundId: ROUND, programmeId: AGI, weekId: "w01" });
+    assert.ok(autumnPage.text.includes("Ready: everyone holding a place can open week 1."), autumnPage.text);
+    assert.ok(autumnPage.text.includes(AUTUMN_WEEKS_LINE));
+    assert.ok(!autumnPage.text.includes("once their groups have gone out"));
   });
 
   test("the owner is chosen from the intake's lead, and a week with no page offers the paste", async () => {
@@ -333,76 +377,204 @@ const settingsBase = () => {
 };
 
 /**
- * [label, handler, params, body, query, who gets through]. Who gets through is
- * who the same route lets through on an Autumn programme's run: an admin and
- * the lead of the programme that names the run, and, where the route says so,
- * a course drafter (the look back), a facilitator of one of the run's groups
- * (reading a group's own copy), and the lead of any programme naming a run of
- * the same course (the course's facilitator guide, which every term of the
- * course shares).
+ * A save of week 1 to act on, for the rows that act on one: the week is
+ * published and an admin changes one source in place, which keeps the week as
+ * it was found (`s000001`) and the change. Answers the change's save, the
+ * source's fingerprint now, and the base a restore of the first save is sent
+ * with, each as the page would hand them on.
+ */
+async function savedWeek() {
+  world.db.poke(W1, { published: true });
+  const opened = await ask("zach", R.editor.GET, AT);
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const source = opened.body.items.find((item) => item.blockId === "src-1");
+  const changed = await ask("zach", R.block.PATCH, { ...AT, blockId: "src-1" }, {
+    body: { base: source.fingerprint, fields: { title: "A field guide to base rates, for Spring" } },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  const now = await ask("zach", R.editor.GET, AT);
+  const first = await ask("zach", R.save.GET, { ...AT, saveId: "s000001" });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  return {
+    saveId: changed.body.saveId,
+    blockBase: now.body.items.find((item) => item.blockId === "src-1").fingerprint,
+    restoreBase: first.body.restore.base,
+  };
+}
+
+/**
+ * Every route the four pages send. `through` is who the same route lets
+ * through on an Autumn programme's run: an admin and the lead of the
+ * programme that names the run, and, where the route says so, a course
+ * drafter (the look back), a facilitator of one of the run's groups (reading
+ * a group's own copy, and a note on how a reading landed), and the lead of
+ * any programme naming a run of the same course (the course's facilitator
+ * guide: its route is as it was, and still admits an intake's lead by a
+ * request typed by hand, which the week page no longer offers them).
+ *
+ * `ok` is what each of them is answered, the action done: every row is seeded
+ * so that it reaches its action (`needs: "save"` makes a save first). Two rows
+ * are answered other than 200 on purpose, and say why.
  */
 const LEAD = ["zach", "tess"];
+const WEEK_ONE = syntheticGuideMarkdown().replace("# Week 3:", "# Week 1:");
 const ROUTES = [
-  ["the paste, copied out", R.paste.GET, AT, undefined, "", LEAD],
-  ["the paste, read", R.paste.POST, AT, { markdown: syntheticGuideMarkdown().replace("# Week 3:", "# Week 1:") }, "", LEAD],
-  ["the paste, saved", R.paste.PUT, AT, { markdown: syntheticGuideMarkdown().replace("# Week 3:", "# Week 1:") }, "", LEAD],
-  ["one block", R.block.PATCH, { ...AT, blockId: "src-1" }, { base: "0123456789abcdef", fields: { title: "x" } }, "", LEAD],
-  ["the editor", R.editor.GET, AT, undefined, "", LEAD],
-  ["the history", R.history.GET, AT, undefined, "", LEAD],
-  ["one save", R.save.GET, { ...AT, saveId: "s000001" }, undefined, "", LEAD],
-  ["a restore", R.restore.POST, { ...AT, saveId: "s000001" }, { base: "0123456789abcdef" }, "", LEAD],
-  ["the lock, read", R.lock.GET, AT, undefined, "", LEAD],
-  ["the lock, taken", R.lock.POST, AT, undefined, "", LEAD],
-  ["the lock, kept", R.lock.PUT, AT, undefined, "", LEAD],
-  ["the lock, given back", R.lock.DELETE, AT, undefined, "", LEAD],
-  ["telling people, the preview", R.tell.GET, AT, undefined, "?save=s000001", LEAD],
-  ["telling people, a test", R.tell.POST, AT, { save: "s000001", test: true }, "", LEAD],
-  ["the owner", R.owner.PUT, AT, { ownerUid: null }, "", LEAD],
-  ["how the week meets", R.mode.PUT, AT, { online: false }, "", LEAD],
-  ["the week's settings", R.settings.PUT, AT, { base: "0123456789abcdef", title: "x", summary: "", pitching: false, questions: [] }, "", LEAD],
-  ["Mark ready", R.ready.PUT, AT, { ready: true }, "", LEAD],
-  ["taking the week back", R.published.PATCH, AT, { published: false }, "", LEAD],
-  ["Copy its weeks", R.clone.POST, { runId: SPRING }, { fromRunId: RUN.agi }, "", LEAD],
-  ["Copy it in", R.applyTemplate.POST, { runId: SPRING }, { templateId: TEMPLATE, fill: true }, "", LEAD],
-  ["How it landed", R.look.GET, { runId: SPRING }, undefined, "", [...LEAD, "drew"]],
-  ["Save this term's weeks as a template", R.templates.POST, { courseId: COURSE.agi }, { label: "Spring 2027", sourceRunId: SPRING }, "", ["zach"]],
-  ["Delete a template", R.template.DELETE, { templateId: TEMPLATE }, undefined, "", ["zach"]],
-  ["the guide box, copied out", R.guide.GET, { courseId: COURSE.agi, slot: "w01-plan" }, undefined, "", [...LEAD, "claudia"]],
-  ["the guide box, read", R.guide.POST, { courseId: COURSE.agi, slot: "w01-plan" }, { markdown: "# Session 1" }, "", [...LEAD, "claudia"]],
-  ["the guide box, saved", R.guide.PUT, { courseId: COURSE.agi, slot: "w01-plan" }, { markdown: "# Session 1" }, "", [...LEAD, "claudia"]],
-  ["a group's own copy, copied out", R.groupWeek.GET, { groupId: SPRING_GROUP, weekId: "w01" }, undefined, "", [...LEAD, "fern"]],
-  ["a group's own copy, read", R.groupWeek.POST, { groupId: SPRING_GROUP, weekId: "w01" }, { markdown: syntheticGuideMarkdown() }, "", LEAD],
-  ["a group's own copy, saved", R.groupWeek.PUT, { groupId: SPRING_GROUP, weekId: "w01" }, { markdown: syntheticGuideMarkdown() }, "", LEAD],
+  { label: "the paste, copied out", handler: R.paste.GET, params: AT, through: LEAD, ok: 200 },
+  { label: "the paste, read", handler: R.paste.POST, params: AT, body: () => ({ markdown: WEEK_ONE }), through: LEAD, ok: 200 },
+  { label: "the paste, saved", handler: R.paste.PUT, params: AT, body: () => ({ markdown: WEEK_ONE }), through: LEAD, ok: 200 },
+  {
+    label: "one block",
+    handler: R.block.PATCH,
+    params: { ...AT, blockId: "src-1" },
+    needs: "save",
+    body: (ctx) => ({ base: ctx.blockBase, fields: { title: "A field guide to base rates, revised" } }),
+    through: LEAD,
+    ok: 200,
+  },
+  { label: "the editor", handler: R.editor.GET, params: AT, through: LEAD, ok: 200 },
+  { label: "the history", handler: R.history.GET, params: AT, needs: "save", through: LEAD, ok: 200 },
+  { label: "one save", handler: R.save.GET, params: { ...AT, saveId: "s000001" }, needs: "save", through: LEAD, ok: 200 },
+  {
+    label: "a restore",
+    handler: R.restore.POST,
+    params: { ...AT, saveId: "s000001" },
+    needs: "save",
+    body: (ctx) => ({ base: ctx.restoreBase }),
+    through: LEAD,
+    ok: 200,
+  },
+  { label: "the lock, read", handler: R.lock.GET, params: AT, through: LEAD, ok: 200 },
+  { label: "the lock, taken", handler: R.lock.POST, params: AT, through: LEAD, ok: 200 },
+  { label: "the lock, kept", handler: R.lock.PUT, params: AT, needs: "hold", through: LEAD, ok: 200 },
+  { label: "the lock, given back", handler: R.lock.DELETE, params: AT, through: LEAD, ok: 200 },
+  { label: "telling people, the preview", handler: R.tell.GET, params: AT, needs: "save", query: (ctx) => `?save=${ctx.saveId}`, through: LEAD, ok: 200 },
+  {
+    label: "telling people, a test",
+    handler: R.tell.POST,
+    params: AT,
+    needs: "save",
+    body: (ctx) => ({ save: ctx.saveId, test: true }),
+    through: LEAD,
+    ok: 200,
+    // A test reaches the presser alone.
+    mails: (who) => [`${who}@example.com`],
+  },
+  { label: "the owner", handler: R.owner.PUT, params: AT, body: () => ({ ownerUid: null }), through: LEAD, ok: 200 },
+  { label: "how the week meets", handler: R.mode.PUT, params: AT, body: () => ({ online: false }), through: LEAD, ok: 200 },
+  {
+    label: "the week's settings",
+    handler: R.settings.PUT,
+    params: AT,
+    body: () => ({ base: settingsBase(), title: "How sure are you, again?", summary: "", pitching: false, questions: [] }),
+    through: LEAD,
+    ok: 200,
+  },
+  { label: "Mark ready", handler: R.ready.PUT, params: AT, body: () => ({ ready: true }), through: LEAD, ok: 200 },
+  { label: "taking the week back", handler: R.published.PATCH, params: AT, needs: "save", body: () => ({ published: false }), through: LEAD, ok: 200 },
+  { label: "Copy its weeks", handler: R.clone.POST, params: { runId: SPRING }, body: () => ({ fromRunId: RUN.agi }), through: LEAD, ok: 200 },
+  { label: "Copy it in", handler: R.applyTemplate.POST, params: { runId: SPRING }, body: () => ({ templateId: TEMPLATE, fill: true }), through: LEAD, ok: 200 },
+  { label: "How it landed", handler: R.look.GET, params: { runId: SPRING }, through: [...LEAD, "drew"], ok: 200 },
+  {
+    label: "a note on how a reading landed",
+    handler: R.materialNotes.POST,
+    params: { runId: SPRING },
+    body: () => ({ itemId: "src-1", weekNumber: 1, note: "Most of the group had read it twice." }),
+    through: [...LEAD, "fern"],
+    ok: 200,
+  },
+  {
+    label: "Save this term's weeks as a template",
+    handler: R.templates.POST,
+    params: { courseId: COURSE.agi },
+    body: () => ({ label: "Spring 2027", sourceRunId: SPRING }),
+    through: ["zach"],
+    ok: 200,
+  },
+  { label: "Delete a template", handler: R.template.DELETE, params: { templateId: TEMPLATE }, through: ["zach"], ok: 200 },
+  // Nothing is loaded in week 1's plan in this world, so the copy is answered
+  // "nothing to copy": the gate let them through and the slot was read.
+  { label: "the guide box, copied out", handler: R.guide.GET, params: { courseId: COURSE.agi, slot: "w03-plan" }, through: [...LEAD, "claudia"], ok: 404 },
+  {
+    label: "the guide box, read",
+    handler: R.guide.POST,
+    params: { courseId: COURSE.agi, slot: "w03-plan" },
+    body: () => ({ markdown: PLAN_W3 }),
+    through: [...LEAD, "claudia"],
+    ok: 200,
+  },
+  {
+    label: "the guide box, saved",
+    handler: R.guide.PUT,
+    params: { courseId: COURSE.agi, slot: "w03-plan" },
+    body: () => ({ markdown: PLAN_W3 }),
+    through: [...LEAD, "claudia"],
+    ok: 200,
+  },
+  { label: "a group's own copy, copied out", handler: R.groupWeek.GET, params: { groupId: SPRING_GROUP, weekId: "w01" }, through: [...LEAD, "fern"], ok: 200 },
+  {
+    label: "a group's own copy, read",
+    handler: R.groupWeek.POST,
+    params: { groupId: SPRING_GROUP, weekId: "w01" },
+    body: () => ({ markdown: WEEK_ONE }),
+    through: LEAD,
+    ok: 200,
+  },
+  {
+    label: "a group's own copy, saved",
+    handler: R.groupWeek.PUT,
+    params: { groupId: SPRING_GROUP, weekId: "w01" },
+    needs: "published",
+    body: () => ({ markdown: WEEK_ONE }),
+    through: LEAD,
+    ok: 200,
+  },
 ];
 
+/**
+ * A fresh world for one request by `who`, with what the row needs made first:
+ * a save of the week, the week published, or the hold on the week taken by
+ * `who` (only somebody let through can take it).
+ */
+async function prepared(row, who) {
+  w.reset(intakeSeed());
+  world.db.poke("users/nadia", { admissionsReviewer: true });
+  const ctx = row.needs === "save" ? await savedWeek() : {};
+  if (row.needs === "published") world.db.poke(W1, { published: true });
+  if (row.needs === "hold" && row.through.includes(who)) assert.equal((await ask(who, R.lock.POST, AT)).status, 200);
+  world.mail.length = 0;
+  return { ctx, body: row.body ? row.body(ctx) : undefined, query: row.query ? row.query(ctx) : "" };
+}
+
 describe("3. every route the pages send, on the intake's run", () => {
-  for (const [label, handler, params, body, query, through] of ROUTES) {
-    test(`${label} (${handler.name}): through for ${through.join(", ")}; refused for everybody else, who changes nothing`, async () => {
+  for (const row of ROUTES) {
+    test(`${row.label} (${row.handler.name}): done for ${row.through.join(", ")}; refused for everybody else, who changes nothing`, async () => {
       for (const [who, what] of PERSONAS) {
-        w.reset(intakeSeed());
-        world.db.poke("users/nadia", { admissionsReviewer: true });
-        const sent = label === "the week's settings" && through.includes(who) ? { ...body, base: settingsBase() } : body;
+        const { body, query } = await prepared(row, who);
         const before = everything();
-        const answer = await ask(who, handler, params, { body: sent, query });
-        if (through.includes(who)) {
-          assert.ok(![401, 403, 599].includes(answer.status), `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);
+        const answer = await ask(who, row.handler, row.params, { body, query });
+        if (row.through.includes(who)) {
+          assert.equal(answer.status, row.ok, `${what}: ${JSON.stringify(answer.body)}`);
+          const to = row.mails ? row.mails(who) : [];
+          assert.deepEqual(world.mail.map((message) => message.to), to, `${what}: who was emailed`);
         } else {
           assert.equal(answer.status, who === null ? 401 : 403, `${what}: ${JSON.stringify(answer.body)}`);
           assert.equal(everything(), before, `${what}: a refusal wrote something`);
+          assert.equal(world.mail.length, 0, `${what}: a refusal emailed somebody`);
         }
       }
-      assert.equal(world.mail.length, 0, "nothing is emailed by asking");
     });
   }
 
   test("a view-as session is refused every write first, and nothing is written", async () => {
-    const before = everything();
-    for (const [label, handler, params, body, query] of ROUTES) {
-      if (handler.name === "GET") continue;
-      const answer = await ask("zach", handler, params, { body, query, viewAs: true });
-      assert.equal(answer.status, 403, `${label} (${handler.name})`);
+    for (const row of ROUTES) {
+      if (row.handler.name === "GET") continue;
+      const { body, query } = await prepared(row, "zach");
+      const before = everything();
+      const answer = await ask("zach", row.handler, row.params, { body, query, viewAs: true });
+      assert.equal(answer.status, 403, `${row.label} (${row.handler.name})`);
+      assert.equal(everything(), before, row.label);
+      assert.equal(world.mail.length, 0, row.label);
     }
-    assert.equal(everything(), before);
   });
 });
 
@@ -435,10 +607,11 @@ describe("4. what the intake's lead writes lands on the intake's run, and nothin
     assert.equal(beyondSpring(), autumn, "something outside the intake's run changed");
     assert.equal(world.mail.length, 0);
 
-    // The page says so, for the lead.
+    // The page says so, for the lead, in words true of an intake: nothing opens before groups go out.
     const page = await draw("tess", WeekPage, at("w01"));
     assert.ok(page.text.includes("Week 1 · How sure are you, in Spring?"));
-    assert.ok(page.text.includes("Ready: everyone holding a place can open week 1."));
+    assert.ok(page.text.includes("Ready: people can open week 1 once their groups have gone out."));
+    assert.ok(!page.text.includes("Ready: everyone holding a place can open week 1."));
   });
 
   test("Copy its weeks and Copy it in fill the intake's run alone", async () => {

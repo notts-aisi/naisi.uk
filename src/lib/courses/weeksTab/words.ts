@@ -1,4 +1,4 @@
-import { READY_OPENS } from "../weekReady";
+import { READY_OPENS, READY_OPENS_ONCE_GROUPS_GO_OUT } from "../weekReady";
 import { dayWords } from "../sessionChange/words";
 
 /**
@@ -16,6 +16,19 @@ export const READY_BY_DAYS = 7;
 
 /** The Weeks tab's line above the weeks: when each week opens, and when to have it ready. */
 export const WEEKS_LINE = `${READY_OPENS} Have each ready ${READY_BY_DAYS} days before its first session.`;
+
+/** The same line over the weeks of an intake of a per-course term, where nothing opens before groups go out. */
+export const WEEKS_LINE_ONCE_GROUPS_GO_OUT = `${READY_OPENS_ONCE_GROUPS_GO_OUT} Have each ready ${READY_BY_DAYS} days before its first session.`;
+
+/**
+ * What Ready means, said under the press on a week's page once it is marked:
+ * on a programme of a combined form, week 1 opens early to everyone holding a
+ * place; on an intake of a per-course term nothing opens before groups go out.
+ */
+export function readyLineWords(weekNumber: number, perCourse: boolean): string {
+  if (perCourse) return `Ready: people can open week ${weekNumber} once their groups have gone out.`;
+  return weekNumber === 1 ? "Ready: everyone holding a place can open week 1." : `Week ${weekNumber} is marked ready.`;
+}
 
 /** The link beside the line. */
 export const COPY_WEEKS = "Copy weeks from the course";

@@ -7,6 +7,7 @@ import WeeksList from "@/features/applications/weeks/WeeksList";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import styles from "@/features/applications/weeks/weeks.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { historyRows } from "@/lib/courses/weekEdit/editor";
 import { loadEditWeek } from "@/lib/courses/weekEdit/gate";
 import { lockStateFor, readHold, weekLockRef } from "@/lib/courses/weekEdit/lock";
@@ -66,6 +67,7 @@ export default async function ProgrammeWeekHistoryPage({
         programmeId={view.programmeId}
         current={week.weekId}
         review={{ viewer: view.viewer, now }}
+        perCourse={isPerCourseReading(outcome.form)}
       />
       <Link href={weeksPath(view.roundId, view.programmeId, week.weekId)} className={styles.back}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

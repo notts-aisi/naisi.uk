@@ -13,6 +13,7 @@ import {
   noPageWords,
   notPublishedWords,
   partlyOnlineWords,
+  readyLineWords,
 } from "@/lib/courses/weeksTab/words";
 import type { WeekEditorView } from "@/lib/courses/weekEdit/editor";
 import { weekHistoryPath } from "@/lib/courses/weeksTab/paths";
@@ -63,6 +64,7 @@ export default function WeekPageView({
   stays = null,
   pitchingWeek = null,
   weekOneOpen = false,
+  perCourse = false,
 }: {
   page: WeekPage;
   runId: string;
@@ -80,6 +82,8 @@ export default function WeekPageView({
   pitchingWeek?: number | null;
   /** Week 1 is open early to everybody holding a place: unpublishing it closes it, and Start here and the Glossary, to them. */
   weekOneOpen?: boolean;
+  /** The week is of an intake of a per-course term, where nothing opens before groups go out: what Ready means says so. */
+  perCourse?: boolean;
 }) {
   const { week } = page;
   const heading = page.title ? `Week ${week.weekNumber} · ${page.title}` : `Week ${week.weekNumber}`;
@@ -167,7 +171,7 @@ export default function WeekPageView({
       {page.hasPage && !page.published && !page.empty && (
         <p className={styles.muted}>{notPublishedWords(week.weekNumber)}</p>
       )}
-      {page.ready && <p className={styles.done}>{readyLine(week.weekNumber)}</p>}
+      {page.ready && <p className={styles.done}>{readyLineWords(week.weekNumber, perCourse)}</p>}
       <p className={styles.muted}>{`Due dates come from each group’s day: the written answer ${page.due} its session.`}</p>
 
       {page.hasPage && (
@@ -187,9 +191,4 @@ export default function WeekPageView({
       )}
     </section>
   );
-}
-
-/** What Ready means for this week, said under the press once it is marked. */
-function readyLine(weekNumber: number): string {
-  return weekNumber === 1 ? "Ready: everyone holding a place can open week 1." : `Week ${weekNumber} is marked ready.`;
 }

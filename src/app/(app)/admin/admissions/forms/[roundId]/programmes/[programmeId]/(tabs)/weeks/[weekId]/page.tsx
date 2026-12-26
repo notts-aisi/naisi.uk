@@ -8,6 +8,7 @@ import styles from "@/features/applications/weeks/weeks.module.css";
 import ExplainerList from "@/features/courses/explainers/ExplainerList";
 import explainerStyles from "@/features/courses/explainers/explainers.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { explainersFromWeek } from "@/lib/courses/explainers/readers";
 import { WEEK_EXPLAINER_WORDS } from "@/lib/courses/explainers/words";
 import { facilitatorGuideReader, facilitatorGuideWriter } from "@/lib/courses/facilitatorGuide/access";
@@ -42,6 +43,13 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * The facilitator guide box reads the course's guide here, after the guide's
  * own gate (`facilitatorGuideReader`): the titles loaded in the week's two
  * places, and the box itself only for whom `facilitatorGuideWriter` admits.
+ * The guide is one per course, read by the facilitators of every run of it,
+ * so on an intake of a per-course term the box that loads it is an admin's
+ * alone until each term has its own copy: an intake's lead is shown the link
+ * to the guide's week, and nothing that changes it.
+ *
+ * WHAT READY MEANS, under the press and in the line over the weeks, is said
+ * for the kind of term: on an intake nothing opens before groups go out.
  *
  * THE WEEK AS IT READS, TO CHANGE IN PLACE. The week as the in-place editor
  * reads it (`loadWeekEditor`: its blocks, each block's fields and how many
@@ -89,14 +97,18 @@ export default async function ProgrammeWeekPage({
   if (!tab) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
   const week = tab.weeks.find((entry) => entry.weekId === weekId);
   if (!week) redirect(weeksPath(view.roundId, view.programmeId));
+  const perCourse = isPerCourseReading(outcome.form);
   // The facilitator guide box, behind the guide's own gates: titles only for
-  // whom the reader admits, the paste box only for whom the writer admits.
+  // whom the reader admits, the paste box only for whom the writer admits, and
+  // on an intake only for an admin (the guide is shared by every run of the
+  // course; each term's own copy is not built yet).
   const [reader, writer] = await Promise.all([
     facilitatorGuideReader(db, user, tab.courseId),
     facilitatorGuideWriter(db, user, tab.courseId),
   ]);
-  const loadedWeeks = reader && writer ? (await readGuideIndex(db, reader)).weeks : [];
-  const guide = weekGuideBox(tab.courseId, week.weekNumber, { reads: reader !== null, loads: writer !== null }, loadedWeeks);
+  const loads = writer !== null && (view.viewer === "admin" || !perCourse);
+  const loadedWeeks = reader && loads ? (await readGuideIndex(db, reader)).weeks : [];
+  const guide = weekGuideBox(tab.courseId, week.weekNumber, { reads: reader !== null, loads }, loadedWeeks);
   const [page, explainers, editWeek, inUse, runSnap] = await Promise.all([
     loadWeekPage(db, tab, week, guide),
     explainersFromWeek(db, user, tab.runId, week.weekNumber, tab.groups),
@@ -119,6 +131,7 @@ export default async function ProgrammeWeekPage({
         programmeId={view.programmeId}
         current={week.weekId}
         review={{ viewer: view.viewer, now: new Date() }}
+        perCourse={perCourse}
       />
       <WeekPageView
         page={page}
@@ -131,6 +144,7 @@ export default async function ProgrammeWeekPage({
         stays={inUse?.inUse ? weekStaysPublishedWords(inUse.weekNumber) : null}
         pitchingWeek={view.pitchingWeek}
         weekOneOpen={weekOneOpen}
+        perCourse={perCourse}
       />
       {explainers.length > 0 && (
         <section className={explainerStyles.weekCard} aria-labelledby="week-explainers-title">
