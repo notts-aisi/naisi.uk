@@ -304,15 +304,35 @@ async function invitedCoursesSettings(
  * before anything of the intake is read. Answers account ids and nothing else
  * of any decision; nobody else is answered anybody. Never another intake's.
  */
-export async function readSecondPlacesSent(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Set<string>> {
+export async function readSecondPlacesSent(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+  /** Only these applicants' decisions, read by their ids: the people sent a place. Every decision of the intake when left out. */
+  uids?: readonly string[],
+): Promise<Set<string>> {
   if (!isId(termId) || !isIdPart(intakeId)) return new Set();
   if (!(await isDeciderOn(db, user, termId, intakeId))) return new Set();
-  const raw = await rawDecisionDocs(db, termId, intakeId);
+  const raw = uids === undefined ? await rawDecisionDocs(db, termId, intakeId) : await rawDecisionDocsOf(db, termId, intakeId, uids);
   const out = new Set<string>();
   for (const [uid, stored] of Object.entries(raw)) {
     const sent = Array.isArray(stored.sent) ? stored.sent : [];
     const last = sent[sent.length - 1] as Record<string, unknown> | undefined;
     if (last && last.outcome === "accept" && last.second === true && stored.termId === termId && stored.intakeId === intakeId) out.add(uid);
+  }
+  return out;
+}
+
+/** These applicants' decision documents on this intake as stored, by applicant, each read by its own id in one read. */
+async function rawDecisionDocsOf(db: Firestore, termId: string, intakeId: string, uids: readonly string[]): Promise<Record<string, Record<string, unknown>>> {
+  const wanted = [...new Set(uids.filter((uid) => isIdPart(uid)))];
+  const out: Record<string, Record<string, unknown>> = {};
+  if (wanted.length === 0) return out;
+  const snaps = await db.getAll(...wanted.map((uid) => db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid))));
+  for (const snap of snaps) {
+    const uid = snap.id.split("__").pop() ?? "";
+    if (snap.exists && isIdPart(uid)) out[uid] = (snap.data() ?? {}) as Record<string, unknown>;
   }
   return out;
 }
