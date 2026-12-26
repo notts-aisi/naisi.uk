@@ -539,17 +539,34 @@ async function readInvites(
  * throw here; and it FAILS CLOSED: a read that fails answers yes.
  */
 export async function runIsNamedByAnIntake(db: Firestore, runId: string): Promise<boolean> {
+  return (await runsNamedByAnIntake(db, [runId])).has(runId);
+}
+
+/**
+ * WHICH OF THESE RUNS AN INTAKE NAMES, with one read of the per-course terms
+ * however many are asked about: the same answer as `runIsNamedByAnIntake`, for
+ * a page that lists several runs. The older catalogue leaves these out, because
+ * such a run is the intake's to describe (an offer leaves it at Applications
+ * open for the whole term, and its own dates say nothing). Read from the
+ * stored documents directly, and it FAILS CLOSED: a read that fails answers
+ * every run asked about.
+ */
+export async function runsNamedByAnIntake(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
+  const asked = new Set(runIds);
+  if (asked.size === 0) return new Set();
   try {
     const found = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+    const named = new Set<string>();
     for (const doc of found.docs as Snap[]) {
       const raw = doc.data();
       const programmes = raw && typeof raw === "object" && raw.programmes && typeof raw.programmes === "object" ? raw.programmes : {};
       for (const entry of Object.values(programmes as Record<string, unknown>)) {
-        if (entry && typeof entry === "object" && (entry as { runId?: unknown }).runId === runId) return true;
+        const runId = entry && typeof entry === "object" ? (entry as { runId?: unknown }).runId : undefined;
+        if (typeof runId === "string" && asked.has(runId)) named.add(runId);
       }
     }
-    return false;
+    return named;
   } catch {
-    return true;
+    return asked;
   }
 }

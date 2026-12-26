@@ -24,6 +24,7 @@ import {
   type PublicCoursePage,
 } from "@/lib/firestore/coursePages";
 import { runTakesPeopleFromForm } from "@/lib/applications/lifecycle/openForm";
+import { runsNamedByAnIntake } from "@/lib/applications/intakes/public";
 import { fetchFormRoundsByCourse, speakingRoundFor } from "./fetchFormRound";
 import {
   listLiveRoundsByCourse,
@@ -256,6 +257,15 @@ function preferredRunWindow(a: RunWindow, b: RunWindow): RunWindow {
  * that is most obviously open. `enrolMode` is a single equality on an
  * auto-indexed field, so this needs no composite index; duplicates between
  * the two result sets are folded by the same per-course ranking.
+ *
+ * A RUN AN INTAKE NAMES IS NEVER A CARD'S RUN. Such a run is the intake's to
+ * describe: an offer on the intake leaves it at Applications open for the
+ * whole term, and it has no dates of its own, so its window would read open
+ * long after the intake closed. It is left out of the ranking below (one read
+ * of the per-course terms, `runsNamedByAnIntake`, which fails closed), and a
+ * course on such a term is drawn from the intake by the per-course pages. A
+ * run nobody names, and a run a combined form's programme names, are ranked
+ * exactly as before.
  */
 export async function listPublishedCourses(): Promise<CourseCatalogueEntry[]> {
   const db = getAdminDb();
@@ -279,6 +289,7 @@ export async function listPublishedCourses(): Promise<CourseCatalogueEntry[]> {
   // snapshots; `preferredRunWindow` is a total order, so seeing it twice is
   // idempotent and no de-duplication pass is needed.
   const runDocs = [...runSnap.docs, ...openRunSnap.docs];
+  const namedByAnIntake = await runsNamedByAnIntake(db, runDocs.map((d) => d.id));
   // Every run read above, by id, whatever its window says. The rounds pass
   // uses it as its run-to-course map AND hands it back extended, which is what
   // lets a card name the cohort a round is recruiting for; the featured-run
@@ -294,6 +305,8 @@ export async function listPublishedCourses(): Promise<CourseCatalogueEntry[]> {
     // because a second equality on a status query is a composite index this
     // feature has not shipped, and the run set is tiny (see the doc comment).
     if (window.state === "inactive") continue;
+    // The intake speaks for its own run: see the comment above.
+    if (namedByAnIntake.has(run.id)) continue;
     const candidate: RunWindow = { run, window };
     const existing = byCourse.get(run.courseId);
     byCourse.set(
