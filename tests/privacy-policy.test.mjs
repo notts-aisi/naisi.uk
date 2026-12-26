@@ -5334,7 +5334,7 @@ describe("the course hub passage", () => {
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/report/page.tsx",
           "the report page under the programme's group page, for whoever took the session's register in a facilitator's place: only the caller's own report",
         ],
-        [leadPage, "the programme's session reports, for its lead and admins (loadProgrammeRun)"],
+        [leadPage, "the programme's session reports, for its lead and admins (loadHubProgrammeRun, an intake's as a programme's)"],
         // CHANGED ON PURPOSE: was the Surveys tab's page, which counted the run's reports for its row.
         ["src/lib/surveys/leadOverview.ts", "the Surveys tab's Overview, made only by its page after the tab's gate (loadProgrammeRun): each week's count, how it went on average and the parts named, never what a report says"],
         // The report beside the work: held by the test after this one. (The written answer's review page's loader,
@@ -5349,7 +5349,9 @@ describe("the course hub passage", () => {
         "the site. If this file shows them to anybody else, the sentence is wrong and a new version has to say so.",
     );
     const lead = withoutComments(read(leadPage));
-    assert.match(lead, /const outcome = db \? await loadProgrammeRun\(db, user, roundId, programmeId\) : null;/);
+    // CHANGED ON PURPOSE: the page decides through loadHubProgrammeRun, the same
+    // gate for a programme and for an intake of a per-course term.
+    assert.match(lead, /const outcome = db \? await loadHubProgrammeRun\(db, user, roundId, programmeId\) : null;/);
     const refused = lead.indexOf('if (outcome.status === "not-yours") {');
     assert.ok(refused !== -1 && refused < lead.indexOf("readRunSessionReports(db, view.run.id, user)"), "the lead's page reads reports before it refuses a reviewer");
     // The Overview's counts: only its page makes them, after the same gate, of the run the programme names.
@@ -6621,7 +6623,7 @@ describe("the course hub passage", () => {
         ["src/features/courses/leaving/LeftProgramme.tsx", "the page that says somebody left draws the leaving survey's card it is handed: the card's type and its component"],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]/page.tsx",
-          "the programme's lead and admins (loadProgrammeRun first): one of its surveys' totals and comments, made on the server, never a name",
+          "the programme's lead and admins (loadHubProgrammeRun first, an intake's as a programme's): one of its surveys' totals and comments, made on the server, never a name",
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
@@ -6635,15 +6637,15 @@ describe("the course hub passage", () => {
         // admin alone.
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
-          "the programme's lead and admins (loadProgrammeRun first): the Surveys tab's Before view, the before survey's totals, never a name",
+          "the programme's lead and admins (loadHubProgrammeRun first, an intake's as a programme's): the Surveys tab's Before view, the before survey's totals, never a name",
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end/page.tsx",
-          "the programme's lead and admins (loadProgrammeRun first): the Surveys tab's End view, its surveys' totals and comments made on the server, never a name or a row per person",
+          "the programme's lead and admins (loadHubProgrammeRun first, an intake's as a programme's): the Surveys tab's End view, its surveys' totals and comments made on the server, never a name or a row per person",
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups/page.tsx",
-          "the programme's lead and admins (loadProgrammeRun first): the Surveys tab's Follow-ups view, the follow-ups' totals, never a name",
+          "the programme's lead and admins (loadHubProgrammeRun first, an intake's as a programme's): the Surveys tab's Follow-ups view, the follow-ups' totals, never a name",
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/check-ins/page.tsx",
@@ -7358,7 +7360,11 @@ describe("the course hub passage", () => {
     // before any answer is read; from the day after; each question's in
     // alphabetical order.
     const page = withoutComments(read("src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback/page.tsx"));
-    assert.ok(page.indexOf("loadProgrammeRun(db, user, roundId, programmeId)") < page.indexOf("readAnonymousAnswers("), "the answers are read before the page decides who is reading");
+    // CHANGED ON PURPOSE: the page decides through loadHubProgrammeRun, the same
+    // gate for a programme and for an intake of a per-course term; and the gate
+    // has to be there at all, not merely absent before the read.
+    const gate = page.indexOf("loadHubProgrammeRun(db, user, roundId, programmeId)");
+    assert.ok(gate !== -1 && gate < page.indexOf("readAnonymousAnswers("), "the answers are read before the page decides who is reading");
     assert.match(read("src/lib/applications/access.ts"), /export function opensProgrammeGroups\(role: ProgrammeRole \| null\): boolean \{\s*return role === "admin" \|\| role === "lead";\s*\}/);
     assert.match(withoutComments(read("src/lib/anonymousFeedback/readers.ts")), /answer\.day < today/);
     assert.deepEqual(
@@ -8494,16 +8500,22 @@ describe("the check-in passage", () => {
     assert.match(reads, /if \(!isProgrammeAudience\(survey\.audience, roundId, programmeId\)\) return null;/);
     // Its pages, the Surveys tab's views and one survey's results, each ask the lead's gate before any survey is read.
     const TABS = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys";
-    for (const [page, reader] of [
-      [`${TABS}/page.tsx`, "leadSurveysOverview("],
-      [`${TABS}/before/page.tsx`, "leadSurveysTab(db,"],
-      [`${TABS}/end/page.tsx`, "leadSurveysTab(db,"],
-      [`${TABS}/follow-ups/page.tsx`, "leadSurveysTab(db,"],
-      [`${TABS}/check-ins/page.tsx`, "readProgrammeCheckIns(db,"],
-      [`${TABS}/[surveyId]/page.tsx`, "leadSurveyOf(db,"],
+    // CHANGED ON PURPOSE: Before, End, Follow-ups and one survey's results
+    // decide through loadHubProgrammeRun, the same gate for a programme and
+    // for an intake of a per-course term; the Overview and Check-ins still
+    // through loadProgrammeRun, the combined form's alone.
+    const HUB = "loadHubProgrammeRun(db, user, roundId, programmeId)";
+    const FORM = "loadProgrammeRun(db, user, roundId, programmeId)";
+    for (const [page, reader, asks] of [
+      [`${TABS}/page.tsx`, "leadSurveysOverview(", FORM],
+      [`${TABS}/before/page.tsx`, "leadSurveysTab(db,", HUB],
+      [`${TABS}/end/page.tsx`, "leadSurveysTab(db,", HUB],
+      [`${TABS}/follow-ups/page.tsx`, "leadSurveysTab(db,", HUB],
+      [`${TABS}/check-ins/page.tsx`, "readProgrammeCheckIns(db,", FORM],
+      [`${TABS}/[surveyId]/page.tsx`, "leadSurveyOf(db,", HUB],
     ]) {
       const code = withoutComments(read(page));
-      const gate = code.indexOf("loadProgrammeRun(db, user, roundId, programmeId)");
+      const gate = code.indexOf(asks);
       const refused = code.indexOf('if (outcome.status === "not-yours") {');
       assert.ok(gate !== -1 && refused > gate, `${page} no longer asks who the caller is, then refuses a reviewer`);
       assert.ok(code.indexOf(reader) > refused, `${page} reads a survey before it refuses a reviewer`);
@@ -8667,7 +8679,10 @@ describe("the check-in passage", () => {
       /export const LEAD_READS: readonly SurveyKind\[\] = \["before", "after", "followUp6", "followUp12", "leaving"\];/,
     );
     const page = withoutComments(read("src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]/page.tsx"));
-    assert.ok(page.indexOf("loadProgrammeRun(db, user, roundId, programmeId)") < page.indexOf("leadSurveyOf(db,"), "the lead's page reads a survey before it asks who the caller is");
+    // CHANGED ON PURPOSE: the page decides through loadHubProgrammeRun, the same
+    // gate for a programme and for an intake of a per-course term.
+    const gate = page.indexOf("loadHubProgrammeRun(db, user, roundId, programmeId)");
+    assert.ok(gate !== -1 && gate < page.indexOf("leadSurveyOf(db,"), "the lead's page reads a survey before it asks who the caller is");
     assert.match(page, /if \(outcome\.status === "not-yours"\) \{/);
     // As answers come in, with no floor, in an order that does not follow when they came.
     assert.match(page, /const view = await resultsView\(db, survey, false, \{ commentsInOrder: "words" \}\);/);

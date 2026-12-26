@@ -3,7 +3,7 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import ReportCard from "@/features/courses/report/ReportCard";
 import styles from "@/features/courses/report/sessionReport.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { readRunSessionReports } from "@/lib/courses/sessionReports/readers";
 import { RUN_REPORTS_WORDS, sessionName } from "@/lib/courses/sessionReports/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -22,8 +22,10 @@ export const dynamic = "force-dynamic";
  * the people in each group. The Overview counts them and links here, to a
  * week (`#reports-week-3`).
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from the
- * form before any report is read; a reviewer is told the reports are the
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before any report is read, for a programme on a combined form or an
+ * intake of a term whose courses each take their own applications alike: the
+ * reports are the run's own; a reviewer is told the reports are the
  * lead's and admins', and anybody with no role on the programme that there is
  * no programme here. Never a group's facilitators, who each read only their
  * own report on their own page, and never the people a report is about. The
@@ -37,7 +39,7 @@ export default async function ProgrammeSessionReportsPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   const base = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
   if (outcome.status === "not-yours") {

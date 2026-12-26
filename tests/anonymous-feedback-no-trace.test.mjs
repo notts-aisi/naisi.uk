@@ -263,7 +263,9 @@ describe("3. the readers' page reads the reader, and nothing else of the request
     const page = codeOf(read(READERS_PAGE));
     assert.equal((page.match(/\b(?:getCurrentUser|getSessionUser|requireAdmissionsPage|requireAdminPage)\b/g) ?? []).length, 2, "the import and the one call");
     assert.match(page, /const \[\{ roundId, programmeId \}, user\] = await Promise\.all\(\[params, requireAdmissionsPage\(\)\]\);/);
-    const gate = page.indexOf("loadProgrammeRun(db, user, roundId, programmeId)");
+    // CHANGED ON PURPOSE: through loadHubProgrammeRun, the same gate for a
+    // programme and for an intake of a per-course term.
+    const gate = page.indexOf("loadHubProgrammeRun(db, user, roundId, programmeId)");
     const readers = page.indexOf("readAnonymousAnswers(");
     assert.ok(gate !== -1 && readers !== -1 && gate < readers, "the answers are read before the page decides who is reading");
     assert.ok(!COOKIE.test(page) && !HEADER.test(page), "the readers' page reads a cookie or a header");

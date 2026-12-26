@@ -2429,14 +2429,28 @@ People tab's set, nobody before decision day; an intake has no decision day,
 and its holders are the places it sent that are still held (`hubPlacesOn` in
 `src/lib/applications/intakes/everybody/`), never somebody who left the run or
 was taken off it. An intake's lead is drawn no column of notes beside a
-person's coursework yet. The run an intake names takes no application of its
-own, and no programme on a combined form can name it. Every other screen of
-the hub still loads through the combined form's own loaders, and says there is
-no programme here for an intake. That includes Times, Publish and asking
-somebody to facilitate: they read who holds a place from the combined form's
-applications after decision day, and a per-course term has neither. The public
-pages read one through one reader (see "What the public sees" below), and
-`/apply/<termId>` is not found.
+person's coursework yet.
+So do its Messages tab (the updates on the run, posted through the run's own
+updates route to the run's told places, one group or the facilitators, with
+the number on the button the number emailed) and these views under its Surveys
+tab: Before, End, Follow-ups, one survey's results, the facilitators' reports,
+Ratings and the anonymous form's answers, each reading the run's own records
+or the surveys whose audience names the term and the intake, with the same
+readers' rule as a programme's. "Write in Messages" is not drawn for an
+intake: Messages chooses its term from the combined forms alone. The run an
+intake names takes no application of its own, and no programme on a combined
+form can name it. Every other screen of the hub still loads through the
+combined form's own loaders, and says there is no programme here for an
+intake. That includes Times, Publish and asking somebody to facilitate: they
+read who holds a place from the combined form's applications after decision
+day, and a per-course term has neither. It includes the Surveys tab's Overview
+and its Check-ins too: a week of check-ins shows to the lead only once the
+`surveys-check-in-weeks` job has fixed it, and that job reads the combined
+forms alone; and no check-in can be opened on an intake's run
+(`src/lib/surveys/checkIns/open.ts` takes the programme's name from the
+combined form). No survey can be made for an intake either
+(`src/lib/surveys/create.ts`). The public pages read one through one reader
+(see "What the public sees" below), and `/apply/<termId>` is not found.
 
 **Who is on an intake, in the hub.** The People tab, a person's page, moving
 somebody to another group for good, a one-week visit to another group's

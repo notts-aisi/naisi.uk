@@ -1,7 +1,7 @@
 import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import LeadSurveysTab from "@/features/surveys/lead/LeadSurveysTab";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { leadSurveysTab } from "@/lib/surveys/leadTab";
@@ -18,11 +18,15 @@ export const dynamic = "force-dynamic";
  * never a name, from the first answer (`leadSurveysTab`, every number the one
  * its own page shows).
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from the
- * form before any survey is read; a reviewer is told the tab is the lead's and
- * an admin's, and anybody with no role on the programme that there is no
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before any survey is read; a reviewer is told the tab is the lead's
+ * and an admin's, and anybody with no role on the programme that there is no
  * programme here. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing.
+ *
+ * AN INTAKE of a term whose courses each take their own applications is read
+ * exactly as a programme is: its surveys are the ones whose audience names the
+ * term and the intake, and the sources people rated are its run's.
  */
 export default async function ProgrammeSurveysEndPage({
   params,
@@ -31,7 +35,7 @@ export default async function ProgrammeSurveysEndPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (

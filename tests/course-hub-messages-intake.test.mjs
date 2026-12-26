@@ -6,9 +6,10 @@
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
- * The world is the Weeks tab's (`tests/lib/weeksTabWorld.mjs`: Autumn's AGI
- * Strategy programme names its run, Claudia leads it) with Spring 2027 beside
- * it (`termDoc` in `tests/lib/perCourseTermWorld.mjs`): the AGI Strategy
+ * The world is `tests/lib/intakeHubWorld.mjs`: the Weeks tab's
+ * (`tests/lib/weeksTabWorld.mjs`: Autumn's AGI Strategy programme names its
+ * run, Claudia leads it) with Spring 2027 beside it (`termDoc` in
+ * `tests/lib/perCourseTermWorld.mjs`): the AGI Strategy
  * intake names the AGI course's Spring run, Tess leads it and Lloyd reviews
  * it, and the term's other intake is Nadia's, on a course and run of its own.
  * On the Spring run there are two groups:
@@ -45,11 +46,25 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
-import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
-import { account } from "./lib/hubAttendanceWorld.mjs";
-import { COURSE_TWO, INTAKE, INTAKE_TWO, RUN_TWO, TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
-import { AGI, COURSE, NOW, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
+import {
+  AGI,
+  INTAKE,
+  INTAKE_PATH,
+  INTAKE_TWO,
+  NOW,
+  PERSONAS,
+  PROGRAMME_PATH,
+  ROUND,
+  RUN,
+  RUN_TWO,
+  SPRING,
+  TERM,
+  THURSDAYS,
+  TUESDAYS,
+  findElements as find,
+  intakeHubSeed as intakeSeed,
+} from "./lib/intakeHubWorld.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -65,82 +80,6 @@ const { messageWriterOf } = await loadTs(join("lib", "messages", "writers.ts"));
 const { postTargetsOf } = await loadTs(join("lib", "messages", "posting.ts"));
 const { tagId } = await loadTs(join("lib", "audience", "tags.ts"));
 
-const SPRING = RUN.agiSpring;
-const TUESDAYS = "agi-spring-2027-tuesdays__grp00009";
-const THURSDAYS = "agi-spring-2027-thursdays__grp00010";
-const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
-const TOLD_ON = new Date("2027-02-01T18:00:00Z");
-
-/** Spring's people: account name, the group their place names, and how it stands. */
-const SPRING_PEOPLE = {
-  mo: ["Mo Lindgren", TUESDAYS, { told: true }],
-  gwen: ["Gwen Price", TUESDAYS, { told: true }],
-  keira: ["Keira Doyle", TUESDAYS, { told: false }],
-  milo: ["Milo Grant", TUESDAYS, { told: true, status: "withdrawn" }],
-  noor: ["Noor Hassan", null, { told: false, status: "removed" }],
-  paula: ["Paula Grant", THURSDAYS, { told: true }],
-  lena: ["Lena Fischer", THURSDAYS, { told: true }],
-};
-
-/** Everybody the suite asks as, with what each is on Spring 2027. */
-const PERSONAS = [
-  ["zach", "an admin"],
-  ["tess", "the intake's lead"],
-  ["nadia", "the lead of the term's other intake"],
-  ["claudia", "the lead of an Autumn programme, on another run of the same course"],
-  ["lloyd", "the intake's reviewer"],
-  ["fern", "the facilitator of Spring Tuesdays"],
-  ["kai", "the facilitator of Spring Thursdays"],
-  ["mo", "a member of Spring Tuesdays, told"],
-  ["keira", "a member of Spring Tuesdays, placed and not told yet"],
-  ["milo", "a member of Spring Tuesdays who left"],
-  ["noor", "a member taken off the intake's run by staff"],
-  ["pia", "accepted onto the intake and in no group"],
-  ["yusuf", "SU-recognised committee, named on nothing of Spring's"],
-  ["nico", "committee the Students' Union does not recognise, named on nothing"],
-  ["drew", "a course drafter"],
-  ["nobody", "a member on nothing"],
-  [null, "somebody signed out"],
-];
-
-/** Autumn's world as the Weeks tab's suites have it, and Spring 2027 beside it. */
-function intakeSeed() {
-  const seed = weeksTabSeed();
-  seed[`admissionRounds/${TERM}`] = termDoc();
-  seed[`courses/${COURSE_TWO}`] = { title: "Alignment Research", status: "published", kind: "incubator", colour: "alignment" };
-  seed[`courseRuns/${RUN_TWO}`] = runDoc({ courseId: COURSE_TWO, courseTitle: "Alignment Research", label: "Spring 2027", status: "draft", startDate: "2027-02-08" });
-  seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], startDate: "2027-02-08" };
-  seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
-  seed["users/fern"] = account("fern", "Fern Adler");
-  seed["users/kai"] = account("kai", "Kai Robertson");
-  seed["users/pia"] = account("pia", "Pia Lund");
-  seed["users/nico"] = account("nico", "Nico Brennan", "committee", false);
-  const session_ = (weekday) => ({ weekday, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" });
-  seed[`courseGroups/${TUESDAYS}`] = groupDoc({ runId: SPRING, name: "Spring Tuesdays", facilitatorUids: ["fern"], session: session_(2) });
-  seed[`courseGroups/${THURSDAYS}`] = groupDoc({ runId: SPRING, name: "Spring Thursdays", facilitatorUids: ["kai"], session: session_(4) });
-  for (const [uid, [name, groupId, place]] of Object.entries(SPRING_PEOPLE)) {
-    seed[`users/${uid}`] = account(uid, name);
-    seed[`courseEnrolments/${SPRING}__${uid}`] = {
-      runId: SPRING,
-      courseId: COURSE.agi,
-      uid,
-      groupId,
-      status: place.status ?? "active",
-      role: "learner",
-      selfEnrolled: false,
-      applicationId: null,
-      joinedWeekNumber: 1,
-      allocatedEmailAt: place.told ? TOLD_ON : null,
-      attendance: {},
-      createdAt: TOLD_ON,
-      updatedAt: TOLD_ON,
-    };
-  }
-  // Accepted onto the intake, in no group yet: a row on the run's list, no place in a group.
-  seed[`courseApplications/${SPRING}__pia`] = { runId: SPRING, uid: "pia", status: "accepted" };
-  return seed;
-}
-
 beforeEach(() => {
   mock.timers.setTime(NOW.getTime());
   w.reset(intakeSeed());
@@ -153,18 +92,6 @@ const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [p
 const ask = (who, handler, params, { body, viewAs = false } = {}) => call(who, handler, params, { body, course: true, viewAs });
 const addresses = (uids) => uids.map((uid) => `${uid}@example.com`).sort();
 const mailedTo = () => world.mail.map((message) => message.to).sort();
-
-/** Every element below `element` whose component is called `name`. */
-function find(element, name, out = []) {
-  if (!element || typeof element !== "object") return out;
-  if (Array.isArray(element)) {
-    for (const child of element) find(child, name, out);
-    return out;
-  }
-  if (typeof element.type === "function" && element.type.name === name) out.push(element);
-  for (const value of Object.values(element.props ?? {})) find(value, name, out);
-  return out;
-}
 
 /** The audiences the composer is handed on the intake's tab, as `who` reads it. */
 async function composerAudiences(who) {

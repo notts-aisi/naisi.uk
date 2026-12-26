@@ -28,6 +28,12 @@ export const dynamic = "force-dynamic";
  * told the tab is the lead's and an admin's, and anybody with no role on the
  * programme that there is no programme here. The admin area is closed during
  * a view-as session (`(app)/admin/layout.tsx`). The page writes nothing.
+ *
+ * NOT FOR AN INTAKE YET, unlike Before, End, Follow-ups, the reports and one
+ * survey's results: a week of check-ins shows only once the scheduler's
+ * `surveys-check-in-weeks` job has fixed it, and that job reads the combined
+ * forms alone, so for an intake no week would ever show while this page said
+ * it shows shortly after its check-ins close.
  */
 export default async function ProgrammeSurveysPage({
   params,

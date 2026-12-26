@@ -34,6 +34,11 @@ export const dynamic = "force-dynamic";
  * and an admin's, and anybody with no role on the programme that there is no
  * programme here. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing.
+ *
+ * NOT FOR AN INTAKE YET: its weeks are fixed by the scheduler's
+ * `surveys-check-in-weeks` job, which reads the combined forms alone, and a
+ * check-in is opened (`src/lib/surveys/checkIns/open.ts`) only for a run a
+ * combined form's programme names. Both move together, with this page.
  */
 /** The week asked for in the address, or null. */
 function weekAsked(value: string | string[] | undefined): number | null {
