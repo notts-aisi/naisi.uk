@@ -49,6 +49,8 @@ export type IntakeStanding = {
   /** The run's groups that still meet, in the order every tab lists them; empty for a reviewer. */
   groups: CourseGroupDoc[];
   end: RunEnd | null;
+  /** While a week is under way, how many are taking part (`readRunHeader`'s count); null otherwise. */
+  takingPart: number | null;
 };
 
 /** A stored time as a Date, or null. */
@@ -183,7 +185,7 @@ export async function loadIntakeStanding(
   const stage = stageOf(facts, now);
 
   if (!staff) {
-    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null };
+    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null };
   }
   // What the head says beside the stage, read only at the stage that says it.
   const held = stage === "rolling" ? countPlaces(view.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId }).held : null;
@@ -192,5 +194,5 @@ export async function loadIntakeStanding(
     held,
     takingPart: header ? { people: header.takingPart, groups: header.groups } : null,
   });
-  return { view, facts, stage, head, run, groups, end };
+  return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null };
 }

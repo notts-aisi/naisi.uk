@@ -3123,6 +3123,21 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/home/courses.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "lists the per-course terms (one equality on formVersion) and reads each through hubTermOf for the Courses page's cards " +
+        "of this term's intakes, each card's standing through loadIntakeStanding",
+      asks: 0,
+      proof: ["const form = hubTermOf(doc.id, doc.data());", "if (!form || form.formVersion !== PER_COURSE_FORM_VERSION) continue;"],
+      why:
+        "queries the per-course terms alone and reads each through hubTermOf, which asks the contract's questions; a combined form " +
+        "is left to its own cards (loadProgrammesList), and a round of the older kind is no term to it",
+    },
+  ],
+  [
     "src/lib/applications/intakes/home/standing.ts",
     {
       kind: "form",
@@ -5355,7 +5370,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/programmes/page.tsx",
-    { doors: [], why: "the list of per-course terms beside the programmes, for an admin, through listPerCourseTerms" },
+    { doors: [], why: "the Courses page: this term's intakes as cards through loadIntakeCards, and the list of per-course terms beside the programmes, for an admin, through listPerCourseTerms" },
   ],
   [
     "src/app/(app)/admin/courses/[courseId]/page.tsx",
@@ -5617,6 +5632,15 @@ const PER_COURSE_READERS = new Map([
       why:
         "reads a per-course term as a term of its own kind (readTerm) for one intake's dates and switch, with its run, and hands " +
         "on the intake's view and where it stands; for an admin, the intake's lead or its reviewer, whom the caller has gated",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/home/courses.ts",
+    {
+      doors: ["loadIntakeCards"],
+      why:
+        "the Courses page's cards for this term's intakes: the per-course terms through hubTermOf, each intake the reader has a role on " +
+        "asked at the point of use, and its standing; it hands on cards, one an intake",
     },
   ],
   [

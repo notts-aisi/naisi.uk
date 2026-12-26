@@ -20,6 +20,8 @@
  *     of the term's stored Draft, Needs you, This week, People, and what the
  *     server sends the intake's lead (no address, no count of a check-in, no
  *     name beside one, nothing kept apart). Autumn's head and tabs as before.
+ *  5. The Courses page: this term's intakes as cards, each for whoever has a
+ *     role on it, asked at the point of use; Autumn's cards as before.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -59,6 +61,7 @@ const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "p
 const HomePage = (await w.loadTs(join(HUB, "(tabs)", "home", "page.tsx"))).default;
 const Layout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 const AddressPage = (await w.loadTs(join(HUB, "page.tsx"))).default;
+const CoursesPage = (await w.loadTs(join("app", "(app)", "admin", "admissions", "programmes", "page.tsx"))).default;
 const decideLib = await w.lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await w.lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
@@ -588,4 +591,86 @@ describe("4. the home, the head and the intake's own address", () => {
   });
 });
 
-void INTAKE_TWO;
+// ---------------------------------------------------------------------------
+// 5. The Courses page
+// ---------------------------------------------------------------------------
+
+const TWO_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}`;
+const cardsOf = (drawn) => {
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (Array.isArray(node.props?.terms) && node.props.terms.every((term) => Array.isArray(term.cards))) return node.props.terms;
+    return visit(node.props?.children);
+  };
+  return visit(drawn.element) ?? [];
+};
+const cardNames = (drawn) => cardsOf(drawn).flatMap((term) => term.cards.map((card) => card.intakeId));
+
+describe("5. the Courses page", () => {
+  test("the page is called Courses, and lists this term's intakes for whoever has a role on one", async () => {
+    fresh();
+    const before = everything();
+    const admin = await w.draw(CoursesPage, "zach", {});
+    assert.match(admin.text, /^Courses /);
+    assert.deepEqual(cardNames(admin).sort(), [INTAKE, INTAKE_TWO].sort());
+    assert.deepEqual(cardNames(await w.draw(CoursesPage, "tess", {})), [INTAKE], "the lead, their own");
+    assert.deepEqual(cardNames(await w.draw(CoursesPage, "nadia", {})), [INTAKE_TWO], "the lead of the term's other intake, theirs");
+    assert.deepEqual(cardNames(await w.draw(CoursesPage, "claudia", {})), [], "Autumn's lead, none of Spring's");
+    for (const who of ["rahul", "amara", "yusuf", "nobody", null]) {
+      const drawn = await w.draw(CoursesPage, who, {});
+      assert.ok(drawn.to === "/dashboard" || drawn.to === "/login", `${who}: ${drawn.to}`);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a card says where the intake stands, three numbers for the stage, who leads it, and opens its home", async () => {
+    fresh();
+    const [spring] = cardsOf(await w.draw(CoursesPage, "tess", {}));
+    assert.equal(spring.label, "Spring 2027");
+    const [card] = spring.cards;
+    assert.equal(card.line, "Week 3 of 8 · 2 people in 2 groups");
+    assert.deepEqual(card.numbers, [
+      { value: "3", label: "of 8 weeks" },
+      { value: "5", label: "registers to finish" },
+      { value: "2", label: "taking part" },
+    ]);
+    assert.equal(card.lead, "Lead: Tess");
+    assert.deepEqual(card.open, { href: `${INTAKE_PATH}/home`, label: "Open" });
+    // The other intake has not opened, and nothing has been sent on it.
+    const other = cardsOf(await w.draw(CoursesPage, "zach", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
+    assert.equal(other.open.href, `${TWO_PATH}/home`);
+  });
+
+  test("a reviewer's card opens their queue, with the applications' line and no numbers", async () => {
+    fresh();
+    const [card] = cardsOf(await w.draw(CoursesPage, "lloyd", {}))[0].cards;
+    assert.deepEqual(card.open, { href: `${INTAKE_PATH}/review`, label: "Open" });
+    assert.deepEqual(card.numbers, []);
+    assert.ok(!card.line.includes("Week"), card.line);
+  });
+
+  test("a view-as session is given no intake's card", async () => {
+    fresh();
+    world.viewAs = true;
+    try {
+      assert.deepEqual(cardNames(await w.draw(CoursesPage, "tess", {})), []);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("nothing on a card carries an address or anything kept apart", async () => {
+    fresh();
+    const drawn = await w.draw(CoursesPage, "tess", {});
+    assert.deepEqual(addressesIn(drawn.html), []);
+    for (const [kind, words] of Object.entries(NEVER)) assert.ok(!drawn.html.includes(words), kind);
+  });
+});

@@ -1606,6 +1606,16 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/intakeHome/IntakeCards.tsx",
+    // ADDED (December 2026): this term's intakes on the Courses page.
+    { built: ["card.open.href"], from: "an intake's home or its Review tab, built by `loadIntakeCards` from the term's and the intake's stored ids, encoded. Nothing anybody typed" },
+  ],
+  [
+    "src/lib/applications/intakes/home/courses.ts",
+    // ADDED (December 2026): where an intake's card on the Courses page opens.
+    { built: ["`${base}/home`", "`${base}/review`"], from: "an intake's home, or its Review tab for a reviewer, from the term's and the intake's stored ids, encoded" },
+  ],
+  [
     "src/features/applications/intakeHome/IntakeTabs.tsx",
     // ADDED (December 2026): an intake's own tabs.
     { built: ["`${base}/${tab.segment}`"], from: "an intake's own pages: its path and one of the tabs `intakeTabs` lists" },

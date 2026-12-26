@@ -65,6 +65,10 @@ const STYLESHEETS = [
   "./PageHead.module.css",
   "./courseAdmin.module.css",
   "@/features/courses/courseAdmin.module.css",
+  // This term's intakes as cards: the crest, the kit's card, and the cards' own sheet.
+  "./BrandMark.module.css",
+  "./Card.module.css",
+  "./IntakeCards.module.css",
 ];
 
 const made = makeWorld("__programmesPage", [
@@ -566,7 +570,8 @@ describe("5. the pages", () => {
   test("the Programmes page, as an admin: the term, its cards and Earlier terms", async () => {
     const drawn = await draw(ProgrammesPage, "zach");
     assert.equal(drawn.to, null);
-    assert.match(drawn.text, /^Programmes Every programme of a term that isn’t over\. Open one to run it: its groups, weeks, people and settings are all inside\./);
+    // CHANGED ON PURPOSE: the page is called Courses now; what it says under the title, and every card of a combined form, are as before.
+    assert.match(drawn.text, /^Courses Every programme of a term that isn’t over\. Open one to run it: its groups, weeks, people and settings are all inside\./);
     assert.match(drawn.text, /Autumn 2026 Running Every decision went out on Fri 23 Oct\. Autumn 2026’s term page/);
     assert.match(drawn.html, new RegExp(`<a href="${at(AGI, "overview")}" class="primary">Open AGI Strategy</a>`));
     assert.match(drawn.text, /Earlier terms None yet A term moves here once its last session is over, and its programmes leave the menu then\. Everything in it stays\./);
@@ -574,7 +579,7 @@ describe("5. the pages", () => {
 
   test("the Programmes page, as a lead: their programme, and no Earlier terms while there are none", async () => {
     const drawn = await draw(ProgrammesPage, "claudia");
-    assert.match(drawn.text, /^Programmes The programmes you lead\. Open one to run it\./);
+    assert.match(drawn.text, /^Courses The programmes you lead\. Open one to run it\./);
     assert.match(drawn.text, /Fellowship AGI Strategy Lead: you /);
     assert.ok(!drawn.text.includes("Technical AI Safety"), "a lead was shown somebody else's programme");
     assert.ok(!drawn.text.includes("Earlier terms"));
@@ -582,7 +587,7 @@ describe("5. the pages", () => {
 
   test("the Programmes page, as a reviewer: the applications they read", async () => {
     const drawn = await draw(ProgrammesPage, "lloyd");
-    assert.match(drawn.text, /^Programmes The programmes you review\. Open one to read its applications\./);
+    assert.match(drawn.text, /^Courses The programmes you review\. Open one to read its applications\./);
     assert.ok(drawn.html.includes(`href="${at(AGI, "applications")}"`));
     assert.ok(!drawn.html.includes("/overview"), "a reviewer was offered the Overview");
   });
