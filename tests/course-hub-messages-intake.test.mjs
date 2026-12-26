@@ -139,6 +139,10 @@ describe("1. the Messages tab, for an intake", () => {
       // No way into Autumn's programme, and no address on the page.
       assert.ok(!page.html.includes(PROGRAMME_PATH), "a link into Autumn's programme");
       assert.ok(!page.html.includes("@example.com"), "an address reached the page");
+      // Nor the props handed to the composer and the list, which travel to the browser whole.
+      const handed = JSON.stringify(page.element, (key, value) => (typeof value === "function" ? undefined : value));
+      assert.ok(handed.includes(`"runId":"${SPRING}"`), "the components' props were not read");
+      assert.ok(!handed.includes("@example.com"), "an address was handed to a component");
       // Messages starts from a combined form only: the way to it is not drawn for an intake.
       assert.ok(!page.text.includes(OPEN_IN_MESSAGES.link), `${who}: "Write in Messages" is drawn for an intake`);
       assert.ok(!page.html.includes("/messages?for="), who);

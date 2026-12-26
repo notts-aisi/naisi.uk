@@ -271,6 +271,13 @@ const OPENED = [
   ["the anonymous answers", PAGES.anonymous, at(), "Only the programme’s lead and admins can read the anonymous answers"],
 ];
 
+/**
+ * What the server hands the browser for a drawn page: its HTML, and every
+ * prop handed to every component under it (a client component's props travel
+ * whole, drawn or not).
+ */
+const served = (page) => `${page.html}\n${JSON.stringify(page.element, (key, value) => (typeof value === "function" ? undefined : value))}`;
+
 /** The names and addresses of everybody who answered, and the words nobody but an admin may tie to them. */
 function assertNamesNobody(html, label) {
   for (const uid of [...ANSWERED, "lena", "keira", "chloe"]) {
@@ -337,7 +344,7 @@ describe("2. what each opened view hands the intake's lead", () => {
       assert.ok(page.text.includes("3 of 4 answered"), page.text);
       assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/surveys/${BEFORE}"`), "the way to its results");
       assert.ok(!page.text.includes("Autumn 2026"), "Autumn's survey on the intake's view");
-      assertNamesNobody(page.html, `${who}, Before`);
+      assertNamesNobody(served(page), `${who}, Before`);
     }
   });
 
@@ -349,7 +356,9 @@ describe("2. what each opened view hands the intake's lead", () => {
       // Programme surveys show from the first answer, for an intake's lead exactly as for an Autumn lead.
       assert.ok(page.text.includes(SAID.spring), `${who}: the comment`);
       assert.ok(!page.text.includes(SAID.autumn) && !page.text.includes(SAID.checkIn), who);
-      assertNamesNobody(page.html, `${who}, results`);
+      // The props handed to the results' components are read too, not only what they draw.
+      assert.ok(served(page).includes(`"surveyId":"${AFTER}"`), "the components' props were not read");
+      assertNamesNobody(served(page), `${who}, results`);
       for (const surveyId of [AUTUMN_AFTER, CHECK_IN]) {
         const other = await draw(who, PAGES.results, at({ surveyId }));
         assert.ok(other.text.includes(LEAD_RESULTS_WORDS.notHere), `${who}: ${surveyId}`);
@@ -373,14 +382,14 @@ describe("2. what each opened view hands the intake's lead", () => {
       assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/ratings"`), "the way to Ratings");
       assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/anonymous-feedback"`), "the way to the anonymous answers");
       assert.ok(!page.text.includes(SAID.autumn) && !page.text.includes(SAID.checkIn), who);
-      assertNamesNobody(page.html, `${who}, End`);
+      assertNamesNobody(served(page), `${who}, End`);
     }
   });
 
   test("Follow-ups: none has gone out for the intake", async () => {
     const page = await draw("tess", PAGES.followUps, at());
     assert.ok(page.text.includes("No follow-up has gone out yet."), page.text);
-    assertNamesNobody(page.html, "Follow-ups");
+    assertNamesNobody(served(page), "Follow-ups");
   });
 
   test("the facilitators' reports: the intake's run's, whole, named as an Autumn lead reads them, and nothing of a survey", async () => {
