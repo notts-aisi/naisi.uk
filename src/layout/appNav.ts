@@ -533,7 +533,7 @@ type Box = { top: number; bottom: number };
 export type ScrollingList = {
   scrollTop: number;
   getBoundingClientRect(): Box;
-  querySelector(selector: string): { getBoundingClientRect(): Box } | null;
+  querySelector(selector: string): { getBoundingClientRect(): Box; closest(selector: string): unknown } | null;
 };
 
 /**
@@ -541,13 +541,16 @@ export type ScrollingList = {
  * marked `aria-current="page"`) is inside the list's window, when the list is
  * taller than it. Only the list moves, never the page or the panel around it,
  * and it moves at once, never animated, so nothing slides for somebody who
- * asks for reduced motion. A row already in view moves nothing.
+ * asks for reduced motion. A row already in view moves nothing, and so does a
+ * row inside a closed section (`hidden`), which has no place on the screen to
+ * scroll to.
  */
 export function bringCurrentIntoView(list: ScrollingList | null): void {
   const current = list?.querySelector('[aria-current="page"]');
-  if (!list || !current) return;
-  const box = list.getBoundingClientRect();
+  if (!list || !current || current.closest("[hidden]")) return;
   const row = current.getBoundingClientRect();
+  if (row.bottom === row.top) return;
+  const box = list.getBoundingClientRect();
   if (row.top < box.top) list.scrollTop -= box.top - row.top;
   else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 }
@@ -556,11 +559,43 @@ export function bringCurrentIntoView(list: ScrollingList | null): void {
  * The rows a menu draws, as one string: it changes whenever an answer that
  * comes after the menu is drawn adds a row or takes one away (the courses
  * under Courses, the groups somebody facilitates, the courses they are on).
- * Such an answer moves the rows under the current page, so the shell brings
- * the current page into view again whenever this changes.
+ * Such an answer moves the rows under the current page.
  */
 export function menuRowsKey(groups: readonly NavGroup[]): string {
   return groups.map((group) => `${group.id}:${group.entries.map((entry) => entry.href).join(",")}`).join("|");
+}
+
+/** What one copy of the menu remembers about bringing its current page into view, for the page it is on. */
+export type InViewMemory = {
+  path: string;
+  /** The menu's rows (`menuRowsKey`) and the section that started open, when it last did. */
+  rows: string;
+  /** The person has used the list on this page: scrolled it, pressed or typed in it, opened or closed a section. */
+  used: boolean;
+};
+
+/**
+ * WHETHER TO BRING THE CURRENT PAGE INTO VIEW NOW, and what to remember.
+ * It never fights the person:
+ *
+ *  - on arriving at a page (or opening the phone's Menu), yes;
+ *  - on the same page, once the person has used the list, never again: what
+ *    they scrolled to, opened or closed stands;
+ *  - on the same page, untouched, only when its rows have changed since it
+ *    last did (an answer that came late and completed the list); otherwise no.
+ *
+ * Pure: the shell keeps the memory, one for each copy of the menu, and calls
+ * `bringCurrentIntoView` when this says yes.
+ */
+export function currentIntoView(memory: InViewMemory | null, path: string, rows: string): { bring: boolean; memory: InViewMemory } {
+  if (!memory || memory.path !== path) return { bring: true, memory: { path, rows, used: false } };
+  if (memory.used || memory.rows === rows) return { bring: false, memory };
+  return { bring: true, memory: { ...memory, rows } };
+}
+
+/** The memory once the person has used the list on this page: it is never brought round again until the page changes. */
+export function menuUsedOn(memory: InViewMemory | null, path: string): InViewMemory {
+  return { path, rows: memory && memory.path === path ? memory.rows : "", used: true };
 }
 
 // ---------------------------------------------------------------------------

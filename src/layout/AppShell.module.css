@@ -294,30 +294,31 @@
 
 /* A ROW: the name, and a count beside it ("Review 3", the people waiting).
    The rule the design gives: a long name wraps onto a second line, and a
-   count never shrinks and never covers it. So:
+   count never shrinks and never covers it. The name comes first. So:
 
    - The name wraps BETWEEN its words. A word is broken only when it is wider
      than the whole row (`overflow-wrap: break-word`, which leaves the name's
      narrowest at its longest word, `max-width` capping that at the row).
-   - The count keeps its size and sits on the first line, at the row's end:
-     the row runs from its end (`row-reverse`, the count first in `order`,
-     so a screen reader still reads the name first), and its items line up at
-     the top of the line they share, so a name on two lines has the count
-     beside its first.
-   - When the name's longest word and the count cannot share a line, the
-     count keeps the first line and the name takes the next one, whole
-     (`flex-wrap`), rather than either breaking the word or running under the
-     count.
+   - The count sits beside the name's first line, at the row's end, whenever
+     the name's longest word fits beside it: the name takes what the count
+     leaves (`flex: 1 1 0%`) and wraps its words inside that, and the two line
+     up at the top of the line they share.
+   - When the longest word cannot fit beside the count, the count goes onto a
+     line of its own BENEATH the name, at the row's end (`flex-wrap`, and
+     `margin-inline-start: auto` on the count). Never above it.
+   - The current page's name is heavier, so wider. Each name carries an
+     invisible copy of itself at that weight (`.navNameWidth`), which takes
+     width and no height, so the name needs the same room current or not and
+     the row breaks the same way in both.
 
-   A row of one line is centred in its height (`align-content`). The rule
-   holds in the sidebar and the phone's Menu alike. */
+   A row of one line is centred in its height (`align-content`). The markup
+   is the name, then the count, which is the order a screen reader reads. The
+   rule holds in the sidebar and the phone's Menu alike. */
 .navLink {
   display: flex;
-  flex-direction: row-reverse;
   flex-wrap: wrap;
   align-items: flex-start;
   align-content: center;
-  justify-content: flex-start;
   gap: 2px 10px;
   min-height: 2.5rem;
   /* The block padding is room for a name that wraps (a group's name can be
@@ -336,7 +337,21 @@
 }
 .navLink > .navBadge,
 .navLink > .navReview {
-  order: -1;
+  margin-inline-start: auto;
+}
+
+/* The name's width at the current page's weight (`.active`'s, 600): a copy
+   of the name nobody sees or hears, as wide as the heavier name and no
+   height, so the room a name asks for does not change when it becomes the
+   current page. */
+.navNameWidth {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  user-select: none;
+  pointer-events: none;
 }
 .navLink:hover {
   background: var(--color-surface);

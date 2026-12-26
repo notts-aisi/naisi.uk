@@ -31,8 +31,10 @@ import {
   bottomBarFor,
   bringCurrentIntoView,
   currentEntry,
+  currentIntoView,
   menuFor,
   menuRowsKey,
+  menuUsedOn,
   openingOnPage,
   reviewWords,
   roleInWords,
@@ -41,6 +43,7 @@ import {
   shownMenu,
   type NavEntry,
   type NavGroup,
+  type InViewMemory,
   type NavRule,
   type Opening,
 } from "./appNav";
@@ -174,6 +177,8 @@ type NavOpts = {
   onToggle: (section: string) => void;
   /** The list, for bringing its current page into view. */
   navRef?: Ref<HTMLElement>;
+  /** The person used the list (scrolled it, pressed or typed in it): it is no longer brought round to the current page. */
+  onUse?: () => void;
 };
 
 const NAV_DRAWER_ID = "app-nav-drawer";
@@ -402,19 +407,39 @@ export default function AppShell({
   const toggleDrawerSection = (id: string) => setDrawerChoice({ path: pathname, open: drawerSection === id ? null : id });
 
   // The current page is always in view: if a list is taller than its window,
-  // it scrolls to that page by itself, when the page changes, when the
-  // phone's Menu opens, and when an answer that came after the menu was drawn
-  // adds rows above the page or takes them away (`menuRowsKey`): the courses
-  // under Courses arrive after All courses is drawn, and push it down.
+  // it scrolls to that page by itself on arriving at a page and when the
+  // phone's Menu opens, and again while nobody has touched the list when an
+  // answer that came after the menu was drawn completes it (the courses under
+  // Courses arrive after All courses is drawn, and push it down). Once the
+  // person has scrolled the list, pressed or typed in it, or opened or closed
+  // a section, it is theirs until the page changes (`currentIntoView`). Each
+  // copy of the menu keeps its own memory.
   const sidebarNav = useRef<HTMLElement | null>(null);
   const drawerNav = useRef<HTMLElement | null>(null);
-  const rowsKey = menuRowsKey(visibleGroups);
+  const sidebarInView = useRef<InViewMemory | null>(null);
+  const drawerInView = useRef<InViewMemory | null>(null);
+  const inViewRows = `${menuRowsKey(visibleGroups)}#${startsOpen ?? ""}`;
   useEffect(() => {
-    bringCurrentIntoView(sidebarNav.current);
-  }, [pathname, startsOpen, rowsKey]);
+    const step = currentIntoView(sidebarInView.current, pathname, inViewRows);
+    sidebarInView.current = step.memory;
+    if (step.bring) bringCurrentIntoView(sidebarNav.current);
+  }, [pathname, inViewRows]);
   useEffect(() => {
-    if (drawerOpen) bringCurrentIntoView(drawerNav.current);
-  }, [drawerOpen, pathname, startsOpen, rowsKey]);
+    // Each opening of the phone's Menu is an arrival: what was done in it last time is forgotten when it closes.
+    if (!drawerOpen) {
+      drawerInView.current = null;
+      return;
+    }
+    const step = currentIntoView(drawerInView.current, pathname, inViewRows);
+    drawerInView.current = step.memory;
+    if (step.bring) bringCurrentIntoView(drawerNav.current);
+  }, [drawerOpen, pathname, inViewRows]);
+  const sidebarUsed = () => {
+    sidebarInView.current = menuUsedOn(sidebarInView.current, pathname);
+  };
+  const drawerUsed = () => {
+    drawerInView.current = menuUsedOn(drawerInView.current, pathname);
+  };
   // Menu carries the line when the page somebody is on is one the bar has no
   // word for, so the bar always says where they are.
   const menuHoldsPage = current !== null && !barWords.some((word) => word.lights.includes(current.href));
@@ -486,15 +511,26 @@ export default function AppShell({
           aria-current={active ? "page" : undefined}
           onClick={opts.onLinkClick}
         >
+          {/* The name first, then the count. Each name carries its width at the current page's weight
+              (`.navNameWidth`), hidden from sight and from a screen reader, so it breaks the same way
+              whether or not it is the current page. */}
           {(opts.details || entry.detailInSidebar) && entry.detail ? (
             <span className={styles.navText}>
-              <span>{entry.label}</span>
+              <span>
+                {entry.label}
+                <span className={styles.navNameWidth} aria-hidden="true">
+                  {entry.label}
+                </span>
+              </span>
               <span className={styles.navDetail}>{entry.detail}</span>
             </span>
           ) : (
             <span>
               {entry.label}
               {entry.spoken && <span className={styles.srOnly}>, {entry.spoken}</span>}
+              <span className={styles.navNameWidth} aria-hidden="true">
+                {entry.label}
+              </span>
             </span>
           )}
           {count > 0 && (
@@ -564,7 +600,15 @@ export default function AppShell({
   };
 
   const renderNav = (opts: NavOpts): ReactNode => (
-    <nav className={styles.nav} aria-label={opts.label} ref={opts.navRef}>
+    <nav
+      className={styles.nav}
+      aria-label={opts.label}
+      ref={opts.navRef}
+      onWheel={opts.onUse}
+      onTouchStart={opts.onUse}
+      onPointerDown={opts.onUse}
+      onKeyDown={opts.onUse}
+    >
       {visibleGroups.map((group, gi) =>
         group.label === null ? (
           <div key={group.id} className={styles.navGroup}>
@@ -727,8 +771,12 @@ export default function AppShell({
               label: "Main",
               idPrefix: "sidebar",
               isOpen: sidebarSectionOpen,
-              onToggle: toggleSidebarSection,
+              onToggle: (id) => {
+                sidebarUsed();
+                toggleSidebarSection(id);
+              },
               navRef: sidebarNav,
+              onUse: sidebarUsed,
             })}
             {renderFoot()}
           </aside>
@@ -844,8 +892,12 @@ export default function AppShell({
                 onLinkClick: () => setDrawerOpen(false),
                 details: true,
                 isOpen: (id) => id === drawerSection,
-                onToggle: toggleDrawerSection,
+                onToggle: (id) => {
+                  drawerUsed();
+                  toggleDrawerSection(id);
+                },
                 navRef: drawerNav,
+                onUse: drawerUsed,
               })}
               {/* Quiet, permanent install route. Renders nothing when installed,
                   on desktop, or on Android before Chrome offers its prompt. */}
