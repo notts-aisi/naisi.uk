@@ -659,8 +659,9 @@ const ROUND_SURFACES = {
       "the Weeks tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term " +
       "of either kind; the run's weeks are read by the run as before",
     why:
-      "one programme's Weeks tab, the weeks of the run it names, for its lead and admins. " +
-      "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form, and the page then says there is no programme here",
+      "one programme's Weeks tab, the weeks of the run it names, for its lead and admins. It reaches the round only " +
+      "through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind, and the page then says there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form": {
     kind: "form",
@@ -699,10 +700,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Copy weeks from the course for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the copy writes only into the run the intake names, through the run's own routes",
     why:
-      "Copy weeks from the course, a page of one programme's Weeks tab. " +
-      "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "Copy weeks from the course, a page of one programme's Weeks tab, for its lead and admins. It reaches the round " +
+      "only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review": {
     kind: "form",
@@ -727,24 +732,37 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one week's page for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; the week is read and written by the run the intake names, through the run's own routes, and, " +
+      "for an admin, the course's facilitator guide, which every run of the course shares",
     why:
-      "one week's page on a programme's Weeks tab. " +
-      "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "one week's page on a programme's Weeks tab, for its lead and admins. It reaches the round only through " +
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
+      "of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a week's history for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; the saves listed are the intake's own run's",
     why:
-      "A week's history, from a week's page on a programme's Weeks tab. " +
-      "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "A week's history, from a week's page on a programme's Weeks tab, for its lead and admins. It reaches the round " +
+      "only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Preview as a fellow for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; it draws the week of the run the intake names and reads nobody's answers",
     why:
-      "Preview as a fellow, from a week's page on a programme's Weeks tab. " +
-      "It reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "Preview as a fellow, from a week's page on a programme's Weeks tab, for its lead and admins. It reaches the " +
+      "round only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers " +
+      "'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/setup": {
     kind: "form",
@@ -5519,7 +5537,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/learn/[runId]/group/[groupId]/edit/[weekId]/page.tsx",
-    { doors: [], why: "for an admin, a link from a group's week to the same week on the programme's Weeks page in the hub; for an intake that week's page still says there is no programme here" },
+    { doors: [], why: "for an admin, a link from a group's week to the same week on the programme's Weeks page in the hub, built from the naming's ids; for an intake that is the intake's own week page, which serves an intake" },
   ],
   [
     "src/app/(app)/learn/[runId]/group/[groupId]/page.tsx",
@@ -5807,7 +5825,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/courses/[courseId]/runs/[runId]/weeks/[weekId]/page.tsx",
-    { doors: [], why: "a link from a week in the older editor to the same week on the programme's Weeks page, by namingProgrammeOf; for an intake that week's page still says there is no programme here" },
+    { doors: [], why: "a link from a week in the older editor to the same week on the programme's Weeks page, by namingProgrammeOf; for an intake that is the intake's own week page, which serves an intake" },
   ],
   [
     "src/lib/courses/weekPlanEdit/view.ts",
@@ -5844,6 +5862,27 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/page.tsx",
     { doors: [], why: "the Weeks tab, for an intake as for a programme" },
+  ],
+  // A week's own pages, moved onto loadHubProgrammeRun as the tab was. The
+  // week's review, its notes and its explainers are not here: they open
+  // through the coursework door, which reads who holds a place from the
+  // combined form's applications and decisions, and still answers nothing for
+  // an intake.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/page.tsx",
+    { doors: [], why: "one week's page, for an intake as for a programme: the run the intake names, read and written through the run's own routes, and, for an admin, the course's facilitator guide, which every run of the course shares" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history/page.tsx",
+    { doors: [], why: "a week's history, for an intake as for a programme: the saves of the week on the run the intake names" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/preview/page.tsx",
+    { doors: [], why: "Preview as a fellow, for an intake as for a programme: the week of the run the intake names, nobody's answers" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy/page.tsx",
+    { doors: [], why: "Copy weeks from the course, for an intake as for a programme: the copy lands on the run the intake names alone" },
   ],
 ]);
 

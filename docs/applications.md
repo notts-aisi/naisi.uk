@@ -2398,12 +2398,17 @@ the run's own status, which win. `intakes/load.ts` lists one term's intakes and
 one course's intakes across every term.
 
 **What reads one.** The course hub's head over a programme's tabs, its Groups
-tab, its Weeks tab, and who leads a run (`src/lib/courses/programmeLead.ts`)
-read a term of either kind, so an intake's lead leads its run. The run an
-intake names takes no application of its own, and no programme on a combined
-form can name it. Every other screen of the hub still loads through the
-combined form's own loaders, and says there is no programme here for an
-intake. The public pages read one through one reader (see "What the
+tab, its Weeks tab (with a week's own page, its history, its preview and Copy
+weeks from the course, all through `loadHubProgrammeRun`), and who leads a run
+(`src/lib/courses/programmeLead.ts`) read a term of either kind, so an
+intake's lead leads its run and writes its weeks through the run's own routes.
+The run an intake names takes no application of its own, and no programme on a
+combined form can name it. Every other screen of the hub still loads through
+the combined form's own loaders, and says there is no programme here for an
+intake. That includes a week's review, its notes and Schedule an explainer:
+they open through the coursework door, which reads who holds a place from the
+combined form's applications after decision day, and a per-course term has
+neither. The public pages read one through one reader (see "What the
 public sees" below), and `/apply/<termId>` is not found.
 
 **The admin screens for a term, a course and its intakes.** All of them are

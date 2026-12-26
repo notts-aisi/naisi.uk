@@ -72,9 +72,14 @@ export async function loadProgrammeRun(
  * THE RUN OF A PROGRAMME ON A TERM OF EITHER KIND: a programme on a combined
  * form, as `loadProgrammeRun` reads it, or an intake of a per-course term,
  * read through `loadTermForHub` in the same shape. The same answers, decided
- * the same way. For the course hub's tabs that opt in to per-course terms
- * (the Weeks tab); every other caller of `loadProgrammeRun` still answers a
+ * the same way. For the course hub's pages that opt in to per-course terms
+ * (the Weeks tab, a week's own page, its history, its preview and Copy weeks
+ * from the course); every other caller of `loadProgrammeRun` still answers a
  * per-course term as no programme here.
+ *
+ * A per-course term has no decision day, so `decisionsSent` is false for an
+ * intake, and a page that waits for it names nobody there: it needs who is
+ * on the intake from somewhere else before it can move onto this loader.
  */
 export async function loadHubProgrammeRun(
   db: Firestore,

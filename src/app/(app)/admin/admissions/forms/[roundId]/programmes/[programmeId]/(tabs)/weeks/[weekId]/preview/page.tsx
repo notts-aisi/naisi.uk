@@ -5,7 +5,7 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import PreviewWeek from "@/features/applications/weeks/PreviewWeek";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import styles from "@/features/applications/weeks/weeks.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { liveGroupsOfRun, readTabRun } from "@/lib/courses/weeksTab/load";
 import { weekNumberOfId, weeksPath } from "@/lib/courses/weeksTab/paths";
 import { loadWeekPreview } from "@/lib/courses/weeksTab/preview";
@@ -20,8 +20,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * (`loadWeekPreview`). `?group=<id>` previews a group's own copy of the week,
  * when the group is one of the run's that still meet and has one.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), as the tab is.
- * It reads the week, never anybody's answers, and writes nothing.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), as the tab
+ * is, on a term of either kind (a programme on a combined form, or an intake
+ * of a per-course term). It reads the week, never anybody's answers, and
+ * writes nothing.
  */
 export default async function PreviewWeekPage({
   params,
@@ -32,7 +34,7 @@ export default async function PreviewWeekPage({
 }) {
   const [{ roundId, programmeId, weekId }, query, user] = await Promise.all([params, searchParams, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

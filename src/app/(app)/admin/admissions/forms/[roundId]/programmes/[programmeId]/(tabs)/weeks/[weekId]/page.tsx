@@ -7,7 +7,8 @@ import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import styles from "@/features/applications/weeks/weeks.module.css";
 import ExplainerList from "@/features/courses/explainers/ExplainerList";
 import explainerStyles from "@/features/courses/explainers/explainers.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { explainersFromWeek } from "@/lib/courses/explainers/readers";
 import { WEEK_EXPLAINER_WORDS } from "@/lib/courses/explainers/words";
 import { facilitatorGuideReader, facilitatorGuideWriter } from "@/lib/courses/facilitatorGuide/access";
@@ -29,14 +30,26 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * set, its facilitator guide loaded, and it is previewed as a fellow reads it
  * and marked ready.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), as the tab is.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), as the tab
+ * is, on a term of either kind: a programme on a combined form, or an intake
+ * of a per-course term, whose run is its own. A reviewer is told the tab is
+ * the lead's and an admin's; the lead of another programme or intake, and
+ * anybody with no role on it, are shown there is no programme here.
  * `weekId` must be a taught week of the run's plan ("w03"): anything else
  * goes back to the tab. Every control on the page sends its own route, which
- * asks again who the caller is.
+ * asks again who the caller is (the run's routes decide the lead through
+ * `programmeLedBy`, which reads terms of either kind).
  *
  * The facilitator guide box reads the course's guide here, after the guide's
  * own gate (`facilitatorGuideReader`): the titles loaded in the week's two
  * places, and the box itself only for whom `facilitatorGuideWriter` admits.
+ * The guide is one per course, read by the facilitators of every run of it,
+ * so on an intake of a per-course term the box that loads it is an admin's
+ * alone until each term has its own copy: an intake's lead is shown the link
+ * to the guide's week, and nothing that changes it.
+ *
+ * WHAT READY MEANS, under the press and in the line over the weeks, is said
+ * for the kind of term: on an intake nothing opens before groups go out.
  *
  * THE WEEK AS IT READS, TO CHANGE IN PLACE. The week as the in-place editor
  * reads it (`loadWeekEditor`: its blocks, each block's fields and how many
@@ -55,7 +68,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * lowest week ticked), names the week under the tick on every week's page.
  * WEEK 1 OPEN EARLY (ready, decisions sent, groups not gone out) adds a line
  * to the unpublish question: it closes week 1, Start here and the Glossary
- * to everybody holding a place.
+ * to everybody holding a place. A per-course term has no decision day, and
+ * week 1's door does not open early on an intake's run, so an intake's week
+ * 1 never carries the line.
  *
  * HOW IT LANDED is read in the browser from the run's look back, whose
  * route admits both the admins and the lead this page is drawn for; the page
@@ -73,7 +88,7 @@ export default async function ProgrammeWeekPage({
 }) {
   const [{ roundId, programmeId, weekId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;
@@ -82,14 +97,18 @@ export default async function ProgrammeWeekPage({
   if (!tab) return <RunBlank view={{ ...view, blank: "run-gone" }} />;
   const week = tab.weeks.find((entry) => entry.weekId === weekId);
   if (!week) redirect(weeksPath(view.roundId, view.programmeId));
+  const perCourse = isPerCourseReading(outcome.form);
   // The facilitator guide box, behind the guide's own gates: titles only for
-  // whom the reader admits, the paste box only for whom the writer admits.
+  // whom the reader admits, the paste box only for whom the writer admits, and
+  // on an intake only for an admin (the guide is shared by every run of the
+  // course; each term's own copy is not built yet).
   const [reader, writer] = await Promise.all([
     facilitatorGuideReader(db, user, tab.courseId),
     facilitatorGuideWriter(db, user, tab.courseId),
   ]);
-  const loadedWeeks = reader && writer ? (await readGuideIndex(db, reader)).weeks : [];
-  const guide = weekGuideBox(tab.courseId, week.weekNumber, { reads: reader !== null, loads: writer !== null }, loadedWeeks);
+  const loads = writer !== null && (view.viewer === "admin" || !perCourse);
+  const loadedWeeks = reader && loads ? (await readGuideIndex(db, reader)).weeks : [];
+  const guide = weekGuideBox(tab.courseId, week.weekNumber, { reads: reader !== null, loads }, loadedWeeks);
   const [page, explainers, editWeek, inUse, runSnap] = await Promise.all([
     loadWeekPage(db, tab, week, guide),
     explainersFromWeek(db, user, tab.runId, week.weekNumber, tab.groups),
@@ -112,6 +131,7 @@ export default async function ProgrammeWeekPage({
         programmeId={view.programmeId}
         current={week.weekId}
         review={{ viewer: view.viewer, now: new Date() }}
+        perCourse={perCourse}
       />
       <WeekPageView
         page={page}
@@ -124,6 +144,7 @@ export default async function ProgrammeWeekPage({
         stays={inUse?.inUse ? weekStaysPublishedWords(inUse.weekNumber) : null}
         pitchingWeek={view.pitchingWeek}
         weekOneOpen={weekOneOpen}
+        perCourse={perCourse}
       />
       {explainers.length > 0 && (
         <section className={explainerStyles.weekCard} aria-labelledby="week-explainers-title">
