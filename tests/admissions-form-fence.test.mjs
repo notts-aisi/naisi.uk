@@ -6140,6 +6140,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
   ],
   [
+    "src/lib/courses/excused/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+  ],
+  [
     "src/lib/courses/facilitatorAsks/act.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
@@ -6182,6 +6186,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
   ],
   [
+    "src/lib/courses/moveRequest/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+  ],
+  [
     "src/lib/courses/programmeOverview.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
@@ -6215,7 +6223,13 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/requests/load.ts",
-    { doors: [], why: "programmeLedBy for the runs whose requests the caller decides; each request's link to the hub is built from the ids stored on the request, which for an intake are the intake's" },
+    {
+      doors: [],
+      why:
+        "listTermsForHub for the runs a programme or an intake names, each held to programmeLedBy, so an intake's lead lists " +
+        "their own intake's requests and nobody else's; the row's name is the programme's or intake's short name; each " +
+        "request's link to the hub is built from the ids stored on the request, which for an intake are the intake's",
+    },
   ],
   [
     "src/lib/courses/runStaffing.ts",
@@ -6321,6 +6335,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/visitRequest/ask.ts",
     { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+  ],
+  [
+    "src/lib/courses/visitRequest/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
   ],
   [
     "src/lib/courses/weekEdit/gate.ts",

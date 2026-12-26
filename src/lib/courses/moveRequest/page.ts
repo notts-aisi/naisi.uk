@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { campusLabel } from "@/lib/courses/campus";
 import { firstNameOfUser, namingProgrammeIn, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
@@ -227,7 +227,7 @@ export async function loadMoveRequestPage(db: Firestore, actor: SessionUser, req
   const wanted = [...uids].filter(isAddressableId);
   const [userSnaps, forms, facilitators] = await Promise.all([
     wanted.length ? db.getAll(...wanted.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
-    listForms(db),
+    listTermsForHub(db),
     from ? standingFacilitators(db, from, { isAdmin: true, role: actor.role }) : Promise.resolve([]),
   ]);
   const names = new Map<string, string>();

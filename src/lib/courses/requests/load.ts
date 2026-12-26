@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
 import { namingProgrammeIn, programmeLedBy, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { gateGroupRegister, isAddressableId } from "@/lib/courses/registerAccess";
@@ -140,9 +140,14 @@ export function weekStartOf(now: Date): Date {
  * does not meet the bar, or whose programme does not name the run, is
  * nobody on it. A run's track leads decide no request, so naming somebody as
  * one leads them to none here.
+ *
+ * Every term of either kind is read (`listTermsForHub`): an intake of a
+ * per-course term names its run as a combined form's programme does, and
+ * its lead decides that run's requests through the same gate, as the count
+ * on the intake's home already says.
  */
 async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: string[]; naming: Map<string, NamingProgramme> }> {
-  const forms = await listForms(db);
+  const forms = await listTermsForHub(db);
   const naming = new Map<string, NamingProgramme>();
   const candidates = new Set<string>();
   for (const form of forms) {
@@ -413,7 +418,7 @@ export async function loadRequestPage(db: Firestore, actor: SessionUser, request
 
   const parts = sessionKeyParts(request.sessionKey);
   const [forms, registerSnap] = await Promise.all([
-    listForms(db),
+    listTermsForHub(db),
     parts
       ? db.collection("courseAttendance").doc(attendanceDocId(request.runId, request.groupId, parts.weekNumber, parts.occurrence)).get()
       : Promise.resolve(null),
