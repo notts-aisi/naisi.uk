@@ -26,7 +26,7 @@ export default function IntakeCards({ terms }: { terms: IntakeCardsTerm[] }) {
             {term.cards.map((card) => (
               <Card as="section" key={card.intakeId} padding="md" className={styles.card} aria-label={card.name}>
                 <div className={styles.cardHead}>
-                  <ProgrammeMark shown={card.crest} size={40} />
+                  <ProgrammeMark shown={card.shownCrest} size={40} />
                   <div className={styles.cardTitle}>
                     <h3 className={styles.name}>{card.name}</h3>
                     {card.line && <p className={styles.line}>{card.line}</p>}

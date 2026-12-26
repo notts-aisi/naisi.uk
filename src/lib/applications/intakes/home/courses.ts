@@ -45,7 +45,8 @@ export type IntakeCard = {
   termId: string;
   intakeId: string;
   name: string;
-  crest: ShownCrest;
+  /** The crest to draw: the resolver's answer, as the intake's view chose it (its own, else its course's). */
+  shownCrest: ShownCrest;
   /** Where it stands, in one line: "Applications open · Apply by {day}". */
   line: string;
   /** Three numbers for the stage; none for a reviewer. */
@@ -159,7 +160,7 @@ export async function loadIntakeCards(db: Firestore, user: SessionUser, now: Dat
         termId: form.round.id,
         intakeId,
         name: standing.view.name.trim() || standing.view.shortName,
-        crest: standing.view.crest,
+        shownCrest: standing.view.crest,
         line: standing.head.slice(0, 2).join(" · "),
         numbers: staff ? await numbersOf(db, standing, form.round.id, intakeId, now) : [],
         lead: leadName ? `Lead: ${leadName}` : "No lead yet",

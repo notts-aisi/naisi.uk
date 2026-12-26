@@ -890,6 +890,7 @@ const COPY_READERS = {
   },
   "lib/courses/pitching/load.ts": { kind: "group", why: "pitching week is worked in the group somebody is in now, on that group's copy" },
   "lib/courses/programmeOverview.ts": { kind: "group", why: "the Overview's titles and each group's next week are the run's or that group's copy; no person's week is read" },
+  "lib/applications/intakes/home/load.ts": { kind: "group", why: "an intake's home: the week's title and week 1's readiness are the run's copy, and each group's next week that group's (the Overview's own reading); no person's week is read" },
   "lib/courses/writtenAnswers/reviewPage.ts": {
     kind: "person",
     why: "This week's work's Written answer column takes the week's answer from the group's copy, and dates the deadline of somebody moved here on the copy of the group they read that week (copyGroupIdFor), by that copy's own rule",
