@@ -382,3 +382,49 @@ describe("6. deletion with an account", () => {
     assert.equal(db.read("courseExerciseResponses/run-x__ada__w03__tk-1").text, "Ada's.");
   });
 });
+
+describe("7. weeks stored today that are not all sections", () => {
+  test("a week with blocks outside any section: they keep their place around the sections, and the case study is a row of This week", async () => {
+    at("2026-11-08T12:00:00Z");
+    const { text, html } = await w.weekPage("chloe", 2);
+    // Why this week, the content note and Before the session sit above the sections; In the session, Go further
+    // and the hands-on route below them; nothing of them is in a section that opens and closes.
+    const order = ["Why this week", "Content note", "Before the session", "Section 1", "Section 5", "Your case study", "In the session", "Go further (optional)", "Hands-on route (optional, for coders)"];
+    let from = 0;
+    for (const phrase of order) {
+      const found = text.indexOf(phrase, from);
+      assert.ok(found >= 0, `missing, or out of order: ${phrase}`);
+      from = found + phrase.length;
+    }
+    assert.equal([...html.matchAll(/class="sectionFrame"/g)].length, 5);
+    const nav = html.slice(html.indexOf('aria-label="This week’s sections"'), html.indexOf("</nav>", html.indexOf('aria-label="This week’s sections"')));
+    assert.ok(nav.includes("Your case study"), "the case study at the top of the week is a row of This week");
+  });
+
+  test("an older week, written before blocks, is drawn exactly as before: no sections", async () => {
+    at("2026-11-18T09:00:00Z");
+    const { text, html } = await w.weekPage("chloe", 4);
+    assert.match(text, /0 of 2 done/);
+    assert.doesNotMatch(html, /This week’s sections|sectionFrame/);
+  });
+
+  test("a week of blocks with no section keeps This week as written, and its page as it was", async () => {
+    const blocks = [
+      { id: "tw-n1", type: "thisWeek", rows: [{ type: "none", what: "Nothing to hand in", time: "None this week", note: "Come to the session" }], total: "", note: [] },
+      { id: "tx-n1", type: "text", role: "why", heading: "Why this week", time: "", body: [{ type: "p", runs: [{ text: "A week of words alone." }] }] },
+      { id: "is-n1", type: "inTheSession", body: [{ type: "p", runs: [{ text: "We talk it through." }] }], beforeYouCome: [] },
+    ];
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, w.pastedWeekDoc(3, "Words alone", blocks));
+    const { text, html } = await w.weekPage("chloe", 3);
+    assert.ok(text.includes("This week Nothing to do this week: Nothing to hand in None this week Come to the session"), "This week as written");
+    assert.doesNotMatch(html, /This week’s sections|sectionFrame/);
+    assert.match(html, /aria-label="On this page"/);
+  });
+
+  test("a week read with no session to be due at: the sections are drawn with no due day", async () => {
+    // Zach takes no part: no session, no count, the first section open.
+    const { html } = await w.weekPage("zach", 3);
+    assert.deepEqual([...html.matchAll(/data-open="(true|false)"/g)].map((m) => m[1]), ["true", "false", "false", "false"]);
+    assert.doesNotMatch(html, /class="sectionWhen"/);
+  });
+});

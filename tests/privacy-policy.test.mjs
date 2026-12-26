@@ -4659,9 +4659,12 @@ describe("the course hub passage", () => {
     // out, and this holds the code as it is until feedback or the team's
     // ratings reach reflections, when it changes with that code): the
     // verdict route reads a reflection or a fill-in box as no row, and a
-    // reflection is one of those.
+    // reflection is one of those (and so, since a week holds them, are a task and a link box).
     assert.match(withoutComments(read("src/app/api/courses/exercise-responses/[responseId]/review/route.ts")), /snap\.exists && !isOwnBoxResponse\(data\)/);
-    assert.match(withoutComments(read("src/lib/firestore/courseExercises.ts")), /return isReflectionResponse\(data\) \|\| isFillInResponse\(data\);/);
+    assert.match(
+      withoutComments(read("src/lib/firestore/courseExercises.ts")),
+      /return isReflectionResponse\(data\) \|\| isFillInResponse\(data\) \|\| isHandInResponse\(data\);/,
+    );
 
     // tests/course-hub-facilitator-week.test.mjs runs each page as every kind
     // of caller, and holds every reader of the progress store to a list.
