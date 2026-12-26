@@ -2927,6 +2927,20 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/decide/places.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads one intake's number of places off a per-course term and counts the places held from that intake's own applications, asking what the round is before it reads anything of an intake",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;"],
+      why:
+        "reads a round only for one intake of a per-course term: it answers a combined form and a round of the older kind as no count, before anything else is read",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/assess.ts",
     {
       kind: "form",
@@ -5379,6 +5393,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/decide/sendAll.ts",
     { doors: ["sendAllReady"], why: "every tested waiting decision's send, one at a time" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/places.ts",
+    { doors: [], why: "one intake's number of places, places held and places answered coming; it hands on three numbers and nothing of the term" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/route.ts",
