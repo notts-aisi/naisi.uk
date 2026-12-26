@@ -440,7 +440,7 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     assert.deepEqual([panel.meeting.when, panel.meeting.day, panel.meeting.time, panel.meeting.place, panel.sends, panel.mayInvite, panel.lastEmailWent], ["Thu 28 Jan, 10:30am", "2027-01-28", "10:30", NEW_PLACE, 2, true, true]);
     // The second email says it is a new time, and carries the new one alone.
     const said = textOf(world.mail[1]);
-    assert.ok(said.includes("Here’s a new time for our conversation about your application:"), said);
+    assert.ok(said.includes("We’ve found a new time for our conversation:"), said);
     assert.ok(said.includes("Thu 28 Jan, 10:30am") && said.includes(NEW_PLACE));
     assert.ok(!said.includes("Tue 26 Jan") && !said.includes(PLACE), "the old time is not in the new email");
     assert.ok(!said.includes("Thank you for applying."), "its first sentence is the new time's");
@@ -481,7 +481,7 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     assert.equal(world.mail.length, 2);
     const [inPerson, moved] = world.mail.map(textOf);
     assert.ok(inPerson.includes("Thank you for applying. We’d like to talk to you before we decide:") && inPerson.includes("In person"), inPerson);
-    assert.ok(moved.includes("Here’s a new time for our conversation about your application:") && moved.includes("Remote") && moved.includes("https://example.org/meet"), moved);
+    assert.ok(moved.includes("We’ve found a new time for our conversation:") && moved.includes("Remote") && moved.includes("https://example.org/meet"), moved);
     assert.ok(world.mail.every((mail) => mail.subject.startsWith("[Test] ")));
     assert.equal(testLib.outcomeTestIsCurrent("interview", normaliseSettings(world.db.read(settingsPath(INTAKE)))), true);
     // When the second does not go, nothing is recorded.
@@ -673,7 +673,7 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     const again = await resendLib.resendDecisionEmail(world.db, as("tess"), TERM, INTAKE, "bea", t(8));
     assert.equal(again.ok, true, JSON.stringify(again));
     const said = textOf(world.mail.at(-1));
-    assert.ok(said.includes("Here’s a new time for our conversation about your application:") && said.includes("Thu 28 Jan, 10:30am"), said);
+    assert.ok(said.includes("We’ve found a new time for our conversation:") && said.includes("Thu 28 Jan, 10:30am"), said);
     assert.equal((await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value.lastEmailWent, true);
   });
 });
@@ -738,7 +738,7 @@ describe("8. the older kinds' fingerprints are what they were", () => {
     }
     const interview = testLib.outcomeWordingFingerprint("interview", { outcomeWording: {} });
     const remoteDrawn = wordsLib.outcomeLines("interview", wordsLib.OUTCOME_SAMPLE_MOVED, null);
-    assert.equal(remoteDrawn.received, "Here’s a new time for our conversation about your application:");
+    assert.equal(remoteDrawn.received, "We’ve found a new time for our conversation:");
     // The interview's fingerprint covers its remote form too: taken over the in person form alone, it would be another.
     const inPersonAlone = createHash("sha256").update(JSON.stringify(["interview", "", "", wordsLib.outcomeLines("interview", wordsLib.OUTCOME_SAMPLE, undefined)]), "utf8").digest("hex");
     assert.notEqual(interview, inPersonAlone);

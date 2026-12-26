@@ -164,7 +164,7 @@ const SIGN_OFF = "NAISI";
 /** The email's own way to say no more: a reply reaches the society's inbox. The page says it with the address. */
 export const WAITING_LIST_REPLY = "If you no longer want a place, reply to this email and tell us.";
 /** The interview email's first line when it changes the day, time or place of an interview already sent. */
-export const INTERVIEW_MOVED_FIRST = "Here’s a new time for our conversation about your application:";
+export const INTERVIEW_MOVED_FIRST = "We’ve found a new time for our conversation:";
 /** The interview email's closing line, its first words in bold. */
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
