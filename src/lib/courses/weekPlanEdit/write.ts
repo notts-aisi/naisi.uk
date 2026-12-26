@@ -372,10 +372,10 @@ export async function readWeeksFromTimeline(
     ok: true,
     changed: true,
     apply: (write: Transaction) => {
-      for (const address of removed) {
+      for (const weekId of removed) {
         // Judged above to hold no more than its title and settings, and no saved version.
-        if (docs.has(address)) write.delete(weeks.doc(address));
-        for (const id of stored.get(address)?.locks.keys() ?? []) write.delete(weeks.doc(address).collection(WEEK_LOCK_SUBCOLLECTION).doc(id));
+        if (docs.has(weekId)) write.delete(weeks.doc(weekId));
+        for (const id of stored.get(weekId)?.locks.keys() ?? []) write.delete(weeks.doc(weekId).collection(WEEK_LOCK_SUBCOLLECTION).doc(id));
       }
       write.update(runRef, { weekPlan: final, updatedAt: FieldValue.serverTimestamp() });
     },
