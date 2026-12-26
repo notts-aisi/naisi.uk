@@ -277,6 +277,7 @@ describe("the pill", () => {
       "features/tasks/components/TaskDetailModal.tsx": "the project's name for a reader who cannot edit the task, the only copy in the panel",
       "features/courses/AllocationBoard.tsx": "\"Facilitates <group>\" on a person's card, the only place that group is named on the card",
       "features/courses/RunEditor.tsx": "\"Spawned from <template>\", the only place the course template's name is shown",
+      "app/(public)/courses/[courseId]/apply/page.tsx": "a run's label above the apply form, an admin's handle shown nowhere else on the page",
     };
     const found = {};
     for (const file of sourceFiles(".tsx")) {
@@ -287,6 +288,20 @@ describe("the pill", () => {
     assert.deepEqual(Object.keys(found).sort(), Object.keys(KEEP_WHOLE).sort(), "a pill keeps its words whole without being listed here as a debt, or a listed one no longer does");
     for (const [file, count] of Object.entries(found)) assert.equal(count, 1, `${file}: more than one whole-words pill`);
     for (const [file, why] of Object.entries(KEEP_WHOLE)) assert.ok(why.length > 30, `${file}: needs its reason`);
+  });
+
+  test("a course's short name on the application review screen stays whole: today that screen draws its own pill, and the day it draws the kit's, the name is kept whole", () => {
+    const file = join(SRC, "features", "applications", "review", "ReviewScreen.tsx");
+    const code = readFileSync(file, "utf8");
+    const kitPill = /from "@\/components\/ui\/(Chip|Badge)"/.test(code);
+    // Every pill there whose words start with a course's short name.
+    const pills = [...code.matchAll(/<(Chip|Badge)\b([^>]*)>\s*\{[^}]*shortName\}/g)];
+    assert.ok(pills.length >= 3, "the review screen's course-name pills were not found: this test no longer reads that screen");
+    if (!kitPill) {
+      assert.match(code, /import \{[^}]*\bChip\b[^}]*\} from "\.\/parts";/, "the review screen's pill is neither its own nor the kit's");
+      return;
+    }
+    for (const [tag, , props] of pills) assert.match(props, /\skeepWhole\b/, `a course's short name is cut on the review screen: ${tag.slice(0, 80)}`);
   });
 
   test("Badge is the same pill", () => {
