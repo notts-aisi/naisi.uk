@@ -44,6 +44,44 @@ export function Refusal({
   );
 }
 
+/** The way on from every page that turns an intake's reviewer away: its Review tab, in these words. */
+export const GO_TO_REVIEW = "Go to Review";
+
+/**
+ * WHAT A REVIEWER IS SHOWN on a page of a programme that is its lead's and an
+ * admin's, with the way back to what they are here for. On a combined form,
+ * the programme's Applications tab, in the page's own words (`action`). On an
+ * intake of a per-course term (`perCourse`), whose applications are read on
+ * its Review tab, that tab, in the same words on every page.
+ */
+export function ReviewerRefusal({
+  roundId,
+  programmeId,
+  perCourse = false,
+  title,
+  action = "Go to applications",
+  children,
+}: {
+  roundId: string;
+  programmeId: string;
+  /** The programme is an intake of a per-course term. */
+  perCourse?: boolean;
+  title: string;
+  /** The way back's words on a combined form. */
+  action?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Refusal
+      title={title}
+      href={`${FORMS_PATH}/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/${perCourse ? "review" : "applications"}`}
+      action={perCourse ? GO_TO_REVIEW : action}
+    >
+      {children}
+    </Refusal>
+  );
+}
+
 export function NoFormHere() {
   return (
     <Refusal title="There is no application form here" href={FORMS_PATH} action="See application forms">

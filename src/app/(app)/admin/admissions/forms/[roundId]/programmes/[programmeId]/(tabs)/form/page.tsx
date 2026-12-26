@@ -1,5 +1,5 @@
 import FormBuilder from "@/features/applications/formBuilder/FormBuilder";
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { loadHubProgrammeForStaff } from "@/lib/applications/editor/load";
 import { loadFormScreen } from "@/lib/applications/intakes/formLoad";
@@ -29,14 +29,11 @@ export default async function IntakeFormPage({
   if (!db || !loaded || !isPerCourseReading(loaded.form)) return <NoProgrammeHere roundId={roundId} />;
   const screen = await loadFormScreen(db, user, roundId, programmeId);
   if (!screen) {
+    // Only an intake reaches here, so its reviewer is sent to its Review tab, as every page that turns one away does.
     return (
-      <Refusal
-        title="The application form is for the lead and admins"
-        href={`${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`}
-        action="Back to applications"
-      >
+      <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title="The application form is for the lead and admins">
         This course’s lead and admins write its questions. You can still read the applications.
-      </Refusal>
+      </ReviewerRefusal>
     );
   }
   return (

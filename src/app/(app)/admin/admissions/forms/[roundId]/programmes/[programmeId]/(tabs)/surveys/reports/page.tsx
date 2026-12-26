@@ -1,4 +1,4 @@
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import ReportCard from "@/features/courses/report/ReportCard";
@@ -42,12 +42,17 @@ export default async function ProgrammeSessionReportsPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  const base = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
   if (outcome.status === "not-yours") {
     return (
-      <Refusal title={RUN_REPORTS_WORDS.refusalTitle} href={`${base}/applications`} action={RUN_REPORTS_WORDS.refusalAction}>
+      <ReviewerRefusal
+        roundId={roundId}
+        programmeId={programmeId}
+        perCourse={outcome.perCourse === true}
+        title={RUN_REPORTS_WORDS.refusalTitle}
+        action={RUN_REPORTS_WORDS.refusalAction}
+      >
         {RUN_REPORTS_WORDS.refusalBody}
-      </Refusal>
+      </ReviewerRefusal>
     );
   }
   const { view } = outcome;

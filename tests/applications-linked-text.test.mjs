@@ -1214,14 +1214,6 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/features/applications/weeks/WeeksNotYours.tsx",
-    {
-      // CHANGED (December 2026): an intake's reviewer is sent to its Review tab, which opens for an intake, and a combined form's to Applications as before.
-      built: ['`${programmePath(roundId, programmeId)}/${perCourse ? "review" : "applications"}`'],
-      from: "the programme's own Applications tab, or an intake's Review tab, for a reviewer told Weeks is not theirs: made from the form's and the programme's ids in the address, encoded",
-    },
-  ],
-  [
     "src/features/applications/weeks/WeekPageView.tsx",
     {
       built: ["page.guide.href", "weekPreviewPath(roundId, programmeId, week.weekId)"],
@@ -1315,9 +1307,13 @@ const BUILT = new Map([
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`",
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}`",
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}`",
+        // CHANGED (December 2026): a reviewer's way back, the one every page that turns a reviewer away now draws.
+        '`${FORMS_PATH}/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/${perCourse ? "review" : "applications"}`',
         "href",
       ],
-      from: "the list of forms, and pages under it built from ids taken from the address",
+      from:
+        "the list of forms, and pages under it built from ids taken from the address; and a reviewer's way back from a page that is the lead's, " +
+        "to the programme's Applications tab or an intake's Review tab, from the same ids, encoded, and one of two fixed words",
     },
   ],
   [
@@ -1491,13 +1487,6 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports/page.tsx",
-    {
-      built: ["`${base}/applications`"],
-      from: "the programme's own Applications tab, for a reviewer told the session reports are not theirs: made from the form's and the programme's ids in the address, encoded. The way back to the Surveys tab is its row of views (SurveysViews). Nothing anybody typed",
-    },
-  ],
-  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     {
       built: [
@@ -1515,13 +1504,6 @@ const BUILT = new Map([
         'firstQuestionHref(`/admin/admissions/forms/${round}/programmes/${programmeKey}/question?group=${encodeURIComponent(group.id)}`, week.weekNumber, "reflection")',
       ],
       from: "the programme's own page of one question across the group, at the week's first reflection: its path from the form's and the programme's ids in the address, encoded, a live group's id and the week's number. Nothing anybody typed",
-    },
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/page.tsx",
-    {
-      built: ["`${base}/applications`", "`${base}/review`"],
-      from: "the way on from a reviewer's refusal of People: the programme's Applications tab on a combined form, an intake's Review on a per-course term, each the programme's own path from the term's and the programme's ids in the address, encoded, and a fixed word. Nothing anybody typed",
     },
   ],
   [
@@ -1709,13 +1691,6 @@ const BUILT = new Map([
     {
       built: ["action.href", "action.href"],
       from: "the Overview page's: a programme's Applications tab from the form's and the programme's ids (applicationsToReadOn), and the Requests page narrowed by the run's id (requestsForRunPath)",
-    },
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
-    {
-      built: ["`${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`"],
-      from: "the programme's applications tab, from the address's own round and programme ids (applicationFormPath), for a reviewer who is told the form is not theirs",
     },
   ],
   [

@@ -182,7 +182,8 @@ import {
 /** Why there is nobody to show: one answer, whatever the reason. */
 export type TeamPersonOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  /** `perCourse` as `loadHubProgrammeRun` answers it: true only for an intake, whose reviewer is sent to its Review tab. */
+  | { status: "not-yours"; perCourse?: true }
   | { status: "not-here"; back: string }
   | { status: "ok"; view: TeamPersonView };
 

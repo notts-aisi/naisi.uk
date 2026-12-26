@@ -1,4 +1,4 @@
-import { Refusal } from "@/features/applications/editor/Refusals";
+import { ReviewerRefusal } from "@/features/applications/editor/Refusals";
 
 /**
  * What somebody with a role on a programme who is neither an admin nor its
@@ -11,7 +11,8 @@ import { Refusal } from "@/features/applications/editor/Refusals";
  * applications, and is not shown the people once they hold a place.
  *
  * The way back is to the applications: the combined form's Applications tab,
- * or on an intake of a per-course term (`perCourse`) its own Review tab.
+ * or on an intake of a per-course term (`perCourse`) its own Review tab, as
+ * every page that turns an intake's reviewer away says it (`ReviewerRefusal`).
  */
 export default function NotYours({
   roundId,
@@ -26,16 +27,12 @@ export default function NotYours({
   perCourse?: boolean;
 }) {
   return (
-    <Refusal
-      title={`Only the programme’s lead and admins can open ${tab}`}
-      href={`/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/${perCourse ? "review" : "applications"}`}
-      action={perCourse ? "Go to Review" : "Go to applications"}
-    >
+    <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse={perCourse} title={`Only the programme’s lead and admins can open ${tab}`}>
       {tab === "Groups"
         ? "Groups shows who is in which group and when the people holding a place are free, by name, so only the programme’s lead or an admin can open it."
         : tab === "Coursework"
           ? "Coursework shows what everybody holding a place has written, by name, so only the programme’s lead or an admin can open it."
           : "Attendance shows every group’s register, by name, so only the programme’s lead or an admin can open it."}
-    </Refusal>
+    </ReviewerRefusal>
   );
 }

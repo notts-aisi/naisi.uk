@@ -37,7 +37,7 @@ export default async function TeamPersonPage({ params }: { params: Promise<{ rou
   const db = getAdminDb();
   const outcome = db ? await loadTeamPersonPage(db, user, roundId, programmeId, uid) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" perCourse={outcome.perCourse} />;
   if (outcome.status === "not-here") {
     return (
       <Refusal title={PERSON_NOT_HERE_TITLE} href={outcome.back} action={BACK_TO_PEOPLE}>

@@ -183,9 +183,9 @@ export const NOT_YOURS_WHY =
 
 /**
  * The same refusal on an intake of a per-course term, whose People tab draws
- * nobody's week, with the way to the intake's Review, which its reviewer
- * opens (Applications is the combined form's and shows nothing for one).
+ * nobody's week. Its way on is the intake's Review, which its reviewer opens,
+ * in the words every page that turns an intake's reviewer away uses
+ * (`ReviewerRefusal`).
  */
 export const NOT_YOURS_WHY_INTAKE =
   "People lists everyone who holds a place or gave it back, by name, with their replies, so only the programme’s lead or an admin can open it.";
-export const GO_TO_REVIEW = "Go to Review";

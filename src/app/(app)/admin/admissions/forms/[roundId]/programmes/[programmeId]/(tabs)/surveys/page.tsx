@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { SurveysFrame, surveysLandingFor, surveysViewPath } from "@/features/applications/surveys/SurveysViews";
 import SurveysOverview from "@/features/surveys/lead/SurveysOverview";
@@ -58,13 +58,15 @@ export default async function ProgrammeSurveysPage({
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
-      <Refusal
+      <ReviewerRefusal
+        roundId={roundId}
+        programmeId={programmeId}
+        perCourse={outcome.perCourse === true}
         title={LEAD_TAB_WORDS.refusalTitle}
-        href={`/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`}
         action={LEAD_TAB_WORDS.refusalAction}
       >
         {LEAD_TAB_WORDS.refusalBody}
-      </Refusal>
+      </ReviewerRefusal>
     );
   }
   const { view } = outcome;
