@@ -120,7 +120,7 @@ export function menuKey(press: MenuKeyPress, menu: MenuLike, active: unknown, le
   else if (press.key === "End" && at >= 0) next = answers.length - 1;
   if (next === null) return false;
   press.preventDefault();
-  answers[next].focus();
+  answers.at(next)?.focus();
   return true;
 }
 
