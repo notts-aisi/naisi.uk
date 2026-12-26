@@ -50,6 +50,12 @@ const made = makeWorld("__programmesMenu", [
   ],
   ["./home.module.css", CLASS_NAMES],
   ["./ProgrammesHome.module.css", CLASS_NAMES],
+  // The route also lists a per-course term's intakes, whose counts are kept
+  // for a minute with Next's data cache (`@/lib/cache/askedForAMinute`). This
+  // world has no such term, so nothing is counted: a cache that keeps nothing
+  // stands in for Next's, which needs a request around it.
+  ["next/cache", "export function unstable_cache(cb) { return (...args) => cb(...args); }"],
+  ["next/navigation", "export function unstable_rethrow() {}"],
 ]);
 const { world, reset, loadTs } = made;
 

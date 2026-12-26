@@ -55,8 +55,8 @@ import { decode, encode } from "./keepJson";
  * wrapper calls `live`, the read this page made before it was cached,
  * unchanged: it fails or answers as it always did (an error the old read
  * threw is thrown again, one it swallowed is swallowed again). Nothing but
- * the three pages and the footer calls a wrapper made here, so every other
- * caller of `live` is untouched. Next's own errors (a redirect, a not-found)
+ * the three pages, the footer and the menu's count calls a wrapper made here,
+ * so every other caller of `live` is untouched. Next's own errors (a redirect, a not-found)
  * are rethrown, never read as a failure.
  *
  * Names are keys: two reads with one name would share entries, so a name used
@@ -70,7 +70,11 @@ import { decode, encode } from "./keepJson";
  * refuses, and can never let anybody in.
  *
  * The result is shared by every visitor and cannot depend on who is asking:
- * nothing here reads a cookie, a header or the address.
+ * nothing here reads a cookie, a header or the address. A read whose answer
+ * is one person's takes that person as an ARGUMENT, so they are part of the
+ * key and nobody else is ever handed their entry: the menu's count of the
+ * applications waiting for one reader on one intake
+ * (`@/lib/applications/intakes/menuCounts.ts`) is the one such read.
  *
  * Values cross the cache as the string `keepJson.ts` makes, so a Date, a Map
  * and a Set survive it.

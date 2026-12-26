@@ -5364,8 +5364,17 @@ const PER_COURSE_READERS = new Map([
       why:
         "the intakes the menu lists under Courses: every per-course term through readEveryTerm, each intake the " +
         "caller has a role on (roleOnIntake, held to the bar of the role), by short name with the address its role " +
-        "opens, and its Review N from readIntakeList's own queue while it takes applications; it hands on names, " +
+        "opens, and its Review N through keptIntakeWaiting while it takes applications; it hands on names, " +
         "addresses and counts, nothing else of the term",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/menuCounts.ts",
+    {
+      doors: ["keptIntakeWaiting"],
+      why:
+        "one reader's Review N on one intake, readIntakeWaiting's number kept for a minute per reader and intake; " +
+        "it hands on a whole number and nothing else of the term",
     },
   ],
   [
@@ -5525,8 +5534,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/review/read.ts",
     {
-      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor"],
-      why: "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld",
+      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting"],
+      why:
+        "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld; " +
+        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu",
     },
   ],
   [

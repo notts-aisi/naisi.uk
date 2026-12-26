@@ -9,8 +9,8 @@ import { aboutYouFromAccount } from "../../applicant/account";
 import { roleOnIntake, withoutOwnApplication, type IntakeRole } from "../access";
 import { accountIsRefused } from "../accountApproval";
 import { isIdPart } from "../collections";
-import { NOT_FOUND_ERROR, ONLY_DECIDERS } from "./model";
-import { NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
+import { NOT_FOUND_ERROR, ONLY_DECIDERS, type StageName } from "./model";
+import { NO_FILTERS, NO_NAME, allFor, oneFor, queueFor, uidsMatching, type AllView, type DeciderApplicationView, type Filters, type QueueView, type ReviewerApplicationView } from "./project";
 import { contextOfWorld, factsOf, gateFor, loadWorld, readRoleOnIntake, type World } from "./world";
 
 /**
@@ -167,6 +167,39 @@ export async function readReviewSetup(db: Firestore, user: SessionUser, termId: 
       candidates,
     },
   };
+}
+
+/** The stages of the deciders' list an application waits at: nobody has decided it yet, read or not. */
+const STILL_TO_READ_OR_DECIDE: ReadonlySet<StageName> = new Set(["sent", "in-review"]);
+
+/**
+ * HOW MANY APPLICATIONS WAIT FOR THIS READER ON THE INTAKE, as the Review tab
+ * draws them, for "Review N" beside it in the menu. Null for a caller with no
+ * role on it, and for no such intake.
+ *
+ *  - A decider (an admin, the intake's lead): the rows of the deciders' list
+ *    ("All applications", `allFor`, with no filter) at the stage `sent` or
+ *    `in-review`: still to be read or decided. One decided and not yet sent
+ *    (Ready to send, On hold, Interviews) waits for nobody's reading, and is
+ *    not counted. The stage is the list's own, so the menu and the tab cannot
+ *    count two ways.
+ *  - A reviewer: what is left in their own queue ("My queue", `queueFor`'s
+ *    `left`), through their own gate, never a decider's number.
+ *
+ * It reads what the tab reads (`loadWorld`), after the role, and no name or
+ * account beside it. It throws when a read fails, so a caller that keeps the
+ * answer keeps only one the database gave.
+ */
+export async function readIntakeWaiting(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<number | null> {
+  const opened = await open(db, user, termId, intakeId);
+  if (!opened) return null;
+  const { world, role } = opened;
+  const gate = gateFor(user, world);
+  const context = contextOfWorld(world, new Map());
+  if (isDeciderRole(role)) {
+    return allFor(factsOf(world), context, gate, NO_FILTERS).rows.filter((row) => STILL_TO_READ_OR_DECIDE.has(row.stage)).length;
+  }
+  return queueFor(user.uid, factsOf(world), context, gate).left;
 }
 
 /** What a page needs to know before it draws a tab: the caller's role on the intake, or null. */
