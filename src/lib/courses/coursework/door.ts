@@ -63,6 +63,8 @@ export async function openCourseworkDoor(
   if (!view.run) return { ok: false, status: 409, error: COURSEWORK_DOOR_WORDS.noRun };
   const runId = view.run.id;
 
+  let holders: PlaceHolder[];
+  let people: RunPeople;
   if (isPerCourseReading(form)) {
     // An intake: the places sent and still held, by the hub's one answer,
     // asked before anybody's seat or week is read here. It answers a
@@ -70,22 +72,22 @@ export async function openCourseworkDoor(
     const places = await hubPlacesOn(db, user, form, programmeId);
     if (places.status === "not-yours") return { ok: false, status: 403, error: COURSEWORK_DOOR_WORDS.notYours };
     if (places.status !== "ok") return { ok: false, status: 404, error: COURSEWORK_DOOR_WORDS.notHere };
-    const people = await loadRunPeople(db, runId);
-    const weeks = await loadRunWeeks(db, runId, [...people.facilitatorsOf.keys()], archivedRecordGroupsOf(people));
-    return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders: places.places.holders, people, weeks };
+    holders = places.places.holders;
+    people = await loadRunPeople(db, runId);
+  } else {
+    // A combined form, as the gate read it. Nobody holds a place until
+    // decision day, and a list of everybody read before it could tell the
+    // person looking where their own application stands: so nothing is read
+    // until the term is marked as sent.
+    if (form.decisionsSentAt === null) return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders: [], people: NOBODY, weeks: [] };
+    const [applications, decisions, read] = await Promise.all([
+      listSentApplications(db, form),
+      listDecisions(db, form.round.id),
+      loadRunPeople(db, runId),
+    ]);
+    holders = placeHoldersOn(form, programmeId, applications.filter(isInTerm), decisions);
+    people = read;
   }
-
-  // A combined form, as the gate read it. Nobody holds a place until
-  // decision day, and a list of everybody read before it could tell the
-  // person looking where their own application stands: so nothing is read
-  // until the term is marked as sent.
-  if (form.decisionsSentAt === null) return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders: [], people: NOBODY, weeks: [] };
-  const [applications, decisions, people] = await Promise.all([
-    listSentApplications(db, form),
-    listDecisions(db, form.round.id),
-    loadRunPeople(db, runId),
-  ]);
-  const holders = placeHoldersOn(form, programmeId, applications.filter(isInTerm), decisions);
   const weeks = await loadRunWeeks(db, runId, [...people.facilitatorsOf.keys()], archivedRecordGroupsOf(people));
   return { ok: true, viewer: view.viewer, runId, programmeName: view.programmeName, holders, people, weeks };
 }
