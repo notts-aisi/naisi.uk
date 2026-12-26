@@ -77,7 +77,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "reviewer:a reviewer's queue lists every sent application by name, with no address",
     "reviewer:a reviewer reads an application, scores it, notes it, leans, flags it and submits",
     "reviewer:the queue shows it submitted, and another reviewer sees none of those scores, leans or flags",
-    "lead:four decisions are added to Ready to send: accept, let's talk with an https booking link, another course and not this time",
+    "lead:four decisions are added to Ready to send: accept, the waiting list with a line from the lead, another course and not this time",
     "lead:one person is put on hold with a reason",
     "negative:a reviewer opening an admin-only page is told there is no form here, and an admin-only request is refused",
     "negative:an Autumn application still opens and draws what its record holds",
