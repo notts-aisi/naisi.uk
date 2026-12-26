@@ -195,36 +195,38 @@ export default function NewIntake({
 
       <div className={styles.guided}>
         <div className={styles.side}>
-          <Card padding="md" as="nav" aria-label="Steps">
-            <ol className={styles.steps}>
-              {steps.map((each, at2) => (
-                <li key={each.key}>
-                  <HydratedButton
-                    type="button"
-                    className={`${styles.stepButton} ${each.key === step.key ? styles.stepCurrent : ""}`}
-                    aria-current={each.key === step.key ? "step" : undefined}
-                    onClick={() => go(each.key)}
-                  >
-                    <span className={`${styles.stepMark} ${each.state === "done" ? styles.stepMarkDone : ""}`} aria-hidden="true">
-                      {each.state === "done" ? (
-                        <svg viewBox="0 0 16 16" width="12" height="12" focusable="false">
-                          <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      ) : (
-                        at2 + 1
-                      )}
-                    </span>
-                    <span className={styles.stepText}>
-                      <span className={styles.stepTitle}>{each.title}</span>
-                      <span className={styles.quiet}>{each.line}</span>
-                    </span>
-                    <Chip tone={PILL_TONE[each.state]} size="sm">
-                      {STEP_WORDS[each.state]}
-                    </Chip>
-                  </HydratedButton>
-                </li>
-              ))}
-            </ol>
+          <Card padding="md">
+            <nav aria-label="Steps">
+              <ol className={styles.steps}>
+                {steps.map((each, at2) => (
+                  <li key={each.key}>
+                    <HydratedButton
+                      type="button"
+                      className={`${styles.stepButton} ${each.key === step.key ? styles.stepCurrent : ""}`}
+                      aria-current={each.key === step.key ? "step" : undefined}
+                      onClick={() => go(each.key)}
+                    >
+                      <span className={`${styles.stepMark} ${each.state === "done" ? styles.stepMarkDone : ""}`} aria-hidden="true">
+                        {each.state === "done" ? (
+                          <svg viewBox="0 0 16 16" width="12" height="12" focusable="false">
+                            <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        ) : (
+                          at2 + 1
+                        )}
+                      </span>
+                      <span className={styles.stepText}>
+                        <span className={styles.stepTitle}>{each.title}</span>
+                        <span className={styles.quiet}>{each.line}</span>
+                      </span>
+                      <Chip tone={PILL_TONE[each.state]} size="sm">
+                        {STEP_WORDS[each.state]}
+                      </Chip>
+                    </HydratedButton>
+                  </li>
+                ))}
+              </ol>
+            </nav>
           </Card>
 
           <Card padding="md" as="section" aria-label="Open applications">
