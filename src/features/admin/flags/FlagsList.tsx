@@ -6,6 +6,7 @@ import AdminsOnly from "@/components/ui/AdminsOnly";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
 import InitialsChip from "@/components/ui/InitialsChip";
 import Notice from "@/components/ui/Notice";
@@ -28,7 +29,7 @@ import {
   AdminTable,
   useClientPagination,
 } from "../adminList";
-import { openList } from "./flagCalls";
+import { openList, removeFlag } from "./flagCalls";
 import { FLAG_TONES } from "./flagTones";
 import styles from "./FlagsList.module.css";
 
@@ -47,6 +48,10 @@ const dayOf = (iso: string | null) => (iso ? flagDayWords(flagToday(new Date(iso
  * before it answers (`POST /api/admin/flags/open`): once each time the page
  * is drawn, and again on Refresh. The filters and the search work on what was
  * drawn and ask the server nothing.
+ *
+ * A flag on an account that has been deleted (left behind by a deletion that
+ * failed part way) has no name and no record page: its row says the account
+ * has been deleted, and offers the one thing left to do, removing it.
  */
 export default function FlagsList() {
   const [rows, setRows] = useState<FlagListRow[] | null>(null);
@@ -58,6 +63,10 @@ export default function FlagsList() {
   // One drawing per visit to the page: a development build runs an effect
   // twice, and each drawing is an opening of everybody on it.
   const drawn = useRef(false);
+  // A flag on an account that has been deleted, being removed from here.
+  const [removing, setRemoving] = useState<FlagListRow | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeProblem, setRemoveProblem] = useState<string | null>(null);
 
   async function draw(refresh: boolean) {
     if (refresh) setRefreshing(true);
@@ -193,12 +202,28 @@ export default function FlagsList() {
                 {shown.map((row) => (
                   <tr key={`${row.uid}-${row.entryId}`}>
                     <td className={styles.personCell}>
-                      <div className={styles.person}>
-                        <InitialsChip name={row.name} uid={row.uid} size="lg" />
-                        <Link href={recordFromFlags(row.uid)} className={styles.name}>
-                          <StaffNameText name={{ name: row.name, goBy: row.goBy, apart: null, note: null }} />
-                        </Link>
-                      </div>
+                      {row.accountGone ? (
+                        <div className={styles.gone}>
+                          <span className={styles.goneWords}>This account has been deleted.</span>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => {
+                              setRemoveProblem(null);
+                              setRemoving(row);
+                            }}
+                          >
+                            Remove the flag
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className={styles.person}>
+                          <InitialsChip name={row.name} uid={row.uid} size="lg" />
+                          <Link href={recordFromFlags(row.uid)} className={styles.name}>
+                            <StaffNameText name={{ name: row.name, goBy: row.goBy, apart: null, note: null }} />
+                          </Link>
+                        </div>
+                      )}
                     </td>
                     <td data-label="Flag">
                       <Chip tone={FLAG_TONES[row.kind]} size="sm">
@@ -229,6 +254,37 @@ export default function FlagsList() {
           )}
 
           <p className={styles.quiet}>Those due a second look come first, then the newest.</p>
+          <ConfirmDialog
+            open={removing !== null}
+            onClose={() => setRemoving(null)}
+            title="Remove this flag?"
+            body="The account it is about has been deleted, so this is the only place the flag can be removed."
+            facts={[
+              { label: "Goes", value: "The flag and its words, with who set it and when." },
+              { label: "Stays", value: "The list of who opened this record." },
+            ]}
+            emails={{ count: 0 }}
+            confirmLabel="Remove the flag"
+            cancelLabel="Keep the flag"
+            danger
+            closeOnConfirm={false}
+            busy={removeBusy}
+            busyLabel="Removing…"
+            problem={removeProblem}
+            onConfirm={(_reason, close) => {
+              const row = removing;
+              if (!row) return;
+              setRemoveBusy(true);
+              setRemoveProblem(null);
+              removeFlag(row.uid, row.entryId)
+                .then(() => {
+                  close();
+                  void draw(true);
+                })
+                .catch((err: unknown) => setRemoveProblem(err instanceof Error ? err.message : "Could not remove the flag."))
+                .finally(() => setRemoveBusy(false));
+            }}
+          />
           <AdminListFooter
             shownCount={shownCount}
             total={total}
@@ -237,6 +293,7 @@ export default function FlagsList() {
             onRefresh={() => void draw(true)}
             refreshing={refreshing}
             noun="flags"
+            moreLabel="Show more"
           />
         </div>
       )}

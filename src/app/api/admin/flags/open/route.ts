@@ -61,12 +61,14 @@ export async function POST() {
       .map((doc) => normalizeMemberConductFlag(doc.id, doc.data() ?? {}, today))
       .filter((record) => record.entries.length > 0);
     const accounts = flagged.length > 0 ? await db.getAll(...flagged.map((record) => db.collection("users").doc(record.uid))) : [];
+    // An account that has been deleted, with its flags left behind by a
+    // deletion that failed part way, has no name to show: its row says so,
+    // and the only thing an admin can do with it is remove its flags.
     const people: FlagListSource[] = flagged.map((record, at) => {
       const account = accounts[at];
-      const name = account?.exists
-        ? staffNameOf(accountNamesOf(account.data()), "An account with no name")
-        : { name: "An account no longer here", goBy: null };
-      return { uid: record.uid, name: name.name, goBy: name.goBy, entries: record.entries };
+      if (!account?.exists) return { uid: record.uid, name: "", goBy: null, accountGone: true, entries: record.entries };
+      const name = staffNameOf(accountNamesOf(account.data()), "An account with no name");
+      return { uid: record.uid, name: name.name, goBy: name.goBy, accountGone: false, entries: record.entries };
     });
 
     // Recorded before anything of the list is answered.

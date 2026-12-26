@@ -145,7 +145,7 @@ export type FlagEntry = {
   changedByUid: string | null;
   changedByName: string | null;
   changedAt: Date | null;
-  /** The day to look at it again, a London civil date ("2027-09-06"). */
+  /** The day to look at it again, a London civil date, "YYYY-MM-DD". */
   lookAgainOn: string;
 };
 
@@ -177,7 +177,7 @@ function record(v: unknown): Raw {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** True for a real "YYYY-MM-DD" civil date ("2027-02-31" is not one). */
+/** True for a real "YYYY-MM-DD" civil date: the thirty-first of February is not one. */
 export function isFlagDay(value: unknown): value is string {
   if (typeof value !== "string" || !DAY.test(value)) return false;
   const ms = Date.parse(`${value}T00:00:00Z`);
@@ -593,20 +593,20 @@ export function defaultLookAgainOn(terms: readonly { startsOn: string | null; en
   return addMonths(today, 6);
 }
 
-/** "Mon 6 Sep 2027", read at midday UTC so no clock change moves it. */
+/** A civil date as words, weekday, day, month and year, read at midday UTC so no clock change moves it. */
 export function flagDayWords(day: string): string {
   if (!isFlagDay(day)) return "";
   return formatSiteDate(new Date(`${day}T12:00:00Z`), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-/** "Mon 5 Apr", with the year when it is not this year's, in London. */
+/** An instant's day as words, weekday, day and month, with the year when it is not this year's, in London. */
 export function flagWhenWords(at: Date | null, now: Date = new Date()): string {
   if (!at) return "a day not recorded";
   const sameYear = formatSiteDate(at, { year: "numeric" }) === formatSiteDate(now, { year: "numeric" });
   return formatSiteDate(at, sameYear ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-/** "10:14am", "6pm", in London. */
+/** An instant's time of day in the house's clock (minutes only when they are not nought), in London. */
 export function flagClockWords(at: Date): string {
   const [hour, minute] = formatSiteDate(at, { hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
   const twelve = hour % 12 === 0 ? 12 : hour % 12;
@@ -745,6 +745,7 @@ export function projectFlagRecordForAdmin(entries: readonly FlagEntry[], opening
 /** One flag on the Flags page: whose it is, its kind, what it is about, who set it and when, its day. Never its reason. */
 export type FlagListRow = {
   uid: string;
+  /** Empty when the account has been deleted: there is no name to show. */
   name: string;
   /** The name they go by, when it adds something to the full name. */
   goBy: string | null;
@@ -755,9 +756,14 @@ export type FlagListRow = {
   setAt: string | null;
   lookAgainOn: string;
   due: boolean;
+  /**
+   * The account the flag is about has been deleted and the flags were left
+   * behind (a deletion that failed part way). Such a flag can only be removed.
+   */
+  accountGone: boolean;
 };
 
-export type FlagListSource = { uid: string; name: string; goBy: string | null; entries: readonly FlagEntry[] };
+export type FlagListSource = { uid: string; name: string; goBy: string | null; accountGone: boolean; entries: readonly FlagEntry[] };
 
 /**
  * EVERY FLAG, AS THE FLAGS PAGE IS SENT IT: one row a flag, those due a second
@@ -780,6 +786,7 @@ export function projectFlagListForAdmin(people: readonly FlagListSource[], today
         setAt: iso(entry.setAt),
         lookAgainOn: entry.lookAgainOn,
         due: isFlagDue(entry, today),
+        accountGone: person.accountGone,
       });
     }
   }
