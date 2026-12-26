@@ -470,10 +470,15 @@ describe("4. the guided page", () => {
     assert.equal(propsOf(unknown).initialStep, null);
   });
 
-  test("a reviewer is sent to Review; the lead of another intake and a lapsed lead are shown no programme", async () => {
+  test("a reviewer is turned away with the way to Review; the lead of another intake and a lapsed lead are shown no programme", async () => {
     fresh();
+    // CHANGED ON PURPOSE: the reviewer was forwarded to Review; every page of an intake now turns its reviewer
+    // away in place with the one refusal and its "Go to Review", and this page does the same.
     const reviewer = await draw("lloyd", on(INTAKE));
-    assert.equal(reviewer.to, `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/review`);
+    assert.equal(reviewer.to, null);
+    assert.equal(propsOf(reviewer), null);
+    assert.match(reviewer.text, /Setting up this course is for the lead and admins/);
+    assert.match(reviewer.html, new RegExp(`href="/admin/admissions/forms/${TERM}/programmes/${INTAKE}/review"[^>]*>Go to Review<`));
     const other = await draw("tess");
     assert.equal(propsOf(other), null);
     world.db.poke("users/nadia", { suRecognised: false });

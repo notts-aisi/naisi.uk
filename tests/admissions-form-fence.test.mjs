@@ -5768,7 +5768,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
-    { doors: [], why: "the guided page that starts an intake, through loadIntakeSetUp: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
+    { doors: [], why: "the guided page that starts an intake, through loadIntakeSetUp: an admin and the intake's lead, a reviewer turned away with the way to Review, a combined form to its own address" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from/route.ts",
@@ -5785,7 +5785,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings/page.tsx",
-    { doors: [], why: "an intake's Settings, through loadIntakeSetUp: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
+    { doors: [], why: "an intake's Settings, through loadIntakeSetUp: an admin and the intake's lead, a reviewer turned away with the way to Review, a combined form to its own address" },
   ],
   [
     "src/features/applications/intakeHome/IntakeFrame.tsx",

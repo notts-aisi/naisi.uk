@@ -7,7 +7,7 @@
  * This suite holds:
  *
  * 1. WHO IS SHOWN IT: an admin and the intake's lead; the intake's reviewer is
- *    sent to Review; a lead whose standing has lapsed, the lead of another
+ *    turned away with the way to Review; a lead whose standing has lapsed, the lead of another
  *    intake, SU-recognised committee named on nothing and a programme that
  *    does not exist are shown there is no programme here; a member and
  *    somebody signed out never reach the page; a combined form keeps its own
@@ -102,10 +102,16 @@ describe("1. who is shown an intake's Settings", () => {
     }
   });
 
-  test("its reviewer is sent to Review, where their queue is", async () => {
+  test("its reviewer is turned away with the way to Review, in the words every page that turns one away uses", async () => {
+    // CHANGED ON PURPOSE: the reviewer was forwarded to Review; every page of an intake now turns its reviewer
+    // away in place with the one refusal and its "Go to Review", and this page does the same.
     fresh();
     const drawn = await draw("lloyd");
-    assert.equal(drawn.to, `${hub}/review`);
+    assert.equal(drawn.to, null);
+    assert.equal(viewOf(drawn), null);
+    assert.match(drawn.text, /Settings are for the lead and admins/);
+    assert.match(drawn.html, new RegExp(`href="${hub}/review"[^>]*>Go to Review<`));
+    assert.doesNotMatch(drawn.text, /Who leads and reviews/);
   });
 
   test("a lapsed lead, the lead of another intake and committee named on nothing are shown there is no programme here", async () => {

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Chip from "@/components/ui/Chip";
 import PageHead from "@/components/ui/PageHead";
 import shared from "@/features/applications/editor/editor.module.css";
-import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import frame from "@/features/applications/intakeHome/IntakeFrame.module.css";
 import NewIntake from "@/features/applications/intakeSetUp/NewIntake";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
@@ -24,9 +24,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  *
  * Outside the intake's tabs, so it draws its own head: the way back to
  * Courses, the course and term, and how far setting up has come. For an admin
- * and the intake's lead (`loadIntakeSetUp`); its reviewer is sent to Review,
- * anybody else is shown there is no programme here, and a programme on a
- * combined form is sent to its own address. `?step=` opens one step.
+ * and the intake's lead (`loadIntakeSetUp`); its reviewer is turned away with
+ * the way to Review, in the words every page that turns one away uses
+ * (`ReviewerRefusal`), anybody else is shown there is no programme here, and a
+ * programme on a combined form is sent to its own address. `?step=` opens one
+ * step.
  */
 
 const STEP_KEYS: readonly StepKey[] = ["course", "dates", "places", "joining", "who", "questions", "emails", "page"];
@@ -43,8 +45,14 @@ export default async function NewIntakePage({
   const now = new Date();
   const outcome = db ? await loadIntakeSetUp(db, user, roundId, programmeId, now, { lastTerm: true }) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
+  if (outcome.status === "not-yours") {
+    return (
+      <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title="Setting up this course is for the lead and admins">
+        This course’s lead and admins set it up for the term. You can still read the applications.
+      </ReviewerRefusal>
+    );
+  }
   const base = `${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
-  if (outcome.status === "not-yours") redirect(`${base}/review`);
   if (outcome.status === "combined") redirect(base);
 
   const { view } = outcome;

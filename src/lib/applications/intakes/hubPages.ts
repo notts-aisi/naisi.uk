@@ -55,6 +55,8 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "ratings",
   "anonymous-feedback",
   "settings",
+  // The guided page that sets an intake up: outside the tabs, so never a tab, and reached from the home's checklist.
+  "set-up",
 ]);
 
 /**

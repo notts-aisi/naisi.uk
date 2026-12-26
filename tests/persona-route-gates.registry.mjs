@@ -5899,7 +5899,7 @@ export const PAGES = {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
       "The admissions tree's gate, then the page's own: starting an intake is its lead's and an admin's, asked of the intake at " +
-      "the point of use, so a reviewer is sent to Review before anything of the intake is read, and a programme the caller has " +
+      "the point of use, so a reviewer is turned away with the way to Review before anything else of the intake is read, and a programme the caller has " +
       "no role on, or one that does not exist, renders 'there is no programme here' with a 200. The lead persona is admitted as " +
       "an approveCourse holder is (appointing a lead sets the flag the tree reads), and with an address that names nothing is " +
       "drawn the same not-here state.",
@@ -5908,7 +5908,7 @@ export const PAGES = {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
       "The admissions tree's gate, then the programme layout's and the page's own: an intake's Settings are its lead's and an " +
-      "admin's, asked of the intake at the point of use, so a reviewer is sent to Review before anything of the intake is read, " +
+      "admin's, asked of the intake at the point of use, so a reviewer is turned away with the way to Review before anything else of the intake is read, " +
       "and a programme the caller has no role on, or one that does not exist, renders 'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), and with an " +
       "address that names nothing is drawn the same not-here state.",

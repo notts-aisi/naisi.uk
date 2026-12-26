@@ -2467,8 +2467,11 @@ directions against what each page's entry in
 view or a link to a page that may still be shut asks that list first
 (`hubPageOpens`), so the step that opens a page adds it there and every way to
 it is drawn from then on. Times, Publish, Pitches, Teams, Check-ins, the
-Overview and Settings are among the pages not on it, and nothing on an
-intake's pages leads to them. `tests/intake-hub-links.test.mjs` walks every
+Overview and a combined form's Settings (`setup`) are among the pages not on
+it, and nothing on an intake's pages leads to them. An intake has its own
+Settings (`settings`, its last tab from the day it exists) and the guided
+page that sets it up (`set-up`, outside the tabs and never one), and both are
+on it. `tests/intake-hub-links.test.mjs` walks every
 page on the list, the head and tabs over them and every link and forward
 between them, as the intake's lead and an admin, in the run's second week and
 before its groups go out, and fails on a link to a page that is not on the
