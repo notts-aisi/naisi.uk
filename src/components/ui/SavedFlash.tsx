@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { londonClockLabel } from "@/lib/courses/londonLabels";
+import Button from "./Button";
 import styles from "./SavedFlash.module.css";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
@@ -11,21 +13,51 @@ const IN_MS = 120;
 const HOLD_MS = 1400;
 const OUT_MS = 200;
 
-const ERROR_MESSAGE = "Couldn't save — your last change isn't stored.";
+export const SAVING_WORDS = "Saving…";
+export const SAVED_WORDS = "Saved";
+export const NOT_SAVED_WORDS = "Not saved. Check your connection.";
+export const TRY_AGAIN_WORDS = "Try again";
+
+/** "Saved 5:42pm", read in London; "Saved" when there is no usable time. */
+export function savedWords(at?: Date | number | null): string {
+  if (at === null || at === undefined) return SAVED_WORDS;
+  const when = at instanceof Date ? at : new Date(at);
+  return Number.isNaN(when.getTime()) ? SAVED_WORDS : `${SAVED_WORDS} ${londonClockLabel(when)}`;
+}
+
+type Props = {
+  state: SaveState;
+  /**
+   * When the save landed. Given, the line reads "Saved 5:42pm" and stays
+   * beside what was saved, because a time is worth reading later. Without
+   * it, "Saved" shows for a moment and goes.
+   */
+  at?: Date | number | null;
+  /**
+   * Given, a save that failed offers "Try again" beside its words, so the
+   * same line says what went wrong and what to do.
+   */
+  onRetry?: () => void;
+};
 
 /**
- * Inline feedback for keep-working saves: check-offs, ratings, autosave.
+ * SAVING, ONE WAY: the line beside what was saved. It never covers the page.
+ *
+ * Inline feedback for keep-working saves: check-offs, ratings, autosave, a
+ * field that saves itself. "Saving…" while it goes; "Saved", or "Saved
+ * 5:42pm" with a time, when it lands; "Not saved. Check your connection."
+ * when it did not, with "Try again" if the caller can.
  *
  * The parent owns `state` as the save *result* and may leave it at "saved"
- * indefinitely; the flash owns its own lifetime and returns to visually idle
- * on an internal timer. A fresh flash therefore needs the state to leave
- * "saved" and come back (idle → saving → saved), which is what every real
- * save cycle does.
+ * indefinitely; without a time the flash owns its own lifetime and returns to
+ * visually idle on an internal timer. A fresh flash therefore needs the state
+ * to leave "saved" and come back (idle → saving → saved), which is what every
+ * real save cycle does.
  *
- * Errors are the exception: they persist until the parent clears them, since
- * the member needs to know the change didn't land.
+ * Errors persist until the parent clears them, since the reader needs to know
+ * the change didn't land.
  */
-export default function SavedFlash({ state }: { state: SaveState }) {
+export default function SavedFlash({ state, at, onRetry }: Props) {
   const [phase, setPhase] = useState<"in" | "out" | "gone">("gone");
 
   useEffect(() => {
@@ -43,20 +75,33 @@ export default function SavedFlash({ state }: { state: SaveState }) {
     };
   }, [state]);
 
-  const showSaved = state === "saved" && phase !== "gone";
+  const words = savedWords(at);
+  // A time keeps the line: it is a fact about the page, not a flash.
+  const stays = words !== SAVED_WORDS;
+  const showSaved = state === "saved" && (stays || phase !== "gone");
+  const leaving = !stays && phase === "out";
 
   return (
     <span className={styles.root} role="status" aria-live="polite">
-      {state === "saving" && <span className={styles.saving}>Saving…</span>}
+      {state === "saving" && <span className={styles.saving}>{SAVING_WORDS}</span>}
       {showSaved && (
-        <span className={phase === "out" ? `${styles.saved} ${styles.leaving}` : styles.saved}>
+        <span className={leaving ? `${styles.saved} ${styles.leaving}` : styles.saved}>
           <span className={styles.check} aria-hidden="true">
             ✓
           </span>
-          Saved
+          {words}
         </span>
       )}
-      {state === "error" && <span className={styles.error}>{ERROR_MESSAGE}</span>}
+      {state === "error" && (
+        <>
+          <span className={styles.error}>{NOT_SAVED_WORDS}</span>
+          {onRetry && (
+            <Button type="button" variant="secondary" size="sm" className={styles.retry} onClick={onRetry}>
+              {TRY_AGAIN_WORDS}
+            </Button>
+          )}
+        </>
+      )}
     </span>
   );
 }

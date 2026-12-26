@@ -1,0 +1,266 @@
+/* ChoiceSheet: one of several answers, as a menu hanging from its control on
+   a laptop and a sheet from the bottom on a phone. Modal owns the sheet's
+   panel, scrim and focus trap; the laptop menu is drawn here. Every answer is
+   at least 44px tall at every width. */
+
+/* === The laptop menu ===
+   Placed by script (top and left, measured from its control); fixed to the
+   window like Dropdown's popover and above any open dialog. */
+.menu {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  width: min(17rem, calc(100vw - 16px));
+  max-height: min(32rem, calc(100vh - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.menu:focus {
+  outline: none;
+}
+
+/* === What both hold === */
+.body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.grabber {
+  flex: none;
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: calc(-1 * var(--space-2));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--color-text);
+}
+
+/* The text box above the answers. */
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.noteLabel {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.noteHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+}
+
+.group + .group {
+  border-top: 1px solid var(--color-border);
+}
+
+/* A heading over its answers: the metadata face on the laptop menu. */
+.heading {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-family: var(--font-meta);
+  font-size: var(--text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One answer: a whole row, 44px at least, its words wrapping inside it. */
+.choice {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.choice:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The answer already chosen: heavier, on the accent's soft ground, ticked.
+   The tick and the weight carry it, not the colour alone. */
+.chosen {
+  background: var(--color-accent-soft);
+  font-weight: 600;
+}
+
+.choiceLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tick {
+  flex: none;
+  color: var(--color-accent-text);
+}
+
+.foot {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* === The sheet ===
+   Inside Modal's sheet: the title and Close level, the box, then each
+   heading over its answers drawn as boxes, as many to a row as fit. */
+.inSheet {
+  gap: var(--space-4);
+}
+
+.inSheet .grabber {
+  margin-bottom: 0;
+}
+
+.inSheet .note {
+  padding: 0 0 var(--space-4);
+}
+
+.inSheet .groups {
+  gap: var(--space-4);
+}
+
+.inSheet .group + .group {
+  border-top: 0;
+}
+
+.inSheet .heading {
+  padding: 0 0 var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text);
+}
+
+.inSheet .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.inSheet .choice {
+  justify-content: center;
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3);
+  border-color: var(--color-border);
+  border-radius: var(--radius-row);
+  background: var(--color-bg);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  text-align: center;
+}
+
+.inSheet .chosen {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 600;
+}
+
+.inSheet .foot {
+  padding: 0;
+  border-top: 0;
+  text-align: center;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Below here the answers are Modal's sheet (the rules above); the laptop
+     menu is not drawn. Nothing more to change: every answer is already 44px
+     or taller, and the boxes wrap to as many a row as the phone holds. */
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  /* The narrowest phones: a box is never squeezed under its words. */
+  .inSheet .choices {
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  }
+}

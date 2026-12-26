@@ -1,0 +1,630 @@
+/**
+ * THE SHARED KIT'S ONE WAY TO DO EACH SMALL THING (run via `npm test`).
+ *
+ * Each of these happens on nearly every page, and each has one component in
+ * `src/components/ui`. The register below names them; every one is drawn
+ * here, without a browser, and held to what it promises:
+ *
+ * 1. THE PILL (`Chip`, and `Badge` its alias). One line, always: the label
+ *    is cut with an ellipsis inside a cap of 14rem or its box, never wrapped
+ *    and never clipped; the full words stay in the page and in `title`; a
+ *    focused pill lifts the cap. Tones from the tokens, an optional icon
+ *    (hidden from assistive technology) and an optional count.
+ * 2. WHO GETS AN EMAIL (`src/lib/words/emails.ts`, `EmailedLine`). The
+ *    button's "and email N people" and the line's words for nought, one and
+ *    many, from one module, so the two can never count differently; nobody
+ *    emailed is said in words.
+ * 3. ASKING BEFORE ACTING (`ConfirmDialog`). On `Modal`, so focus is held and
+ *    handed back and Escape and Back close it; a question for a title, the
+ *    facts, the "Emails" fact and the button from the same count, Cancel
+ *    first, an optional reason box, and a press that closes before it acts.
+ * 4. CHOOSING ONE OF SEVERAL (`ChoiceSheet`). The same answers in the same
+ *    order as a sheet and as a menu, each at least 44px, the chosen one
+ *    marked by more than colour, the note handed over with the answer.
+ * 5. THE EMPTY STATE (`EmptyState`), a sentence, an optional second line and
+ *    an optional action, in a page size and an in-card size.
+ * 6. SAVING AND LOADING (`SavedFlash`, `SkeletonRows`): "Saved" and the time
+ *    in London beside what was saved, "Not saved" with "Try again", and a
+ *    list's shape standing in while it loads.
+ * 7. ON A PHONE every control these draw is 44px or more, and every new
+ *    stylesheet ends with its phone block.
+ * 8. THE PLACES MOVED ONTO THE KIT stay on it: the events update no longer
+ *    asks in the browser's box, the mailing list's channel pill is the kit's
+ *    pill, and the membership list's empty line is the kit's empty state.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement, isValidElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const read = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
+
+const STYLES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const SHEETS = [
+  "./Chip.module.css",
+  "./EmailedLine.module.css",
+  "./EmptyState.module.css",
+  "./SavedFlash.module.css",
+  "./Skeleton.module.css",
+  "./Button.module.css",
+  "./Input.module.css",
+  "./ConfirmDialog.module.css",
+  "./ChoiceSheet.module.css",
+];
+
+/**
+ * `Modal` drawn as its content: open, it renders its children (handing a
+ * function child the suite's own `dismiss`), and it keeps the last props it
+ * was given so a test can read what the dialog asked of it.
+ */
+const KIT = "__uiKitSuite";
+globalThis[KIT] = { modal: null, dismissed: 0 };
+const MODAL = `export default function Modal(props) {
+  const kit = globalThis["${KIT}"];
+  kit.modal = props;
+  if (!props.open) return null;
+  return typeof props.children === "function" ? props.children(() => { kit.dismissed += 1; }) : props.children;
+}`;
+
+const { loadTs } = createLoader({ stubs: new Map([...SHEETS.map((sheet) => [sheet, STYLES]), ["./Modal", MODAL]]) });
+
+const words = await loadTs("lib/words/emails.ts");
+const { default: Chip, plainText } = await loadTs("components/ui/Chip.tsx");
+const { default: Badge } = await loadTs("components/ui/Badge.tsx");
+const { default: EmailedLine } = await loadTs("components/ui/EmailedLine.tsx");
+const { default: EmptyState } = await loadTs("components/ui/EmptyState.tsx");
+const saved = await loadTs("components/ui/SavedFlash.tsx");
+const { SkeletonRows } = await loadTs("components/ui/Skeleton.tsx");
+const confirm = await loadTs("components/ui/ConfirmDialog.tsx");
+const choice = await loadTs("components/ui/ChoiceSheet.tsx");
+
+const draw = (type, props, ...children) => renderToStaticMarkup(createElement(type, props, ...children));
+/** The words a reader sees, tags gone and entities read. */
+const textOf = (html) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Blank the comments of a stylesheet, so a rule written about is not a rule. */
+const cssOf = (...parts) => read(...parts).replace(/\/\*[\s\S]*?\*\//g, " ");
+/** The declarations of the first rule whose selector is exactly `selector`, outside any @media. */
+function ruleOf(css, selector) {
+  const top = css.split(/@media/)[0];
+  const at = top.search(new RegExp(`(^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
+  assert.ok(at >= 0, `no rule for ${selector}`);
+  const open = top.indexOf("{", at + 1);
+  return top.slice(open + 1, top.indexOf("}", open));
+}
+
+/** Every element in a React element tree, depth first. */
+function* elementsIn(node) {
+  if (Array.isArray(node)) {
+    for (const each of node) yield* elementsIn(each);
+    return;
+  }
+  if (!isValidElement(node)) return;
+  yield node;
+  yield* elementsIn(node.props.children);
+}
+
+/** A name long enough to need cutting: eighty characters, the most a group's name may hold. */
+const LONG = "Long group name ".repeat(5).trim().padEnd(80, "x");
+
+// ---------------------------------------------------------------------------
+// The register: one component for each small thing
+// ---------------------------------------------------------------------------
+
+const REGISTER = {
+  "components/ui/Chip.tsx": "the pill, every pill on the site; Badge is its alias",
+  "components/ui/ConfirmDialog.tsx": "asking before acting: a dialog on a laptop, a sheet on a phone",
+  "components/ui/ChoiceSheet.tsx": "choosing one of several answers: a menu on a laptop, a sheet on a phone",
+  "components/ui/EmptyState.tsx": "what an empty list or page says",
+  "components/ui/EmailedLine.tsx": "who gets an email, as the line beside the press",
+  "lib/words/emails.ts": "who gets an email, in words: the button's suffix, the line, the dialog's fact",
+  "components/ui/SavedFlash.tsx": "saving: the line beside what was saved",
+  "components/ui/Skeleton.tsx": "loading: the shape that stands in, for a block or a list",
+  "components/ui/SegmentedControl.tsx": "a control with several states shown at once, one press picks",
+  "components/ui/Select.tsx": "a value from a list in a form",
+};
+
+describe("the register", () => {
+  test("every component it names exists and carries a reason", () => {
+    for (const [path, why] of Object.entries(REGISTER)) {
+      assert.ok(existsSync(join(SRC, path)), `${path} is in the register but not in src`);
+      assert.ok(why.length > 10, `${path}: needs a written reason`);
+    }
+  });
+
+  test("a choice is a choice, never a cycle: the controls for it show every state at once", () => {
+    // SegmentedControl is native radios under the hood; Select is the native
+    // select. Neither changes its value on a press without showing the others.
+    const segmented = read("components", "ui", "SegmentedControl.tsx");
+    assert.match(segmented, /role="radiogroup"/);
+    assert.match(segmented, /type="radio"/);
+    assert.match(read("components", "ui", "Select.tsx"), /<select\b/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1. The pill
+// ---------------------------------------------------------------------------
+
+describe("the pill", () => {
+  test("the words sit in their own label, and the full words are its title", () => {
+    const html = draw(Chip, { tone: "success" }, "Coming");
+    assert.equal(html, '<span class="chip md success" title="Coming"><span class="label">Coming</span></span>');
+  });
+
+  test("a long label keeps every word in the page and in its title, for the reader the ellipsis hides them from", () => {
+    const html = draw(Chip, {}, LONG);
+    assert.ok(html.includes(`title="${LONG}"`), "the full words are not on hover");
+    assert.equal(textOf(html), LONG, "the words were shortened in the page, not by the stylesheet");
+  });
+
+  test("words written in two pieces still make one title; an element label makes none unless one is given", () => {
+    assert.match(draw(Chip, {}, 3, " people"), /title="3 people"/);
+    assert.equal(plainText(["a", null, false, 2]), "a2");
+    assert.equal(plainText(createElement("em", null, "x")), null);
+    assert.doesNotMatch(draw(Chip, {}, createElement("em", null, "x")), /title=/);
+    assert.match(draw(Chip, { title: "Every word of it" }, createElement("em", null, "x")), /title="Every word of it"/);
+  });
+
+  test("the caller's own title wins", () => {
+    assert.match(draw(Chip, { title: "Subscribed to the newsletter" }, "Subscribed"), /title="Subscribed to the newsletter"/);
+  });
+
+  test("an icon is decoration, before the words; a count follows them; a dot is still drawn", () => {
+    const icon = createElement("svg", { viewBox: "0 0 24 24" });
+    const html = draw(Chip, { tone: "accent", icon, count: 9, dot: true }, "Review");
+    assert.match(
+      html,
+      /^<span class="chip md accent" title="Review"><span class="dot" aria-hidden="true"><\/span><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><\/svg><\/span><span class="label">Review<\/span><span class="count">9<\/span><\/span>$/,
+    );
+    assert.match(draw(Chip, { count: 0 }, "Waiting"), /<span class="count">0<\/span>/, "nought is a count");
+    assert.doesNotMatch(draw(Chip, { count: null }, "Waiting"), /count/);
+  });
+
+  test("every tone the pages use is a class the stylesheet draws from the tokens", () => {
+    const css = cssOf("components", "ui", "Chip.module.css");
+    for (const tone of ["neutral", "accent", "success", "warning", "danger", "live", "outline"]) {
+      assert.match(draw(Chip, { tone }, "Words"), new RegExp(`class="chip md ${tone}"`));
+      const body = ruleOf(css, `.${tone}`);
+      assert.match(body, /color: var\(--color-[a-z-]+\);/, `.${tone} does not take its colour from a token`);
+      assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(/i, `.${tone} types a colour of its own`);
+    }
+    assert.match(ruleOf(css, ".outline"), /border-style: dashed;/, "the mark beside a status is dashed");
+  });
+
+  test("one line, always: capped at 14rem or its box, cut with an ellipsis, never wrapped", () => {
+    const css = cssOf("components", "ui", "Chip.module.css");
+    const chip = ruleOf(css, ".chip");
+    assert.match(chip, /max-width: min\(14rem, 100%\);/);
+    assert.match(chip, /white-space: nowrap;/);
+    const label = ruleOf(css, ".label");
+    for (const rule of [/overflow: hidden;/, /text-overflow: ellipsis;/, /white-space: nowrap;/, /min-width: 0;/]) assert.match(label, rule);
+    assert.doesNotMatch(css, /white-space: normal|overflow-wrap|word-break/, "something lets a pill's words wrap again");
+  });
+
+  test("a pill that takes focus shows its full words while it holds it", () => {
+    const css = cssOf("components", "ui", "Chip.module.css");
+    assert.match(css, /\.chip:focus-visible \{[^}]*max-width: none;/);
+    assert.match(css, /\.chip:focus-visible \.label \{[^}]*overflow: visible;/);
+  });
+
+  test("Badge is the same pill", () => {
+    assert.equal(draw(Badge, { tone: "warning" }, "Offered"), draw(Chip, { tone: "warning", size: "md" }, "Offered"));
+  });
+
+  test("the usage rules are written where the next person will read them", () => {
+    const source = read("components", "ui", "Chip.tsx");
+    assert.match(source, /Never the only copy of a name/);
+    assert.match(source, /Never colour alone/);
+    assert.match(source, /One or two words/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Who gets an email
+// ---------------------------------------------------------------------------
+
+describe("who gets an email, in words", () => {
+  test("the button's suffix for nought, one and many", () => {
+    assert.equal(words.emailSuffix(0), "");
+    assert.equal(words.emailSuffix(1), "and email 1 person");
+    assert.equal(words.emailSuffix(1, "  Ada  "), "and email Ada");
+    assert.equal(words.emailSuffix(3), "and email 3 people");
+    assert.equal(words.emailSuffix(3, "Ada"), "and email 3 people", "a name is for one person only");
+    assert.equal(words.emailSuffix(1, "   "), "and email 1 person", "a blank name is no name");
+  });
+
+  test("a whole label, and the action alone when nobody is emailed", () => {
+    assert.equal(words.withEmails("Move them", 3), "Move them and email 3 people");
+    assert.equal(words.withEmails("Offer to cover", 1, "Ada"), "Offer to cover and email Ada");
+    assert.equal(words.withEmails("Save the note", 0), "Save the note");
+  });
+
+  test("the line under a form says nobody in words", () => {
+    assert.equal(words.emailedLine(0), "Nobody is emailed.");
+    assert.equal(words.emailedLine(1), "1 person is emailed.");
+    assert.equal(words.emailedLine(1, "Ada"), "Ada is emailed.");
+    assert.equal(words.emailedLine(12), "12 people are emailed.");
+  });
+
+  test("the dialog's fact lists names only when there is one for everybody counted", () => {
+    assert.equal(words.emailsFact(0, ["Ada"]), "Nobody is emailed.");
+    assert.equal(words.emailsFact(1, ["Ada"]), "Ada.");
+    assert.equal(words.emailsFact(1), "1 person.");
+    assert.equal(words.emailsFact(2, ["Ada", "Ben"]), "2 people: Ada and Ben.");
+    assert.equal(words.emailsFact(3, ["Ada", "Ben", "Cy"]), "3 people: Ada, Ben and Cy.");
+    assert.equal(words.emailsFact(3, ["Ada", "Ben"]), "3 people.", "a short list would disagree with the count");
+    assert.equal(words.emailsFact(2, ["Ada", ""]), "2 people.", "a blank name is not a name");
+  });
+
+  test("a count that is not a whole number of at least nought never claims anybody", () => {
+    for (const odd of [Number.NaN, -2, Number.POSITIVE_INFINITY]) {
+      assert.equal(words.emailSuffix(odd), "");
+      assert.equal(words.emailedLine(odd), "Nobody is emailed.");
+    }
+    assert.equal(words.emailSuffix(2.7), "and email 2 people");
+    assert.equal(words.peopleWords(1), "1 person");
+  });
+
+  test("the line draws the same words, and a description of who only when somebody is emailed", () => {
+    assert.equal(draw(EmailedLine, { count: 0 }), '<p class="line">Nobody is emailed.</p>');
+    assert.equal(draw(EmailedLine, { count: 0, who: "Everybody in the group" }), '<p class="line">Nobody is emailed.</p>');
+    assert.equal(draw(EmailedLine, { count: 8, who: "Everybody in the group" }), '<p class="line">Everybody in the group</p>');
+    assert.equal(draw(EmailedLine, { count: 8 }), '<p class="line">8 people are emailed.</p>');
+    assert.equal(draw(EmailedLine, { count: 1, name: "Ada" }), '<p class="line">Ada is emailed.</p>');
+  });
+
+  test("the words module imports nothing, so a route and a page say them alike", () => {
+    assert.doesNotMatch(read("lib", "words", "emails.ts"), /^\s*import\b/m);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Asking before acting
+// ---------------------------------------------------------------------------
+
+/** The dialog drawn, and its content as a tree whose presses can be made. */
+function ask(props) {
+  globalThis[KIT].modal = null;
+  const html = draw(confirm.default, { open: true, onClose: () => {}, onConfirm: () => {}, ...props });
+  const modal = globalThis[KIT].modal;
+  return { html, modal, tree: () => modal.children(() => (globalThis[KIT].dismissed += 1)) };
+}
+
+describe("asking before acting", () => {
+  test("it is Modal's sheet: a dialog on a laptop, from the bottom on a phone, named by its question", () => {
+    const { modal } = ask({ title: "Archive this group?", confirmLabel: "Archive the group" });
+    assert.equal(modal.sheet, true);
+    assert.equal(modal.width, "sm");
+    assert.equal(modal.ariaLabel, "Archive this group?");
+    assert.equal(typeof modal.children, "function", "the dialog does not close through Modal's history-aware dismiss");
+  });
+
+  test("the question, the facts, who is emailed, and the two buttons with the safe one first", () => {
+    const { html } = ask({
+      title: "Move them to the other group for good?",
+      facts: [
+        { label: "Changes", value: "From next week they are due at the other group." },
+        { label: "Stays", value: "Their sessions so far and their work." },
+      ],
+      emails: { count: 3, names: ["Ada", "Ben", "Cy"] },
+      confirmLabel: "Move them",
+      cancelLabel: "Keep them where they are",
+    });
+    assert.match(html, /<h2 id="[^"]+-title" class="title">Move them to the other group for good\?<\/h2>/);
+    const facts = [...html.matchAll(/<dt class="factLabel">([^<]+)<\/dt><dd class="factValue">([^<]+)<\/dd>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(facts, [
+      ["Changes", "From next week they are due at the other group."],
+      ["Stays", "Their sessions so far and their work."],
+      ["Emails", "3 people: Ada, Ben and Cy."],
+    ]);
+    const buttons = [...html.matchAll(/<button[^>]*>(?:<span>)?([^<]+)/g)].map((m) => m[1]);
+    assert.deepEqual(buttons, ["Keep them where they are", "Move them and email 3 people"]);
+  });
+
+  test("nobody emailed says so, and the button says only what it does", () => {
+    const { html } = ask({ title: "Save the note?", confirmLabel: "Save the note", emails: { count: 0 } });
+    assert.match(html, /<dt class="factLabel">Emails<\/dt><dd class="factValue">Nobody is emailed\.<\/dd>/);
+    assert.match(html, />Save the note<\/span><\/button>/);
+    assert.doesNotMatch(html, /and email/);
+  });
+
+  test("one person named is emailed by name, on the button and in the fact", () => {
+    const { html } = ask({ title: "Give the session to Ada?", confirmLabel: "Give it to Ada", emails: { count: 1, name: "Ada" } });
+    assert.match(html, />Give it to Ada and email Ada</);
+    assert.match(html, /<dd class="factValue">Ada\.<\/dd>/);
+  });
+
+  test("Cancel is the default safe button, and a press that can't be taken back is the danger button", () => {
+    const { html } = ask({ title: "Delete it?", confirmLabel: "Delete it", danger: true });
+    assert.match(html, /<button class="btn secondary md button" type="button"><span>Cancel<\/span><\/button>/);
+    assert.match(html, /<button class="btn danger md button" type="button"><span>Delete it<\/span><\/button>/);
+  });
+
+  test("a reason box: labelled, described, and a required one holds the main button until something is written", () => {
+    const { html } = ask({
+      title: "Take them off?",
+      confirmLabel: "Take them off",
+      reason: { label: "Why", hint: "Only the team reads this.", required: true, maxLength: 300 },
+    });
+    assert.match(html, /<label for="([^"]+)-reason" class="reasonLabel">Why<\/label><p id="\1-reason-hint" class="reasonHint">Only the team reads this\.<\/p>/);
+    assert.match(html, /<textarea[^>]*maxLength="300"[^>]*required=""[^>]*aria-describedby="[^"]+-reason-hint"/i);
+    assert.match(html, /<button class="btn primary md button" type="button" disabled="">/, "the main button is pressable with nothing written");
+    const open = ask({ title: "Take them off?", confirmLabel: "Take them off", reason: { label: "Why" } }).html;
+    assert.match(open, /<button class="btn primary md button" type="button"><span>Take them off<\/span>/, "an optional reason holds the button");
+  });
+
+  test("pressing the main button closes the dialog first, then acts; Cancel only closes", () => {
+    let acted = 0;
+    const { tree } = ask({ title: "Send it?", confirmLabel: "Send it", onConfirm: () => (acted += 1) });
+    const [cancel, act] = [...elementsIn(tree())].filter((el) => typeof el.props.variant === "string");
+    const before = globalThis[KIT].dismissed;
+    cancel.props.onClick();
+    assert.equal(globalThis[KIT].dismissed, before + 1);
+    assert.equal(acted, 0, "Cancel acted");
+    act.props.onClick();
+    assert.equal(globalThis[KIT].dismissed, before + 2, "the press did not close the dialog through Modal");
+    assert.equal(acted, 1);
+  });
+
+  test("a caller that keeps it open while the work lands: busy words, both buttons waiting, and the problem said", () => {
+    let acted = 0;
+    const { html, tree } = ask({
+      title: "Send it?",
+      confirmLabel: "Send it",
+      closeOnConfirm: false,
+      busy: true,
+      busyLabel: "Sending…",
+      problem: "It was not sent. Try again in a moment.",
+      onConfirm: () => (acted += 1),
+    });
+    assert.match(html, /<p class="problem" role="alert">It was not sent\. Try again in a moment\.<\/p>/);
+    assert.equal((html.match(/disabled=""/g) ?? []).length, 2);
+    assert.match(html, /Sending…/);
+    const act = [...elementsIn(tree())].filter((el) => typeof el.props.variant === "string")[1];
+    const before = globalThis[KIT].dismissed;
+    act.props.onClick();
+    assert.equal(globalThis[KIT].dismissed, before, "it closed although the caller asked to keep it open");
+    assert.equal(acted, 1);
+  });
+
+  test("focus, Escape and Back are Modal's, which holds them", () => {
+    const modal = read("components", "ui", "Modal.tsx");
+    assert.match(modal, /previouslyFocused\.current = document\.activeElement/, "Modal no longer remembers what opened it");
+    assert.match(modal, /previouslyFocused\.current\.focus\(\)/, "Modal no longer hands focus back on close");
+    assert.match(modal, /e\.key === "Escape"/);
+    assert.match(modal, /useHistoryDismiss\(open, onClose\)/, "Back no longer closes a dialog");
+    assert.match(modal, /aria-modal="true"/);
+    const source = read("components", "ui", "ConfirmDialog.tsx");
+    assert.match(source, /import Modal from "\.\/Modal";/);
+    assert.doesNotMatch(source, /window\.confirm|createPortal/);
+  });
+
+  test("on a phone the buttons stack, the one that acts on top, and a long label wraps rather than running off", () => {
+    const css = cssOf("components", "ui", "ConfirmDialog.module.css");
+    assert.match(css, /@media \(max-width: 36rem\) \{[^@]*\.actions \{\s*flex-direction: column-reverse;/);
+    assert.match(css, /\.actions \.button \{[^}]*white-space: normal;/);
+    assert.doesNotMatch(read("components", "ui", "ConfirmDialog.tsx"), /size="sm"/, "a button under the 44px floor");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Choosing one of several
+// ---------------------------------------------------------------------------
+
+const GROUPS = [
+  {
+    heading: "First kind",
+    choices: [
+      { value: "one", label: "Answer one" },
+      { value: "two", label: "Answer two" },
+    ],
+  },
+  { heading: "Second kind", choices: [{ value: "three", label: "Answer three" }, { value: "four", label: "Not offered", disabled: true }] },
+];
+
+function bodyProps(over = {}) {
+  return {
+    id: "c1",
+    inSheet: false,
+    title: "A person's line",
+    groups: GROUPS,
+    value: "two",
+    note: { label: "Note", hint: "Optional.", maxLength: 200 },
+    written: "  a few words  ",
+    onWrite: () => {},
+    foot: "Choosing an answer saves it.",
+    onClose: () => {},
+    onChoose: () => {},
+    ...over,
+  };
+}
+
+describe("choosing one of several", () => {
+  test("the menu: the note first, then each heading over its answers, the chosen one ticked and current, then the foot", () => {
+    const html = draw(choice.ChoiceBody, bodyProps());
+    assert.match(html, /<label for="c1-note" class="noteLabel">Note<\/label><p id="c1-note-hint" class="noteHint">Optional\.<\/p><input [^>]*id="c1-note"[^>]*maxLength="200"[^>]*aria-describedby="c1-note-hint"/i);
+    assert.ok(html.indexOf("c1-note") < html.indexOf("data-choice"), "the note is not above the answers");
+    assert.deepEqual(
+      [...html.matchAll(/<p id="(c1-group-\d)" class="heading">([^<]+)<\/p>/g)].map((m) => m[2]),
+      ["First kind", "Second kind"],
+    );
+    assert.match(html, /<div role="group" aria-labelledby="c1-group-0" class="group">/);
+    const answers = [...html.matchAll(/<button type="button" data-choice="" class="([^"]+)"([^>]*)><span class="choiceLabel">([^<]+)<\/span>/g)];
+    assert.deepEqual(answers.map((m) => m[3]), ["Answer one", "Answer two", "Answer three", "Not offered"]);
+    assert.equal(answers[1][1], "choice chosen");
+    assert.match(answers[1][2], /aria-current="true"/);
+    assert.match(html, /Answer two<\/span><svg class="tick"/, "the chosen answer is marked by colour alone");
+    assert.match(answers[3][2], /disabled=""/);
+    assert.match(html, /<p class="foot">Choosing an answer saves it\.<\/p><\/div>$/);
+    assert.doesNotMatch(html, /class="title"|Close/, "the laptop menu has no title bar of its own");
+  });
+
+  test("the sheet: the same answers in the same order, under a title with a Close button", () => {
+    const menu = draw(choice.ChoiceBody, bodyProps());
+    const sheet = draw(choice.ChoiceBody, bodyProps({ inSheet: true }));
+    const order = (html) => [...html.matchAll(/class="choiceLabel">([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(order(sheet), order(menu));
+    assert.match(sheet, /^<div class="body inSheet"><span class="grabber" aria-hidden="true"><\/span><div class="head"><h2 id="c1-title" class="title">A person&#x27;s line<\/h2><button type="button" class="close" aria-label="Close">/);
+  });
+
+  test("choosing hands over the answer, and the close follows; a disabled answer cannot be chosen", () => {
+    const chosen = [];
+    let closed = 0;
+    const tree = choice.ChoiceBody(bodyProps({ onChoose: (value) => chosen.push(value), onClose: () => (closed += 1) }));
+    const buttons = [...elementsIn(tree)].filter((el) => el.type === "button" && "data-choice" in el.props);
+    assert.equal(buttons.length, 4);
+    buttons[2].props.onClick();
+    assert.deepEqual(chosen, ["three"]);
+    assert.equal(buttons[3].props.disabled, true);
+    const close = [...elementsIn(choice.ChoiceBody(bodyProps({ inSheet: true, onClose: () => (closed += 1) })))].find(
+      (el) => el.type === "button" && el.props["aria-label"] === "Close",
+    );
+    close.props.onClick();
+    assert.equal(closed, 1);
+  });
+
+  test("the sheet hands the note over with the answer, trimmed, and closes straight after: there is no Save", () => {
+    const source = read("components", "ui", "ChoiceSheet.tsx").replace(/\s+/g, " ");
+    // Both shapes: the answer and the trimmed note are handed over, then it closes.
+    const handovers = source.match(/onChoose=\{\(chosen\) => \{ onChoose\(chosen, written\.trim\(\)\); (dismiss\(\); anchorRef\.current\?\.focus\(\);|closeMenu\(\);) \}\}/g) ?? [];
+    assert.equal(handovers.length, 2, "the sheet and the menu do not both hand the answer over and close");
+    assert.match(source, /<Modal open=\{open && isSheet\} onClose=\{onClose\} ariaLabel=\{title\} width="sm" sheet>/);
+    const code = stripSource(read("components", "ui", "ChoiceSheet.tsx"), { keepStrings: true });
+    assert.doesNotMatch(code, /\bSave\b/, "the sheet draws a Save button");
+  });
+
+  test("every answer, and Close, is 44px or taller at every width", () => {
+    const css = cssOf("components", "ui", "ChoiceSheet.module.css");
+    assert.match(ruleOf(css, ".choice"), /min-height: 2\.75rem;/);
+    assert.match(css, /\.inSheet \.choice \{[^}]*min-height: 3rem;/);
+    const close = ruleOf(css, ".close");
+    assert.match(close, /width: 2\.75rem;/);
+    assert.match(close, /height: 2\.75rem;/);
+  });
+
+  test("it is not a second Dropdown: Dropdown stays the combobox for a value in a form", () => {
+    const source = read("components", "ui", "ChoiceSheet.tsx");
+    assert.match(source, /Why not `Dropdown`/);
+    assert.doesNotMatch(source, /role="combobox"|role="listbox"/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The empty state
+// ---------------------------------------------------------------------------
+
+describe("the empty state", () => {
+  test("a sentence, an optional second line and an optional action, in that order", () => {
+    const action = createElement("button", { type: "button" }, "Read last week's reports");
+    assert.equal(
+      draw(EmptyState, { title: "No reports for this week yet", body: "Each report appears here after its session.", action }),
+      '<div class="root"><p class="title">No reports for this week yet</p><p class="body">Each report appears here after its session.</p><div class="action"><button type="button">Read last week&#x27;s reports</button></div></div>',
+    );
+    assert.equal(draw(EmptyState, { title: "Nothing here yet" }), '<div class="root"><p class="title">Nothing here yet</p></div>');
+  });
+
+  test("the in-card size is the same block with less room round it", () => {
+    assert.equal(draw(EmptyState, { title: "Nobody matches", size: "card" }), '<div class="root card"><p class="title">Nobody matches</p></div>');
+    const css = cssOf("components", "ui", "EmptyState.module.css");
+    assert.match(ruleOf(css, ".card"), /padding: var\(--space-8\) var\(--space-6\);/);
+    assert.match(css, /@media \(max-width: 48rem\)[^@]*\.card \{/);
+  });
+
+  test("the rule for what it says is written on the component", () => {
+    assert.match(read("components", "ui", "EmptyState.tsx"), /offers a next step only if this\s+\* person can take it/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Saving and loading
+// ---------------------------------------------------------------------------
+
+describe("saving", () => {
+  // A summer instant: 09:05 UTC is 10:05am in London.
+  const SUMMER = new Date("2027-07-01T09:05:00Z");
+  // A winter one: 18:00 UTC is 6pm in London.
+  const WINTER = new Date("2027-01-12T18:00:00Z");
+
+  test("'Saved' and the time, read in London whatever the machine's own zone", () => {
+    assert.equal(saved.savedWords(SUMMER), "Saved 10:05am");
+    assert.equal(saved.savedWords(WINTER.getTime()), "Saved 6pm");
+    assert.equal(saved.savedWords(), "Saved");
+    assert.equal(saved.savedWords(new Date("nonsense")), "Saved");
+  });
+
+  test("a save with a time stays beside what was saved; without one it is a flash the browser starts", () => {
+    assert.match(draw(saved.default, { state: "saved", at: SUMMER }), /<span class="saved"><span class="check" aria-hidden="true">✓<\/span>Saved 10:05am<\/span>/);
+    assert.doesNotMatch(draw(saved.default, { state: "saved" }), /Saved/, "the flash is the browser's to start, after the page is live");
+    assert.match(draw(saved.default, { state: "saving" }), /<span class="saving">Saving…<\/span>/);
+  });
+
+  test("a failed save says so, and what to do, in the same line", () => {
+    const quiet = draw(saved.default, { state: "error" });
+    assert.match(quiet, /<span class="error">Not saved\. Check your connection\.<\/span>/);
+    assert.doesNotMatch(quiet, /Try again/);
+    const retry = draw(saved.default, { state: "error", onRetry: () => {} });
+    assert.match(retry, /<button class="btn secondary sm retry" type="button"><span>Try again<\/span><\/button>/);
+    assert.match(retry, /^<span class="root" role="status" aria-live="polite">/);
+  });
+
+  test("its words keep the house rules, and its colours are the light text values", () => {
+    const source = read("components", "ui", "SavedFlash.tsx");
+    for (const [name, value] of Object.entries({ SAVING_WORDS: saved.SAVING_WORDS, NOT_SAVED_WORDS: saved.NOT_SAVED_WORDS, TRY_AGAIN_WORDS: saved.TRY_AGAIN_WORDS })) {
+      assert.doesNotMatch(value, /[–—]/, `${name} has a dash in it`);
+      assert.ok(source.includes(name));
+    }
+    const css = cssOf("components", "ui", "SavedFlash.module.css");
+    assert.match(ruleOf(css, ".saved"), /color: var\(--color-ok\);/);
+    assert.match(ruleOf(css, ".error"), /color: var\(--color-danger-text\);/);
+    assert.match(css, /@media \(max-width: 48rem\)[^@]*\.root \.retry \{\s*min-height: 2\.75rem;/, "Try again is under 44px on a phone");
+  });
+});
+
+describe("loading", () => {
+  test("a list's shape: one live region naming what loads, and the rows it stands in for", () => {
+    const html = draw(SkeletonRows, { rows: 3, ariaLabel: "Loading accounts" });
+    assert.match(html, /^<div class="rows" role="status"><span class="label">Loading accounts<\/span>/);
+    assert.equal((html.match(/class="row" aria-hidden="true"/g) ?? []).length, 3);
+    assert.equal((html.match(/class="bar dot"/g) ?? []).length, 3);
+    assert.equal((draw(SkeletonRows, { rows: 2, avatar: false }).match(/class="bar dot"/g) ?? []).length, 0);
+    assert.equal((draw(SkeletonRows, { rows: 0 }).match(/class="row"/g) ?? []).length, 1, "nought rows still stands something in");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. On a phone
+// ---------------------------------------------------------------------------
+
+describe("on a phone", () => {
+  const NEW_SHEETS = ["ChoiceSheet.module.css", "ConfirmDialog.module.css", "EmailedLine.module.css"];
+
+  test("every new stylesheet ends with its phone block", () => {
+    for (const sheet of NEW_SHEETS) {
+      const css = cssOf("components", "ui", sheet);
+      const last = css.lastIndexOf("@media");
+      assert.ok(last >= 0, `${sheet} has no @media block`);
+      assert.match(css.slice(last), /^@media \(max-width: (36|48|60|80)rem\)/, `${sheet} does not end with a max-width block at one of the site's breakpoints`);
+    }
+  });
+
+  test("the controls the kit draws here are the 44px Button, or say their own 44px", () => {
+    for (const file of ["ConfirmDialog.tsx", "ChoiceSheet.tsx"]) {
+      assert.doesNotMatch(read("components", "ui", file), /size="sm"/, `${file} draws a small button`);
+    }
+    assert.match(read("components", "ui", "Button.module.css"), /\.md \{ min-height: 2\.75rem;/);
+  });
+});

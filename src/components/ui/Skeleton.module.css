@@ -37,6 +37,42 @@
   border: 0;
 }
 
+/* === Rows (SkeletonRows) ===
+   A list's shape: a round shape, a bar, space, a short bar, each row on a
+   hairline, 48px tall like the rows that replace it. */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.dot {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+}
+
+.line {
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+}
+
+.grow {
+  flex: 1 1 auto;
+}
+
 @keyframes skeletonPulse {
   0%, 100% { opacity: 0.4; }
   50% { opacity: 0.8; }

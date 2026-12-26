@@ -41,3 +41,42 @@ export default function Skeleton({
     </div>
   );
 }
+
+/** Widths that vary row to row, so a list of placeholders reads as a list. */
+const ROW_MAIN = ["34%", "46%", "28%", "40%"];
+const ROW_END = ["18%", "14%", "18%", "12%"];
+
+type RowsProps = {
+  /** How many rows stand in. */
+  rows?: number;
+  /** A round shape at the start of each row, where a person's initials will be. */
+  avatar?: boolean;
+  /** What is loading, for a screen reader: "Loading people". */
+  ariaLabel?: string;
+};
+
+/**
+ * LOADING, ONE WAY, FOR A LIST: the list's shape stands in until its words
+ * arrive. Each row is a round shape where the initials go, a bar where the
+ * name goes, and a short bar at the end where the figures go, on the row's
+ * own hairline, so nothing moves when the real rows land.
+ *
+ * One live region for the whole list, as `Skeleton` has, so a screen reader
+ * hears what is loading once.
+ */
+export function SkeletonRows({ rows = 3, avatar = true, ariaLabel = "Loading…" }: RowsProps) {
+  const count = Math.max(1, Math.floor(rows));
+  return (
+    <div className={styles.rows} role="status">
+      <span className={styles.label}>{ariaLabel}</span>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className={styles.row} aria-hidden="true">
+          {avatar && <span className={`${styles.bar} ${styles.dot}`} />}
+          <span className={`${styles.bar} ${styles.line}`} style={{ width: ROW_MAIN[i % ROW_MAIN.length] }} />
+          <span className={styles.grow} />
+          <span className={`${styles.bar} ${styles.line}`} style={{ width: ROW_END[i % ROW_END.length] }} />
+        </span>
+      ))}
+    </div>
+  );
+}

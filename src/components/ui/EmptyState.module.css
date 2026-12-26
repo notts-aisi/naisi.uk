@@ -11,10 +11,18 @@
   margin: 0 auto;
   padding: var(--space-12) var(--space-6);
   text-align: center;
+  /* Long words wrap inside the block rather than widening it. */
+  overflow-wrap: anywhere;
   /* Opacity-only entrance: it survives reduced motion by design (a crossfade
      is not a vestibular trigger), which is why there is no reduced-motion
      override below for it. */
   animation: emptyStateIn var(--dur-fade) ease-out both;
+}
+
+/* The in-card size: the same block with less room round it, for an empty
+   list inside a card or where a table would be. */
+.card {
+  padding: var(--space-8) var(--space-6);
 }
 
 .title {
@@ -33,6 +41,7 @@
 
 .action {
   margin-top: var(--space-1);
+  max-width: 100%;
 }
 
 @keyframes emptyStateIn {
@@ -44,5 +53,8 @@
 @media (max-width: 48rem) { /* --bp-md */
   .root {
     padding: var(--space-10) var(--space-4);
+  }
+  .card {
+    padding: var(--space-6) var(--space-4);
   }
 }
