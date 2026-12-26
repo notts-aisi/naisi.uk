@@ -1,4 +1,13 @@
-import { bookATimeOn, bookingLinkTarget } from "../apply/outcome";
+import {
+  bookATimeOn,
+  bookingLinkTarget,
+  INTERVIEW_FIRST,
+  MEETING_HOW,
+  meetingWhen,
+  WAITING_LIST_FIRST,
+  WAITING_LIST_WE_WILL_EMAIL,
+  type ResultMeeting,
+} from "../apply/outcome";
 import type { EmailWording } from "../../model";
 import { secondPlaceMessageTemplate } from "../../intake/secondPlaceWords";
 import { paragraphsOf } from "../confirmationWords";
@@ -6,7 +15,7 @@ import { paragraphsOf } from "../confirmationWords";
 /**
  * EVERY WORD OF THE EMAILS A DECISION SENDS, in one place.
  *
- * Seven kinds, each a template in `src/emails/` that draws its sentences from
+ * Nine kinds, each a template in `src/emails/` that draws its sentences from
  * {@link outcomeLines} and writes none of its own
  * (`tests/intake-decide-emails.test.mjs` holds the template to that). That is
  * what lets the test an intake needs before a kind may go
@@ -17,27 +26,49 @@ import { paragraphsOf } from "../confirmationWords";
  * | Kind | To | Says |
  * | --- | --- | --- |
  * | `accept` | the applicant | a place on the course, this term |
- * | `lets-talk` | the applicant | the decider's own message, and a booking link if there is one |
+ * | `lets-talk` | the applicant | the decider's own message, and a booking link if there is one (an interview chosen the older way) |
+ * | `interview` | the applicant | the day, time and place or link of an interview, the decider's line and name |
  * | `another-course` | the applicant | that another course suits them better |
  * | `invitation` | the person invited | that they are invited, and where to answer |
+ * | `waiting-list` | the applicant | that they are on the waiting list, and the decider's own words |
  * | `not-this-time` | the applicant | the intake's own kind no |
  * | `reversal` | the applicant | the admin's own message |
  * | `second-place` | the person | the admin's own message |
  *
  * NOTHING AN APPLICANT TYPED GOES INTO ONE. The words applicants never see
- * (waitlist, rejected, pool, on hold, score, lean) appear in none.
+ * (waitlist, rejected, pool, on hold, score, lean) appear in none, and "waiting
+ * list" only in the one sentence the waiting list email is for
+ * (`WAITING_LIST_SENTENCE` in `../apply/outcome.ts`, which the person's page
+ * says too). No kind says anything about how many places there
+ * are or what the chances are.
+ *
+ * The waiting list and the interview greet the person by name and are signed
+ * off; their extra parts (`greeting`, `card`, `closing`, `signOff`) are set by
+ * those two kinds alone, so the other seven are drawn, and fingerprinted,
+ * exactly as before.
  *
  * Pure: no server import, so a template, the fingerprint, a preview and a test
  * read the same words.
  */
 
-export type OutcomeEmailKind = "accept" | "lets-talk" | "another-course" | "invitation" | "not-this-time" | "reversal" | "second-place";
+export type OutcomeEmailKind =
+  | "accept"
+  | "lets-talk"
+  | "interview"
+  | "another-course"
+  | "invitation"
+  | "waiting-list"
+  | "not-this-time"
+  | "reversal"
+  | "second-place";
 
 export const OUTCOME_EMAIL_KINDS: readonly OutcomeEmailKind[] = [
   "accept",
   "lets-talk",
+  "interview",
   "another-course",
   "invitation",
+  "waiting-list",
   "not-this-time",
   "reversal",
   "second-place",
@@ -47,8 +78,10 @@ export const OUTCOME_EMAIL_KINDS: readonly OutcomeEmailKind[] = [
 export const OUTCOME_KIND_LABEL: Record<OutcomeEmailKind, string> = {
   accept: "Accepted",
   "lets-talk": "Let’s talk",
+  interview: "Interview",
   "another-course": "Another course",
   invitation: "Invitation",
+  "waiting-list": "Waiting list",
   "not-this-time": "Not this time",
   reversal: "Reversal",
   "second-place": "Second place",
@@ -67,6 +100,12 @@ export type OutcomeValues = {
   bookingLink: string;
   /** The other course a suggestion names, or "". */
   otherCourse: string;
+  /** The person's first name, for the greeting of the kinds that have one. "" greets them as "there". */
+  firstName?: string;
+  /** An interview's day, time and place or link. Read by the Interview email alone. */
+  meeting?: ResultMeeting | null;
+  /** The first name of whoever sent an interview, as staff are named to applicants. "" leaves the line unsigned. */
+  senderName?: string;
 };
 
 export type OutcomeLines = {
@@ -81,6 +120,14 @@ export type OutcomeLines = {
   button: { label: string; href: string } | null;
   /** What the link to the application is called, or "" when there is none. */
   linkLabel: string;
+  /** "Hi Ivy,": set by the waiting list and the interview alone. */
+  greeting?: string;
+  /** The interview's day and time, how it is held and where (the link's own address when remote, with `href` to open it). */
+  card?: { when: string; how: string; where: string; href: string | null };
+  /** A sentence whose first words are bold, after the paragraphs: the interview's. */
+  closing?: { strong: string; rest: string };
+  /** The last line of all: set by the waiting list and the interview alone. */
+  signOff?: string;
 };
 
 /** The values the fingerprint draws every kind with. Fixed: never a person's. */
@@ -91,6 +138,15 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
   message: "Sample message from the person who decided.",
   bookingLink: "https://example.org/book",
   otherCourse: "Sample other course",
+  firstName: "Sample",
+  meeting: { at: new Date("2030-01-15T14:00:00Z"), mode: "in-person", place: "Sample place", link: "" },
+  senderName: "Sample sender",
+};
+
+/** The same values with the interview held remotely: the fingerprint of the Interview email covers both forms. */
+export const OUTCOME_SAMPLE_REMOTE: OutcomeValues = {
+  ...OUTCOME_SAMPLE,
+  meeting: { at: new Date("2030-01-15T14:00:00Z"), mode: "remote", place: "", link: "https://example.org/meet" },
 };
 
 export const OUTCOME_LINK_LABEL = "Open your application on the site";
@@ -98,6 +154,17 @@ export const OUTCOME_LINK_LABEL = "Open your application on the site";
 const EVENTS_SENTENCE = "We’d love to see you at our events.";
 const COMING_SENTENCE = "Open your application to tell us you’re coming, or let us know if you can’t make it.";
 const NO_THIS_TIME = "We can’t offer you a place this time.";
+const SIGN_OFF = "NAISI";
+/** The email's own way to say no more: a reply reaches the society's inbox. The page says it with the address. */
+export const WAITING_LIST_REPLY = "If you no longer want a place, reply to this email and tell us.";
+/** The interview email's closing line, its first words in bold. */
+export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
+export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
+
+/** "Hi Ivy,", or "Hi there," with no name. */
+export const greetingOf = (firstName: string | undefined) => `Hi ${(firstName ?? "").trim() || "there"},`;
+
+export { meetingWhen };
 
 /** The email's sentences for these values. Wording the intake wrote of its own is added under the first line. */
 export function outcomeLines(
@@ -136,6 +203,39 @@ function outcomeLinesRaw(
         button: target ? { label: bookATimeOn(target.host), href: target.href } : null,
       };
     }
+    case "interview": {
+      const meeting = v.meeting ?? null;
+      const target = meeting && meeting.mode === "remote" ? bookingLinkTarget(meeting.link) : null;
+      const sender = (v.senderName ?? "").trim();
+      return {
+        ...base,
+        subject: ownSubject || `Can we meet? ${v.course}`,
+        greeting: greetingOf(v.firstName),
+        received: INTERVIEW_FIRST,
+        ...(meeting
+          ? {
+              card: {
+                when: meetingWhen(meeting.at),
+                how: MEETING_HOW[meeting.mode],
+                where: meeting.mode === "in-person" ? meeting.place : meeting.link,
+                href: target ? target.href : null,
+              },
+            }
+          : {}),
+        paragraphs: [...own, ...said, ...(sender ? [sender] : [])],
+        closing: { strong: INTERVIEW_CANT_MAKE_IT.strong, rest: INTERVIEW_CANT_MAKE_IT.rest },
+        signOff: SIGN_OFF,
+      };
+    }
+    case "waiting-list":
+      return {
+        ...base,
+        subject: ownSubject || `Your application to ${v.course}`,
+        greeting: greetingOf(v.firstName),
+        received: WAITING_LIST_FIRST,
+        paragraphs: [...own, ...said, WAITING_LIST_WE_WILL_EMAIL, WAITING_LIST_REPLY],
+        signOff: SIGN_OFF,
+      };
     case "another-course": {
       const received = `Thank you for applying to ${v.course}, ${v.term}. We can’t offer you a place on it this time, but we think ${v.otherCourse} would suit you better.`;
       return { ...base, subject: ownSubject || `A suggestion about your application to ${v.course}`, received, paragraphs: [...own, ...said] };

@@ -44,8 +44,10 @@ import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
  *    not.
  *  - ON HOLD lists what has been parked, with its score so far, its reason and
  *    look-again day. Nothing is emailed from here.
- *  - INTERVIEWS lists everybody a Let’s talk was sent to: Invited, a Met tick
- *    and notes, and a link to decide what happens next.
+ *  - INTERVIEWS lists everybody invited to interview whose interview is still
+ *    open: Invited, its day and time, a Met tick and notes, and a link to
+ *    decide what happens next. An invitation to interview is sent from its own
+ *    dialog on the application, so it never waits here.
  *
  * Everything drawn was chosen on the server for the caller.
  */
@@ -118,7 +120,15 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{ uid: string; subject: string; first: string; paragraphs: string[]; button: string | null } | null>(null);
+  const [preview, setPreview] = useState<{
+    uid: string;
+    subject: string;
+    greeting: string | null;
+    first: string;
+    paragraphs: string[];
+    button: string | null;
+    signOff: string | null;
+  } | null>(null);
   const [second, setSecond] = useState<{ uid: string; message: string } | null>(null);
   // The rows the admin has unticked: a row that arrives is ticked until they say otherwise.
   const [off, setOff] = useState<string[]>([]);
@@ -185,7 +195,15 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
     setError(null);
     try {
       const drawn = await loadPreview(paths.api, row.uid);
-      setPreview({ uid: row.uid, subject: drawn.subject, first: drawn.first, paragraphs: drawn.paragraphs, button: drawn.button?.label ?? null });
+      setPreview({
+        uid: row.uid,
+        subject: drawn.subject,
+        greeting: drawn.greeting,
+        first: drawn.first,
+        paragraphs: drawn.paragraphs,
+        button: drawn.button?.label ?? null,
+        signOff: drawn.signOff,
+      });
     } catch (err) {
       setError(err instanceof DecideError ? err.message : "That could not be shown.");
     }
@@ -262,11 +280,13 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
           {preview ? (
             <div className={styles.previewBox} aria-label="Email preview">
               <strong>{preview.subject}</strong>
+              {preview.greeting ? <span>{preview.greeting}</span> : null}
               <span>{preview.first}</span>
               {preview.paragraphs.map((text, at) => (
                 <span key={at}>{text}</span>
               ))}
               {preview.button ? <span className={review.pill}>{preview.button}</span> : null}
+              {preview.signOff ? <span>{preview.signOff}</span> : null}
               <HydratedButton type="button" className={styles.outcome} onClick={() => setPreview(null)}>
                 Close preview
               </HydratedButton>
@@ -399,12 +419,13 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
 
         <section className={`${review.card} ${styles.wide}`} aria-label="Interviews">
           <h2 className={review.cardTitle}>Interviews · {view.interviews.length}</h2>
-          <p className={review.note}>After a Let’s talk goes out, the application shows Invited until you tick Met. Then add notes and choose the outcome.</p>
+          <p className={review.note}>After an invitation to interview goes out, the application shows Invited until you tick Met. Then add notes and choose the outcome.</p>
           <div className={styles.stack}>
             {view.interviews.map((row) => (
               <div key={row.uid} className={styles.row}>
                 <strong className={styles.rowName}>{row.name}</strong>
                 <span className={`${styles.rowSub} ${styles.mono}`}>Invited {row.invitedOn ?? ""}</span>
+                {row.when ? <span className={styles.rowSub}>{row.when}</span> : null}
                 <label className={review.radio}>
                   <input
                     type="checkbox"

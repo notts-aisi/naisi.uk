@@ -210,25 +210,28 @@ export type ReviewBatch = {
 
 /**
  * The outcomes an intake's decision can have, and so the emails it can word:
- * Accept, Let's talk, Another course, Not this time, and Decline.
+ * Accept, Let's talk, Another course, Waiting list, Not this time, and
+ * Decline.
  */
-export type IntakeOutcome = "accept" | "lets-talk" | "another-course" | "not-this-time" | "decline";
+export type IntakeOutcome = "accept" | "lets-talk" | "another-course" | "waiting-list" | "not-this-time" | "decline";
 
 export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
   "accept",
   "lets-talk",
   "another-course",
+  "waiting-list",
   "not-this-time",
   "decline",
 ];
 
 /**
- * Every email an intake words and tests: each outcome's, and the confirmation
- * an applicant is sent when they send an application.
+ * Every email an intake words and tests: each outcome's, the interview with a
+ * day and a time, and the confirmation an applicant is sent when they send an
+ * application.
  */
-export type IntakeEmailKind = IntakeOutcome | "invitation" | "reversal" | "second-place" | "confirmation";
+export type IntakeEmailKind = IntakeOutcome | "interview" | "invitation" | "reversal" | "second-place" | "confirmation";
 
-export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "invitation", "reversal", "second-place", "confirmation"];
+export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "interview", "invitation", "reversal", "second-place", "confirmation"];
 
 /**
  * Where an intake's sessions are held: in person, online, or either (people

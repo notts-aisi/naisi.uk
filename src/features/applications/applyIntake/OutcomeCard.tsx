@@ -7,7 +7,10 @@ import styles from "./outcome.module.css";
 
 /**
  * ONE OUTCOME, DRAWN AS THE CARD A PERSON MEETS: a place, a meeting, another
- * course, an invitation, not this time, or (with no card at all) closed.
+ * course, an invitation, the waiting list, not this time, or (with no card at
+ * all) closed. A meeting with a day and a time shows them, in London time,
+ * with the place or the link; the waiting list says what its email says, and
+ * nothing more.
  *
  * It is handed what `readOutcomeCard` read from the person's own record and
  * draws exactly that: the decider's words are plain text (`AnswerText`, never
@@ -52,6 +55,23 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
         <section className={`${styles.card} ${styles.interview}`} aria-label={W.CHIP.interview}>
           <Chip kind="Interview">{W.CHIP.interview}</Chip>
           <h2 className={styles.title}>{W.INTERVIEW_TITLE}</h2>
+          {card.meeting ? (
+            <>
+              <p className={styles.body}>{W.INTERVIEW_FIRST}</p>
+              <div className={styles.meeting}>
+                <strong className={styles.meetingWhen}>{card.meeting.when}</strong>
+                <span>{W.MEETING_HOW[card.meeting.mode]}</span>
+                {card.meeting.mode === "in-person" ? (
+                  <span className={styles.meetingWhere}>{card.meeting.place}</span>
+                ) : card.meeting.link ? (
+                  <a href={card.meeting.link.href} target="_blank" rel="noopener noreferrer nofollow" className={`${styles.link} ${styles.meetingWhere}`}>
+                    {card.meeting.link.text}
+                    <span className="visually-hidden">{" (opens in a new tab)"}</span>
+                  </a>
+                ) : null}
+              </div>
+            </>
+          ) : null}
           {card.message.trim() ? <AnswerText text={card.message} className={styles.message} /> : null}
           {card.link ? (
             <a href={card.link.href} target="_blank" rel="noopener noreferrer nofollow" className={styles.link}>
@@ -60,6 +80,17 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
               <span aria-hidden="true"> ↗</span>
             </a>
           ) : null}
+          {card.meeting ? <p className={styles.body}>{W.INTERVIEW_CANT_MAKE_IT}</p> : null}
+        </section>
+      );
+
+    case "waiting-list":
+      return (
+        <section className={styles.card}>
+          <p className={styles.lead}>{W.WAITING_LIST_FIRST}</p>
+          {card.message.trim() ? <AnswerText text={card.message} className={styles.message} /> : null}
+          <p className={styles.body}>{W.WAITING_LIST_WE_WILL_EMAIL}</p>
+          <p className={styles.body}>{W.WAITING_LIST_NO_LONGER}</p>
         </section>
       );
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { isId } from "../../keys";
+import { readMeeting, type ResultMeeting } from "../apply/outcome";
 import { parseIntakeApplicationId } from "../collections";
 
 /**
@@ -23,9 +24,9 @@ import { parseIntakeApplicationId } from "../collections";
  *    for a document nobody can read.
  */
 
-export type DecisionOutcome = "accept" | "interview" | "suggest" | "not-this-time" | "decline";
+export type DecisionOutcome = "accept" | "interview" | "suggest" | "waiting-list" | "not-this-time" | "decline";
 
-export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "not-this-time", "decline"];
+export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"];
 
 export const DECISION_LIMITS = {
   holdReason: 200,
@@ -42,6 +43,14 @@ export type DecisionHold = { reason: string; lookAgainOn: string | null };
 export type SuggestedIntake = { termId: string; intakeId: string };
 
 export type DecisionInterview = { invitedAt: Date | null; metAt: Date | null; notes: string };
+
+/**
+ * The day, time and place or link of the last interview sent with one, and
+ * who sent it. Null for an interview sent with a booking link, and for every
+ * decision that sent none. Read through the same door as the person's own
+ * copy (`readMeeting`), so the two say the same.
+ */
+export type DecisionMeeting = ResultMeeting & { byUid: string };
 
 /** One send of the decision to the applicant: when, by whom, and what it was. */
 export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null };
@@ -69,6 +78,7 @@ export type IntakeDecisionDoc = {
   sentByUid: string | null;
   sentAt: Date | null;
   interview: DecisionInterview;
+  meeting: DecisionMeeting | null;
   sent: DecisionSend[];
   reversals: DecisionReversal[];
   /**
@@ -110,6 +120,11 @@ function readHold(v: unknown): DecisionHold | null {
 function readSuggested(v: unknown): SuggestedIntake | null {
   if (!isRecord(v) || !isId(v.termId) || !isId(v.intakeId)) return null;
   return { termId: v.termId, intakeId: v.intakeId };
+}
+
+function readDecisionMeeting(v: unknown): DecisionMeeting | null {
+  const meeting = readMeeting(v);
+  return meeting ? { ...meeting, byUid: isRecord(v) && isId(v.byUid) ? v.byUid : "" } : null;
 }
 
 function readSends(v: unknown): DecisionSend[] {
@@ -168,6 +183,7 @@ export function normaliseIntakeDecision(id: string, data: unknown): IntakeDecisi
       metAt: tsToDate(interview.metAt),
       notes: str(interview.notes, DECISION_LIMITS.interviewNotes),
     },
+    meeting: readDecisionMeeting(raw.meeting),
     sent: readSends(raw.sent),
     reversals: readReversals(raw.reversals),
     wasSent: !readable || saysSent,

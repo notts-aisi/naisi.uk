@@ -1,7 +1,8 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
-import { own } from "../../keys";
+import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import { isId, own } from "../../keys";
 import { formRef } from "../../repo";
 import { canDecide } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
@@ -14,7 +15,7 @@ import {
   NOT_FOUND_ERROR,
   type DecideOutcome,
 } from "./model";
-import { deliverSentDecision, type Delivery, type SentDecision } from "./sendOne";
+import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import type { OutcomeEmailKind } from "./words";
 
@@ -31,7 +32,9 @@ import type { OutcomeEmailKind } from "./words";
  * It asks again who may (a decider of this intake, never the applicant),
  * whether the term takes writes, and rebuilds the email from what the send
  * stored on the person's own application: nothing is read from the request but
- * who. It writes only the email's own marker.
+ * who. An interview sent with a day and a time is the Interview email again,
+ * signed with its sender's first name as their account reads now; one sent the
+ * older way is the Let’s talk email. It writes only the email's own marker.
  */
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
@@ -93,8 +96,18 @@ export async function resendDecisionEmail(
     const suggested = app.result.suggestedIntake;
     const other = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
     const invites = outcome === "suggest" && other?.joinMode === "invitation";
-    const kind: OutcomeEmailKind | null = rawSent?.second === true ? "second-place" : invites ? "invitation" : EMAIL_KIND_OF[outcome];
+    // An interview sent with a day and a time is the Interview email; one sent with a booking link, the Let’s talk.
+    const meeting = outcome === "interview" ? app.result.meeting : null;
+    const kind: OutcomeEmailKind | null =
+      rawSent?.second === true ? "second-place" : invites ? "invitation" : meeting ? "interview" : EMAIL_KIND_OF[outcome];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // Whoever sent the interview signs it again, by the name their account gives now.
+    let senderName = "";
+    if (meeting) {
+      const byUid = decision.meeting?.byUid || last.byUid;
+      const sender = isId(byUid) ? await tx.get(db.collection("users").doc(byUid)) : null;
+      senderName = sender && sender.exists ? firstNameOfUser((sender.data() ?? {}) as Record<string, unknown>) : "";
+    }
     let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
     // An invitation a suggestion made, as a second place, carries the admin's own message on the invitation's record.
     let message = invites ? "" : app.result.message;
@@ -128,6 +141,8 @@ export async function resendDecisionEmail(
         marker,
         handedOver: false,
         ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
+        ...(kind === "waiting-list" || kind === "interview" ? { firstName: firstNameOf(app.displayName) } : {}),
+        ...(meeting ? { meeting, senderName } : {}),
       },
     };
   });

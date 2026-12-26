@@ -85,6 +85,47 @@
   overflow-wrap: anywhere;
 }
 
+/* The first line of a card that has no title: said at the size of one, so it is read first. */
+.lead {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* An interview's day and time, how it is held, and where: one box, as the email draws it. */
+.meeting {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+.meetingWhen {
+  font-weight: 700;
+}
+
+.meetingWhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* A Meet link may be long: it wraps inside the box, and stays 44px tall to press. */
+.meeting .link {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--space-2) 0;
+  text-align: left;
+}
+
 /* The decider's own words for this person, drawn as plain text on the page's own ground. */
 .message {
   align-self: stretch;

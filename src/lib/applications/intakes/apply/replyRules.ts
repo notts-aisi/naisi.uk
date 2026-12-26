@@ -10,8 +10,8 @@ import { plainOutcomeText, OUTCOME_LIMITS, REPLY_ANSWERS, type ReplyAnswer, type
  *
  *  - A PLACE (`accept`): "coming" or "cannot".
  *  - AN INVITATION (`invitation`): "accepted" or "declined".
- *  - Everything else (a meeting, another course, not this time, closed) has
- *    nothing to answer.
+ *  - Everything else (a meeting, another course, the waiting list, not this
+ *    time, closed) has nothing to answer.
  *
  * ## What is final
  *
@@ -26,6 +26,7 @@ export const REPLIES_THAT_FIT: Readonly<Record<ResultOutcome, readonly ReplyAnsw
   interview: [],
   suggest: [],
   invitation: ["accepted", "declined"],
+  "waiting-list": [],
   "not-this-time": [],
   decline: [],
 };

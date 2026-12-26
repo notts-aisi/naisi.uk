@@ -1,4 +1,5 @@
 import { answerLinkTarget } from "@/lib/answers/answerLink";
+import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { isId } from "../../keys";
 import { isIdPart } from "../collections";
 
@@ -29,9 +30,43 @@ import { isIdPart } from "../collections";
  * Pure.
  */
 
-export type ResultOutcome = "accept" | "interview" | "suggest" | "invitation" | "not-this-time" | "decline";
+export type ResultOutcome = "accept" | "interview" | "suggest" | "invitation" | "waiting-list" | "not-this-time" | "decline";
 
-export const RESULT_OUTCOMES: readonly ResultOutcome[] = ["accept", "interview", "suggest", "invitation", "not-this-time", "decline"];
+export const RESULT_OUTCOMES: readonly ResultOutcome[] = ["accept", "interview", "suggest", "invitation", "waiting-list", "not-this-time", "decline"];
+
+/**
+ * THE SENTENCE A PERSON PUT ON THE WAITING LIST READS, in the email and on
+ * their own page, exactly: written here once, so the two cannot drift. Not
+ * final, and it says nothing about how many places there are or what the
+ * chances are: nothing the site writes about a waiting list ever does.
+ */
+export const WAITING_LIST_SENTENCE = "We can’t offer you a place yet and have put you on the waiting list.";
+
+/** The waiting list's first line, in the email and on the page. */
+export const WAITING_LIST_FIRST = `Thank you for applying. ${WAITING_LIST_SENTENCE}`;
+/** What follows it (after the decider's own words, when there are some), in the email and on the page. */
+export const WAITING_LIST_WE_WILL_EMAIL = "If we can offer you one, we’ll email you. You don’t need to do anything.";
+/** An interview with a day and a time: its first line, in the email and on the page. */
+export const INTERVIEW_FIRST = "Thank you for applying. We’d like to talk to you before we decide:";
+
+/** How an interview is held: in a room the decider names, or remotely by a link they paste. */
+export type MeetingMode = "in-person" | "remote";
+
+export const MEETING_MODES: readonly MeetingMode[] = ["in-person", "remote"];
+
+/** How an interview is held, as the person reads it. */
+export const MEETING_HOW: Record<MeetingMode, string> = { "in-person": "In person", remote: "Remote" };
+
+/**
+ * An interview with a day and a time: when (an instant, said in London time),
+ * how, and where. `place` is the decider's plain text for in person, and ""
+ * for remote; `link` is an address the site's link rule opens over https for
+ * remote, and "" for in person.
+ */
+export type ResultMeeting = { at: Date; mode: MeetingMode; place: string; link: string };
+
+/** An interview's day and time, in London, as the site says them: "Thu 4 Feb, 2pm". The email and the person's page both say it so. */
+export const meetingWhen = (at: Date) => `${londonDayLabel(at)}, ${londonClockLabel(at)}`;
 
 export type ReplyAnswer = "coming" | "cannot" | "accepted" | "declined";
 
@@ -44,6 +79,8 @@ export const OUTCOME_LIMITS = {
   bookingLink: 500,
   /** A person's reason for a reply. */
   replyReason: 1_000,
+  /** Where an interview in person is held: the decider's plain text. */
+  meetingPlace: 200,
 } as const;
 
 export type SuggestedIntakeRef = { termId: string; intakeId: string };
@@ -57,6 +94,8 @@ export type ApplicationResult = {
   /** A link the site can open, or null. */
   bookingLink: string | null;
   suggestedIntake: SuggestedIntakeRef | null;
+  /** An interview's day, time and place or link; null for every other outcome and for an interview sent with a booking link. */
+  meeting: ResultMeeting | null;
 };
 
 /** What the person answered. */
@@ -120,6 +159,26 @@ const outcomeOf = (v: unknown): ResultOutcome | null =>
   typeof v === "string" && (RESULT_OUTCOMES as readonly string[]).includes(v) ? (v as ResultOutcome) : null;
 
 /**
+ * An interview's day, time and place or link as stored, for SHOWING, or null.
+ * Fail closed: no readable instant, a mode this build does not know, an in
+ * person meeting with no place, or a remote one whose link the site's link
+ * rule would not open over https, is no meeting at all. One door for the
+ * decision's copy and the person's own.
+ */
+export function readMeeting(v: unknown): ResultMeeting | null {
+  if (!isRecord(v)) return null;
+  const at = tsToDate(v.at);
+  const mode = typeof v.mode === "string" && (MEETING_MODES as readonly string[]).includes(v.mode) ? (v.mode as MeetingMode) : null;
+  if (!at || !mode) return null;
+  if (mode === "in-person") {
+    const place = plainOutcomeText(v.place, OUTCOME_LIMITS.meetingPlace).trim();
+    return place ? { at, mode, place, link: "" } : null;
+  }
+  const link = readBookingLink(v.link);
+  return link ? { at, mode, place: "", link } : null;
+}
+
+/**
  * A stored `result` for SHOWING. Null for no result and for one that cannot
  * be read: an outcome this build does not know, or a value that is not an
  * object. Never throws.
@@ -134,6 +193,7 @@ export function readResult(v: unknown): ApplicationResult | null {
     message: plainOutcomeText(v.message, OUTCOME_LIMITS.message),
     bookingLink: readBookingLink(v.bookingLink),
     suggestedIntake: outcome === "suggest" ? readSuggestion(v.suggestedIntake) : null,
+    meeting: outcome === "interview" ? readMeeting(v.meeting) : null,
   };
 }
 

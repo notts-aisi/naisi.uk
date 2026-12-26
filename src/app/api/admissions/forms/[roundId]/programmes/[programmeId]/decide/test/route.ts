@@ -16,8 +16,8 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * Send the caller one of an intake's outcome emails as a test, and record that
  * they did.
  *
- *   POST - `{ kind, to? }`: `to` is the word `me` (the default) or `shared`, never an address; one of "accept", "lets-talk", "another-course",
- *          "invitation", "not-this-time", "reversal", "second-place". The body
+ *   POST - `{ kind, to? }`: `to` is the word `me` (the default) or `shared`, never an address; one of "accept", "lets-talk", "interview",
+ *          "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place". The body
  *          is checked before any document is read, so a request that says
  *          nothing is a 400 for every session and sends nothing.
  *
@@ -77,6 +77,9 @@ export async function POST(req: Request, ctx: Ctx) {
       message: OUTCOME_SAMPLE.message,
       bookingLink: OUTCOME_SAMPLE.bookingLink,
       otherCourse: OUTCOME_SAMPLE.otherCourse,
+      firstName: OUTCOME_SAMPLE.firstName,
+      meeting: OUTCOME_SAMPLE.meeting,
+      senderName: OUTCOME_SAMPLE.senderName,
       wording: prepared.settings.outcomeWording[kind] ?? null,
     });
     if (sent.delivered.length === 0) {

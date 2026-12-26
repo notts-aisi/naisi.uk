@@ -20,7 +20,8 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    // The decide panel's "Invite to interview" dialog draws the kit's radio rows and time field too.
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;

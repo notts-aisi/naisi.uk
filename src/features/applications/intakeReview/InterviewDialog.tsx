@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import Modal from "@/components/ui/Modal";
+import OptionRow from "@/components/ui/OptionRow";
+import TimeField from "@/components/ui/TimeField";
+import { HydratedButton } from "@/components/ui/Hydrated";
+import TestToChoice from "@/features/applications/kit/TestToChoice";
+import { DECIDE_LIMITS, INTERVIEW_DIALOG as D, NOT_DELIVERED_PREFIX, testFirst } from "@/lib/applications/intakes/decide/model";
+import { OUTCOME_KIND_LABEL } from "@/lib/applications/intakes/decide/words";
+import type { TestTo } from "@/lib/applications/intakes/testDestination";
+import { DecideError, inviteToInterview, sendTest } from "./decideClient";
+import styles from "./decide.module.css";
+import review from "./intakeReview.module.css";
+
+/**
+ * "INVITE TO INTERVIEW", THE DIALOG IT IS SENT FROM: in person (the decider
+ * says where) or remote (they paste a Meet link), a day, a time, the place or
+ * the link, and a line to the person. One press decides it and emails the
+ * person at once; it never waits in Ready to send.
+ *
+ * The Interview email has to have been tested for this intake first, as every
+ * outcome email does: until it is, the dialog says so and offers the test,
+ * and the invitation cannot be pressed. Everything is asked again on the
+ * server (`src/lib/applications/intakes/decide/interview.ts`), which is what
+ * decides; this only draws what the panel's own read said.
+ */
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  api: string;
+  uid: string;
+  /** The name on their application, for the title. */
+  name: string;
+  firstName: string;
+  /** The Interview email's test is current for this intake. */
+  tested: boolean;
+  sharedInbox: string | null;
+  /** Told what happened, in words, once the invitation went; the panel reads itself again. */
+  onSent: (told: string) => void;
+  /** After a test went, so the panel reads whether the email is tested now. */
+  onTested: (told: string) => void;
+};
+
+export default function InterviewDialog({ open, onClose, api, uid, name, firstName, tested, sharedInbox, onSent, onTested }: Props) {
+  const [mode, setMode] = useState<"in-person" | "remote">("in-person");
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("");
+  const [place, setPlace] = useState("");
+  const [link, setLink] = useState("");
+  const [message, setMessage] = useState("");
+  const [testTo, setTestTo] = useState<TestTo>("me");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const where = mode === "in-person" ? place.trim() : link.trim();
+  const ready = tested && day !== "" && time !== "" && where !== "" && message.trim() !== "";
+
+  async function run(job: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+    } catch (err) {
+      setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} ariaLabel={D.title(name)} width="md" sheet>
+      {(dismiss) => (
+        <div className={styles.dialog}>
+          <h2 className={styles.title}>{D.title(name)}</h2>
+          <fieldset className={styles.modes}>
+            <legend className="visually-hidden">{`${D.inPerson} or ${D.remote.toLowerCase()}`}</legend>
+            <OptionRow type="radio" name={`interview-mode-${uid}`} checked={mode === "in-person"} onChange={() => setMode("in-person")} description={D.inPersonHint}>
+              {D.inPerson}
+            </OptionRow>
+            <OptionRow type="radio" name={`interview-mode-${uid}`} checked={mode === "remote"} onChange={() => setMode("remote")} description={D.remoteHint}>
+              {D.remote}
+            </OptionRow>
+          </fieldset>
+          <div className={styles.dayTime}>
+            <label className={review.field}>
+              {D.day}
+              <input className={review.input} type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+            </label>
+            <div className={review.field}>
+              <span aria-hidden="true">{D.time}</span>
+              <TimeField value={time} onChange={setTime} disabled={busy} />
+            </div>
+          </div>
+          {mode === "in-person" ? (
+            <label className={review.field}>
+              {D.place}
+              <input className={review.input} value={place} maxLength={DECIDE_LIMITS.meetingPlace} onChange={(event) => setPlace(event.target.value)} />
+            </label>
+          ) : (
+            <label className={review.field}>
+              {D.link}
+              <input className={review.input} type="url" inputMode="url" value={link} maxLength={DECIDE_LIMITS.bookingLink} onChange={(event) => setLink(event.target.value)} />
+            </label>
+          )}
+          <label className={review.field}>
+            {D.line(firstName)}
+            <textarea className={review.textarea} rows={4} value={message} maxLength={DECIDE_LIMITS.message} onChange={(event) => setMessage(event.target.value)} />
+          </label>
+          <p className={styles.note}>{mode === "in-person" ? D.emailGives : D.emailGivesRemote}</p>
+          <p className={styles.note}>{D.pill}</p>
+          {!tested ? (
+            <div className={styles.stack}>
+              <p className={review.note}>{testFirst(OUTCOME_KIND_LABEL.interview)}</p>
+              <TestToChoice id={`interview-test-to-${uid}`} value={testTo} onChange={setTestTo} sharedInbox={sharedInbox} disabled={busy} />
+              <HydratedButton
+                type="button"
+                className={styles.outcome}
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const went = await sendTest(api, "interview", testTo);
+                    onTested(`The ${OUTCOME_KIND_LABEL.interview} test went to ${went.sentTo}.`);
+                  })
+                }
+              >
+                Send me the {OUTCOME_KIND_LABEL.interview} test
+              </HydratedButton>
+            </div>
+          ) : null}
+          {error ? (
+            <p className={review.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className={styles.askButtons}>
+            <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
+              {D.cancel}
+            </HydratedButton>
+            <HydratedButton
+              type="button"
+              className={`${styles.confirm} ${styles.wideButton}`}
+              disabled={busy || !ready}
+              onClick={() =>
+                void run(async () => {
+                  const done = await inviteToInterview(api, { uid, mode, day, time, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "", message });
+                  dismiss();
+                  onSent(done.emailed ? "Invited to interview, and emailed." : `Invited to interview. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.`);
+                })
+              }
+            >
+              {D.send(firstName)}
+            </HydratedButton>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}

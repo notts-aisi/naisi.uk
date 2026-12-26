@@ -6,6 +6,7 @@ import type { PanelView } from "@/lib/applications/intakes/decide/read";
 import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
 import AssessmentBlock from "./AssessmentBlock";
+import InterviewDialog from "./InterviewDialog";
 import { DecideError, loadPanel, reverseDecision, saveDecision } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
@@ -15,18 +16,23 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * The Decide panel on one application, for a decider (an admin, or this
  * course's lead). Four outcomes, "Put on hold" and "Decline", each of which
  * only STORES a decision: "Nothing sends from here. It waits in Ready to send
- * until you send it." On hold and Decline never email anybody.
+ * until you send it." On hold and Decline never email anybody. "Invite to
+ * interview" is the exception, and says so: it opens its own dialog, which
+ * sends the invitation at once.
  *
  * What it draws is read from the server for the caller (`readDecisionPanel`),
- * so nothing here decides who may. After a Let’s talk has gone it shows
- * "Invited", a Met tick and notes, and offers a final outcome once they have
- * met. After a final outcome has gone it shows what was sent, and to an admin
- * alone, a reversal: a reason, and a message to the person, pre-filled for the
- * admin to edit, that goes only when the admin presses send.
+ * so nothing here decides who may. After an interview has gone it shows
+ * "Invited" with its day, time and place, a Met tick and notes, and offers
+ * what happens next once they have met. On the waiting list it says since
+ * when, and offers what happens next, an interview included. After a final
+ * outcome has gone it shows what was sent, and to an admin alone, a reversal:
+ * a reason, and a message to the person, pre-filled for the admin to edit,
+ * that goes only when the admin presses send.
  */
 
-const FIRST_FOUR: DecideOutcome[] = ["accept", "interview", "suggest", "not-this-time"];
-const AFTER_INTERVIEW: DecideOutcome[] = ["accept", "suggest", "not-this-time"];
+const FIRST_FOUR: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
+const AFTER_INTERVIEW: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
+const AFTER_WAITING_LIST: DecideOutcome[] = ["accept", "suggest", "not-this-time"];
 
 export default function DecidePanel({ api, uid }: { api: string; uid: string }) {
   const [panel, setPanel] = useState<PanelView | null>(null);
@@ -34,8 +40,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<DecideOutcome | "hold" | null>(null);
-  const [message, setMessage] = useState("");
-  const [link, setLink] = useState("");
+  const [inviting, setInviting] = useState(false);
   const [suggest, setSuggest] = useState("");
   const [line, setLine] = useState("");
   const [reason, setReason] = useState("");
@@ -50,10 +55,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
     // An edit starts from what was chosen: a waiting decision's words go back in their boxes.
     if (loaded.waiting) {
       setPicked(loaded.outcome);
-      if (loaded.outcome === "interview") {
-        setMessage(loaded.message);
-        setLink(loaded.bookingLink);
-      }
+      if (loaded.outcome === "waiting-list") setLine(loaded.message);
       if (loaded.outcome === "suggest") {
         setLine(loaded.message);
         setSuggest(loaded.suggestedIntakeId ?? "");
@@ -103,9 +105,9 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   if (!panel) return <section className={styles.panel}><p className={review.note}>{error ?? "Loading."}</p></section>;
 
   const wasDecline = panel.outcome === "decline";
-  const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : FIRST_FOUR;
+  const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : panel.state === "waiting-list" ? AFTER_WAITING_LIST : FIRST_FOUR;
   const met = panel.interview.metOn !== null;
-  const canChoose = panel.state === "open" || (panel.state === "interview-sent" && met);
+  const canChoose = panel.state === "open" || panel.state === "waiting-list" || (panel.state === "interview-sent" && met);
 
   function confirm() {
     if (picked === "hold") {
@@ -117,8 +119,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
         saveDecision(api, uid, {
           kind: "decide",
           outcome: picked,
-          message: picked === "interview" ? message : picked === "suggest" ? line : "",
-          bookingLink: picked === "interview" ? link : "",
+          message: picked === "suggest" || picked === "waiting-list" ? line : "",
           suggestedIntakeId: picked === "suggest" ? suggest : null,
         }).then(() => undefined),
       "Added to Ready to send. Nothing has been sent.",
@@ -186,9 +187,19 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
         </>
       ) : (
         <>
+          {panel.state === "waiting-list" ? (
+            <p>
+              On the waiting list since {panel.waitingListOn ?? "they were told"}, and emailed. Choose what happens next, or invite them to interview.
+            </p>
+          ) : null}
           {panel.state === "interview-sent" ? (
             <div className={styles.stack}>
               <p>Invited {panel.interview.invitedOn ?? ""}. Mark them as met when you have talked, then choose what happens next.</p>
+              {panel.meeting ? (
+                <p className={review.note}>
+                  {panel.meeting.when}, {panel.meeting.mode === "in-person" ? `in person: ${panel.meeting.place}` : `remote: ${panel.meeting.link}`}
+                </p>
+              ) : null}
               <label className={review.radio}>
                 <input type="checkbox" checked={met} disabled={busy} onChange={() => void act(() => saveDecision(api, uid, { kind: "met", notes }).then(() => undefined), "Saved.")} />
                 Met
@@ -243,19 +254,12 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           ) : null}
           {panel.state === "interview-sent" && !met ? <span className={review.note}>Mark them as met first.</span> : null}
 
-          {picked === "interview" ? (
-            <>
-              <label className={review.field}>
-                Your message to them
-                <textarea className={review.textarea} rows={4} value={message} maxLength={DECIDE_LIMITS.message} onChange={(event) => setMessage(event.target.value)} />
-                <span className={styles.note}>They will read this.</span>
-              </label>
-              <label className={review.field}>
-                Booking link (optional)
-                <input className={review.input} value={link} maxLength={DECIDE_LIMITS.bookingLink} onChange={(event) => setLink(event.target.value)} />
-                <span className={styles.note}>It must start with https://, and the button will name the site it goes to.</span>
-              </label>
-            </>
+          {picked === "waiting-list" ? (
+            <label className={review.field}>
+              A line from you (optional)
+              <textarea className={review.textarea} rows={3} value={line} maxLength={DECIDE_LIMITS.message} onChange={(event) => setLine(event.target.value)} />
+              <span className={styles.note}>They will read this, after the sentence that tells them they are on the waiting list.</span>
+            </label>
           ) : null}
           {picked === "suggest" ? (
             <>
@@ -296,7 +300,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           <HydratedButton
             type="button"
             className={styles.confirm}
-            disabled={busy || picked === null || (picked === "hold" && !reason.trim()) || (picked === "interview" && !message.trim()) || (picked === "suggest" && !suggest)}
+            disabled={busy || picked === null || (picked === "hold" && !reason.trim()) || (picked === "suggest" && !suggest)}
             onClick={() => void confirm()}
           >
             {picked === "hold" ? "Put on hold" : "Add to Ready to send"}
@@ -307,8 +311,37 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
             </HydratedButton>
           ) : null}
           <span className={review.note}>Nothing sends from here. It waits in Ready to send until you send it.</span>
+          {panel.mayInvite ? (
+            <div className={styles.stack}>
+              <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => setInviting(true)}>
+                {OUTCOME_LABEL.interview}
+              </HydratedButton>
+              <span className={review.note}>This one sends straight away, from its own dialog, and emails {panel.firstName || "them"}.</span>
+            </div>
+          ) : null}
         </>
       )}
+      {inviting ? (
+        <InterviewDialog
+          open={inviting}
+          onClose={() => setInviting(false)}
+          api={api}
+          uid={uid}
+          name={panel.name}
+          firstName={panel.firstName}
+          tested={panel.interviewTested}
+          sharedInbox={panel.sharedInbox}
+          onSent={(told) => {
+            setSaid(told);
+            setPicked(null);
+            void refresh();
+          }}
+          onTested={(told) => {
+            setSaid(told);
+            void refresh();
+          }}
+        />
+      ) : null}
       {error ? <p className={review.error} role="alert">{error}</p> : null}
       {said ? <p className={review.said} role="status">{said}</p> : null}
     </section>

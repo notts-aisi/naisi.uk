@@ -1,18 +1,25 @@
+import { londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import { isId } from "../../keys";
 import { bookingLinkTarget } from "../apply/outcome";
 import { isIdPart } from "../collections";
 import { parseTestTo, type TestTo } from "../testDestination";
 import {
   BODY_NOT_READ,
-  BOOKING_LINK_NOT_OPENABLE,
+  CHOOSE_THE_DAY,
+  CHOOSE_THE_TIME,
   DECIDE_LIMITS,
   DECIDE_OUTCOMES,
+  INTERVIEW_FROM_ITS_DIALOG,
   LOOK_AGAIN_NOT_A_DATE,
+  MEET_LINK_NOT_OPENABLE,
   NEEDS_A_HOLD_REASON,
   NEEDS_A_SUGGESTED_COURSE,
   NEEDS_YOUR_MESSAGE,
+  NOT_A_LONDON_TIME,
+  SAY_WHERE,
   type DecideChange,
   type DecideOutcome,
+  type InterviewInvite,
 } from "./model";
 
 /**
@@ -66,23 +73,52 @@ export function parseDecideChange(body: unknown): Parsed<DecideChange> {
   if (body.kind !== "decide") return bad();
   const outcome = typeof body.outcome === "string" && (DECIDE_OUTCOMES as readonly string[]).includes(body.outcome) ? (body.outcome as DecideOutcome) : null;
   if (!outcome) return bad();
+  // An interview is not chosen and left waiting: it has its own dialog, which sends it with a day and a time at once.
+  if (outcome === "interview") return bad(INTERVIEW_FROM_ITS_DIALOG);
   const message = text(body.message, DECIDE_LIMITS.message);
-  const link = text(body.bookingLink, DECIDE_LIMITS.bookingLink);
-  if (message === null || link === null) return bad();
-  if (outcome === "interview") {
-    if (!message) return bad(NEEDS_YOUR_MESSAGE);
-    if (link && !bookingLinkTarget(link)) return bad(BOOKING_LINK_NOT_OPENABLE);
-  }
+  if (message === null) return bad();
   let suggestedIntakeId: string | null = null;
   if (outcome === "suggest") {
     if (!isIdPart(body.suggestedIntakeId)) return bad(NEEDS_A_SUGGESTED_COURSE);
     suggestedIntakeId = body.suggestedIntakeId;
   }
   // Words belong to the outcomes that carry them; for every other outcome they are dropped, not stored.
-  const keepsMessage = outcome === "interview" || outcome === "suggest" || outcome === "accept";
+  const keepsMessage = outcome === "suggest" || outcome === "accept" || outcome === "waiting-list";
   return {
     ok: true,
-    value: { kind: "decide", outcome, message: keepsMessage ? message : "", bookingLink: outcome === "interview" ? link : "", suggestedIntakeId },
+    value: { kind: "decide", outcome, message: keepsMessage ? message : "", suggestedIntakeId },
+  };
+}
+
+const WALL_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * An invitation to interview: who, in person or remote, the London day and
+ * time, the place (in person) or the link (remote, held to the site's link
+ * rule over https, as a booking link is), and the decider's line to them,
+ * which is required as an interview's message always has been. A day and time
+ * the clocks skip in London is refused rather than moved. Whether the time has
+ * passed is asked by the writer, which holds the clock.
+ */
+export function parseInterviewInvite(body: unknown): Parsed<InterviewInvite> {
+  if (!isRecord(body) || !isIdPart(body.uid)) return bad();
+  const mode = body.mode === "in-person" || body.mode === "remote" ? body.mode : null;
+  if (!mode) return bad();
+  const message = text(body.message, DECIDE_LIMITS.message);
+  const place = text(body.place, DECIDE_LIMITS.meetingPlace);
+  const link = text(body.link, DECIDE_LIMITS.bookingLink);
+  if (message === null || place === null || link === null) return bad();
+  if (typeof body.day !== "string" || !isCivilDate(body.day)) return bad(CHOOSE_THE_DAY);
+  if (typeof body.time !== "string" || !WALL_CLOCK.test(body.time)) return bad(CHOOSE_THE_TIME);
+  const at = londonWallClockToInstant(body.day, body.time);
+  const back = londonWallClockOf(at);
+  if (back.dateKey !== body.day || back.hhmm !== body.time) return bad(NOT_A_LONDON_TIME);
+  if (mode === "in-person" && !place) return bad(SAY_WHERE);
+  if (mode === "remote" && !bookingLinkTarget(link)) return bad(MEET_LINK_NOT_OPENABLE);
+  if (!message) return bad(NEEDS_YOUR_MESSAGE);
+  return {
+    ok: true,
+    value: { uid: body.uid, message, meeting: { at, mode, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "" } },
   };
 }
 

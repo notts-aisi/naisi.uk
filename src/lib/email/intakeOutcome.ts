@@ -4,11 +4,12 @@ import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords"
 import { intakeApplicationUrl, NO_SITE_ADDRESS } from "@/lib/email/intakeConfirmation";
 import { outcomeLines, type OutcomeEmailKind, type OutcomeValues } from "@/lib/applications/intakes/decide/words";
 import type { EmailWording } from "@/lib/applications/model";
+import type { ResultMeeting } from "@/lib/applications/intakes/apply/outcome";
 import { admissionApplicationUrl } from "@/lib/email/admissionEmails";
 import { sendEmail } from "@/lib/email/send";
 
 /**
- * THE SEVEN EMAILS A DECISION SENDS, and the two ways each is sent: to the
+ * THE NINE EMAILS A DECISION SENDS, and the two ways each is sent: to the
  * person, when a send commits (`sendIntakeOutcome`), and as a test to a
  * decider's own address (`sendIntakeOutcomeTest`). Both draw the same email
  * from the same words (`outcomeLines`), so a test is exactly what a person
@@ -16,7 +17,9 @@ import { sendEmail } from "@/lib/email/send";
  *
  * TRANSACTIONAL: each answers a decision somebody pressed send on, and
  * consults no notification preference (`tests/notification-classification.test.mjs`).
- * None is sent for a hold or a decline.
+ * None is sent for a hold or a decline. Every one goes with the site's own
+ * reply address (`sendEmail`'s default), never a person's: a reply to the
+ * waiting list or to an interview reaches the society's inbox.
  */
 
 type Args = {
@@ -31,11 +34,21 @@ type Args = {
   otherCourse: string;
   wording: Pick<EmailWording, "subject" | "body"> | null;
   actorUid?: string;
+  /** The person's first name, for the greeting of the waiting list and the interview. */
+  firstName?: string;
+  /** The interview's day, time and place or link: the Interview email is never drawn without it. */
+  meeting?: ResultMeeting | null;
+  /** The first name of whoever sent the interview, signed under their line. */
+  senderName?: string;
 };
+
+/** Said when an Interview email is asked for with no day, time and place: it is never drawn half. */
+export const NO_MEETING = "no-meeting";
 
 function valuesOf(args: Args): OutcomeValues {
   const applicationUrl = intakeApplicationUrl(args.termId, args.intakeId);
   if (!applicationUrl) throw new Error(NO_SITE_ADDRESS);
+  if (args.kind === "interview" && !args.meeting) throw new Error(NO_MEETING);
   return {
     course: args.course,
     term: args.term,
@@ -43,6 +56,9 @@ function valuesOf(args: Args): OutcomeValues {
     message: args.message,
     bookingLink: args.bookingLink,
     otherCourse: args.otherCourse,
+    firstName: args.firstName ?? "",
+    meeting: args.meeting ?? null,
+    senderName: args.senderName ?? "",
   };
 }
 

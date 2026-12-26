@@ -299,12 +299,13 @@ function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["deci
     decision.outcome === "accept" ? "Accept"
     : decision.outcome === "interview" ? (decision.interview.metAt ? "Interview done" : "Interview")
     : decision.outcome === "suggest" ? "Suggested another course"
+    : decision.outcome === "waiting-list" ? "Waiting list"
     : decision.outcome === "not-this-time" ? "Not this time"
     : decision.outcome === "decline" ? "Declined"
     : null;
   if (!word) return null;
   if (stage === "ready-to-send") return { label: `Ready to send · ${word}`, tone: "accent" };
-  if (stage === "decision-sent") return { label: word, tone: decision.outcome === "suggest" ? "warn" : "accent" };
+  if (stage === "decision-sent") return { label: word, tone: decision.outcome === "suggest" || decision.outcome === "waiting-list" ? "warn" : "accent" };
   return null;
 }
 
