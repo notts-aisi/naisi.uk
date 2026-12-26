@@ -8,6 +8,13 @@
  * is emailed the words say so ("Nobody is emailed."), never an empty space,
  * so a quiet line can't be mistaken for one that failed to load.
  *
+ * THE COUNT MUST COME FROM THE SERVER THAT WILL SEND. Hand these functions
+ * the number the sending route will actually email, taken from that route
+ * (its preview, or a count it answered), never a tally of what the browser
+ * happens to hold: the browser cannot see who is suppressed or has no
+ * address, and a button that says "and email 12 people" when ten are
+ * emailed is a promise the press does not keep.
+ *
  * Pure and import-free, so a server route wording a preview and a page
  * drawing the button say it alike. A count that is not a whole number of at
  * least nought (a NaN from a sum that went wrong, a negative) is read as

@@ -350,7 +350,7 @@ function PersonCardBody({
           the card is anywhere but there. */}
       {facts.facilitates ? (
         <div className={styles.chips}>
-          <Badge tone={facts.group?.id === facts.facilitates.id ? "neutral" : "warning"}>
+          <Badge tone={facts.group?.id === facts.facilitates.id ? "neutral" : "warning"} keepWhole>
             {facilitatesWords(facts.facilitates.name || "a group")}
           </Badge>
         </div>

@@ -855,7 +855,9 @@ export default function RunEditor({
               it keeps reading true after the snapshot is relabelled or deleted
               — which is exactly when "what was this cohort given" gets asked. */}
           {run.templateLabel && (
-            <Badge tone="accent">Spawned from {run.templateLabel}</Badge>
+            <Badge tone="accent" keepWhole>
+              Spawned from {run.templateLabel}
+            </Badge>
           )}
         </div>
         {/* Counts and the way into review, grouped so the flex row reads as

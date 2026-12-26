@@ -11,7 +11,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import MemberName from "@/components/ui/MemberName";
 import MemberText from "@/components/ui/MemberText";
 import ProgressBar from "@/components/ui/ProgressBar";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import Skeleton from "@/components/ui/Skeleton";
 import StarRating from "@/components/ui/StarRating";
 import PageEnter from "@/components/motion/PageEnter";
@@ -910,7 +910,7 @@ function MaterialExtras({
                 <Button size="sm" variant="ghost" onClick={onClose}>
                   Skip
                 </Button>
-                <SavedFlash state={saveState} />
+                <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
               </div>
             </div>
           </div>

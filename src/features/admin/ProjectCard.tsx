@@ -81,7 +81,8 @@ export default function ProjectCard({ project, committee }: Props) {
         {members.length > 0 && (
           <div className={styles.members}>
             {members.map((m) => (
-              <Chip key={m.uid} tone="neutral">
+              // Each member's name, written nowhere else on the card: kept whole.
+              <Chip key={m.uid} tone="neutral" keepWhole>
                 {m.displayName ?? m.email}
               </Chip>
             ))}

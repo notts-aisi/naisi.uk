@@ -44,6 +44,15 @@
   white-space: nowrap;
 }
 
+/* Keep the words whole (the `keepWhole` prop): the label wraps inside the
+   pill, uncapped, as every pill's did before pills kept to one line. Only
+   for a label that is the only copy of a name on its screen; each use is a
+   debt to move to a name drawn as text beside a pill. */
+.whole {
+  max-width: none;
+  white-space: normal;
+}
+
 /* === Sizes ===
    The type stays at --text-xs in both: it is the floor of the scale and a
    chip below it stops being legible. `md` is 24px tall; `sm`, for dense rows

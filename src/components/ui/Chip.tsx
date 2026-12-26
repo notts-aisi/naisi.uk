@@ -22,12 +22,36 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
   count?: number | null;
   children: ReactNode;
   /**
-   * The full words on hover. Defaults to the label itself when the label is
-   * plain text, so a label cut short by the pill's width can always be read
-   * in full; pass your own when the label is not plain text.
+   * The full words on hover. Given by default only to a plain-text label
+   * long enough to be cut at the pill's widest (see `MAY_BE_CUT_FROM`), so a
+   * short pill carries no tooltip repeating itself. Pass your own for a label
+   * that is not plain text, or for a shorter one in a box narrower than the
+   * pill's widest, where it can be cut sooner.
    */
   title?: string;
+  /**
+   * Keep the words whole: the label wraps inside the pill, as every pill's
+   * did before pills kept to one line, and is never cut. ONLY for a label
+   * that is the only copy of a name on its screen (a person's, a course's,
+   * a group's, a project's), until that screen shows the name as text beside
+   * a pill. Every such use is listed as a debt to move; nothing else should
+   * reach for it.
+   */
+  keepWhole?: boolean;
 };
+
+/**
+ * From how many characters a label may be cut at the pill's widest, and so
+ * is given its full words in `title`.
+ *
+ * The widest is 14rem (224px). The 1px lines and the side padding leave
+ * about 204px for the words, and a dot or an icon before them (6px and a 6px
+ * gap) leaves about 192px. At 12px (`--text-xs`, weight 500) ordinary words
+ * run about 6.3px a character and the widest letters (capitals, W, M) about
+ * 8.5px. 22 characters of the widest letters take 187px, so a label of 22
+ * characters or fewer always fits whole at the cap; from 23 it may not.
+ */
+export const MAY_BE_CUT_FROM = 23;
 
 /**
  * THE PILL: one component for every pill on the site. `Badge` is a thin
@@ -37,8 +61,9 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
  * - One line, always. The label never wraps: past the pill's widest (14rem,
  *   or the box it sits in, whichever is smaller) it ends in an ellipsis. The
  *   ellipsis is drawn by CSS, so every word is still in the page for
- *   assistive technology, in `title` on hover, and in full when a pill that
- *   takes focus (an interactive one, given `tabIndex`) is focused.
+ *   assistive technology, in `title` on hover when the label is long enough
+ *   to be cut, and in full when a pill that takes focus (an interactive one,
+ *   given `tabIndex`) is focused. `keepWhole` is the one way out, for a name.
  * - Tones: `neutral` (plain), `accent`, `success`, `warning`, `danger`,
  *   `live` for something happening now, and `outline` for a dashed mark
  *   beside a status. Every tone is drawn from `src/theme/tokens.css`.
@@ -51,7 +76,8 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
  * - Never the only copy of a name. A pill may hold a group's or a course's
  *   name, but the name is also written out in the row, or on the page the
  *   row opens: a phone has no hover, so a name cut short must be readable
- *   one tap away.
+ *   one tap away. Where a screen does not do that yet, its pill keeps the
+ *   name whole (`keepWhole`) until it does.
  * - Never colour alone. The tone repeats what the words say; cover the
  *   colours and every pill still reads the same.
  * - Two roles are two pills, never one pill holding both.
@@ -68,22 +94,41 @@ export default function Chip({
   className,
   children,
   title,
+  keepWhole = false,
   ...rest
 }: Props) {
-  const cls = [styles.chip, styles[size], styles[tone], className ?? ""]
+  const cls = [styles.chip, styles[size], styles[tone], keepWhole ? styles.whole : "", className ?? ""]
     .filter(Boolean)
     .join(" ");
-  const fullWords = title ?? plainText(children);
+  const hasCount = typeof count === "number" && Number.isFinite(count);
+  const iconPart = icon != null && icon !== false && (
+    <span className={styles.icon} aria-hidden="true">
+      {icon}
+    </span>
+  );
+  const countPart = hasCount && <span className={styles.count}>{count}</span>;
+
+  if (keepWhole) {
+    // The words straight inside the pill, wrapping, never cut: so no title.
+    return (
+      <span className={cls} title={title} {...rest}>
+        {dot && <span className={styles.dot} aria-hidden="true" />}
+        {iconPart}
+        {children}
+        {countPart}
+      </span>
+    );
+  }
+
+  const words = plainText(children);
+  const fullWords =
+    title ?? (words !== null && words.length >= MAY_BE_CUT_FROM ? (hasCount ? `${words} ${count}` : words) : undefined);
   return (
     <span className={cls} title={fullWords || undefined} {...rest}>
       {dot && <span className={styles.dot} aria-hidden="true" />}
-      {icon != null && icon !== false && (
-        <span className={styles.icon} aria-hidden="true">
-          {icon}
-        </span>
-      )}
+      {iconPart}
       <span className={styles.label}>{children}</span>
-      {typeof count === "number" && Number.isFinite(count) && <span className={styles.count}>{count}</span>}
+      {countPart}
     </span>
   );
 }

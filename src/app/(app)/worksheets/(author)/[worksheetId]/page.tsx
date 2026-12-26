@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/Input";
 import ResponsiveSelect, {
   type ResponsiveSelectOption,
 } from "@/components/ui/ResponsiveSelect";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import Switch from "@/components/ui/Switch";
 import { useAuth } from "@/auth/AuthProvider";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
@@ -340,7 +340,7 @@ export default function WorksheetEditorPage() {
             Back to the library
           </Link>
           <div className={styles.headerStatus}>
-            <SavedFlash state={saveState} />
+            <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
           </div>
         </div>
 

@@ -35,7 +35,12 @@ export default function ForYou({ events }: { events: ForYouEvent[] }) {
           <section key={event.eventId} className={`${homeStyles.card} ${styles.card}`} aria-labelledby={headingId}>
             <div className={styles.head}>
               <p className={`meta ${styles.eyebrow}`}>For you</p>
-              {event.programme && <Chip tone="accent">{event.programme}</Chip>}
+              {event.programme && (
+                // The course's name is written nowhere else on this card: kept whole.
+                <Chip tone="accent" keepWhole>
+                  {event.programme}
+                </Chip>
+              )}
             </div>
             <div className={styles.words}>
               <h2 id={headingId} className={styles.title}>

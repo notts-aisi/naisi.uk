@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -70,6 +69,72 @@ const isServerSnapshot = () => false;
 /** How far the laptop menu keeps from the window's edges (its width is in the stylesheet). */
 const EDGE_PX = 8;
 
+/** What can take focus inside the menu, in order: the note box, then each answer that can be chosen. */
+export const MENU_TABBABLE = "input, button[data-choice]:not(:disabled)";
+/** The answers that can be chosen. */
+export const MENU_ANSWERS = "button[data-choice]:not(:disabled)";
+
+/** As much of an element as the keys need: somewhere focus can go. */
+export type Focusable = { focus(): void };
+/** As much of the menu as the keys need. */
+export type MenuLike = { querySelectorAll(selector: string): ArrayLike<unknown>; contains(node: unknown): boolean };
+/** As much of a key press as the keys need. */
+export type MenuKeyPress = { key: string; shiftKey: boolean; preventDefault(): void; stopPropagation(): void };
+
+/**
+ * THE KEYS, as `Dropdown`'s are: Up and Down move between the answers (Down
+ * from the note box goes to the first), round from the last to the first;
+ * Home and End go to the first and the last answer; Enter and Space press
+ * the answer that has focus, which is a button. On the laptop menu also:
+ * Escape closes it, and Tab past the last answer or Shift+Tab before the
+ * note box (or the first answer) closes it, each handing focus back to the
+ * control that opened it (`leave`) rather than on to the end of the page.
+ * In the sheet, Escape and Tab are Modal's.
+ *
+ * `active` is what has focus now (`document.activeElement`). Returns true
+ * when the key was the menu's, having stopped the browser doing its own.
+ */
+export function menuKey(press: MenuKeyPress, menu: MenuLike, active: unknown, leave: () => void, inSheet = false): boolean {
+  if (!inSheet && press.key === "Escape") {
+    press.preventDefault();
+    press.stopPropagation();
+    leave();
+    return true;
+  }
+  if (!inSheet && press.key === "Tab") {
+    const stops = Array.from(menu.querySelectorAll(MENU_TABBABLE)) as Focusable[];
+    const at = stops.indexOf(active as Focusable);
+    const offTheEnd = stops.length === 0 || at < 0 || (press.shiftKey ? at === 0 : at === stops.length - 1);
+    if (!offTheEnd) return false;
+    press.preventDefault();
+    leave();
+    return true;
+  }
+  const answers = Array.from(menu.querySelectorAll(MENU_ANSWERS)) as Focusable[];
+  if (answers.length === 0) return false;
+  const at = answers.indexOf(active as Focusable);
+  let next: number | null = null;
+  if (press.key === "ArrowDown") next = at < 0 ? 0 : (at + 1) % answers.length;
+  else if (press.key === "ArrowUp" && at >= 0) next = (at - 1 + answers.length) % answers.length;
+  else if (press.key === "Home" && at >= 0) next = 0;
+  else if (press.key === "End" && at >= 0) next = answers.length - 1;
+  if (next === null) return false;
+  press.preventDefault();
+  answers[next].focus();
+  return true;
+}
+
+/**
+ * Whether focus or a press going to `next` leaves the laptop menu: somewhere
+ * on the page that is neither the menu nor the control that opened it. A
+ * press on the control is the control's own (it closes the menu once); and
+ * focus going nowhere (the window losing focus) does not close it.
+ */
+export function leavesMenu(next: unknown, menu: MenuLike | null, anchor: MenuLike | null): boolean {
+  if (next === null || next === undefined || typeof next !== "object") return false;
+  return !menu?.contains(next) && !anchor?.contains(next);
+}
+
 /**
  * ONE SHEET FOR CHOOSING ONE OF SEVERAL ANSWERS: a sheet from the bottom on a
  * phone, a menu hanging from its control on a laptop, with the same answers in
@@ -94,11 +159,13 @@ const EDGE_PX = 8;
  *
  * On a phone it is `Modal`'s sheet, so focus is held inside it and returned,
  * and Escape, the dimmed page, the Close button and the back gesture all
- * close it. On a laptop the menu takes focus (the text box when there is
- * one, else the answer already chosen), Up and Down move between answers,
- * and Escape, a press outside, Tab out of it, a scroll or a resize close it;
- * focus goes back to the control. Back does not close the laptop menu, as it
- * does not close `Dropdown`'s.
+ * close it; Tab runs top to bottom. On a laptop the menu takes focus (the
+ * text box when there is one, else the answer already chosen), and its keys
+ * are `menuKey`'s: Up, Down, Home and End move between answers, Enter and
+ * Space choose, Escape closes, and Tab off either end closes, each handing
+ * focus back to the control. A press outside, a scroll or a resize close it
+ * where focus already is. Back does not close the laptop menu, as it does
+ * not close `Dropdown`'s.
  */
 export default function ChoiceSheet<T extends string = string>({
   open,
@@ -182,8 +249,7 @@ export default function ChoiceSheet<T extends string = string>({
   // A scroll inside the menu does not.
   useEffect(() => {
     if (!menuOpen) return;
-    const outside = (target: EventTarget | null) =>
-      target instanceof Node && !menuRef.current?.contains(target) && !anchorRef.current?.contains(target);
+    const outside = (target: EventTarget | null) => leavesMenu(target, menuRef.current, anchorRef.current);
     const onPointerDown = (event: PointerEvent) => {
       if (outside(event.target)) onClose();
     };
@@ -231,19 +297,12 @@ export default function ChoiceSheet<T extends string = string>({
             aria-label={title}
             tabIndex={-1}
             className={styles.menu}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeMenu();
-              }
-            }}
+            onKeyDown={(event) => menuKey(event, event.currentTarget, document.activeElement, closeMenu)}
             onBlur={(event) => {
-              // Focus leaving for the page closes it. Focus going back to its
-              // own control does not: that press is the control's, which
-              // closes it once rather than closing and opening it again.
-              const next = event.relatedTarget;
-              if (next instanceof Node && !event.currentTarget.contains(next) && !anchorRef.current?.contains(next)) onClose();
+              // Focus leaving for the page closes it (focus stays where it
+              // went). Focus going back to its own control does not: that
+              // press is the control's, which closes it once.
+              if (leavesMenu(event.relatedTarget, event.currentTarget, anchorRef.current)) onClose();
             }}
           >
             <ChoiceBody
@@ -293,20 +352,13 @@ export function ChoiceBody<T extends string>({
   onClose,
   onChoose,
 }: BodyProps<T>) {
-  /** Up and Down move between the answers that can be chosen. */
-  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-choice]:not(:disabled)"));
-    if (buttons.length === 0) return;
-    event.preventDefault();
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const next = at < 0 ? (step > 0 ? 0 : buttons.length - 1) : (at + step + buttons.length) % buttons.length;
-    buttons[next].focus();
-  }
-
   return (
-    <div className={inSheet ? `${styles.body} ${styles.inSheet}` : styles.body}>
+    <div
+      className={inSheet ? `${styles.body} ${styles.inSheet}` : styles.body}
+      // The sheet's own keys (Up, Down, Home, End); the laptop menu's root
+      // handles them, with Escape and Tab, for both its parts.
+      onKeyDown={inSheet ? (event) => void menuKey(event, event.currentTarget, document.activeElement, onClose, true) : undefined}
+    >
       {inSheet && (
         <>
           <span className={styles.grabber} aria-hidden="true" />
@@ -341,7 +393,7 @@ export function ChoiceBody<T extends string>({
           />
         </div>
       )}
-      <div className={styles.groups} onKeyDown={onKeyDown}>
+      <div className={styles.groups}>
         {groups.map((group, index) => {
           const headingId = `${id}-group-${index}`;
           return (

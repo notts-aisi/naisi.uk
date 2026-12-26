@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Button from "@/components/ui/Button";
 import CountedTextarea from "@/components/ui/CountedTextarea";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import StarRating from "@/components/ui/StarRating";
 import {
   HOW_USEFUL,
@@ -297,7 +297,7 @@ export function ReadingBox({
             <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
               Close
             </Button>
-            <SavedFlash state={saveState} />
+            <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
           </div>
         </div>
       )}

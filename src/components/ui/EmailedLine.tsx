@@ -2,7 +2,12 @@ import { emailSuffix, emailedLine } from "@/lib/words/emails";
 import styles from "./EmailedLine.module.css";
 
 type Props = {
-  /** How many people the press beside this line emails. Nought says so. */
+  /**
+   * How many people the press beside this line emails. Nought says so. The
+   * number the sending route will email, taken from that route (its preview),
+   * never a tally of what the browser holds: see `src/lib/words/emails.ts`.
+   * Until the route has answered, draw no line rather than a guess.
+   */
   count: number;
   /** The one person's name, used only when `count` is exactly one. */
   name?: string | null;

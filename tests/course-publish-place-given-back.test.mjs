@@ -485,9 +485,7 @@ describe("1. Publish leaves out somebody placed and not told who gave their plac
       assert.ok(view.html.includes('aria-valuenow="100" aria-valuetext="3 of 3 accepted applicants placed"'), view.html);
       assert.ok(view.text.includes("Unallocated 0 Accepted applicants with no group yet."), view.text);
       assert.ok(view.html.includes('<section class="column columnPoolEmpty" aria-label="Unallocated">'), view.html);
-      // Counted as drawn words (">…<"): since December 2026 every pill also
-      // carries its words in `title`, so a count of the bare words doubles.
-      assert.equal(view.html.split(">Gave their place back<").length - 1, 1);
+      assert.equal(view.html.split("Gave their place back").length - 1, 1);
 
       // Publish's counts leave Tariq out: no seat, so nothing to free either.
       const shown = view.body.publish;
@@ -646,8 +644,7 @@ describe("3. the board draws it: the sentence, the badges, the button's number a
       // The badge on Una's card, on the two who left by giving theirs back,
       // and on Tariq's, whose removal gave it back (3 until the follow-ups to
       // Publish of October 2026, when a removal gave nothing back).
-      // Counted as drawn words, not in the pill’s `title` (as in section 1).
-      assert.equal(view.html.split(">Gave their place back<").length - 1, 4);
+      assert.equal(view.html.split("Gave their place back").length - 1, 4);
       // Remove for the people still on the run, and for nobody who left.
       assert.deepEqual(
         Object.fromEntries(["amara", "kit", "una", "bea", "dev", "tariq"].map((uid) => [uid, offersRemove(view, uid)])),

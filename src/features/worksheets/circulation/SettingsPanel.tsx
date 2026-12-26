@@ -6,7 +6,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import DateTimePopover from "@/components/ui/DateTimePopover";
 import MemberName from "@/components/ui/MemberName";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import Switch from "@/components/ui/Switch";
 import SlotListEditor from "@/features/reminders/SlotListEditor";
 import { getClientDb } from "@/lib/firebase/client";
@@ -186,7 +186,7 @@ export default function SettingsPanel({ circulation, nameOf, isAdmin }: Props) {
     <div className={styles.panel}>
       <div className={styles.head}>
         <h2 className={styles.heading}>Settings</h2>
-        <SavedFlash state={state} />
+        <SavedFlash state={state} errorWords={LAST_CHANGE_NOT_STORED} />
       </div>
 
       {error && (

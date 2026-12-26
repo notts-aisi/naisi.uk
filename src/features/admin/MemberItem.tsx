@@ -15,7 +15,7 @@ import PageHead from "@/components/ui/PageHead";
 import ResponsiveSelect, {
   type ResponsiveSelectOption,
 } from "@/components/ui/ResponsiveSelect";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import SegmentedControl, { type SegmentedOption } from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
 import type { Role } from "@/lib/firebase/session";
@@ -499,7 +499,7 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
             <Button variant="secondary" onClick={onUnreject} disabled={busy}>
               Put back in Join requests
             </Button>
-            <SavedFlash state={saveState} />
+            <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
           </div>
           {problem && (
             <p className={styles.problem} role="alert">
@@ -576,7 +576,7 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
           <h2 id={`access-${user.uid}`} className={styles.cardTitle}>
             Role and access
           </h2>
-          <SavedFlash state={saveState} />
+          <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
         </div>
         {problem && (
           <p className={styles.problem} role="alert">

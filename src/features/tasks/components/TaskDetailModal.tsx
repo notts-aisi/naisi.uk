@@ -732,7 +732,9 @@ export default function TaskDetailModal({
           {!canEditAll && project && (
             <div>
               <h4 className={styles.sectionLabel}>Project</h4>
-              <Badge tone="accent">{project.name}</Badge>
+              <Badge tone="accent" keepWhole>
+                {project.name}
+              </Badge>
             </div>
           )}
 
