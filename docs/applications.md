@@ -2418,9 +2418,10 @@ link to Times once decisions have gone out. On the Facilitators view an intake
 lists nobody who offered (its form asks no facilitating question), and the
 people an admin may make the case to are not read for it, so nothing there asks
 anybody: a group's facilitators are named by hand.
-So do the Attendance tab with its CSV and "Remind", and the Coursework tab, a
-person's coursework, and a week's review, its notes and Schedule an explainer,
-with their routes. The coursework pages open through the coursework door
+So do the Attendance tab and its CSV, the register reminder's route (its
+button is on the Overview, which does not open for an intake), and the
+Coursework tab, a person's coursework, and a week's review, its notes and
+Schedule an explainer, with their routes. The coursework pages open through the coursework door
 (`src/lib/courses/coursework/door.ts`) and the tab's gate (`openCoursework`),
 which read the term through `loadHubProgrammeRun` and ask who holds a place by
 the term's own kind. On a combined form that is the

@@ -178,7 +178,7 @@ const READS_THE_LISTS = {
   },
   "lib/courses/coursework/door.ts#openCourseworkDoor": {
     kind: "everybody",
-    why: "Claude and Pangram on coursework (privacy v13) need who holds a place on the programme, by the name on record, behind the Coursework tab's door. On a combined form it reads nobody until the term is marked as sent; an intake's holders come from hubPlacesOn, which reads only places sent, and never these lists. It hands on nothing an application or a decision says",
+    why: "Claude and Pangram on coursework (privacy v13) need who holds a place on the programme, by the name on record, behind the Coursework tab's door. On a combined form it reads nobody until the term is marked as sent; an intake's holders come from hubPlacesOn, which reads the intake's applications and keeps only the places sent, and never these lists. It hands on nothing an application or a decision says",
     holds: "after-the-send",
   },
   "lib/courses/weekNotes/store.ts#offeredToFacilitate": {

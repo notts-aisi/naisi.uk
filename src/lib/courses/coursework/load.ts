@@ -27,8 +27,8 @@ import { BACK_TO_COURSEWORK } from "./words";
  * `./tabLoad.ts`, with this file's gate and rows.
  *
  * THE GATE comes first, from the term, before the run is read
- * (`loadHubProgrammeRun`, the Groups and Weeks tabs' own: a programme on a
- * combined form or an intake of a per-course term, answered the same way):
+ * (`loadHubProgrammeRun`, the Weeks tab's own: a programme on a combined
+ * form or an intake of a per-course term, answered the same way):
  * an admin or the programme's lead. A reviewer is answered `not-yours`,
  * anybody with no role on the programme as for a programme that is not
  * there.
@@ -65,7 +65,8 @@ import { BACK_TO_COURSEWORK } from "./words";
 
 export type Gate =
   | { status: "none" }
-  | { status: "not-yours" }
+  /** `perCourse` as `loadHubProgrammeRun` answers it: true only for an intake of a per-course term. */
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
   | {
       status: "ok";
@@ -235,7 +236,7 @@ export type NoWeeksView = {
 
 export type PersonCourseworkOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
   /** The person holds no place on the programme and facilitates none of its run's groups. */
   | { status: "not-here"; programmeName: string }
