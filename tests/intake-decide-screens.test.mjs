@@ -98,9 +98,13 @@ describe("Ready to send", () => {
 
   test("with nothing to send, the press cannot be pressed, does not read as the main action, and says no 0", async () => {
     const mod = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
-    assert.equal(mod.sendNowWords(0), "Nothing to send");
-    assert.equal(mod.sendNowWords(1), "Send 1 now");
-    assert.equal(mod.sendNowWords(3), "Send 3 now");
+    // Two states with nothing ticked, told apart: no row that can go ("Nothing to send"), and rows that can go, every
+    // one unticked by the person ("Nobody is ticked").
+    assert.equal(mod.sendNowWords(0, 0), "Nothing to send");
+    assert.equal(mod.sendNowWords(0, 1), "Nobody is ticked");
+    assert.equal(mod.sendNowWords(0, 4), "Nobody is ticked");
+    assert.equal(mod.sendNowWords(1, 1), "Send 1 now");
+    assert.equal(mod.sendNowWords(3, 4), "Send 3 now");
     /** The press that sends the ticked rows, as drawn: its markup. */
     const pressOf = (initial) => {
       const html = renderToStaticMarkup(createElement(mod.default, { paths, initial }));
@@ -115,6 +119,9 @@ describe("Ready to send", () => {
     // Every button is disabled until the page is live; this one stays so while nothing ticked can go.
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "ReadyToSendScreen.tsx"), "utf8");
     assert.match(source, /<HydratedUiButton\s+type="button"\s+variant=\{ticked\.length === 0 \? "secondary" : "primary"\}\s+disabled=\{busy \|\| ticked\.length === 0\}/);
+    // Its words are told how many rows could go, whether ticked or not: the rows a box can tick.
+    assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(canSend\)\.length\)\}/);
+    assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => canSend\(row\) && !off\.includes\(row\.uid\)\);/);
     // Rows nobody can send (a kind not yet tested): the same.
     const untested = pressOf(view({ ready: [row({ tested: false })], sendable: 0 }));
     assert.match(untested, /class="btn secondary md"/);

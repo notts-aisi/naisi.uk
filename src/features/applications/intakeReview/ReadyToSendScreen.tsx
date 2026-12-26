@@ -82,9 +82,14 @@ export type Asking =
 /** A row "Send n now" can send: tested, the caller's to press, and not a second place. */
 const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace;
 
-/** The words on the press that sends the ticked rows: "Send 3 now", and with nothing ticked that can go, no number at all. */
-export function sendNowWords(ticked: number): string {
-  return ticked === 0 ? "Nothing to send" : `Send ${ticked} now`;
+/**
+ * The words on the press that sends the ticked rows: "Send 3 now". With none
+ * ticked, no number: "Nobody is ticked" when rows that can go are there and
+ * have all been unticked, "Nothing to send" when no row can go at all.
+ */
+export function sendNowWords(ticked: number, sendable: number): string {
+  if (ticked > 0) return `Send ${ticked} now`;
+  return sendable > 0 ? "Nobody is ticked" : "Nothing to send";
 }
 
 /**
@@ -305,14 +310,15 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 Send me the {test.label} test
               </HydratedButton>
             ))}
-            {/* With nothing ticked that can go, the kit's own button that cannot be pressed, in the quiet look, and no "0". */}
+            {/* With nothing ticked that can go, the kit's own button that cannot be pressed, in the quiet look, and no "0":
+                its words tell an empty page from rows that have all been unticked. */}
             <HydratedUiButton
               type="button"
               variant={ticked.length === 0 ? "secondary" : "primary"}
               disabled={busy || ticked.length === 0}
               onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
             >
-              {sendNowWords(ticked.length)}
+              {sendNowWords(ticked.length, view.ready.filter(canSend).length)}
             </HydratedUiButton>
           </div>
           {others.length > 0 ? (
