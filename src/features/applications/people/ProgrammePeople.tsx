@@ -14,6 +14,7 @@ import {
   OPEN_PEOPLE_IN_GROUPS,
   PAGE_SIZE,
   SEARCH_LABEL,
+  SEARCH_NAMES_LABEL,
   SHOW_MORE,
   TABLE_CAPTION,
   WHO_SEES,
@@ -54,6 +55,10 @@ import styles from "./ProgrammePeople.module.css";
  * "More" offers what the viewer may already open about the person: their
  * application on this programme's review screen, and, for somebody holding a
  * place, People in groups, where they are put in a group or moved.
+ *
+ * AN INTAKE OF A PER-COURSE TERM (`view.perCourse`) is drawn with no "When
+ * they’re free" column or filter, a search for names alone, and no line about
+ * what a lead is shown: see `PeopleView.perCourse`.
  */
 
 function SearchIcon() {
@@ -173,6 +178,11 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
     };
   }, [openUid]);
 
+  // An intake's week is not read for staff: no column and no filter for it.
+  const asksFree = view.perCourse !== true;
+  const filters = asksFree ? PEOPLE_FILTERS : PEOPLE_FILTERS.filter((each) => each !== "not-said-free");
+  const columns = asksFree ? 6 : 5;
+  const searchLabel = asksFree ? SEARCH_LABEL : SEARCH_NAMES_LABEL;
   const matching = view.rows.filter((row) => rowMatches(row, filter) && rowMatchesSearch(row, search));
   // "Gave their place back or left" once somebody under it left the run, as the sentence says them apart.
   const someoneLeft = someoneLeftOf(view.rows);
@@ -187,7 +197,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
   return (
     <div className={styles.page}>
       <div role="group" aria-label={FILTERS_LABEL} className={styles.filters}>
-        {PEOPLE_FILTERS.map((each) => {
+        {filters.map((each) => {
           const pressed = filter === each;
           return (
             <button
@@ -211,13 +221,13 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
 
       <div className={styles.tools}>
         <label className={styles.search}>
-          <span className={styles.srOnly}>{SEARCH_LABEL}</span>
+          <span className={styles.srOnly}>{searchLabel}</span>
           <SearchIcon />
           <input
             ref={searchBox}
             type="search"
             className={styles.searchInput}
-            placeholder={SEARCH_LABEL}
+            placeholder={searchLabel}
             defaultValue={opened?.search ?? ""}
             onInput={(event) => {
               setSearch(event.currentTarget.value);
@@ -226,10 +236,12 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
             }}
           />
         </label>
-        <p className={styles.who}>
-          <InfoIcon />
-          <span>{WHO_SEES}</span>
-        </p>
+        {asksFree ? (
+          <p className={styles.who}>
+            <InfoIcon />
+            <span>{WHO_SEES}</span>
+          </p>
+        ) : null}
       </div>
 
       <section className={styles.card} aria-label={TABLE_CAPTION}>
@@ -247,9 +259,11 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                 <th scope="col" className={`${styles.th} ${styles.colComing}`}>
                   {COLUMNS.coming}
                 </th>
-                <th scope="col" className={`${styles.th} ${styles.colFree}`}>
-                  {COLUMNS.free}
-                </th>
+                {asksFree ? (
+                  <th scope="col" className={`${styles.th} ${styles.colFree}`}>
+                    {COLUMNS.free}
+                  </th>
+                ) : null}
                 <th scope="col" className={`${styles.th} ${styles.colStatus}`}>
                   {COLUMNS.status}
                 </th>
@@ -304,16 +318,18 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                           <span className={styles.muted}>{comingWords(row.coming)}</span>
                         )}
                       </td>
-                      <td className={`${styles.td} ${styles.cellFree}`}>
-                        <span className={styles.cellWord} aria-hidden="true">
-                          {COLUMNS.free}
-                        </span>
-                        {row.free.kind === "not-said" ? (
-                          <span className={`${styles.chip} ${styles.chipWarn}`}>{freeWords(row.free)}</span>
-                        ) : (
-                          <span className={row.free.kind === "fits" ? styles.free : styles.muted}>{freeWords(row.free)}</span>
-                        )}
-                      </td>
+                      {asksFree ? (
+                        <td className={`${styles.td} ${styles.cellFree}`}>
+                          <span className={styles.cellWord} aria-hidden="true">
+                            {COLUMNS.free}
+                          </span>
+                          {row.free.kind === "not-said" ? (
+                            <span className={`${styles.chip} ${styles.chipWarn}`}>{freeWords(row.free)}</span>
+                          ) : (
+                            <span className={row.free.kind === "fits" ? styles.free : styles.muted}>{freeWords(row.free)}</span>
+                          )}
+                        </td>
+                      ) : null}
                       <td className={`${styles.td} ${styles.cellStatus}`}>
                         <span className={styles.cellWord} aria-hidden="true">
                           {COLUMNS.status}
@@ -346,7 +362,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                       // The menu opens in a row of its own under the person's,
                       // as the board draws it, so the card never clips it.
                       <tr ref={menuRow} className={styles.menuRow}>
-                        <td colSpan={6} className={styles.menuCell}>
+                        <td colSpan={columns} className={styles.menuCell}>
                           <ul id={menuId} role="menu" aria-label={moreForWords(row.name)} className={styles.menu}>
                             {items.map((item) => (
                               <li key={item.href} role="none">
@@ -364,7 +380,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
               })}
               {drawn.length === 0 && (
                 <tr>
-                  <td colSpan={6} className={`${styles.td} ${styles.empty}`}>
+                  <td colSpan={columns} className={`${styles.td} ${styles.empty}`}>
                     {NOBODY_HERE}
                   </td>
                 </tr>

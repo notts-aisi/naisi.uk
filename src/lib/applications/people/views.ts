@@ -48,7 +48,12 @@ export type PersonFree =
   /** "Not said": they sent the form with no week painted. */
   | { kind: "not-said" }
   /** They painted a week, and no group of the run has a weekly time yet. */
-  | { kind: "no-times" };
+  | { kind: "no-times" }
+  /**
+   * An intake of a per-course term: when they are free is kept on their own
+   * record, which no staff screen reads yet, so the tab draws no column for it.
+   */
+  | { kind: "not-on-file" };
 
 /** The Status column. */
 export type PersonStatus =
@@ -122,4 +127,12 @@ export type PeopleView = {
   /** Each filter's count, by the one function the table filters by (`rowMatches`). */
   counts: PeopleCounts;
   rows: PersonRow[];
+  /**
+   * Present for an intake of a per-course term (`./intake.ts`). Nobody's week
+   * is read for staff there, so the table draws no "When they’re free" column
+   * or filter; no degree line is read, so the search speaks of names alone;
+   * and the line saying what a lead is shown is not drawn, since an intake's
+   * lead reads its applicants' addresses on Review.
+   */
+  perCourse?: true;
 };

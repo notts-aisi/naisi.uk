@@ -1,7 +1,8 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
-import { loadProgrammePeople } from "@/lib/applications/people/load";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { statusWords } from "@/lib/applications/people/words";
 import { personWeekFor, type WeekGroup } from "@/lib/applications/people/week";
 import { notesFor } from "@/lib/applications/arrange/notes";
@@ -98,14 +99,22 @@ import {
  * read for them, so it cannot leave the server.
  *
  * THE TEAM'S PAGE (`loadTeamPersonPage`), `.../programmes/[programmeId]/people/[uid]`:
- *  - WHO: the programme's existing gate (`loadProgrammeRun`, decided from the
- *    form before anything else is read): an admin or the programme's lead.
+ *  - WHO: the programme's existing gate (`loadHubProgrammeRun`, decided from
+ *    the term before anything else is read): an admin or the programme's lead.
  *    A reviewer is answered `not-yours`; anybody with no role on the
  *    programme, a lead of another programme among them, as for a programme
  *    that is not there. Then the person must be a row of the People tab for
- *    this reader (`loadProgrammePeople`, the tab's own loader and gate, whose
- *    rows are the people whose application the reader may open); anybody
+ *    this reader (`loadHubProgrammePeople`, the tab's own loader and gate,
+ *    whose rows are the people whose application the reader may open); anybody
  *    else, whether or not the account exists, gets one calm answer.
+ *  - AN INTAKE OF A PER-COURSE TERM: the same page, its rows from the list of
+ *    everybody on the course. What the combined form alone holds is not read
+ *    for one: their application's line and the day the place became theirs,
+ *    when they're free (their week is not read for staff on an intake), and
+ *    Claude's and Pangram's reads (an intake keeps its own with its decisions,
+ *    and the form's place for them would say Claude hasn't read it). A week's
+ *    "Read" link waits for the Coursework tab, which does not open for an
+ *    intake yet. Everything keyed by the run is as for a programme.
  *  - HEADER, APPLICATION AND MOVE: the person's People tab row, as the tab
  *    works it out: where the place stands, the link to their application
  *    (`canReadApplication`, the review screens' rule) and the link to Move
@@ -479,22 +488,24 @@ export async function loadTeamPersonPage(
   uid: string,
   now: Date = new Date(),
 ): Promise<TeamPersonOutcome> {
-  // The programme's own gate, from the form, before anything about anybody is read.
-  const gate = await loadProgrammeRun(db, actor, roundId, programmeId);
+  // The programme's own gate, from the term, before anything about anybody is read.
+  const gate = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (gate.status !== "ok") return gate;
+  const perCourse = isPerCourseReading(gate.form);
   const path = programmePath(gate.view.roundId, gate.view.programmeId);
   const notHere: TeamPersonOutcome = { status: "not-here", back: `${path}/people` };
   if (!isAddressableId(uid)) return notHere;
 
   // The People tab's own read: the person must be one of its rows for this reader.
-  const people = await loadProgrammePeople(db, actor, roundId, programmeId);
+  const people = await loadHubProgrammePeople(db, actor, roundId, programmeId, now);
   if (people.status !== "ok") return people;
   const row = people.view.rows.find((each) => each.uid === uid);
   if (!row) return notHere;
 
   const isAdmin = gate.view.viewer === "admin";
   const self = actor.uid === uid;
-  const form = await loadForm(db, gate.view.roundId);
+  // The combined form, for what only it holds; nothing of it is read for an intake.
+  const form = perCourse ? null : await loadForm(db, gate.view.roundId);
   const [accountSnap, application, sets, assessment] = await Promise.all([
     // Their account, by address: the name they go by, when they joined, and for an admin alone their address.
     db.collection("users").doc(uid).get(),
@@ -504,7 +515,8 @@ export async function loadTeamPersonPage(
     // The form's questions, for whether they offered to facilitate: read only where the line is.
     form && row.applicationHref && form.asksFacilitating ? loadQuestionSets(db, form.round.id) : Promise.resolve([] as QuestionSetDoc[]),
     // Claude's and Pangram's reads, an ADMIN's alone: never read for anybody else, never about the reader.
-    isAdmin && !self ? notesFor(db, gate.view.roundId, gate.view.programmeId, [uid]) : Promise.resolve(null),
+    // Not for an intake, which keeps its own elsewhere: the form's place would say Claude hasn't read it.
+    isAdmin && !self && !perCourse ? notesFor(db, gate.view.roundId, gate.view.programmeId, [uid]) : Promise.resolve(null),
   ]);
   const { about, email } = aboutOf(accountSnap.exists ? ((accountSnap.data() ?? {}) as Record<string, unknown>) : null, uid);
   // The application's line and the day the place became theirs: only where the People tab hands its link.
@@ -629,7 +641,8 @@ export async function loadTeamPersonPage(
       work,
       feedback,
       firstName,
-      readHref: cells[at]?.reached ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
+      // The Coursework tab's reading of one week, which does not open for an intake yet.
+      readHref: cells[at]?.reached && !perCourse ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
       visitHost: attended?.visits.get(column.weekNumber) ?? null,
       now,
     }),

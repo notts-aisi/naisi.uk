@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { isId } from "@/lib/applications/normalise";
+import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { parseMoveBody } from "@/lib/courses/staffMove/parse";
 import { planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePreviewView } from "@/lib/courses/staffMove/view";
@@ -18,12 +20,17 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *   POST { toGroupId, preview: true }                    what it would do
  *   POST { toGroupId, weekNumber, emailCount, reason? }  the press
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`, the
- * gate of the programme's Groups and People tabs and of the room route). A
- * reviewer of the programme is told it is not theirs; anybody with no role on
- * it is told the programme is not there. A view-as session is turned away
- * first. A lead who facilitates one of the two groups may still move people.
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`,
+ * the gate of the programme's Groups and People tabs). A reviewer of the
+ * programme is told it is not theirs; anybody with no role on it is told the
+ * programme is not there. A view-as session is turned away first. A lead who
+ * facilitates one of the two groups may still move people.
+ *
+ * ON AN INTAKE OF A PER-COURSE TERM the person must also hold a place on it,
+ * by the list of everybody on the course (`holdsPlaceOnIntake`), before their
+ * seat is read; anybody else is refused as somebody with no place in a group
+ * on the run. Everything after is the run's, as for a programme.
  *
  * WHAT IS REFUSED, one sentence each and nothing written
  * (`src/lib/courses/staffMove/plan.ts`): not an active learner's place in a
@@ -84,7 +91,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: MOVE_REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: MOVE_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;
@@ -92,6 +99,10 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: view.blank === "run-gone" ? MOVE_REFUSAL.runGone : MOVE_REFUSAL.noRun }, { status: 409 });
   }
   const runId = view.run.id;
+  // On an intake, only somebody holding a place on it, by the list of everybody on the course.
+  if (isPerCourseReading(outcome.form) && !(await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid))) {
+    return NextResponse.json({ error: MOVE_REFUSAL.noPlace }, { status: 404 });
+  }
   const now = new Date();
 
   if (parsed.value.preview) {

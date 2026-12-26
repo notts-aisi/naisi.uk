@@ -2,7 +2,9 @@ import "server-only";
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { hasBeenTold, isInTerm } from "@/lib/applications/decisions";
 import { holdsPlaceOn } from "@/lib/applications/handover/holders";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadForm } from "@/lib/applications/repo";
 import { loadApplication, loadDecision } from "@/lib/applications/staffRepo";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -37,7 +39,7 @@ import { NOTES_WORDS, programmeLabelOf } from "./words";
  *
  * THE DOOR (`openProgrammeNotes`), in this order, before anything about the
  * person is read: nobody is shown the notes about themselves; then the
- * programme's own gate (`loadProgrammeRun`, decided from the form by
+ * programme's own gate (`loadHubProgrammeRun`, decided from the term by
  * `roleOnProgramme`, the one predicate that says who leads a programme, so
  * whoever it comes to admit beside the lead is admitted here with no change):
  * an admin or the programme's lead, a reviewer told the notes are not theirs,
@@ -46,6 +48,11 @@ import { NOTES_WORDS, programmeLabelOf } from "./words";
  * coursework door counts people (`openCourseworkDoor`): holding a place on it
  * (`holdsPlaceOn`, nobody before decision day) or facilitating one of its
  * run's live groups. Only then is their account read.
+ *
+ * AN INTAKE OF A PER-COURSE TERM opens the same door: an intake's lead keeps
+ * notes about the people on it as a programme's lead does. Holding a place
+ * there is the list of everybody on the course's answer (`hubPlacesOn`),
+ * never the combined form's; facilitating is the same live group of the run.
  *
  * WHAT A LEAD IS SHOWN: the notes kept for leads (`notesShownIn`'s lead
  * place), each projected for them (`projectNotesForLead`): never how many
@@ -86,27 +93,33 @@ export async function openProgrammeNotes(
   subjectUid: string,
 ): Promise<ProgrammeNotesDoor | NotesRefusal> {
   if (user.uid === subjectUid) return refuse(403, NOTES_WORDS.notYours);
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return refuse(404, NOTES_WORDS.noProgramme);
   if (outcome.status === "not-yours") return refuse(403, NOTES_WORDS.notTheirs);
   const { view } = outcome;
   if (!view.run) return refuse(409, NOTES_WORDS.noRun);
   const runId = view.run.id;
+  /** The groups they facilitate (one equality), of which a live one on this run counts. */
+  const facilitatesHere = async () =>
+    (await db.collection("courseGroups").where("facilitatorUids", "array-contains", subjectUid).get()).docs
+      .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
+      .some((group) => group.runId === runId && !group.archived);
 
-  const form = await loadForm(db, view.roundId);
-  // Nobody holds a place until decision day, and nothing about anybody is read before it.
-  if (!form || form.decisionsSentAt === null) return refuse(404, NOTES_WORDS.notOnProgramme);
-  // The groups they facilitate (one equality), of which a live one on this run counts.
-  const [facilitating, application] = await Promise.all([
-    db.collection("courseGroups").where("facilitatorUids", "array-contains", subjectUid).get(),
-    loadApplication(db, form, subjectUid),
-  ]);
-  let onProgramme = facilitating.docs
-    .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
-    .some((group) => group.runId === runId && !group.archived);
-  // Their decision is read only once decision day has told them, as week 1's door reads it.
-  if (!onProgramme && application?.sent && isInTerm(application) && hasBeenTold(application)) {
-    onProgramme = holdsPlaceOn(form, view.programmeId, application, await loadDecision(db, form.round.id, subjectUid));
+  let onProgramme: boolean;
+  if (isPerCourseReading(outcome.form)) {
+    // An intake: holding a place there is the list of everybody on the course's own answer.
+    const [facilitates, places] = await Promise.all([facilitatesHere(), hubPlacesOn(db, user, outcome.form, view.programmeId)]);
+    onProgramme = facilitates || (places.status === "ok" && places.places.holders.some((holder) => holder.uid === subjectUid));
+  } else {
+    const form = await loadForm(db, view.roundId);
+    // Nobody holds a place until decision day, and nothing about anybody is read before it.
+    if (!form || form.decisionsSentAt === null) return refuse(404, NOTES_WORDS.notOnProgramme);
+    const [facilitates, application] = await Promise.all([facilitatesHere(), loadApplication(db, form, subjectUid)]);
+    onProgramme = facilitates;
+    // Their decision is read only once decision day has told them, as week 1's door reads it.
+    if (!onProgramme && application?.sent && isInTerm(application) && hasBeenTold(application)) {
+      onProgramme = holdsPlaceOn(form, view.programmeId, application, await loadDecision(db, form.round.id, subjectUid));
+    }
   }
   if (!onProgramme) return refuse(404, NOTES_WORDS.notOnProgramme);
 

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { isId } from "@/lib/applications/normalise";
+import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { parseVisitBody } from "@/lib/courses/visit/parse";
 import { dbReader, planVisit, previewOf, readVisitFacts } from "@/lib/courses/visit/plan";
 import { arrangeVisit, callOffVisit } from "@/lib/courses/visit/save";
@@ -21,11 +23,14 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *   POST { weekNumber, hostGroupId, emailCount, overLimit, reason? }  the press
  *   POST { weekNumber, callOff: true, emailCount }                    call it off
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`). A
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`). A
  * reviewer of the programme is told it is not theirs; anybody with no role on
  * it is told the programme is not there. A view-as session is turned away
- * first.
+ * first. On an intake of a per-course term the person must also hold a place
+ * on it, by the list of everybody on the course (`holdsPlaceOnIntake`), before
+ * their seat is read; anybody else is refused as somebody with no place in a
+ * group on the run.
  *
  * WHAT IS REFUSED, one sentence each and nothing written
  * (`src/lib/courses/visit/plan.ts`): not an active learner's place told its
@@ -83,7 +88,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: VISIT_REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: VISIT_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;
@@ -91,6 +96,10 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: view.blank === "run-gone" ? VISIT_REFUSAL.runGone : VISIT_REFUSAL.noRun }, { status: 409 });
   }
   const runId = view.run.id;
+  // On an intake, only somebody holding a place on it, by the list of everybody on the course.
+  if (isPerCourseReading(outcome.form) && !(await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid))) {
+    return NextResponse.json({ error: VISIT_REFUSAL.noPlace }, { status: 404 });
+  }
   const now = new Date();
   const body = parsed.value;
 
