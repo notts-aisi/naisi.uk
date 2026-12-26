@@ -66,7 +66,8 @@ const ADDRESSES =
   /\.collection\(\s*["'`]courseExerciseResponses["'`]\s*\)|\bbyRunId\(\s*["'`]courseExerciseResponses["'`]\s*\)|\[\s*["'`]courseExerciseResponses["'`]\s*,|\bdrainQuery\([^,]+,\s*["'`]courseExerciseResponses["'`]/;
 
 /** How a `tells` file shows it tells the kinds apart. */
-const TELLS = /\bisReflectionResponse\(|\bisFillInResponse\(|\bisOwnBoxResponse\(|\.kind\s*===\s*["'`](?:reflection|fillIn)["'`]/;
+const TELLS =
+  /\bisReflectionResponse\(|\bisFillInResponse\(|\bisOwnBoxResponse\(|\bisTaskResponse\(|\bisLinkBoxResponse\(|\bisHandInResponse\(|\.kind\s*===\s*["'`](?:reflection|fillIn|task|linkBox)["'`]/;
 
 const READERS = {
   "app/api/courses/exercise-responses/[responseId]/review/route.ts": {
@@ -115,6 +116,18 @@ const READERS = {
   "app/api/courses/runs/[runId]/fill-in-boxes/[boxId]/route.ts": {
     treats: "tells",
     why: "the fill-in box's writer: it refuses to write over a row of any other kind",
+  },
+  "app/api/courses/runs/[runId]/tasks/[taskId]/route.ts": {
+    treats: "tells",
+    why: "a task's writer, saving its link and short answer: it refuses to write over a row of any other kind",
+  },
+  "app/api/courses/runs/[runId]/tasks/[taskId]/finish/route.ts": {
+    treats: "tells",
+    why: "a task's writer, finishing it: it stamps only a task's own row, and refuses a row of any other kind",
+  },
+  "app/api/courses/runs/[runId]/link-boxes/[boxId]/route.ts": {
+    treats: "tells",
+    why: "a link box's writer: it refuses to write over a row of any other kind, and deletes its own when emptied",
   },
   "app/api/courses/runs/[runId]/fill-in-boxes/route.ts": {
     treats: "tells",
@@ -291,6 +304,13 @@ test("the store's own module says how to tell, and normalises the kind", () => {
   const code = readFileSync(join(SRC, "lib", "firestore", "courseExercises.ts"), "utf8");
   assert.match(code, /export function isReflectionResponse\(/);
   assert.match(code, /export function isFillInResponse\(/);
-  assert.match(code, /export function isOwnBoxResponse\([^)]*\)[^{]*\{\s*return isReflectionResponse\(data\) \|\| isFillInResponse\(data\);\s*\}/);
-  assert.match(code, /kind: isReflectionResponse\(data\) \? "reflection" : isFillInResponse\(data\) \? "fillIn" : "exercise"/);
+  assert.match(code, /export function isTaskResponse\(/);
+  assert.match(code, /export function isLinkBoxResponse\(/);
+  // Every kind that is not an answer, the two a week in sections brings among them, is one question.
+  assert.match(code, /export function isHandInResponse\([^)]*\)[^{]*\{\s*return isTaskResponse\(data\) \|\| isLinkBoxResponse\(data\);\s*\}/);
+  assert.match(code, /export function isOwnBoxResponse\([^)]*\)[^{]*\{\s*return isReflectionResponse\(data\) \|\| isFillInResponse\(data\) \|\| isHandInResponse\(data\);\s*\}/);
+  assert.match(
+    code,
+    /kind: isReflectionResponse\(data\) \? "reflection" : isFillInResponse\(data\) \? "fillIn" : isTaskResponse\(data\) \? "task" : isLinkBoxResponse\(data\) \? "linkBox" : "exercise"/,
+  );
 });

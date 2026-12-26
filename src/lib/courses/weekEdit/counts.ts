@@ -21,8 +21,10 @@ import type { SaveReach } from "./history";
  * a declared index:
  *  - ticks: `courseProgress` rows ticked (`completed`) on the week's items;
  *  - answers: `courseExerciseResponses` rows of this week with words in them
- *    (a reflection box, a fill-in box, a written answer), and of the written
- *    answers, the ones sent;
+ *    (a reflection box, a fill-in box, a written answer, a task's link or
+ *    short answer, a link box's link), and of the written answers and tasks,
+ *    the ones sent or finished (a task finished by a tick alone holds no
+ *    words, and counts as finished all the same);
  *  - picks: `coursePacksAndCases` rows of this week (a pack picked or given,
  *    a case given, a talk marked ready); and, for the paste's check, how
  *    many people hold a pack in a Choose one whose chooser the paste changes
@@ -83,10 +85,11 @@ export async function readWeekWork(db: Firestore, runId: string, weekId: string,
     const row = doc.data() ?? {};
     const uid = typeof row.uid === "string" ? row.uid : "";
     const itemId = typeof row.exerciseId === "string" ? row.exerciseId : "";
-    if (!uid || row.weekId !== weekId || !itemId || !hasWords(row)) continue;
-    add(work.answers, itemId, uid);
+    const sent = instantOf(row.firstSentAt) || instantOf(row.submittedAt);
+    if (!uid || row.weekId !== weekId || !itemId || !(hasWords(row) || sent)) continue;
+    if (hasWords(row)) add(work.answers, itemId, uid);
     work.started.add(uid);
-    if (instantOf(row.firstSentAt) || instantOf(row.submittedAt)) add(work.sent, itemId, uid);
+    if (sent) add(work.sent, itemId, uid);
   }
   for (const doc of picks.docs) {
     const row = doc.data() ?? {};
@@ -155,8 +158,9 @@ function rows(map: ByItem, ids: readonly string[]): number {
 /**
  * One block's counts: a source's, a pack's or a checklist's ticks (people);
  * a reflection's and fill-in boxes' answers (one per box written in); a
- * written answer's answers and sends (people). Zero for a block nobody ticks
- * or answers.
+ * written answer's or a task's answers and sends (people; a task's send is
+ * "Finish the task"); a link box's links (people). Zero for a block nobody
+ * ticks or answers.
  */
 export function blockCounts(block: WeekBlock, work: WeekWork): BlockCounts {
   switch (block.type) {
@@ -171,7 +175,10 @@ export function blockCounts(block: WeekBlock, work: WeekWork): BlockCounts {
     case "fillIn":
       return { ...NONE, answers: rows(work.answers, block.groups.flatMap((group) => group.boxes.map((box) => box.id))) };
     case "writtenAnswer":
+    case "task":
       return { ...NONE, answers: people(work.answers, [block.id]), sent: people(work.sent, [block.id]) };
+    case "linkBox":
+      return { ...NONE, answers: people(work.answers, [block.id]) };
     default:
       return NONE;
   }

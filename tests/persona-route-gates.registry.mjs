@@ -3708,6 +3708,33 @@ export const ROUTES = {
         "or a group they facilitate, is asked once a valid body arrives.",
     },
   },
+  "/api/courses/runs/[runId]/tasks/[taskId]": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "Saving one's own task's link and short answer: view-as is refused first, then the session, then the " +
+        "body is checked before anything is read (which week), so every signed-in persona meets the same 400 " +
+        "on an empty one. The caller's own seat, or a group they facilitate, is asked once a valid body arrives.",
+    },
+  },
+  "/api/courses/runs/[runId]/tasks/[taskId]/finish": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Finishing one's own task: view-as is refused first, then the session, then the body is checked " +
+        "before anything is read (which week), so every signed-in persona meets the same 400 on an empty one. " +
+        "The caller's own seat is asked once a valid body arrives, and nobody finishes anybody else's.",
+    },
+  },
+  "/api/courses/runs/[runId]/link-boxes/[boxId]": {
+    PUT: {
+      expect: signedIn(400),
+      why:
+        "Saving one's own link box: view-as is refused first, then the session, then the body is checked " +
+        "before anything is read (which week), so every signed-in persona meets the same 400 on an empty one. " +
+        "The caller's own seat, or a group they facilitate, is asked once a valid body arrives.",
+    },
+  },
   "/api/courses/runs/[runId]/material-notes": {
     POST: {
       expect: signedIn(400),
@@ -8674,6 +8701,15 @@ export const REAL_ROUTES = {
   },
   "/api/courses/runs/[runId]/fill-in-boxes/[boxId]": {
     PUT: seatWrite("writing in a box", { weekId: "w01", text: "Written by the persona battery." }),
+  },
+  "/api/courses/runs/[runId]/tasks/[taskId]": {
+    PUT: seatWrite("saving a task", { weekId: "w01", linkUrl: "", text: "" }),
+  },
+  "/api/courses/runs/[runId]/tasks/[taskId]/finish": {
+    POST: seatWrite("finishing a task", { weekId: "w01" }),
+  },
+  "/api/courses/runs/[runId]/link-boxes/[boxId]": {
+    PUT: seatWrite("leaving a link", { weekId: "w01", linkUrl: "" }),
   },
   "/api/courses/runs/[runId]/material-notes": {
     POST: {

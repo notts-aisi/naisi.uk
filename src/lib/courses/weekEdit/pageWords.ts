@@ -45,6 +45,10 @@ export const COUNT_WORDS = {
   sent: (n: number) => `${n} sent`,
   /** A Choose one: people who ticked one of its packs. */
   packs: (n: number) => `${n} ticked`,
+  /** A task: people who pressed "Finish the task". */
+  finished: (n: number) => `${n} finished`,
+  /** A link box: people who left a link in it. */
+  links: (n: number) => plural(n, "link", "links"),
 } as const;
 
 // ---------------------------------------------------------------------------

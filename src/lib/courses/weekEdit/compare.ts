@@ -113,6 +113,8 @@ const CHILD_NOUN: Partial<Record<BlockType, string>> = {
   fillIn: "boxes",
   checklist: "checklist",
   text: "text",
+  task: "task",
+  linkBox: "link box",
 };
 
 function childPlace(block: WeekBlock, part: number): string {
@@ -179,6 +181,23 @@ export function blockLines(block: WeekBlock): string[] {
       return block.items.map((item) => (item.title ? sourceLine(item) : runsText(item.why)));
     case "handsOn":
       return [block.heading, ...splitText(proseText(block.body))].filter(Boolean);
+    case "task":
+      return [
+        block.title,
+        ...splitText(proseText(block.what)),
+        COMPARE_WORDS.taskCloses(block.closes, block.answerWords),
+        ...(block.linkLabel ? [block.linkLabel] : []),
+        ...(block.question ? [block.question] : []),
+        ...(block.driveOnly ? [COMPARE_WORDS.driveOnly] : []),
+        ...(block.minutes !== null ? [COMPARE_WORDS.minutes(block.minutes)] : []),
+      ];
+    case "linkBox":
+      return [
+        block.label,
+        ...(block.hint ? [block.hint] : []),
+        ...(block.driveOnly ? [COMPARE_WORDS.driveOnly] : []),
+        ...(block.minutes !== null ? [COMPARE_WORDS.minutes(block.minutes)] : []),
+      ];
   }
 }
 
@@ -203,6 +222,8 @@ const COMPARED_FIELDS: Partial<Record<BlockType, readonly string[]>> = {
   // Who chooses: a save that changes only that names it, in the paste's check and in the history.
   chooseOne: ["givenBy"],
   cases: ["givenBy"],
+  task: ["title", "what", "closes", "linkLabel", "question", "answerWords", "driveOnly", "minutes"],
+  linkBox: ["label", "hint", "driveOnly", "minutes"],
 };
 
 const FIELD_ALIAS: Record<string, string> = { prompt: "question", prompts: "body" };

@@ -1,4 +1,4 @@
-import type { SourceKind, When, WordRange } from "../weekBlocks/model";
+import type { SourceKind, TaskCloses, When, WordRange } from "../weekBlocks/model";
 
 /**
  * EVERY SENTENCE THE IN-PLACE EDITOR'S SERVER SAYS: refusals, the history's
@@ -123,6 +123,14 @@ const FIELD_WORDS: Record<string, string> = {
   words: "word range",
   due: "due rule",
   givenBy: "who chooses",
+  closes: "what finishes it",
+  linkLabel: "link’s label",
+  answerWords: "most words",
+  driveOnly: "sites it takes",
+  minutes: "minutes",
+  label: "label",
+  hint: "line under the label",
+  what: "what to do",
 };
 
 /** "link and title", "time, note and kind". */
@@ -194,7 +202,20 @@ export const COMPARE_WORDS = {
   wordsRange: (range: WordRange | null) => (range ? `${range.min} to ${range.max} words` : "no word range"),
   /** The title a week had and has. */
   title: "The week’s title",
+  /** What finishes a task, as a comparison line: "Finished by a link and a short answer of up to 80 words". */
+  taskCloses: (closes: TaskCloses, answerWords: number | null) =>
+    `Finished by ${TASK_CLOSES_WORDS[closes]}${answerWords !== null && closes !== "tick" && closes !== "link" ? ` of up to ${answerWords} words` : ""}`,
+  driveOnly: "Google Drive or Docs only",
+  minutes: (minutes: number) => `${minutes} min`,
 } as const;
+
+/** What finishes a task, in a sentence: the editor's words for its four. */
+export const TASK_CLOSES_WORDS: Record<TaskCloses, string> = {
+  tick: "a tick",
+  link: "a link",
+  answer: "a short answer",
+  "link-and-answer": "a link and a short answer",
+};
 
 export const WHEN_LINE: Record<When, string> = {
   before: "Due before the session",
@@ -367,7 +388,9 @@ export const KIND_LABEL: Record<
   | "checklist"
   | "inTheSession"
   | "goFurther"
-  | "handsOn",
+  | "handsOn"
+  | "task"
+  | "linkBox",
   string
 > = {
   thisWeek: "This week",
@@ -386,4 +409,6 @@ export const KIND_LABEL: Record<
   inTheSession: "In the session",
   goFurther: "Go further",
   handsOn: "Hands-on route",
+  task: "Task",
+  linkBox: "Link box",
 };

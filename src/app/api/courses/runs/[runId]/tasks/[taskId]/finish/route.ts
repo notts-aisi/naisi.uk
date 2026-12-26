@@ -1,0 +1,153 @@
+import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { isAddressableId } from "@/lib/addressableId";
+import { resolveWeekDoc } from "@/lib/courses/groupResolve";
+import { finishProblem } from "@/lib/courses/handIns/model";
+import { FINISH_FAILED, ONLY_TAKING_PART, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
+import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
+import { weekTaskBlocks } from "@/lib/courses/weekBlocks/reader";
+import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, weekStateIn } from "@/lib/courses/weekWork/own";
+import { closedWords } from "@/lib/courses/weekWork/words";
+import { instantOf } from "@/lib/courses/writtenAnswers/model";
+import { exerciseResponseId, isTaskResponse } from "@/lib/firestore/courseExercises";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { assertNotImpersonating } from "@/lib/firebase/impersonation";
+import { getCurrentUser } from "@/lib/firebase/session";
+import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
+
+/**
+ * "FINISH THE TASK": `POST /api/courses/runs/[runId]/tasks/[taskId]/finish`
+ * with `{ weekId }`. What finishes a task, whatever it asks for: a tick, a
+ * link, a short answer, or a link and a short answer.
+ *
+ * WHO: the person, for their OWN task only (the row's id is built from the
+ * caller's own uid), admitted as the task's save route admits them
+ * (`ownSeatOn`). Nobody finishes a task for anybody else.
+ *
+ * WHAT: the task as it stands on the person's row must hold what the task
+ * asks for (`finishProblem`): a link the box takes, an answer with words in
+ * it and no more than the task's most. A task finished by a tick alone needs
+ * no row: this makes one, holding nothing but when it was finished. The
+ * first finish stamps `firstSentAt` and every finish `sentAt`, as a written
+ * answer's Send does, so "handed in" is one read for every kind of task
+ * (`isHandedIn`). Finishing again with no change since writes nothing.
+ *
+ * It closes nothing: the person may change the link and the answer until the
+ * programme closes, and the task stays finished. Inside one transaction it
+ * reads where the week stands (a closed programme refuses, with when it
+ * closed) and the row, stamps the finish and logs it (`send`, or
+ * `send-again`). Every refusal comes before anything is written.
+ */
+
+/** Week doc ids are "w01".."w60" (`weekDocId`). */
+const WEEK_ID = /^w(\d{2})$/;
+const MAX_WEEK_NUMBER = 60;
+
+export type FinishTaskAnswer = { ok: true; finishedAt: string };
+
+/** Thrown out of the transaction to refuse with a status. */
+class FinishRefusal extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function POST(req: Request, ctx: { params: Promise<{ runId: string; taskId: string }> }) {
+  const blocked = await assertNotImpersonating();
+  if (blocked) return blocked;
+
+  const { runId, taskId } = await ctx.params;
+  if (!isAddressableId(runId) || !isAddressableId(taskId)) {
+    return NextResponse.json({ error: TASK_NOT_HERE }, { status: 404 });
+  }
+
+  const actor = await getCurrentUser();
+  if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
+  const db = getAdminDb();
+  if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
+
+  // ---- The body, before any document is read --------------------------------
+  let body: { weekId?: unknown };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: 'Say which week the task is on, like "w03".' }, { status: 400 });
+  }
+  const weekId = typeof body?.weekId === "string" ? body.weekId : "";
+  const match = WEEK_ID.exec(weekId);
+  const weekNumber = match ? Number(match[1]) : 0;
+  if (weekNumber < 1 || weekNumber > MAX_WEEK_NUMBER) {
+    return NextResponse.json({ error: 'Say which week the task is on, like "w03".' }, { status: 400 });
+  }
+
+  // ---- Who: somebody taking part, for their own task --------------------------
+  const seat = await ownSeatOn(db, actor, runId, weekNumber);
+  if (!seat) return NextResponse.json({ error: ONLY_TAKING_PART }, { status: 403 });
+
+  // ---- Which task: a Task block of the week as they read it -----------------
+  const { week } = await resolveWeekDoc(db, runId, seat.copyGroupId, weekId);
+  const task = week && isBlockWeek(week) ? (weekTaskBlocks(week).find((entry) => entry.block.id === taskId)?.block ?? null) : null;
+  if (!task) return NextResponse.json({ error: TASK_NOT_HERE }, { status: 404 });
+
+  const ref = db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, taskId));
+  const now = new Date();
+  const logged = { runId, uid: actor.uid, weekId, weekNumber, itemKind: "task" as const, itemId: taskId };
+
+  let finishedAt: string;
+  try {
+    finishedAt = await db.runTransaction(async (tx): Promise<string> => {
+      const [standing, snap] = await Promise.all([
+        weekStateIn(tx, db, { runId, uid: actor.uid, weekId, weekNumber, source: seat.source, closesAt: seat.closesAt, now }),
+        tx.get(ref),
+      ]);
+      // Only a closed programme refuses.
+      assertWeekTakesWork(standing.state);
+      const prior = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
+      if (prior && (!isTaskResponse(prior) || prior.uid !== actor.uid)) throw new FinishRefusal("That task holds something else.", 409);
+      const linkUrl = typeof prior?.linkUrl === "string" ? prior.linkUrl : "";
+      const text = typeof prior?.text === "string" ? prior.text : "";
+      const problem = finishProblem(task, linkUrl, text);
+      if (problem) throw new FinishRefusal(finishProblemWords(problem), 409);
+      const first = prior ? instantOf(prior.firstSentAt) : null;
+      const last = prior ? instantOf(prior.sentAt) : null;
+      const saved = prior ? instantOf(prior.updatedAt) : null;
+      // Finished already, with no change since: nothing to write.
+      if (first && last && (!saved || saved.getTime() <= last.getTime())) return first.toISOString();
+      const at = FieldValue.serverTimestamp();
+      if (prior) {
+        // `firstSentAt` is stored once and never moved; `sentAt` moves with every finish.
+        tx.update(ref, first ? { sentAt: at } : { firstSentAt: at, sentAt: at });
+      } else {
+        // A task finished by a tick alone: a row holding nothing but when.
+        tx.set(ref, {
+          runId,
+          uid: actor.uid,
+          weekId,
+          weekNumber,
+          exerciseId: taskId,
+          kind: "task",
+          responseType: "text",
+          submittedAt: null,
+          reviewStatus: "unreviewed",
+          firstSentAt: at,
+          sentAt: at,
+          updatedAt: at,
+          ...firstWrittenFor(null),
+        });
+      }
+      logWork(tx, db, { ...logged, kind: first ? "send-again" : "send" });
+      return (first ?? now).toISOString();
+    });
+  } catch (err) {
+    if (err instanceof FinishRefusal) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof WorkClosedError) return NextResponse.json({ error: closedWords(err.at) }, { status: 409 });
+    console.error("[courses finish task] write failed", runId, weekId, taskId, err);
+    return NextResponse.json({ error: FINISH_FAILED }, { status: 500 });
+  }
+  const answer: FinishTaskAnswer = { ok: true, finishedAt };
+  return NextResponse.json(answer);
+}

@@ -1,4 +1,4 @@
-import { isCounted, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
+import { handInIdsOf, isCounted, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
 import { weekDone, type WeekDue, type WeekWorkWire } from "./model";
 import type { RestOfWeek } from "./words";
 
@@ -19,8 +19,8 @@ export function dueOfWire(work: WeekWorkWire | null): WeekDue {
 }
 
 /** Every id of one kind the tasks count, each once. */
-function countedIds(tasks: readonly TaskNeeds[], kind: "tickIds" | "chooseOneIds" | "promptIds" | "fillInIds" | "answerIds"): string[] {
-  return [...new Set(tasks.filter(isCounted).flatMap((needs) => needs[kind]))];
+function countedIds(tasks: readonly TaskNeeds[], kind: "tickIds" | "chooseOneIds" | "promptIds" | "fillInIds" | "answerIds" | "handInIds"): string[] {
+  return [...new Set(tasks.filter(isCounted).flatMap((needs) => (kind === "handInIds" ? handInIdsOf(needs) : needs[kind])))];
 }
 
 /**
@@ -36,7 +36,7 @@ function countedIds(tasks: readonly TaskNeeds[], kind: "tickIds" | "chooseOneIds
 export function restOfWeekOnceSent(input: {
   tasks: readonly TaskNeeds[];
   asks: TaskNeeds;
-  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent">;
+  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent" | "isHandedIn">;
   submitted: boolean;
   answerId: string;
 }): RestOfWeek | null {
@@ -46,7 +46,10 @@ export function restOfWeekOnceSent(input: {
   if (!weekDone({ tasks, state: sentNow, submitted, asks })) return "left";
   const writing = tasks.some(isCounted) ? tasks : [asks];
   const otherWriting =
-    countedIds(writing, "promptIds").length + countedIds(writing, "fillInIds").length + countedIds(writing, "answerIds").filter((id) => id !== answerId).length;
+    countedIds(writing, "promptIds").length +
+    countedIds(writing, "fillInIds").length +
+    countedIds(writing, "handInIds").length +
+    countedIds(writing, "answerIds").filter((id) => id !== answerId).length;
   if (otherWriting > 0) return "done";
   const ticks = countedIds(tasks, "tickIds").length + countedIds(tasks, "chooseOneIds").length;
   return ticks > 0 ? "ticks" : "nothing";

@@ -213,3 +213,55 @@ describe("today's editor carries both kinds, ids and all", () => {
     assert.equal(edit.weekFingerprint(stored), edit.weekFingerprint(model.sanitizeWeekBlocks(stored)));
   });
 });
+
+describe("every reader of a week knows the two kinds", () => {
+  const compare = libOf("lib/courses/weekEdit/compare.ts");
+  const publicWeek = libOf("lib/courses/weekBlocks/publicWeek.ts");
+  const found = libOf("lib/courses/weekBlocks/found.ts");
+  const pageModel = libOf("lib/courses/weekEdit/pageModel.ts");
+
+  test("the public view of a week never shows a task or a link box", async () => {
+    const json = JSON.stringify((await publicWeek).publicBlockWeek(sectionedWeekBlocks()));
+    for (const words of ["Name a pattern", "What did you name it", "Link to your notes", "Somewhere a check went wrong", "tk-s1", "lb-s1"]) {
+      assert.ok(!json.includes(words), words);
+    }
+    // The section's readings still are.
+    assert.ok(json.includes("A first made-up piece"));
+  });
+
+  test("history says what changed on a task, in words, and an added link box", async () => {
+    const before = sectionedWeekBlocks();
+    const after = clone(before);
+    Object.assign(taskOf(after), { closes: "link", answerWords: null, minutes: 30 });
+    toolSection(after).blocks = toolSection(after).blocks.filter((block) => block.type !== "linkBox");
+    const result = (await compare).compareWeeks({ title: "W", blocks: before }, { title: "W", blocks: after });
+    const changed = result.rows.find((row) => row.blockId === "tk-s1");
+    assert.equal(changed.state, "changed");
+    assert.equal(changed.place, "Part 3’s task");
+    assert.match(changed.fields, /what finishes it, most words and minutes/);
+    assert.ok(changed.before.includes("Finished by a link and a short answer of up to 80 words"));
+    assert.ok(changed.after.includes("Finished by a link"));
+    const removed = result.rows.find((row) => row.blockId === "lb-s1");
+    assert.equal(removed.state, "removed");
+    assert.deepEqual((await compare).blockLines(toolSection(before).blocks[1]), ["Somewhere a check went wrong", "From the news or a film. Leave a link to it here.", "5 min"]);
+  });
+
+  test("the editor's count beside each: people who finished a task, people who left a link", async () => {
+    const { countLine } = await pageModel;
+    assert.equal(countLine("task", { ticks: 0, answers: 3, sent: 2 }), "2 finished");
+    assert.equal(countLine("linkBox", { ticks: 0, answers: 1, sent: 0 }), "1 link");
+    assert.equal(countLine("linkBox", { ticks: 0, answers: 4, sent: 0 }), "4 links");
+  });
+
+  test("what the paste found names each task and link box in its section", async () => {
+    const rows = (await found).foundRows({ title: "W", weekNumber: 3, blocks: sectionedWeekBlocks() }, []);
+    const text = JSON.stringify(rows);
+    assert.match(text, /a task, “Name a pattern”/);
+    assert.match(text, /a link box, “Somewhere a check went wrong”/);
+  });
+});
+
+/** A module under test, loaded once its describe block asks for it. */
+function libOf(path) {
+  return loadTs(path);
+}

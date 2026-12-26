@@ -71,6 +71,8 @@ export function pieceLabel(key: PieceKey, title = ""): string {
       return title.trim() || "Boxes";
     case "written":
       return "Written answer";
+    case "handIns":
+      return "Tasks and links";
   }
 }
 
@@ -93,6 +95,8 @@ export function doneMeansWords(pieces: ReadonlyArray<{ key: PieceKey; title: str
         return `${yourWords(piece.title).replace(/^your /, "the ")} filled in`;
       case "written":
         return "the written answer sent";
+      case "handIns":
+        return "every task finished and link left";
     }
   });
   return parts.length > 0 ? `Done means ${namesAnd(parts)}.` : "";
@@ -101,7 +105,7 @@ export function doneMeansWords(pieces: ReadonlyArray<{ key: PieceKey; title: str
 /** What one piece of one person's week says in the table. */
 export function pieceCellWords(piece: PieceState): string {
   if (piece.bucket === "waiting") return WAITING;
-  if (piece.key === "readings" || piece.key === "steps") return `${piece.done} of ${piece.of}`;
+  if (piece.key === "readings" || piece.key === "steps" || piece.key === "handIns") return `${piece.done} of ${piece.of}`;
   const done = piece.bucket === "done-on-time" || piece.bucket === "done-late" || piece.bucket === "done";
   if (piece.key === "written") {
     if (done) return piece.doneAt ? `Sent ${dayClock(piece.doneAt)}` : "Sent";
@@ -379,6 +383,8 @@ export function stillToDoItems(left: WeekLeft, options: { overLimitSaid?: boolea
   const overLimitSaid = options.overLimitSaid ?? true;
   const out: string[] = [];
   let reflections = 0;
+  let tasks = 0;
+  let links = 0;
   let answerEmpty = false;
   let overLimit: number | null = null;
   for (const item of left.items) {
@@ -405,12 +411,20 @@ export function stillToDoItems(left: WeekLeft, options: { overLimitSaid?: boolea
       case "talk":
         out.push("getting ready for your talk");
         break;
+      case "task":
+        tasks += 1;
+        break;
+      case "linkBox":
+        links += 1;
+        break;
       case "overLimit":
         overLimit = item.limit;
         break;
     }
   }
   if (reflections > 0) out.push(reflections === 1 ? "your reflection" : "your reflections");
+  if (tasks > 0) out.push(tasks === 1 ? "finishing one task" : `finishing ${numberWords(tasks)} tasks`);
+  if (links > 0) out.push(links === 1 ? "one link to leave" : `${numberWords(links)} links to leave`);
   if (answerEmpty) out.push("your written answer");
   else if (overLimit !== null) out.push(overLimitSaid ? `cutting your written answer to ${overLimit} words` : "sending your written answer");
   else if (left.notSent) out.push("sending your written answer");

@@ -76,6 +76,10 @@ export type WeekAsk =
   | { kind: "boxes"; title: string }
   | { kind: "answers"; count: number }
   | { kind: "talks"; count: number }
+  /** Tasks to finish, each closed by "Finish the task". */
+  | { kind: "tasks"; count: number }
+  /** Link boxes to leave a link in. */
+  | { kind: "links"; count: number }
   /** A week written before blocks: its readings and videos that are not optional. */
   | { kind: "materials"; count: number }
   /** A week written before blocks: its exercises to write up. */
@@ -89,7 +93,8 @@ function countedIds(tasks: readonly TaskNeeds[], of: (needs: TaskNeeds) => reado
 /**
  * What a week written as blocks asks for, in page order of kind: the readings
  * and steps to tick, each pack's reading, the reflections, the fill-in boxes,
- * the written answers and the talks. Empty for a week that asks for nothing.
+ * the written answers, the talks, the tasks and the link boxes. Empty for a
+ * week that asks for nothing.
  */
 export function blockWeekAsks(blocks: readonly WeekBlock[], tasks: readonly TaskNeeds[]): WeekAsk[] {
   const everything = allBlocks(blocks);
@@ -101,6 +106,8 @@ export function blockWeekAsks(blocks: readonly WeekBlock[], tasks: readonly Task
   let reflections = 0;
   let answers = 0;
   let talkCount = 0;
+  let taskCount = 0;
+  let links = 0;
   const packs: WeekAsk[] = [];
   const boxes: WeekAsk[] = [];
   for (const block of everything) {
@@ -111,6 +118,8 @@ export function blockWeekAsks(blocks: readonly WeekBlock[], tasks: readonly Task
     else if (block.type === "fillIn") boxes.push({ kind: "boxes", title: block.title.trim() });
     else if (block.type === "writtenAnswer") answers += 1;
     else if (block.type === "cases" && talks.has(block.id)) talkCount += 1;
+    else if (block.type === "task") taskCount += 1;
+    else if (block.type === "linkBox") links += 1;
   }
   const out: WeekAsk[] = [];
   if (readings > 0) out.push({ kind: "readings", count: readings });
@@ -120,6 +129,8 @@ export function blockWeekAsks(blocks: readonly WeekBlock[], tasks: readonly Task
   out.push(...boxes);
   if (answers > 0) out.push({ kind: "answers", count: answers });
   if (talkCount > 0) out.push({ kind: "talks", count: talkCount });
+  if (taskCount > 0) out.push({ kind: "tasks", count: taskCount });
+  if (links > 0) out.push({ kind: "links", count: links });
   return out;
 }
 

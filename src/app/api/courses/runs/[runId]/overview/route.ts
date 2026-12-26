@@ -50,7 +50,7 @@ import { workClosesAt } from "@/lib/courses/weekWork/closes";
 import { NO_GROUP } from "@/lib/courses/weekWork/sessionDue";
 import type { WeekWorkWire } from "@/lib/courses/weekWork/model";
 import { sessionSourceFor, ownWeekWires } from "@/lib/courses/weekWork/readers";
-import { isFillInResponse, isReflectionResponse } from "@/lib/firestore/courseExercises";
+import { isFillInResponse, isHandInResponse, isHandedIn, isReflectionResponse } from "@/lib/firestore/courseExercises";
 import { byOldest, ownCardOf, ownLegacyCardOf, type CardNames, type OwnFeedbackCard } from "@/lib/courses/feedback/model";
 import { cardNamesOf, legacyRoleOf, readOwnFeedback } from "@/lib/courses/feedback/readers";
 import type { CourseFeedbackDoc } from "@/lib/firestore/courseFeedback";
@@ -506,6 +506,8 @@ export type OverviewThisWeekRow =
       packs: Record<string, string>;
       /** Which of `needs.talkIds` the caller marked themselves ready for. */
       ready: string[];
+      /** Which of `needs.handInIds` the caller has handed in: a task finished, a link box holding a link. */
+      handedIn: string[];
       /**
        * The talk this task covers, for the programme page's line under "Your
        * case talk": the case the caller was given (its title, or null before
@@ -908,6 +910,20 @@ function writtenBoxesOf(docs: ReadonlyArray<{ data: () => unknown }>, uid: strin
 }
 
 /**
+ * "weekId::blockId" of every task `uid` has finished and every link box of
+ * theirs holding a link, out of their own rows: whether, never what.
+ */
+function handedInOf(docs: ReadonlyArray<{ data: () => unknown }>, uid: string): Set<string> {
+  const handedIn = new Set<string>();
+  for (const doc of docs) {
+    const data = (doc.data() ?? {}) as Record<string, unknown>;
+    if (data.uid !== uid || !isHandInResponse(data) || !isHandedIn(data)) continue;
+    if (typeof data.weekId === "string" && typeof data.exerciseId === "string") handedIn.add(`${data.weekId}::${data.exerciseId}`);
+  }
+  return handedIn;
+}
+
+/**
  * "weekId::answerId" of every written answer of `uid`'s, as stored, out of
  * their own rows: a row counted in words (`isWordCountedAnswer`) that is not
  * a reflection. A summer answer carries no count of words and is left out.
@@ -935,6 +951,8 @@ function writtenAnswersOf(
  */
 type OwnWork = {
   boxes: ReadonlySet<string>;
+  /** "weekId::blockId" of every task finished and link box holding a link. */
+  handedIn: ReadonlySet<string>;
   answers: ReadonlyMap<string, WrittenAnswerRecord>;
   feedback: readonly CourseFeedbackDoc[];
   names: CardNames;
@@ -960,7 +978,7 @@ async function ownWorkOf(
     ...[...answers.values()].map((record) => record.feedback?.byUid ?? ""),
     ...feedback.map((piece) => piece.byUid),
   ]);
-  return { boxes: writtenBoxesOf(docs, uid), answers, feedback, names };
+  return { boxes: writtenBoxesOf(docs, uid), handedIn: handedInOf(docs, uid), answers, feedback, names };
 }
 
 /**
@@ -1079,6 +1097,7 @@ function thisWeekPayload(
           needs.chooseOneIds.flatMap((id) => (picks.packs[id] ? [[id, picks.packs[id]] as const] : [])),
         ),
         ready: needs.talkIds.filter((id) => picks.ready.includes(id)),
+        handedIn: (needs.handInIds ?? []).filter((id) => work.handedIn.has(`${weekId}::${id}`)),
         talk: talkLine(blocks, needs.talkIds, picks),
         due: due ? { dateKey: due.dateKey, moved: due.moved } : null,
         ...(waits.length > 0

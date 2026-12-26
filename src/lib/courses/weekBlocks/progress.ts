@@ -41,6 +41,11 @@ import {
  *    written in it: "A part is done when you’ve ticked what’s in it and
  *    written in its boxes", so a plan with some boxes
  *    still empty is a draft and not done;
+ *  - a TASK, finished: the person pressed "Finish the task" (its first
+ *    finish stored), whatever it asks for, a tick alone or a link and a short
+ *    answer. A link or an answer typed and not finished is not done;
+ *  - a LINK BOX, holding a link. Both are "handed in" (`handInIds`,
+ *    `DoneState.isHandedIn`), one read for either kind;
  *  - anything a later block brings before a page can see it finished (none
  *    today): UNSEEN. A task holding something unseen is counted and is never
  *    done, because no page can see it done yet. Each later page brings its
@@ -74,6 +79,11 @@ export type TaskNeeds = {
   talkIds: string[];
   /** Fill-in boxes to write in, by box id: every box of each Fill-in block covered. */
   fillInIds: string[];
+  /**
+   * Tasks to finish and link boxes to leave a link in, by block id: what is
+   * handed in. Optional so a list built before the two kinds reads as none.
+   */
+  handInIds?: string[];
   /** What a later page decides how to finish, by block id: never done while any is here. */
   unseenIds: string[];
 };
@@ -90,6 +100,12 @@ export type DoneState = {
   isWritten: (boxId: string) => boolean;
   /** The reader has sent this written answer. */
   isSent: (answerId: string) => boolean;
+  /**
+   * The reader has handed this in: a task finished ("Finish the task"
+   * pressed), a link box holding a link. Both are rows of the reader's own,
+   * keyed by the block's id.
+   */
+  isHandedIn: (blockId: string) => boolean;
   /**
    * The pack the reader has in this Choose one, picked or given out, or null
    * for none. A page that cannot know leaves it out, and the Choose one is
@@ -125,7 +141,28 @@ function addBlockNeeds(block: WeekBlock, needs: TaskNeeds, seen: Set<string>): v
   else if (block.type === "cases") addOnce(needs.talkIds, seen, block.id);
   else if (block.type === "fillIn") {
     for (const group of block.groups) for (const box of group.boxes) addOnce(needs.fillInIds, seen, box.id);
-  } else if (UNSEEN_TYPES.has(block.type)) addOnce(needs.unseenIds, seen, block.id);
+  } else if (block.type === "task" || block.type === "linkBox") addOnce(handInsOf(needs), seen, block.id);
+  else if (UNSEEN_TYPES.has(block.type)) addOnce(needs.unseenIds, seen, block.id);
+}
+
+/** A needs' list of what is handed in, made where it is not there yet. */
+export function handInsOf(needs: TaskNeeds): string[] {
+  if (!needs.handInIds) needs.handInIds = [];
+  return needs.handInIds;
+}
+
+/** What is handed in that these needs ask for: none for a list built before the two kinds. */
+export function handInIdsOf(needs: TaskNeeds): readonly string[] {
+  return needs.handInIds ?? [];
+}
+
+/**
+ * An empty list of needs. Its list of what is handed in is made only when
+ * something is (`handInsOf`), so a week with no task and no link box hands
+ * every page exactly the needs it always did.
+ */
+export function noNeeds(): TaskNeeds {
+  return { tickIds: [], promptIds: [], answerIds: [], chooseOneIds: [], talkIds: [], fillInIds: [], unseenIds: [] };
 }
 
 /** Every block of a week by id, a part's own blocks included. */
@@ -141,7 +178,7 @@ function blocksById(blocks: readonly WeekBlock[]): Map<string, WeekBlock> {
 /** What one This week task needs, from the week's blocks. */
 export function taskNeeds(blocks: readonly WeekBlock[], row: Extract<ThisWeekRow, { type: "task" }>): TaskNeeds {
   const byId = blocksById(blocks);
-  const needs: TaskNeeds = { tickIds: [], promptIds: [], answerIds: [], chooseOneIds: [], talkIds: [], fillInIds: [], unseenIds: [] };
+  const needs = noNeeds();
   const seen = new Set<string>();
   for (const id of row.covers) {
     const block = byId.get(id);
@@ -161,6 +198,7 @@ export function isCounted(needs: TaskNeeds): boolean {
       needs.chooseOneIds.length +
       needs.talkIds.length +
       needs.fillInIds.length +
+      handInIdsOf(needs).length +
       needs.unseenIds.length >
     0
   );
@@ -176,6 +214,7 @@ export function taskDone(needs: TaskNeeds, state: DoneState): boolean {
     needs.promptIds.every((id) => state.isWritten(id)) &&
     needs.fillInIds.every((id) => state.isWritten(id)) &&
     needs.answerIds.every((id) => state.isSent(id)) &&
+    handInIdsOf(needs).every((id) => state.isHandedIn(id)) &&
     needs.chooseOneIds.every((id) => {
       const pack = packOf(id);
       return pack !== null && state.isTicked(pack);
@@ -207,6 +246,8 @@ export type HandedTask = {
   packs?: Readonly<Record<string, string>>;
   /** Which of `needs.talkIds` the reader marked themselves ready for. */
   ready?: readonly string[];
+  /** Which of `needs.handInIds` the reader had handed in (a task finished, a link box holding a link). */
+  handedIn?: readonly string[];
   /**
    * Every part of it that waits on the facilitator's slip, as the server read
    * it (`waitingPartsIn`, `weekWork/waiting.ts`): a pack given out not given
@@ -225,6 +266,7 @@ export function handedTaskDone(task: HandedTask, isTicked: (itemId: string) => b
     isSent: (answerId) => task.sent.includes(answerId),
     packOf: (chooseOneId) => task.packs?.[chooseOneId] ?? null,
     isReady: (talkId) => task.ready?.includes(talkId) ?? false,
+    isHandedIn: (blockId) => task.handedIn?.includes(blockId) ?? false,
   });
 }
 
@@ -239,7 +281,7 @@ export function handedTasksDone(
 
 /** A part's own needs: what its Done chip and its place in "On this page" ask. */
 export function partNeeds(part: PartBlock): TaskNeeds {
-  const needs: TaskNeeds = { tickIds: [], promptIds: [], answerIds: [], chooseOneIds: [], talkIds: [], fillInIds: [], unseenIds: [] };
+  const needs = noNeeds();
   const seen = new Set<string>();
   for (const child of part.blocks) addBlockNeeds(child, needs, seen);
   return needs;

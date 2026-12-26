@@ -9,10 +9,10 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
+import { isTaskResponse, normalizeExerciseResponse } from "@/lib/firestore/courseExercises";
 import { weekOneDoorFor } from "@/lib/courses/weekOne/door";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
-import { isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
+import { instantOf, isWordCountedAnswer, readWrittenAnswer } from "@/lib/courses/writtenAnswers/model";
 import { namedIn, writtenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import { askedThenFor, writtenAtOf } from "@/lib/courses/weekEdit/askedThen";
@@ -22,10 +22,11 @@ import { weekDocId } from "@/lib/firestore/courses";
 /**
  * The member's OWN exercise responses for one week — what the week page hydrates
  * its answer boxes from, and how it knows which rows are still editable. On a
- * week written as blocks it also carries their own REFLECTIONS and FILL-IN
- * BOXES (rows of kind "reflection" and "fillIn", see `courseExercises.ts`),
- * each tagged with its kind, which is what the week page's boxes are seeded
- * from: the one person a box is read back to here is the person who wrote it.
+ * week written as blocks it also carries their own REFLECTIONS, FILL-IN
+ * BOXES, TASKS and LINK BOXES (rows of kind "reflection", "fillIn", "task" and
+ * "linkBox", see `courseExercises.ts`), each tagged with its kind, which is
+ * what the week page's boxes are seeded from: the one person a box, a link or
+ * a task's answer is read back to here is the person who wrote it.
  *
  * OWN ROWS ONLY, structurally: the query pins `uid` to the caller's own uid,
  * which comes from the session and never from a parameter. There is no code
@@ -248,6 +249,14 @@ export async function GET(
     }),
   );
 
+  // When each of their tasks was first finished ("Finish the task"), from their own rows.
+  const finishedById = new Map(
+    snap.docs.flatMap((d) => {
+      const data = (d.data() ?? {}) as Record<string, unknown>;
+      return isTaskResponse(data) ? [[d.id, instantOf(data.firstSentAt)] as const] : [];
+    }),
+  );
+
   // One `getAll` for the names: the reviewer of a summer answer (usually
   // nobody, or one facilitator across a week's rows), and whoever opened,
   // reopened or sent feedback on a written answer. Names only.
@@ -278,9 +287,11 @@ export async function GET(
       exerciseId: doc.exerciseId,
       // Own rows only, so a reflection or a fill-in box travels here to the
       // one person it is for, marked as what it is.
-      ...(doc.kind === "reflection" ? { kind: "reflection" as const } : doc.kind === "fillIn" ? { kind: "fillIn" as const } : {}),
+      ...(doc.kind === "exercise" ? {} : { kind: doc.kind }),
       // When a box's words were last saved, for the page to tell against their session.
-      ...(doc.kind === "reflection" || doc.kind === "fillIn" ? { savedAt: iso(doc.updatedAt) } : {}),
+      ...(doc.kind === "exercise" ? {} : { savedAt: iso(doc.updatedAt) }),
+      // When their task was first finished: their own, to them alone.
+      ...(doc.kind === "task" ? { finishedAt: iso(finishedById.get(doc.id) ?? null) } : {}),
       responseType: doc.responseType,
       text: doc.text ?? null,
       linkUrl: doc.linkUrl ?? null,

@@ -23,7 +23,7 @@ import { readPackCaseRecords, recordBlocksOf } from "@/lib/courses/packsAndCases
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { weekTaskNeeds } from "@/lib/courses/weekBlocks/progress";
 import { instantOf, isWordCountedAnswer } from "@/lib/courses/writtenAnswers/model";
-import { boxIsWritten, isOwnBoxResponse } from "@/lib/firestore/courseExercises";
+import { boxIsWritten, isHandInResponse, isHandedIn, isOwnBoxResponse } from "@/lib/firestore/courseExercises";
 import { workClosesAt } from "./closes";
 import { waitingOf } from "./waiting";
 import { NO_GROUP, groupSessionAt, weekDueEndsAt, weekDueOf, type SessionSource, type WeekDue } from "./sessionDue";
@@ -251,13 +251,15 @@ export async function loadPeopleWeekFacts(
     sent: Map<string, Date>;
     words: Map<string, number>;
     ticked: Map<string, Date | null>;
+    /** A task finished or a link box holding a link, by block id, with when. */
+    handedIn: Map<string, Date | null>;
     touched: boolean;
   };
   const facts = new Map<string, Facts>();
   const of = (uid: string) => {
     let found = facts.get(uid);
     if (!found) {
-      found = { written: new Map(), saved: new Map(), sent: new Map(), words: new Map(), ticked: new Map(), touched: false };
+      found = { written: new Map(), saved: new Map(), sent: new Map(), words: new Map(), ticked: new Map(), handedIn: new Map(), touched: false };
       facts.set(uid, found);
     }
     return found;
@@ -267,7 +269,11 @@ export async function loadPeopleWeekFacts(
     const uid = typeof data.uid === "string" ? data.uid : "";
     const id = typeof data.exerciseId === "string" ? data.exerciseId : "";
     if (!uids.has(uid) || !id || data.runId !== runId) continue;
-    if (isOwnBoxResponse(data)) {
+    if (isHandInResponse(data)) {
+      // A task or a link box: whether it is handed in, and when, read from its stamps and never its words.
+      if (isHandedIn(data)) of(uid).handedIn.set(id, instantOf(data.firstSentAt) ?? instantOf(data.firstWrittenAt) ?? instantOf(data.updatedAt));
+      if (boxIsWritten(data) || isHandedIn(data)) of(uid).touched = true;
+    } else if (isOwnBoxResponse(data)) {
       // A box holds something while its row does, unless the row is kept only for an earlier version.
       if (!boxIsWritten(data)) continue;
       of(uid).written.set(id, instantOf(data.firstWrittenAt) ?? instantOf(data.updatedAt));
@@ -305,6 +311,7 @@ export async function loadPeopleWeekFacts(
         isTicked: (id) => own.ticked.has(id),
         isWritten: (id) => own.written.has(id),
         isSent: (id) => own.sent.has(id),
+        isHandedIn: (id) => own.handedIn.has(id),
         packOf,
         isReady: (id) => record(id)?.ready === true,
         caseOf,
@@ -316,6 +323,7 @@ export async function loadPeopleWeekFacts(
         tickedAt: (id) => own.ticked.get(id) ?? null,
         writtenAt: (id) => own.written.get(id) ?? null,
         sentAt: (id) => own.sent.get(id) ?? null,
+        handedInAt: (id) => own.handedIn.get(id) ?? null,
         packOf,
       },
       touched: own.touched,
