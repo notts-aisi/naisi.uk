@@ -22,11 +22,12 @@ import { fetchPublicIntakes } from "./fetchPublicIntakes";
  * wrap are not changed and keep every other caller exactly as it was: only
  * these three pages and the footer under them call the ones below.
  *
- * Four of the wrapped reads swallow a failure and answer "nothing" (the
- * term, the per-course reader, the last term's numbers and the courses'
- * crests). Each has a `read` beside it that throws instead, which is what the
- * cache runs, so a failure is not kept; its `live` is the swallowing read as
- * it was, which the page falls back to.
+ * Five of the wrapped reads swallow a failure and answer "nothing" or fail
+ * closed (the term, the per-course reader, the last term's numbers, the
+ * courses' crests, and the catalogue's check of which runs an intake names).
+ * Each has a `read` beside it that throws instead, which is what the cache
+ * runs, so a failure is not kept; its `live` is the swallowing read as it
+ * was, which the page falls back to.
  *
  * ONE PAGE CAN MIX MOMENTS. Each part of a page comes from its own entry, asked
  * at its own instant within the last minute: the hero's stage and a card's
@@ -72,7 +73,16 @@ export const keptCourseRunSet = keptForAMinute("course-run-set", (courseId: stri
 
 export const keptCoursePage = keptForAMinute("course-page", (courseId: string) => fetchCoursePage(courseId));
 
-export const keptPublishedCourses = keptForAMinute("published-courses", () => listPublishedCourses());
+/**
+ * The catalogue's read that throws when the per-course terms could not be read,
+ * so a catalogue missing every run for that reason is used for the one request
+ * (the page's own read, failing closed) and never kept.
+ */
+export const keptPublishedCourses = keptForAMinute(
+  "published-courses",
+  () => listPublishedCourses(),
+  () => listPublishedCourses({ throwIfUnread: true }),
+);
 
 export const keptLiveRound = keptForAMinute("live-round", (runIds: string[]) => fetchLiveRoundForRuns(runIds));
 

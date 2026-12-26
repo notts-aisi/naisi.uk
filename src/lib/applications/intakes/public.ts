@@ -553,20 +553,31 @@ export async function runIsNamedByAnIntake(db: Firestore, runId: string): Promis
  */
 export async function runsNamedByAnIntake(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
   const asked = new Set(runIds);
-  if (asked.size === 0) return new Set();
   try {
-    const found = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
-    const named = new Set<string>();
-    for (const doc of found.docs as Snap[]) {
-      const raw = doc.data();
-      const programmes = raw && typeof raw === "object" && raw.programmes && typeof raw.programmes === "object" ? raw.programmes : {};
-      for (const entry of Object.values(programmes as Record<string, unknown>)) {
-        const runId = entry && typeof entry === "object" ? (entry as { runId?: unknown }).runId : undefined;
-        if (typeof runId === "string" && asked.has(runId)) named.add(runId);
-      }
-    }
-    return named;
+    return await readRunsNamedByAnIntake(db, asked);
   } catch {
     return asked;
   }
+}
+
+/**
+ * The same answer, for a read that must not swallow a failure: it THROWS when
+ * the per-course terms could not be read. A kept read asks this, so a failed
+ * answer is never kept (`@/lib/cache/askedForAMinute`), and its page falls
+ * back to `runsNamedByAnIntake`, which fails closed.
+ */
+export async function readRunsNamedByAnIntake(db: Firestore, runIds: Iterable<string>): Promise<Set<string>> {
+  const asked = new Set(runIds);
+  if (asked.size === 0) return new Set();
+  const found = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+  const named = new Set<string>();
+  for (const doc of found.docs as Snap[]) {
+    const raw = doc.data();
+    const programmes = raw && typeof raw === "object" && raw.programmes && typeof raw.programmes === "object" ? raw.programmes : {};
+    for (const entry of Object.values(programmes as Record<string, unknown>)) {
+      const runId = entry && typeof entry === "object" ? (entry as { runId?: unknown }).runId : undefined;
+      if (typeof runId === "string" && asked.has(runId)) named.add(runId);
+    }
+  }
+  return named;
 }

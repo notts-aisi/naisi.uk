@@ -24,7 +24,7 @@ import {
   type PublicCoursePage,
 } from "@/lib/firestore/coursePages";
 import { runTakesPeopleFromForm } from "@/lib/applications/lifecycle/openForm";
-import { runsNamedByAnIntake } from "@/lib/applications/intakes/public";
+import { readRunsNamedByAnIntake, runsNamedByAnIntake } from "@/lib/applications/intakes/public";
 import { fetchFormRoundsByCourse, speakingRoundFor } from "./fetchFormRound";
 import {
   listLiveRoundsByCourse,
@@ -266,8 +266,13 @@ function preferredRunWindow(a: RunWindow, b: RunWindow): RunWindow {
  * course on such a term is drawn from the intake by the per-course pages. A
  * run nobody names, and a run a combined form's programme names, are ranked
  * exactly as before.
+ *
+ * `throwIfUnread`: when the per-course terms could not be read, throw instead
+ * of leaving every run out. The kept read asks it this way, so that answer is
+ * never kept for the minute (`keptReads.ts`); the page then falls back to this
+ * read as it is by default, failing closed for that one request.
  */
-export async function listPublishedCourses(): Promise<CourseCatalogueEntry[]> {
+export async function listPublishedCourses({ throwIfUnread = false }: { throwIfUnread?: boolean } = {}): Promise<CourseCatalogueEntry[]> {
   const db = getAdminDb();
   if (!db) return [];
 
@@ -289,7 +294,8 @@ export async function listPublishedCourses(): Promise<CourseCatalogueEntry[]> {
   // snapshots; `preferredRunWindow` is a total order, so seeing it twice is
   // idempotent and no de-duplication pass is needed.
   const runDocs = [...runSnap.docs, ...openRunSnap.docs];
-  const namedByAnIntake = await runsNamedByAnIntake(db, runDocs.map((d) => d.id));
+  const runIds = runDocs.map((d) => d.id);
+  const namedByAnIntake = throwIfUnread ? await readRunsNamedByAnIntake(db, runIds) : await runsNamedByAnIntake(db, runIds);
   // Every run read above, by id, whatever its window says. The rounds pass
   // uses it as its run-to-course map AND hands it back extended, which is what
   // lets a card name the cohort a round is recruiting for; the featured-run
