@@ -26,6 +26,13 @@
   color: var(--color-text-muted);
 }
 
+/* The cards' own width decides two a row, not the screen's: a set drawn in a
+   narrow card (a ring on Circles) is as narrow as a phone. */
+.frame {
+  container-type: inline-size;
+  container-name: choice-cards;
+}
+
 .cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -34,6 +41,13 @@
 
 .cards[data-columns="2"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container choice-cards (max-width: 24rem) {
+  /* Two a row is too narrow for "Sutton Bonington" beside its radio: one a row. */
+  .cards[data-columns="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .note,
@@ -53,8 +67,6 @@
 
 /* === Mobile === */
 @media (max-width: 36rem) { /* --bp-sm */
-  /* Two a row is too narrow for "Sutton Bonington" beside its radio: one a row. */
-  .cards[data-columns="2"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  /* Nothing more: at a phone's width the set is narrower than 24rem, so the
+     container query above already puts the cards one a row. */
 }

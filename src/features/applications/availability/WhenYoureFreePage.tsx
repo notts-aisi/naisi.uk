@@ -10,6 +10,7 @@ import { AVAILABILITY_GRID, type AvailabilityView } from "@/lib/applications/ava
 import { columnsToMask, maskToColumns, type DayColumns } from "@/features/admissions/availabilityModel";
 import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import { MainCampusChoice } from "@/features/courses/CampusChoice";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { MainCampus } from "@/lib/courses/campus";
 import { MAIN_CAMPUS_NEEDED_TO_SAVE } from "@/lib/courses/campusWords";
 import { FREE_WORDS } from "./words";
@@ -61,6 +62,7 @@ export default function WhenYoureFreePage({
   back: { href: string; label: string };
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [view, setView] = useState<AvailabilityView>(initial);
   const [tab, setTab] = useState<string>(USUAL);
   const [first, setFirst] = useState(0);
@@ -257,7 +259,7 @@ export default function WhenYoureFreePage({
           value={campus}
           onChange={chooseCampus}
           error={campusMissing && campus === null ? MAIN_CAMPUS_NEEDED_TO_SAVE : null}
-          disabled={busy}
+          disabled={!hydrated || busy}
         />
       </div>
 

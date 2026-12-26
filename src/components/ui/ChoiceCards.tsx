@@ -17,7 +17,7 @@ type ChoiceCardsProps<T extends string> = {
   /** The chosen value, or null while none is chosen: then no card is ticked. */
   value: T | null;
   onChange: (value: T) => void;
-  /** One card a row, or two side by side (one a row on a phone). */
+  /** One card a row, or two side by side (one a row wherever the set is narrower than 24rem: a phone, a narrow card). */
   columns?: 1 | 2;
   /** A muted line under the cards. */
   note?: ReactNode;
@@ -57,20 +57,22 @@ export default function ChoiceCards<T extends string>({
           {line}
         </p>
       ) : null}
-      <div className={styles.cards} data-columns={columns}>
-        {options.map((option) => (
-          <OptionRow
-            key={option.value}
-            type="radio"
-            name={name}
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-            disabled={disabled}
-          >
-            {option.label}
-          </OptionRow>
-        ))}
+      <div className={styles.frame}>
+        <div className={styles.cards} data-columns={columns}>
+          {options.map((option) => (
+            <OptionRow
+              key={option.value}
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              disabled={disabled}
+            >
+              {option.label}
+            </OptionRow>
+          ))}
+        </div>
       </div>
       {note ? (
         <p id={`${name}-note`} className={styles.note}>
