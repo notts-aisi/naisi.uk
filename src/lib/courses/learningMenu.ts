@@ -6,8 +6,9 @@ import { isMenuId } from "./facilitatingMenu";
  *
  * Worked out from `GET /api/courses/me`, the one answer `/learn` draws from:
  * the caller's own rows and nothing about anybody else. Nothing is read for
- * the menu that `/learn` does not read. The shell asks once when it opens;
- * nothing of the answer is kept in the browser.
+ * the menu that `/learn` does not read. The shell asks once when it opens,
+ * sharing the request with Home when both ask on one page; nothing of the
+ * answer is kept in the browser.
  *
  * WHO COUNTS. A run is a course somebody is on now when the row says they
  * learn on it (the `learner` role, from a live seat), they are enrolled (a
@@ -73,32 +74,37 @@ export function learningCoursesOf(raw: unknown): LearningCourse[] {
  */
 export const LEARNING_MENU_WAIT_MS = 3_000;
 
+/** What the ask hands back: whether the route answered, and its body. */
+export type AskedRuns = { ok: boolean; body: unknown };
+
 /**
- * Ask `GET /api/courses/me` once. Never throws: a refusal, a failed request,
- * an answer that is not one, one slower than `waitMs` and one let go by the
- * shell (`signal`) are all no courses.
+ * The courses from one ask of `GET /api/courses/me` (`ask`, the request the
+ * shell shares with Home and `/learn`, `askMyRuns`). Never throws: a refusal,
+ * a failed request, an answer that is not one, one slower than `waitMs` and
+ * one the shell let go of (`signal`) are all no courses. The request itself
+ * is never called off here, because another part of the page may be waiting
+ * on it.
  */
 export async function askLearningMenu(
+  ask: () => Promise<AskedRuns>,
   waitMs: number = LEARNING_MENU_WAIT_MS,
   signal?: AbortSignal,
 ): Promise<LearningCourse[]> {
-  const controller = new AbortController();
-  const letGo = () => controller.abort();
-  signal?.addEventListener("abort", letGo);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let letGo: (() => void) | undefined;
   const late = new Promise<LearningCourse[]>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve([]);
-    }, waitMs);
+    timer = setTimeout(() => resolve([]), waitMs);
+    letGo = () => resolve([]);
+    signal?.addEventListener("abort", letGo);
   });
-  const asked = fetch("/api/courses/me", { cache: "no-store", signal: controller.signal })
-    .then(async (res) => (res.ok ? learningCoursesOf(((await res.json().catch(() => null)) as { runs?: unknown } | null)?.runs) : []))
-    .catch(() => []);
+  const asked = Promise.resolve()
+    .then(ask)
+    .then((res) => (res.ok ? learningCoursesOf((res.body as { runs?: unknown } | null)?.runs) : []))
+    .catch((): LearningCourse[] => []);
   try {
     return await Promise.race([asked, late]);
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", letGo);
+    if (letGo) signal?.removeEventListener("abort", letGo);
   }
 }

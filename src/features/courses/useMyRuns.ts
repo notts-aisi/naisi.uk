@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { MePayload, MyRunEntry } from "@/app/api/courses/me/route";
+import { askMyRuns } from "./askMyRuns";
 
 /**
  * Every run the signed-in member touches, in any role: `GET /api/courses/me`.
@@ -51,11 +52,11 @@ export function useMyRuns(): MyRuns {
     let cancelled = false;
     // No `credentials` option on purpose: the session cookie rides the
     // same-origin default, and this route is same-origin by construction.
-    fetch("/api/courses/me")
-      .then(async (res) => {
-        const body = (await res.json().catch(() => null)) as
-          | (MePayload & { error?: string })
-          | null;
+    // Shared with the menu, which asks the same route (`askMyRuns`): on a page
+    // it is asked once.
+    askMyRuns()
+      .then((res) => {
+        const body = res.body as (MePayload & { error?: string }) | null;
         if (!res.ok || !body || !Array.isArray(body.runs)) {
           // The route's own sentence where it gave one — a member whose
           // account is still pending needs to read why, not "failed".

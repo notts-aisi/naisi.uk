@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { askLearningMenu, type LearningCourse } from "@/lib/courses/learningMenu";
+import { askMyRuns } from "./askMyRuns";
 
 const NONE: LearningCourse[] = [];
 
@@ -12,7 +13,8 @@ const NONE: LearningCourse[] = [];
  *
  * Asked once when the shell mounts (and again if the account signed in, or
  * its role, changes without a reload), for every approved account, as the
- * shell asks for its Messages answer. Until the answer comes, and if it never
+ * shell asks for its Messages answer, through the one request it shares with
+ * Home and `/learn` (`askMyRuns`). Until the answer comes, and if it never
  * does, none: the menu is the one it would be without them, with nothing held
  * open for them and nothing said about it.
  *
@@ -29,7 +31,7 @@ export function useLearningMenu(): LearningCourse[] {
     if (!asks || uid === null) return;
     let cancelled = false;
     const controller = new AbortController();
-    void askLearningMenu(undefined, controller.signal).then((courses) => {
+    void askLearningMenu(askMyRuns, undefined, controller.signal).then((courses) => {
       if (!cancelled) setAnswer({ uid, role, courses: courses.length > 0 ? courses : NONE });
     });
     return () => {
