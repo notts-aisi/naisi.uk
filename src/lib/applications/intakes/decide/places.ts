@@ -1,0 +1,111 @@
+import "server-only";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
+import { isId, own } from "../../keys";
+import { isApplicationForm, isPerCourseTerm } from "../../normalise";
+import { formRef } from "../../repo";
+import type { IntakeApplicationDoc } from "../apply/model";
+import { normaliseIntakeApplication } from "../apply/normalise";
+import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import { normalisePerCourseTerm } from "../normalise";
+import type { OverPlaces } from "./model";
+import { holdsAPlace } from "./state";
+
+/**
+ * PLACES, COUNTED, for one intake: the number of places set on it, how many
+ * places are held, and how many of those have said they are coming.
+ *
+ *  - HELD is the one rule `holdsAPlace` asked of each of the intake's own
+ *    applications: a sent acceptance that was not given back ("I can’t make
+ *    it"), or an invitation that was accepted. A second place is a place
+ *    held on this intake like any other. A reversal clears the result, so a
+ *    reversed acceptance holds nothing.
+ *  - COMING is those of them that said so: "I’m coming" to an acceptance, or
+ *    an accepted invitation (taking it up is the saying).
+ *  - No number set (`places` null) means nothing is ever checked against it.
+ *
+ * Every read is the intake's applications by two equalities on fields every
+ * writer stores (`termId`, `intakeId`), the shape the review screens already
+ * read, so it needs no declared index. A send reads it INSIDE its own
+ * transaction (`./sendOne.ts`), so two sends racing for the last place meet:
+ * the second reads the first one's result and is asked.
+ *
+ * STAFF ONLY. An applicant never reads a number of places or anything about
+ * being over it: no applicant route and no public page reaches this file
+ * (`tests/applications-boundary.test.mjs`).
+ */
+
+export type PlacesCount = {
+  /** The number set on the intake, or null when none is. */
+  places: number | null;
+  /** Places held: sent acceptances not given back and accepted invitations, a second place included. */
+  held: number;
+  /** Of those held, how many have said they are coming. */
+  coming: number;
+};
+
+type Counted = Pick<IntakeApplicationDoc, "termId" | "intakeId" | "uid" | "result" | "reply">;
+
+/** Whether a place held has been answered "coming": "I’m coming", or an invitation taken up. */
+function saysComing(app: Counted): boolean {
+  return app.reply?.answer === "coming" || app.reply?.answer === "accepted";
+}
+
+/**
+ * The count over one intake's applications, pure. An application of another
+ * term or intake is not counted, and neither is `exceptUid`'s, so a send can
+ * count everybody else and add its own one.
+ */
+export function countPlaces(
+  places: number | null,
+  apps: Iterable<Counted>,
+  where: { termId: string; intakeId: string; exceptUid?: string },
+): PlacesCount {
+  let held = 0;
+  let coming = 0;
+  for (const app of apps) {
+    if (app.termId !== where.termId || app.intakeId !== where.intakeId || app.uid === where.exceptUid) continue;
+    if (!holdsAPlace(app)) continue;
+    held += 1;
+    if (saysComing(app)) coming += 1;
+  }
+  return { places, held, coming };
+}
+
+/**
+ * Whether `adding` more places held would go past the number set, and the two
+ * numbers a sender is asked about when it would. Null when there is no number
+ * set, nothing is added, or it fits.
+ */
+export function overPlaces(count: Pick<PlacesCount, "places" | "held">, adding: number): OverPlaces | null {
+  if (count.places === null || adding <= 0) return null;
+  const offers = count.held + adding;
+  return offers > count.places ? { offers, places: count.places } : null;
+}
+
+/** The intake's applications, read in the caller's transaction when it hands one, else alone. */
+export async function readIntakeApplications(db: Firestore, termId: string, intakeId: string, tx?: Transaction): Promise<IntakeApplicationDoc[]> {
+  const query = db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId);
+  const snap = tx ? await tx.get(query) : await query.get();
+  const out: IntakeApplicationDoc[] = [];
+  for (const doc of snap.docs) {
+    const read = normaliseIntakeApplication(doc.id, doc.data());
+    if (read) out.push(read);
+  }
+  return out;
+}
+
+/**
+ * THE ONE SERVER FUNCTION: for an intake of a per-course term, the number of
+ * places set, how many are held and how many of those are coming. Null when
+ * the term or the intake is not there. Asks nobody who is calling: the caller
+ * is a staff reader or writer that has already asked who may.
+ */
+export async function readIntakePlaces(db: Firestore, termId: string, intakeId: string): Promise<PlacesCount | null> {
+  if (!isId(termId) || !isIdPart(intakeId)) return null;
+  const termSnap = await formRef(db, termId).get();
+  const stored = termSnap.exists ? termSnap.data() : undefined;
+  if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;
+  const entry = own(normalisePerCourseTerm(termSnap.id, stored).programmes, intakeId);
+  if (!entry) return null;
+  return countPlaces(entry.places, await readIntakeApplications(db, termId, intakeId), { termId, intakeId });
+}

@@ -105,3 +105,22 @@ export const IN_A_GROUP_STILL = "They are in a group on this course’s run. Tak
 export const NEEDS_NO_MESSAGE_FOR_A_DECLINE = "They were never told anything, so there is no message to send.";
 export const NOTHING_TO_SEND_AGAIN = "There is no email waiting to be sent again for this application.";
 export const NOT_DELIVERED_PREFIX = "The email did not go";
+
+/**
+ * A send that would take the places held past the number set on the intake:
+ * the places it would make held (`offers`) and the number set (`places`).
+ * Whoever is sending is asked, a lead as well as an admin, and the send goes
+ * only when it is made again with an explicit yes. No number set, no question.
+ */
+export type OverPlaces = { offers: number; places: number };
+
+/** "That’s 41 offers for 40 places. Send anyway?" */
+export function overPlacesQuestion({ offers, places }: OverPlaces): string {
+  return `That’s ${offers} ${offers === 1 ? "offer" : "offers"} for ${places} ${places === 1 ? "place" : "places"}. Send anyway?`;
+}
+
+/** The yes to that question, on a button that emails: "Send anyway and email Ella Novak", "Send anyway and email 26 people". */
+export function sendAnywayLabel(emailing: { name: string } | { count: number }): string {
+  if ("name" in emailing) return `Send anyway and email ${emailing.name.trim() || "them"}`;
+  return `Send anyway and email ${emailing.count} ${emailing.count === 1 ? "person" : "people"}`;
+}

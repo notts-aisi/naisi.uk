@@ -54,8 +54,10 @@ import { ApplyRefusal, openContext, type Applicant } from "./store";
  *    with the run's accepted count, and one line in the course log. A row
  *    that is already theirs and accepted is left as it is. Placing them in a
  *    group stays somebody's decision. A DRAFT run is refused (nothing is
- *    written), as the combined form's acceptance refuses one, so only a press
- *    that starts the run puts people on it; a run that is over, and one in
+ *    written), as the combined form's acceptance refuses one: sending an
+ *    invitation moves its run out of draft (`../decide/invite.ts`), so a run
+ *    still a draft here was so before the invitation went, and nothing a
+ *    person presses here moves a run's status. A run that is over, and one in
  *    open enrolment, are each refused in a sentence that is true of it.
  *
  * Because the reply and the place are one transaction, a retry that finds the
@@ -159,7 +161,7 @@ export async function recordIntakeReply(
       if (answer === "accepted") {
         const standing = runStanding(run, entry.courseId);
         if (!standing.ok) throw new ApplyRefusal(409, noPlaceSentence(NO_PLACE_WHY[standing.why], entry.name));
-        // The combined form's acceptance refuses a draft run too: only a press that starts the run may put people on it.
+        // A draft run's own members cannot read it, so nobody is put on one; the invitation's send is what moves it on.
         if (!run || run.run.status === "draft") throw new ApplyRefusal(409, noPlaceSentence("not-ready", entry.name));
         courseId = run.run.courseId;
         if (rowSnap.exists && !(rowIsOurs && rowStatus === "accepted")) throw new ApplyRefusal(409, PLACE_NOT_OPEN);

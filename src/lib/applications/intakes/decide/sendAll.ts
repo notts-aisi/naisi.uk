@@ -2,10 +2,10 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
-import { DECIDE_LIMITS } from "./model";
+import { DECIDE_LIMITS, overPlacesQuestion } from "./model";
+import { overPlaces, readIntakePlaces } from "./places";
 import { readReadyToSend } from "./read";
-import { deliverSentDecision, sendDecision } from "./sendOne";
-import type { Refusal } from "./store";
+import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
 
 /**
  * "Send n now": every listed application whose kind is TESTED, and only
@@ -22,6 +22,16 @@ import type { Refusal } from "./store";
  * they were, ready to send, for the next press. An ordinary batch finishes
  * inside the budget and its answer is unchanged: `left` is only there when
  * something was left.
+ *
+ * PLACES ARE COUNTED FIRST. When the acceptances this press would send would
+ * take the places held past the number set on the intake, nothing is sent:
+ * the answer is the question ("That’s 41 offers for 40 places. Send
+ * anyway?") with its two numbers, and the press goes only when it is made
+ * again with the sender's yes (`confirmOverPlaces`), which every send in it
+ * then carries. Without the yes each send still asks inside its own
+ * transaction, so a send that lands from elsewhere while this press runs
+ * stops the one that would go past, which is left where it was, ready to
+ * send, with the question as the reason.
  */
 
 export type SendAllReceipt = {
@@ -48,11 +58,19 @@ export async function sendAllReady(
   only: readonly string[] | null = null,
   now: Date = new Date(),
   clock: () => number = () => Date.now(),
-): Promise<{ ok: true; value: SendAllReceipt } | Refusal> {
+  confirmOverPlaces = false,
+): Promise<{ ok: true; value: SendAllReceipt } | SendRefusal> {
   const view = await readReadyToSend(db, actor, termId, intakeId);
   if (!view.ok) return { ok: false, status: 404, error: view.error };
   const receipt: SendAllReceipt = { sent: 0, emailed: 0, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null };
   const rows = view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll);
+  // The acceptances this press would send, against the places held now: past the number set, it asks before anything goes.
+  const offers = rows.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.outcome === "accept").length;
+  if (offers > 0 && !confirmOverPlaces) {
+    const count = await readIntakePlaces(db, termId, intakeId);
+    const over = count ? overPlaces(count, offers) : null;
+    if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
+  }
   const startedAt = clock();
   for (const [at, row] of rows.entries()) {
     // Out of time: stop taking new ones, and say how many that would have gone are still waiting.
@@ -69,7 +87,7 @@ export async function sendAllReady(
       receipt.skipped += 1;
       continue;
     }
-    const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "" }, now);
+    const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);
     if (!sent.ok) {
       receipt.skipped += 1;
       receipt.firstRefusal ??= sent.error;

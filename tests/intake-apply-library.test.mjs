@@ -36,6 +36,7 @@ const answers = await lib("applications", "intakes", "apply", "answers.ts");
 const progress = await lib("applications", "intakes", "apply", "progress.ts");
 const formNormalise = await lib("applications", "intakes", "formNormalise.ts");
 const windowLib = await lib("applications", "intakes", "apply", "window.ts");
+const viewLib = await lib("applications", "intakes", "view.ts");
 
 const NOW = () => new Date();
 const user = (uid) => ({ uid, email: CAST[uid].email, role: CAST[uid].role, displayName: CAST[uid].displayName });
@@ -450,8 +451,50 @@ describe("progress counts the sections the same way for everybody", () => {
     const base = { joinMode: "form", opensAt: null };
     assert.deepEqual(windowLib.intakeTaking({ ...base, status: "open" }, NOW()), { ok: true, late: false });
     assert.deepEqual(windowLib.intakeTaking({ ...base, status: "past-deadline" }, NOW()), { ok: true, late: true });
+    // "running" is an intake's status only where its switch and dates take no applications anyway (`view.ts`).
     for (const status of ["draft", "closed", "running", "completed"]) assert.equal(windowLib.intakeTaking({ ...base, status }, NOW()).ok, false, status);
     assert.equal(windowLib.intakeTaking({ joinMode: "invitation", opensAt: null, status: "open" }, NOW()).ok, false);
+  });
+
+  test("a run under way closes nothing: the switch and the dates still decide, and a finished run closes it", () => {
+    // The term as the seed stores it, read by the one reader, with this intake's entry and the term's flag laid on top.
+    const term = (entry = {}, archived = false) => {
+      const doc = structuredClone(applySeed()[`admissionRounds/${TERM}`]);
+      Object.assign(doc.programmes[INTAKE], entry);
+      return viewLib.readTerm(TERM, { ...doc, archived });
+    };
+    const run = (status) => ({ id: applySeed()[`admissionRounds/${TERM}`].programmes[INTAKE].runId, status, startDate: "2027-02-01" });
+    const at = (entry, status, archived = false) => viewLib.intakeViewOf(term(entry, archived), INTAKE, run(status), NOW()).status;
+    const DAY = 86_400_000;
+    for (const status of ["draft", "applications-open", "applications-closed", "running"]) {
+      assert.equal(at({}, status), "open", status);
+      assert.equal(at({ applyBy: new Date(Date.now() - DAY) }, status), "past-deadline", status);
+      assert.equal(at({ opensAt: new Date(Date.now() + DAY) }, status), "draft", status);
+    }
+    // Where the switch takes none, a run under way shows as Running, and takes none either.
+    assert.equal(at({ applications: "closed" }, "running"), "running");
+    assert.equal(at({ applications: "draft" }, "running"), "running");
+    assert.equal(at({}, "running", true), "running", "an archived term");
+    assert.equal(at({ applications: "closed" }, "applications-open"), "closed");
+    assert.equal(at({}, "completed"), "completed");
+    for (const [entry, status, archived] of [[{ applications: "closed" }, "running"], [{}, "completed"], [{}, "running", true], [{}, "completed", true]]) {
+      const view = viewLib.intakeViewOf(term(entry, archived), INTAKE, run(status), NOW());
+      assert.equal(windowLib.intakeTaking(view, NOW()).ok, false, `${status} ${JSON.stringify(entry)} ${archived}`);
+    }
+    for (const status of ["running", "applications-open"]) {
+      assert.equal(windowLib.intakeTaking(viewLib.intakeViewOf(term(), INTAKE, run(status), NOW()), NOW()).ok, true, status);
+    }
+  });
+
+  test("Autumn's combined form is read as it always was: its run running wins", () => {
+    const stored = Object.entries(applySeed()).find(([path, doc]) => path.startsWith("admissionRounds/") && path !== `admissionRounds/${TERM}` && doc.formVersion !== 3);
+    assert.ok(stored, "the combined form is in the world");
+    const legacy = viewLib.readTerm(stored[0].split("/")[1], structuredClone(stored[1]));
+    assert.ok(legacy && legacy.kind === "legacy", "the combined form reads as one");
+    const programmeId = legacy.form.programmeIds[0];
+    const runId = legacy.form.programmes[programmeId].runId;
+    const view = viewLib.intakeViewOf(legacy, programmeId, { id: runId, status: "running", startDate: "2026-10-26" }, NOW());
+    assert.equal(view.status, "running");
   });
 });
 

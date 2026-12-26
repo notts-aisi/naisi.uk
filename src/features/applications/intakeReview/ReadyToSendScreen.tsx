@@ -4,8 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { own } from "@/lib/applications/keys";
 import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
-import { DECIDE_LIMITS, NOT_DELIVERED_PREFIX, TEST_FIRST_RULE } from "@/lib/applications/intakes/decide/model";
+import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
+import {
+  DECIDE_LIMITS,
+  NOT_DELIVERED_PREFIX,
+  TEST_FIRST_RULE,
+  overPlacesQuestion,
+  sendAnywayLabel,
+  type OverPlaces,
+} from "@/lib/applications/intakes/decide/model";
 import { secondPlaceBoxTemplate } from "@/lib/applications/intakes/decide/words";
+import Modal from "@/components/ui/Modal";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import TestToChoice from "@/features/applications/kit/TestToChoice";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
@@ -22,9 +31,12 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  *    would get it). Each row has a box, ticked while its email can go, and
  *    "Send n now" sends the ticked ones whose kind is tested, and only those.
  *    "Each kind of email needs one test to yourself per intake." A second place
- *    is an admin's own press, with a message the admin edits first, and an
- *    acceptance that would start the course's run says so before an admin
- *    sends it.
+ *    is an admin's own press, with a message the admin edits first.
+ *  - PLACES ARE COUNTED when an acceptance is sent. A send, or "Send n now",
+ *    that would take the places held past the number set on the intake asks
+ *    first ("That’s 41 offers for 40 places. Send anyway?"), whoever is
+ *    sending, and goes only on the yes. The numbers are the server's, read
+ *    as the send is made.
  *  - A SENT decision whose email did not go (held, suppressed or refused) is
  *    listed with "Send the email again". Nothing says an email went that did
  *    not.
@@ -43,6 +55,23 @@ const toldOf = (done: Told, what: string, name = ""): string => {
   return done.accountStillWaiting ? `${told} ${name || "Their"}${name ? "’s" : ""} account is still waiting, because their university email isn’t confirmed. Approve them from Approvals once it is.` : told;
 };
 
+/** What "Send n now" did, in words. */
+const receiptWords = (done: SendAllReceipt): string =>
+  [
+    done.left ? `Sent ${done.sent}. ${done.left} are left: press Send again.` : `${done.sent} sent, ${done.emailed} emailed.`,
+    done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
+    done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
+    done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
+    done.stayedWaiting ? `${done.stayedWaiting} stayed waiting, see Approvals.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** A send the server asked about, because it would go past the places: one person's, or the ticked rows'. */
+type Asking =
+  | { kind: "one"; uid: string; name: string; message: string; over: OverPlaces }
+  | { kind: "all"; uids: string[]; emailing: number; over: OverPlaces };
+
 export default function ReadyToSendScreen({ paths, initial }: { paths: { api: string; page: string }; initial: ReadyView }) {
   const [view, setView] = useState<ReadyView>(initial);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +84,10 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   // Where a test goes: "me" until the person chooses the shared inbox.
   const [testTo, setTestTo] = useState<TestTo>("me");
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(initial.interviews.map((row) => [row.uid, row.notes])));
+  const [asking, setAsking] = useState<Asking | null>(null);
 
-  async function act(run: () => Promise<string | void>) {
+  /** `onOver` is handed the two numbers when the server asks before going past the places: nothing went. */
+  async function act(run: () => Promise<string | void>, onOver?: (over: OverPlaces) => void) {
     setBusy(true);
     setError(null);
     setSaid(null);
@@ -65,9 +96,26 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
       setView(await loadReady(paths.api));
       if (told) setSaid(told);
     } catch (err) {
-      setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+      if (onOver && err instanceof DecideError && err.overPlaces) onOver(err.overPlaces);
+      else setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** The yes to the question: the dialog closes through history, and the same send goes again with the yes on it. */
+  function sendAnyway(dismiss: () => void) {
+    const yes = asking;
+    if (!yes) return;
+    dismiss();
+    if (yes.kind === "one") {
+      void act(async () => {
+        const told = toldOf(await sendOne(paths.api, yes.uid, yes.message, true), "Sent", yes.name);
+        if (second?.uid === yes.uid) setSecond(null);
+        return told;
+      });
+    } else {
+      void act(async () => receiptWords(await sendAll(paths.api, yes.uids, true)));
     }
   }
 
@@ -116,7 +164,6 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <Link href={decideHref(row.uid)} aria-label={`Open ${row.name}’s application`}>
                   Open
                 </Link>
-                {row.startsRun ? <span className={styles.rowSub}>Sending this starts {view.course}’s run for {view.term}.</span> : null}
                 {row.needsTestOn ? <span className={styles.rowSub}>The Invitation email has to be tested on {row.needsTestOn}’s own Ready to send tab first.</span> : null}
                 {row.secondPlace ? (
                   view.role === "admin" ? (
@@ -137,7 +184,12 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
                     disabled={busy || !row.tested}
-                    onClick={() => void act(async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name))}
+                    onClick={() =>
+                      void act(
+                        async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name),
+                        (over) => setAsking({ kind: "one", uid: row.uid, name: row.name, message: "", over }),
+                      )
+                    }
                   >
                     Send
                   </HydratedButton>
@@ -171,7 +223,13 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 type="button"
                 className={styles.confirm}
                 disabled={busy || !second.message.trim()}
-                onClick={() => void act(async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent", view.ready.find((each) => each.uid === second.uid)?.name ?? ""); setSecond(null); return told; })}
+                onClick={() => {
+                  const name = view.ready.find((each) => each.uid === second.uid)?.name ?? "";
+                  void act(
+                    async () => { const told = toldOf(await sendOne(paths.api, second.uid, second.message), "Sent", name); setSecond(null); return told; },
+                    (over) => setAsking({ kind: "one", uid: second.uid, name, message: second.message, over }),
+                  );
+                }}
               >
                 Send the second place and my message
               </HydratedButton>
@@ -195,20 +253,14 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               type="button"
               className={`${styles.confirm} ${styles.wideButton}`}
               disabled={busy || ticked.length === 0}
-              onClick={() =>
-                void act(async () => {
-                  const done = await sendAll(paths.api, ticked.map((row) => row.uid));
-                  return [
-                    done.left ? `Sent ${done.sent}. ${done.left} are left: press Send again.` : `${done.sent} sent, ${done.emailed} emailed.`,
-                    done.notEmailed > 0 ? `${done.notEmailed} sent but the email did not go: send it again from the list below.` : "",
-                    done.skipped > 0 ? `${done.skipped} left where they were${done.firstRefusal ? `: ${done.firstRefusal}` : "."}` : "",
-                    done.untested > 0 ? `${done.untested} left because their email is not tested.` : "",
-                    done.stayedWaiting ? `${done.stayedWaiting} stayed waiting, see Approvals.` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
-                })
-              }
+              onClick={() => {
+                const uids = ticked.map((row) => row.uid);
+                const emailing = ticked.filter((row) => row.kind !== null).length;
+                void act(
+                  async () => receiptWords(await sendAll(paths.api, uids)),
+                  (over) => setAsking({ kind: "all", uids, emailing, over }),
+                );
+              }}
             >
               Send {ticked.length} now
             </HydratedButton>
@@ -250,6 +302,23 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
           ) : null}
           {error ? <p className={review.error} role="alert">{error}</p> : null}
           {said ? <p className={review.said} role="status">{said}</p> : null}
+          <Modal open={asking !== null} onClose={() => setAsking(null)} ariaLabel={asking ? overPlacesQuestion(asking.over) : "Send anyway?"} width="sm" sheet>
+            {(dismiss) =>
+              asking ? (
+                <div className={styles.ask}>
+                  <h2 className={styles.title}>{overPlacesQuestion(asking.over)}</h2>
+                  <div className={styles.askButtons}>
+                    <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
+                      Back
+                    </HydratedButton>
+                    <HydratedButton type="button" className={`${styles.confirm} ${styles.wideButton}`} disabled={busy} onClick={() => sendAnyway(dismiss)}>
+                      {sendAnywayLabel(asking.kind === "one" ? { name: asking.name } : { count: asking.emailing })}
+                    </HydratedButton>
+                  </div>
+                </div>
+              ) : null
+            }
+          </Modal>
         </section>
 
         <section className={review.card} aria-label="On hold">

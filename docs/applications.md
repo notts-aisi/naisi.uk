@@ -2394,8 +2394,13 @@ the `legacy` kind: its dates are the form's window and decision day, its week
 1 is its run's start, and it joins by the form. The status is worked out, never
 stored: draft, open, past the deadline and closed from the intake's switch and
 `applyBy` (or the form's status and close), then running and completed from
-the run's own status, which win. `intakes/load.ts` lists one term's intakes and
-one course's intakes across every term.
+the run's own status. On a combined form both win. On a per-course term,
+WHETHER PEOPLE CAN APPLY IS THE SWITCH AND THE DATES AND NOTHING ELSE: a
+completed run closes the intake, and a run under way closes nothing (an intake
+its switch and dates keep open stays open, and one whose opening is ahead is
+still to open); it shows as running only where the switch and dates take no
+applications anyway. `intakes/load.ts` lists one term's intakes and one
+course's intakes across every term.
 
 **What reads one.** The course hub's head over a programme's tabs, its Groups
 tab, its Weeks tab (with a week's own page, its history, its preview and Copy
@@ -2678,7 +2683,8 @@ transaction, `apply/replyStore.ts`; the rules are pure in `apply/replyRules.ts`)
   and treat a `withdrawn` row as final. "accepted" creates the row (accepted), moves the count up
   and writes one line of the course log. It is refused in a sentence, with nothing written, when
   the intake names no run, or the run is still a draft ("isn't ready for people to join yet", as
-  the combined form's acceptance refuses a draft run too), or is over (cancelled, completed,
+  the combined form's acceptance refuses a draft run too; sending an invitation moves its run out
+  of draft, so this is met only by an invitation sent before that), or is over (cancelled, completed,
   archived: "isn't running any more, so this invitation can't be taken up"), or takes sign-ups from
   its own page (open enrolment). A row that is not an open place of this intake is never taken
   over. Placing in a group stays somebody's decision.
@@ -2803,11 +2809,23 @@ person of a per-course term, beside it and not in place of it, because the combi
 form's decisions: it writes the same row, `courseApplications/{runId}__{uid}` with
 `fromForm { roundId: termId, programmeId: intakeId }`, moves the run's accepted count by one and writes one
 line to the course log, in the send's own transaction, after asking `handOverBlocker` of what that
-transaction read. ONLY AN ADMIN'S SEND STARTS A RUN: an admin's send to a draft run that can leave draft starts it
-running with the first person handed over, as the press does (Ready to send says so before they press), and anybody
-else's (the lead's) meets the door that leaves a draft alone and is told to ask an admin. A run that cannot take people
-refuses the send with the hand-over's own sentence, and so does a person whose row on the run is not an accepted place.
-A reversal does not put a started run back to draft.
+transaction read. AN OFFER NEVER STARTS A RUN AND NEVER CLOSES APPLICATIONS: any decider's send, an admin's or the
+lead's, the first or not, hands the person over, and a run that is still a draft moves on to Applications open in the
+same transaction (the status people land in while applications stay open, and the first one a run's members can
+read), past the week id check every exit from draft meets (`offerOpening`). A sent invitation does the same to its
+intake's run, so accepting it never meets a draft. Nothing a decider or an applicant does here sets a run running:
+the run's own status route does, and the job that completes a run steps an Applications open run through Running. A
+run that cannot take people refuses the send with the hand-over's own sentence, and so does a person whose row on the
+run is not an accepted place. A reversal does not put a run back to draft.
+
+**Places are counted** (`decide/places.ts`). For an intake: the number of places set, the places held (every sent
+acceptance not given back and every accepted invitation, a second place included: `holdsAPlace`, per intake), and how
+many of those said they are coming ("I'm coming", or an invitation taken up). An acceptance, or "Send n now", that
+would take the places held past the number set is not sent: the route answers 409 with the question ("That's 41
+offers for 40 places. Send anyway?") and the two numbers, and sends when called again with `confirmOverPlaces: true`.
+Whoever is sending is asked, a lead as well as an admin. No number set, no question. A single send reads the count
+inside its own transaction, so two sends racing for the last place meet and the second is asked. An invitation holds
+no place until it is accepted, so its send is never asked, and an applicant never reads a number of places.
 
 **The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
 are seven kinds, all transactional: accepted, Let's talk, another course, invitation, not this time, a

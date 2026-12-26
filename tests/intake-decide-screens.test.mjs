@@ -17,7 +17,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;
@@ -26,7 +26,7 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
 const row = (over) => ({
   uid: "bea", name: "Bea Lindqvist", firstName: "Bea", outcome: "accept", outcomeLabel: "Accept", kind: "accept", kindLabel: "Accepted",
   decidedBy: "Tess", decidedOn: "13 Jan 2027", tested: true, secondPlace: false, mayPress: true, afterInterview: false,
-  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", startsRun: false, needsTestOn: null, ...over,
+  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", needsTestOn: null, ...over,
 });
 const view = (over = {}) => ({
   role: "lead", course: "AGI Strategy Fellowship", term: "Spring 2027",
@@ -60,7 +60,7 @@ describe("Ready to send", () => {
     assert.ok(html.includes("Send Bea Lindqvist now") && html.includes("Open Bea Lindqvist’s application"));
   });
 
-  test("an admin is told before a send that starts a run; an email that did not go is listed to be sent again; a course that must be tested elsewhere says so", async () => {
+  test("nothing says a send starts a run; an email that did not go is listed to be sent again; a course that must be tested elsewhere says so", async () => {
     const Screen = (await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx")).default;
     const html = text(
       renderToStaticMarkup(
@@ -68,13 +68,13 @@ describe("Ready to send", () => {
           paths,
           initial: view({
             role: "admin",
-            ready: [row({ startsRun: true }), row({ uid: "cora", name: "Cora Hale", kind: "invitation", kindLabel: "Invitation", tested: false, needsTestOn: "Alignment Research", pill: "Another course: Alignment Research" })],
+            ready: [row(), row({ uid: "cora", name: "Cora Hale", kind: "invitation", kindLabel: "Invitation", tested: false, needsTestOn: "Alignment Research", pill: "Another course: Alignment Research" })],
             emailNotSent: [{ uid: "dina", name: "Dina Ward", kindLabel: "Accepted" }],
           }),
         }),
       ),
     );
-    assert.ok(html.includes("Sending this starts AGI Strategy Fellowship’s run for Spring 2027."));
+    assert.ok(!/starts .*run|run for Spring/.test(html), "a sentence about a send starting the course's run");
     assert.ok(html.includes("Sent, and the email did not go · 1") && html.includes("Send the email again"));
     assert.ok(html.includes("The Invitation email has to be tested on Alignment Research’s own Ready to send tab first."));
   });
