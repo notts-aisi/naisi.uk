@@ -1,8 +1,5 @@
-import {
-  EMPTY_ATTENDANCE_ROLLUP,
-  type EnrolmentAttendanceRollup,
-} from "@/lib/firestore/courseEnrolments";
-import { cameBy, type AttendanceStatus } from "@/lib/firestore/courseAttendance";
+import type { EnrolmentAttendanceRollup } from "@/lib/firestore/courseEnrolments";
+import { lineOfRegister, rollupOfLines, type RegisterReading } from "./dueAt/line";
 
 /**
  * THE ATTENDANCE ROLLUP, RECOMPUTED FROM SOURCE.
@@ -50,30 +47,19 @@ import { cameBy, type AttendanceStatus } from "@/lib/firestore/courseAttendance"
  * records them as having joined online. The rest were in the room. A register
  * written before it recorded where people were says nobody was online.
  *
+ * EACH REGISTER IS ONE LINE. A register is read as the line it holds for the
+ * member (`lineOfRegister`, the one line a person has for a week, in
+ * `./dueAt/line.ts`), and the figures are those lines added up
+ * (`rollupOfLines`). The four rules above are what a line counts as there:
+ * not finished is `waiting`, not held is `not-held`, before they joined is
+ * `before-joined`, and no mark on a finished register is `missed`.
+ *
  * PURE. No reads, no clock beyond the `now` the caller passes, so the whole
  * thing is testable as arithmetic.
  */
 
-/** One register, reduced to what the rollup needs to know about ONE member. */
-export type RegisterFact = {
-  /** `sessionKey(weekNumber, occurrence)`. Stamped as `lastPushedSessionKey`. */
-  sessionKey: string;
-  weekNumber: number;
-  /** 1-based. Orders two sessions inside one week. */
-  occurrence: number;
-  /** False = the session did not happen. Removed from every denominator. */
-  held: boolean;
-  /** Null while the register is still a draft. */
-  pushedAt: Date | null;
-  /** This member's mark, or null when the register does not name them. */
-  status: AttendanceStatus | null;
-  /**
-   * Whether the register records this member as having joined online. Read
-   * only beside a mark that says they came (present, late, left early); a
-   * register that does not say reads as in the room.
-   */
-  online?: boolean;
-};
+/** One register, reduced to what the rollup needs to know about ONE member: a register's reading (`./dueAt/line.ts`). */
+export type RegisterFact = RegisterReading;
 
 export type RollupInput = {
   /** The cohort week this member joined at. A floor, never a filter on marks. */
@@ -97,45 +83,8 @@ export function recomputeRollup(
   registers: RegisterFact[],
   input: RollupInput,
 ): EnrolmentAttendanceRollup {
-  const joined = Number.isFinite(input.joinedWeekNumber)
-    ? Math.max(1, Math.floor(input.joinedWeekNumber))
-    : 1;
-
-  const counted = registers
-    .filter((r) => r.pushedAt !== null && r.held && r.weekNumber >= joined)
-    .sort((a, b) => a.weekNumber - b.weekNumber || a.occurrence - b.occurrence);
-
-  const rollup: EnrolmentAttendanceRollup = {
-    ...EMPTY_ATTENDANCE_ROLLUP,
-    lastComputedAt: input.now,
-  };
-
-  for (const register of counted) {
-    rollup.sessionsHeld += 1;
-    if (register.online === true && cameBy(register.status)) rollup.online += 1;
-    switch (register.status) {
-      case "present":
-        rollup.attendedInFull += 1;
-        break;
-      case "late":
-        rollup.late += 1;
-        break;
-      case "left-early":
-        rollup.leftEarly += 1;
-        break;
-      case "excused":
-        rollup.excused += 1;
-        break;
-      // An explicit absence and an unmarked cell in a PUSHED register are the
-      // same fact, see rule 4 in the module header.
-      case "absent":
-      default:
-        rollup.absent += 1;
-        break;
-    }
-  }
-
-  const last = counted[counted.length - 1];
-  rollup.lastPushedSessionKey = last ? last.sessionKey : null;
-  return rollup;
+  return rollupOfLines(
+    registers.map((register) => lineOfRegister(register, input.joinedWeekNumber)),
+    input.now,
+  );
 }

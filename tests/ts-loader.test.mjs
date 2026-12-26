@@ -1359,6 +1359,19 @@ const USERS = new Map([
       "reads, and which record is read at all, is decided by the code that runs. Nothing is stubbed",
   ],
   [
+    "course-due-at.test.mjs",
+    "executes who is due where (src/lib/courses/dueAt/): the session a place is due at, a session's roster, " +
+      "places left and the one line a week, over places the enrolment normaliser reads and sessions the real " +
+      "resolver works out, a week with no session included, because who is due where and what a week counts as " +
+      "is decided by the code that runs. Nothing is stubbed",
+  ],
+  [
+    "course-due-at-side-by-side.test.mjs",
+    "runs the one line a week, the rollup and the mirror's own recompute (src/lib/courses/attendanceMirror.ts, " +
+      "against an in-memory store) beside today's arithmetic over every shape a course's registers hold, because " +
+      "the figures on a place are what the code that runs writes. Only `server-only` is stubbed",
+  ],
+  [
     "course-guide-format.test.mjs",
     "executes a programme's Start here and Glossary model, its Markdown reader and writer (src/lib/courses/guide/) " +
       "and the week reader's own reading of text on a synthetic Start here and Glossary in the fellow guide's " +
