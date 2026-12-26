@@ -69,6 +69,8 @@ const NOT_A_RUN_GATE = {
     "the learning space's page gate under /learn, the cohort's own doors: a programme's lead reaches their run from the programme's page, and the routes behind both doors admit them",
   "lib/courses/registerCover/runsThings.ts":
     "who may be GIVEN one session (`runsThingsOn`), asked about the person named in the press and never the caller: it admits a run's track lead and the programme's lead alike (`programmeLedBy`), as well as admins, the committee and the run's facilitators. The caller's own gate is the register's",
+  "lib/applications/intakes/everybody/model.ts":
+    "everybody on a course, for an admin and the course's lead: it asks whether each of the run's named track leads still stands, to mark that role held or lapsed on the list, and whether somebody given a session still runs things on the course. It grants nothing; the list's own gate is the course's lead or an admin",
   "lib/scheduler/jobs/registerReminders.ts":
     "which register page a covered register's reminder links its reader to (`coverersPage`): a run's track lead is sent to the run's own page, which admits them, and the programme's lead to the programme's page. It grants nothing and adds nobody to who is emailed",
 };
@@ -149,6 +151,8 @@ const ASKS_THE_LEAD_BAR = {
     "inviterStillMay: whether the person who sent an invitation to an intake still leads THAT intake with the standing the lead's appointment needs, read from the intake the caller hands it, before an accepted invitation approves a waiting account in their name; it says nothing about any run",
   "lib/applications/intakes/access.ts":
     "roleOnIntake: an intake's lead deciding that intake's applications, read from the intake the caller hands it; it says nothing about any run",
+  "lib/applications/intakes/everybody/model.ts":
+    "everybody on one course in a term: whether the lead the term's entry names still stands, to mark that role held or lapsed on the list, read from the term the loader read; it grants nothing and says nothing about who leads a run",
 };
 
 /** The callers of `programmeNaming`, and what they find with it. Neither reads a lead. */

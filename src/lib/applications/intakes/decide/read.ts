@@ -307,6 +307,26 @@ async function runStatusOf(db: Firestore, runId: string): Promise<string | null>
   return typeof status === "string" ? status : null;
 }
 
+/**
+ * WHO ON THIS INTAKE WAS SENT THEIR PLACE AS A SECOND PLACE IN THE TERM: the
+ * mark the send writes on the decision (`second` on the last thing sent, when
+ * that was an accept), for this intake's deciders alone, asked of the term
+ * before anything of the intake is read. Answers account ids and nothing else
+ * of any decision; nobody else is answered anybody. Never another intake's.
+ */
+export async function readSecondPlacesSent(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<Set<string>> {
+  if (!isId(termId) || !isIdPart(intakeId)) return new Set();
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return new Set();
+  const raw = await rawDecisionDocs(db, termId, intakeId);
+  const out = new Set<string>();
+  for (const [uid, stored] of Object.entries(raw)) {
+    const sent = Array.isArray(stored.sent) ? stored.sent : [];
+    const last = sent[sent.length - 1] as Record<string, unknown> | undefined;
+    if (last && last.outcome === "accept" && last.second === true && stored.termId === termId && stored.intakeId === intakeId) out.add(uid);
+  }
+  return out;
+}
+
 /** This intake's decision documents as stored, by applicant, for the few fields their reader does not carry. */
 async function rawDecisionDocs(db: Firestore, termId: string, intakeId: string): Promise<Record<string, Record<string, unknown>>> {
   const snap = await db.collection(INTAKE_DECISIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get();
