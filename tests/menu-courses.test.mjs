@@ -906,7 +906,8 @@ describe("5. the shell draws sections that open and close, and keeps nothing abo
     // itself; nothing in it is under 44px, the search box included.
     assert.match(shell, /closeAboveRem=\{60\}\s*flush\s*>/);
     assert.match(read("components", "ui", "Drawer.module.css"), /\.panelFlush \{\s*padding: env\(safe-area-inset-top, 0px\)/);
-    assert.match(css, /\.drawerSearch > button \{\s*margin: 0;\s*\}/);
+    assert.match(css, /\.drawerBody > button\[aria-keyshortcuts\] \{\s*flex: none;\s*margin: var\(--space-1\) 0 0;\s*\}/);
+    assert.match(read("features", "search", "PeopleSearch.tsx"), /<button type="button" className=\{styles\.trigger\} onClick=\{onOpen\} aria-haspopup="dialog" aria-keyshortcuts=\{SEARCH_KEY\}>/);
     const heights = [...css.matchAll(/(\.drawer[A-Za-z]*[^{]*)\{([^}]*)\}/g)].flatMap(([, selector, body]) =>
       [...body.matchAll(/(?:^|;)\s*(min-height|height|width): ([^;]+);/g)].map(([, property, value]) => [selector.trim(), property, value.trim()]),
     );

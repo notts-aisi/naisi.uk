@@ -837,15 +837,13 @@ export default function AppShell({
                 </button>
               </div>
               {searches && (
-                <div className={styles.drawerSearch}>
-                  <SearchButton
-                    programmes={findsProgrammes}
-                    onOpen={() => {
-                      setDrawerOpen(false);
-                      setSearchOpen(true);
-                    }}
-                  />
-                </div>
+                <SearchButton
+                  programmes={findsProgrammes}
+                  onOpen={() => {
+                    setDrawerOpen(false);
+                    setSearchOpen(true);
+                  }}
+                />
               )}
               {/* Only the list scrolls, if it must: the brand and Close above
                   it and the name and Sign out below it stay on the screen. */}
