@@ -36,11 +36,11 @@ export const MAKE_CHART_WORDS = {
   dotSaid: "no answers",
   /** A check-in's own chart leads to the chart of its programme's check-ins. */
   everyCheckIn: "Chart every check-in of this programme",
-  /** The way back to Run NAISI › Surveys, above a programme's check-ins. */
+  /** The way back to Numbers › Surveys, above a programme's check-ins. */
   crumb: "Surveys",
   checkInsMissingTitle: "No check-ins here",
   checkInsMissing:
-    "This address names no programme with check-ins. Programmes with check-ins are listed on Run NAISI › Surveys, under each programme’s weekly check-ins.",
+    "This address names no programme with check-ins. Programmes with check-ins are listed on Numbers › Surveys, under each programme’s weekly check-ins.",
   /** The chip beside a programme's check-ins: they come round at every session. */
   everySession: "Every session",
   /** The picture's own line, at its foot. */
