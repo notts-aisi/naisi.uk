@@ -74,7 +74,7 @@ export default async function StaffVisitPage({
     ? null
     : onIntake
       ? await readVisitFacts(dbReader(db), db, view.run.id, uid, "ahead", now)
-      : { ok: false as const, error: VISIT_REFUSAL.noPlace };
+      : { ok: false as const, error: VISIT_REFUSAL.notOnCourse };
   if (!read || !read.ok) {
     return (
       <Refusal title={VISIT_PAGE_TITLE} href={backHref} action={BACK_TO_PEOPLE}>

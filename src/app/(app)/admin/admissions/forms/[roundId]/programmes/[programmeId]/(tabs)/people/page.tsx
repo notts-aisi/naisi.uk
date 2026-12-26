@@ -2,7 +2,7 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import shared from "@/features/applications/editor/editor.module.css";
 import ProgrammePeople from "@/features/applications/people/ProgrammePeople";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
-import { NOT_YOURS_TITLE, NOT_YOURS_WHY, notSentWords } from "@/lib/applications/people/words";
+import { GO_TO_REVIEW, NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -21,6 +21,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * own loader as before; an intake of a per-course term from the list of
  * everybody on the course, drawn in the same table with no "When they’re
  * free" column (nobody's week is read for staff there) and no degree line.
+ * An intake's reviewer is refused in words true of that tab, and sent to the
+ * intake's Review, which they open, rather than to Applications.
  *
  * Every row and every count is worked out on the server, from records, and
  * the table only draws them and filters them. A lead is sent names, degree
@@ -46,12 +48,13 @@ export default async function ProgrammePeoplePage({
   const outcome = db ? await loadHubProgrammePeople(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
-    return (
-      <Refusal
-        title={NOT_YOURS_TITLE}
-        href={`/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`}
-        action="Go to applications"
-      >
+    const base = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
+    return outcome.perCourse ? (
+      <Refusal title={NOT_YOURS_TITLE} href={`${base}/review`} action={GO_TO_REVIEW}>
+        {NOT_YOURS_WHY_INTAKE}
+      </Refusal>
+    ) : (
+      <Refusal title={NOT_YOURS_TITLE} href={`${base}/applications`} action="Go to applications">
         {NOT_YOURS_WHY}
       </Refusal>
     );

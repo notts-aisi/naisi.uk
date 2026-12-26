@@ -1536,7 +1536,7 @@ export const ROUTES = {
       fields: ["agreed", "claude", "forLeads", "hidden", "notes", "runs"],
       why:
         "The notes about one person on a programme (privacy v15), for its lead and admins, decided from the term " +
-        "(loadHubProgrammeRun) before anything about the person is read: a form the address does not name is the same " +
+        "(loadHubProgrammeRun) before anything about the person is read: a term the address does not name is the same " +
         "404 for everybody signed in, an admin included. Of the fields, the lead is sent notes and forLeads alone " +
         "(projectNotesForLead); an admin is sent the programme's page as the admin area shows it.",
     },
@@ -1544,7 +1544,7 @@ export const ROUTES = {
       expect: signedIn(404),
       why:
         "Keeping a note about somebody on a programme: a view-as session refused first, then the programme's own " +
-        "gate from the form before the body is read, so a form the address does not name is the same 404 for " +
+        "gate from the term before the body is read, so a term the address does not name is the same 404 for " +
         "everybody signed in.",
     },
   },
@@ -1553,14 +1553,14 @@ export const ROUTES = {
       expect: signedIn(404),
       why:
         "Changing a note about somebody on a programme: a view-as session refused first, then the programme's own " +
-        "gate from the form before the body or the note is read, so a form the address does not name is the same " +
+        "gate from the term before the body or the note is read, so a term the address does not name is the same " +
         "404 for everybody signed in.",
     },
     DELETE: {
       expect: signedIn(404),
       why:
         "Deleting a note about somebody on a programme: a view-as session refused first, then the programme's own " +
-        "gate from the form before the note is read, so a form the address does not name is the same 404 for " +
+        "gate from the term before the note is read, so a term the address does not name is the same 404 for " +
         "everybody signed in.",
     },
   },
@@ -1823,7 +1823,7 @@ export const ROUTES = {
       why:
         "Moving one person to another group for good, mid-term: view-as is refused first, then the session, then " +
         "the body (the group, and either preview or the week and the count the page was shown) is checked before " +
-        "anything is read, then the role from the form. Only the programme's lead and admins move people; a preview " +
+        "anything is read, then the role from the term. Only the programme's lead and admins move people; a preview " +
         "answers ok and preview, a press ok, the groups, the week, the message and what the emails did, and a 409 " +
         "the error with the week and the count as they now are.",
     },
@@ -1835,7 +1835,7 @@ export const ROUTES = {
         "Arranging a one-week visit to another group's session for one person, or calling one off: view-as is " +
         "refused first, then the session, then the body (the week, and the session with either preview or the count " +
         "and the full flag the page was shown, or the call-off and its count) is checked before anything is read, " +
-        "then the role from the form. Only the programme's lead and admins arrange visits; a preview answers ok and " +
+        "then the role from the term. Only the programme's lead and admins arrange visits; a preview answers ok and " +
         "preview, a press ok, the week, the host, the message and what the emails did, and a 409 the error with the " +
         "count and the full flag as they now are.",
     },

@@ -1515,6 +1515,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/page.tsx",
+    {
+      built: ["`${base}/applications`", "`${base}/review`"],
+      from: "the way on from a reviewer's refusal of People: the programme's Applications tab on a combined form, an intake's Review on a per-course term, each the programme's own path from the term's and the programme's ids in the address, encoded, and a fixed word. Nothing anybody typed",
+    },
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/page.tsx",
     {
       built: ["outcome.back"],

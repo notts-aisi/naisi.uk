@@ -67,11 +67,24 @@ export async function loadHubProgrammePeople(
   if (!isPerCourseReading(term)) return loadProgrammePeople(db, actor, roundId, programmeId);
 
   const everybody = await loadEverybodyOnIntake(db, actor, roundId, programmeId, now);
-  if (everybody.status !== "ok") return { status: everybody.status };
+  if (everybody.status === "not-yours") return { status: "not-yours", perCourse: true };
+  if (everybody.status !== "ok") return { status: "none" };
   const { view } = everybody;
   const run = await runFactsOf(db, view.runId, own(term.programmes, view.intakeId)?.kind);
   const programmePath = `/admin/admissions/forms/${encodeURIComponent(view.termId)}/programmes/${encodeURIComponent(view.intakeId)}`;
   return { status: "ok", view: intakePeopleView({ view, viewerUid: actor.uid, programmePath, run }) };
+}
+
+/**
+ * Whether the term at `roundId` is read as a per-course one, for the words of
+ * a refusal alone, by a route whose gate refused before it handed the term
+ * back: false for a combined form, a round of the older kind and no round at
+ * all, so their words are as they were.
+ */
+export async function termIsPerCourse(db: Firestore, roundId: string): Promise<boolean> {
+  if (!isId(roundId)) return false;
+  const term = await loadTermForHub(db, roundId);
+  return term !== null && isPerCourseReading(term);
 }
 
 /**

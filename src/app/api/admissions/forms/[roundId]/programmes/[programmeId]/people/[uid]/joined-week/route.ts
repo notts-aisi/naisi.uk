@@ -60,7 +60,7 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   // On an intake, only somebody holding a place on it, by the list of everybody on the course.
   if (isPerCourseReading(outcome.form) && !(await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid))) {
-    return NextResponse.json({ error: JOINED_WEEK_WORDS.noSeat }, { status: 404 });
+    return NextResponse.json({ error: JOINED_WEEK_WORDS.notOnCourse }, { status: 404 });
   }
 
   const result = await setJoinedWeek(db, {

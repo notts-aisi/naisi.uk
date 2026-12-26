@@ -81,6 +81,8 @@ const R = {
   joined: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "joined-week"),
   notes: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "notes"),
   note: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "notes", "[noteId]"),
+  /** "Remind N people" to say when they're free: still the combined form's alone. */
+  remind: await w.formRoute("programmes", "[programmeId]", "when-free", "remind"),
 };
 const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.ts");
 const peopleLib = await w.lib("applications", "people", "load.ts");
@@ -339,13 +341,20 @@ function stringsIn(value, out = []) {
   return out;
 }
 
-/** Nothing planted to stay apart, and no address, on a page or in what it hands its component. */
+/** Every address in a piece of text, once each. */
+const addressesIn = (text) => [...new Set([...text.matchAll(/[\w.+-]+@[\w-]+\.[\w.]+/g)].map((match) => match[0]))].sort();
+
+/**
+ * Nothing planted to stay apart, and no address but `address`, on a page or in
+ * what it hands its components: the props are serialised into what the
+ * browser is sent, whether or not anything draws them.
+ */
 function holdsNothingApart(drawn, what, { address = null } = {}) {
   for (const [kind, words] of Object.entries(NEVER)) assert.ok(!drawn.html.includes(words), `${what}: the page carries the ${kind}`);
   const payload = JSON.stringify(drawn.element ? stringsIn(drawn.element.props ?? {}) : []);
   for (const [kind, words] of Object.entries(NEVER)) assert.ok(!payload.includes(words), `${what}: the payload carries the ${kind}`);
-  const addresses = [...drawn.html.matchAll(/[\w.+-]+@[\w-]+\.[\w.]+/g)].map((match) => match[0]);
-  assert.deepEqual(addresses, address ? [address] : [], `${what}: addresses on the page`);
+  assert.deepEqual(addressesIn(drawn.html), address ? [address] : [], `${what}: addresses on the page`);
+  assert.deepEqual(addressesIn(payload), address ? [address] : [], `${what}: addresses sent with the page`);
 }
 
 /** Everybody the suite asks as, with what each is on Spring 2027. */
@@ -417,6 +426,27 @@ describe("1. the People tab, a person's page, Move and Visit, for an intake", ()
     assert.equal(world.mail.length, 0);
   });
 
+  test("the intake's reviewer is refused People in words true of an intake, and sent to its Review", async () => {
+    fresh();
+    const intake = await draw(pages.people, "lloyd", on());
+    assert.ok(intake.text.includes("Only the programme’s lead and admins can open People"), intake.text);
+    assert.ok(
+      intake.text.includes("People lists everyone who holds a place or gave it back, by name, with their replies, so only the programme’s lead or an admin can open it."),
+      intake.text,
+    );
+    assert.ok(!intake.text.includes("when they’re free"), "an intake's People draws nobody's week");
+    assert.match(intake.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`));
+    assert.ok(!intake.html.includes(`${INTAKE_PATH}/applications`), "Applications is the combined form's, and shows nothing for an intake");
+    // Lloyd reviews AGI Strategy on Autumn's form too: there the words and the way on are as they were.
+    const autumn = await draw(pages.people, "lloyd", { roundId: ROUND, programmeId: AGI });
+    const autumnPath = `/admin/admissions/forms/${ROUND}/programmes/${AGI}`;
+    assert.ok(
+      autumn.text.includes("People lists everyone who holds a place or gave it back, by name, with their replies and when they’re free, so only the programme’s lead or an admin can open it."),
+      autumn.text,
+    );
+    assert.match(autumn.html, new RegExp(`href="${autumnPath}/applications"[^>]*>Go to applications<`));
+  });
+
   test("a view-as session, even one viewing the lead, is shown no programme and nobody's place", async () => {
     fresh();
     world.viewAs = true;
@@ -425,7 +455,7 @@ describe("1. the People tab, a person's page, Move and Visit, for an intake", ()
       assert.match((await draw(pages.person, "tess", about("amara"))).text, /There is no programme here/);
       for (const Page of [pages.move, pages.visit]) {
         const page = await draw(Page, "tess", about("amara"));
-        assert.match(page.text, /This person doesn’t hold a place in a group on the run\./);
+        assert.match(page.text, /This person doesn’t hold a place on this course\./);
         assert.ok(!page.text.includes("Group B"), "a group was offered");
       }
     } finally {
@@ -718,7 +748,20 @@ const ROUTES = [
     ok: 200,
     refused: ADMINS_ONLY,
   },
-  { label: "the notes, read", handler: R.notes.GET, params: about("amara"), through: LEAD, ok: 200, refused: NOTES_ROUTE },
+  {
+    label: "the notes, read",
+    handler: R.notes.GET,
+    params: about("amara"),
+    through: LEAD,
+    ok: 200,
+    refused: NOTES_ROUTE,
+    // The lead is sent the note kept for leads and never the one an admin kept for admins; an admin both.
+    check: (who, body) => {
+      const ids = body.notes.map((note) => note.id).sort();
+      assert.deepEqual(ids, who === "tess" ? ["spring-tess"] : ["spring-admins", "spring-tess"], `${who}: the notes sent`);
+      if (who === "tess") assert.ok(!JSON.stringify(body).includes(NEVER.adminNote), "the lead was sent the admins' note");
+    },
+  },
   {
     label: "a note, kept",
     handler: R.notes.POST,
@@ -758,6 +801,8 @@ describe("4. every route the pages send, about somebody on the intake", () => {
         if (row.through.includes(who)) {
           assert.equal(answer.status, row.ok, `${what}: ${JSON.stringify(answer.body)}`);
           assert.deepEqual(world.mail.map((message) => message.to).sort(), row.mail ?? [], `${what}: who was emailed`);
+          assert.deepEqual(addressesIn(JSON.stringify(answer.body ?? {})), [], `${what}: an address in the answer`);
+          if (row.check) row.check(who, answer.body);
         } else {
           assert.equal(answer.status, row.refused(who), `${what}: ${JSON.stringify(answer.body)}`);
           assert.equal(everything(), before, `${what}: a refusal wrote something`);
@@ -790,17 +835,46 @@ describe("4. every route the pages send, about somebody on the intake", () => {
     const before = everything();
     for (const who of LEAD) {
       const moved = await ask(who, R.move.POST, about("hana"), { body: { ...MOVE_TO_B, preview: true } });
-      assert.deepEqual([moved.status, moved.body.error], [404, "This person doesn’t hold a place in a group on the run."], who);
+      assert.deepEqual([moved.status, moved.body.error], [404, "This person doesn’t hold a place on this course."], who);
       const visited = await ask(who, R.visit.POST, about("hana"), { body: { ...VISIT_B, preview: true } });
-      assert.deepEqual([visited.status, visited.body.error], [404, "This person doesn’t hold a place in a group on the run."], who);
+      assert.deepEqual([visited.status, visited.body.error], [404, "This person doesn’t hold a place on this course."], who);
       const notes = await ask(who, R.notes.GET, about("hana"));
       assert.deepEqual([notes.status, notes.body.error], [404, "They don’t hold a place on this programme or facilitate one of its groups."], who);
       for (const Page of [pages.move, pages.visit]) {
-        assert.match((await draw(Page, who, about("hana"))).text, /This person doesn’t hold a place in a group on the run\./, who);
+        assert.match((await draw(Page, who, about("hana"))).text, /This person doesn’t hold a place on this course\./, who);
       }
     }
     const joined = await ask("zach", R.joined.POST, about("hana"), { body: { weekNumber: 2, reason: "Joined a week late." } });
-    assert.deepEqual([joined.status, joined.body.error], [404, "They aren’t in a group on this run, so there’s no week to set."]);
+    assert.deepEqual([joined.status, joined.body.error], [404, "They don’t hold a place on this course, so there’s no week to set."]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a course the caller has no role on is not in the term, in a per-course term's words; Autumn's words are as they were", async () => {
+    fresh();
+    for (const who of ["nadia", "claudia", "amara", "nobody"]) {
+      const moved = await ask(who, R.move.POST, about("amara"), { body: { ...MOVE_TO_B, preview: true } });
+      assert.deepEqual([moved.status, moved.body.error], [404, "That course is not in this term."], who);
+      const visited = await ask(who, R.visit.POST, about("amara"), { body: { ...VISIT_B, preview: true } });
+      assert.deepEqual([visited.status, visited.body.error], [404, "That course is not in this term."], who);
+    }
+    // Tess leads nothing on Autumn's AGI Strategy, and a term nobody made is no per-course term.
+    for (const params of [{ roundId: ROUND, programmeId: AGI, uid: "amara" }, { roundId: "no-such-term__t0000000", programmeId: INTAKE, uid: "amara" }]) {
+      const moved = await ask("tess", R.move.POST, params, { body: { ...MOVE_TO_B, preview: true } });
+      assert.deepEqual([moved.status, moved.body.error], [404, "That programme is not on this form."], params.roundId);
+      const visited = await ask("tess", R.visit.POST, params, { body: { ...VISIT_B, preview: true } });
+      assert.deepEqual([visited.status, visited.body.error], [404, "That programme is not on this form."], params.roundId);
+    }
+  });
+
+  test("the reminder to say when they're free answers an intake as it always has: no programme here, and nobody is emailed", async () => {
+    fresh();
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      const answer = await ask(who, R.remind.POST, on(), { body: { emails: 3 } });
+      if (who === null) assert.equal(answer.status, 401, what);
+      else assert.deepEqual([answer.status, answer.body.error], [404, "There is no programme here."], what);
+    }
     assert.equal(everything(), before);
     assert.equal(world.mail.length, 0);
   });

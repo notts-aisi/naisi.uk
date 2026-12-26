@@ -2862,9 +2862,10 @@ term, before anything else is read): an admin or the programme's lead. A
 reviewer is told it is the lead's and an admin's; anybody with no role on the
 programme, the lead of another programme among them, is told there is no
 programme here. Then the person must be a row of the People tab for this
-reader (`loadHubProgrammePeople`, whose rows are the people whose application
-the reader may open); anybody else, whether or not the account exists, gets
-one calm sentence. The admin tree is closed in a view-as session, as
+reader (`loadHubProgrammePeople`: on a combined form, the people whose
+application the reader may open; on an intake, everybody the list of
+everybody on the course gave a place to, whatever became of it); anybody
+else, whether or not the account exists, gets one calm sentence. The admin tree is closed in a view-as session, as
 everywhere under `/admin`.
 
 **On an intake of a per-course term** the page is the same, its rows the list

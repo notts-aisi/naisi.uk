@@ -15,8 +15,9 @@ import { NOTES_WORDS } from "@/lib/memberNotes/words";
  *
  * WHO MAY: the programme's lead or an admin, about somebody else who holds a
  * place on the programme now or facilitates one of its run's live groups
- * (`openProgrammeNotes`), decided from the form before anything about the
- * person is read. A reviewer is told the notes are not theirs, and anybody
+ * (`openProgrammeNotes`), decided from the term before anything about the
+ * person is read: for an intake of a per-course term, holding a place there
+ * is the list of everybody on the course's answer. A reviewer is told the notes are not theirs, and anybody
  * else is answered as a programme that is not there. A POST is turned away
  * in a view-as session first.
  *

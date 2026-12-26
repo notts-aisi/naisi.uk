@@ -17,11 +17,12 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * activity.
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadTeamPersonPage`, through
- * `loadProgrammeRun`), decided from the form before anybody is read; a
- * reviewer is told it is the lead's and an admin's, and anybody with no role
- * on the programme is told there is no programme here. Somebody who is not a
- * row of the People tab for this reader, whether or not they exist, gets one
- * calm answer. Each section is read only for a reader who may see it (see
+ * `loadHubProgrammeRun`), decided from the term before anybody is read, for a
+ * programme on a combined form or an intake of a per-course term; a reviewer
+ * is told it is the lead's and an admin's, and anybody with no role on the
+ * programme is told there is no programme here. Somebody who is not a row of
+ * the People tab for this reader, whether or not they exist, gets one calm
+ * answer. Each section is read only for a reader who may see it (see
  * the loader). Nothing here writes: Move is its own page, and the notes write
  * through their own routes.
  *

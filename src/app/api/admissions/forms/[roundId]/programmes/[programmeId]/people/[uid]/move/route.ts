@@ -3,7 +3,7 @@ import { isAddressableId } from "@/lib/addressableId";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { isId } from "@/lib/applications/normalise";
-import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
+import { holdsPlaceOnIntake, termIsPerCourse } from "@/lib/applications/people/hubLoad";
 import { parseMoveBody } from "@/lib/courses/staffMove/parse";
 import { planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePreviewView } from "@/lib/courses/staffMove/view";
@@ -29,8 +29,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * ON AN INTAKE OF A PER-COURSE TERM the person must also hold a place on it,
  * by the list of everybody on the course (`holdsPlaceOnIntake`), before their
- * seat is read; anybody else is refused as somebody with no place in a group
- * on the run. Everything after is the run's, as for a programme.
+ * seat is read; anybody else is told they hold no place on the course (a 404),
+ * whatever their seat says. A course the caller has no role on is not in the
+ * term, in a per-course term's words. Everything after is the run's, as for a
+ * programme.
  *
  * WHAT IS REFUSED, one sentence each and nothing written
  * (`src/lib/courses/staffMove/plan.ts`): not an active learner's place in a
@@ -92,7 +94,11 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
-  if (outcome.status === "none") return NextResponse.json({ error: MOVE_REFUSAL.noProgramme }, { status: 404 });
+  if (outcome.status === "none") {
+    // The same refusal for every kind of term, in its own words: a per-course term's courses are on no form.
+    const words = (await termIsPerCourse(db, roundId)) ? MOVE_REFUSAL.noCourse : MOVE_REFUSAL.noProgramme;
+    return NextResponse.json({ error: words }, { status: 404 });
+  }
   if (outcome.status === "not-yours") return NextResponse.json({ error: MOVE_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;
   if (!view.run) {
@@ -101,7 +107,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const runId = view.run.id;
   // On an intake, only somebody holding a place on it, by the list of everybody on the course.
   if (isPerCourseReading(outcome.form) && !(await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid))) {
-    return NextResponse.json({ error: MOVE_REFUSAL.noPlace }, { status: 404 });
+    return NextResponse.json({ error: MOVE_REFUSAL.notOnCourse }, { status: 404 });
   }
   const now = new Date();
 

@@ -66,7 +66,7 @@ export default async function StaffMovePage({
   const backHref = `${base}/people`;
   // On an intake the person must hold a place there, by the list of everybody on it, before their seat is read.
   const onIntake = !isPerCourseReading(outcome.form) || (isAddressableId(uid) && (await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid)));
-  const read = !isAddressableId(uid) ? null : onIntake ? await readMoveFacts(db, view.run.id, uid) : { ok: false as const, error: MOVE_REFUSAL.noPlace };
+  const read = !isAddressableId(uid) ? null : onIntake ? await readMoveFacts(db, view.run.id, uid) : { ok: false as const, error: MOVE_REFUSAL.notOnCourse };
   if (!read || !read.ok) {
     return (
       <Refusal title={MOVE_PAGE_TITLE} href={backHref} action={BACK_TO_PEOPLE}>
