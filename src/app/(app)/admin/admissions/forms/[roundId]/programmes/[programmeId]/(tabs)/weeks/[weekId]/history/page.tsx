@@ -41,7 +41,7 @@ export default async function ProgrammeWeekHistoryPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
+  if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} perCourse={outcome.perCourse} />;
   const { view } = outcome;
   if (!view.run) return <RunBlank view={view} />;
   const tab = await loadWeeksTab(db, view.run.id, view.programmeName, user);

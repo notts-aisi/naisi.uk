@@ -4,6 +4,7 @@ import { Chip } from "@/features/applications/editor/controls";
 import ProgrammeTabs from "@/features/applications/editor/ProgrammeTabs";
 import TermCrumb from "@/features/applications/editor/TermCrumb";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
+import { intakeFrame } from "@/features/applications/intakeHome/IntakeFrame";
 import shared from "@/features/applications/editor/editor.module.css";
 import styles from "@/features/applications/editor/ProgrammeFrame.module.css";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
@@ -76,6 +77,14 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * An incubator's head also says "Teams by", the day its run's teams are made
  * (the run's own setting, `readTeamsTab`), as its last fact.
  *
+ * AN INTAKE OF A PER-COURSE TERM has a head and tabs of its own
+ * (`intakeFrame`): the way back to Courses, its crest, its term, one line
+ * worked out from its dates, its switch and its run's records in the place of
+ * the term's stored stage (which reads Draft for every intake), who leads it,
+ * and a tab bar whose tabs appear once their pages open for an intake and
+ * have something in them, Home first. Everything below is a combined form's,
+ * drawn as it always was.
+ *
  * The People tab's count is how many hold a place on the programme now
  * (`countPlaceHolders`), worked out for an admin and the lead alone, who are
  * the two the tab opens for, and only once decisions have gone out. The
@@ -96,6 +105,9 @@ export default async function ProgrammeLayout({
   const db = getAdminDb();
   const loaded = db ? await loadHubProgrammeForStaff(db, user, roundId, programmeId) : null;
   if (!loaded) return <NoProgrammeHere roundId={roundId} />;
+
+  // An intake of a per-course term: its own head and tabs, over the same pages.
+  if (db && isPerCourseReading(loaded.form)) return intakeFrame({ db, user, loaded, children });
 
   const { form, programme, context, role, applications } = loaded;
   const runHeader =

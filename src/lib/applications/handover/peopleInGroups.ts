@@ -82,8 +82,12 @@ export type PeopleInGroupsOutcome =
   | { status: "ok"; view: PeopleInGroupsView }
   /** No form here, no such programme on it, or no role on it. */
   | { status: "none" }
-  /** A role on the programme that is neither an admin's nor its lead's. Only the form was read. */
-  | { status: "not-yours" };
+  /**
+   * A role on the programme that is neither an admin's nor its lead's. Only the
+   * form was read. `perCourse`: the programme is an intake of a per-course
+   * term, whose reviewer reads its applications on Review.
+   */
+  | { status: "not-yours"; perCourse?: boolean };
 
 export async function loadPeopleInGroups(
   db: Firestore,
@@ -100,7 +104,7 @@ export async function loadPeopleInGroups(
   // Who leads it, from the form's settings, asked at the point of use.
   const role = roleOnProgramme(actor, form, programmeId);
   if (role === null) return { status: "none" };
-  if (!opensProgrammeGroups(role)) return { status: "not-yours" };
+  if (!opensProgrammeGroups(role)) return isPerCourseReading(form) ? { status: "not-yours", perCourse: true } : { status: "not-yours" };
 
   const view: PeopleInGroupsView = {
     roundId: form.round.id,

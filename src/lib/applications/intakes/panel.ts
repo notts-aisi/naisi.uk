@@ -35,7 +35,8 @@ export type IntakeLinks = {
 export function intakeLinks(termId: string, intakeId: string, termKind: IntakeTermKind): IntakeLinks {
   const hub = programmePath(termId, intakeId);
   return {
-    hub: `${hub}/overview`,
+    // An intake's first page is its home; a programme on a combined form's is its Overview.
+    hub: termKind === "per-course" ? `${hub}/home` : `${hub}/overview`,
     groups: `${hub}/groups`,
     weeks: `${hub}/weeks`,
     applications: termKind === "legacy" ? `${hub}/applications` : null,

@@ -62,7 +62,7 @@ export type ProgrammeRunOutcome =
    * per-course term read by `loadHubProgrammeRun`, so a page can send a
    * reviewer to the intake's own Review tab without reading the term again.
    */
-  | { status: "not-yours"; perCourse?: true };
+  | { status: "not-yours"; perCourse?: boolean };
 
 export async function loadProgrammeRun(
   db: Firestore,

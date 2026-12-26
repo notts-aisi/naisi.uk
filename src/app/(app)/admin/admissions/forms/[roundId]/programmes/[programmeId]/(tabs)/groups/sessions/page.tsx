@@ -73,7 +73,7 @@ export default async function ProgrammeAllGroupsPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
   // How People in groups was shown when this view was opened from it, carried on by every way back to it.
   const show = boardShowOf(query?.show);
@@ -83,6 +83,7 @@ export default async function ProgrammeAllGroupsPage({
       programmeId={view.programmeId}
       current="sessions"
       pitches={view.pitchingWeek !== null || view.hasTeams}
+      perCourse={isPerCourseReading(outcome.form)}
       show={show}
     />
   );

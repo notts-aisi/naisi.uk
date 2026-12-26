@@ -2198,6 +2198,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the groups-go-out spec presses Publish from a programme's Groups tab rather than from the run editor's board.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
+    reason:
+      "Course hub: an intake's home (the milestone line, Needs you, This week or the groups, and People) for an intake of a per-course term, its lead and admins. Who it opens for, every stage's line, the tabs beside it and what the server sends a lead are executed by tests/intake-home.test.mjs against the in-memory store, with the real page and loaders. No browser spec seeds an intake whose run is under way.",
+    coverWhen:
+      "When the emulator seed holds an intake with a sent offer and a run in its taught weeks, and a spec opens its home as the lead.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     reason:
       "Course hub: Copy weeks from the course, a page of the Weeks tab; its every caller and the copy it sends (never an overwrite) are executed by tests/course-hub-weeks-tab.test.mjs, and its saved templates (listed, copied into empty weeks only, saved and deleted by admins) by tests/course-hub-weeks-templates.test.mjs.",

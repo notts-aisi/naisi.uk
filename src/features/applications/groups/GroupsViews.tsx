@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { ALL_GROUPS } from "@/lib/courses/allGroups/words";
 import { withShow, type BoardShow } from "./boardShow";
 import styles from "./GroupsViews.module.css";
@@ -20,6 +21,10 @@ import styles from "./GroupsViews.module.css";
  * Each is its own address under the tab, so a
  * view is a link and the one on screen says so (`aria-current`). The tab
  * itself opens on People in groups.
+ *
+ * On an intake of a per-course term (`perCourse`) only the views whose pages
+ * open for an intake are drawn (`hubPageOpens`): Times and Pitches wait for
+ * theirs.
  *
  * Circles was a view of its own here until it became People in groups shown
  * as Rings; its address forwards there. Whether People in groups is shown as
@@ -55,6 +60,7 @@ export default function GroupsViews({
   current,
   pitches = false,
   show,
+  perCourse = false,
 }: {
   roundId: string;
   programmeId: string;
@@ -63,8 +69,12 @@ export default function GroupsViews({
   pitches?: boolean;
   /** How People in groups was shown on the address this page was reached by, carried on by every link here. */
   show?: BoardShow;
+  /** The programme is an intake of a per-course term: a view whose page does not open for one is not drawn. */
+  perCourse?: boolean;
 }) {
-  const shown = VIEWS.filter(({ view }) => view !== "pitches" || pitches || current === "pitches");
+  const shown = VIEWS.filter(
+    ({ view, segment }) => (view !== "pitches" || pitches || current === "pitches") && hubPageOpens(perCourse, `groups${segment}`),
+  );
   return (
     <nav className={styles.views} aria-label="Groups views">
       {shown.map(({ view, label }) => {

@@ -121,6 +121,18 @@ const DOORS = [
     step: "step 8, and it stays: the course's own page keeps this address",
   },
   {
+    file: "src/lib/applications/intakes/home/load.ts",
+    line: "? `/admin/courses/${encodeURIComponent(standing.view.courseId)}?tab=",
+    why: "an intake's home while it is setting up leads an admin to the intake's tab on its course's own page, where an intake is set up, the redrawn page at the address it always had",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx",
+    line: "await loadIntakeHome(db, user, roundId, programmeId)",
+    why: "the intake's home, whose loader builds the way to the intake's tab on its course's own page for an admin while it is setting up",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
     file: "src/features/courses/PerCourseTermPage.tsx",
     line: "href={`/admin/courses/${encodeURIComponent(intake.courseId)}?tab=",
     why: "a term's page leads each intake to its tab on its course's own page, the redrawn page at the address it always had",

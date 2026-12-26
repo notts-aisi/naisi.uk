@@ -163,7 +163,8 @@ describe("an admin runs the whole journey through the routes", () => {
     assert.equal(panel.placesWords, "30 places");
     assert.equal(panel.confirmation, "none");
     assert.equal(panel.links.applications, null);
-    assert.match(panel.links.hub, new RegExp(`/admin/admissions/forms/${termId}/programmes/${intakeId}/overview$`));
+    // CHANGED ON PURPOSE: an intake's way into the hub is its home; Overview says there is no programme here for one.
+    assert.match(panel.links.hub, new RegExp(`/admin/admissions/forms/${termId}/programmes/${intakeId}/home$`));
     // An intake of no term is no panel.
     assert.equal(await adminLoad.loadIntakePanel(world.db, termId, "no-such-intake", WHEN), null);
     assert.equal(await adminLoad.loadIntakePanel(world.db, ROUND, AGI, WHEN), null);

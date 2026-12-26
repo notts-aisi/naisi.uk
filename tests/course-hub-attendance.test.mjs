@@ -83,6 +83,10 @@ const STYLESHEETS = [
   "./kit.module.css",
   "@/features/applications/kit/kit.module.css",
   "./Chip.module.css",
+  // The head and tabs an intake of a per-course term is drawn under, which the tabs' layout imports.
+  "./PageHead.module.css",
+  "./SectionTabs.module.css",
+  "./IntakeFrame.module.css",
 ];
 globalThis.__hubAttendancePages = { user: null, db: null };
 const { loadTs } = createLoader({

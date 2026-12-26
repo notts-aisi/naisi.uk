@@ -516,6 +516,10 @@ const READERS = {
     kinds: ["now"],
     why: "search says the group somebody is in now: an admin's line reads the group their place names, and a facilitator's list is the group page's own rows (listGroups), which reads each week's group as the page does",
   },
+  "lib/applications/intakes/home/load.ts": {
+    kinds: ["now"],
+    why: "an intake's home counts the people in each group now, for its lead and admins while groups are being made, off the group each active seat names; This week's rows and registers come from the Attendance tab's own reading (listGroups), which says each week's group itself",
+  },
   "lib/applications/intakes/everybody/load.ts": {
     kinds: ["now"],
     why: "everybody on a course says the group each place is in now, the group its seat names, and the group a facilitator runs now; a session given to somebody is named by its own register's group and week as the register holds them, never worked out from a place",

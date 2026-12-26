@@ -1,0 +1,48 @@
+/**
+ * WHICH OF THE COURSE HUB'S PAGES OPEN FOR AN INTAKE of a per-course term,
+ * by their address under the intake's own (`groups/times`, `weeks/[weekId]`),
+ * route groups left out. The one list a tab, a view or a link asks before it
+ * is drawn for an intake, so nothing on an intake's pages leads to a page
+ * that would say there is no programme here.
+ *
+ * Held both ways by `tests/intake-home.test.mjs` against what each page's
+ * entry in `tests/admissions-form-fence.test.mjs` says it does with an
+ * intake: a page that serves one is here, and nothing here is a page that
+ * does not. So the step that opens a page to an intake adds it here, and its
+ * tab and the links to it are drawn from then on.
+ *
+ * Pure, and imported by client components: no reads.
+ */
+export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
+  "home",
+  "review",
+  "review/applications/[uid]",
+  "ready",
+  "form",
+  "people",
+  "people/[uid]",
+  "people/[uid]/move",
+  "people/[uid]/visit",
+  "groups",
+  "groups/sessions",
+  "groups/facilitators",
+  "groups/[groupId]",
+  "groups/[groupId]/register",
+  "groups/[groupId]/report",
+  "week",
+  "question",
+  "weeks",
+  "weeks/copy",
+  "weeks/[weekId]",
+  "weeks/[weekId]/history",
+  "weeks/[weekId]/preview",
+]);
+
+/**
+ * Whether the hub page at `path` (under the programme's own address) is one to
+ * draw a way to: every page for a programme on a combined form, and for an
+ * intake only a page that opens for one.
+ */
+export function hubPageOpens(perCourse: boolean, path: string): boolean {
+  return !perCourse || INTAKE_HUB_PAGES.has(path);
+}

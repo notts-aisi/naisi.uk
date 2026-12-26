@@ -47,7 +47,7 @@ export default async function ProgrammeGroupsPage({
   const db = getAdminDb();
   const outcome = db ? await loadPeopleInGroups(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
   const views = (
     <GroupsViews
@@ -56,6 +56,7 @@ export default async function ProgrammeGroupsPage({
       current="people"
       pitches={view.pitchingWeek !== null || view.hasTeams}
       show={show}
+      perCourse={view.perCourse}
     />
   );
   if (!view.run) {

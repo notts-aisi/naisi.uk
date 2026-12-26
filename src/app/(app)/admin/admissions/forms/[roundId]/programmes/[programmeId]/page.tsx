@@ -26,7 +26,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * A TERM OF EITHER KIND (`loadHubFormForStaff`): a programme on a combined
  * form, or an intake of a per-course term. An intake's reviewer reads its
  * applications on Review, which the tabs draw in the place of the combined
- * form's Applications (`programmeTabs`), so that is where they are sent.
+ * form's Applications (`programmeTabs`), so that is where they are sent, and
+ * an intake's admin and lead are sent to its home, which takes Overview's
+ * place for an intake.
  */
 export default async function ProgrammeAddressPage({
   params,
@@ -40,6 +42,8 @@ export default async function ProgrammeAddressPage({
   const role = loaded && programme ? roleOnProgramme(user, loaded.form, programme.id) : null;
   if (!loaded || !programme || !role) return <NoProgrammeHere roundId={roundId} />;
   const base = `${applicationFormPath(loaded.form.round.id)}/programmes/${programme.id}`;
-  const applications = isPerCourseReading(loaded.form) ? "review" : "applications";
-  redirect(opensProgrammeGroups(role) ? `${base}/overview` : `${base}/${applications}`);
+  const perCourse = isPerCourseReading(loaded.form);
+  const applications = perCourse ? "review" : "applications";
+  // An intake's first page is its home; a programme on a combined form's is its Overview.
+  redirect(opensProgrammeGroups(role) ? `${base}/${perCourse ? "home" : "overview"}` : `${base}/${applications}`);
 }

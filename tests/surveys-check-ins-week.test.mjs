@@ -563,6 +563,8 @@ describe("4. who reads the table, and who presses its reminder", () => {
         "the Check-ins view, which reads the table only when loadProgrammeRun said the reader is an admin",
       "app/api/admissions/forms/[roundId]/programmes/[programmeId]/check-ins/remind/route.ts":
         "Remind, an admin's alone: loadProgrammeRun, then the admin, before the run is read",
+      "lib/applications/intakes/home/load.ts":
+        "an intake's home, which reads the table for how many answered each group's check-in only when its gate said the reader is an admin, never for the lead",
     };
     assert.deepEqual(finding, Object.keys(LISTED).sort(), "a file reads the table or presses its reminder and is not listed with why (or a listed one no longer does)");
     // The page reads it for an admin and nobody else.

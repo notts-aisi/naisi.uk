@@ -1,0 +1,61 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useSelectedLayoutSegment } from "next/navigation";
+import SectionTabs from "@/components/ui/SectionTabs";
+import { intakeTabs } from "@/features/applications/editor/programmeTabList";
+import styles from "./IntakeFrame.module.css";
+
+/**
+ * THE TABS ACROSS AN INTAKE'S PAGES, for an intake of a per-course term: the
+ * kit's tabs, drawn from `intakeTabs` (which tab is drawn, and why). Every
+ * tab is a link to a page that opens for the reader.
+ *
+ * On a narrow screen the row scrolls inside itself. When the page opens, the
+ * row is scrolled so that it starts at the tab before the current one, so the
+ * current tab is in view with the way back beside it; the page itself never
+ * scrolls sideways.
+ */
+export default function IntakeTabs({
+  base,
+  groupsOpen,
+  offerSent,
+  groupsOut,
+  groups,
+  weeks,
+}: {
+  /** The intake's own address, with no trailing slash. */
+  base: string;
+  groupsOpen: boolean;
+  offerSent: boolean;
+  groupsOut: boolean;
+  groups: number | null;
+  weeks: number | null;
+}) {
+  const active = useSelectedLayoutSegment();
+  const box = useRef<HTMLDivElement>(null);
+  const tabs = intakeTabs({ groupsOpen, offerSent, groupsOut, groups, weeks, current: active });
+
+  useEffect(() => {
+    const row = box.current?.querySelector("nav");
+    const here = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !here || row.scrollWidth <= row.clientWidth) return;
+    const start = (here.previousElementSibling as HTMLElement | null) ?? here;
+    row.scrollLeft += start.getBoundingClientRect().left - row.getBoundingClientRect().left;
+  }, [active]);
+
+  return (
+    <div ref={box} className={styles.tabs}>
+      <SectionTabs
+        ariaLabel="Sections"
+        current={active ?? ""}
+        tabs={tabs.map((tab) => ({
+          key: tab.segment,
+          label: tab.label,
+          href: `${base}/${tab.segment}`,
+          ...(typeof tab.count === "number" ? { count: tab.count } : {}),
+        }))}
+      />
+    </div>
+  );
+}

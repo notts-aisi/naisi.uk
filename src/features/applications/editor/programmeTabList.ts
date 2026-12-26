@@ -7,11 +7,17 @@
  * PER-COURSE TERM (`intakeReview`) draws "Review" in the place of
  * Applications, which has nothing to show for an intake, and its reviewer is
  * shown Review alone. A combined form's list is the same as ever.
+ *
+ * AN INTAKE'S OWN BAR (`intakeTabs`) is drawn in its place for an intake of
+ * a per-course term: Home first, then a tab only once its page opens for an
+ * intake (`INTAKE_HUB_PAGES`) and it has something in it.
  */
+import { INTAKE_HUB_PAGES } from "@/lib/applications/intakes/hubPages";
 
 export type Tab = {
   /** The route segment under the programme. */
   segment:
+    | "home"
     | "overview"
     | "applications"
     | "review"
@@ -68,4 +74,61 @@ export function programmeTabs(input: TabInput): Tab[] {
       : [applicationsTab];
   if (canEdit) tabs.push({ segment: "setup", label: "Settings" });
   return tabs;
+}
+
+/** What an intake's bar is drawn from: who is reading, and what the intake's records say it has. */
+export type IntakeTabInput = {
+  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone. */
+  groupsOpen: boolean;
+  /** A place or an invitation has been sent on the intake. */
+  offerSent: boolean;
+  /** The run's groups have gone out. */
+  groupsOut: boolean;
+  /** How many of the run's groups still meet, or null while it names no run. */
+  groups: number | null;
+  /** How many taught weeks the run's plan has, or null while it names no run. */
+  weeks: number | null;
+  /** The page on screen, whose tab is drawn whenever its page opens, so the bar always says where the reader is. */
+  current?: string | null;
+};
+
+/** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
+const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
+  { segment: "attendance", label: "Attendance" },
+  { segment: "coursework", label: "Coursework" },
+  { segment: "messages", label: "Messages" },
+  { segment: "surveys", label: "Surveys" },
+];
+
+/**
+ * THE BAR OF AN INTAKE OF A PER-COURSE TERM. Home is first. Every other tab
+ * keeps the name it has on a combined form, and is drawn only when (a) its
+ * page opens for an intake and (b) it has something in it:
+ *
+ *  - Review, Ready to send, People, Weeks and Application form: always, as
+ *    their pages hold the intake's setting up (its reviewers and batches, its
+ *    email tests, its staff, its week plan, its questions);
+ *  - Groups: from the first place or invitation sent, or once the run has a
+ *    group;
+ *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
+ *    out, once their pages open for an intake.
+ *
+ * No Overview (Home is the intake's first page) and no Settings, whose page
+ * does not open for an intake. A reviewer is shown Review alone, as today.
+ */
+export function intakeTabs(input: IntakeTabInput): Tab[] {
+  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null } = input;
+  if (!groupsOpen) return [{ segment: "review", label: "Review" }];
+  const tabs: Tab[] = [
+    { segment: "home", label: "Home" },
+    { segment: "review", label: "Review" },
+    { segment: "ready", label: "Ready to send" },
+    { segment: "people", label: "People" },
+  ];
+  if (offerSent || (groups ?? 0) > 0 || current === "groups") tabs.push({ segment: "groups", label: "Groups", count: groups });
+  tabs.push({ segment: "weeks", label: "Weeks", count: weeks }, { segment: "form", label: "Application form" });
+  for (const tab of DELIVERY) {
+    if (groupsOut || current === tab.segment) tabs.push({ ...tab });
+  }
+  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));
 }

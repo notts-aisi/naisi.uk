@@ -50,6 +50,7 @@ import {
 import type { ArrangementOptionsView, CirclesView } from "@/lib/applications/arrange/view";
 import BoardPersonPanel, { type PanelSubject } from "./BoardPersonPanel";
 import { withShow, type BoardShow } from "./boardShow";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { GroupsFrame, groupsPath } from "./GroupsViews";
 import { focusAfterPanel } from "./panelFocus";
 import RingsBoard, { type TrayPerson } from "./RingsBoard";
@@ -981,9 +982,12 @@ export default function PeopleInGroups({ view, views, show = "columns" }: Props)
           {openingArranging ? SUGGESTING : SUGGEST}
         </button>
       ) : null}
-      <Link href={publishHref} className={`${shared.btn} ${styles.publishLink}`}>
-        {words.publishLinkWords(view.viewer)}
-      </Link>
+      {/* Publish's own page, while it opens for this kind of term: not yet for an intake. */}
+      {hubPageOpens(view.perCourse === true, "groups/publish") && (
+        <Link href={publishHref} className={`${shared.btn} ${styles.publishLink}`}>
+          {words.publishLinkWords(view.viewer)}
+        </Link>
+      )}
     </div>
   );
 

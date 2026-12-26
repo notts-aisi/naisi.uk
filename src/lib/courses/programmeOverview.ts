@@ -320,7 +320,7 @@ const WEEK_ONE_READY = "Ready: everyone holding a place can open week 1.";
  * else. Everybody else is counted under the group they are listed in, as
  * always.
  */
-function onRegister(
+export function onRegister(
   listed: ListedGroup,
   weekNumber: number,
   everyone: readonly ListedGroup[],
@@ -442,7 +442,7 @@ export function registerNotDoneTitle(groupName: string, dateKey: string, ending:
   return `${groupName}’s register for ${dayLabel(dateKey)} isn’t ${ending}`;
 }
 
-type ReachedWeek = { names: string[]; lastKey: string; nextKey: string };
+export type ReachedWeek = { names: string[]; lastKey: string; nextKey: string };
 
 /**
  * The weeks a group has reached that are not published, lowest first: the
@@ -452,7 +452,7 @@ type ReachedWeek = { names: string[]; lastKey: string; nextKey: string };
  * for such groups alone, in one batch (`resolveWeekDocsAt`: the group's copy,
  * else the run's), then takes the groups in the order they were handed.
  */
-async function reachedWeeksOf(
+export async function reachedWeeksOf(
   db: Firestore,
   runId: string,
   entries: readonly { group: { id: string; name: string }; sessions: Map<number, GroupSessionFacts> }[],

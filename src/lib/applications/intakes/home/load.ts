@@ -1,0 +1,546 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import type { ChipTone } from "@/components/ui/Chip";
+import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
+import { resolveWeekDoc } from "@/lib/courses/groupResolve";
+import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import { listGroups, readRunRecords, registerEnding, weeksOf, type GroupSessionFacts, type ListedGroup, type RunRecords } from "@/lib/courses/programmeAttendance";
+import { onRegister, reachedWeeksOf, registerNotDoneTitle, weekReachedTitle } from "@/lib/courses/programmeOverview";
+import { OPEN_REQUESTS, programmeRequestsWords } from "@/lib/courses/registerCorrection/pageWords";
+import { requestsWaitingOnRunOnce } from "@/lib/courses/requests/home";
+import { requestsForRunPath } from "@/lib/courses/requests/paths";
+import { countRunReportsByWeek } from "@/lib/courses/sessionReports/readers";
+import { addDaysToKey, daysBetween, londonDateKey } from "@/lib/courses/weekPlan";
+import { OPEN_WEEK_ONE, WEEK_ONE_NOT_READY, weekOneLine } from "@/lib/courses/weekOneLine";
+import { courseNudgeSessionWhere } from "@/lib/email/courseNudgeEmail";
+import { namesInWords, weeklySlotWords } from "@/lib/courses/facilitatingEmail";
+import type { SessionUser } from "@/lib/firebase/session";
+import { campusForWeek, sessionModeForWeek } from "@/lib/firestore/courseGroups";
+import { weekDocId } from "@/lib/firestore/courses";
+import { readWeekTable } from "@/lib/surveys/checkIns/weekTable";
+import { applicationFormPath } from "../../editor/olderRounds";
+import { isId } from "../../normalise";
+import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import { loadEverybodyOnIntake } from "../everybody/load";
+import type { EverybodyView, FilterKey, PersonOnCourse } from "../everybody/model";
+import { lineSentenceOf, milestonesOf, type IntakeStage, type LineSentence, type Milestone, type SentenceFacts } from "../stands";
+import { loadIntakeStanding } from "./standing";
+
+/**
+ * AN INTAKE'S HOME, READ ON THE SERVER: the milestone line, Needs you, This
+ * week and People, for an intake of a per-course term. Everything is worked
+ * out from records that exist, at each load, and nothing is stored.
+ *
+ * ## Who is given it
+ *
+ * An admin, and the lead of THIS intake held to the lead's bar at the point of
+ * use: the gate of the list of everybody on a course (`loadEverybodyOnIntake`,
+ * which also refuses a view-as session by its marker before anything is
+ * read). A reviewer is answered `not-yours` (the page sends them to their
+ * queue); everybody else `none`. A programme on a combined form is answered
+ * `combined`: its own address is its Overview.
+ *
+ * ## What a lead is shown, and what never leaves
+ *
+ * Only what the lead can already open on the intake's pages: the registers'
+ * state and how many lines are set, the weeks' readiness, which groups have
+ * a report in (never what one says), the requests waiting that the Requests
+ * page shows them, and the list of everybody with their roles. A check-in's
+ * count of answers is an admin's alone, group by group, as the Check-ins
+ * view's table is (a lead reads check-ins a whole week at a time, never a
+ * group's); a lead's This week has no check-in column and the answer to a
+ * lead carries no count of one. Never an address, a name beside a check-in
+ * answer, an application's answers, a score, anything a tool returned, a
+ * conduct record or an access requirement: none of them is read here.
+ *
+ * ## What is read, for an intake of 40 people in 5 groups
+ *
+ * The standing (`./standing.ts`: the term, the course, the settings, the run,
+ * its groups, at most one application); the list of everybody
+ * (`loadEverybodyOnIntake`); once a run is under way, the run's records
+ * (`readRunRecords`: its groups, seats, registers and the accounts they
+ * name), the week docs the weeks' readiness asks, the run's reports
+ * (counted, never read out) and the requests on the run; for an admin, the
+ * check-ins of the week's sessions; while applications are taken, two
+ * counts of the intake's applications, which read no application.
+ */
+
+export type HomeReader = "admin" | "lead";
+
+/** A line of Needs you: what needs doing, a line about it, and the way to where it is done. */
+export type NeedLine = {
+  key: string;
+  /** What the dot beside it says: danger for something past due, warning for something waiting, accent for a decision. */
+  tone: "danger" | "warning" | "accent";
+  title: string;
+  detail: string | null;
+  action: { href: string; label: string };
+};
+
+/** One group's session this week. */
+export type ThisWeekRow = {
+  groupId: string;
+  group: string;
+  /** The group's own page. */
+  groupHref: string;
+  /** "Mon 22 Feb, 5pm". */
+  when: string;
+  /** The room, "Online", or "". */
+  room: string;
+  /** Where its register is: a pill, or plain words. */
+  register: { label: string; tone: ChipTone | null; dot: boolean };
+  /** "4 of 5 answered", for an admin alone; null for a lead and where there is none. */
+  checkIn: string | null;
+  /** Whether the group's report on the week is in, once its session has ended; null before. */
+  report: "in" | "not-yet" | null;
+};
+
+export type ThisWeekView = {
+  weekNumber: number;
+  /** "Week 3 · How might we know what a model is really doing?" */
+  title: string;
+  rows: ThisWeekRow[];
+  /** The check-in column is drawn: an admin's. */
+  showsCheckIn: boolean;
+  /** All groups, where every session is. */
+  allHref: string;
+};
+
+/** One row of the People card. */
+export type PeopleRow = {
+  uid: string;
+  name: string;
+  pills: { label: string; tone: ChipTone }[];
+  /** The group, "Not placed", "None" for staff with no group. */
+  group: string;
+  /** "Offered on Mon 18 Jan", or null. */
+  note: string | null;
+  href: string;
+};
+
+export type PeopleCard = {
+  total: number;
+  filters: { key: FilterKey; label: string; count: number }[];
+  rows: PeopleRow[];
+  /** The People tab. */
+  href: string;
+};
+
+/** One group, while groups are being made. */
+export type GroupsCardRow = {
+  groupId: string;
+  group: string;
+  groupHref: string;
+  /** "Mondays at 5pm", or null while the group has no day and time. */
+  when: string | null;
+  /** The room, or null while it has none. */
+  room: string | null;
+  /** Who facilitates it, in a sentence, or "" for nobody. */
+  facilitators: string;
+  /** People placed in it, and its places, null for uncapped. */
+  people: number;
+  capacity: number | null;
+};
+
+/** The groups, while groups are being made and until week 1: in the place This week takes once a week is under way. */
+export type GroupsCard = {
+  /** "31 of 37 placed": of the people coming, how many are in a group. */
+  placed: number;
+  coming: number;
+  rows: GroupsCardRow[];
+  /** People in groups, where placing is done. */
+  href: string;
+};
+
+export type IntakeHomeView = {
+  reader: HomeReader;
+  name: string;
+  stage: IntakeStage;
+  milestones: Milestone[];
+  sentence: LineSentence;
+  needsYou: NeedLine[];
+  /** This week, while a week is under way; null otherwise. */
+  thisWeek: ThisWeekView | null;
+  /** The groups, while they are being made and until week 1; null otherwise. */
+  groups: GroupsCard | null;
+  people: PeopleCard;
+  /** While setting up, for an admin: where an intake is set up today (its tab on the course's page). */
+  setUpHref: string | null;
+};
+
+export type HomeOutcome =
+  | { status: "ok"; home: IntakeHomeView }
+  | { status: "none" }
+  | { status: "not-yours" }
+  | { status: "combined" };
+
+/** How many of the People card's rows are drawn before "See everybody". */
+export const PEOPLE_ROWS = 7;
+
+/** The filters the card counts, in the board's order, with their words. */
+const CARD_FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "everybody", label: "Everybody" },
+  { key: "participants", label: "Participants" },
+  { key: "facilitators", label: "Facilitators" },
+  { key: "reviewers", label: "Reviewers" },
+  { key: "leads", label: "Leads" },
+  { key: "admins", label: "Admins" },
+];
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
+/** The pills one person is drawn with: their roles in the rulings' tones, then where their place stands. */
+export function pillsOf(person: PersonOnCourse): { label: string; tone: ChipTone }[] {
+  const pills: { label: string; tone: ChipTone }[] = [];
+  const holds = (kind: string) => person.roles.some((role) => role.kind === kind && ("standing" in role ? role.standing === "holds" : true));
+  if (holds("lead")) pills.push({ label: "Lead", tone: "accent" });
+  if (person.isAdmin) pills.push({ label: "Admin", tone: "accent" });
+  if (holds("reviewer")) pills.push({ label: "Reviewer", tone: "neutral" });
+  if (holds("facilitator")) pills.push({ label: "Facilitator", tone: "live" });
+  if (holds("cover")) pills.push({ label: "Cover", tone: "live" });
+  for (const role of person.roles) {
+    if (role.kind !== "participant") continue;
+    const status = role.place.status;
+    if (status === "gave-back" || status === "declined") continue;
+    pills.push({ label: "Participant", tone: "neutral" });
+    if (status === "offered" || status === "invited") pills.push({ label: status === "offered" ? "Offered" : "Invited", tone: "warning" });
+    else if (status === "coming") pills.push({ label: "Coming", tone: "success" });
+    else if (status === "finished") pills.push({ label: "Finished", tone: "neutral" });
+    else if (status === "left" || status === "taken-off") pills.push({ label: "Left", tone: "neutral" });
+    if (role.place.marks.secondPlace) pills.push({ label: "Second course", tone: "outline" });
+  }
+  return pills;
+}
+
+function groupOf(person: PersonOnCourse): string {
+  const place = person.roles.find((role) => role.kind === "participant");
+  if (place && place.kind === "participant") return place.place.group?.name ?? "Not placed";
+  const facilitating = person.roles.find((role) => role.kind === "facilitator");
+  if (facilitating && facilitating.kind === "facilitator") return facilitating.groups.map((group) => group.name).join(", ") || "None";
+  return "None";
+}
+
+function noteOf(person: PersonOnCourse): string | null {
+  const place = person.roles.find((role) => role.kind === "participant");
+  if (!place || place.kind !== "participant") return null;
+  const { status, offeredOn } = place.place;
+  if ((status === "offered" || status === "invited") && offeredOn) return `${status === "offered" ? "Offered" : "Invited"} on ${offeredOn.words}`;
+  return null;
+}
+
+/** The People card: counts by role, then the first rows, from the list of everybody, never an address. */
+export function peopleCardOf(view: EverybodyView, base: string): PeopleCard {
+  const listed = view.people.filter((person) => person.filters.length > 0);
+  return {
+    total: view.counts.everybody,
+    filters: CARD_FILTERS.map(({ key, label }) => ({ key, label, count: view.counts[key] })),
+    rows: listed.slice(0, PEOPLE_ROWS).map((person) => ({
+      uid: person.uid,
+      name: person.name,
+      pills: pillsOf(person),
+      group: groupOf(person),
+      note: noteOf(person),
+      href: `${base}/people/${encodeURIComponent(person.uid)}`,
+    })),
+    href: `${base}/people`,
+  };
+}
+
+/** Who is coming, and of them who is in a group, by the list's own places. */
+function placingOf(view: EverybodyView): { coming: number; placed: number } {
+  let coming = 0;
+  let placed = 0;
+  for (const person of view.people) {
+    for (const role of person.roles) {
+      if (role.kind !== "participant") continue;
+      if (role.place.status === "coming") coming += 1;
+      if (role.place.status === "placed") {
+        coming += 1;
+        placed += 1;
+      }
+    }
+  }
+  return { coming, placed };
+}
+
+// ---------------------------------------------------------------------------
+// The run's week: This week and the lines of Needs you it gives
+// ---------------------------------------------------------------------------
+
+/** "Mon 22 Feb, 5pm" for a session, or its day alone with no time. */
+function whenOf(facts: GroupSessionFacts): string {
+  return facts.startsAt ? `${londonDayLabel(facts.startsAt)}, ${londonClockLabel(facts.startsAt)}` : "";
+}
+
+/** Where a session's register stands, as This week's Register column says it. */
+function registerOf(entry: ListedGroup, facts: GroupSessionFacts, weekNumber: number, listed: readonly ListedGroup[], ending: string, now: Date): ThisWeekRow["register"] {
+  const today = londonDateKey(now);
+  if (!facts.held) return { label: "Not held", tone: "neutral", dot: false };
+  if (facts.finished) return { label: ending === "pushed" ? "Pushed" : "Finished", tone: "success", dot: false };
+  if (facts.ended) {
+    if (!facts.owed) return { label: "Not held", tone: "neutral", dot: false };
+    const counts = onRegister(entry, weekNumber, listed);
+    return { label: `${counts.marked} of ${counts.of} set`, tone: "warning", dot: false };
+  }
+  if (facts.started) return { label: "Now", tone: "live", dot: true };
+  const key = facts.session.dateKey;
+  if (key === today) return { label: facts.tag === "tonight" ? "Tonight" : "Today", tone: "live", dot: true };
+  if (key === addDaysToKey(today, 1)) return { label: "Tomorrow", tone: null, dot: false };
+  const days = key ? daysBetween(today, key) : 0;
+  return { label: days > 1 ? `In ${days} days` : "", tone: null, dot: false };
+}
+
+type RunReading = {
+  records: RunRecords;
+  listed: ListedGroup[];
+  ending: "finished" | "pushed";
+};
+
+/** This week's rows, in the order the sessions start. */
+async function thisWeekOf(
+  db: Firestore,
+  reading: RunReading,
+  weekNumber: number,
+  reader: HomeReader,
+  base: string,
+  now: Date,
+): Promise<ThisWeekView> {
+  const { records, listed, ending } = reading;
+  const [theme, reports, table] = await Promise.all([
+    resolveWeekDoc(db, records.run.id, null, weekDocId(weekNumber)).then((found) => found.week?.title.trim() || null),
+    countRunReportsByWeek(db, records.run.id),
+    // How many answered each group's check-in: the Check-ins view's table, an admin's alone.
+    reader === "admin" ? readWeekTable(db, { records, weekNumber, now }) : Promise.resolve(null),
+  ]);
+  const withReport = new Set(reports.find((week) => week.weekNumber === weekNumber)?.groupIds ?? []);
+  const answered = new Map((table?.rows ?? []).map((row) => [`${row.groupId}__${row.sessionKey}`, row.answered] as const));
+  const rows: (ThisWeekRow & { at: number })[] = [];
+  for (const entry of listed) {
+    const facts = entry.sessions.get(weekNumber);
+    if (!facts) continue;
+    const { group } = entry;
+    rows.push({
+      at: facts.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER,
+      groupId: group.id,
+      group: group.name,
+      groupHref: `${base}/groups/${encodeURIComponent(group.id)}`,
+      when: whenOf(facts),
+      room: courseNudgeSessionWhere(facts.session.session, sessionModeForWeek(group, facts.session.weekId), campusForWeek(group, facts.session.weekId)),
+      register: registerOf(entry, facts, weekNumber, listed, ending, now),
+      checkIn: reader === "admin" ? (answered.get(`${group.id}__${facts.session.sessionKey}`) || null) : null,
+      report: facts.ended && facts.held ? (withReport.has(group.id) ? "in" : "not-yet") : null,
+    });
+  }
+  rows.sort((a, b) => a.at - b.at);
+  return {
+    weekNumber,
+    title: theme ? `Week ${weekNumber} · ${theme}` : `Week ${weekNumber}`,
+    rows: rows.map(({ at: _at, ...row }) => row),
+    showsCheckIn: reader === "admin",
+    allHref: `${base}/groups/sessions`,
+  };
+}
+
+/** Needs you's lines from the run: registers not finished, then weeks not ready. */
+async function runLines(db: Firestore, reading: RunReading, stage: IntakeStage, base: string): Promise<NeedLine[]> {
+  const { records, listed, ending } = reading;
+  const out: NeedLine[] = [];
+  for (const entry of listed) {
+    const unfinished = [...entry.sessions.values()]
+      .filter((facts) => facts.tag === "not-finished")
+      .sort((a, b) => a.session.weekNumber - b.session.weekNumber);
+    for (const facts of unfinished) {
+      const counts = onRegister(entry, facts.session.weekNumber, listed);
+      out.push({
+        key: `register-${entry.group.id}-${facts.session.sessionKey}`,
+        tone: "danger",
+        title: registerNotDoneTitle(entry.group.name, facts.session.dateKey, ending),
+        detail: `${counts.marked} of ${counts.of} ${counts.of === 1 ? "line" : "lines"} set.`,
+        action: { href: `${base}/groups/${encodeURIComponent(entry.group.id)}?take=${facts.session.weekNumber}`, label: "Open the register" },
+      });
+    }
+  }
+  // Week 1 before any group has met, and a week not published that a group has reached.
+  const anyMet = listed.some((entry) => [...entry.sessions.values()].some((facts) => facts.started));
+  const planHasWeekOne = records.run.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === 1);
+  if (!anyMet && planHasWeekOne && (stage === "placing" || stage === "groups-out")) {
+    const says = weekOneLine((await resolveWeekDoc(db, records.run.id, null, weekDocId(1))).week);
+    if (!says.ready) {
+      out.push({ key: "week-1", tone: "warning", title: WEEK_ONE_NOT_READY, detail: says.detail, action: { href: `${base}/weeks/${weekDocId(1)}`, label: OPEN_WEEK_ONE } });
+    }
+  }
+  for (const [weekNumber, found] of await reachedWeeksOf(db, records.run.id, listed)) {
+    out.push({
+      key: `week-${weekNumber}`,
+      tone: "warning",
+      title: weekReachedTitle(weekNumber, found.names),
+      detail: null,
+      action: { href: `${base}/weeks/${weekDocId(weekNumber)}`, label: `Open week ${weekNumber}` },
+    });
+  }
+  return out;
+}
+
+/** The groups while they are being made: each with its time, room, facilitators and how many are in it. */
+function groupsCardOf(reading: RunReading, placing: { coming: number; placed: number }, base: string): GroupsCard {
+  const placedIn = new Map<string, number>();
+  for (const seat of reading.records.enrolments) {
+    if (seat.status !== "active" || !seat.groupId) continue;
+    placedIn.set(seat.groupId, (placedIn.get(seat.groupId) ?? 0) + 1);
+  }
+  return {
+    placed: placing.placed,
+    coming: placing.coming,
+    rows: reading.listed.map(({ group, facilitators }) => ({
+      groupId: group.id,
+      group: group.name,
+      groupHref: `${base}/groups/${encodeURIComponent(group.id)}`,
+      when: weeklySlotWords(group.session),
+      room: group.session.location.trim() || null,
+      facilitators: namesInWords(facilitators.map((person) => person.name)),
+      people: placedIn.get(group.id) ?? 0,
+      capacity: group.capacity,
+    })),
+    href: `${base}/groups`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The applications, counted without being read
+// ---------------------------------------------------------------------------
+
+/** How many of the intake's applications are at one stage (sent, or started and not sent), counted by the database: none is read. */
+async function countAtStage(db: Firestore, termId: string, intakeId: string, stage: "sent" | "started"): Promise<number> {
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("stage", "==", stage)
+    .count()
+    .get();
+  return snap.data().count;
+}
+
+/** How many of the intake's sent applications came by its deadline, or after it, counted by the database: none is read. */
+async function countSentBy(db: Firestore, termId: string, intakeId: string, afterDeadline: boolean): Promise<number> {
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("stage", "==", "sent")
+    .where("afterDeadline", "==", afterDeadline)
+    .count()
+    .get();
+  return snap.data().count;
+}
+
+// ---------------------------------------------------------------------------
+// The home
+// ---------------------------------------------------------------------------
+
+export async function loadIntakeHome(
+  db: Firestore,
+  user: SessionUser,
+  termId: string,
+  intakeId: string,
+  now: Date = new Date(),
+): Promise<HomeOutcome> {
+  if (!isId(termId) || !isIdPart(intakeId)) return { status: "none" };
+  // Who may, before anything about the intake's people is read: the list's own gate, a view-as session refused.
+  const everybody = await loadEverybodyOnIntake(db, user, termId, intakeId, now);
+  if (everybody.status !== "ok") return { status: everybody.status };
+  const { view } = everybody;
+  if (view.termKind !== "per-course") return { status: "combined" };
+  const reader: HomeReader = view.reader;
+
+  const standing = await loadIntakeStanding(db, { round: { id: termId } }, intakeId, reader, now);
+  if (!standing) return { status: "none" };
+  const { facts, stage, run } = standing;
+  const base = `${applicationFormPath(termId)}/programmes/${intakeId}`;
+
+  // The run's records, once anything of the run can be under way.
+  const reading: RunReading | null =
+    run && (stage === "placing" || stage === "groups-out" || stage === "weeks" || stage === "finished")
+      ? await readRunRecords(db, run.id).then((records) => {
+          if (!records) return null;
+          const viewer = { isAdmin: reader === "admin", role: user.role };
+          const listed = listGroups(records, viewer, now, weeksOf(records));
+          return { records, listed, ending: registerEnding(records.switches) };
+        })
+      : null;
+
+  const weekNumber = stage === "weeks" && run ? (milestonesOf(facts, now).find((each) => each.key === "weeks")?.ring ?? null) : null;
+  const currentWeek = stage === "weeks" && weekNumber !== null && run?.weekPlan.some((entry) => entry.kind === "week" && entry.weekNumber === weekNumber) ? weekNumber : null;
+  const thisWeek = reading && currentWeek !== null ? await thisWeekOf(db, reading, currentWeek, reader, base, now) : null;
+
+  // Needs you, most pressing first.
+  const needsYou: NeedLine[] = reading ? await runLines(db, reading, stage, base) : [];
+  const waiting = run ? await requestsWaitingOnRunOnce(db, user, run.id, { excused: reader === "admin" }) : 0;
+  if (waiting > 0 && run) {
+    needsYou.push({ key: "requests", tone: "accent", title: programmeRequestsWords(waiting), detail: null, action: { href: requestsForRunPath(run.id), label: OPEN_REQUESTS } });
+  }
+  const placing = placingOf(view);
+  const toPlace = placing.coming - placing.placed;
+  if (run && toPlace > 0 && stage !== "finished" && stage !== "over") {
+    needsYou.push({
+      key: "to-place",
+      tone: "warning",
+      title: toPlace === 1 ? "1 person isn’t in a group yet" : `${toPlace} people aren’t in a group yet`,
+      detail: null,
+      action: { href: `${base}/groups`, label: toPlace === 1 ? "Place them" : `Place the ${toPlace}` },
+    });
+  }
+
+  // The sentence's counts, read only at the stage that says them.
+  const said: SentenceFacts = {};
+  if (stage === "applying") {
+    const [sent, started] = await Promise.all([
+      countAtStage(db, termId, intakeId, "sent"),
+      countAtStage(db, termId, intakeId, "started"),
+    ]);
+    said.applications = { sent, started };
+  } else if (stage === "rolling") {
+    const [early, later] = await Promise.all([
+      countSentBy(db, termId, intakeId, false),
+      countSentBy(db, termId, intakeId, true),
+    ]);
+    said.rounds = { early, later };
+  } else if (stage === "placing") {
+    said.placing = placing;
+  } else if (thisWeek) {
+    const today = londonDateKey(now);
+    const tomorrow = addDaysToKey(today, 1);
+    let met = 0;
+    let next: { group: string; at: Date } | null = null;
+    for (const entry of reading?.listed ?? []) {
+      const sessionFacts = entry.sessions.get(thisWeek.weekNumber);
+      if (!sessionFacts?.startsAt || !sessionFacts.held) continue;
+      if (sessionFacts.started) met += 1;
+      else if ((sessionFacts.session.dateKey === today || sessionFacts.session.dateKey === tomorrow) && (!next || sessionFacts.startsAt < next.at)) {
+        next = { group: entry.group.name, at: sessionFacts.startsAt };
+      }
+    }
+    said.thisWeek = { met, of: thisWeek.rows.length, next };
+  }
+
+  return {
+    status: "ok",
+    home: {
+      reader,
+      name: standing.view.name,
+      stage,
+      milestones: milestonesOf(facts, now, { toPlace: run ? toPlace : null }),
+      sentence: lineSentenceOf(facts, now, said),
+      needsYou,
+      thisWeek,
+      groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
+      people: peopleCardOf(view, base),
+      setUpHref:
+        stage === "setting-up" && reader === "admin" && standing.view.courseId
+          ? `/admin/courses/${encodeURIComponent(standing.view.courseId)}?tab=${encodeURIComponent(intakeTabId(termId, intakeId))}`
+          : null,
+    },
+  };
+}

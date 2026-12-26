@@ -1216,8 +1216,9 @@ const BUILT = new Map([
   [
     "src/features/applications/weeks/WeeksNotYours.tsx",
     {
-      built: ["`${programmePath(roundId, programmeId)}/applications`"],
-      from: "the programme's own Applications tab, for a reviewer told Weeks is not theirs: made from the form's and the programme's ids in the address, encoded",
+      // CHANGED (December 2026): an intake's reviewer is sent to its Review tab, which opens for an intake, and a combined form's to Applications as before.
+      built: ['`${programmePath(roundId, programmeId)}/${perCourse ? "review" : "applications"}`'],
+      from: "the programme's own Applications tab, or an intake's Review tab, for a reviewer told Weeks is not theirs: made from the form's and the programme's ids in the address, encoded",
     },
   ],
   [
@@ -1584,6 +1585,49 @@ const BUILT = new Map([
     // CHANGED (November 2026): the crumb is `TermCrumb`'s, so the term's own page is no longer built here.
     // CHANGED (November 2026): narrowed to the programme's run, as its Overview's Requests card is.
     { built: ["requestsForRunPath(programme.runId)"], from: "the Requests page narrowed to the run the programme names, from the run's stored id, encoded (`requestsForRunPath`)" },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeFrame.tsx",
+    // ADDED (December 2026): an intake's own head, over every page of it.
+    {
+      built: ["PROGRAMMES_PATH", "requestsForRunPath(runId)"],
+      from: "the Courses page, a fixed address, and the Requests page narrowed to the run the intake names, from the run's stored id, encoded (`requestsForRunPath`)",
+    },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeHome.tsx",
+    // ADDED (December 2026): an intake's home, drawing the addresses its loader built.
+    {
+      built: ["card.href", "card.href", "home.setUpHref", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
+      from:
+        "addresses `loadIntakeHome` built on the server from the intake's ids in the address and stored ids (a group's, a person's, the run's), " +
+        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, the Requests page, " +
+        "and an intake's tab on its course's page. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeTabs.tsx",
+    // ADDED (December 2026): an intake's own tabs.
+    { built: ["`${base}/${tab.segment}`"], from: "an intake's own pages: its path and one of the tabs `intakeTabs` lists" },
+  ],
+  [
+    "src/lib/applications/intakes/home/load.ts",
+    // ADDED (December 2026): the addresses an intake's home links to.
+    {
+      built: [
+        "`${base}/groups/${encodeURIComponent(entry.group.id)}?take=${facts.session.weekNumber}`",
+        "`${base}/groups`",
+        "`${base}/groups`",
+        "`${base}/people/${encodeURIComponent(person.uid)}`",
+        "`${base}/people`",
+        "`${base}/weeks/${weekDocId(1)}`",
+        "`${base}/weeks/${weekDocId(weekNumber)}`",
+        "requestsForRunPath(run.id)",
+      ],
+      from:
+        "the intake's own tabs and pages, from the term's and the intake's ids in the address, and a group's, a person's or a week's " +
+        "stored id, encoded; the Requests page narrowed to the run the intake names (`requestsForRunPath`). Nothing anybody typed",
+    },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages/page.tsx",
