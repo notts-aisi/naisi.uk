@@ -70,10 +70,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * them, marked as theirs. Worked out from the run's own calendar; nothing
  * about anybody is read for it.
  *
- * ON AN INTAKE the group's week and the written answers card draw no link:
- * the pages they lead to (`../../week`, `../../question`) read a combined form
- * alone and would say there is no programme here. Each card still says what
- * it says.
+ * ON AN INTAKE the group's week and the written answers card link as on a
+ * programme: each is drawn wherever its page (`../../week`, `../../question`)
+ * opens (`hubPageOpens`), and both open for an intake.
  */
 export default async function ProgrammeAttendancePage({
   params,

@@ -508,7 +508,7 @@ const ROUND_SURFACES = {
     perCourseWhy:
       "one person's coursework for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
       "term of either kind; the person holds a place sent on the intake or a seat on its run, and the intake's lead " +
-      "is drawn no column of notes, whose route reads a combined form alone",
+      "is drawn the column of notes, as a programme's lead is, through the notes route that serves either kind",
     why:
       "one person's coursework on the programme, for its lead and admins. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
@@ -6429,7 +6429,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
-    { doors: [], why: "one person's coursework, for an intake as for a programme; an intake's lead is drawn no column of notes, whose route reads a combined form alone" },
+    { doors: [], why: "one person's coursework, for an intake as for a programme; an intake's lead is drawn the column of notes, through the notes route that serves either kind" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/page.tsx",

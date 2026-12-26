@@ -28,7 +28,7 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
 export const ADD_BUTTON = "Add to a term";
 export const NO_KIND = "Say whether this course is a fellowship or an incubator, under Settings, before adding it to a term.";
 export const NO_FREE_TERM = "No term can take this course: every term has it already.";
-export const NO_TERMS = "There is no term to add this course to. Make one on the Courses page first.";
+export const NO_TERMS = "There is no term to add this course to. Make one on the Programmes page first.";
 
 export default function AddToTermDialog({
   courseId,

@@ -64,7 +64,7 @@ export default async function WeekNotesPage({
       </Refusal>
     );
   }
-  // On an intake the lead has nowhere to add notes of their own yet, and the page says so.
+  // On an intake the lead's line and the foot name the course's one lead, who adds notes of their own on a person's page.
   const perCourse = isPerCourseReading(outcome.form);
   return page.viewer === "admin" ? (
     <WeekNotesScreen viewer="admin" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} perCourse={perCourse} />

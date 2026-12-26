@@ -51,9 +51,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * kept for admins and the programme's leads, and the lead's own, through the
  * programme's route, which asks the lead's place again. Never Claude or
  * Pangram for the lead, and nothing at all on the lead's own page. An
- * intake's lead is drawn no column yet: the programme's notes route reads a
- * combined form alone. An admin's column is the same on both kinds of term
- * (the admins' notes route and Pangram's, run by run).
+ * intake's lead is drawn the same column, through the same route, which
+ * serves a term of either kind. An admin's column is the same on both kinds
+ * of term (the admins' notes route and Pangram's, run by run).
  */
 
 export const dynamic = "force-dynamic";

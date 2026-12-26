@@ -114,8 +114,8 @@ import {
  *    when they're free (their week is not read for staff on an intake), and
  *    Claude's and Pangram's reads (an intake keeps its own with its decisions,
  *    and the form's place for them would say Claude hasn't read it). A week's
- *    "Read" link waits for the Coursework tab, which does not open for an
- *    intake yet. Everything keyed by the run is as for a programme.
+ *    "Read" link leads to the Coursework tab's reading of it, as on a
+ *    programme. Everything keyed by the run is as for a programme.
  *  - HEADER, APPLICATION AND MOVE: the person's People tab row, as the tab
  *    works it out: where the place stands, the link to their application
  *    (`canReadApplication`, the review screens' rule) and the link to Move

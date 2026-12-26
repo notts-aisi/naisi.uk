@@ -2873,8 +2873,8 @@ of everybody on the course (`docs/applications.md`, "Who is on an intake, in
 the hub"). It reads nothing only the combined form holds: no application line
 or day the place became theirs, no week of when they are free, and no Claude
 or Pangram (an intake keeps its own with its decisions; the form's place
-would say Claude hasn't read it). A week's "Read" link waits for the
-Coursework tab, which does not open for an intake yet.
+would say Claude hasn't read it). Each week the person reached links to its
+reading on the Coursework tab, as on a programme.
 
 **Somebody the Coursework tab has no row for.** The tab's rows are the people
 holding a place, the facilitators of the run's live groups, and anybody placed
@@ -3733,9 +3733,9 @@ a programme on a combined form: they read the term through
 intake a name opens the person's page when the list behind its People has
 them as a participant (`loadEverybodyOnIntake`), the line under the
 facilitators' notes names the intake's lead (`readRunLead`, which reads a term
-of either kind), and the week card and the written answers card draw no link
-to the lead's view of a group's week or to the page of one question, which do
-not open for an intake yet. The register reminder's route serves an intake
+of either kind), and the week card and the written answers card link to the
+lead's view of a group's week and to the page of one question, both of which
+open for an intake too. The register reminder's route serves an intake
 too; its button is on the Overview, which does not open for an intake.
 
 - **Who is a row** follows the register: the lead sees the people Publish
