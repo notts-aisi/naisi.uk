@@ -138,6 +138,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "sends one decision: stamps it, writes the person's own result and hands an accepted person onto the intake's run, together",
   },
+  "src/lib/applications/intakes/decide/interview.ts#inviteToInterview": {
+    asks: "in-transaction",
+    why: "invites one person to interview with a day, a time and a place or a link: decides it, stamps it as sent and writes the person's own result, together",
+  },
   "src/lib/applications/intakes/decide/reverse.ts#reverseDecision": {
     asks: "in-transaction",
     why: "reverses a sent decision: returns it to unsent, clears the person's own result and gives an accepted person's place on the run back",

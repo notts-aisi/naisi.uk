@@ -2198,6 +2198,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview": {
+    reason:
+      "An invitation to interview with a day, a time and a place or a link, decided and sent in one press: executed as the lead, an admin, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-waiting-list-and-interview.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess": {
     reason:
       "An admin's press for Pangram's check or Claude's read of one application: executed as an admin, the lead, a reviewer, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, signed out and a view-as session by tests/intake-decide-assess.test.mjs, with both services faked and the payloads searched for names.",

@@ -1882,6 +1882,14 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to an invitation to an invitation-only intake, through inviteToIntake. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an invitation to interview with a day, a time and a place or a link, through inviteToInterview, which read the round through the per-course term's own readers and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to an invitation to interview, through inviteToInterview. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": {
     kind: "form",
     perCourse: "serves",
@@ -3134,6 +3142,19 @@ const ROUND_READERS = new Map([
       perCourse: "serves",
       perCourseWhy:
         "reverses a sent decision on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
+      asks: 0,
+      proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
+      why:
+        "reads a round only through readDecisionFacts, which answers a combined form and a round of the older kind as no intake before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/interview.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "invites a person to interview on an intake of a per-course term, handing the term it read in its transaction to readDecisionFacts, which asks what it is",
       asks: 0,
       proof: ["const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);"],
       why:
@@ -5669,8 +5690,16 @@ const PER_COURSE_READERS = new Map([
     { doors: ["inviteToIntake"], why: "one person's invitation to an invitation-only intake" },
   ],
   [
+    "src/lib/applications/intakes/decide/interview.ts",
+    { doors: ["inviteToInterview"], why: "one person's invitation to interview, with a day, a time and a place or a link" },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts",
     { doors: [], why: "a decider's request to reverse a sent decision, through reverseDecision" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview/route.ts",
+    { doors: [], why: "a decider's request to invite a person to interview, through inviteToInterview" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts",
@@ -5679,6 +5708,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/features/applications/intakeReview/DecidePanel.tsx",
     { doors: [], why: "the decide panel on one application of an intake, which reads and writes through the deciding routes and reaches no round itself" },
+  ],
+  [
+    "src/features/applications/intakeReview/InterviewDialog.tsx",
+    { doors: [], why: "the decide panel's Invite to interview dialog, which sends through the deciding routes and reaches no round itself" },
   ],
   [
     "src/lib/applications/intakes/decide/assess.ts",

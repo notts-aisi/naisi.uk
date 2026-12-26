@@ -351,6 +351,7 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails/send/route.ts", "emails everybody in a group of an intake's applicants, as a notice, in the sender's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts", "reverses a sent decision and clears the person's own result, in an admin's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts", "creates a person's own record at an intake and emails them an invitation"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview/route.ts", "decides an interview with a day, a time and a place or a link, writes the person's own application and emails them, in the decider's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess/route.ts", "sends an application's answers to Pangram or Claude and keeps what comes back, in an admin's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend/route.ts", "sends a sent decision's email to a person again"],
   ["src/app/api/admissions/forms/[roundId]/question-preview/route.ts", "reads a question's text as segments for a decider; writes nothing, and is refused in a view-as session with the rest"],

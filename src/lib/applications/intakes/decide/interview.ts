@@ -75,7 +75,8 @@ export async function inviteToInterview(
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
-    const closed = termRefusesWrites(facts.stored);
+    const { stored } = facts;
+    const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
@@ -95,7 +96,7 @@ export async function inviteToInterview(
     const senderName = firstNameOfUser(senderData) || firstNameOf(actor.displayName ?? "");
 
     // Everything is read; now write, together.
-    const stored = { at: meeting.at, mode: meeting.mode, place: meeting.place, link: meeting.link };
+    const kept = { at: meeting.at, mode: meeting.mode, place: meeting.place, link: meeting.link };
     const fresh = decision ? {} : { reversals: [], createdAt: FieldValue.serverTimestamp() };
     tx.set(
       facts.decisionRef,
@@ -116,13 +117,13 @@ export async function inviteToInterview(
         sent: [...(decision?.sent ?? []).map((each) => ({ at: each.at, byUid: each.byUid, outcome: each.outcome })), { at: now, byUid: actor.uid, outcome: "interview" }],
         // A new interview is not met yet; the notes of an earlier one are kept.
         interview: { invitedAt: now, metAt: null, notes: decision?.interview.notes ?? "" },
-        meeting: { ...stored, byUid: actor.uid },
+        meeting: { ...kept, byUid: actor.uid },
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
     );
     tx.update(facts.appRef, {
-      result: { outcome: "interview", sentAt: now, message, bookingLink: null, suggestedIntake: null, meeting: stored },
+      result: { outcome: "interview", sentAt: now, message, bookingLink: null, suggestedIntake: null, meeting: kept },
       updatedAt: FieldValue.serverTimestamp(),
     });
     return {
@@ -141,7 +142,7 @@ export async function inviteToInterview(
         marker: `emails.s${decision ? decision.reversals.length : 0}_${sentBefore}`,
         handedOver: false,
         firstName: firstNameOf(app.displayName),
-        meeting: stored,
+        meeting: kept,
         senderName,
       },
     };

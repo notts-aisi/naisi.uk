@@ -11,6 +11,13 @@
  *
  * It also holds the one sentence applicants see while we read to the same
  * words everywhere it is said.
+ *
+ * "WAITING LIST" IS ALLOWED IN ONE SENTENCE AND NOWHERE ELSE. The owner chose
+ * the sentence a person put on the waiting list reads, in the email and on
+ * their page: "We can’t offer you a place yet and have put you on the waiting
+ * list." (`WAITING_LIST_SENTENCE`). That exact sentence is taken out of a
+ * string before it is matched; "waiting list" anywhere else an applicant reads
+ * fails, and "waitlist" as one word fails everywhere, that sentence included.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,6 +46,8 @@ const FILES = [
   "src/lib/applications/intakes/apply/replyRules.ts",
   "src/lib/applications/intakes/apply/replyStore.ts",
   "src/lib/applications/intakes/apply/ownOutcome.ts",
+  // The sentences the waiting list's card and an interview's card share with their emails.
+  "src/lib/applications/intakes/apply/outcome.ts",
   "src/lib/applications/intakes/confirmationWords.ts",
   "src/lib/applications/intakes/apply/model.ts",
   "src/lib/applications/intakes/apply/answers.ts",
@@ -49,7 +58,13 @@ const FILES = [
   "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
 ];
 
-const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;
+const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|waiting[\s-]+lists?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;
+
+/** The owner's sentence, the one place "waiting list" may stand. Read from the file that writes it, so the two cannot drift. */
+const WAITING_LIST_SENTENCE = "We can’t offer you a place yet and have put you on the waiting list.";
+
+/** A sentence as it is matched: the owner's sentence, exactly, taken out, and nothing else. */
+const matched = (sentence) => sentence.split(WAITING_LIST_SENTENCE).join(" ");
 
 function withoutComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
@@ -74,7 +89,7 @@ describe("nothing an applicant reads uses the words they never see", () => {
     test(file, () => {
       const found = sentences(read(file));
       for (const sentence of found) {
-        assert.doesNotMatch(sentence, BANNED, `${file} says: ${sentence}`);
+        assert.doesNotMatch(matched(sentence), BANNED, `${file} says: ${sentence}`);
       }
     });
   }
@@ -82,6 +97,21 @@ describe("nothing an applicant reads uses the words they never see", () => {
   test("the files are really read: the sentences are found", () => {
     assert.ok(sentences(read(FILES[0])).length > 40);
     assert.match(sentences("const a = 'we are on hold here';").join(" "), BANNED, "the scan can fail");
+  });
+
+  test("the waiting list's words stand in the owner's sentence alone", () => {
+    assert.ok(read("src/lib/applications/intakes/apply/outcome.ts").includes(`"${WAITING_LIST_SENTENCE}"`), "the sentence is written where the test reads it from");
+    assert.doesNotMatch(matched(WAITING_LIST_SENTENCE), BANNED, "the sentence itself passes");
+    assert.doesNotMatch(matched(`Thank you for applying. ${WAITING_LIST_SENTENCE}`), BANNED);
+    for (const elsewhere of [
+      "You are on the waiting list.",
+      "We have put you on the waiting-list.",
+      "Waiting lists move slowly.",
+      `${WAITING_LIST_SENTENCE} You are third on the waiting list.`,
+      "We can’t offer you a place yet and have put you on the waitlist.",
+    ]) {
+      assert.match(matched(elsewhere), BANNED, elsewhere);
+    }
   });
 
   test("every file that writes sentences for the screens is on the list", () => {
