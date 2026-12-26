@@ -1,131 +1,78 @@
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { isAddressableId } from "@/lib/addressableId";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import {
-  CONDUCT_FLAG_FIELD_LIMITS,
-  conductFlagForQueue,
+  addFlagEntry,
+  flagActorName,
+  flagToday,
+  mintFlagEntryId,
   normalizeMemberConductFlag,
+  parseFlagInput,
+  storedFlagDoc,
 } from "@/lib/firestore/memberConductFlags";
+import { openConductFlagRecorded } from "@/lib/firestore/recordOpenings";
 
 /**
- * The conduct flag on one member: the only writer of `memberConductFlags/{uid}`.
- * Reading one is `./open/route.ts`, which records each opening first.
+ * ADD A FLAG TO ONE PERSON'S RECORD: `POST
+ * /api/admin/members/[uid]/conduct-flag`. One of the three writers of
+ * `memberConductFlags/{uid}`; changing and removing one are
+ * `./[entryId]/route.ts`, and reading the record is `./open/route.ts`, which
+ * records each opening first.
  *
  * ## Why a route at all
  *
- * The collection is `allow read, write: if false`, admins included, so there is
- * no client path to it and this file is the whole surface. That is deliberate:
- * the row carries a free-text allegation about a named student, and the person
- * it describes must never be able to read it from a browser. The flag is not a
- * field on `users/{uid}` because that document is own-row readable and
- * `AuthProvider` holds a live `onSnapshot` on it, so a reason written there
- * would stream into the flagged member's own browser on every authed page and
- * could expose whoever reported them.
+ * The collection is `allow read, write: if false`, admins included, so there
+ * is no client path to it. The record carries free text about a named person,
+ * and the person it describes must never be able to read it from a browser.
  *
- * ## Clearing deletes the row
+ * ## Who may add one
  *
- * Unflagging deletes the document rather than writing `flagged: false`.
- * `conductChip(null)` already returns `{ flagged: false }`, so ABSENCE is the
- * cleared state everywhere that reads this collection, and a cleared-but-kept
- * row would retain the allegation text with nothing left pointing at it. The
- * account-deletion sweep is an addressed delete at the same id, so a cleared
- * flag and a deleted account leave exactly the same nothing behind.
+ * An admin, never in a view-as session, never on their own record (a note one
+ * admin keeps about another person, so a self-set one has nobody outside it
+ * who agreed to it), and only for a member who is there: a flag on an id with
+ * no account would be a document the account-deletion sweep can never reach.
  *
- * ## Reading it is an opening, recorded first
+ * ## What it answers: `{ ok, id }` and NOTHING of any flag
  *
- * There is no GET. An admin reads a flag through `POST ./open`, which records
- * the opening (`recordOpenings`, kind `conduct-flag`) before it reads, and
- * keeps the record closed when it cannot: the privacy policy says "we record
- * each time one is opened" from version 17. A GET here that answered with the
- * reason would be a way round that record, and a GET must not write
- * (`tests/get-handlers-readonly.test.mjs`).
+ * Not the flag it added, not who set the others or when, not how many there
+ * are. A write is not an opening, so it may say nothing a reader would learn
+ * from one; the screen reads the record back through the opening route. The
+ * one refusal that says something of the record, that it holds as many flags
+ * as it can, is recorded as an opening before it is given.
  *
- * ## What each caller gets back
+ * ## One transaction on the one document
  *
- * Setting, clearing and `./open` answer with `conductFlagForQueue(flag, true)`
- * and nothing beside it, because only an admin reaches any of them. The projection is
- * the whole body: a handler that spread it and added a sibling key would have
- * moved the "what may this viewer see" decision out of the one function that
- * makes it, and the next payload to copy the shape may be a reviewer's.
- * Reviewers never call this route, and no payload a reviewer or a member is
- * served carries a flag at all: only admins see a flag and its reason, as the
- * privacy policy and the control both say, and
- * `tests/member-conduct-flag.test.mjs` lists every file that reads one.
- * `conductFlagForQueue(flag, false)`, a boolean and nothing else, is the only
- * shape such a payload could take if that were ever decided.
- *
- * ## What is retained, and what is not
- *
- * The row itself carries who set the flag and when. Re-wording a reason
- * overwrites the old wording, and clearing a flag deletes the row outright.
- * Setting a flag on an already-flagged member therefore UPDATES THE REASON
- * ONLY and keeps the original `at`, `byUid` and `byName`, so correcting a typo
- * does not re-date somebody's record or reassign it to whoever happened to fix
- * the wording.
+ * The member and the record are read in the transaction, so a flag added
+ * beside another admin's change cannot drop theirs. A record still in the
+ * shape from before there were several flags moves into the list in this same
+ * write, with its words, who set it and when.
  */
 
 type Ctx = { params: Promise<{ uid: string }> };
 
 const COLLECTION = "memberConductFlags";
 
-/**
- * Control characters out, surrounding whitespace trimmed, capped at the shared
- * limit. The reason is plain text and is rendered as a text node, never as
- * markup.
- *
- * NEWLINES SURVIVE. `MemberText` renders with `pre-wrap`, so an admin who
- * typed "what happened" on one line and "when" on the next gets back what they
- * typed. Carriage returns are folded into newlines first so a Windows browser
- * does not leave a stray control character behind, every other control
- * character becomes a space, and a run of three or more blank-ish newlines
- * collapses to one blank line so a paste cannot stretch the Members row.
- */
-function cleanReason(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  return raw
-    .replace(/\r\n?/g, "\n")
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, CONDUCT_FLAG_FIELD_LIMITS.reason);
-}
+const NO_MEMBER = "No member with that id.";
 
 type Gate = { actor: SessionUser; error: null } | { actor: null; error: NextResponse };
 
+/** Admins only, decided on the live session before anything is read. */
 async function requireAdmin(): Promise<Gate> {
   const actor = await getCurrentUser();
   if (!actor) {
-    return {
-      actor: null,
-      error: NextResponse.json({ error: "Not signed in" }, { status: 401 }),
-    };
+    return { actor: null, error: NextResponse.json({ error: "Not signed in" }, { status: 401 }) };
   }
   if (actor.role !== "admin") {
     return {
       actor: null,
-      error: NextResponse.json(
-        {
-          error:
-            "Only an admin can see or change a conduct flag. Reviewers are told whether a flag exists, never why.",
-        },
-        { status: 403 },
-      ),
+      error: NextResponse.json({ error: "Only an admin can read or change flags." }, { status: 403 }),
     };
   }
   return { actor, error: null };
 }
 
-/**
- * Set or clear the flag. `{ flagged: true, reason }` writes the row, and the
- * reason is required: a flag with no reason is one a reviewer would act on and
- * nobody could later explain. Sending it again for a member who is already
- * flagged rewrites the reason and leaves the original date and author alone,
- * which is how an admin corrects the wording without re-dating the record.
- * `{ flagged: false }` deletes the row and ignores any reason sent alongside
- * it.
- */
 export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
@@ -135,97 +82,55 @@ export async function POST(req: Request, ctx: Ctx) {
   const actor = gate.actor;
 
   const { uid } = await ctx.params;
-  if (!uid) return NextResponse.json({ error: "Missing uid" }, { status: 400 });
+  if (!uid || !isAddressableId(uid)) return NextResponse.json({ error: NO_MEMBER }, { status: 404 });
 
-  // An admin cannot flag or unflag themselves. The flag is a record one person
-  // keeps about another, and a self-set one is a record with nobody outside it
-  // who agreed to it. Another admin can still flag this one: the refusal is
-  // about the actor being the subject, not about the subject's role. The
-  // Members row hides the control on the admin's own row for the same reason,
-  // and this is the half that a hand-made request meets.
+  // Not on their own record. Another admin can still flag this one: the
+  // refusal is about the actor being the subject, not about the subject's
+  // role, and it says the same whether a flag exists or not.
   if (uid === actor.uid) {
-    return NextResponse.json(
-      { error: "You cannot flag your own account. Ask another admin." },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "You cannot flag your own account. Ask another admin." }, { status: 400 });
   }
 
-  let body: { flagged?: unknown; reason?: unknown };
+  let body: unknown;
   try {
-    body = (await req.json()) as typeof body;
+    body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  if (typeof body.flagged !== "boolean") {
-    return NextResponse.json({ error: "Flagged must be true or false." }, { status: 400 });
-  }
+  const now = new Date();
+  const today = flagToday(now);
+  const input = parseFlagInput(body, today);
+  if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
 
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   const ref = db.collection(COLLECTION).doc(uid);
-
-  if (!body.flagged) {
-    try {
-      await ref.delete();
-      return NextResponse.json(conductFlagForQueue(null, true));
-    } catch (err) {
-      console.error("[conduct-flag] clear failed:", uid, err);
-      return NextResponse.json(
-        { error: "Could not clear the conduct flag." },
-        { status: 500 },
-      );
-    }
-  }
-
-  const reason = cleanReason(body.reason);
-  if (!reason) {
-    return NextResponse.json(
-      {
-        error:
-          "Give a reason. A flag with no reason is one a reviewer would act on and nobody could later explain.",
-      },
-      { status: 400 },
-    );
-  }
-
+  const by = { uid: actor.uid, name: flagActorName(actor.displayName) };
   try {
-    // The member has to exist. Flagging a uid with no account would leave a row
-    // the account-deletion sweep can never reach, because that sweep runs off
-    // the account being deleted.
-    const member = await db.collection("users").doc(uid).get();
-    if (!member.exists) {
-      return NextResponse.json({ error: "No member with that id." }, { status: 404 });
+    const outcome = await db.runTransaction(async (tx) => {
+      const [member, flags] = await tx.getAll(db.collection("users").doc(uid), ref);
+      if (!member.exists) return { status: 404 as const, error: NO_MEMBER };
+      const current = normalizeMemberConductFlag(uid, flags.exists ? (flags.data() ?? {}) : {}, today);
+      const id = mintFlagEntryId(current.entries.map((entry) => entry.id));
+      const next = addFlagEntry(current.entries, input.value, by, now, id);
+      if (!next.ok) return { status: next.status, error: next.error };
+      tx.set(ref, storedFlagDoc(uid, next.entries, now));
+      return { id };
+    });
+    if ("error" in outcome) {
+      // "This record is full" says how many flags a named person has, which
+      // is an opening of their record: recorded first, and when it cannot be
+      // recorded the refusal says nothing of the record.
+      if (outcome.status === 409) {
+        const opened = await openConductFlagRecorded(db, { actorUid: actor.uid, actorName: by.name, subjectUid: uid, where: "record" }, async () => true);
+        if (!opened.ok) return NextResponse.json({ error: "Could not save the flag." }, { status: 500 });
+      }
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
-
-    const existing = await ref.get();
-    const alreadyFlagged = existing.exists && existing.data()?.flagged === true;
-
-    if (alreadyFlagged) {
-      // Re-wording a live flag is a correction, not a new flag, so only the
-      // reason moves: `at`, `byUid` and `byName` stay as they were set. A
-      // typo fix that re-dated the record would make the flag look fresher
-      // than it is to everyone who reads the date afterwards.
-      await ref.update({ reason });
-    } else {
-      // Every field written explicitly and not one of them possibly undefined,
-      // which Firestore refuses. `byName` falls back on `||` rather than `??`
-      // so an account with an empty display name still names somebody.
-      await ref.set({
-        uid,
-        flagged: true,
-        reason,
-        byUid: actor.uid,
-        byName: actor.displayName || "An admin",
-        at: FieldValue.serverTimestamp(),
-      });
-    }
-
-    const saved = await ref.get();
-    const flag = normalizeMemberConductFlag(uid, saved.data() ?? {});
-    return NextResponse.json(conductFlagForQueue(flag, true));
+    return NextResponse.json({ ok: true, id: outcome.id });
   } catch (err) {
-    console.error("[conduct-flag] write failed:", uid, err);
-    return NextResponse.json({ error: "Could not save the conduct flag." }, { status: 500 });
+    console.error("[conduct-flag] add failed:", uid, err);
+    return NextResponse.json({ error: "Could not save the flag." }, { status: 500 });
   }
 }
