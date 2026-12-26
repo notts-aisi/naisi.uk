@@ -414,6 +414,14 @@ describe("4. the older group card and New group on a run a programme names", () 
     assert.doesNotMatch(card, /\n\s+campus,\n\s+\},\n\s+enrolMode/, "the card sends the campus whatever");
   });
 
+  test("the campus is the four cards every group campus is chosen from, with the line that it emails nobody, only where the card may change it", () => {
+    assert.match(card, /import \{ GroupCampusChoice \} from "\.\/CampusChoice";/);
+    assert.match(card, /\{roomEditable \? \(\n\s+<>\n\s+<GroupCampusChoice\n/);
+    assert.doesNotMatch(card, /GROUP_CAMPUSES|CAMPUS_LABEL/, "no list of its own: the shared control holds the order and the names");
+    const choice = readFileSync(join(REPO_ROOT, "src", "features", "courses", "CampusChoice.tsx"), "utf8");
+    assert.match(choice, /columns=\{2\}\n\s+note=\{GROUP_CAMPUS_LINE\}/);
+  });
+
   test("the name and the capacity follow the room: sent only when the card may change them and they changed", () => {
     // Fields for an admin on a run no programme names, exactly as the room; words everywhere else.
     assert.match(card, /const nameAndPlacesEditable = roomEditable;/);

@@ -420,6 +420,9 @@ describe("3. a change lands on the calendar's next fetch", () => {
     const online = events.find((e) => e.UID === uidOf(RUN.agi, B, "w05"));
     assert.equal(online.LOCATION, "Join on naisi.uk");
     for (const event of events.filter((e) => e !== online)) assert.equal(event.LOCATION, "Jubilee", event.UID);
+    // Sutton Bonington, the fourth campus, by its name and never its stored value.
+    changeGroup(B, { campus: "sutton-bonington", sessionModes: {} });
+    assert.ok(readCalendar((await w.fetchFeed(token)).body).events.every((e) => e.LOCATION === "Sutton Bonington"));
     // A group meeting online with no link yet is where its campus says.
     changeGroup(B, { campus: "online", sessionModes: {} });
     assert.ok(readCalendar((await w.fetchFeed(token)).body).events.every((e) => e.LOCATION === "Online"));
