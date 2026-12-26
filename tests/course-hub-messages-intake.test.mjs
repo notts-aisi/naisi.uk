@@ -42,6 +42,12 @@
  *     sent; a view-as session refused every write first.
  *  3. What the press writes lands on the intake's run, and nothing of
  *     Autumn's changes; a count that is no longer true is refused whole.
+ *  4. Four more states (`fourMoreStates`, made by the product's own writers
+ *     where one can make them here): a facilitator who also takes part is
+ *     emailed once on each audience they are in; the facilitator of an
+ *     archived group, somebody given a session to cover and a track lead are
+ *     in no audience; the track lead posts as on an Autumn run, and the other
+ *     two post nothing.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -61,7 +67,9 @@ import {
   TERM,
   THURSDAYS,
   TUESDAYS,
+  FRIDAYS,
   findElements as find,
+  fourMoreStates,
   intakeHubSeed as intakeSeed,
 } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
@@ -83,7 +91,7 @@ const { tagId } = await loadTs(join("lib", "audience", "tags.ts"));
 beforeEach(() => {
   mock.timers.setTime(NOW.getTime());
   w.reset(intakeSeed());
-  // Nadia is named on the term, so the admissions pages' gate admits her as it does the other leads.
+  // Nadia is named on the term, so the admissions pages' gate admits Nadia as it does the other leads.
   world.db.poke("users/nadia", { admissionsReviewer: true });
 });
 
@@ -200,7 +208,7 @@ describe("1. the Messages tab, for an intake", () => {
 
   test("what an intake's lead meets in Messages: no tag of the intake to start from, and nothing to write to unless they run a combined form's programme", async () => {
     const everyone = tagId({ kind: "programme", roundId: TERM, programmeId: INTAKE, part: "everyone" });
-    // Nadia leads the term's other intake and nothing on Autumn: Messages is not for her yet.
+    // Nadia leads the term's other intake and nothing on Autumn: Messages is not for Nadia yet.
     world.course = true;
     const nadia = await messageWriterOf(world.courseDb, w.sessionFor("nadia"), NOW);
     const tess = await messageWriterOf(world.courseDb, w.sessionFor("tess"), NOW);
@@ -209,7 +217,7 @@ describe("1. the Messages tab, for an intake", () => {
     assert.equal(nadia, null);
     const page = await draw("nadia", MessagesPage, {}, { searchParams: { for: everyone } });
     assert.ok(page.text.includes(PAGE_WORDS.notForYou), page.text);
-    // Tess leads programmes on Autumn's form, so she writes there; an admin writes to anybody. Neither is offered the intake.
+    // Tess leads programmes on Autumn's form, so Tess writes there; an admin writes to anybody. Neither is offered the intake.
     for (const writer of [tess, zach]) {
       assert.ok(writer !== null);
       assert.ok(!postTargetsOf(writer).some((target) => target.tagId === everyone || target.runId === SPRING));
@@ -449,5 +457,81 @@ describe("3. what the intake's lead posts lands on the intake's run, and nothing
     );
     assert.ok(page.text.includes("Nobody to email yet"), page.text);
     assert.ok(!page.html.includes(INTAKE_PATH));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Four more states of somebody on the intake's run
+// ---------------------------------------------------------------------------
+
+describe("4. a facilitator who also takes part, the facilitator of an archived group, a session's cover and a track lead", () => {
+  test("who each audience emails: the facilitator who takes part once on each audience they are in, and never the other three; the number on the button is the number emailed", async () => {
+    await fourMoreStates(w, (ms) => mock.timers.setTime(ms));
+    const audiences = await composerAudiences("tess");
+    // The archived group is not offered, and the counts take in Kai's place in Spring Tuesdays.
+    assert.deepEqual(
+      audiences.map((audience) => [audience.key, audience.label, audience.emails]),
+      [
+        ["everyone", "Everyone on AGI Strategy (5)", 5],
+        [`group:${TUESDAYS}`, "Spring Tuesdays (3)", 3],
+        [`group:${THURSDAYS}`, "Spring Thursdays (2)", 2],
+        ["facilitators", "The facilitators (2)", 2],
+      ],
+    );
+    for (const [key, body, emailed] of [
+      ["everyone", update({ to: "everyone" }), ["mo", "gwen", "paula", "lena", "kai"]],
+      [`group:${TUESDAYS}`, update({ to: "group", groupId: TUESDAYS }), ["mo", "gwen", "kai"]],
+      [`group:${THURSDAYS}`, update({ to: "group", groupId: THURSDAYS }), ["paula", "lena"]],
+      ["facilitators", update({ to: "facilitators" }), ["fern", "kai"]],
+    ]) {
+      world.mail.length = 0;
+      const n = audiences.find((audience) => audience.key === key).emails;
+      const answer = await ask("tess", updates.POST, { runId: SPRING }, { body: { ...body, email: true, emailCount: n } });
+      assert.equal(answer.status, 200, `${key}: ${JSON.stringify(answer.body)}`);
+      assert.deepEqual(mailedTo(), addresses(emailed), key);
+      assert.equal(world.mail.length, n, `${key}: the number on the button`);
+    }
+  });
+
+  test("who may post: the track lead to any audience, as on an Autumn run; the archived group's facilitator and the cover nothing; the facilitator who takes part to their own group alone", async () => {
+    await fourMoreStates(w, (ms) => mock.timers.setTime(ms));
+    const before = everything();
+    for (const [who, body, why] of [
+      ["tomas", update({ to: "group", groupId: FRIDAYS, email: false }), "Forbidden"],
+      ["tomas", update({ to: "everyone", email: false }), "Forbidden"],
+      ["iris", update({ to: "group", groupId: TUESDAYS, email: false }), "Forbidden"],
+      ["iris", update({ to: "everyone", email: false }), "Forbidden"],
+      // Kai takes part in Spring Tuesdays and facilitates Spring Thursdays.
+      ["kai", update({ to: "group", groupId: TUESDAYS, email: false }), "You can write to your own group only."],
+      ["kai", update({ to: "everyone", email: false }), "You can write to your own group only."],
+    ]) {
+      const answer = await ask(who, updates.POST, { runId: SPRING }, { body });
+      assert.deepEqual([answer.status, answer.body.error], [403, why], `${who}: ${JSON.stringify(body)}`);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+    // The track lead posts to everyone and the email reaches the run's told people, never the track lead.
+    const posted = await ask("rhea", updates.POST, { runId: SPRING }, { body: update({ to: "everyone", email: true, emailCount: 5 }) });
+    assert.equal(posted.status, 200, JSON.stringify(posted.body));
+    assert.deepEqual(mailedTo(), addresses(["mo", "gwen", "paula", "lena", "kai"]));
+    // And Kai posts to Spring Thursdays, never emailing themselves.
+    world.mail.length = 0;
+    const own = await ask("kai", updates.POST, { runId: SPRING }, { body: update({ to: "group", groupId: THURSDAYS, email: true, emailCount: 2 }) });
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    assert.deepEqual(mailedTo(), addresses(["paula", "lena"]));
+  });
+
+  test("who reads the updates: the track lead and the facilitator who takes part, never the archived group's facilitator or the cover", async () => {
+    await fourMoreStates(w, (ms) => mock.timers.setTime(ms));
+    const posted = await ask("tess", updates.POST, { runId: SPRING }, { body: update({ to: "everyone", email: false }) });
+    assert.equal(posted.status, 200, JSON.stringify(posted.body));
+    for (const [who, status] of [
+      ["rhea", 200],
+      ["kai", 200],
+      ["tomas", 403],
+      ["iris", 403],
+    ]) {
+      assert.equal((await ask(who, updates.GET, { runId: SPRING })).status, status, who);
+    }
   });
 });

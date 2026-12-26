@@ -106,6 +106,73 @@ export function intakeHubSeed() {
   return seed;
 }
 
+/** A third group of the Spring run, Fridays, which Tomas facilitated: archived by `fourMoreStates`. */
+export const FRIDAYS = "agi-spring-2027-fridays__grp00011";
+/** Tue 9 Feb 2027, noon in London: the day of Spring Tuesdays' first session, before it starts. */
+export const WEEK_ONE_DAY = new Date("2027-02-09T12:00:00Z");
+
+/**
+ * FOUR MORE STATES OF SOMEBODY ON THE SPRING RUN, laid on the world after a
+ * reset, each through the product's own writer where one can make it here:
+ *
+ *  - KAI, who facilitates Spring Thursdays, also takes part in Spring
+ *    Tuesdays, told their group. Written as Publish leaves a told seat
+ *    (`allocatedEmailAt`): Publish's press is the older allocation page's
+ *    whole flow (the board, its notes, a test to the presser) and emails
+ *    everybody placed, which is more than one seat needs.
+ *  - TOMAS facilitated Spring Fridays, which is archived. The group is
+ *    written as the Groups tab's "Add a group" writes one (that route does not
+ *    take an intake on this branch), and archived by the product's own
+ *    writer, the group's archive route, pressed by an admin before the run's
+ *    first session.
+ *  - RHEA is a track lead of the run, appointed by the product's own writer,
+ *    the run's roles route, pressed by an admin.
+ *  - IRIS, committee, is given Spring Tuesdays' first session to cover, by
+ *    the product's own writer, the register's cover route, pressed by the
+ *    intake's lead on the session's day. It emails Iris, as it does on any
+ *    run; that email is cleared here, so a suite counts only its own.
+ *
+ * `setTime(ms)` moves the suite's clock; the clock is left on the day of
+ * the session.
+ */
+export async function fourMoreStates({ world, call, courseRoute }, setTime) {
+  world.db.seed("users/tomas", account("tomas", "Tomas Rey"));
+  world.db.seed("users/rhea", account("rhea", "Rhea Vance", "committee", true));
+  world.db.seed("users/iris", account("iris", "Iris Walker", "committee", false));
+  world.db.seed(`courseEnrolments/${SPRING}__kai`, {
+    runId: SPRING,
+    courseId: COURSE.agi,
+    uid: "kai",
+    groupId: TUESDAYS,
+    status: "active",
+    role: "learner",
+    selfEnrolled: false,
+    applicationId: null,
+    joinedWeekNumber: 1,
+    allocatedEmailAt: TOLD_ON,
+    attendance: {},
+    createdAt: TOLD_ON,
+    updatedAt: TOLD_ON,
+  });
+  world.db.seed(`courseGroups/${FRIDAYS}`, groupDoc({ runId: SPRING, name: "Spring Fridays", facilitatorUids: ["tomas"], session: springSession(5) }));
+
+  const course = (handler, params, body) => call("zach", handler, params, { body, course: true });
+  setTime(new Date("2027-01-15T12:00:00Z").getTime());
+  const archive = await courseRoute("groups", "[groupId]", "archive");
+  const archived = await course(archive.PATCH, { groupId: FRIDAYS }, { archived: true });
+  if (archived.status !== 200) throw new Error(`archiving Spring Fridays answered ${archived.status} ${JSON.stringify(archived.body)}`);
+
+  const roles = await courseRoute("runs", "[runId]", "roles");
+  const appointed = await course(roles.POST, { runId: SPRING }, { trackLeadUids: ["rhea"] });
+  if (appointed.status !== 200) throw new Error(`appointing Rhea answered ${appointed.status} ${JSON.stringify(appointed.body)}`);
+
+  setTime(WEEK_ONE_DAY.getTime());
+  const cover = await courseRoute("groups", "[groupId]", "attendance", "cover");
+  const given = await call("tess", cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "iris" }, course: true });
+  if (given.status !== 200) throw new Error(`giving Iris the session answered ${given.status} ${JSON.stringify(given.body)}`);
+  world.mail.length = 0;
+}
+
 /** Every element below `element` whose component is called `name`. */
 export function findElements(element, name, out = []) {
   if (!element || typeof element !== "object") return out;

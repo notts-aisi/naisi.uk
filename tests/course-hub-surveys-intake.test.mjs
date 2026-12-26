@@ -12,15 +12,27 @@
  * Kai's), with the clock at Mon 1 Mar 2027, after the Spring run's last
  * session, and on top of it:
  *
- *  - the intake's before survey and its survey at the end, as the store keeps
- *    surveys whose audience names the term and the intake, answered by Mo,
- *    Gwen and Paula; and Autumn's survey at the end, answered once;
+ *  - the intake's before survey, its survey at the end and its follow-up at
+ *    6 months, as the store keeps surveys whose audience names the term and
+ *    the intake, answered by Mo, Gwen and Paula; and Autumn's survey at the
+ *    end, answered once;
  *  - a check-in at the end of Spring Tuesdays' first session, answered;
  *  - Spring's week 2 with three readings, one rated by three people, one by
  *    two;
  *  - Fern's report on Spring Tuesdays' first session;
  *  - the intake's anonymous keep, change and drop form, with an answer from a
  *    day that is over and one from today.
+ *
+ * WHICH OF THESE THE PRODUCT'S OWN WRITERS MAKE. None, and each is written as
+ * its writer writes it: no survey can be made for an intake (`createSurvey`
+ * reads the combined form), so neither can its rows or answers; no check-in
+ * can be opened on an intake's run (the opener takes the programme's name from
+ * the combined form); a reading is rated on the member's own week page, in the
+ * browser; a report is sent from the facilitator's own page once its session
+ * has met; and the anonymous form is made when the survey at the end is first
+ * sent, and its answers move to their day overnight. The four states of
+ * section 5 are made by the product's writers where one can make them
+ * (`fourMoreStates` in the world says which).
  *
  * Held:
  *
@@ -31,20 +43,30 @@
  *     lead's; the lead of the term's other intake and the lead of an Autumn
  *     programme are shown there is no programme here; everybody else, the
  *     intake's facilitators among them, is sent away by the admissions pages'
- *     gate. The tab's Overview and its Check-ins stay shut to an intake, an
- *     admin included: a week of check-ins shows only once the scheduler's job
- *     has fixed it, and that job reads the combined forms alone.
+ *     gate. The tab's own address sends an intake's lead and admins on to
+ *     Before, the first view that opens for one, and the row of views draws
+ *     only the four that open; Check-ins stays shut to an intake, an admin
+ *     included: a week of check-ins shows only once the scheduler's job has
+ *     fixed it, and that job reads the combined forms alone. A combined form's
+ *     Overview and row are as before.
  *  2. What the server hands the intake's lead, page by page: the intake's own
- *     surveys and nobody's name, address or row; comments as an Autumn lead
- *     reads them; never a check-in's answer, another programme's survey, a
- *     source rated by fewer than three, or an anonymous answer from today.
- *     The reports and Ratings name people as they do for an Autumn lead.
+ *     surveys and nobody's name, address, account id or row; comments as an
+ *     Autumn lead reads them; never a check-in's answer, another programme's
+ *     survey, a source rated by fewer than three, or an anonymous answer from
+ *     today. The reports and Ratings name people as they do for an Autumn
+ *     lead; Ratings does not say an intake's ratings go to Kairos, which reads
+ *     the combined forms alone, and says so for a combined form as before.
  *  3. Every route the opened views send (a rating, from Ratings), as every
  *     kind of reader: who it lets through, refusing everybody else before
  *     anything is written, a view-as session first; it emails nobody.
- *  4. Every route of the views left shut that emails (open a check-in, close
- *     one, remind a group's facilitators): for the intake's run they email
- *     nobody, whoever presses, and write nothing.
+ *  4. The check-in's presses, from the Check-ins view left shut: opening one
+ *     and reminding the group's facilitators, the two that email, email nobody
+ *     for the intake's run, whoever presses, and write nothing; Close it now,
+ *     which emails nobody on any run, closes the intake's check-in for the
+ *     group's facilitator and an admin and nobody else.
+ *  5. Four more states (a facilitator who also takes part, the facilitator of
+ *     an archived group, somebody given a session to cover, a track lead):
+ *     what the views hand the lead about each, and what each is handed.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -58,10 +80,11 @@ import {
   ROUND,
   RUN,
   SPRING,
-  SPRING_PEOPLE,
   TERM,
+  FRIDAYS,
   THURSDAYS,
   TUESDAYS,
+  fourMoreStates,
   intakeHubSeed,
 } from "./lib/intakeHubWorld.mjs";
 import { weekDoc } from "./lib/memberPagesWorld.mjs";
@@ -101,11 +124,16 @@ const { mintSurveyToken } = await loadTs(join("lib", "surveys", "token.ts"));
 const { CHECK_IN_REFUSAL } = await loadTs(join("lib", "surveys", "checkIns", "words.ts"));
 const { LEAD_RESULTS_WORDS, LEAD_TAB_WORDS } = await loadTs(join("lib", "surveys", "words.ts"));
 const { RUN_REPORTS_WORDS } = await loadTs(join("lib", "courses", "sessionReports", "words.ts"));
+const { RATINGS_WORDS } = await loadTs(join("lib", "ratings", "words.ts"));
+const { checkInSurveyId } = await loadTs(join("lib", "surveys", "checkIns", "ids.ts"));
+const { surveysViewsFor } = await loadTs(join("features", "applications", "surveys", "SurveysViews.tsx"));
 
 const BEFORE = "agi-sp27-before__srv00001";
 const AFTER = "agi-sp27-after__srv00002";
 const AUTUMN_AFTER = "agi-au26-after__srv00003";
-const CHECK_IN = "agi-sp27-tue-w01__chk00001";
+const FOLLOW_UP = "agi-sp27-fu6__srv00004";
+/** Spring Tuesdays' first check-in, at the id the opener works out from the session. */
+const CHECK_IN = checkInSurveyId(SPRING, TUESDAYS, "w01");
 const SENT_BEFORE = new Date("2027-02-01T10:00:00Z");
 const SENT_AFTER = new Date("2027-02-20T10:00:00Z");
 
@@ -197,6 +225,12 @@ function surveysSeed() {
   // Autumn's survey at the end, answered once: never the intake's to read.
   seed[`surveys/${AUTUMN_AFTER}`] = surveyDoc("after", { roundId: ROUND, programmeId: AGI, runId: RUN.agi, name: "AGI Strategy, Autumn 2026: at the end", sentAt: SENT_AFTER, closesAt: new Date("2027-02-27T23:59:00Z") });
   answered(seed, AUTUMN_AFTER, "chloe", SAID.autumn, ROUND);
+  // The intake's follow-up at 6 months, to the people who said yes at the end, answered by Mo and Gwen.
+  seed[`surveys/${FOLLOW_UP}`] = {
+    ...surveyDoc("followUp6", { ...spring, name: "AGI Strategy, Spring 2027: 6 months on", sentAt: LATER, closesAt: new Date("2027-03-15T23:59:00Z"), pairOf: AFTER }),
+    audience: { kind: "followUps", roundId: TERM, programmeId: INTAKE, consentFrom: AFTER },
+  };
+  for (const uid of ["mo", "gwen"]) answered(seed, FOLLOW_UP, uid, null, TERM);
   // A check-in at the end of Spring Tuesdays' first session, as the store keeps one, with a comment.
   seed[`surveys/${CHECK_IN}`] = {
     ...surveyDoc("checkIn", { ...spring, name: "AGI Strategy, Spring Tuesdays, week 1", sentAt: new Date("2027-02-09T19:50:00Z"), closesAt: new Date("2027-02-10T23:00:00Z") }),
@@ -251,7 +285,7 @@ function surveysSeed() {
 beforeEach(() => {
   mock.timers.setTime(LATER.getTime());
   w.reset(surveysSeed());
-  // Nadia is named on the term, so the admissions pages' gate admits her as it does the other leads.
+  // Nadia is named on the term, so the admissions pages' gate admits Nadia as it does the other leads.
   world.db.poke("users/nadia", { admissionsReviewer: true });
 });
 
@@ -260,7 +294,7 @@ const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [p
 const ask = (who, handler, params, { body, query = "", viewAs = false } = {}) => call(who, handler, params, { body, course: true, query, viewAs });
 const at = (over = {}) => ({ roundId: TERM, programmeId: INTAKE, ...over });
 
-/** Every view this step opens to an intake, with its address and what its reviewer is told. */
+/** Every view that opens to an intake, with its address and what its reviewer is told. */
 const OPENED = [
   ["Before", PAGES.before, at(), LEAD_TAB_WORDS.refusalTitle],
   ["End", PAGES.end, at(), LEAD_TAB_WORDS.refusalTitle],
@@ -279,16 +313,25 @@ const OPENED = [
 const served = (page) => `${page.html}\n${JSON.stringify(page.element, (key, value) => (typeof value === "function" ? undefined : value))}`;
 
 /** The names and addresses of everybody who answered, and the words nobody but an admin may tie to them. */
-function assertNamesNobody(html, label) {
-  for (const uid of [...ANSWERED, "lena", "keira", "chloe"]) {
+function assertNamesNobody(html, label, also = []) {
+  for (const uid of [...ANSWERED, "lena", "keira", "chloe", ...also]) {
     assert.ok(!html.includes(`${uid}@example.com`), `${label}: ${uid}'s address`);
-    const name = SPRING_PEOPLE[uid]?.[0];
-    if (name) {
-      assert.ok(!html.includes(name), `${label}: ${name}'s name`);
-      assert.ok(!new RegExp(`\\b${name.split(" ")[0]}\\b`).test(html), `${label}: ${name}'s first name`);
-    }
+    // The account id, as a prop's value or as a word on the page.
+    assert.ok(!html.includes(`"${uid}"`) && !new RegExp(`\\b${uid}\\b`).test(html), `${label}: ${uid}'s account id`);
+    const name = world.db.read(`users/${uid}`)?.displayName ?? "";
+    assert.ok(name.includes(" "), `${label}: no account for ${uid} to scan for`);
+    assert.ok(!html.includes(name), `${label}: ${name}'s name`);
+    assert.ok(!new RegExp(`\\b${name.split(" ")[0]}\\b`).test(html), `${label}: ${name}'s first name`);
   }
 }
+
+/** The addresses the row of views links to, in its order, from a drawn page. */
+function rowOf(html) {
+  const nav = /<nav[^>]*aria-label="Surveys views"[^>]*>(.*?)<\/nav>/s.exec(html);
+  assert.ok(nav, "no row of views");
+  return [...nav[1].matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+}
+const rowFor = (base, segments) => segments.map((segment) => `${base}/surveys${segment}`);
 
 // ---------------------------------------------------------------------------
 // 1. Which views open, and for whom
@@ -318,16 +361,63 @@ describe("1. the Surveys tab's views, for an intake", () => {
     });
   }
 
-  test("the Overview and Check-ins stay shut to an intake, an admin and its lead included, and Autumn's open as before", async () => {
-    for (const Page of [PAGES.overview, PAGES.checkIns]) {
-      for (const who of ["zach", "tess", "nadia", "claudia"]) {
-        const page = await draw(who, Page, at());
-        assert.match(page.text, /There is no programme here/, who);
-        assert.ok(!page.text.includes(SAID.checkIn), who);
+  test("the tab's own address sends an intake's lead and admins on to Before, reading nothing; its reviewer is refused; everybody else as before", async () => {
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      const page = await draw(who, PAGES.overview, at());
+      if (who === "zach" || who === "tess") {
+        assert.equal(page.to, `${INTAKE_PATH}/surveys/before`, what);
+      } else if (who === "lloyd") {
+        assert.ok(page.text.includes(LEAD_TAB_WORDS.refusalTitle), `${what}: ${page.text}`);
+      } else if (who === "nadia" || who === "claudia") {
+        assert.match(page.text, /There is no programme here/, what);
+      } else {
+        assert.equal(page.to, "/dashboard", what);
       }
-      const autumn = await draw("claudia", Page, { roundId: ROUND, programmeId: AGI });
-      assert.equal(autumn.to, null);
+    }
+    assert.equal(everything(), before);
+    // A combined form's tab opens on its Overview, for its lead and an admin, as before.
+    for (const who of ["claudia", "zach"]) {
+      const autumn = await draw(who, PAGES.overview, { roundId: ROUND, programmeId: AGI });
+      assert.equal(autumn.to, null, who);
       assert.ok(!autumn.text.includes("There is no programme here"), autumn.text);
+      assert.deepEqual(rowOf(autumn.html), rowFor(PROGRAMME_PATH, ["", "/before", "/check-ins", "/reports", "/end", "/follow-ups"]), who);
+    }
+  });
+
+  test("Check-ins stays shut to an intake, an admin and its lead included, and Autumn's opens as before", async () => {
+    for (const who of ["zach", "tess", "lloyd", "nadia", "claudia"]) {
+      const page = await draw(who, PAGES.checkIns, at());
+      assert.match(page.text, /There is no programme here/, who);
+      assert.ok(!page.text.includes(SAID.checkIn), who);
+    }
+    const autumn = await draw("claudia", PAGES.checkIns, { roundId: ROUND, programmeId: AGI });
+    assert.equal(autumn.to, null);
+    assert.ok(!autumn.text.includes("There is no programme here"), autumn.text);
+  });
+
+  test("on every view that opens to an intake, the row of views draws the four that open, for its lead and an admin; a combined form's draws all six", async () => {
+    assert.deepEqual(surveysViewsFor(true), ["before", "reports", "end", "follow-ups"]);
+    assert.deepEqual(surveysViewsFor(false), ["overview", "before", "check-ins", "reports", "end", "follow-ups"]);
+    const intakeRow = rowFor(INTAKE_PATH, ["/before", "/reports", "/end", "/follow-ups"]);
+    for (const who of ["tess", "zach"]) {
+      for (const [label, Page, params] of [
+        ["Before", PAGES.before, at()],
+        ["End", PAGES.end, at()],
+        ["Follow-ups", PAGES.followUps, at()],
+        ["one survey's results", PAGES.results, at({ surveyId: AFTER })],
+        ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER })],
+        ["the facilitators' reports", PAGES.reports, at()],
+      ]) {
+        const page = await draw(who, Page, params);
+        assert.deepEqual(rowOf(page.html), intakeRow, `${who}, ${label}`);
+        // Nothing on the page leads to the Overview or Check-ins, which are shut to an intake.
+        assert.ok(!page.html.includes(`href="${INTAKE_PATH}/surveys"`) && !page.html.includes(`href="${INTAKE_PATH}/surveys/check-ins"`), `${who}, ${label}`);
+      }
+    }
+    for (const who of ["claudia", "zach"]) {
+      const autumn = await draw(who, PAGES.end, { roundId: ROUND, programmeId: AGI });
+      assert.deepEqual(rowOf(autumn.html), rowFor(PROGRAMME_PATH, ["", "/before", "/check-ins", "/reports", "/end", "/follow-ups"]), who);
     }
   });
 });
@@ -386,10 +476,18 @@ describe("2. what each opened view hands the intake's lead", () => {
     }
   });
 
-  test("Follow-ups: none has gone out for the intake", async () => {
-    const page = await draw("tess", PAGES.followUps, at());
-    assert.ok(page.text.includes("No follow-up has gone out yet."), page.text);
-    assertNamesNobody(served(page), "Follow-ups");
+  test("Follow-ups: the intake's follow-up with how many answered, and nobody's name, address or account id", async () => {
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, PAGES.followUps, at());
+      assert.ok(page.text.includes("AGI Strategy, Spring 2027: 6 months on"), page.text);
+      assert.ok(page.text.includes("2 of 4 answered"), page.text);
+      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/surveys/${FOLLOW_UP}"`), "the way to its results");
+      assertNamesNobody(served(page), `${who}, Follow-ups`);
+      // Its results, from the first answer, name nobody either.
+      const results = await draw(who, PAGES.results, at({ surveyId: FOLLOW_UP }));
+      assert.ok(results.text.includes("AGI Strategy, Spring 2027: 6 months on"), results.text);
+      assertNamesNobody(served(results), `${who}, the follow-up's results`);
+    }
   });
 
   test("the facilitators' reports: the intake's run's, whole, named as an Autumn lead reads them, and nothing of a survey", async () => {
@@ -421,6 +519,27 @@ describe("2. what each opened view hands the intake's lead", () => {
       assert.equal(page.text.includes("Keira Doyle"), who === "zach", `${who}: Keira`);
       assert.ok(!page.text.includes(SAID.spring) && !page.text.includes(SAID.checkIn), who);
     }
+  });
+
+  test("Ratings never tells an intake's lead or admins that its ratings go to Kairos, and a combined form's says so as before", async () => {
+    const kairos = /Kairos/;
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, PAGES.ratings, at());
+      assert.doesNotMatch(page.html, kairos, `${who}: Kairos on an intake's Ratings`);
+      // The line's other two sentences stand, and nothing is said in the Kairos sentence's place.
+      assert.ok(page.text.includes(RATINGS_WORDS.readerIntroFor(false)), page.text);
+      assert.ok(!page.text.includes(RATINGS_WORDS.readerIntro), who);
+    }
+    for (const who of ["claudia", "zach"]) {
+      const autumn = await draw(who, PAGES.ratings, { roundId: ROUND, programmeId: AGI });
+      assert.ok(autumn.text.includes(RATINGS_WORDS.readerIntro), `${who}: ${autumn.text}`);
+      assert.match(
+        autumn.text,
+        /What each group’s facilitators said about their fellows, and your own ratings of the facilitators\. Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never the rater’s\. Nobody is ever shown what was said about them\./,
+        who,
+      );
+    }
+    assert.equal(RATINGS_WORDS.readerIntroFor(true), RATINGS_WORDS.readerIntro);
   });
 
   test("the anonymous answers: the intake's, from a day that is over, and nothing from today", async () => {
@@ -495,32 +614,10 @@ describe("3. the route the opened views send, on the intake's run", () => {
 // 4. The routes of the views left shut that email
 // ---------------------------------------------------------------------------
 
-/**
- * What Close it now answers each reader on the intake's run, with no check-in
- * open there: the register's gate first (the group's facilitator and an
- * admin, never the lead as such, as on an Autumn run), then nothing to close.
- */
-const CLOSES = {
-  zach: 409,
-  tess: 403,
-  nadia: 403,
-  claudia: 403,
-  lloyd: 403,
-  fern: 409,
-  kai: 403,
-  mo: 403,
-  keira: 403,
-  milo: 403,
-  noor: 403,
-  pia: 403,
-  yusuf: 403,
-  nico: 403,
-  drew: 403,
-  nobody: 403,
-  "signed out": 401,
-};
+/** Who reaches Close it now on the intake's run: the register's gate (the group's facilitator and an admin, never the lead as such, as on an Autumn run). */
+const CLOSES_IT = ["zach", "fern"];
 
-describe("4. a check-in for an intake: opened, closed or reminded about by nobody, and nobody emailed", () => {
+describe("4. a check-in's presses on an intake's run: opened and reminded about by nobody; closed by its facilitator and an admin; nobody emailed", () => {
   /** Spring Tuesdays' first register, taken: Mo and Gwen there. */
   const taken = () => {
     mock.timers.setTime(DURING_WEEK_ONE.getTime());
@@ -575,21 +672,114 @@ describe("4. a check-in for an intake: opened, closed or reminded about by nobod
     assert.equal(world.mail.length, 0, "a press emailed somebody");
   });
 
-  test("Close it now and Remind the facilitators: neither reaches an intake's run, and nobody is emailed", async () => {
+  test("Remind the facilitators, which emails them on a programme: through the combined form's own loader, no programme here for anybody, nobody emailed", async () => {
     taken();
     const before = everything();
-    const closes = {};
     for (const [who, what] of PERSONAS) {
-      const closed = await ask(who, R.checkInClose.POST, { groupId: TUESDAYS }, { body: { session: "w01" } });
-      closes[who ?? "signed out"] = closed.status;
-      if (closed.status === 409) assert.equal(closed.body.error, CHECK_IN_REFUSAL.notOpen, what);
-      // Remind is the admissions tree's, through the combined form's own loader: no programme here, for everybody.
       const reminded = await call(who, R.remind.POST, at(), { body: { groupId: TUESDAYS, sessionKey: "w01", emails: 1 } });
       assert.equal(reminded.status, who === null ? 401 : 404, `${what}: remind ${JSON.stringify(reminded.body)}`);
     }
-    // The register's gate first, then nothing open to close: the facilitator and an admin reach it.
-    assert.deepEqual(closes, CLOSES);
     assert.equal(world.mail.length, 0, "somebody was emailed");
     assert.equal(everything(), before, "something was written");
+  });
+
+  test("Close it now, which emails nobody on any run: the group's facilitator and an admin close the intake's check-in, everybody else is refused at the register's gate and changes nothing", async () => {
+    // The check-in in the store is written as the opener writes one: the
+    // opener refuses an intake's run, so none can be made here by it.
+    for (const [who, what] of PERSONAS) {
+      w.reset(surveysSeed());
+      world.db.poke("users/nadia", { admissionsReviewer: true });
+      taken();
+      const before = everything();
+      const closed = await ask(who, R.checkInClose.POST, { groupId: TUESDAYS }, { body: { session: "w01" } });
+      if (CLOSES_IT.includes(who)) {
+        assert.equal(closed.status, 200, `${what}: ${JSON.stringify(closed.body)}`);
+        const check = world.db.read(`surveys/${CHECK_IN}`);
+        assert.ok(check.closedAt instanceof Date, `${what}: the check-in was not closed`);
+        // The check-in's close is the only thing written.
+        const changed = world.db.paths().filter((path) => !before.includes(JSON.stringify([path, world.db.read(path)])));
+        assert.deepEqual(changed, [`surveys/${CHECK_IN}`], what);
+        // Once closed, it is not open to close again.
+        const again = await ask(who, R.checkInClose.POST, { groupId: TUESDAYS }, { body: { session: "w01" } });
+        assert.deepEqual([again.status, again.body.error], [409, CHECK_IN_REFUSAL.notOpen], what);
+      } else {
+        assert.equal(closed.status, who === null ? 401 : 403, `${what}: ${JSON.stringify(closed.body)}`);
+        assert.equal(everything(), before, `${what}: a refusal wrote something`);
+      }
+      assert.equal(world.mail.length, 0, `${what}: somebody was emailed`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Four more states of somebody on the intake's run
+// ---------------------------------------------------------------------------
+
+describe("5. a facilitator who also takes part, the facilitator of an archived group, a session's cover and a track lead", () => {
+  /**
+   * The four states laid on the world (`fourMoreStates`), Kai's answer to the
+   * survey at the end beside the others' (written as the others are, for the
+   * reason in this file's header), and the clock back after the run.
+   */
+  async function withFourStates() {
+    await fourMoreStates(w, (ms) => mock.timers.setTime(ms));
+    const rows = { [`surveys/${AFTER}`]: world.db.read(`surveys/${AFTER}`) };
+    answered(rows, AFTER, "kai", null, TERM);
+    for (const [path, doc] of Object.entries(rows)) if (path !== `surveys/${AFTER}`) world.db.seed(path, doc);
+    mock.timers.setTime(LATER.getTime());
+  }
+
+  test("what the opened views hand the lead and an admin: none of the four named on a survey's views; Ratings lists the facilitator who takes part among that group's fellows, and nothing of the archived group, the cover or the track lead", async () => {
+    await withFourStates();
+    for (const who of ["tess", "zach"]) {
+      for (const [label, Page, params] of [
+        ["Before", PAGES.before, at()],
+        ["End", PAGES.end, at()],
+        ["Follow-ups", PAGES.followUps, at()],
+        ["the results at the end", PAGES.results, at({ surveyId: AFTER })],
+      ]) {
+        const page = await draw(who, Page, params);
+        assertNamesNobody(served(page), `${who}, ${label}`, ["kai", "tomas", "iris", "rhea"]);
+      }
+      // The survey at the end counts Kai's answer with the others', and names nobody.
+      assert.ok((await draw(who, PAGES.end, at())).text.includes("4 of 4 answered"), who);
+      const ratings = await draw(who, PAGES.ratings, at());
+      assert.ok(ratings.text.includes("Kai Robertson"), `${who}: Kai, a fellow of Spring Tuesdays`);
+      for (const absent of ["Spring Fridays", "Tomas Rey", "Iris Walker", "Rhea Vance"]) {
+        assert.ok(!ratings.text.includes(absent), `${who}: ${absent}`);
+      }
+      const reports = await draw(who, PAGES.reports, at());
+      for (const absent of ["Spring Fridays", "Tomas Rey", "Iris Walker", "Rhea Vance"]) {
+        assert.ok(!reports.text.includes(absent), `${who}: ${absent} on the reports`);
+      }
+    }
+  });
+
+  test("what each of the four is handed: no view of the intake's surveys, sent away by the admissions pages' gate", async () => {
+    await withFourStates();
+    for (const who of ["kai", "tomas", "iris", "rhea"]) {
+      for (const [label, Page, params] of [...OPENED.map(([name, Page, params]) => [name, Page, params]), ["the tab", PAGES.overview, at()], ["Check-ins", PAGES.checkIns, at()]]) {
+        assert.equal((await draw(who, Page, params)).to, "/dashboard", `${who}: ${label}`);
+      }
+    }
+  });
+
+  test("a rating: the lead rates the facilitator who takes part; the archived group's facilitator, the cover and the track lead rate nobody; nobody is emailed", async () => {
+    await withFourStates();
+    const rated = await ask("tess", R.rating.POST, { groupId: TUESDAYS }, { body: { uid: "kai", answers: { f2: 4 } } });
+    assert.equal(rated.status, 200, JSON.stringify(rated.body));
+    const before = everything();
+    for (const [who, groupId, uid] of [
+      ["tomas", FRIDAYS, "mo"],
+      ["iris", TUESDAYS, "mo"],
+      ["rhea", TUESDAYS, "mo"],
+      // Kai facilitates Spring Thursdays, and only takes part in Tuesdays.
+      ["kai", TUESDAYS, "mo"],
+    ]) {
+      const answer = await ask(who, R.rating.POST, { groupId }, { body: { uid, answers: { f2: 3 } } });
+      assert.equal(answer.status, 403, `${who}: ${JSON.stringify(answer.body)}`);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
   });
 });
