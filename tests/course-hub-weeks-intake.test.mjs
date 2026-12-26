@@ -196,7 +196,7 @@ const ask = (who, handler, params, { body, query = "", viewAs = false } = {}) =>
 // ---------------------------------------------------------------------------
 
 describe("1. a week's page, its history, its preview and Copy weeks, for an intake", () => {
-  test("the intake's lead and an admin: the intake's own week, drawn as the board draws a programme's, and nothing written", async () => {
+  test("the intake's lead and an admin: the intake's own week, drawn as a programme's is, and nothing written", async () => {
     const before = everything();
     for (const who of ["tess", "zach"]) {
       const page = await draw(who, WeekPage, at("w01"));
