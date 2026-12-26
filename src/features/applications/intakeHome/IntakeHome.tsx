@@ -325,9 +325,12 @@ function People({ card }: { card: PeopleCard }) {
       )}
       <div className={styles.cardFoot}>
         <span className={styles.quiet}>{`Showing ${card.rows.length} of ${card.total}`}</span>
-        <Link href={card.href} className={styles.textLink}>
-          See everybody
-        </Link>
+        {/* Only while there are more people than the card draws. */}
+        {card.href && (
+          <Link href={card.href} className={styles.textLink}>
+            See everybody
+          </Link>
+        )}
       </div>
     </Card>
   );

@@ -59,6 +59,7 @@ const tabList = await w.loadTs(join("features", "applications", "editor", "progr
 const hubPages = await w.lib("applications", "intakes", "hubPages.ts");
 const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
 const HomePage = (await w.loadTs(join(HUB, "(tabs)", "home", "page.tsx"))).default;
+const IntakeHomeView = (await w.loadTs(join("features", "applications", "intakeHome", "IntakeHome.tsx"))).default;
 const Layout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 const AddressPage = (await w.loadTs(join(HUB, "page.tsx"))).default;
 const CoursesPage = (await w.loadTs(join("app", "(app)", "admin", "admissions", "programmes", "page.tsx"))).default;
@@ -789,6 +790,76 @@ describe("4. the home, the head and the intake's own address", () => {
       assert.doesNotMatch(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/tess"`), who);
       assert.match(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/amara"`), who);
     }
+  });
+
+  test("People: the card's rows and its counts are one list, Everybody, with the site's admins among its rows", async () => {
+    // The world: Tess leads, Lloyd reviews, Rahul and Sofia facilitate, Amara, Dev and Bea are coming, and Zach is the
+    // site's admin, named on nothing of the course. Eight in all: the card draws seven, and the eighth is Zach.
+    fresh();
+    for (const who of ["zach", "tess"]) {
+      const drawn = await drawHome(who);
+      const card = homeOf(drawn).people;
+      const everybody = card.filters.find((filter) => filter.key === "everybody").count;
+      assert.equal(card.total, everybody, `${who}: the card's total is not its Everybody count`);
+      assert.equal(card.total, 8, who);
+      assert.equal(card.rows.length, 7, who);
+      assert.equal(card.href, `${INTAKE_PATH}/people`, `${who}: there are more people than the card draws, so See everybody is drawn`);
+      assert.match(drawn.text, /Showing 7 of 8 See everybody/, who);
+    }
+    // Whoever the card counts, it lists: every row of Everybody, the admin among them, with the word the card's count
+    // uses, and nobody it does not count.
+    const { view } = await w.lib("applications", "intakes", "everybody", "load.ts").then((lib) => lib.loadEverybodyOnIntake(world.db, w.sessionOf("zach"), TERM, INTAKE, NOW));
+    const rows = homeLib.everybodyRowsOf(view, INTAKE_PATH);
+    assert.equal(rows.length, view.counts.everybody);
+    const zach = rows.find((row) => row.uid === "zach");
+    assert.deepEqual([zach.pills, zach.group, zach.href], [[{ label: "Admin", tone: "accent" }], "None", null]);
+    assert.equal(rows.at(-1).uid, "zach", "an admin named on nothing of the course comes after everybody who is");
+  });
+
+  test("People: an admin with no role is a row, and See everybody is drawn only when there are more people than the card shows", async () => {
+    const role = (kind) => ({ kind, from: "term", standing: "holds" });
+    const person = (uid, name, kinds, filters, isAdmin = false) => ({ uid, name, email: null, isAdmin, roles: kinds.map(role), filters });
+    const counts = (over) => ({ everybody: 0, participants: 0, facilitators: 0, reviewers: 0, leads: 0, admins: 0, offered: 0, coming: 0, left: 0, "gave-back": 0, ...over });
+    const view = (people, admins, over) => ({ termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "AGI Strategy", reader: "admin", runId: null, people, admins, counts: counts(over) });
+    // The tester's world: the lead, two reviewers and the site's admin. The admin who also reviews is listed once.
+    const lead = person("lena", "Lena Marsh", ["lead"], ["everybody", "leads"]);
+    const rowan = person("rowan", "Rowan Thorne", ["reviewer"], ["everybody", "reviewers"]);
+    const both = person("sabi", "Sabi Oaks", ["reviewer"], ["everybody", "reviewers", "admins"], true);
+    // Somebody who gave a place back is listed under their own filter, never Everybody, and a lapsed role under none.
+    const gone = { ...person("gus", "Gus Gone", [], ["gave-back"]), roles: [] };
+    const lapsed = { ...person("lou", "Lou Lapsed", [], []), roles: [{ kind: "reviewer", from: "term", standing: "lapsed" }] };
+    const card = homeLib.peopleCardOf(
+      view([lead, rowan, both, gone, lapsed], [{ uid: "ada", name: "Ada Quill", email: null }, { uid: "sabi", name: "Sabi Oaks", email: null }], {
+        everybody: 4,
+        reviewers: 2,
+        leads: 1,
+        admins: 2,
+        "gave-back": 1,
+      }),
+      INTAKE_PATH,
+    );
+    assert.deepEqual(card.rows.map((row) => [row.name, row.pills.map((pill) => pill.label).join(" ")]), [
+      ["Lena Marsh", "Lead"],
+      ["Rowan Thorne", "Reviewer"],
+      ["Sabi Oaks", "Admin Reviewer"],
+      ["Ada Quill", "Admin"],
+    ]);
+    assert.equal(card.total, 4);
+    assert.equal(card.filters.find((filter) => filter.key === "everybody").count, card.rows.length, "the card counts somebody it does not list");
+    assert.equal(card.filters.find((filter) => filter.key === "admins").count, 2);
+    assert.equal(card.href, null, "every person is shown: See everybody leads nowhere new");
+    // Drawn: "Showing 4 of 4", the admin's row, and no See everybody.
+    fresh();
+    const home = homeOf(await drawHome("zach"));
+    const drawn = await w.draw(() => IntakeHomeView({ home: { ...home, people: card } }), "zach", on());
+    assert.match(drawn.text, /Ada Quill Admin None/);
+    assert.match(drawn.text, /Showing 4 of 4/);
+    assert.ok(!drawn.text.includes("See everybody"), "See everybody is drawn with nobody more to see");
+    // One more person than the card draws: the eighth is not drawn, and See everybody is.
+    const many = Array.from({ length: 7 }, (_, at) => person(`p${at}`, `Person ${at}`, ["reviewer"], ["everybody", "reviewers"]));
+    const more = homeLib.peopleCardOf(view(many, [{ uid: "ada", name: "Ada Quill", email: null }], { everybody: 8, reviewers: 7, admins: 1 }), INTAKE_PATH);
+    assert.deepEqual([more.total, more.rows.length, more.href], [8, homeLib.PEOPLE_ROWS, `${INTAKE_PATH}/people`]);
+    assert.ok(!more.rows.some((row) => row.uid === "ada"));
   });
 
   test("a check-in with answers and a comment: an admin is sent each group's count, the lead no count, no answer and no comment", async () => {
