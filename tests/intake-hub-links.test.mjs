@@ -23,13 +23,18 @@
  *  1. AS THE INTAKE'S LEAD, AND AS AN ADMIN: every page the list names
  *     answers something other than "There is no programme here"; every link
  *     it draws into the hub leads to a page on the list (or to a forward
- *     that lands on one), and that page answers them; and a link that matches
- *     no page of the hub fails by name.
+ *     that lands on one), and that page answers them, never saying the
+ *     group or the person it was opened for is not there; and a link that
+ *     matches no page of the hub fails by name.
  *  2. AS THE INTAKE'S REVIEWER: each page that is not theirs sends them to
  *     the intake's Review tab, in the same words on every page, and no page
- *     offers them a way anywhere else in the hub. Review opens for them.
- *  3. The links this walk found shut once, each now drawn for the lead and
- *     leading where it says, and none drawn for somebody the page is not for.
+ *     offers them a way anywhere else in the hub. Review opens for them;
+ *     Ready to send, the deciders' alone, answers them as no programme, as it
+ *     always has, and nothing drawn for them leads there.
+ *  3. Link by link: the Weeks list's Review and Notes, a group's page's way
+ *     back and its Set the time, All groups' Publish and room pages, and the
+ *     tabs, each drawn for an intake exactly where its page opens, and a
+ *     combined form's as before.
  */
 import { after, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -76,6 +81,8 @@ const NO_TIME = "agi-spring-2027-no-time__grp00012";
 /** A group of Autumn's run with no day or time, for the page Autumn draws it. */
 const AUTUMN_NO_TIME = "agi-strategy-autumn-no-time__grp00013";
 const NO_PROGRAMME = "There is no programme here";
+/** The calm answers of a page about one group or one person who is not there: no link may lead to one. */
+const NOT_THERE = ["That group isn’t here", "Nobody to show here", "There’s no coursework to show here", "This person doesn’t hold a place on this course."];
 
 /** One application to the intake with a place sent and taken up, as the send and the reply leave it. */
 function placeSent(uid, name) {
@@ -266,6 +273,13 @@ describe("1. every page and every link, as the intake's staff", () => {
         if (!INTAKE_HUB_PAGES.has(entry.resolved.matched.path)) offList.push(`${link.from} -> ${link.href}`);
       }
       assert.deepEqual(offList, [], "a link leads to a page that does not open for an intake");
+      // Nor does a link lead to somebody or a group the page it opens says is not there.
+      const notThere = [];
+      for (const link of links) {
+        const entry = seen.get(link.href.replace(/#.*$/, ""));
+        if (entry && !entry.drawn.to && NOT_THERE.some((words) => entry.drawn.text.includes(words))) notThere.push(`${link.from} -> ${link.href}`);
+      }
+      assert.deepEqual(notThere, [], "a link leads to a page that says what it names is not there");
       // The walk reaches every page the list names, and the pages it was written for.
       const reached = new Set([...seen.keys()].map(pathOf).filter((path) => path !== null));
       for (const path of INTAKE_HUB_PAGES) assert.ok(reached.has(path), `${path} was not drawn`);
