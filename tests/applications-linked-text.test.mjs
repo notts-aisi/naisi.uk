@@ -932,11 +932,21 @@ const BUILT = new Map([
   [
     "src/features/applications/groups/PeopleInGroups.tsx",
     {
-      built: ["boardHref", "groupPagePath(view.roundId, view.programmeId, group.id)", "publishHref", "publishHref", "publishHref", 'withShow(boardHref, "rings")', "withShow(`${boardHref}/times`, show)"],
+      built: [
+        "boardHref",
+        "groupPagePath(view.roundId, view.programmeId, group.id)",
+        "publishHref",
+        "publishHref",
+        "publishHref",
+        'withShow(boardHref, "rings")',
+        "withShow(`${boardHref}/times`, show)",
+        "withShow(`${boardHref}/sessions`, show)",
+      ],
       from:
         "a group's own page under the Groups tab, from the form's, the programme's and the group's ids, encoded (`groupPagePath`); " +
         "the board's own address (`groupsPath`, from the form's and the programme's ids) for Show as Columns, and with `?show=rings` " +
-        "added by `withShow` for Rings; and Publish's page and the Times view under it, carrying on how the board is shown. Nothing anybody typed",
+        "added by `withShow` for Rings; and Publish's page and the Times view under it (All groups, for an intake's empty board), " +
+        "carrying on how the board is shown. Nothing anybody typed",
     },
   ],
   [

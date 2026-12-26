@@ -9,7 +9,7 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import { publishLinkWords } from "@/features/applications/groups/peopleInGroupsWords";
 import { ADD_A_GROUP } from "@/lib/courses/groupTimes/words";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
-import { addGroupOffer } from "@/lib/applications/handover/timesLoad";
+import { addGroupOffer } from "@/lib/courses/groupTimes/offer";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import { loadAllGroups } from "@/lib/courses/allGroups/load";
