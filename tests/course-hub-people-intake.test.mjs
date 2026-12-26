@@ -16,14 +16,14 @@
  *
  *  - Amara and Rahul said they are coming and are in Group A, told; Milo
  *    finished in Group A; Dev is in Group B and not told yet; Lena is in
- *    Group B, put back after a take-off; Bea said she is coming and is in no
+ *    Group B, put back after a take-off; Bea said they are coming and is in no
  *    group; Tariq has not answered; Pia's place is a second place an admin
- *    sent; Nina said she can't make it; Omar left the run; Ines was taken off.
+ *    sent; Nina said they can't make it; Omar left the run; Ines was taken off.
  *  - Kofi was told not this time and Hana is on hold: neither holds a place.
  *    Hana has a told seat in Group A all the same (planted: a seat with no
  *    place behind it), which no page here may treat as a place.
  *  - Alignment Research, Nadia's intake, is joined by invitation: Pia
- *    accepted, Bea accepted one an admin made her second place, Kofi has not
+ *    accepted, Bea accepted one an admin made Bea's second place, Kofi has not
  *    answered, Sana said no thanks.
  *
  * Autumn's combined form beside it is the hand-over world's, Claudia leading
@@ -710,7 +710,7 @@ const ROUTES = [
     mail: MOVE_MAIL,
   },
   {
-    label: "the week Amara has been in her group since",
+    label: "the week Amara has been in Group A since",
     handler: R.joined.POST,
     params: about("amara"),
     body: () => ({ weekNumber: 2, reason: "Joined a week late, by arrangement." }),
@@ -781,7 +781,7 @@ describe("4. every route the pages send, about somebody on the intake", () => {
 
   test("somebody who holds no place on the intake is refused, though a seat on its run would do for the run", async () => {
     fresh();
-    // Hana is on hold, and has a told seat in Group A: the run's own plan would move her.
+    // Hana is on hold, and has a told seat in Group A: the run's own plan would move Hana.
     const plan = await w.lib("courses", "staffMove", "plan.ts");
     world.course = true;
     const facts = await plan.readMoveFacts(world.db, SPRING, "hana");
