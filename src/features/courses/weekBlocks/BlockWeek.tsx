@@ -922,7 +922,8 @@ export default function BlockWeek({
         <WeekSavesProvider registry={saves.registry}>
           <PageEnter direction="up" className={styles.sectioned}>
             <div className={styles.headArea}>{header}</div>
-            <nav className={styles.sectionsNav} aria-label={SECTIONS_NAV}>
+            {/* Busy until the person's own work has loaded and the section that starts open is settled. */}
+            <nav className={styles.sectionsNav} aria-label={SECTIONS_NAV} aria-busy={chosen === null ? true : undefined}>
               {thisWeekNode}
             </nav>
             <div className={styles.main}>
@@ -961,7 +962,8 @@ export default function BlockWeek({
   }
 
   return (
-    <div className={styles.page}>
+    // A week not in sections keeps its reading width, on a page the shell lets run wider for a week in sections.
+    <div className={`${styles.page} ${styles.reading}`}>
       <div className={`${weekly.bar} ${styles.phoneBar}`}>
         <div className={weekly.barStart}>
           {/* Before groups go out the run's home is not theirs yet: back is My programmes. */}
@@ -1150,23 +1152,7 @@ function ThisWeekBox({
           // A row with nothing to do this week, and a row that is only offered
           // (the hands-on route): neither is counted, and both carry the drawn
           // line rather than a mark that says done or not done.
-          if (row.type === "none" || row.type === "optional") {
-            return (
-              <li key={index} className={styles.task}>
-                <NoneMark />
-                <div className={styles.taskBody}>
-                  <p className={styles.taskWhat}>
-                    <span className={styles.srOnly}>{row.type === "none" ? TASK_MARK_WORDS.none : TASK_MARK_WORDS.optional}: </span>
-                    {row.what}
-                  </p>
-                  <p className={styles.taskMeta}>
-                    {row.time && <span className={styles.mono}>{row.time}</span>}
-                  </p>
-                  {row.note && <p className={styles.taskWhen}>{row.note}</p>}
-                </div>
-              </li>
-            );
-          }
+          if (row.type === "none" || row.type === "optional") return <UncountedRow key={index} row={row} />;
           const needs = taskNeeds(blocks, row);
           // A task waiting on the facilitator's slip (the slip the one thing
           // left in it) says "Waiting" in place of not done. It stays in the
@@ -1226,6 +1212,28 @@ function ThisWeekBox({
   );
 }
 
+/**
+ * A row of the stored This week with nothing to do this week, or one that is
+ * only offered (the hands-on route): neither is counted, and both carry the
+ * drawn line rather than a mark that says done or not done, with what the
+ * row says, its time and its note.
+ */
+function UncountedRow({ row }: { row: Extract<ThisWeekRow, { type: "none" | "optional" }> }) {
+  return (
+    <li className={styles.task}>
+      <NoneMark />
+      <div className={styles.taskBody}>
+        <p className={styles.taskWhat}>
+          <span className={styles.srOnly}>{row.type === "none" ? TASK_MARK_WORDS.none : TASK_MARK_WORDS.optional}: </span>
+          {row.what}
+        </p>
+        <p className={styles.taskMeta}>{row.time && <span className={styles.mono}>{row.time}</span>}</p>
+        {row.note && <p className={styles.taskWhen}>{row.note}</p>}
+      </div>
+    </li>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // This week, worked out from the sections; a section that opens and closes
 // ---------------------------------------------------------------------------
@@ -1235,8 +1243,12 @@ function ThisWeekBox({
  * of a week written before sections) with its time and what finishes it, a
  * done mark for somebody taking part, "Next" on the first not done, the
  * week's time when every section has its minutes, and the count with its
- * bar. Each row takes the reader to its section. Under the rows, what the
- * stored This week says under its table, and its "In all", as before.
+ * bar. Each row takes the reader to its section (and names it, for a screen
+ * reader, by `aria-controls`). Under the rows, the stored This week's rows
+ * that count nothing (nothing to do this week, only offered) with their own
+ * words, time and note, then what it says under its table, and its "In all",
+ * all as before: a week stored before sections reads with every line its
+ * authors wrote.
  */
 function SectionsThisWeek({
   rows,
@@ -1256,7 +1268,7 @@ function SectionsThisWeek({
   totalMinutes: number | null;
   /** The count and its words, or null for somebody only reading, or a week that counts nothing. */
   count: { words: string; done: number; of: number } | null;
-  /** The week's own This week block, for the lines under its table; null for a week with none. */
+  /** The week's own This week block, for its rows that count nothing and the lines under its table; null for a week with none. */
   stored: ThisWeekBlock | null;
   learner: boolean;
   done: (row: SectionRow) => boolean;
@@ -1291,6 +1303,7 @@ function SectionsThisWeek({
                 type="button"
                 className={styles.sectionRow}
                 aria-current={selected === row.id ? "true" : undefined}
+                aria-controls={anchor(row.id)}
                 onClick={() => onPick(row.id)}
               >
                 {!row.counted ? <NoneMark /> : isDone ? <DoneMark /> : <NumberMark n={row.number} />}
@@ -1318,6 +1331,9 @@ function SectionsThisWeek({
             </li>
           );
         })}
+        {(stored?.rows ?? []).map((row, index) =>
+          row.type === "none" || row.type === "optional" ? <UncountedRow key={`stored-${index}`} row={row} /> : null,
+        )}
       </ul>
       {stored?.total && <p className={styles.inAll}>{inAllWords(stored.total)}</p>}
       {stored && <Prose prose={stored.note} className={styles.twNote} linkClassName={styles.inlineLink} tableClassName={styles.table} codeClassName={styles.code} />}

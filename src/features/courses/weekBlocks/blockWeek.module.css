@@ -14,6 +14,16 @@
   container-name: blockweek;
 }
 
+/* A week not in sections keeps the reading width it always had. The shell
+   lets a member's week page run to 100rem, for a week in sections; this one
+   stays at the 71rem its page held under the shell's usual cap (76rem less
+   its 2.5rem on each side), centred, so "On this page" sits beside the week
+   and never drifts to the far edge of a wide screen. */
+.reading {
+  max-width: 71rem;
+  margin-inline: auto;
+}
+
 /* The bar over the page on a phone: back, and which week. */
 .page .phoneBar {
   display: none;
@@ -1216,7 +1226,20 @@
    On a phone: the head, This week, then the week with each section a
    button that opens and closes it. On a laptop (the page itself at 60rem
    and wider): This week down the left as the way to each section, the one
-   chosen in the middle, and from 76rem the session card on the right. */
+   chosen in the middle, and from 70rem the session card on the right.
+
+   THE WIDTHS, worked out from the shell (AppShell.module.css): beside the
+   open side menu (14.5rem) a member's week page is the window less 14.5rem,
+   less the wide page's 2.5rem on the left and 1rem on the right, to at most
+   100rem less those two. At a 1440 window that is 72rem; at 1280, 62rem;
+   at 1920, 96.5rem (the 100rem cap). At 960 and below the shell drops the
+   side menu and keeps 1rem each side, so the page is 58rem: one column.
+   From 70rem the three columns are 15rem, the middle and 16rem with two
+   1.5rem gaps, so the middle is at least 70 - 31 - 3 = 36rem (38rem at
+   1440, and 37rem there behind a 15px scroll bar). Between 60rem and 70rem
+   the two columns are 16rem and the middle, at least 42.5rem. Every track
+   is a fixed rem range or minmax(0, ...), and their sum never passes the
+   page, so nothing scrolls sideways at any width. */
 
 .sectioned {
   display: grid;
@@ -1482,9 +1505,9 @@
   }
 }
 
-@container blockweek (min-width: 76rem) {
+@container blockweek (min-width: 70rem) {
   .sectioned {
-    grid-template-columns: minmax(14rem, 15rem) minmax(0, 1fr) minmax(15rem, 17rem);
+    grid-template-columns: minmax(13rem, 15rem) minmax(0, 1fr) minmax(14rem, 16rem);
     grid-template-areas:
       "head head head"
       "nav main side";
