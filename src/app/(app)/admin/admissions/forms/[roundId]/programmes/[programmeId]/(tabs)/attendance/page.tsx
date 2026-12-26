@@ -68,6 +68,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * ticked each source and the group's reflections, a facilitator's own among
  * them, marked as theirs. Worked out from the run's own calendar; nothing
  * about anybody is read for it.
+ *
+ * ON AN INTAKE the group's week and the written answers card draw no link:
+ * the pages they lead to (`../../week`, `../../question`) read a combined form
+ * alone and would say there is no programme here. Each card still says what
+ * it says.
  */
 export default async function ProgrammeAttendancePage({
   params,
@@ -85,7 +90,8 @@ export default async function ProgrammeAttendancePage({
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
-    return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" />;
+    // A reviewer goes back to what they are here for: an intake's Review tab, or the combined form's Applications.
+    return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" perCourse={outcome.perCourse === true} />;
   }
   const { view, form } = outcome;
   if (!view.run) return <RunBlank view={view} />;
@@ -138,8 +144,11 @@ export default async function ProgrammeAttendancePage({
           id: group.id,
           name: group.name,
           weekNumber: weekOfGroup(records.run, group, now)?.weekNumber ?? null,
-          // A page of this site written out from ids, never from stored text.
-          href: `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`,
+          // A page of this site written out from ids, never from stored text. Not on an intake: the lead's view of a
+          // group's week reads a combined form alone, so for an intake it would say there is no programme here.
+          href: perCourse
+            ? null
+            : `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`,
         }))
       : null;
   return (
@@ -151,6 +160,7 @@ export default async function ProgrammeAttendancePage({
         programmeName={view.programmeName}
         initialGroup={model.groups.some((group) => group.id === asked) ? asked : "all"}
         personHrefs={personHrefs}
+        perCourse={perCourse}
       />
       {writtenQueues && liveGroups.length > 0 && (
         <div className={facilitator.leadNotes}>
@@ -161,11 +171,14 @@ export default async function ProgrammeAttendancePage({
                 id: group.id,
                 name: group.name.trim() || "Untitled group",
                 weeks: (writtenQueues.get(group.id) ?? []).map((row) => row.weekNumber),
-                href: firstQuestionHref(
-                  `${questionPath}?group=${encodeURIComponent(group.id)}`,
-                  (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null,
-                  "answer",
-                ),
+                // Not on an intake: the page of one question reads a combined form alone, so it would say there is no programme here.
+                href: perCourse
+                  ? null
+                  : firstQuestionHref(
+                      `${questionPath}?group=${encodeURIComponent(group.id)}`,
+                      (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null,
+                      "answer",
+                    ),
               }))}
           />
         </div>

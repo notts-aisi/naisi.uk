@@ -4,6 +4,7 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import WeekNotesScreen from "@/features/courses/weekNotes/WeekNotesScreen";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadWeekNotes } from "@/lib/courses/weekNotes/store";
 import { WEEK_NOTES_WORDS } from "@/lib/courses/weekNotes/words";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -63,9 +64,11 @@ export default async function WeekNotesPage({
       </Refusal>
     );
   }
+  // On an intake the lead has nowhere to add notes of their own yet, and the page says so.
+  const perCourse = isPerCourseReading(outcome.form);
   return page.viewer === "admin" ? (
-    <WeekNotesScreen viewer="admin" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} />
+    <WeekNotesScreen viewer="admin" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} perCourse={perCourse} />
   ) : (
-    <WeekNotesScreen viewer="lead" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} />
+    <WeekNotesScreen viewer="lead" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} perCourse={perCourse} />
   );
 }

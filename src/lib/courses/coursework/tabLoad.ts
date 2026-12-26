@@ -95,7 +95,7 @@ export type CourseworkTabView = {
 
 export type CourseworkTabOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
   | { status: "ok"; view: CourseworkTabView };
 

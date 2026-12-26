@@ -103,8 +103,8 @@ export default function ReviewQueueCard({
 export function LeadWrittenAnswersCard({
   groups,
 }: {
-  /** Each group, with the week of each answer waiting in it. */
-  groups: Array<{ id: string; name: string; weeks: number[]; href: string }>;
+  /** Each group, with the week of each answer waiting in it, and the way to write feedback (none: no way in drawn). */
+  groups: Array<{ id: string; name: string; weeks: number[]; href: string | null }>;
 }) {
   return (
     <section className={weekly.card} aria-labelledby="lead-written-answers">
@@ -120,9 +120,11 @@ export function LeadWrittenAnswersCard({
               <span className={facilitator.personName}>{group.name}</span>
               <span className={facilitator.queueMeta}>{toWriteWords(group.weeks)}</span>
             </span>
-            <Link href={group.href} className={facilitator.buttonGhost} aria-label={`${WRITE_FEEDBACK}: ${group.name}`}>
-              {WRITE_FEEDBACK}
-            </Link>
+            {group.href && (
+              <Link href={group.href} className={facilitator.buttonGhost} aria-label={`${WRITE_FEEDBACK}: ${group.name}`}>
+                {WRITE_FEEDBACK}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

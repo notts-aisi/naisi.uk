@@ -74,7 +74,8 @@ export default async function PersonCourseworkPage({
   const outcome = db && isAddressableId(uid) ? await loadPersonCoursework(db, user, roundId, programmeId, uid, query.week ?? null) : null;
   const tabPath = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/coursework`;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" />;
+  // A reviewer goes back to what they are here for: an intake's Review tab, or the combined form's Applications.
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Coursework" perCourse={outcome.perCourse === true} />;
   if (outcome.status === "blank") {
     return (
       <ApplicationsRoot className={shared.page}>

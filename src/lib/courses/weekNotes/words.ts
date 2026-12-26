@@ -151,8 +151,13 @@ export const WEEK_NOTES_WORDS = {
   // The lead's page.
   leadEmpty: "No notes from this week are kept for the programme’s leads yet.",
   leadLine: "Admins choose which notes the programme’s leads read. You can add notes of your own on a person’s page.",
+  /** The same line on an intake, where a lead has no column of notes on a person's page yet. */
+  leadLineCourse: "Admins choose which of these notes the course’s lead reads.",
 
   // The foot.
   foot: (weekNumber: number) =>
     `Nothing goes on their profile until an admin saves it. A saved note says it was drafted by Claude from week ${weekNumber} and who checked it. Admins and the programme’s leads read it, and leads can add notes of their own. It’s part of a copy of their data if they ask.`,
+  /** The foot on an intake: its lead reads the notes kept for leads, and has nowhere to add their own yet. */
+  footCourse: (weekNumber: number) =>
+    `Nothing goes on their profile until an admin saves it. A saved note says it was drafted by Claude from week ${weekNumber} and who checked it. Admins read it, and the course’s lead reads the notes kept for leads. It’s part of a copy of their data if they ask.`,
 } as const;

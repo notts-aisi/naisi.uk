@@ -144,6 +144,7 @@ function ByPerson({
   footerName,
   footerTotals,
   personHrefs,
+  perCourse,
 }: {
   model: RunAttendance;
   groups: GridGroup[];
@@ -151,6 +152,8 @@ function ByPerson({
   footerTotals: GridWeekTotal[];
   /** Each name's page on the programme, where it would open for this reader. */
   personHrefs: Readonly<Record<string, string>>;
+  /** An intake of a per-course term: its people are told their group by no press on these pages. */
+  perCourse: boolean;
 }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const columns = model.weeks.length + 2;
@@ -214,7 +217,9 @@ function ByPerson({
                 <tr>
                   <td colSpan={columns} className={styles.emptyRow}>
                     {group.notYetTold
-                      ? "Nobody in this group has been told their group yet, so the register is empty until Publish tells them."
+                      ? perCourse
+                        ? "Nobody in this group has been told their group yet, so the register is empty until they are."
+                        : "Nobody in this group has been told their group yet, so the register is empty until Publish tells them."
                       : "Nobody is in this group yet."}
                   </td>
                 </tr>
@@ -384,6 +389,7 @@ export default function ProgrammeAttendance({
   programmeName,
   initialGroup = "all",
   personHrefs = {},
+  perCourse = false,
 }: {
   model: RunAttendance;
   roundId: string;
@@ -398,6 +404,8 @@ export default function ProgrammeAttendance({
    * is drawn as words, as before.
    */
   personHrefs?: Readonly<Record<string, string>>;
+  /** An intake of a per-course term, whose register says nothing of Publish. */
+  perCourse?: boolean;
 }) {
   const [view, setView] = useState<"person" | "week">("person");
   const [shown, setShown] = useState<string>(
@@ -483,7 +491,7 @@ export default function ProgrammeAttendance({
       </div>
 
       {view === "person" ? (
-        <ByPerson model={model} groups={groups} footerName={footerName} footerTotals={footerTotals} personHrefs={personHrefs} />
+        <ByPerson model={model} groups={groups} footerName={footerName} footerTotals={footerTotals} personHrefs={personHrefs} perCourse={perCourse} />
       ) : (
         <ByWeek model={model} groups={groups} footerName={footerName} footerTotals={footerTotals} />
       )}
