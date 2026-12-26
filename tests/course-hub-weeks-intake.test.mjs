@@ -413,8 +413,10 @@ async function savedWeek() {
  * request typed by hand, which the week page no longer offers them).
  *
  * `ok` is what each of them is answered, the action done: every row is seeded
- * so that it reaches its action (`needs: "save"` makes a save first). Two rows
- * are answered other than 200 on purpose, and say why.
+ * so that it reaches its action (`needs`: a save made first, the week
+ * published, or the hold taken by the caller). One row is answered other than
+ * 200 on purpose, and says why. The guide rows record the route as it is, not
+ * as intended: it closes to an intake's lead when each term has its own copy.
  */
 const LEAD = ["zach", "tess"];
 const WEEK_ONE = syntheticGuideMarkdown().replace("# Week 3:", "# Week 1:");
