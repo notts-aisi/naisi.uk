@@ -72,14 +72,23 @@ const JOIN_OPTIONS: { value: JoinMode; label: string }[] = [
   { value: "invitation", label: "By invitation" },
 ];
 
-export default function IntakeSettings({ view, now }: { view: SetUpView; now: string }) {
+export default function IntakeSettings({
+  view,
+  now,
+  editDates = false,
+}: {
+  view: SetUpView;
+  now: string;
+  /** Open the Dates card's fields at once (`?edit=dates`). */
+  editDates?: boolean;
+}) {
   const at = new Date(now);
   const admin = view.reader === "admin";
   const locked = view.takenOff;
 
   // Dates.
   const dates = useIntakeSave(view.termId, view.intakeId);
-  const [datesForm, setDatesForm] = useState<DatesForm | null>(null);
+  const [datesForm, setDatesForm] = useState<DatesForm | null>(() => (editDates && !locked ? datesFormOf(view) : null));
   const datesFrom = datesFormOf(view);
   const weeksFixed = weeksNote(view);
 
@@ -134,7 +143,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                   <HydratedUiButton
                     type="button"
                     onClick={async () => {
-                      const built = datesBody(datesForm, datesFrom, view.timeline, view.week1Fixed);
+                      const built = datesBody(datesForm, datesFrom, view.timeline, view.week1Fixed, view.groupsOut ? null : view.plan);
                       if (!built.ok) return dates.fail(built.error);
                       if (await dates.save(built.body)) setDatesForm(null);
                     }}

@@ -439,7 +439,7 @@ describe("2. opening applications waits for what the steps say, and nothing else
     // The form shows the plan's four weeks as one part; saved as it stands, they are stored.
     const form = datesForm.datesFormOf(view);
     assert.deepEqual(form.parts.map((part) => part.weeks), [4]);
-    const built = datesForm.datesBody(form, datesForm.datesFormOf(view), view.timeline, view.week1Fixed);
+    const built = datesForm.datesBody(form, datesForm.datesFormOf(view), view.timeline, view.week1Fixed, view.plan);
     assert.equal(built.ok, true);
     assert.equal(built.body.writeWeekPlan, true, "the weeks are sent although nothing in the form changed");
     const saved = await put("nadia", built.body);
@@ -450,8 +450,39 @@ describe("2. opening applications waits for what the steps say, and nothing else
     // The run's plan is as it was: the same four weeks.
     assert.deepEqual(world.db.read(`courseRuns/${RUN_TWO}`).weekPlan.map((slot) => slot.weekNumber), [1, 2, 3, 4]);
     // Saved again unchanged, the weeks are no longer sent.
-    const again = datesForm.datesBody(datesForm.datesFormOf(view), datesForm.datesFormOf(view), view.timeline, view.week1Fixed);
+    const again = datesForm.datesBody(datesForm.datesFormOf(view), datesForm.datesFormOf(view), view.timeline, view.week1Fixed, view.plan);
     assert.equal(again.body.timeline, undefined);
+  });
+
+  test("the dates of an intake whose weeks came from its course page: the first save writes the run's plan, through its own judgement, and the step reads Done", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.opensAt`]: new Date(DATES.opensAt),
+      [`programmes.${INTAKE_TWO}.applyBy`]: new Date(DATES.applyBy),
+      [`programmes.${INTAKE_TWO}.resultsBy`]: DATES.resultsBy,
+      [`programmes.${INTAKE_TWO}.week1`]: DATES.week1,
+    });
+    world.db.poke(`courseRuns/${RUN_TWO}`, { groupsGoOutOn: DATES.groupsOutOn, startDate: DATES.week1 });
+    // The timeline adding the course wrote from its page's three weekly themes; the run's plan is still empty.
+    const themes = [1, 2, 3].map((weekNumber) => ({ weekNumber, title: `Theme ${weekNumber}`, blurb: "" }));
+    world.db.poke(settingsPath(INTAKE_TWO), { timeline: write.timelineFromThemes("Alignment Research", { weeklyThemes: themes }) });
+    assert.deepEqual(world.db.read(`courseRuns/${RUN_TWO}`).weekPlan, []);
+    let view = propsOf(await draw("nadia")).view;
+    const form = datesForm.datesFormOf(view);
+    assert.deepEqual(form.parts.map((part) => part.weeks), [3], "the form shows the stored weeks, unchanged");
+    const built = datesForm.datesBody(form, form, view.timeline, view.week1Fixed, view.groupsOut ? null : view.plan);
+    assert.equal(built.body.writeWeekPlan, true, "the weeks are sent although they equal what is stored");
+    const saved = await put("nadia", built.body);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(world.db.read(`courseRuns/${RUN_TWO}`).weekPlan.map((slot) => slot.weekId), ["w01", "w02", "w03"]);
+    view = propsOf(await draw("nadia")).view;
+    assert.equal(statesOf(view).dates, "done");
+    // A plan with weeks of another count is never written merely for that: weeks nobody touched stay.
+    const two = { kind: "week" };
+    const plan = [1, 2, 3, 4, 5].map((weekNumber) => ({ ...two, weekNumber }));
+    assert.equal(datesForm.datesBody(form, form, view.timeline, view.week1Fixed, plan).body.writeWeekPlan, undefined);
+    // Nor once its groups have gone out (the page hands no plan then), nor with no run.
+    assert.equal(datesForm.datesBody(form, form, view.timeline, view.week1Fixed, null).body.writeWeekPlan, undefined);
   });
 
   test("a copy's first opening also waits for its dates to be said right; an intake set up from nothing is never asked", async () => {
@@ -529,7 +560,7 @@ describe("3. start from the course's intake on an earlier term", () => {
     const answer = await start("zach");
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     // CHANGED ON PURPOSE: no reviewer is copied, so the answer counts none; it says how many weeks the plan copied has.
-    assert.deepEqual(answer.body, { termLabel: "Autumn 2026", weeks: 3 });
+    assert.deepEqual(answer.body, { termLabel: "Autumn 2026", weeks: 3, sessions: true });
     const entry = entryOf();
     // Eighteen weeks between the two terms' first days.
     assert.equal(new Date(entry.opensAt).toISOString(), "2027-01-05T10:00:00.000Z", "Tue, 10am in London, in winter time");
@@ -561,35 +592,48 @@ describe("3. start from the course's intake on an earlier term", () => {
     assert.equal(settings.emailTests?.confirmation, undefined, "tested emails are tested again");
     assert.equal(settings.startedFrom.termId, EARLIER);
     assert.equal(settings.startedFrom.byUid, "zach");
-    assert.deepEqual(settings.checked, { dates: null, questions: null });
+    // CHANGED ON PURPOSE: only the dates' mark is cleared; no questions are copied, so their mark is left alone.
+    assert.deepEqual(settings.checked, { dates: null });
     assert.deepEqual(world.mail, []);
   });
 
-  test("its words say only what it copied: the plan of weeks only when the earlier intake had one, and no reviewers", async () => {
+  test("the questions said to be ready stay so: Start from copies no questions", async () => {
+    fresh({ earlier: true });
+    world.db.poke(settingsPath(INTAKE_TWO), { checked: { questions: { byUid: "nadia", at: NOW } } });
+    assert.equal(propsOf(await draw("zach")).view.lastTerm?.termLabel, "Autumn 2026", "still offered: the mark is nothing it fills");
+    assert.equal((await start("zach")).status, 200);
+    assert.equal(settingsOf().checked.questions.byUid, "nadia");
+    assert.equal(settingsOf().checked.dates, null);
+    assert.equal(statesOf(propsOf(await draw("zach")).view).questions, "done");
+  });
+
+  test("its words say only what it copied: the plan of weeks only when the earlier intake had one, where sessions are held only when it came, and no reviewers", async () => {
+    // CHANGED ON PURPOSE: where sessions are held is named, as it is copied.
+    const MOVED = " The dates moved to Spring 2027, each on the same weekday, so check them. Reviewers and tested emails aren’t copied.";
     assert.equal(
-      model.startedFromWords("Spring 2027", 3),
-      "Copied: the plan of the 3 weeks, the places and group size, and how people join. " +
-        "The dates moved to Spring 2027, each on the same weekday, so check them. Reviewers and tested emails aren’t copied.",
+      model.startedFromWords("Spring 2027", { weeks: 3, sessions: true }),
+      `Copied: the plan of the 3 weeks, the places and group size, where sessions are held, and how people join.${MOVED}`,
     );
     assert.equal(
-      model.startedFromWords("Spring 2027", null),
-      "Copied: the places and group size, and how people join. " +
-        "The dates moved to Spring 2027, each on the same weekday, so check them. Reviewers and tested emails aren’t copied.",
+      model.startedFromWords("Spring 2027", { weeks: null, sessions: true }),
+      `Copied: the places and group size, where sessions are held, and how people join.${MOVED}`,
     );
+    assert.equal(model.startedFromWords("Spring 2027", { weeks: null, sessions: false }), `Copied: the places and how people join.${MOVED}`);
+    assert.equal(model.startedFromWords("Spring 2027", { weeks: 1, sessions: true }).slice(0, 34), "Copied: the plan of the one week, ");
     assert.equal(
-      model.startFromWords("Autumn 2026", "Spring 2027", 3),
-      "Fills the dates, the places and group size, how people join and the plan of the 3 weeks from Autumn 2026, with the dates moved to Spring 2027. " +
-        "Reviewers and tested emails aren’t copied. Nobody is emailed.",
+      model.startFromWords("Autumn 2026", "Spring 2027", { weeks: 3, sessions: true }),
+      "Fills the dates, the plan of the 3 weeks, the places and group size, where sessions are held, and how people join from Autumn 2026, " +
+        "with the dates moved to Spring 2027. Reviewers and tested emails aren’t copied. Nobody is emailed.",
     );
     // An earlier intake with no weeks: none are written, and the words name none.
     fresh({ earlier: true });
     world.db.poke(`intakeSettings/${EARLIER}__${EARLIER_INTAKE}`, { timeline: { phases: [], weeks: [] } });
     const answer = await start("zach");
-    assert.deepEqual([answer.status, answer.body], [200, { termLabel: "Autumn 2026", weeks: null }]);
+    assert.deepEqual([answer.status, answer.body], [200, { termLabel: "Autumn 2026", weeks: null, sessions: true }]);
     assert.deepEqual(world.db.read(`courseRuns/${RUN_TWO}`).weekPlan, []);
     const drawn = await draw("zach");
-    assert.deepEqual(propsOf(drawn).view.startedFrom, { termLabel: "Autumn 2026", weeks: null });
-    assert.match(drawn.text, /Copied: the places and group size, and how people join\./);
+    assert.deepEqual(propsOf(drawn).view.startedFrom, { termLabel: "Autumn 2026", weeks: null, sessions: true });
+    assert.match(drawn.text, /Copied: the places and group size, where sessions are held, and how people join\./);
     assert.doesNotMatch(drawn.text, /reviewers who still stand|questions from/);
   });
 
@@ -646,7 +690,7 @@ describe("3. start from the course's intake on an earlier term", () => {
       ],
     });
     world.db.poke(settingsPath(INTAKE_TWO), { timeline: write.timelineFromThemes("Alignment Research", world.db.read(`coursePages/${COURSE_TWO}`)) });
-    assert.deepEqual(propsOf(await draw("zach")).view.lastTerm, { termLabel: "Autumn 2026", weeks: 3 });
+    assert.deepEqual(propsOf(await draw("zach")).view.lastTerm, { termLabel: "Autumn 2026", weeks: 3, sessions: true });
     assert.equal((await start("zach")).status, 200);
     assert.deepEqual(settingsOf().timeline.phases.map((phase) => phase.id), ["reading", "building"]);
     // Changed by hand, the same weeks are the intake's own.
@@ -689,7 +733,7 @@ describe("3. start from the course's intake on an earlier term", () => {
     // A later term with the course on it is not a source.
     fresh({ earlier: true });
     world.db.seed(`admissionRounds/${LATER}`, laterTerm());
-    assert.deepEqual((await start("zach")).body, { termLabel: "Autumn 2026", weeks: 3 });
+    assert.deepEqual((await start("zach")).body, { termLabel: "Autumn 2026", weeks: 3, sessions: true });
     // The earlier intake taken off its term holds nothing to start from.
     fresh({ earlier: true });
     world.db.poke(`admissionRounds/${EARLIER}`, { [`programmes.${EARLIER_INTAKE}.closed`]: true });
@@ -698,7 +742,7 @@ describe("3. start from the course's intake on an earlier term", () => {
     // Of two earlier terms, the one that began last.
     fresh({ earlier: true });
     world.db.seed(`admissionRounds/${OLDER}`, olderTerm());
-    assert.deepEqual((await start("zach")).body, { termLabel: "Autumn 2026", weeks: 3 });
+    assert.deepEqual((await start("zach")).body, { termLabel: "Autumn 2026", weeks: 3, sessions: true });
     // A course whose only earlier term is a combined form: not drawn, refused, nothing changed.
     fresh({ combined: true });
     const drawn = await draw("zach");
@@ -746,7 +790,7 @@ describe("4. the guided page", () => {
     assert.equal(drawn.wrote, false);
     const props = propsOf(drawn);
     // CHANGED ON PURPOSE: it also says how many weeks the plan it would copy has.
-    assert.deepEqual(props.view.lastTerm, { termLabel: "Autumn 2026", weeks: 3 });
+    assert.deepEqual(props.view.lastTerm, { termLabel: "Autumn 2026", weeks: 3, sessions: true });
     assert.match(drawn.text, /New intake/);
     assert.match(drawn.text, /Alignment Research, Spring 2027/);
     assert.match(drawn.text, /2 of 8 steps done/);
@@ -765,6 +809,22 @@ describe("4. the guided page", () => {
     assert.deepEqual(props.view.leadChoices, []);
     assert.doesNotMatch(drawn.text, /Start from Autumn 2026/);
     assert.match(drawn.text, /Only an admin opens applications\./);
+  });
+
+  test("the Dates step as the intake's lead shows a date that is an admin's read only, and says so; an admin's is editable", async () => {
+    fresh();
+    // Spring's first intake is switched open and its opening day has passed: that day is an admin's now.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2026-12-01T09:00:00Z") });
+    const lead = await draw("tess", on(INTAKE), { step: "dates" });
+    assert.equal(propsOf(lead).view.reader, "lead");
+    assert.match(lead.html, /<input[^>]*id="new-intake-dates-opens"[^>]*disabled=""/);
+    assert.match(lead.text, /Applications opened/);
+    assert.match(lead.text, /Only an admin changes this\./);
+    assert.doesNotMatch(lead.html, /<input[^>]*id="new-intake-dates-apply-by"[^>]*disabled=""/, "the lead's own dates stay the lead's");
+    const admin = await draw("zach", on(INTAKE), { step: "dates" });
+    assert.match(admin.html, /<input[^>]*id="new-intake-dates-opens"/);
+    assert.doesNotMatch(admin.html, /<input[^>]*id="new-intake-dates-opens"[^>]*disabled=""/);
+    assert.doesNotMatch(admin.text, /Only an admin changes this/);
   });
 
   test("a step is opened by address", async () => {
@@ -836,6 +896,17 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     const lead = await drawHome("nadia");
     assert.equal(homeOf(lead).setUp.opens, false);
     assert.doesNotMatch(lead.text, /Open applications/);
+  });
+
+  test("what applicants will see says there is no limit when no number of places is set and people in a group is", async () => {
+    fresh();
+    world.db.poke(settingsPath(INTAKE_TWO), { peoplePerGroup: 6 });
+    const home = homeOf(await drawHome("zach"));
+    assert.equal(home.setUp.applicants.find((row) => row.label === "Places").value, "No limit");
+    assert.equal(home.setUp.steps.find((step) => step.key === "places").line, "No limit, groups of up to 6");
+    // With neither said, it is not set.
+    fresh();
+    assert.equal(homeOf(await drawHome("zach")).setUp.applicants.find((row) => row.label === "Places").value, "Not set");
   });
 
   test("an intake whose applications are open has no checklist, and one switched on to open later offers no opening", async () => {

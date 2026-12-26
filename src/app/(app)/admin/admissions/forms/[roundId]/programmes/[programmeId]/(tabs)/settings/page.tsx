@@ -16,9 +16,16 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * that turns an intake's reviewer away uses (`ReviewerRefusal`); anybody
  * else is shown there is no programme here. A programme on a combined form
  * keeps its own Settings tab (`setup`): it is sent to its own address.
+ * `?edit=dates` opens the Dates card's fields at once.
  */
-export default async function IntakeSettingsPage({ params }: { params: Promise<{ roundId: string; programmeId: string }> }) {
-  const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
+export default async function IntakeSettingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ roundId: string; programmeId: string }>;
+  searchParams: Promise<{ edit?: string | string[] }>;
+}) {
+  const [{ roundId, programmeId }, query, user] = await Promise.all([params, searchParams, requireAdmissionsPage()]);
   const db = getAdminDb();
   const now = new Date();
   const outcome = db ? await loadIntakeSetUp(db, user, roundId, programmeId, now) : null;
@@ -32,5 +39,5 @@ export default async function IntakeSettingsPage({ params }: { params: Promise<{
   }
   const base = `${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
   if (outcome.status === "combined") redirect(base);
-  return <IntakeSettings view={outcome.view} now={now.toISOString()} />;
+  return <IntakeSettings view={outcome.view} now={now.toISOString()} editDates={query.edit === "dates"} />;
 }

@@ -9,10 +9,10 @@ import { guideWeeksOf } from "@/lib/courses/weekPlanEdit/guide";
 /**
  * START AN INTAKE FROM ITS COURSE'S INTAKE ON AN EARLIER TERM: its dates
  * (moved on to this term, each on the same weekday), places and group size,
- * how people join and its plan of weeks, into an intake that is a draft never
- * started from another term with nothing of those set (`startIntakeFrom`).
- * Nothing about a person is copied. The dates and the questions are left to
- * be checked.
+ * where sessions are held, how people join and its plan of weeks, into an
+ * intake that is a draft never started from another term with nothing of
+ * those set (`startIntakeFrom`). Nothing about a person is copied. The dates
+ * are left to be checked; the questions' mark is left as it was.
  *
  * An admin's alone: it sets how people join. In order: a view-as session is
  * refused; the session (401); an admin (403), decided before anything is

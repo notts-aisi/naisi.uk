@@ -1,5 +1,5 @@
 import { numberWords } from "../stands";
-import { dayLabel, groupSizeWords, londonDayOf, partsOf, SESSIONS_WORDS, type SetUpView } from "./model";
+import { dayLabel, groupSizeWords, londonDayOf, NO_LIMIT, partsOf, SESSIONS_WORDS, type SetUpView } from "./model";
 
 /**
  * THE STEPS OF SETTING AN INTAKE UP, each Done, To do or Optional, WORKED OUT
@@ -9,8 +9,8 @@ import { dayLabel, groupSizeWords, londonDayOf, partsOf, SESSIONS_WORDS, type Se
  *
  * The steps, in order: the course and term, its dates, its places, how people
  * join, who leads and reviews, its questions, its emails and its public page.
- * A copy from another term leaves the dates and the questions to do until
- * somebody says they are right. An intake people join by invitation takes no
+ * A copy from another term leaves the dates to do until somebody says they
+ * are right. An intake people join by invitation takes no
  * applications: its dates need no application dates, and its questions and
  * emails are optional. Places is done once people in a group is set, with or
  * without a number of places (empty is no limit).
@@ -77,7 +77,7 @@ export function stepsOf(view: SetUpView): SetUpStep[] {
   const questionsDone = view.checked.questions;
   const emailsDone = view.confirmation === "fresh";
 
-  const placesCount = view.places === null ? "No limit" : plural(view.places, "place", "places");
+  const placesCount = view.places === null ? NO_LIMIT : plural(view.places, "place", "places");
   const placesLine =
     view.places === null && view.peoplePerGroup === null
       ? "No places set yet"

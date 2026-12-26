@@ -79,19 +79,27 @@ export type SetUpView = {
   questions: { sections: number; questions: number };
   checked: { dates: boolean; questions: boolean };
   /**
-   * Where it was started from, by the term's name, with how many weeks the
-   * plan it copied has (null when that intake has no plan of weeks, so none
-   * was copied); null for an intake set up from nothing.
+   * Where it was started from, by the term's name, with what came across
+   * (`CopiedParts`, read from that intake as it is now); null for an intake
+   * set up from nothing.
    */
-  startedFrom: { termLabel: string; weeks: number | null } | null;
+  startedFrom: ({ termLabel: string } & CopiedParts) | null;
   /**
-   * The earlier term it could be started from, with how many weeks that
-   * intake's plan has (null for none): read only for the guided page, for an
-   * admin, and only while Start from would overwrite nothing (a draft never
-   * started from another, with nothing it fills set). Null otherwise.
+   * The earlier term it could be started from, with what would come across:
+   * read only for the guided page, for an admin, and only while Start from
+   * would overwrite nothing (a draft never started from another, with nothing
+   * it fills set). Null otherwise.
    */
-  lastTerm: { termLabel: string; weeks: number | null } | null;
+  lastTerm: ({ termLabel: string } & CopiedParts) | null;
 };
+
+/**
+ * What Start from brings across beside the dates, the places and how people
+ * join, which it always does: how many weeks the earlier intake's plan has
+ * (null for none, so no weeks), and whether the group size and where sessions
+ * are held came too (the earlier intake had its settings).
+ */
+export type CopiedParts = { weeks: number | null; sessions: boolean };
 
 // ---------------------------------------------------------------------------
 // Dates in words
@@ -177,6 +185,9 @@ export type SettingRow = { label: string; value: string };
 
 export const NOT_SET = "Not set";
 
+/** No number of places set, once people in a group is: a limit nobody wanted, said as such. */
+export const NO_LIMIT = "No limit";
+
 /** Whether an instant has passed. */
 function passed(iso: string | null, now: Date): boolean {
   return iso !== null && new Date(iso).getTime() <= now.getTime();
@@ -255,11 +266,14 @@ export const JOIN_ONLINE_HINT = "It counts as coming, but not as in person.";
 // How people join
 // ---------------------------------------------------------------------------
 
+/** Applications not open yet: a draft, or switched on to open on a day still ahead. */
+export const NOT_OPEN_YET = "Not open yet";
+
 /** What "By application" says: open, not open yet, closed (and on which day, when a day closed it), or off. */
 export function byApplicationWords(view: Pick<SetUpView, "joinMode" | "status" | "applications" | "rollingEndsAt">, now: Date): string {
   if (view.joinMode === "invitation") return "Off";
   if (view.status === "open" || view.status === "past-deadline") return "Open";
-  if (view.applications === "draft" || view.status === "draft") return "Not open yet";
+  if (view.applications === "draft" || view.status === "draft") return NOT_OPEN_YET;
   // Closed by the day rolling applications end, which says when; a switch turned off says nothing of when.
   if (view.applications === "open" && view.rollingEndsAt && passed(view.rollingEndsAt, now)) {
     return `Closed on ${londonDayOf(view.rollingEndsAt)}`;
@@ -295,9 +309,15 @@ export const REVIEWER_NOTES: Record<ReviewerNote, string> = {
 export const ADMINS_ONLY_TITLE = "Only admins can do these";
 export const LEAD_SEES_THESE = "The lead sees these but can’t press them";
 
-/** The Applications row of what only an admin does: the sentence, and the button. */
+/**
+ * The Applications row of what only an admin does: the sentence, and the
+ * button. A button is offered only where pressing it changes what is stored:
+ * an intake switched on to open on a day still ahead says so and offers none
+ * (the switch is already on), and one closed by anything but its switch or
+ * its closing day offers none either.
+ */
 export function applicationsRow(
-  view: Pick<SetUpView, "joinMode" | "status" | "applications" | "rollingEndsAt">,
+  view: Pick<SetUpView, "joinMode" | "status" | "applications" | "rollingEndsAt" | "opensAt">,
   now: Date,
 ): { sentence: string; button: { label: string; body: Record<string, unknown> } | null } {
   if (view.joinMode === "invitation") {
@@ -315,8 +335,16 @@ export function applicationsRow(
       button: { label: "Open applications", body: { applications: "open" } },
     };
   }
+  if (view.applications === "open" && view.status === "draft") {
+    // Switched on, opening on a day still ahead.
+    const opens = instantLabel(view.opensAt);
+    return { sentence: opens ? `${NOT_OPEN_YET}. They open on ${opens}.` : `${NOT_OPEN_YET}.`, button: null };
+  }
   const closedOn =
     view.applications === "open" && view.rollingEndsAt && passed(view.rollingEndsAt, now) ? londonDayOf(view.rollingEndsAt) : null;
+  // Switched on and closed by something else (the course taken off, its term archived, a date nobody can read):
+  // the switch is already on, so there is nothing to press here.
+  if (view.applications === "open" && !closedOn) return { sentence: "Closed, so nobody new can apply.", button: null };
   return {
     sentence: `${closedOn ? `Closed on ${closedOn}` : "Closed"}, so nobody new can apply. Opening them again puts the Apply button back. Nobody is emailed.`,
     // A day that closed them is cleared, so opening them again keeps them open.
@@ -352,22 +380,37 @@ function planWords(weeks: number): string {
   return weeks === 1 ? "the plan of the one week" : `the plan of the ${weeks} weeks`;
 }
 
+/** "a, b, and c": the parts copied, some of which say "and" themselves. */
+function listWords(items: readonly string[]): string {
+  if (items.length <= 2) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+/** What came across, in order: the plan of weeks, the places (and group size), where sessions are held, how people join. */
+function copiedItems(copied: CopiedParts): string[] {
+  return [
+    ...(copied.weeks !== null ? [planWords(copied.weeks)] : []),
+    copied.sessions ? "the places and group size" : "the places",
+    ...(copied.sessions ? ["where sessions are held"] : []),
+    "how people join",
+  ];
+}
+
 /**
  * What a copy from another term filled in and what it left, said once
- * wherever the copy is named: only what Start from copies (the plan of weeks
- * only when the intake it came from had one), the dates moved to `termLabel`,
- * and that reviewers and tested emails are not copied.
+ * wherever the copy is named: only what Start from copied (the plan of weeks
+ * only when the intake it came from had one, the group size and where
+ * sessions are held only when it had its settings), the dates moved to
+ * `termLabel`, and that reviewers and tested emails are not copied.
  */
-export function startedFromWords(termLabel: string, weeks: number | null): string {
-  const copied = weeks !== null ? `${planWords(weeks)}, the places and group size, and how people join` : "the places and group size, and how people join";
+export function startedFromWords(termLabel: string, copied: CopiedParts): string {
   return (
-    `Copied: ${copied}. ` +
+    `Copied: ${listWords(copiedItems(copied))}. ` +
     `The dates moved to ${termLabel}, each on the same weekday, so check them. Reviewers and tested emails aren’t copied.`
   );
 }
 
 /** What pressing "Start from {term}" will do, before it is pressed. */
-export function startFromWords(fromLabel: string, termLabel: string, weeks: number | null): string {
-  const fills = weeks !== null ? `the dates, the places and group size, how people join and ${planWords(weeks)}` : "the dates, the places and group size, and how people join";
-  return `Fills ${fills} from ${fromLabel}, with the dates moved to ${termLabel}. Reviewers and tested emails aren’t copied. Nobody is emailed.`;
+export function startFromWords(fromLabel: string, termLabel: string, copied: CopiedParts): string {
+  return `Fills ${listWords(["the dates", ...copiedItems(copied)])} from ${fromLabel}, with the dates moved to ${termLabel}. Reviewers and tested emails aren’t copied. Nobody is emailed.`;
 }

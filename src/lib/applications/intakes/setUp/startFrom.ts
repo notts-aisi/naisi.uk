@@ -13,6 +13,7 @@ import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../colle
 import type { IntakeEntry, IntakeSettingsDoc, JoinMode, TimelinePhase, TimelineWeek } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import type { IntakeChange } from "../parse";
+import type { CopiedParts } from "./model";
 import { readTerm, type TermRead } from "../view";
 import { timelineFromThemes, updateIntake, type ConfigureOptions, type CopiedFrom, type IntakeAsRead, type Refusal } from "../write";
 
@@ -46,9 +47,9 @@ import { timelineFromThemes, updateIntake, type ConfigureOptions, type CopiedFro
  *
  * WHAT IS NOT: anything about a person (reviewers, the lead), tested emails
  * (each is tested again), the questions (copied when the course is added to
- * the term, if asked) and anything a week contains. The dates and the
- * questions are left to do: somebody has to say they are right. Nobody is
- * emailed.
+ * the term, if asked) and anything a week contains. The dates are left to
+ * do (they were moved by arithmetic): somebody has to say they are right.
+ * The questions' mark is left as it was. Nobody is emailed.
  */
 
 export const NO_LAST_INTAKE = "There is nothing to start from: no earlier term took applications for this course on its own.";
@@ -58,7 +59,7 @@ export const ALREADY_SET = "This intake already has some of its dates, places or
 export const NO_TERM_START = "The term has no first day, so the dates cannot be moved on to it.";
 export const ONLY_ADMINS_START = "Only an admin can start an intake from another term.";
 
-export type StartedFromAnswer = { ok: true; value: { termLabel: string; weeks: number | null } } | Refusal;
+export type StartedFromAnswer = { ok: true; value: { termLabel: string } & CopiedParts } | Refusal;
 
 /** A timeline, as an intake's settings hold it. */
 type Timeline = { phases: TimelinePhase[]; weeks: TimelineWeek[] };
@@ -218,19 +219,24 @@ export async function startFromOffer(
   startsOn: string | null,
   courseId: string | null,
   read: StartFromRead,
-): Promise<{ termLabel: string; weeks: number | null } | null> {
+): Promise<({ termLabel: string } & CopiedParts) | null> {
   if (!startsOn || !courseId) return null;
   const [terms, courseWeeks] = await Promise.all([perCourseTerms(db), courseWeeksOf(db, courseId)]);
   if (startRefusal(read, courseWeeks)) return null;
   const from = earlierIntakeOf(terms, courseId, termId, startsOn);
   const fromRead = from ? terms.find((each) => each.kind === "per-course" && each.term.round.id === from.termId) : undefined;
   const source = from && fromRead ? await sourceOf(db, fromRead, from.intakeId) : null;
-  return source ? { termLabel: source.termLabel, weeks: source.weeks } : null;
+  return source ? { termLabel: source.termLabel, weeks: source.weeks, sessions: source.settings !== null } : null;
 }
 
-/** Where an intake was started from, as the notice names it: the term's name and how many weeks that intake's plan has. */
-export async function startedFromOf(db: Firestore, from: { termId: string; intakeId: string }): Promise<{ termLabel: string; weeks: number | null }> {
-  if (!isId(from.termId) || !isIdPart(from.intakeId)) return { termLabel: "another term", weeks: null };
+/**
+ * Where an intake was started from, as the notice names it: the term's name,
+ * how many weeks that intake's plan has, and whether its group size and
+ * sessions came too (it has its settings). Read from that intake as it is
+ * now: nothing of it is stored with the copy.
+ */
+export async function startedFromOf(db: Firestore, from: { termId: string; intakeId: string }): Promise<{ termLabel: string } & CopiedParts> {
+  if (!isId(from.termId) || !isIdPart(from.intakeId)) return { termLabel: "another term", weeks: null, sessions: false };
   const [termSnap, settingsSnap] = await Promise.all([
     formRef(db, from.termId).get(),
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(from.termId, from.intakeId)).get(),
@@ -238,7 +244,7 @@ export async function startedFromOf(db: Firestore, from: { termId: string; intak
   const read = termSnap.exists ? readTerm(termSnap.id, termSnap.data()) : null;
   const termLabel = read ? (read.kind === "legacy" ? read.form.round.label : read.term.round.label) : "another term";
   const weeks = settingsSnap.exists ? planWeeksOf(normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()).timeline) : null;
-  return { termLabel, weeks };
+  return { termLabel, weeks, sessions: settingsSnap.exists };
 }
 
 export async function startIntakeFrom(
@@ -277,8 +283,9 @@ export async function startIntakeFrom(
     places: source.places,
     joinMode: source.joinMode,
     startedFrom: from,
-    // A copy's dates and questions are to do until somebody says they are right.
-    checked: { dates: false, questions: false },
+    // A copy's dates were moved by arithmetic, so they are to do until somebody says they are right. Its
+    // questions are not copied here, so their mark is left as it is.
+    checked: { dates: false },
   };
   // Week 1 and the day groups go out are the run's too, so they are written only when the earlier intake had them.
   const week1 = movedDay(source.week1, days);
@@ -300,5 +307,5 @@ export async function startIntakeFrom(
     onlyIf: (asRead: IntakeAsRead) => startRefusal(asRead, courseWeeks),
   });
   if (!saved.ok) return saved;
-  return { ok: true, value: { termLabel: source.termLabel, weeks: source.weeks } };
+  return { ok: true, value: { termLabel: source.termLabel, weeks: source.weeks, sessions: source.settings !== null } };
 }

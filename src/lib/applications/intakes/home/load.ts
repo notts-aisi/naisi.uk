@@ -38,7 +38,7 @@ import {
 } from "../stands";
 import { loadIntakeStanding } from "./standing";
 import { loadIntakeSetUp } from "../setUp/load";
-import { NOT_SET, dayLabel, instantLabel, londonDayOf, startedFromTitle, startedFromWords, type SettingRow } from "../setUp/model";
+import { NOT_SET, NO_LIMIT, dayLabel, instantLabel, londonDayOf, startedFromTitle, startedFromWords, type SettingRow } from "../setUp/model";
 import { afterOpeningWords, doneCount, stepsOf, waitingToOpen, type SetUpStep, type Waiting } from "../setUp/steps";
 
 /**
@@ -538,10 +538,10 @@ async function homeSetUpOf(db: Firestore, user: SessionUser, termId: string, int
       { label: "Apply by", value: instantLabel(view.applyBy) ?? NOT_SET },
       { label: "Decisions by", value: dayLabel(view.resultsBy) ?? NOT_SET },
       { label: "Week 1", value: view.week1 ? `From ${dayLabel(view.week1)}` : NOT_SET },
-      { label: "Places", value: view.places === null ? NOT_SET : String(view.places) },
+      { label: "Places", value: view.places !== null ? String(view.places) : view.peoplePerGroup !== null ? NO_LIMIT : NOT_SET },
     ],
     startedFrom: view.startedFrom
-      ? { title: startedFromTitle(view.startedFrom.termLabel), words: startedFromWords(view.termLabel, view.startedFrom.weeks) }
+      ? { title: startedFromTitle(view.startedFrom.termLabel), words: startedFromWords(view.termLabel, view.startedFrom) }
       : null,
   };
 }

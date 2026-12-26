@@ -158,17 +158,26 @@ export const NAME_EVERY_PART = "Give every part of the weeks a name.";
 export const TOO_MANY_WEEKS = `A course has at most ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`;
 
 /**
- * What to send for the form: only the fields that differ from `from`, the
- * weeks whenever they differ from the stored timeline's (with the run's plan
- * made from them), so a first save stores weeks the form was only shown from
- * the run's plan; week 1 never while it is fixed; and the dates' mark that
- * somebody has said they are right, always: saving the dates is saying so.
+ * What to send for the form: only the fields that differ from `from`; the
+ * weeks (with the run's plan made from them) whenever they differ from the
+ * stored timeline's, so a first save stores weeks the form was only shown
+ * from the run's plan, and also whenever the run's plan (`plan`) has no
+ * taught week while the form has some, so weeks a new intake took from its
+ * course page reach the plan on the first save (never merely because a plan
+ * with weeks has another count, which could take off weeks nobody touched);
+ * week 1 never while it is fixed; and the dates' mark that somebody has said
+ * they are right, always: saving the dates is saying so.
+ *
+ * `plan` is the run's plan, or null when it is not to be written by a save
+ * that did not change the weeks: no run, or its groups have gone out (its
+ * plan is read only then).
  */
 export function datesBody(
   form: DatesForm,
   from: DatesForm,
   stored: { phases: readonly TimelinePhase[]; weeks: readonly TimelineWeek[] },
   week1Fixed: boolean,
+  plan: SetUpView["plan"] = null,
 ): DatesBody {
   const body: Record<string, unknown> = {};
   const instant = (day: string, time: string, fallback: string) => (day ? londonWallClockToInstant(day, time || fallback).toISOString() : null);
@@ -189,7 +198,8 @@ export function datesBody(
     // A first day, once set, is changed and never cleared.
     if (form.week1) body.week1 = form.week1;
   }
-  if (JSON.stringify(form.parts) !== JSON.stringify(storedParts(stored))) {
+  const planHasNoWeeks = plan !== null && !plan.some((slot) => slot.kind === "week");
+  if (JSON.stringify(form.parts) !== JSON.stringify(storedParts(stored)) || (planHasNoWeeks && form.parts.length > 0)) {
     if (form.parts.some((part) => !part.name.trim())) return { ok: false, error: NAME_EVERY_PART };
     if (totalWeeks(form.parts) > INTAKE_LIMITS.maxTimelineWeeks) return { ok: false, error: TOO_MANY_WEEKS };
     body.timeline = timelineOfParts(form.parts, stored);

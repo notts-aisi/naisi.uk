@@ -245,6 +245,60 @@ describe("2b. the note under the dates says only what is true", () => {
   });
 });
 
+describe("2d. the Applications row", () => {
+  test("switched on to open on a day still ahead: not open yet, with the day, and nothing to press, for an admin and the lead", async () => {
+    for (const who of ["zach", "tess"]) {
+      fresh({ intake: { opensAt: new Date("2027-01-15T09:00:00Z") } });
+      const drawn = await draw(who);
+      const view = viewOf(drawn);
+      assert.equal(model.byApplicationWords(view, NOW), model.NOT_OPEN_YET, "the How people join row says it in the same words");
+      assert.deepEqual(model.applicationsRow(view, NOW), { sentence: "Not open yet. They open on Fri 15 Jan, 9am.", button: null }, who);
+      assert.match(drawn.text, /Not open yet\. They open on Fri 15 Jan, 9am\./, who);
+      assert.doesNotMatch(drawn.text, /Open applications again|Close applications|Closed, so nobody new can apply/, who);
+    }
+  });
+
+  test("no press on the row ever saves without changing what is stored", () => {
+    const base = { joinMode: "form", rollingEndsAt: null, opensAt: "2027-01-04T09:00:00.000Z" };
+    const STATES = [
+      { ...base, applications: "draft", status: "draft" },
+      { ...base, applications: "open", status: "draft", opensAt: "2027-01-15T09:00:00.000Z" },
+      { ...base, applications: "open", status: "open" },
+      { ...base, applications: "open", status: "past-deadline" },
+      { ...base, applications: "closed", status: "closed" },
+      { ...base, applications: "closed", status: "running" },
+      { ...base, applications: "open", status: "closed", rollingEndsAt: "2027-01-10T17:00:00.000Z" },
+      // Switched on, closed by something other than the switch or a closing day (its term archived, a date nobody can read).
+      { ...base, applications: "open", status: "closed" },
+      { ...base, applications: "open", status: "completed" },
+      { ...base, joinMode: "invitation", applications: "draft", status: "draft" },
+    ];
+    for (const view of STATES) {
+      const row = model.applicationsRow(view, NOW);
+      if (!row.button) continue;
+      const changes = Object.entries(row.button.body).some(([key, value]) => view[key] !== value);
+      assert.ok(changes, `${row.button.label} on ${JSON.stringify(view)} saves nothing new`);
+    }
+  });
+});
+
+describe("2e. the Dates card opened as the lead and as an admin", () => {
+  test("the lead is shown the opening day, an admin's once it has opened, read only, and told so; an admin can change it", async () => {
+    fresh();
+    const lead = await w.draw(SettingsPage, "tess", on(), { edit: "dates" });
+    assert.equal(viewOf(lead).reader, "lead");
+    assert.match(lead.html, /<input[^>]*id="settings-dates-opens"[^>]*disabled=""/);
+    assert.match(lead.text, /Applications opened/);
+    assert.match(lead.text, /Only an admin changes this\./);
+    assert.doesNotMatch(lead.html, /<input[^>]*id="settings-dates-apply-by"[^>]*disabled=""/, "the lead's own dates stay the lead's");
+    const admin = await w.draw(SettingsPage, "zach", on(), { edit: "dates" });
+    assert.match(admin.html, /<input[^>]*id="settings-dates-opens"/);
+    assert.doesNotMatch(admin.html, /<input[^>]*id="settings-dates-opens"[^>]*disabled=""/);
+    // Without asking, the card shows its rows, not its fields.
+    assert.doesNotMatch((await draw("tess")).html, /id="settings-dates-opens"/);
+  });
+});
+
 describe("2c. a date that would open or close applications is read only to the lead", () => {
   const form = { opensDay: "2027-01-04", opensTime: "09:00", applyByDay: "2027-01-31", applyByTime: "23:59", closesDay: "2027-01-08", closesTime: "17:00", resultsBy: "", groupsOut: "", week1: "", parts: [] };
   const fields = (adminOnly) =>

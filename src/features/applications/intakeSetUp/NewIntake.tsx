@@ -171,7 +171,7 @@ export default function NewIntake({
     <div className={styles.page}>
       {view.startedFrom && (
         <Notice tone="info" title={startedFromTitle(view.startedFrom.termLabel)}>
-          {startedFromWords(view.termLabel, view.startedFrom.weeks)}
+          {startedFromWords(view.termLabel, view.startedFrom)}
         </Notice>
       )}
       {view.lastTerm && admin && (
@@ -184,7 +184,7 @@ export default function NewIntake({
             </HydratedUiButton>
           }
         >
-          {startFromWords(view.lastTerm.termLabel, view.termLabel, view.lastTerm.weeks)}
+          {startFromWords(view.lastTerm.termLabel, view.termLabel, view.lastTerm)}
           {starting.error && (
             <span role="alert" className={styles.problem}>
               {" "}
@@ -312,7 +312,7 @@ export default function NewIntake({
                 disabled={busy}
               />
               {backAndNext(() => {
-                const built = datesBody(datesForm, datesFormOf(view), view.timeline, view.week1Fixed);
+                const built = datesBody(datesForm, datesFormOf(view), view.timeline, view.week1Fixed, view.groupsOut ? null : view.plan);
                 if (!built.ok) return save.fail(built.error);
                 void saveAndGo(built.body);
               })}
