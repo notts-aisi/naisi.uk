@@ -292,18 +292,37 @@
   padding-left: calc(var(--space-3) + var(--space-4));
 }
 
+/* A ROW: the name, and a count beside it ("Review 3", the people waiting).
+   The rule the design gives: a long name wraps onto a second line, and a
+   count never shrinks and never covers it. So:
+
+   - The name wraps BETWEEN its words. A word is broken only when it is wider
+     than the whole row (`overflow-wrap: break-word`, which leaves the name's
+     narrowest at its longest word, `max-width` capping that at the row).
+   - The count keeps its size and sits on the first line, at the row's end:
+     the row runs from its end (`row-reverse`, the count first in `order`,
+     so a screen reader still reads the name first), and its items line up at
+     the top of the line they share, so a name on two lines has the count
+     beside its first.
+   - When the name's longest word and the count cannot share a line, the
+     count keeps the first line and the name takes the next one, whole
+     (`flex-wrap`), rather than either breaking the word or running under the
+     count.
+
+   A row of one line is centred in its height (`align-content`). The rule
+   holds in the sidebar and the phone's Menu alike. */
 .navLink {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: center;
+  justify-content: flex-start;
+  gap: 2px 10px;
   min-height: 2.5rem;
   /* The block padding is room for a name that wraps (a group's name can be
      80 characters); a one-line row is the min-height whatever it is. */
   padding: var(--space-1) var(--space-3);
-  /* A long name, or one long word, wraps inside the row rather than running
-     out of the sidebar or the phone's Menu. */
-  overflow-wrap: anywhere;
   border-radius: var(--radius-md);
   font-size: var(--text-ui);
   font-weight: 500;
@@ -311,7 +330,13 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 .navLink > span:first-child {
-  min-width: 0;
+  flex: 1 1 0%;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.navLink > .navBadge,
+.navLink > .navReview {
+  order: -1;
 }
 .navLink:hover {
   background: var(--color-surface);
@@ -326,7 +351,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
   padding-block: 6px;
 }
 .navDetail {

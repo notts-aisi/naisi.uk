@@ -80,6 +80,8 @@ const {
   COURSES_SECTION,
   LEARNING_ADDRESSES,
   learningSectionsOf,
+  bringCurrentIntoView,
+  menuRowsKey,
 } = await loadTs("layout/appNav.ts");
 const { facilitatorGuidePath } = await loadTs("lib/courses/facilitatorGuide/model.ts");
 
@@ -663,9 +665,10 @@ describe("the Facilitating part of the menu", () => {
     const shell = read("layout", "AppShell.tsx");
     assert.match(shell, /\{\(opts\.details \|\| entry\.detailInSidebar\) && entry\.detail \? \(/);
     // A long name wraps inside its row: the sidebar is 15rem and the phone 390px.
+    // CHANGED ON PURPOSE: it wraps between its words, and a word breaks only when it is wider than the row (the rule
+    // and its reasons are held in "a row's name and its count" below); the line under a name still wraps anywhere.
     const css = read("layout", "AppShell.module.css");
-    assert.match(css, /\.navLink \{[^}]*overflow-wrap: anywhere;/);
-    assert.match(css, /\.navLink > span:first-child \{\s*min-width: 0;/);
+    assert.match(css, /\.navLink > span:first-child \{[^}]*overflow-wrap: break-word;/);
     assert.match(css, /\.navDetail \{[^}]*overflow-wrap: anywhere;/);
     // Messages is not one of the part's: it keeps its own place and its own rule.
     assert.ok(!FACILITATING_ENTRIES.some((entry) => entry.href === "/messages"));
@@ -674,6 +677,106 @@ describe("the Facilitating part of the menu", () => {
       assert.equal(new Set(hrefs).size, hrefs.length, "two of the part's entries lead to one address");
       for (const entry of part.entries) assert.ok(!ENTRIES.some((e) => e.href === entry.href), `${entry.href} is also a fixed entry`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A row's name and its count, and the current page in view
+// ---------------------------------------------------------------------------
+
+/** One rule of a stylesheet, by its exact selector at the start of a line: its declarations, or null. */
+function ruleIn(css, selector) {
+  const at = css.indexOf(`\n${selector} {`);
+  if (at === -1) return null;
+  const open = css.indexOf("{", at);
+  return css.slice(open + 1, css.indexOf("}", open));
+}
+
+describe("a row's name and its count", () => {
+  // What a unit test can hold is the rule each part carries. What it draws (a course's name such as "Foundations"
+  // beside "Review 2" on the current row, in the sidebar at 1440 and in the phone's Menu at 390) is a browser's to see.
+  const css = read("layout", "AppShell.module.css");
+  const row = ruleIn(css, ".navLink");
+  const name = ruleIn(css, ".navLink > span:first-child");
+  const counts = ruleIn(css, ".navLink > .navBadge,\n.navLink > .navReview");
+
+  test("the name wraps between its words, and breaks a word only when it is wider than the whole row", () => {
+    assert.ok(row && name, "the row's rules are missing");
+    // `anywhere` lets a word break wherever the count leaves too little room: "Foundation" then "s".
+    assert.ok(!/overflow-wrap:\s*anywhere/.test(row), "the row breaks its name's words anywhere");
+    assert.ok(!/overflow-wrap:\s*anywhere/.test(name), "the name breaks its words anywhere");
+    assert.match(name, /overflow-wrap: break-word;/);
+    // Its narrowest is its longest word (no min-width of 0), capped at the row, so only a word wider than the row breaks.
+    assert.ok(!/min-width:\s*0/.test(name), "the name may shrink below its longest word");
+    assert.match(name, /max-width: 100%;/);
+    assert.match(name, /flex: 1 1 0%;/);
+    // The line under a facilitator's group in the phone's Menu holds its own name to the same rule.
+    assert.ok(!/min-width:\s*0/.test(ruleIn(css, ".navText") ?? ""), "the name with a line under it may shrink below its longest word");
+  });
+
+  test("the count never shrinks, never covers the name, and keeps the first line", () => {
+    assert.ok(counts, "the counts' order is missing");
+    for (const pill of [".navBadge", ".navReview"]) assert.match(ruleIn(css, pill) ?? "", /flex-shrink: 0;/, pill);
+    assert.match(ruleIn(css, ".navReview") ?? "", /white-space: nowrap;/);
+    // The row runs from its end, the count first: when the name's longest word and the count cannot share a line,
+    // the count keeps the first and the name takes the next one whole, rather than running under the count.
+    assert.match(row, /flex-direction: row-reverse;/);
+    assert.match(row, /flex-wrap: wrap;/);
+    assert.match(counts, /order: -1;/);
+    // Beside a name on two lines, the count is level with its first; a row of one line is centred in its height.
+    assert.match(row, /align-items: flex-start;/);
+    assert.match(row, /align-content: center;/);
+    // A screen reader still reads the name first: the order is the stylesheet's, never the markup's.
+    const shell = read("layout", "AppShell.tsx");
+    const link = shell.slice(shell.indexOf("className={`${styles.navLink}"), shell.indexOf("</Link>", shell.indexOf("className={`${styles.navLink}")));
+    assert.ok(link.indexOf("entry.label") < link.indexOf("styles.navBadge") && link.indexOf("styles.navBadge") < link.indexOf("styles.navReview"));
+  });
+});
+
+describe("the current page, in view", () => {
+  /** A list in a window `height` tall, scrolled by `scrollTop`, with its current row at `top` to `bottom` on the screen. */
+  function list({ height, scrollTop = 0, row }) {
+    return {
+      scrollTop,
+      getBoundingClientRect: () => ({ top: 100, bottom: 100 + height }),
+      querySelector: (selector) => (row && selector === '[aria-current="page"]' ? { getBoundingClientRect: () => row } : null),
+    };
+  }
+
+  test("the list scrolls by just enough to show its current row, and only the list moves", () => {
+    // Half hidden behind the foot: the row runs 20px past the window's bottom.
+    const below = list({ height: 400, row: { top: 480, bottom: 520 } });
+    bringCurrentIntoView(below);
+    assert.equal(below.scrollTop, 20);
+    // Above the window: scrolled back up to its top.
+    const above = list({ height: 400, scrollTop: 300, row: { top: 60, bottom: 100 } });
+    bringCurrentIntoView(above);
+    assert.equal(above.scrollTop, 260);
+    // In view, or with no current row: nothing moves.
+    const inView = list({ height: 400, scrollTop: 5, row: { top: 200, bottom: 240 } });
+    bringCurrentIntoView(inView);
+    assert.equal(inView.scrollTop, 5);
+    const none = list({ height: 400, scrollTop: 5, row: null });
+    bringCurrentIntoView(none);
+    assert.equal(none.scrollTop, 5);
+    bringCurrentIntoView(null);
+    // At once, never animated: nothing in it asks for a smooth scroll, or moves anything but the list.
+    const source = read("layout", "appNav.ts");
+    const body = source.slice(source.indexOf("export function bringCurrentIntoView"), source.indexOf("export function menuRowsKey"));
+    assert.ok(!/smooth|scrollIntoView|scrollTo\(|window\./.test(body), body);
+  });
+
+  test("it is asked again when an answer that comes after the menu is drawn adds rows above the current page", () => {
+    // The courses under Courses arrive after All courses is drawn, and push it down.
+    const before = menuFor([], []);
+    const after = menuFor([], TERMS);
+    assert.notEqual(menuRowsKey(before), menuRowsKey(after));
+    assert.equal(menuRowsKey(menuFor([], TERMS)), menuRowsKey(after), "the same rows read as the same key");
+    const shell = read("layout", "AppShell.tsx");
+    assert.match(shell, /const rowsKey = menuRowsKey\(visibleGroups\);/);
+    assert.match(shell, /bringCurrentIntoView\(sidebarNav\.current\);\s*\}, \[pathname, startsOpen, rowsKey\]\);/);
+    assert.match(shell, /if \(drawerOpen\) bringCurrentIntoView\(drawerNav\.current\);\s*\}, \[drawerOpen, pathname, startsOpen, rowsKey\]\);/);
+    assert.ok(!/function bringCurrentIntoView/.test(shell), "the shell keeps a copy of its own");
   });
 });
 

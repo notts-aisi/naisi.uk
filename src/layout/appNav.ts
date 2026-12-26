@@ -523,6 +523,47 @@ export function sectionReview(group: NavGroup): number {
 }
 
 // ---------------------------------------------------------------------------
+// The current page, in view
+// ---------------------------------------------------------------------------
+
+/** A box on the screen, as `getBoundingClientRect` gives it. */
+type Box = { top: number; bottom: number };
+
+/** What bringing the current page into view asks of a menu's list: the box it scrolls in, and its current row. */
+export type ScrollingList = {
+  scrollTop: number;
+  getBoundingClientRect(): Box;
+  querySelector(selector: string): { getBoundingClientRect(): Box } | null;
+};
+
+/**
+ * THE CURRENT PAGE, IN VIEW: scroll a menu's list so its current row (the one
+ * marked `aria-current="page"`) is inside the list's window, when the list is
+ * taller than it. Only the list moves, never the page or the panel around it,
+ * and it moves at once, never animated, so nothing slides for somebody who
+ * asks for reduced motion. A row already in view moves nothing.
+ */
+export function bringCurrentIntoView(list: ScrollingList | null): void {
+  const current = list?.querySelector('[aria-current="page"]');
+  if (!list || !current) return;
+  const box = list.getBoundingClientRect();
+  const row = current.getBoundingClientRect();
+  if (row.top < box.top) list.scrollTop -= box.top - row.top;
+  else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+}
+
+/**
+ * The rows a menu draws, as one string: it changes whenever an answer that
+ * comes after the menu is drawn adds a row or takes one away (the courses
+ * under Courses, the groups somebody facilitates, the courses they are on).
+ * Such an answer moves the rows under the current page, so the shell brings
+ * the current page into view again whenever this changes.
+ */
+export function menuRowsKey(groups: readonly NavGroup[]): string {
+  return groups.map((group) => `${group.id}:${group.entries.map((entry) => entry.href).join(",")}`).join("|");
+}
+
+// ---------------------------------------------------------------------------
 // The phone's bottom bar
 // ---------------------------------------------------------------------------
 

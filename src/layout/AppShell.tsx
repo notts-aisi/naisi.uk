@@ -29,8 +29,10 @@ import {
   FACILITATING_SECTION,
   barTitleFor,
   bottomBarFor,
+  bringCurrentIntoView,
   currentEntry,
   menuFor,
+  menuRowsKey,
   openingOnPage,
   reviewWords,
   roleInWords,
@@ -173,19 +175,6 @@ type NavOpts = {
   /** The list, for bringing its current page into view. */
   navRef?: Ref<HTMLElement>;
 };
-
-/**
- * Scroll a menu's list so its current page is in view, if the list is taller
- * than its window. Only the list moves: never the page, never the panel.
- */
-function bringCurrentIntoView(list: HTMLElement | null): void {
-  const current = list?.querySelector<HTMLElement>('[aria-current="page"]');
-  if (!list || !current) return;
-  const box = list.getBoundingClientRect();
-  const row = current.getBoundingClientRect();
-  if (row.top < box.top) list.scrollTop -= box.top - row.top;
-  else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
-}
 
 const NAV_DRAWER_ID = "app-nav-drawer";
 
@@ -413,16 +402,19 @@ export default function AppShell({
   const toggleDrawerSection = (id: string) => setDrawerChoice({ path: pathname, open: drawerSection === id ? null : id });
 
   // The current page is always in view: if a list is taller than its window,
-  // it scrolls to that page by itself, when the page changes and when the
-  // phone's Menu opens.
+  // it scrolls to that page by itself, when the page changes, when the
+  // phone's Menu opens, and when an answer that came after the menu was drawn
+  // adds rows above the page or takes them away (`menuRowsKey`): the courses
+  // under Courses arrive after All courses is drawn, and push it down.
   const sidebarNav = useRef<HTMLElement | null>(null);
   const drawerNav = useRef<HTMLElement | null>(null);
+  const rowsKey = menuRowsKey(visibleGroups);
   useEffect(() => {
     bringCurrentIntoView(sidebarNav.current);
-  }, [pathname, startsOpen]);
+  }, [pathname, startsOpen, rowsKey]);
   useEffect(() => {
     if (drawerOpen) bringCurrentIntoView(drawerNav.current);
-  }, [drawerOpen, pathname, startsOpen]);
+  }, [drawerOpen, pathname, startsOpen, rowsKey]);
   // Menu carries the line when the page somebody is on is one the bar has no
   // word for, so the bar always says where they are.
   const menuHoldsPage = current !== null && !barWords.some((word) => word.lights.includes(current.href));
