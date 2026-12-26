@@ -110,9 +110,21 @@ const READERS = [
   { uid: "zach", who: "an admin in a view-as session", leadField: 403, adminField: 403, viewAs: true },
 ];
 
-/** A lead's field: the request, and what it stores when it is taken. */
+/** Spring's two intakes, the first with `over` laid on top. */
+const withIntake = (over) => ({ programmes: { [INTAKE]: intakeEntry(over), [INTAKE_TWO]: termSeed()[TERM_PATH].programmes[INTAKE_TWO] } });
+
+/** A lead's field: the request, what it stores when it is taken, and the term it is asked of (the suite's own by default). */
 const LEAD_FIELDS = [
-  ["opensAt", { opensAt: "2027-01-05T09:00:00.000Z" }, () => entryNow().opensAt.toISOString?.() ?? String(entryNow().opensAt), "2027-01-05T09:00:00.000Z"],
+  // CHANGED ON PURPOSE: asked of an intake switched open whose opening day is still ahead, moved to another
+  // day ahead. Once it has opened, its opening day is an admin's ("a lead does not open or close
+  // applications through a date", below).
+  [
+    "opensAt",
+    { opensAt: "2027-01-16T09:00:00.000Z" },
+    () => entryNow().opensAt.toISOString?.() ?? String(entryNow().opensAt),
+    "2027-01-16T09:00:00.000Z",
+    withIntake({ opensAt: new Date("2027-01-15T09:00:00Z") }),
+  ],
   ["applyBy", { applyBy: "2027-01-30T23:59:00.000Z" }, () => new Date(entryNow().applyBy).toISOString(), "2027-01-30T23:59:00.000Z"],
   ["resultsBy", { resultsBy: "2027-02-05" }, () => entryNow().resultsBy, "2027-02-05"],
   ["week1", { week1: "2027-02-15" }, () => [entryNow().week1, world.db.read(RUN_PATH).startDate], ["2027-02-15", "2027-02-15"]],
@@ -157,10 +169,10 @@ const ADMIN_FIELDS = [
 // ---------------------------------------------------------------------------
 
 describe("who may change each field of an intake, asked on the server", () => {
-  for (const [name, body, read, stored] of LEAD_FIELDS) {
+  for (const [name, body, read, stored, term = {}] of LEAD_FIELDS) {
     test(`${name}: an admin and the intake's lead, and nobody else`, async () => {
       for (const reader of READERS) {
-        fresh({ lapsed: reader.lapsed });
+        fresh({ lapsed: reader.lapsed, term });
         const before = everything();
         const answer = await put(reader.uid, body, { viewAs: reader.viewAs ?? false });
         assert.equal(answer.status, reader.leadField, `${reader.who}: ${JSON.stringify(answer.body)}`);
@@ -212,6 +224,107 @@ describe("who may change each field of an intake, asked on the server", () => {
     assert.equal(theirs.status, 200, JSON.stringify(theirs.body));
     assert.equal(world.db.read(TERM_PATH).programmes[INTAKE_TWO].places, 6);
     assert.equal(entryNow().places, 24);
+  });
+});
+
+describe("a lead does not open or close applications through a date", () => {
+  // Sun 10 Jan 2027, noon, is the suite's clock. Each case as the intake's lead, a lead whose standing has
+  // lapsed and an admin: the lead is refused as for an admin's own field, with nothing written.
+  const CASES = [
+    {
+      what: "a change to the day rolling applications end once it has passed (opening them again)",
+      intake: { applyBy: new Date("2027-01-05T17:00:00Z"), rollingEndsAt: new Date("2027-01-08T17:00:00Z") },
+      body: { rollingEndsAt: null },
+      admin: () => entryNow().rollingEndsAt,
+      stored: null,
+    },
+    {
+      what: "a passed end moved later",
+      intake: { applyBy: new Date("2027-01-05T17:00:00Z"), rollingEndsAt: new Date("2027-01-08T17:00:00Z") },
+      body: { rollingEndsAt: "2027-01-20T17:00:00.000Z" },
+      admin: () => new Date(entryNow().rollingEndsAt).toISOString(),
+      stored: "2027-01-20T17:00:00.000Z",
+    },
+    {
+      what: "a new end at or before now (closing them now)",
+      intake: { applyBy: new Date("2027-01-05T17:00:00Z") },
+      body: { rollingEndsAt: "2027-01-09T17:00:00.000Z" },
+      admin: () => new Date(entryNow().rollingEndsAt).toISOString(),
+      stored: "2027-01-09T17:00:00.000Z",
+    },
+    {
+      what: "a change to the opening day of an intake switched open once it has opened (closing them until then)",
+      intake: {},
+      body: { opensAt: "2027-01-20T09:00:00.000Z" },
+      admin: () => new Date(entryNow().opensAt).toISOString(),
+      stored: "2027-01-20T09:00:00.000Z",
+    },
+    {
+      what: "a new opening day at or before now on an intake switched open to open later (opening them now)",
+      intake: { opensAt: new Date("2027-01-15T09:00:00Z") },
+      body: { opensAt: "2027-01-09T09:00:00.000Z" },
+      admin: () => new Date(entryNow().opensAt).toISOString(),
+      stored: "2027-01-09T09:00:00.000Z",
+    },
+    {
+      what: "the opening day of an intake switched open to open later, cleared (opening them now)",
+      intake: { opensAt: new Date("2027-01-15T09:00:00Z") },
+      body: { opensAt: null },
+      admin: () => entryNow().opensAt,
+      stored: null,
+    },
+  ];
+  for (const each of CASES) {
+    test(`${each.what}: an admin's alone`, async () => {
+      for (const [uid, lapsed, status, error] of [
+        ["tess", false, 403, write.ONLY_ADMINS_FIELDS],
+        ["tess", true, 403, write.ONLY_DECIDERS_CONFIGURE],
+        ["zach", false, 200, null],
+      ]) {
+        fresh({ lapsed, term: withIntake(each.intake) });
+        const before = everything();
+        const answer = await put(uid, each.body);
+        const who = lapsed ? "a lapsed lead" : uid;
+        assert.equal(answer.status, status, `${who}: ${JSON.stringify(answer.body)}`);
+        if (error) {
+          assert.equal(answer.body.error, error, who);
+          assert.equal(everything(), before, `${who} wrote something`);
+        } else assert.deepEqual(each.admin(), each.stored);
+        // The writer asks it again, whatever a route asked first.
+        if (uid === "tess" && !lapsed) {
+          const direct = await write.updateIntake(world.db, CAST.tess, TERM, INTAKE, each.body.opensAt !== undefined
+            ? { opensAt: each.body.opensAt === null ? null : new Date(each.body.opensAt) }
+            : { rollingEndsAt: each.body.rollingEndsAt === null ? null : new Date(each.body.rollingEndsAt) });
+          assert.deepEqual([direct.ok, direct.status, direct.error], [false, 403, write.ONLY_ADMINS_FIELDS]);
+        }
+      }
+    });
+  }
+
+  test("the lead still moves dates that open or close nothing now, and a date sent as stored is no change", async () => {
+    // A draft: its opening day opens nothing until an admin switches it on.
+    fresh({ term: withIntake({ applications: "draft" }) });
+    assert.equal((await put("tess", { opensAt: "2027-01-05T09:00:00.000Z" })).status, 200);
+    // An end still ahead, moved to another day ahead, and cleared.
+    fresh({ term: withIntake({ rollingEndsAt: new Date("2027-02-05T17:00:00Z") }) });
+    assert.equal((await put("tess", { rollingEndsAt: "2027-02-06T17:00:00.000Z" })).status, 200);
+    assert.equal((await put("tess", { rollingEndsAt: null })).status, 200);
+    // The opening day of an intake that has opened, sent as it is stored, beside a change of the lead's.
+    fresh();
+    const same = await put("tess", { opensAt: "2027-01-04T09:00:00.000Z", places: 25 });
+    assert.equal(same.status, 200, JSON.stringify(same.body));
+    assert.equal(entryNow().places, 25);
+  });
+
+  test("the Dates fields show the lead each such date read only, worked out the same way", async () => {
+    const datesForm = await lib("applications", "intakes", "setUp", "datesForm.ts");
+    const now = new Date("2027-01-10T12:00:00Z");
+    const at = (applications, opensAt, rollingEndsAt) => datesForm.datesOnlyAnAdminChanges({ applications, opensAt, rollingEndsAt }, now);
+    assert.deepEqual(at("open", "2027-01-04T09:00:00.000Z", null), { opens: true, closes: false });
+    assert.deepEqual(at("open", null, null), { opens: true, closes: false }, "switched open with no day: opened at the switch");
+    assert.deepEqual(at("open", "2027-01-15T09:00:00.000Z", "2027-01-08T17:00:00.000Z"), { opens: false, closes: true });
+    assert.deepEqual(at("draft", "2027-01-04T09:00:00.000Z", null), { opens: false, closes: false });
+    assert.deepEqual(at("closed", "2027-01-04T09:00:00.000Z", "2027-02-01T17:00:00.000Z"), { opens: false, closes: false });
   });
 });
 

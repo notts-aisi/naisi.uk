@@ -7,7 +7,7 @@ import Switch from "@/components/ui/Switch";
 import TimeField from "@/components/ui/TimeField";
 import { INTAKE_LIMITS } from "@/lib/applications/intakes/model";
 import { spansOf, totalWeeks, withPartAdded, withTotal, type DatesForm, type FormPart } from "@/lib/applications/intakes/setUp/datesForm";
-import { dayLabel, partDatesWords, weekEndsOn, type SetUpView } from "@/lib/applications/intakes/setUp/model";
+import { ONLY_AN_ADMIN_CHANGES, dayLabel, partDatesWords, weekEndsOn, type SetUpView } from "@/lib/applications/intakes/setUp/model";
 import styles from "./setUp.module.css";
 
 /**
@@ -18,7 +18,9 @@ import styles from "./setUp.module.css";
  * and sends it. The Settings tab's Dates card and the guided page's Dates
  * step draw the same fields.
  *
- * Times are London time, said once at the top.
+ * Times are London time, said once at the top. A date only an admin may
+ * change now (`adminOnly`, worked out by `datesOnlyAnAdminChanges`) is shown
+ * as it is, read only, with the words that say so.
  */
 
 export const LONDON_TIME = "All times are London time";
@@ -38,6 +40,7 @@ export default function DatesFields({
   plan,
   week1Fixed,
   withClosing,
+  adminOnly = null,
   disabled,
 }: {
   idPrefix: string;
@@ -48,8 +51,12 @@ export default function DatesFields({
   week1Fixed: boolean;
   /** Draw the day rolling applications close. */
   withClosing: boolean;
+  /** For a lead: the dates that would open or close applications, read only; null for an admin. */
+  adminOnly?: { opens: boolean; closes: boolean } | null;
   disabled?: boolean;
 }) {
+  const opensLocked = adminOnly?.opens === true;
+  const closesLocked = adminOnly?.closes === true;
   const [editing, setEditing] = useState<string | null>(null);
   const patch = (next: Partial<DatesForm>) => onChange({ ...form, ...next });
   const total = totalWeeks(form.parts);
@@ -62,11 +69,17 @@ export default function DatesFields({
     <div className={styles.dates}>
       <p className={styles.londonTime}>{LONDON_TIME}</p>
       <div className={styles.fieldGrid}>
-        <Field id={`${idPrefix}-opens`} label="Applications open">
+        <Field id={`${idPrefix}-opens`} label={opensLocked ? "Applications opened" : "Applications open"} hint={opensLocked ? ONLY_AN_ADMIN_CHANGES : undefined}>
           <div className={styles.dayAndTime}>
-            <Input id={`${idPrefix}-opens`} type="date" value={form.opensDay} onChange={(e) => patch({ opensDay: e.target.value })} disabled={disabled} />
+            <Input
+              id={`${idPrefix}-opens`}
+              type="date"
+              value={form.opensDay}
+              onChange={(e) => patch({ opensDay: e.target.value })}
+              disabled={disabled || opensLocked}
+            />
             <div role="group" aria-label="Applications open, time">
-              <TimeField value={form.opensTime} onChange={(opensTime) => patch({ opensTime })} disabled={disabled} />
+              <TimeField value={form.opensTime} onChange={(opensTime) => patch({ opensTime })} disabled={disabled || opensLocked} />
             </div>
           </div>
         </Field>
@@ -94,11 +107,17 @@ export default function DatesFields({
           />
         </Field>
         {withClosing && (
-          <Field id={`${idPrefix}-closes`} label="Applications close" hint={CLOSES_HINT}>
+          <Field id={`${idPrefix}-closes`} label={closesLocked ? "Applications closed" : "Applications close"} hint={closesLocked ? ONLY_AN_ADMIN_CHANGES : CLOSES_HINT}>
             <div className={styles.dayAndTime}>
-              <Input id={`${idPrefix}-closes`} type="date" value={form.closesDay} onChange={(e) => patch({ closesDay: e.target.value })} disabled={disabled} />
+              <Input
+                id={`${idPrefix}-closes`}
+                type="date"
+                value={form.closesDay}
+                onChange={(e) => patch({ closesDay: e.target.value })}
+                disabled={disabled || closesLocked}
+              />
               <div role="group" aria-label="Applications close, time">
-                <TimeField value={form.closesTime} onChange={(closesTime) => patch({ closesTime })} disabled={disabled} />
+                <TimeField value={form.closesTime} onChange={(closesTime) => patch({ closesTime })} disabled={disabled || closesLocked} />
               </div>
             </div>
           </Field>

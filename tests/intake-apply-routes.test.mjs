@@ -530,7 +530,8 @@ describe("the test of the confirmation email", () => {
     const open = () => call("zach", intakeRoute.PUT, { roundId: TERM, programmeId: INTAKE }, { body: { applications: "open" } });
     const refused = await open();
     assert.equal(refused.status, 409);
-    assert.match(refused.body.error, /test of the confirmation email/);
+    // CHANGED ON PURPOSE: an opening names everything it still waits for in one refusal, in the guided page's words.
+    assert.equal(refused.body.error, "1 step to do before you can open applications. Emails: test the confirmation email.");
     await press("zach");
     assert.equal((await open()).status, 200);
     assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].applications, "open");

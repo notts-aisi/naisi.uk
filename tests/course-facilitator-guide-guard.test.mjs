@@ -209,7 +209,7 @@ const THROUGH = {
   },
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from/route.ts": {
     via: "lib/courses/weekPlanEdit/guide.ts",
-    why: "starting an intake from its course's last intake writes its run's week plan through the week plan's own judgement, asking first which week numbers of the course's guide hold something, by slot alone, and reads nothing a document says",
+    why: "starting an intake from its course's intake on an earlier term writes its run's week plan through the week plan's own judgement, asking first which week numbers of the course's guide hold something, by slot alone, and reads nothing a document says",
   },
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts": {
     via: "lib/courses/weekPlanEdit/guide.ts",

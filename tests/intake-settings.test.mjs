@@ -26,8 +26,11 @@
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { CAST } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { RUN } from "./lib/perCourseTermWorld.mjs";
 import { AGI, ROUND, makePeopleWorld } from "./lib/peopleWorld.mjs";
 
 /** Mon 11 Jan 2027, noon: applications are open, apply by the end of the month. */
@@ -54,6 +57,9 @@ const SettingsPage = (await w.loadTs(join(HUB, "(tabs)", "settings", "page.tsx")
 const model = await w.lib("applications", "intakes", "setUp", "model.ts");
 const tabList = await w.loadTs(join("features", "applications", "editor", "programmeTabList.ts"));
 const hubPages = await w.lib("applications", "intakes", "hubPages.ts");
+const planWords = await w.lib("courses", "weekPlanEdit", "words.ts");
+const DatesFields = (await w.loadTs(join("features", "applications", "intakeSetUp", "DatesFields.tsx"))).default;
+const datesForm = await w.lib("applications", "intakes", "setUp", "datesForm.ts");
 
 const ENTRY = {
   opensAt: new Date("2027-01-04T09:00:00Z"),
@@ -218,6 +224,49 @@ describe("2. what an intake's Settings say", () => {
     assert.equal(model.placesLine({ places: 40, held: 39, coming: 38 }), "40 in all. 38 taken, 1 offered");
     assert.equal(model.placesLine({ places: null, held: 2, coming: 2 }), "No limit set. 2 taken");
     for (const text of stringsIn(view)) assert.doesNotMatch(text, /@/, `an address left the server: ${text}`);
+  });
+});
+
+describe("2b. the note under the dates says only what is true", () => {
+  test("once the course has started, week 1 is fixed and later weeks can still change; once groups have gone out, the Weeks tab's own sentence", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { status: "running" });
+    const started = await draw("zach");
+    assert.equal(viewOf(started).groupsOut, false);
+    assert.match(started.text, /Week 1 has started, so its date can’t change now\. Later weeks can\./);
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { allocationPublishedAt: new Date("2027-02-01T10:00:00Z") });
+    const out = await draw("zach");
+    assert.equal(viewOf(out).groupsOut, true);
+    assert.equal(model.weeksNote(viewOf(out)), planWords.WEEK_PLAN_READ_ONLY);
+    assert.ok(out.text.includes(planWords.WEEK_PLAN_READ_ONLY));
+    assert.doesNotMatch(out.text, /Later weeks can/);
+    // Before either, no note.
+    assert.equal(model.weeksNote({ week1Fixed: false, groupsOut: false }), null);
+  });
+});
+
+describe("2c. a date that would open or close applications is read only to the lead", () => {
+  const form = { opensDay: "2027-01-04", opensTime: "09:00", applyByDay: "2027-01-31", applyByTime: "23:59", closesDay: "2027-01-08", closesTime: "17:00", resultsBy: "", groupsOut: "", week1: "", parts: [] };
+  const fields = (adminOnly) =>
+    renderToStaticMarkup(createElement(DatesFields, { idPrefix: "t", form, onChange() {}, plan: null, week1Fixed: false, withClosing: true, adminOnly }));
+  test("the opening day once it has opened and the closing day once it has passed are shown as they are, disabled, with the words that say so", () => {
+    const lead = fields({ opens: true, closes: true });
+    assert.match(lead, /<input[^>]*id="t-opens"[^>]*disabled=""/);
+    assert.match(lead, /<input[^>]*id="t-closes"[^>]*disabled=""/);
+    assert.match(lead, /Applications opened/);
+    assert.match(lead, /Applications closed/);
+    assert.equal((lead.match(/Only an admin changes this\./g) ?? []).length, 2);
+    // The other dates stay the lead's.
+    assert.doesNotMatch(lead, /<input[^>]*id="t-apply-by"[^>]*disabled=""/);
+    const admin = fields(null);
+    assert.doesNotMatch(admin, /<input[^>]*id="t-opens"[^>]*disabled=""/);
+    assert.doesNotMatch(admin, /Only an admin changes this/);
+  });
+
+  test("the page works out which, for the lead alone, as the writer does", async () => {
+    fresh({ intake: { applyBy: new Date("2027-01-08T23:59:00Z"), rollingEndsAt: new Date("2027-01-10T17:00:00Z") } });
+    const view = viewOf(await draw("tess"));
+    assert.deepEqual(datesForm.datesOnlyAnAdminChanges(view, NOW), { opens: true, closes: true });
   });
 });
 

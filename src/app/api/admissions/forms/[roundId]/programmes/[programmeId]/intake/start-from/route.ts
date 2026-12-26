@@ -7,17 +7,21 @@ import { ONLY_ADMINS_START, startIntakeFrom } from "@/lib/applications/intakes/s
 import { guideWeeksOf } from "@/lib/courses/weekPlanEdit/guide";
 
 /**
- * START AN INTAKE FROM ITS COURSE'S LAST INTAKE: its dates (moved on to this
- * term, each on the same weekday), places, how people join, weeks and
- * reviewers, while it is a draft never started from another term
- * (`startIntakeFrom`). The dates and the questions are left to be checked.
+ * START AN INTAKE FROM ITS COURSE'S INTAKE ON AN EARLIER TERM: its dates
+ * (moved on to this term, each on the same weekday), places and group size,
+ * how people join and its plan of weeks, into an intake that is a draft never
+ * started from another term with nothing of those set (`startIntakeFrom`).
+ * Nothing about a person is copied. The dates and the questions are left to
+ * be checked.
  *
  * An admin's alone: it sets how people join. In order: a view-as session is
  * refused; the session (401); an admin (403), decided before anything is
- * read; then the writer, which refuses an intake that is not there (404), one
- * already opened or already started from another term, and a course that has
- * run on no other term (409), and saves through the intake's own writer with
- * every refusal it makes. There is no body. Nobody is emailed.
+ * read; then the writer, which refuses an intake that is not there (404), a
+ * course with no intake on an earlier per-course term (409), and, asked of
+ * what its own transaction reads, an intake already opened, already started
+ * from another term, or with anything set it would fill (409, nothing
+ * changed), and saves through the intake's own writer with every refusal it
+ * makes. There is no body. Nobody is emailed.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };

@@ -1,56 +1,68 @@
 import "server-only";
-import type { Firestore } from "firebase-admin/firestore";
+import type { DocumentData, Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { addDaysToKey, daysBetween, isValidDateKey, londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
-import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { normalizeCourse, normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
 import { canRunTerm } from "../../access";
 import { own } from "../../keys";
-import { FORM_VERSION, PER_COURSE_FORM_VERSION } from "../../model";
+import { PER_COURSE_FORM_VERSION } from "../../model";
 import { isId } from "../../normalise";
 import { formRef } from "../../repo";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
-import type { IntakeSettingsDoc } from "../model";
+import type { IntakeEntry, IntakeSettingsDoc, JoinMode, TimelinePhase, TimelineWeek } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import type { IntakeChange } from "../parse";
-import { setIntakeReviewers } from "../review/settingsWrite";
-import { readTerm, termStartKey, type TermRead } from "../view";
-import { lastIntakeOf, updateIntake, type ConfigureOptions, type Refusal } from "../write";
+import { readTerm, type TermRead } from "../view";
+import { timelineFromThemes, updateIntake, type ConfigureOptions, type CopiedFrom, type IntakeAsRead, type Refusal } from "../write";
 
 /**
- * "START FROM <LAST TERM>": an intake being set up filled in from its
- * course's last intake on any other term, the dates moved on to this term.
- * An admin's alone, and only while the intake is a draft that has never been
- * started from another: it sets how people join, which is an admin's.
+ * "START FROM <EARLIER TERM>": an intake being set up filled in from its
+ * course's latest intake on an EARLIER per-course term, the dates moved on to
+ * this term. An admin's alone (it sets how people join, which is an admin's).
+ *
+ * WHICH INTAKE (`earlierIntakeOf`): the course's intake on the per-course term
+ * that began last BEFORE this term's first day, never one taken off its term.
+ * A term with one combined application form is never a source: its dates are
+ * the form's, measured from a different day, and it has no weeks of its own
+ * to bring. A course whose only earlier term is such a form has nothing to
+ * start from.
+ *
+ * ONLY INTO NOTHING (`startRefusal`): it fills an intake that is still a
+ * draft, was never started from another, and has nothing set that it would
+ * fill (no dates, places, group size, sessions, way of joining other than the
+ * form, or weeks of its own: a run's week plan, or a timeline other than the
+ * course page's weekly themes a new intake starts with). Asked of the intake
+ * the writing transaction itself read (`onlyIf`), so it never overwrites
+ * anything, and a refusal changes nothing.
  *
  * WHAT IS COPIED: the dates (applications open, apply by, the day rolling
  * applications end, decisions by, the day groups go out, week 1), each moved
  * on by the whole number of weeks between the two terms' first days, so each
  * falls on the same weekday at the same London time; the places, the people
- * in a group and where sessions are held; how people join; the weeks and
- * their parts (with the run's week plan made from them); and the reviewers
- * who still stand as one. From Autumn's combined form, which has no weeks of
- * its own, nothing of the weeks is copied.
+ * in a group and where sessions are held; how people join; and the plan of
+ * weeks (its parts, their names and which weeks have no session, with the
+ * run's week plan made from it), when the earlier intake has one.
  *
- * WHAT IS NOT: tested emails (each is tested again), the lead (an admin names
- * one), and the questions (copied when the course is added to the term, if
- * asked). The dates and the questions are left to do: somebody has to say
- * they are right.
- *
- * It is the intake's own writer (`updateIntake`) that writes it, with every
- * refusal that writer makes, and then each reviewer through the reviewers'
- * writer (`setIntakeReviewers`), which checks each against their live
- * account: somebody who no longer stands is left off and counted. Nobody is
+ * WHAT IS NOT: anything about a person (reviewers, the lead), tested emails
+ * (each is tested again), the questions (copied when the course is added to
+ * the term, if asked) and anything a week contains. The dates and the
+ * questions are left to do: somebody has to say they are right. Nobody is
  * emailed.
  */
 
-export const NO_LAST_INTAKE = "This course has not run on another term, so there is nothing to start from.";
+export const NO_LAST_INTAKE =
+  "There is nothing to start from: this course has no intake on an earlier term, and a term with one combined application form can’t be started from.";
 export const ALREADY_STARTED = "This intake was started from another term already.";
 export const ALREADY_OPENED = "Applications have been opened on this intake, so it can no longer be started from another term.";
+export const ALREADY_SET = "This intake already has some of its dates, places or weeks set, and starting from another term never overwrites them.";
 export const NO_TERM_START = "The term has no first day, so the dates cannot be moved on to it.";
 export const ONLY_ADMINS_START = "Only an admin can start an intake from another term.";
 
-export type StartedFromAnswer = { ok: true; value: { termLabel: string; reviewersAdded: number; reviewersLeftOff: number } } | Refusal;
+export type StartedFromAnswer = { ok: true; value: { termLabel: string; weeks: number | null } } | Refusal;
+
+/** A timeline, as an intake's settings hold it. */
+type Timeline = { phases: TimelinePhase[]; weeks: TimelineWeek[] };
 
 /** An instant moved on by `days` whole days, at the same London time. */
 function movedInstant(at: Date | null, days: number): Date | null {
@@ -64,7 +76,94 @@ function movedDay(day: string | null, days: number): string | null {
   return day && isValidDateKey(day) ? addDaysToKey(day, days) : null;
 }
 
-/** What the last intake holds, whichever kind of term it was on. */
+/** How many weeks (1 and up) a timeline's plan has; null for none. */
+export function planWeeksOf(timeline: Timeline): number | null {
+  const weeks = timeline.weeks.filter((week) => week.number >= 1).length;
+  return weeks > 0 ? weeks : null;
+}
+
+/**
+ * THE INTAKE START FROM FILLS FROM: the course's intake, not taken off its
+ * term, on the per-course term that began last before `startsOn` (then the
+ * one made last). Null when there is none: a combined form is never one.
+ */
+export function earlierIntakeOf(reads: readonly TermRead[], courseId: string, exceptTermId: string, startsOn: string): CopiedFrom | null {
+  let best: { from: CopiedFrom; start: string; made: number } | null = null;
+  for (const read of reads) {
+    if (read.kind !== "per-course") continue;
+    const { term } = read;
+    if (term.round.id === exceptTermId || !term.startsOn || term.startsOn >= startsOn) continue;
+    const intakeId = term.programmeIds.find((id) => {
+      const entry = own(term.programmes, id);
+      return entry?.courseId === courseId && !entry.closed;
+    });
+    if (!intakeId) continue;
+    const candidate = { from: { termId: term.round.id, intakeId }, start: term.startsOn, made: term.round.createdAt?.getTime() ?? 0 };
+    if (best === null || candidate.start > best.start || (candidate.start === best.start && candidate.made > best.made)) best = candidate;
+  }
+  return best?.from ?? null;
+}
+
+/** Every per-course term, one equality on one field. */
+async function perCourseTerms(db: Firestore): Promise<TermRead[]> {
+  const snap = await db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get();
+  return snap.docs.flatMap((doc) => {
+    const read = readTerm(doc.id, doc.data());
+    return read ? [read] : [];
+  });
+}
+
+/**
+ * The weeks a new intake of the course starts with (its page's weekly themes,
+ * as adding the course to a term writes them), read as an intake's settings
+ * read them: a timeline that is still exactly this is no plan of the intake's
+ * own.
+ */
+export async function courseWeeksOf(db: Firestore, courseId: string): Promise<Timeline> {
+  const [courseSnap, pageSnap] = await Promise.all([db.collection("courses").doc(courseId).get(), db.collection("coursePages").doc(courseId).get()]);
+  const title = courseSnap.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}).title : "";
+  return normaliseIntakeSettings("course-weeks", { timeline: timelineFromThemes(title, pageSnap.exists ? pageSnap.data() : undefined) }).timeline;
+}
+
+/** Whether two timelines say the same, as their normaliser reads them. */
+function sameTimeline(a: Timeline, b: Timeline): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** What the start-from check reads of the intake: its entry, settings (as read and as stored) and run. */
+export type StartFromRead = {
+  entry: Pick<IntakeEntry, "applications" | "opensAt" | "applyBy" | "rollingEndsAt" | "resultsBy" | "week1" | "places" | "joinMode" | "datesUnreadable">;
+  settings: Pick<IntakeSettingsDoc, "startedFrom" | "peoplePerGroup" | "timeline">;
+  settingsData: DocumentData | undefined;
+  run: Pick<CourseRunDoc, "groupsGoOutOn" | "weekPlan"> | null;
+};
+
+/** Whether the intake has anything set that Start from would fill. */
+function somethingSet(read: StartFromRead, courseWeeks: Timeline): boolean {
+  const { entry, settings, settingsData, run } = read;
+  const dates = [entry.opensAt, entry.applyBy, entry.rollingEndsAt, entry.resultsBy, entry.week1, run?.groupsGoOutOn ?? null].some((value) => value !== null);
+  const places = entry.places !== null || settings.peoplePerGroup !== null || settingsData?.sessionsMode !== undefined;
+  const joining: boolean = entry.joinMode !== ("form" satisfies JoinMode);
+  const timeline = settings.timeline;
+  const ownTimeline = (timeline.phases.length > 0 || timeline.weeks.length > 0) && !sameTimeline(timeline, courseWeeks);
+  const ownPlan = (run?.weekPlan ?? []).some((slot) => slot.kind === "week");
+  return dates || entry.datesUnreadable || places || joining || ownTimeline || ownPlan;
+}
+
+/**
+ * Why Start from may not fill this intake, or null when it may: a draft never
+ * started from another, with nothing set it would fill. The guided page draws
+ * Start from only when this is null; the writer asks it again of what its own
+ * transaction read.
+ */
+export function startRefusal(read: StartFromRead, courseWeeks: Timeline): string | null {
+  if (read.entry.applications !== "draft") return ALREADY_OPENED;
+  if (read.settings.startedFrom) return ALREADY_STARTED;
+  if (somethingSet(read, courseWeeks)) return ALREADY_SET;
+  return null;
+}
+
+/** What the earlier intake holds. */
 type Source = {
   termLabel: string;
   start: string;
@@ -75,45 +174,25 @@ type Source = {
   week1: string | null;
   groupsOutOn: string | null;
   places: number | null;
-  joinMode: "form" | "invitation";
-  reviewerUids: string[];
+  joinMode: JoinMode;
   settings: IntakeSettingsDoc | null;
+  /** How many weeks its plan has; null for none. */
+  weeks: number | null;
 };
 
 async function sourceOf(db: Firestore, read: TermRead, intakeId: string): Promise<Source | null> {
-  const runOf = async (runId: string | null) => {
-    if (!runId || !isId(runId)) return null;
-    const snap = await db.collection("courseRuns").doc(runId).get();
-    return snap.exists && snap.data()?.destroying !== true ? normalizeCourseRun(snap.id, snap.data() ?? {}) : null;
-  };
-  if (read.kind === "legacy") {
-    const programme = own(read.form.programmes, intakeId);
-    if (!programme) return null;
-    const run = await runOf(programme.runId);
-    return {
-      termLabel: read.form.round.label,
-      start: termStartKey(read),
-      opensAt: read.form.round.opensAt,
-      applyBy: read.form.round.closesAt,
-      rollingEndsAt: null,
-      resultsBy: read.form.round.decisionsByDate,
-      week1: run && isValidDateKey(run.startDate) ? run.startDate : null,
-      groupsOutOn: run?.groupsGoOutOn ?? null,
-      places: programme.places,
-      joinMode: "form",
-      reviewerUids: [...programme.reviewerUids],
-      settings: null,
-    };
-  }
+  if (read.kind !== "per-course" || !read.term.startsOn) return null;
   const entry = own(read.term.programmes, intakeId);
-  if (!entry) return null;
-  const [run, settingsSnap] = await Promise.all([
-    runOf(entry.runId),
-    isIdPart(intakeId) ? db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(read.term.round.id, intakeId)).get() : Promise.resolve(null),
+  if (!entry || !isIdPart(intakeId)) return null;
+  const [runSnap, settingsSnap] = await Promise.all([
+    entry.runId && isId(entry.runId) ? db.collection("courseRuns").doc(entry.runId).get() : Promise.resolve(null),
+    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(read.term.round.id, intakeId)).get(),
   ]);
+  const run = runSnap?.exists && runSnap.data()?.destroying !== true ? normalizeCourseRun(runSnap.id, runSnap.data() ?? {}) : null;
+  const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
   return {
     termLabel: read.term.round.label,
-    start: termStartKey(read),
+    start: read.term.startsOn,
     opensAt: entry.opensAt,
     applyBy: entry.applyBy,
     rollingEndsAt: entry.rollingEndsAt,
@@ -122,9 +201,44 @@ async function sourceOf(db: Firestore, read: TermRead, intakeId: string): Promis
     groupsOutOn: run?.groupsGoOutOn ?? null,
     places: entry.places,
     joinMode: entry.joinMode,
-    reviewerUids: [...entry.reviewerUids],
-    settings: settingsSnap?.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null,
+    settings,
+    weeks: settings ? planWeeksOf(settings.timeline) : null,
   };
+}
+
+/**
+ * For the guided page, read by an admin while the intake is a draft: the
+ * earlier term it could be started from, with how many weeks that intake's
+ * plan has, or null when Start from would refuse (`startRefusal`) or there is
+ * nothing to start from.
+ */
+export async function startFromOffer(
+  db: Firestore,
+  termId: string,
+  startsOn: string | null,
+  courseId: string | null,
+  read: StartFromRead,
+): Promise<{ termLabel: string; weeks: number | null } | null> {
+  if (!startsOn || !courseId) return null;
+  const [terms, courseWeeks] = await Promise.all([perCourseTerms(db), courseWeeksOf(db, courseId)]);
+  if (startRefusal(read, courseWeeks)) return null;
+  const from = earlierIntakeOf(terms, courseId, termId, startsOn);
+  const fromRead = from ? terms.find((each) => each.kind === "per-course" && each.term.round.id === from.termId) : undefined;
+  const source = from && fromRead ? await sourceOf(db, fromRead, from.intakeId) : null;
+  return source ? { termLabel: source.termLabel, weeks: source.weeks } : null;
+}
+
+/** Where an intake was started from, as the notice names it: the term's name and how many weeks that intake's plan has. */
+export async function startedFromOf(db: Firestore, from: { termId: string; intakeId: string }): Promise<{ termLabel: string; weeks: number | null }> {
+  if (!isId(from.termId) || !isIdPart(from.intakeId)) return { termLabel: "another term", weeks: null };
+  const [termSnap, settingsSnap] = await Promise.all([
+    formRef(db, from.termId).get(),
+    db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(from.termId, from.intakeId)).get(),
+  ]);
+  const read = termSnap.exists ? readTerm(termSnap.id, termSnap.data()) : null;
+  const termLabel = read ? (read.kind === "legacy" ? read.form.round.label : read.term.round.label) : "another term";
+  const weeks = settingsSnap.exists ? planWeeksOf(normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()).timeline) : null;
+  return { termLabel, weeks };
 }
 
 export async function startIntakeFrom(
@@ -137,35 +251,24 @@ export async function startIntakeFrom(
   if (!canRunTerm(actor)) return { ok: false, status: 403, error: ONLY_ADMINS_START };
   if (!isId(termId) || !isIdPart(intakeId)) return { ok: false, status: 404, error: "There is no intake here." };
 
-  // The intake, as it is now: a draft never started from another term.
+  // The intake, to find its source by: whether it may be filled is asked inside the writer's transaction.
   const snap = await formRef(db, termId).get();
   const read = snap.exists ? readTerm(snap.id, snap.data()) : null;
   if (!read || read.kind !== "per-course") return { ok: false, status: 404, error: "There is no intake here." };
   const entry = own(read.term.programmes, intakeId);
   if (!entry || !entry.courseId) return { ok: false, status: 404, error: "There is no intake here." };
-  if (entry.applications !== "draft") return { ok: false, status: 409, error: ALREADY_OPENED };
-  const settingsSnap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get();
-  if (settingsSnap.exists && normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()).startedFrom) {
-    return { ok: false, status: 409, error: ALREADY_STARTED };
-  }
-  if (!read.term.startsOn) return { ok: false, status: 409, error: NO_TERM_START };
+  const startsOn = read.term.startsOn;
+  if (!startsOn) return { ok: false, status: 409, error: NO_TERM_START };
 
-  // The course's last intake on another term: two equalities on one field, every term of either kind.
-  const [forms, terms] = await Promise.all([
-    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", FORM_VERSION).get(),
-    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get(),
-  ]);
-  const reads = [...forms.docs, ...terms.docs].flatMap((doc) => {
-    const each = readTerm(doc.id, doc.data());
-    return each ? [each] : [];
-  });
-  const from = lastIntakeOf(reads, entry.courseId, termId);
-  const fromRead = from ? reads.find((each) => (each.kind === "legacy" ? each.form.round.id : each.term.round.id) === from.termId) : null;
+  // The course's intake on the latest earlier per-course term, and the weeks a new intake of the course starts with.
+  const [terms, courseWeeks] = await Promise.all([perCourseTerms(db), courseWeeksOf(db, entry.courseId)]);
+  const from = earlierIntakeOf(terms, entry.courseId, termId, startsOn);
+  const fromRead = from ? terms.find((each) => each.kind === "per-course" && each.term.round.id === from.termId) : undefined;
   const source = from && fromRead ? await sourceOf(db, fromRead, from.intakeId) : null;
-  if (!from || !source || !source.start) return { ok: false, status: 409, error: NO_LAST_INTAKE };
+  if (!from || !source) return { ok: false, status: 409, error: NO_LAST_INTAKE };
 
   // The whole number of weeks between the two terms' first days, so every day keeps its weekday.
-  const days = Math.round(daysBetween(source.start, read.term.startsOn) / 7) * 7;
+  const days = Math.round(daysBetween(source.start, startsOn) / 7) * 7;
   const change: IntakeChange = {
     opensAt: movedInstant(source.opensAt, days),
     applyBy: movedInstant(source.applyBy, days),
@@ -177,7 +280,7 @@ export async function startIntakeFrom(
     // A copy's dates and questions are to do until somebody says they are right.
     checked: { dates: false, questions: false },
   };
-  // Week 1 and the day groups go out are the run's too, so they are written only when the last intake had them.
+  // Week 1 and the day groups go out are the run's too, so they are written only when the earlier intake had them.
   const week1 = movedDay(source.week1, days);
   if (week1) change.week1 = week1;
   const groupsOut = movedDay(source.groupsOutOn, days);
@@ -185,22 +288,17 @@ export async function startIntakeFrom(
   if (source.settings) {
     change.peoplePerGroup = source.settings.peoplePerGroup;
     change.sessionsMode = source.settings.sessionsMode;
-    if (source.settings.timeline.weeks.some((week) => week.number >= 1)) {
+    if (source.weeks !== null) {
       change.timeline = { phases: source.settings.timeline.phases.map((phase) => ({ ...phase })), weeks: source.settings.timeline.weeks.map((week) => ({ ...week })) };
       change.writeWeekPlan = true;
     }
   }
 
-  const saved = await updateIntake(db, actor, termId, intakeId, change, options);
+  // Only into an intake with nothing set, asked of what the writer's own transaction reads.
+  const saved = await updateIntake(db, actor, termId, intakeId, change, {
+    ...options,
+    onlyIf: (asRead: IntakeAsRead) => startRefusal(asRead, courseWeeks),
+  });
   if (!saved.ok) return saved;
-
-  // The reviewers, one at a time through their own writer, which asks each one's standing now.
-  let added = 0;
-  let leftOff = 0;
-  for (const uid of source.reviewerUids) {
-    const named = await setIntakeReviewers(db, actor, termId, intakeId, { add: uid });
-    if (named.ok) added += 1;
-    else leftOff += 1;
-  }
-  return { ok: true, value: { termLabel: source.termLabel, reviewersAdded: added, reviewersLeftOff: leftOff } };
+  return { ok: true, value: { termLabel: source.termLabel, weeks: source.weeks } };
 }

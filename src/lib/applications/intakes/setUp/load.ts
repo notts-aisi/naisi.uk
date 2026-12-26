@@ -17,10 +17,8 @@ import { outcomeTestIsCurrent } from "../decide/outcomeTest";
 import { loadSections } from "../formLoad";
 import { hubTermOf, normaliseIntakeSettings } from "../normalise";
 import { intakeViewOf, readTerm } from "../view";
-import { lastIntakeOf } from "../write";
-import { ROUNDS_COLLECTION } from "@/lib/firestore/admissionRounds";
-import { FORM_VERSION, PER_COURSE_FORM_VERSION } from "../../model";
 import type { ReviewerNote, SetUpView } from "./model";
+import { startFromOffer, startedFromOf } from "./startFrom";
 
 /**
  * AN INTAKE AS ITS SETTING UP SHOWS IT, READ ON THE SERVER: the Settings
@@ -43,9 +41,12 @@ import type { ReviewerNote, SetUpView } from "./model";
  * applications whose result can hold one, counted and never named); the
  * accounts of its lead and reviewers (names and whether each is an admin);
  * who could be named (admins and committee, one query); the intake's own
- * question sections (`loadSections`); and, for an intake started from
- * another term, that term's name. None of it grows with applications but the
- * places held, which are at most the places sent.
+ * question sections (`loadSections`); for an intake started from another
+ * term, that term's name and the plan of weeks its intake has; and, for the
+ * guided page read by an admin while the intake is a draft that Start from
+ * would overwrite nothing on, every per-course term and the course's page,
+ * to name the earlier term it could start from. None of it grows with
+ * applications but the places held, which are at most the places sent.
  */
 
 export type SetUpOutcome =
@@ -111,11 +112,16 @@ export async function loadIntakeSetUp(
   const nameOf = (uid: string) => people.get(uid)?.name ?? "A former member";
   const noteOf = (uid: string): ReviewerNote => (uid === entry.leadUid ? "lead" : people.get(uid)?.admin ? "admin" : "reviewer");
 
-  const startedFromLabel = settings.startedFrom ? await termLabelOf(db, settings.startedFrom.termId) : null;
-  // The term it could be started from: every term of either kind, two equalities on one field, for the guided page alone.
+  const startedFrom = settings.startedFrom ? await startedFromOf(db, settings.startedFrom) : null;
+  // The earlier term it could be started from, for the guided page alone, only while Start from would overwrite nothing.
   const lastTerm =
-    options.lastTerm && role === "admin" && entry.applications === "draft" && !settings.startedFrom && entry.courseId
-      ? await lastTermOf(db, entry.courseId, termId)
+    options.lastTerm && role === "admin" && entry.applications === "draft" && !settings.startedFrom
+      ? await startFromOffer(db, termId, read.term.startsOn, entry.courseId, {
+          entry,
+          settings,
+          settingsData: settingsSnap.exists ? settingsSnap.data() : undefined,
+          run,
+        })
       : null;
   const counted = countPlaces(entry.places, holders, { termId, intakeId });
   const week1Fixed =
@@ -144,6 +150,7 @@ export async function loadIntakeSetUp(
       groupsOutOn: run?.groupsGoOutOn ?? null,
       week1: entry.week1,
       week1Fixed,
+      groupsOut: runData?.allocationPublishedAt != null,
       plan: run
         ? run.weekPlan.map((slot) => (slot.kind === "week" ? { kind: "week" as const, weekNumber: slot.weekNumber } : { kind: "break" as const }))
         : null,
@@ -165,33 +172,8 @@ export async function loadIntakeSetUp(
         questions: (sections?.sections ?? []).reduce((sum, section) => sum + section.questions.length, 0),
       },
       checked: { dates: settings.checked.dates !== null, questions: settings.checked.questions !== null },
-      startedFrom: settings.startedFrom ? { termLabel: startedFromLabel ?? "another term" } : null,
-      lastTerm: lastTerm ? { termLabel: lastTerm } : null,
+      startedFrom,
+      lastTerm,
     },
   };
-}
-
-/** The name of the term the course last ran on, other than this one, or null. */
-async function lastTermOf(db: Firestore, courseId: string, exceptTermId: string): Promise<string | null> {
-  const [forms, terms] = await Promise.all([
-    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", FORM_VERSION).get(),
-    db.collection(ROUNDS_COLLECTION).where("formVersion", "==", PER_COURSE_FORM_VERSION).get(),
-  ]);
-  const reads = [...forms.docs, ...terms.docs].flatMap((doc) => {
-    const each = readTerm(doc.id, doc.data());
-    return each ? [each] : [];
-  });
-  const from = lastIntakeOf(reads, courseId, exceptTermId);
-  const read = from ? reads.find((each) => (each.kind === "legacy" ? each.form.round.id : each.term.round.id) === from.termId) : null;
-  if (!read) return null;
-  return read.kind === "legacy" ? read.form.round.label : read.term.round.label;
-}
-
-/** A term's name, read alone; null when it is gone. */
-async function termLabelOf(db: Firestore, termId: string): Promise<string | null> {
-  if (!isId(termId)) return null;
-  const snap = await formRef(db, termId).get();
-  const read = snap.exists ? readTerm(snap.id, snap.data()) : null;
-  if (!read) return null;
-  return read.kind === "legacy" ? read.form.round.label : read.term.round.label;
 }

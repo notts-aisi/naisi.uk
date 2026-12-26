@@ -1,5 +1,6 @@
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { addDaysToKey, isValidDateKey } from "@/lib/courses/weekPlan";
+import { WEEK_PLAN_READ_ONLY } from "@/lib/courses/weekPlanEdit/words";
 import type { IntakeApplications, IntakeStatus, JoinMode, PhaseColour, SessionsMode, TimelinePhase, TimelineWeek } from "../model";
 
 /**
@@ -53,6 +54,8 @@ export type SetUpView = {
   week1: string | null;
   /** Week 1 can no longer change: the run has started, or its groups have gone out. */
   week1Fixed: boolean;
+  /** The run's groups have gone out: its week plan is read only, as on the Weeks tab. */
+  groupsOut: boolean;
   /** The run's plan, as week numbers and breaks, for dating each week; null while the intake names no run. */
   plan: ({ kind: "week"; weekNumber: number } | { kind: "break" })[] | null;
   timeline: { phases: TimelinePhase[]; weeks: TimelineWeek[] };
@@ -75,14 +78,19 @@ export type SetUpView = {
   /** The intake's own questions. */
   questions: { sections: number; questions: number };
   checked: { dates: boolean; questions: boolean };
-  /** Where it was started from, by the term's name; null for an intake set up from nothing. */
-  startedFrom: { termLabel: string } | null;
   /**
-   * The term of the course's last intake elsewhere, which it could be started
-   * from: read only for the guided page, and only while the intake is a draft
-   * never started from another. Null otherwise.
+   * Where it was started from, by the term's name, with how many weeks the
+   * plan it copied has (null when that intake has no plan of weeks, so none
+   * was copied); null for an intake set up from nothing.
    */
-  lastTerm: { termLabel: string } | null;
+  startedFrom: { termLabel: string; weeks: number | null } | null;
+  /**
+   * The earlier term it could be started from, with how many weeks that
+   * intake's plan has (null for none): read only for the guided page, for an
+   * admin, and only while Start from would overwrite nothing (a draft never
+   * started from another, with nothing it fills set). Null otherwise.
+   */
+  lastTerm: { termLabel: string; weeks: number | null } | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -104,7 +112,7 @@ export function instantLabel(iso: string | null): string | null {
 }
 
 /** The parts of an intake's weeks, from its timeline: runs of weeks 1 and up in one phase, in order. */
-export function partsOf(timeline: SetUpView["timeline"]): WeeksPart[] {
+export function partsOf(timeline: { phases: readonly TimelinePhase[]; weeks: readonly TimelineWeek[] }): WeeksPart[] {
   const weeks = timeline.weeks.filter((week) => week.number >= 1).sort((a, b) => a.number - b.number);
   const parts: WeeksPart[] = [];
   for (const week of weeks) {
@@ -203,6 +211,17 @@ export function londonDayOf(iso: string | null): string | null {
 }
 
 export const WEEK1_FIXED_NOTE = "Week 1 has started, so its date can’t change now. Later weeks can.";
+
+/**
+ * The note under the Dates card's rows, only while it is true: once the
+ * groups have gone out the plan is read only, said in the Weeks tab's own
+ * sentence; before that, once the course has started, week 1 is fixed and
+ * later weeks still change. Null while nothing is fixed.
+ */
+export function weeksNote(view: Pick<SetUpView, "week1Fixed" | "groupsOut">): string | null {
+  if (view.groupsOut) return WEEK_PLAN_READ_ONLY;
+  return view.week1Fixed ? WEEK1_FIXED_NOTE : null;
+}
 
 // ---------------------------------------------------------------------------
 // Places and groups
@@ -328,10 +347,27 @@ export function startedFromTitle(termLabel: string): string {
   return `Started from ${termLabel}`;
 }
 
-/** What a copy from another term filled in and what it left, said once wherever the copy is named. */
-export function startedFromWords(termLabel: string): string {
+/** "the plan of the 8 weeks", for a plan of `weeks` weeks. */
+function planWords(weeks: number): string {
+  return weeks === 1 ? "the plan of the one week" : `the plan of the ${weeks} weeks`;
+}
+
+/**
+ * What a copy from another term filled in and what it left, said once
+ * wherever the copy is named: only what Start from copies (the plan of weeks
+ * only when the intake it came from had one), the dates moved to `termLabel`,
+ * and that reviewers and tested emails are not copied.
+ */
+export function startedFromWords(termLabel: string, weeks: number | null): string {
+  const copied = weeks !== null ? `${planWords(weeks)}, the places and group size, and how people join` : "the places and group size, and how people join";
   return (
-    "Copied: the dates, the places, how people join, the weeks and the reviewers who still stand as one. " +
-    `The dates moved to ${termLabel}, each on the same weekday, so check them. Tested emails aren’t copied.`
+    `Copied: ${copied}. ` +
+    `The dates moved to ${termLabel}, each on the same weekday, so check them. Reviewers and tested emails aren’t copied.`
   );
+}
+
+/** What pressing "Start from {term}" will do, before it is pressed. */
+export function startFromWords(fromLabel: string, termLabel: string, weeks: number | null): string {
+  const fills = weeks !== null ? `the dates, the places and group size, how people join and ${planWords(weeks)}` : "the dates, the places and group size, and how people join";
+  return `Fills ${fills} from ${fromLabel}, with the dates moved to ${termLabel}. Reviewers and tested emails aren’t copied. Nobody is emailed.`;
 }

@@ -1,6 +1,6 @@
 import { londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME } from "../formState";
-import { INTAKE_LIMITS, type PhaseColour, type TimelinePhase, type TimelineWeek } from "../model";
+import { INTAKE_LIMITS, type IntakeApplications, type PhaseColour, type TimelinePhase, type TimelineWeek } from "../model";
 import { partsOf, type SetUpView } from "./model";
 
 /**
@@ -17,7 +17,9 @@ import { partsOf, type SetUpView } from "./model";
  * week or none, in order from week 1. The form keeps each week's title and
  * summary (the public page's) by its number, and a week before week 1 as it
  * is, and sends the timeline they make with the run's week plan made from it
- * (`writeWeekPlan`), only when the weeks changed.
+ * (`writeWeekPlan`) whenever the parts differ from the STORED timeline's: an
+ * intake whose weeks are only on its run's plan is shown them as a part, and
+ * its first save stores them.
  *
  * Pure, and safe in a browser.
  */
@@ -52,18 +54,23 @@ function clockOf(iso: string | null): { day: string; time: string } | null {
   return { day: wall.dateKey, time: wall.hhmm };
 }
 
-/** The form for an intake as it is stored. An intake with no weeks yet starts with one part of the run's taught weeks, or none. */
-export function datesFormOf(view: Pick<SetUpView, "opensAt" | "applyBy" | "rollingEndsAt" | "resultsBy" | "groupsOutOn" | "week1" | "timeline" | "plan">): DatesForm {
-  const opens = clockOf(view.opensAt);
-  const closes = clockOf(view.applyBy);
-  const ends = clockOf(view.rollingEndsAt);
-  const parts: FormPart[] = partsOf(view.timeline).map((part, index) => ({
+/** The parts a stored timeline makes, as the form holds them: what a save's weeks are compared with. */
+export function storedParts(stored: { phases: readonly TimelinePhase[]; weeks: readonly TimelineWeek[] }): FormPart[] {
+  return partsOf(stored).map((part, index) => ({
     id: part.id || `part-${index + 1}`,
     name: part.name,
     colour: part.colour,
     weeks: part.to - part.from + 1,
     sessions: part.sessions,
   }));
+}
+
+/** The form for an intake as it is stored. An intake with no weeks yet starts with one part of the run's taught weeks, or none. */
+export function datesFormOf(view: Pick<SetUpView, "opensAt" | "applyBy" | "rollingEndsAt" | "resultsBy" | "groupsOutOn" | "week1" | "timeline" | "plan">): DatesForm {
+  const opens = clockOf(view.opensAt);
+  const closes = clockOf(view.applyBy);
+  const ends = clockOf(view.rollingEndsAt);
+  const parts = storedParts(view.timeline);
   if (parts.length === 0) {
     const taught = (view.plan ?? []).filter((slot) => slot.kind === "week").length;
     if (taught > 0) parts.push({ id: "taught-weeks", name: TAUGHT_WEEKS, colour: "programme", weeks: taught, sessions: true });
@@ -152,9 +159,10 @@ export const TOO_MANY_WEEKS = `A course has at most ${INTAKE_LIMITS.maxTimelineW
 
 /**
  * What to send for the form: only the fields that differ from `from`, the
- * weeks only when they changed (with the run's plan made from them), week 1
- * never while it is fixed, and the dates' mark that somebody has said they
- * are right, always: saving the dates is saying so.
+ * weeks whenever they differ from the stored timeline's (with the run's plan
+ * made from them), so a first save stores weeks the form was only shown from
+ * the run's plan; week 1 never while it is fixed; and the dates' mark that
+ * somebody has said they are right, always: saving the dates is saying so.
  */
 export function datesBody(
   form: DatesForm,
@@ -181,7 +189,7 @@ export function datesBody(
     // A first day, once set, is changed and never cleared.
     if (form.week1) body.week1 = form.week1;
   }
-  if (JSON.stringify(form.parts) !== JSON.stringify(from.parts)) {
+  if (JSON.stringify(form.parts) !== JSON.stringify(storedParts(stored))) {
     if (form.parts.some((part) => !part.name.trim())) return { ok: false, error: NAME_EVERY_PART };
     if (totalWeeks(form.parts) > INTAKE_LIMITS.maxTimelineWeeks) return { ok: false, error: TOO_MANY_WEEKS };
     body.timeline = timelineOfParts(form.parts, stored);
@@ -189,4 +197,25 @@ export function datesBody(
   }
   body.checked = { dates: true };
   return { ok: true, body };
+}
+
+/**
+ * WHICH APPLICATION DATES ONLY AN ADMIN MAY CHANGE NOW. Opening applications
+ * and closing them are an admin's, and a date can do either: so once an
+ * intake switched open has opened (its opening day has passed, or it has
+ * none, so it opened at the switch) its opening day is an admin's, and once
+ * the day rolling applications end has passed that day is an admin's. The
+ * writer refuses a lead the same, and also a new end at or before now and,
+ * on an intake switched open, a new opening day at or before now, which would
+ * close or open applications at once (`updateIntake`).
+ */
+export function datesOnlyAnAdminChanges(
+  intake: { applications: IntakeApplications; opensAt: string | null; rollingEndsAt: string | null },
+  now: Date,
+): { opens: boolean; closes: boolean } {
+  const passed = (iso: string | null) => iso !== null && new Date(iso).getTime() <= now.getTime();
+  return {
+    opens: intake.applications === "open" && (intake.opensAt === null || passed(intake.opensAt)),
+    closes: passed(intake.rollingEndsAt),
+  };
 }

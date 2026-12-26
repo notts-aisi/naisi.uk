@@ -12,11 +12,12 @@ import SavedFlash from "@/components/ui/SavedFlash";
 import TestToChoice from "@/features/applications/kit/TestToChoice";
 import { sendConfirmationTestRequest } from "@/features/courses/intakeMutations";
 import type { JoinMode } from "@/lib/applications/intakes/model";
-import { datesBody, datesFormOf, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
+import { datesBody, datesFormOf, datesOnlyAnAdminChanges, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
 import {
   ONLY_AN_ADMIN_CHANGES,
   instantLabel,
   joinRows,
+  startFromWords,
   startedFromTitle,
   startedFromWords,
   type SetUpView,
@@ -170,7 +171,7 @@ export default function NewIntake({
     <div className={styles.page}>
       {view.startedFrom && (
         <Notice tone="info" title={startedFromTitle(view.startedFrom.termLabel)}>
-          {startedFromWords(view.termLabel)}
+          {startedFromWords(view.termLabel, view.startedFrom.weeks)}
         </Notice>
       )}
       {view.lastTerm && admin && (
@@ -183,7 +184,7 @@ export default function NewIntake({
             </HydratedUiButton>
           }
         >
-          {`Fills the dates, the places, how people join, the weeks and the reviewers from ${view.lastTerm.termLabel}, with the dates moved to ${view.termLabel}. Nobody is emailed.`}
+          {startFromWords(view.lastTerm.termLabel, view.termLabel, view.lastTerm.weeks)}
           {starting.error && (
             <span role="alert" className={styles.problem}>
               {" "}
@@ -307,6 +308,7 @@ export default function NewIntake({
                 plan={view.plan}
                 week1Fixed={view.week1Fixed}
                 withClosing={false}
+                adminOnly={admin ? null : datesOnlyAnAdminChanges(view, at)}
                 disabled={busy}
               />
               {backAndNext(() => {

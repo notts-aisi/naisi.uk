@@ -763,7 +763,7 @@ const NOT_COVERED = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
     reason:
-      "Course hub: an admin's press that starts an intake from its course's last intake (its dates moved on to the term, its places, how people join, its weeks and its reviewers). Who may, what it copies and what it leaves to be checked are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real route and writers.",
+      "Course hub: an admin's press that starts an intake from its course's intake on an earlier per-course term (its dates moved on to the term, its places, how people join and its weeks; nothing about a person), only into an intake with nothing of those set. Who may, what it copies, what it refuses to overwrite and what it leaves to be checked are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real route and writers.",
     coverWhen: "When the emulator seed holds a course with an intake on an earlier term and a new term to add it to, and a spec presses Start from.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {

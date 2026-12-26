@@ -10,14 +10,16 @@ import { dayLabel, groupSizeWords, londonDayOf, partsOf, SESSIONS_WORDS, type Se
  * The steps, in order: the course and term, its dates, its places, how people
  * join, who leads and reviews, its questions, its emails and its public page.
  * A copy from another term leaves the dates and the questions to do until
- * somebody says they are right. An intake people join by invitation has no
- * application form, so its questions and emails are optional.
+ * somebody says they are right. An intake people join by invitation takes no
+ * applications: its dates need no application dates, and its questions and
+ * emails are optional. Places is done once people in a group is set, with or
+ * without a number of places (empty is no limit).
  *
- * WHAT OPENING WAITS FOR is the server's to decide (`updateIntake`); the list
- * here says the same things in the same words, so the page never offers a
- * press the server would refuse without saying why first: an apply-by date,
- * a reviewer, the questions said to be ready, and the confirmation email
- * tested as it is worded now.
+ * WHAT OPENING WAITS FOR is the server's to decide (`updateIntake`), from this
+ * same list (`waitingToOpen`), so the page never offers a press the server
+ * would refuse without saying why first: an apply-by date, the dates said to
+ * be right on an intake started from another term, a reviewer, the questions
+ * said to be ready, and the confirmation email tested as it is worded now.
  */
 
 export type StepKey = "course" | "dates" | "places" | "joining" | "who" | "questions" | "emails" | "page";
@@ -36,9 +38,10 @@ export type SetUpStep = {
 
 export const STEP_WORDS: Record<StepState, string> = { done: "Done", "to-do": "To do", optional: "Optional" };
 
-/** Everything the dates step asks for is set. */
+/** Everything the dates step asks for is set: an intake people join by invitation takes no applications, so has no application dates to wait for. */
 function datesSet(view: SetUpView): boolean {
-  return Boolean(view.opensAt && view.applyBy && view.resultsBy && view.groupsOutOn && view.week1) && partsOf(view.timeline).length > 0;
+  const applicationDates = view.joinMode === "invitation" || Boolean(view.opensAt && view.applyBy && view.resultsBy);
+  return applicationDates && Boolean(view.groupsOutOn && view.week1) && partsOf(view.timeline).length > 0;
 }
 
 function taughtWeeks(view: SetUpView): number {
@@ -68,13 +71,17 @@ export function stepsOf(view: SetUpView): SetUpStep[] {
   const copied = view.startedFrom !== null;
 
   const datesDone = datesSet(view) && (!copied || view.checked.dates);
-  const placesDone = view.places !== null && view.peoplePerGroup !== null;
+  // Leaving places empty is a real choice (no limit), so places are done once people in a group is set.
+  const placesDone = view.peoplePerGroup !== null;
   const whoDone = view.lead !== null && (invitation || view.reviewers.length > 0);
   const questionsDone = view.checked.questions;
   const emailsDone = view.confirmation === "fresh";
 
+  const placesCount = view.places === null ? "No limit" : plural(view.places, "place", "places");
   const placesLine =
-    view.places === null ? "No places set yet" : `${plural(view.places, "place", "places")}${view.peoplePerGroup !== null ? `, groups of up to ${view.peoplePerGroup}` : ""}`;
+    view.places === null && view.peoplePerGroup === null
+      ? "No places set yet"
+      : `${placesCount}${view.peoplePerGroup !== null ? `, groups of up to ${view.peoplePerGroup}` : ""}`;
   const whoLine = view.lead
     ? `${view.lead.name} leads, ${view.reviewers.length === 0 ? "no reviewers yet" : plural(view.reviewers.length, "reviewer", "reviewers")}`
     : `Nobody leads yet, ${view.reviewers.length === 0 ? "no reviewers yet" : plural(view.reviewers.length, "reviewer", "reviewers")}`;
@@ -93,7 +100,13 @@ export function stepsOf(view: SetUpView): SetUpStep[] {
       key: "dates",
       title: "Dates",
       state: datesDone ? "done" : "to-do",
-      line: datesDone ? `Opens ${londonDayOf(view.opensAt)}` : copied && datesSet(view) ? "Check these are right" : "Set the dates",
+      line: datesDone
+        ? view.opensAt
+          ? `Opens ${londonDayOf(view.opensAt)}`
+          : `Week 1 from ${dayLabel(view.week1)}`
+        : copied && datesSet(view)
+          ? "Check these are right"
+          : "Set the dates",
       detail: datesDetail(view),
     },
     {
@@ -102,9 +115,9 @@ export function stepsOf(view: SetUpView): SetUpStep[] {
       state: placesDone ? "done" : "to-do",
       line: placesLine,
       detail:
-        view.places === null
+        view.places === null && view.peoplePerGroup === null
           ? "No places set yet."
-          : `${plural(view.places, "place", "places")}${view.peoplePerGroup !== null ? `, ${groupSizeWords(view.peoplePerGroup).toLowerCase()} in a group` : ""}. ${SESSIONS_WORDS[view.sessionsMode]}.`,
+          : `${view.places === null ? "No limit on places" : plural(view.places, "place", "places")}${view.peoplePerGroup !== null ? `, ${groupSizeWords(view.peoplePerGroup).toLowerCase()} in a group` : ""}. ${SESSIONS_WORDS[view.sessionsMode]}.`,
     },
     {
       key: "joining",
@@ -130,10 +143,9 @@ export function stepsOf(view: SetUpView): SetUpStep[] {
       key: "questions",
       title: "Questions",
       state: invitation ? "optional" : questionsDone ? "done" : "to-do",
-      line: copied ? `${questionsCount} from ${view.startedFrom?.termLabel}` : questionsCount,
-      detail: questionsDone
-        ? `${questionsCount}, said to be ready.`
-        : `${copied ? `${questionsCount} from ${view.startedFrom?.termLabel}` : questionsCount}. Read them through, then say they’re ready.`,
+      // Nothing stored says which term an intake's questions came from, so the line names none.
+      line: questionsCount,
+      detail: questionsDone ? `${questionsCount}, said to be ready.` : `${questionsCount}. Read them through, then say they’re ready.`,
     },
     {
       key: "emails",
@@ -165,24 +177,40 @@ export function doneCount(steps: readonly SetUpStep[]): { done: number; of: numb
 export type Waiting = { key: StepKey; title: string; todo: string };
 
 /**
- * What opening applications waits for, in order. The server asks the same of
- * the intake it reads (`openingWaitsFor` in `../write.ts` answers with these
- * words); an intake that has been open before waits for none of the new ones.
+ * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, in the order of the steps.
+ * The server asks the same of the intake it reads (`openingWaitsFor` in
+ * `../write.ts` names all of it in one sentence, in these words). An apply-by
+ * date and the confirmation email tested as it is worded now, always; on a
+ * FIRST opening (`first`) also a reviewer, the questions said to be ready
+ * and, on an intake started from another term, whose dates were moved by
+ * arithmetic, the dates said to be right. An intake that has been open before
+ * waits for none of those three.
  */
-export function waitingToOpen(view: {
-  applyBy: string | null;
-  reviewers: readonly unknown[];
-  checked: { questions: boolean };
-  confirmation: SetUpView["confirmation"];
-  joinMode: SetUpView["joinMode"];
-}): Waiting[] {
+export function waitingToOpen(
+  view: {
+    applyBy: unknown;
+    reviewers: readonly unknown[];
+    checked: { questions: boolean; dates: boolean };
+    confirmation: SetUpView["confirmation"];
+    joinMode: SetUpView["joinMode"];
+    startedFrom: unknown;
+  },
+  first = true,
+): Waiting[] {
   if (view.joinMode === "invitation") return [];
   const out: Waiting[] = [];
   if (view.applyBy === null) out.push({ key: "dates", title: "Dates", todo: "set the apply-by date." });
-  if (view.reviewers.length === 0) out.push({ key: "who", title: "Who", todo: "choose at least one reviewer." });
-  if (!view.checked.questions) out.push({ key: "questions", title: "Questions", todo: "say they’re ready." });
+  else if (first && view.startedFrom !== null && !view.checked.dates) out.push({ key: "dates", title: "Dates", todo: "check these are right." });
+  if (first && view.reviewers.length === 0) out.push({ key: "who", title: "Who", todo: "choose at least one reviewer." });
+  if (first && !view.checked.questions) out.push({ key: "questions", title: "Questions", todo: "say they’re ready." });
   if (view.confirmation !== "fresh") out.push({ key: "emails", title: "Emails", todo: "test the confirmation email." });
   return out;
+}
+
+/** "3 steps to do before you can open applications. Who: choose at least one reviewer. …", in one sentence; null when nothing waits. */
+export function waitingSentence(waiting: readonly Waiting[]): string | null {
+  if (waiting.length === 0) return null;
+  return `${waitingTitle(waiting.length)}. ${waiting.map((item) => `${item.title}: ${item.todo}`).join(" ")}`;
 }
 
 /** "3 steps to do before you can open applications" */

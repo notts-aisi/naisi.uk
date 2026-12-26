@@ -6,7 +6,7 @@ import Card from "@/components/ui/Card";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import SavedFlash from "@/components/ui/SavedFlash";
 import Switch from "@/components/ui/Switch";
-import { datesBody, datesFormOf, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
+import { datesBody, datesFormOf, datesOnlyAnAdminChanges, type DatesForm } from "@/lib/applications/intakes/setUp/datesForm";
 import {
   ADMINS_ONLY_TITLE,
   JOIN_ONLINE_HINT,
@@ -15,7 +15,6 @@ import {
   ONLY_AN_ADMIN_CHANGES,
   SESSIONS_WORDS,
   TAKE_IT_OFF,
-  WEEK1_FIXED_NOTE,
   applicationsRow,
   datesRows,
   groupSizeWords,
@@ -23,6 +22,7 @@ import {
   placesLine,
   takeOffSentence,
   takeOffTitle,
+  weeksNote,
   type SettingRow,
   type SetUpView,
 } from "@/lib/applications/intakes/setUp/model";
@@ -81,6 +81,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
   const dates = useIntakeSave(view.termId, view.intakeId);
   const [datesForm, setDatesForm] = useState<DatesForm | null>(null);
   const datesFrom = datesFormOf(view);
+  const weeksFixed = weeksNote(view);
 
   // Places and groups.
   const places = useIntakeSave(view.termId, view.intakeId);
@@ -115,7 +116,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
             {datesForm === null ? (
               <>
                 <Rows rows={datesRows(view, at)} />
-                {view.week1Fixed && <p className={styles.note}>{WEEK1_FIXED_NOTE}</p>}
+                {weeksFixed && <p className={styles.note}>{weeksFixed}</p>}
               </>
             ) : (
               <>
@@ -126,6 +127,7 @@ export default function IntakeSettings({ view, now }: { view: SetUpView; now: st
                   plan={view.plan}
                   week1Fixed={view.week1Fixed}
                   withClosing
+                  adminOnly={admin ? null : datesOnlyAnAdminChanges(view, at)}
                   disabled={dates.line.state === "saving"}
                 />
                 <div className={styles.actions}>

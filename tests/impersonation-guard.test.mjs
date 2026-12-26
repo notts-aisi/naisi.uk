@@ -324,7 +324,7 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/terms/route.ts", "makes a term whose courses each take their own applications"],
   ["src/app/api/admissions/forms/[roundId]/courses/route.ts", "adds a course to a term, making its intake and the course run people will be placed on"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts", "configures an intake of a term: its dates, places, weeks, lead, how people join, whether it takes applications, and taking a course off its term"],
-  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from/route.ts", "fills an intake being set up in from its course's last intake: its dates, places, how people join, weeks and reviewers"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from/route.ts", "fills an intake being set up in from its course's intake on an earlier term: its dates, places, how people join and weeks, nothing about a person"],
   ["src/app/api/admissions/forms/[roundId]/sets/route.ts", "adds a question set to the form applicants answer"],
   ["src/app/api/admissions/forms/[roundId]/sets/[setId]/route.ts", "writes and deletes the questions applicants are asked"],
   ["src/app/api/admissions/forms/[roundId]/course-sets/route.ts", "adds a section to a per-course term's questions"],

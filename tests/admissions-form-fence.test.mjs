@@ -1678,8 +1678,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "starts one intake of a per-course term from its course's last intake, through startIntakeFrom, which reads the term through " +
-      "readTerm, every term for the last intake, and saves through updateIntake",
+      "starts one intake of a per-course term from its course's intake on an earlier per-course term, through startIntakeFrom, which " +
+      "reads the term through readTerm, every per-course term for the earlier intake, and saves through updateIntake",
     why:
       "starts an intake of a term whose courses each take their own applications. It reaches the round only through " +
       "startIntakeFrom, which answers a combined form and a round of the older kind as no intake, so nothing is written to either",
@@ -3189,8 +3189,8 @@ const ROUND_READERS = new Map([
       kind: "form",
       perCourse: "serves",
       perCourseWhy:
-        "reads one intake of a per-course term through readTerm, and every term of either kind for the course's last intake, " +
-        "to fill the intake in from it through updateIntake",
+        "reads one intake of a per-course term through readTerm, and every per-course term (a combined form is never a source) for " +
+        "the course's intake on an earlier term, to fill the intake in from it through updateIntake",
       asks: 0,
       proof: ["const read = snap.exists ? readTerm(snap.id, snap.data()) : null;", 'if (!read || read.kind !== "per-course")'],
       why:
@@ -3205,7 +3205,8 @@ const ROUND_READERS = new Map([
       perCourse: "serves",
       perCourseWhy:
         "reads one intake of a per-course term through readTerm, with its settings, its run, its places held and its own " +
-        "questions, for its Settings tab, the page that sets it up and its home's checklist",
+        "questions, for its Settings tab, the page that sets it up and its home's checklist; for an admin on that page, the " +
+        "earlier per-course term it could start from, through startFromOffer",
       asks: 0,
       proof: ["const read = readTerm(snap.id, snap.data());", 'if (read.kind === "legacy") {'],
       why:
@@ -5762,8 +5763,8 @@ const PER_COURSE_READERS = new Map([
     {
       doors: ["startIntakeFrom"],
       why:
-        "an admin's press that fills an intake being set up in from its course's last intake, through the intake's own writer and " +
-        "the reviewers' writer; it hands on the term's name and two counts",
+        "an admin's press that fills an intake being set up in from its course's intake on an earlier term, through the intake's " +
+        "own writer, asked of what that writer's transaction reads; it hands on the term's name and how many weeks it copied",
     },
   ],
   [

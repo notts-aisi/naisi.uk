@@ -540,7 +540,9 @@ async function homeSetUpOf(db: Firestore, user: SessionUser, termId: string, int
       { label: "Week 1", value: view.week1 ? `From ${dayLabel(view.week1)}` : NOT_SET },
       { label: "Places", value: view.places === null ? NOT_SET : String(view.places) },
     ],
-    startedFrom: view.startedFrom ? { title: startedFromTitle(view.startedFrom.termLabel), words: startedFromWords(view.termLabel) } : null,
+    startedFrom: view.startedFrom
+      ? { title: startedFromTitle(view.startedFrom.termLabel), words: startedFromWords(view.termLabel, view.startedFrom.weeks) }
+      : null,
   };
 }
 

@@ -10,7 +10,7 @@ import {
   admissionRoundId,
   zeroApplicationCounts,
 } from "@/lib/firestore/admissionRounds";
-import { normalizeCourse } from "@/lib/firestore/courses";
+import { normalizeCourse, normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { sanitizeWeeklyThemes } from "@/lib/firestore/coursePages";
 import { slugify } from "@/lib/firestore/slugId";
 import { currentAcademicYear } from "@/lib/firestore/users";
@@ -25,7 +25,8 @@ import { RUN_GONE as WEEK_PLAN_RUN_GONE } from "@/lib/courses/weekPlanEdit/words
 import { readWeeksFromTimeline, type WeeksFromTimeline } from "@/lib/courses/weekPlanEdit/write";
 import { roleOnIntake } from "./access";
 import { countPlaces, readPlaceHolders } from "./decide/places";
-import { waitingTitle, waitingToOpen } from "./setUp/steps";
+import { datesOnlyAnAdminChanges } from "./setUp/datesForm";
+import { waitingSentence, waitingToOpen } from "./setUp/steps";
 import { cannotBeNamed, ensureReviewerFlags, everyoneNamedOn, syncReviewerFlags } from "../roles";
 import { mintId } from "../editor/ids";
 import { RUNS_COLLECTION, newDraftRun, sameRunLabel } from "../handover/run";
@@ -43,7 +44,9 @@ import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "./collec
 import {
   CHECKED_STEPS,
   INTAKE_LIMITS,
+  type IntakeEntry,
   type IntakeEntryFields,
+  type IntakeSettingsDoc,
   type PerCourseTerm,
   type TimelinePhase,
   type TimelineWeek,
@@ -588,8 +591,6 @@ export const ONLY_DECIDERS_CONFIGURE = "Only an admin or the intake’s lead can
 export const ONLY_ADMINS_FIELDS =
   "Only an admin can change who leads an intake, how people join it or whether it takes applications, or take a course off its term.";
 export const NO_INTAKE = "There is no intake here.";
-export const NO_CONFIRMATION_TEST =
-  "Send yourself a test of the confirmation email before opening applications. Nothing is sent to anybody else.";
 export const INVITATION_ONLY = "An intake people join by invitation has no application form, so it has no applications to open.";
 export const NEEDS_APPLY_BY = "Set the apply-by date before opening applications.";
 export const BACK_TO_DRAFT = "An intake that has opened cannot go back to a draft. Close its applications instead.";
@@ -611,22 +612,60 @@ export const WEEKS_NOT_IN_ORDER = "Number the weeks 1, 2, 3 in order, with none 
 export const TAKEN_OFF = "This course has been taken off its term, so its intake can’t be changed.";
 
 /**
- * What a first opening of applications still waits for beside an apply-by
- * date and a tested confirmation email (each refused on its own first): a
- * reviewer, and the questions said to be ready. Null when nothing does. In
+ * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, named in one refusal, in
  * the words the guided page's foot and the home's checklist use
- * (`./setUp/steps.ts`).
+ * (`waitingToOpen` in `./setUp/steps.ts`): an apply-by date and the
+ * confirmation email tested as it is worded now; and on a FIRST opening
+ * (`first`, from a draft) a reviewer, the questions said to be ready and, on
+ * an intake started from another term, the dates said to be right. Null when
+ * nothing does.
  */
-export function openingWaitsFor(intake: { reviewerUids: readonly string[]; questionsChecked: boolean }): string | null {
-  const waiting = waitingToOpen({
-    applyBy: "set",
-    reviewers: intake.reviewerUids.map((uid) => ({ uid })),
-    checked: { questions: intake.questionsChecked },
-    confirmation: "fresh",
-    joinMode: "form",
-  });
-  if (waiting.length === 0) return null;
-  return `${waitingTitle(waiting.length)}. ${waiting.map((item) => `${item.title}: ${item.todo}`).join(" ")}`;
+export function openingWaitsFor(intake: {
+  applyBy: Date | null;
+  confirmationTested: boolean;
+  reviewerUids: readonly string[];
+  questionsChecked: boolean;
+  startedFrom: boolean;
+  datesChecked: boolean;
+  first: boolean;
+}): string | null {
+  return waitingSentence(
+    waitingToOpen(
+      {
+        applyBy: intake.applyBy,
+        reviewers: intake.reviewerUids,
+        checked: { questions: intake.questionsChecked, dates: intake.datesChecked },
+        confirmation: intake.confirmationTested ? "fresh" : "none",
+        joinMode: "form",
+        startedFrom: intake.startedFrom ? true : null,
+      },
+      intake.first,
+    ),
+  );
+}
+
+/**
+ * Whether a lead's change opens or closes applications through a date, which
+ * only an admin does (`datesOnlyAnAdminChanges`): a change to the day rolling
+ * applications end once it has passed, or a new one at or before now; a
+ * change to the opening day once the intake switched open has opened, or, on
+ * an intake switched open, a new opening day at or before now (clearing it
+ * opens them now too). A date sent as it is stored is no change.
+ */
+function leadOpensOrCloses(entry: Pick<IntakeEntry, "applications" | "opensAt" | "rollingEndsAt">, change: IntakeChange, now: Date): boolean {
+  const differs = (sent: Date | null, stored: Date | null) => (sent?.getTime() ?? null) !== (stored?.getTime() ?? null);
+  const atOrBeforeNow = (at: Date | null) => at === null || at.getTime() <= now.getTime();
+  const locked = datesOnlyAnAdminChanges(
+    { applications: entry.applications, opensAt: entry.opensAt?.toISOString() ?? null, rollingEndsAt: entry.rollingEndsAt?.toISOString() ?? null },
+    now,
+  );
+  if (change.rollingEndsAt !== undefined && differs(change.rollingEndsAt, entry.rollingEndsAt)) {
+    if (locked.closes || (change.rollingEndsAt !== null && atOrBeforeNow(change.rollingEndsAt))) return true;
+  }
+  if (change.opensAt !== undefined && differs(change.opensAt, entry.opensAt)) {
+    if (locked.opens || (entry.applications === "open" && atOrBeforeNow(change.opensAt))) return true;
+  }
+  return false;
 }
 
 /** "It can’t be done while 38 people hold a place." */
@@ -637,8 +676,24 @@ export function placesHeldWords(n: number): string {
 /** What an intake's configuration saved, and who it newly names or no longer names. */
 export type Configured = { runId: string | null; added: string[]; removed: string[]; named: string[] };
 
-/** What the writer is handed beside the change: the guide's week numbers, for a change that writes the week plan. */
-export type ConfigureOptions = { guideWeeksOf?: GuideWeeksReader; now?: Date };
+/** What the intake's transaction read, for a check a caller asks of it before anything is written. */
+export type IntakeAsRead = {
+  entry: IntakeEntry;
+  settings: IntakeSettingsDoc;
+  /** The settings document as stored, for a field whose absence the normaliser fills in. */
+  settingsData: DocumentData | undefined;
+  /** The intake's run, or null when it names none or it is not there. */
+  run: CourseRunDoc | null;
+};
+
+/**
+ * What the writer is handed beside the change: the guide's week numbers, for
+ * a change that writes the week plan; and `onlyIf`, a check asked of the
+ * intake THIS TRANSACTION READ before anything is written, answering a 409's
+ * sentence to refuse (Start from asks that the intake is still a draft, never
+ * started from another, with nothing set it would fill).
+ */
+export type ConfigureOptions = { guideWeeksOf?: GuideWeeksReader; now?: Date; onlyIf?: (read: IntakeAsRead) => string | null };
 
 /** The keys of a change only an admin may send, present in this one. */
 function adminOnlyKeysIn(change: IntakeChange): string[] {
@@ -793,10 +848,23 @@ export async function updateIntake(
     const role = roleOnIntake(actor, { termId, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids });
     if (role !== "admin" && role !== "lead") return refuse(403, ONLY_DECIDERS_CONFIGURE);
     if (role !== "admin" && adminOnlyKeysIn(change).length > 0) return refuse(403, ONLY_ADMINS_FIELDS);
+    // Opening and closing applications are an admin's, and a date can do either.
+    if (role !== "admin" && leadOpensOrCloses(entry, change, now)) return refuse(403, ONLY_ADMINS_FIELDS);
     if (entry.closed) return refuse(409, TAKEN_OFF);
 
     const settingsSnap = await tx.get(settingsRef);
     const settings = normaliseIntakeSettings(settingsRef.id, settingsSnap.exists ? settingsSnap.data() : {});
+
+    // The run: read once, for what is written to it below and for a caller's own check.
+    const runRef = entry.runId !== null ? db.collection(RUNS_COLLECTION).doc(entry.runId) : null;
+    const touchesRun = Boolean(change.week1) || change.groupsOutOn !== undefined;
+    const runSnap = runRef && (touchesRun || options.onlyIf) ? await tx.get(runRef) : null;
+    const runData = runSnap?.exists ? (runSnap.data() ?? {}) : null;
+    if (options.onlyIf) {
+      const run = runRef && runData && runData.destroying !== true ? normalizeCourseRun(runRef.id, runData) : null;
+      const why = options.onlyIf({ entry, settings, settingsData: settingsSnap.exists ? settingsSnap.data() : undefined, run });
+      if (why) return refuse(409, why);
+    }
 
     // The lead's live account, and who stands to lose or gain a flag.
     const leadChanges = change.leadUid !== undefined && change.leadUid !== entry.leadUid;
@@ -839,23 +907,28 @@ export async function updateIntake(
     }
     if (to === "open") {
       if (joinMode === "invitation") return refuse(409, INVITATION_ONLY);
-      if (applyBy === null) return refuse(409, NEEDS_APPLY_BY);
-      if (from !== "open" && !confirmationTestIsCurrent(settings)) return refuse(409, NO_CONFIRMATION_TEST);
-      // The FIRST opening also waits for a reviewer and the questions said to be ready. An intake that
-      // has been open before (closed and opened again) is never held to them.
-      if (from === "draft") {
-        const waiting = openingWaitsFor({ reviewerUids: entry.reviewerUids, questionsChecked: settings.checked.questions !== null });
+      if (from === "open") {
+        // Open already: never held to what an opening waits for, only kept with an apply-by date.
+        if (applyBy === null) return refuse(409, NEEDS_APPLY_BY);
+      } else {
+        // An opening names everything it still waits for, in one refusal. A FIRST opening also waits for a
+        // reviewer, the questions and, on a copy, the dates; an intake opened before is never held to them.
+        const waiting = openingWaitsFor({
+          applyBy,
+          confirmationTested: confirmationTestIsCurrent(settings),
+          reviewerUids: entry.reviewerUids,
+          questionsChecked: settings.checked.questions !== null,
+          startedFrom: settings.startedFrom !== null,
+          datesChecked: settings.checked.dates !== null,
+          first: from === "draft",
+        });
         if (waiting) return refuse(409, waiting);
       }
     }
 
     // The run: week 1 and the day groups go out are written to it, and the week plan made from the weeks.
     const week1 = change.week1 !== undefined ? change.week1 : entry.week1;
-    const runRef = entry.runId !== null ? db.collection(RUNS_COLLECTION).doc(entry.runId) : null;
     const runUpdates: DocumentData = {};
-    const touchesRun = Boolean(change.week1) || change.groupsOutOn !== undefined;
-    const runSnap = runRef && touchesRun ? await tx.get(runRef) : null;
-    const runData = runSnap?.exists ? (runSnap.data() ?? {}) : null;
     if (change.week1 && runRef) {
       const lockSnap = await tx.get(db.collection("courseNudges").doc(pressLockId(runRef.id)));
       if (!runData) return refuse(409, NO_RUN_FOR_START);
