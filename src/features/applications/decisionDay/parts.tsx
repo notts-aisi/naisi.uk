@@ -60,7 +60,7 @@ export function Page({
   children,
 }: {
   roundId: string;
-  /** The term's name, for the crumb: "Programmes · Autumn 2026". */
+  /** The term's name, for the crumb: "Courses · Autumn 2026". */
   termLabel: string;
   title: string;
   chips: ReactNode;

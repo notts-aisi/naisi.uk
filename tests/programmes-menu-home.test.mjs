@@ -662,17 +662,17 @@ describe("5. Home's Programmes card and Applications to read", () => {
 
     const html = await drawCard(home);
     const words = text(html);
-    assert.match(words, /^Programmes All programmes All Autumn 2026 · running /);
+    assert.match(words, /^Programmes All courses All Autumn 2026 · running /);
     assert.match(words, /AGI Strategy Fellowship · Week 3 of 6 Week 3 of 6 Week 3 isn’t ready, and /);
     assert.ok(html.includes(`<a href="${overview(AGI)}" class="secondary">Open<span class="srOnly"> AGI Strategy</span></a>`));
-    assert.ok(html.includes(`<a href="/admin/admissions/programmes" class="headLink" aria-label="All programmes">`));
+    assert.ok(html.includes(`<a href="/admin/admissions/programmes" class="headLink" aria-label="All courses">`));
   });
 
   test("a lead: 'Your programmes', and only the ones they lead", async () => {
     const home = homeProgrammesOf(await loadProgrammesList(world.db, sessionFor(READERS.leadOfTwo), WEEK_THREE));
     assert.deepEqual(home.terms[0].rows.map((row) => row.href), [overview(TAIS), overview(INCUBATOR)]);
     const words = text(await drawCard(home, "Your programmes"));
-    assert.match(words, /^Your programmes All programmes All Autumn 2026 · running Technical AI Safety /);
+    assert.match(words, /^Your programmes All courses All Autumn 2026 · running Technical AI Safety /);
     assert.ok(!words.includes("AGI Strategy"), "a lead was shown somebody else's programme");
   });
 
@@ -739,14 +739,14 @@ describe("5. Home's Programmes card and Applications to read", () => {
     assert.ok(await cardOf(READERS.reviewer, AGI));
   });
 
-  test("a row with no detail draws its kind on a laptop and no line at all on a phone; All is All programmes to a screen reader", async () => {
+  test("a row with no detail draws its kind on a laptop and no line at all on a phone; All is All courses to a screen reader", async () => {
     const html = await drawCard({
       terms: [{ id: "t", heading: "Autumn 2026 · running", rows: [{ id: "i", name: "Alignment", kind: "Incubator", detail: null, needsYou: null, href: "/o" }] }],
       toRead: null,
     });
     assert.ok(html.includes('<p class="small wide">Incubator</p>'), html);
     assert.ok(!html.includes("narrow\"></span>") && !/<p class="small"><span class="wide">/.test(html), html);
-    assert.ok(html.includes('class="headLink" aria-label="All programmes"'), html);
+    assert.ok(html.includes('class="headLink" aria-label="All courses"'), html);
   });
 
   test("the page asks only for an admin or somebody named on a form, never in a view-as session, and never waits on it", () => {

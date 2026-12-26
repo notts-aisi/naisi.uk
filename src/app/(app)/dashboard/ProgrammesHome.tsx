@@ -9,7 +9,7 @@ import styles from "./home.module.css";
  * ("Your programmes"): a row for each programme of a term that is not over
  * whose groups the reader opens, grouped by term, each with where it is, the
  * first thing that needs the reader where there is one, and Open, to its
- * Overview; and All programmes, to the Programmes page.
+ * Overview; and All courses, to the Courses page.
  *
  * Made on the server from the Programmes list (`homeProgrammesOf`), which
  * the page asks for only for an admin or somebody named on a form, never in
@@ -33,9 +33,9 @@ export default async function ProgrammesHome({
         <h2 id="home-programmes" className={styles.cardTitle}>
           {title}
         </h2>
-        {/* "All" on a phone, but always "All programmes" to a screen reader. */}
-        <Link href={PROGRAMMES_PATH} className={styles.headLink} aria-label="All programmes">
-          <span className={own.wide}>All programmes</span>
+        {/* "All" on a phone, but always "All courses" to a screen reader. */}
+        <Link href={PROGRAMMES_PATH} className={styles.headLink} aria-label="All courses">
+          <span className={own.wide}>All courses</span>
           <span className={own.narrow}>All</span>
         </Link>
       </div>

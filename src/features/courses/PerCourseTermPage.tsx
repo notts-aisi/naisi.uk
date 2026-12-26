@@ -39,7 +39,7 @@ export default function PerCourseTermPage({ term }: { term: TermPage }) {
   return (
     <ApplicationsRoot className={shared.page}>
       <nav className={shared.crumb} aria-label="Breadcrumb">
-        <Link href={PROGRAMMES_PATH}>Programmes</Link>
+        <Link href={PROGRAMMES_PATH}>Courses</Link>
       </nav>
       <header className={shared.head}>
         <div className={shared.headMain}>

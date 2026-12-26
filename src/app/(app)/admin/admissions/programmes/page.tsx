@@ -118,10 +118,10 @@ export default async function ProgrammesPage() {
 
 const LEDE: Record<ProgrammesList["reader"], string> = {
   admin:
-    "Every programme of a term that isn’t over. Open one to run it: its groups, weeks, people and settings are all inside.",
-  lead: "The programmes you lead. Open one to run it.",
-  reviewer: "The programmes you review. Open one to read its applications.",
-  both: "The programmes you lead or review.",
+    "Every course of a term that isn’t over. Open one to run it: its groups, weeks, people and settings are all inside.",
+  lead: "The courses you lead. Open one to run it.",
+  reviewer: "The courses you review. Open one to read its applications.",
+  both: "The courses you lead or review.",
   none: "",
 };
 

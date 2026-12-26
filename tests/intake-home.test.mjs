@@ -901,7 +901,8 @@ describe("4. the home, the head and the intake's own address", () => {
     ui.segment = "overview";
     try {
       const head = await drawLayout("claudia", on(AGI, ROUND));
-      assert.match(head.text, /^Programmes · /);
+      // The crumb names the Courses page, as every crumb back to it does; the rest of the head is Autumn's own.
+      assert.match(head.text, /^Courses · Autumn 2026 /);
       assert.ok(!head.text.includes("intake"), head.text.slice(0, 200));
       for (const label of ["Overview", "Applications", "People", "Groups", "Weeks", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]) {
         assert.match(head.html, new RegExp(`>${label}<`), label);
