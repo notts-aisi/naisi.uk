@@ -85,8 +85,10 @@ const POLL_MS = 500;
 // The pages' words, restated
 // ---------------------------------------------------------------------------
 
-/** Run NAISI › Reports and the three reports it holds (`REPORTS_WORDS`, `TERM_WORDS`, `PUBLIC_NUMBERS_WORDS`, `KAIROS_FILE_WORDS`). */
+/** Numbers › Reports and the three reports it holds (`REPORTS_WORDS`, `TERM_WORDS`, `PUBLIC_NUMBERS_WORDS`, `KAIROS_FILE_WORDS`). */
 const REPORTS = Object.freeze({
+  /** The menu's section that holds Reports (`APP_NAV` in src/layout/appNav.ts). */
+  section: "Numbers",
   menu: "Reports",
   title: "Reports",
   lede: "The term’s numbers, what goes on a programme’s public page, and what goes to Kairos. For admins.",
@@ -362,6 +364,13 @@ test(
     try {
       await step("the admin opens Reports from the menu, and each of its three reports leads back to it", async () => {
         await signInWithPassword(adminPage, origin, { email: secrets.adminEmail, password: secrets.adminPassword }, { timeout: WAIT_MS });
+        // The menu is in sections, and an admin's are all closed on Home:
+        // Reports is in Numbers, opened by its heading.
+        const numbers = adminPage.getByRole("navigation", { name: "Main" }).getByRole("button", { name: REPORTS.section, exact: true });
+        await numbers.waitFor({ timeout: WAIT_MS });
+        assert.equal(await numbers.getAttribute("aria-expanded"), "false", "an admin's Numbers is open on Home");
+        await numbers.click();
+        assert.equal(await numbers.getAttribute("aria-expanded"), "true", "Numbers did not open");
         const entry = reportsEntry();
         await entry.waitFor({ timeout: WAIT_MS });
         assert.equal(await entry.getAttribute("href"), "/admin/reports", "the menu's Reports leads elsewhere");
