@@ -13,7 +13,7 @@
  * the AGI Strategy intake names the AGI course's Spring run, Tess leads it and
  * Lloyd reviews it, and the term's other intake is Nadia's, on a course and
  * run of its own. On the Spring run there is one group, which Fern
- * facilitates and Mo is placed in, and Ivy holds a place on the intake (the
+ * facilitates and Mo is placed in, and Ines holds a place on the intake (the
  * row an accepted offer writes on the run) and is in no group yet.
  *
  * Held:
@@ -34,7 +34,7 @@
  *     of reader: exactly the people the same route lets through on an Autumn
  *     programme's run, everybody else refused before anything is written, and
  *     a view-as session refused every write first.
- *  5. End to end: the intake's lead adds a group, places Ivy in it from To
+ *  5. End to end: the intake's lead adds a group, places Ines in it from To
  *     place through the run's own route, and the writes land on the intake's
  *     run alone.
  */
@@ -102,8 +102,8 @@ const SPRING_SPARE = "agi-spring-2027-spare__grp00010";
 const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
 const HUB_PARAMS = { roundId: TERM, programmeId: INTAKE };
 const groupParams = (groupId = SPRING_GROUP) => ({ roundId: TERM, programmeId: INTAKE, groupId });
-/** Ivy's place on the intake's run, as a sent acceptance writes it. */
-const IVY_ROW = `courseApplications/${SPRING}__ivy`;
+/** Ines's place on the intake's run, as a sent acceptance writes it. */
+const INES_ROW = `courseApplications/${SPRING}__ines`;
 
 /** Everybody the suite asks as, with what each is on Spring 2027. */
 const PERSONAS = [
@@ -131,7 +131,6 @@ function intakeSeed() {
   seed["users/nadia"] = userDoc(session("nadia", "committee", true, "Nadia Hassan"));
   seed["users/fern"] = account("fern", "Fern Adler");
   seed["users/mo"] = account("mo", "Mo Lindgren");
-  seed["users/ivy"] = account("ivy", "Ivy Marsh");
   seed["users/nico"] = account("nico", "Nico Brennan", "committee", false);
   seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
     runId: SPRING,
@@ -166,11 +165,11 @@ function intakeSeed() {
     createdAt: NOW,
     updatedAt: NOW,
   };
-  seed[IVY_ROW] = {
+  seed[INES_ROW] = {
     runId: SPRING,
     courseId: COURSE.agi,
-    uid: "ivy",
-    displayName: "Ivy Marsh",
+    uid: "ines",
+    displayName: "Ines Carvalho",
     status: "accepted",
     fromForm: { roundId: TERM, programmeId: INTAKE },
     createdAt: NOW,
@@ -502,10 +501,10 @@ describe("3. what needs who holds a place on an intake stays shut", () => {
   test("asking somebody to facilitate, its test, a reminder, a case, the training and Times' day change answer as for no programme", async () => {
     const replyBy = { dateKey: "2027-01-20", time: "12:00" };
     const rows = [
-      [H.ask.POST, HUB_PARAMS, { uid: "ivy", groupId: SPRING_GROUP, seat: null, replyBy, emails: 1, case: null }],
-      [H.askTest.POST, HUB_PARAMS, { uid: "ivy", groupId: SPRING_GROUP, replyBy, case: null }],
+      [H.ask.POST, HUB_PARAMS, { uid: "ines", groupId: SPRING_GROUP, seat: null, replyBy, emails: 1, case: null }],
+      [H.askTest.POST, HUB_PARAMS, { uid: "ines", groupId: SPRING_GROUP, replyBy, case: null }],
       [H.remind.POST, HUB_PARAMS, { askId: "x", emails: 1 }],
-      [H.caseDraft.POST, HUB_PARAMS, { uid: "ivy" }],
+      [H.caseDraft.POST, HUB_PARAMS, { uid: "ines" }],
       [H.training.PUT, HUB_PARAMS, { day: "2027-02-01", time: "18:00", room: "Room S1" }],
       [H.time.PUT, groupParams(), { weekday: 3, start: "18:00", from: { weekday: 2, start: "18:00" } }],
     ];
@@ -589,7 +588,7 @@ const ROUTES = [
     handler: C.allocate.POST,
     params: { runId: SPRING },
     course: true,
-    body: () => ({ placements: [{ uid: "ivy", groupId: SPRING_GROUP }] }),
+    body: () => ({ placements: [{ uid: "ines", groupId: SPRING_GROUP }] }),
     through: LEAD,
     ok: 200,
   },
@@ -653,23 +652,23 @@ describe("4. every route the pages send, on the intake's run", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. the intake's lead adds a group and places somebody in it", () => {
-  test("Ivy goes from To place into the new group through the run's own route, and only the intake's run changes", async () => {
+  test("Ines goes from To place into the new group through the run's own route, and only the intake's run changes", async () => {
     const autumn = beyondSpring();
     const added = await hub("tess", H.add.POST, HUB_PARAMS, { body: NEW_GROUP });
     assert.equal(added.status, 200, JSON.stringify(added.body));
     const groupId = added.body.groupId;
 
-    // Before: Ivy holds a place on the run and sits in no group.
+    // Before: Ines holds a place on the run and sits in no group.
     const board = await course("tess", C.allocation.GET, { runId: SPRING });
     assert.equal(board.status, 200, JSON.stringify(board.body));
-    assert.ok(JSON.stringify(board.body).includes("ivy"), "Ivy is not on the board");
-    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ivy`)?.groupId ?? null, null);
+    assert.match(JSON.stringify(board.body), /"uid":"ines"/, "Ines is not on the board");
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ines`)?.groupId ?? null, null);
 
-    const placed = await course("tess", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ivy", groupId }] } });
+    const placed = await course("tess", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ines", groupId }] } });
     assert.equal(placed.status, 200, JSON.stringify(placed.body));
     assert.equal(placed.body.placed, 1, JSON.stringify(placed.body));
 
-    const seat = world.db.read(`courseEnrolments/${SPRING}__ivy`);
+    const seat = world.db.read(`courseEnrolments/${SPRING}__ines`);
     assert.equal(seat.runId, SPRING);
     assert.equal(seat.groupId, groupId);
     assert.equal(seat.status, "active");
@@ -677,18 +676,18 @@ describe("5. the intake's lead adds a group and places somebody in it", () => {
     assert.equal(beyondSpring(), autumn, "something outside the intake's run changed");
     assert.equal(world.mail.length, 0, "placing somebody emailed them: only Publish tells people their group");
 
-    // The new group's page names Ivy among its people.
+    // The new group's page names Ines among its people.
     const drawn = await draw("tess", GroupPage, groupParams(groupId));
     assert.ok(drawn.text.includes("Spring Thursdays"));
-    assert.ok(drawn.text.includes("Ivy"), drawn.text);
+    assert.ok(drawn.text.includes("Spring Thursdays’s people for week 1 Person This session Ines Coming"), drawn.text);
   });
 
-  test("an admin places Ivy as well, and Autumn's lead cannot", async () => {
-    assert.equal((await course("claudia", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ivy", groupId: SPRING_GROUP }] } })).status, 403);
-    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ivy`) ?? null, null);
-    const placed = await course("zach", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ivy", groupId: SPRING_GROUP }] } });
+  test("an admin places Ines as well, and Autumn's lead cannot", async () => {
+    assert.equal((await course("claudia", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ines", groupId: SPRING_GROUP }] } })).status, 403);
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ines`) ?? null, null);
+    const placed = await course("zach", C.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ines", groupId: SPRING_GROUP }] } });
     assert.equal(placed.status, 200, JSON.stringify(placed.body));
-    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ivy`).groupId, SPRING_GROUP);
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ines`).groupId, SPRING_GROUP);
   });
 });
 
