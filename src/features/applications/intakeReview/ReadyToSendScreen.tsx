@@ -21,7 +21,7 @@ import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, sendAll, sendOne, sendTest, type Told } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
-import { HydratedButton } from "@/components/ui/Hydrated";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * Ready to send, On hold and Interviews, for an intake's deciders alone.
@@ -81,6 +81,11 @@ export type Asking =
 
 /** A row "Send n now" can send: tested, the caller's to press, and not a second place. */
 const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace;
+
+/** The words on the press that sends the ticked rows: "Send 3 now", and with nothing ticked that can go, no number at all. */
+export function sendNowWords(ticked: number): string {
+  return ticked === 0 ? "Nothing to send" : `Send ${ticked} now`;
+}
 
 /**
  * After a "Send n now" that somebody else's send stopped part-way: the same
@@ -300,14 +305,15 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 Send me the {test.label} test
               </HydratedButton>
             ))}
-            <HydratedButton
+            {/* With nothing ticked that can go, the kit's own button that cannot be pressed, in the quiet look, and no "0". */}
+            <HydratedUiButton
               type="button"
-              className={`${styles.confirm} ${styles.wideButton}`}
+              variant={ticked.length === 0 ? "secondary" : "primary"}
               disabled={busy || ticked.length === 0}
               onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
             >
-              Send {ticked.length} now
-            </HydratedButton>
+              {sendNowWords(ticked.length)}
+            </HydratedUiButton>
           </div>
           {others.length > 0 ? (
             <details>

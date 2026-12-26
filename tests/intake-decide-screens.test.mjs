@@ -9,6 +9,9 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
@@ -87,7 +90,39 @@ describe("Ready to send", () => {
     assert.ok(!lead.includes("Write the second-place message"));
     const admin = text(renderToStaticMarkup(createElement(Screen, { paths, initial: { ...second, role: "admin" } })));
     assert.ok(admin.includes("Write the second-place message"));
-    assert.ok(admin.includes("Send 0 now"));
+    // CHANGED ON PURPOSE: with nothing that can go, the press said "Send 0 now" as the page's main action. It now
+    // says there is nothing to send, and cannot be pressed (the next test).
+    assert.ok(admin.includes("Nothing to send"));
+    assert.ok(!admin.includes("Send 0"));
+  });
+
+  test("with nothing to send, the press cannot be pressed, does not read as the main action, and says no 0", async () => {
+    const mod = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
+    assert.equal(mod.sendNowWords(0), "Nothing to send");
+    assert.equal(mod.sendNowWords(1), "Send 1 now");
+    assert.equal(mod.sendNowWords(3), "Send 3 now");
+    /** The press that sends the ticked rows, as drawn: its markup. */
+    const pressOf = (initial) => {
+      const html = renderToStaticMarkup(createElement(mod.default, { paths, initial }));
+      return [...html.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/g)].map((match) => match[0]).find((button) => /Nothing to send|Send \d+ now/.test(button));
+    };
+    // An empty Ready to send: the kit's button in its quiet look, disabled (drawn on the server, it stays so once the
+    // page is live: nothing is ticked), with no number on it.
+    const empty = pressOf(view({ ready: [], sendable: 0, tests: [] }));
+    assert.match(empty, /class="btn secondary md"/);
+    assert.match(empty, /disabled=""/);
+    assert.match(text(empty), /^Nothing to send$/);
+    // Every button is disabled until the page is live; this one stays so while nothing ticked can go.
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "ReadyToSendScreen.tsx"), "utf8");
+    assert.match(source, /<HydratedUiButton\s+type="button"\s+variant=\{ticked\.length === 0 \? "secondary" : "primary"\}\s+disabled=\{busy \|\| ticked\.length === 0\}/);
+    // Rows nobody can send (a kind not yet tested): the same.
+    const untested = pressOf(view({ ready: [row({ tested: false })], sendable: 0 }));
+    assert.match(untested, /class="btn secondary md"/);
+    assert.match(text(untested), /^Nothing to send$/);
+    // One that can go: the page's main action, filled, with its count.
+    const one = pressOf(view());
+    assert.match(one, /class="btn primary md"/);
+    assert.match(text(one), /^Send 1 now$/);
   });
 });
 
