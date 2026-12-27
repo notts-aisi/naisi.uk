@@ -48,6 +48,7 @@ import { GRID, session, userDoc } from "./applicationsSmallTerm.mjs";
 import { courseView } from "./courseRunStore.mjs";
 import { AGI, CAST, INCUBATOR, ROUND, RUN } from "./handoverWorld.mjs";
 import { AT, INC, READING, pitchingSeed } from "./pitchingWorld.mjs";
+import { KEPT_STAND_IN } from "./keptStandIn.mjs";
 import { createLoader } from "./tsLoader.mjs";
 
 export { AGI, AT, INC, INCUBATOR, READING, ROUND, RUN };
@@ -391,6 +392,8 @@ export async function makeTeamsWorld(key = "__teams") {
     ],
     ["@/lib/email/send", MAIL_DOOR(handle)],
     ["./send", MAIL_DOOR(handle)],
+    // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+    KEPT_STAND_IN,
   ];
   const { loadTs } = createLoader({ stubs: new Map(serverStubs) });
 

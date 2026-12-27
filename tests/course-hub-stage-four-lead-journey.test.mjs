@@ -91,6 +91,7 @@ import { A, AGI, B, C, ROUND, RUN } from "./lib/leadWorld.mjs";
 import { termSeed } from "./lib/peopleWorld.mjs";
 import { syntheticGuideMarkdown } from "./lib/weekBlocksFixture.mjs";
 import { takeOff } from "./lib/takeOff.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -129,6 +130,8 @@ const FIRESTORE = FIELD_VALUE_STUB.replace(
 
 const made = makeWorld(KEY, [
   ["firebase-admin/firestore", FIRESTORE],
+  // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+  KEPT_STAND_IN,
   // The admissions tree's page gate imports the session by its own path.
   ["./session", `export async function getCurrentUser() { return ${handle}.user; }`],
   ["@/lib/rateLimit", "export function rateLimit() { return { ok: true, retryAfterSeconds: 0 }; }\nexport function clientIp() { return '10.0.0.1'; }"],

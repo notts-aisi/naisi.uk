@@ -79,6 +79,7 @@ import { createLoader } from "./lib/tsLoader.mjs";
 import { FIELD_VALUE_STUB, makeDb } from "./lib/applicationsStore.mjs";
 import { courseView } from "./lib/courseRunStore.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -143,6 +144,8 @@ const QUIET = (name) => `export default function ${name}() { return ${H}('span',
 
 const SERVER_STUBS = [
   ["server-only", "export {};"],
+  // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+  KEPT_STAND_IN,
   [
     "next/server",
     "export class NextResponse {\n" +

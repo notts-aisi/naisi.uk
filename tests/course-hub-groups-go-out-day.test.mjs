@@ -37,6 +37,7 @@ import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
 import { RUN, makeGroupWorld } from "./lib/groupPublishedWorld.mjs";
 import { AGI, CAST, ROUND, TAIS } from "./lib/handoverWorld.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 
 /** Sat 24 Oct 2026, 1pm in London: decisions are out and nobody has met. */
@@ -186,6 +187,8 @@ describe("4. the pages", () => {
       ["server-only", "export {};"],
       ["firebase-admin/firestore", FIELD_VALUE_STUB],
       ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__groupsGoOutDay.db; }"],
+      // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+      KEPT_STAND_IN,
       ["@/lib/firebase/session", SESSION],
       ["./session", SESSION],
       [

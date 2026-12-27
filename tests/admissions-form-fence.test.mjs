@@ -5747,8 +5747,9 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why:
-        "the two numbers of an intake's Applications tab for its deciders (To review through readIntakeWaiting, Ready to " +
-        "send over loadWorld) and the stage they are counted at (loadApplyContext); hands on two numbers and nothing else",
+        "the two numbers of an intake's Applications tab for its deciders (To review through keptIntakeWaiting, the menu's " +
+        "kept copy, Ready to send over loadWorld) and the stage they are counted at (loadApplyContext); hands on two " +
+        "numbers and nothing else",
     },
   ],
   [

@@ -55,6 +55,7 @@ import { groupDoc } from "./lib/handoverWorld.mjs";
 import { AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, RUN, SPRING, SPRING_PEOPLE, TERM, TOLD_ON, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { KEPT_STAND_IN, keptStandIn } from "./lib/keptStandIn.mjs";
 
 /** Wed 17 Feb 2027, 10am in London: both groups met for week 1 and Spring Tuesdays for week 2. */
 const WHEN = new Date("2027-02-17T10:00:00Z");
@@ -81,6 +82,8 @@ const w = await makeWeeksTabWorld("__intakeHubLinks", [
   ["@/lib/push/taskNotifications", "export async function mirrorTaskEmailToPush() { throw new Error('no push while a page is drawn'); }"],
   // The placing board reads its data in the browser: nothing, before its script arrives.
   ["@/features/courses/useAllocation", "export function useAllocation() { return { data: null, loading: true, error: null, reload() {}, place: async () => ({ ok: true }), previewPlace: async () => ({ ok: true }), placeTogether: async () => ({ ok: true }) }; }"],
+  // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+  KEPT_STAND_IN,
 ]);
 const { world, draw, loadTs } = w;
 const { INTAKE_HUB_PAGES } = await loadTs(join("lib", "applications", "intakes", "hubPages.ts"));
@@ -113,6 +116,65 @@ function placeSent(uid, name) {
     updatedAt: sent,
     result: { outcome: "accept", sentAt: new Date("2027-01-25T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null },
     reply: { answer: "coming", at: new Date("2027-01-27T10:00:00Z"), reason: "" },
+  };
+}
+
+/**
+ * A seed with two sent applications to the intake that nobody has read or decided, every one of them its reviewer's
+ * to read, and the intake's own entry on its term laid over with `entry` (its switch, say): what the head's number
+ * counts.
+ */
+const withApplicants = (seedOf, entry = {}) => () => {
+  const s = seedOf();
+  s[`intakeSettings/${TERM}__${INTAKE}`] = { termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests: {}, outcomeWording: {}, questionsLockedAt: null };
+  for (const [uid, name] of [["bea", "Bea Lindqvist"], ["dina", "Dina Ward"]]) {
+    s[`intakeApplications/${TERM}__${INTAKE}__${uid}`] = { ...placeSent(uid, name), result: null, reply: null };
+  }
+  const term = s[`admissionRounds/${TERM}`];
+  s[`admissionRounds/${TERM}`] = { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], ...entry } } };
+  return s;
+};
+
+/** The number drawn beside a link's words (null for none), in a stretch of HTML; undefined when there is no such link. */
+function numberBeside(html, label) {
+  const link = new RegExp(`<a[^>]*>${label}(?:<span[^>]*>(\\d+)</span>)?</a>`).exec(html ?? "");
+  return link ? (link[1] === undefined ? null : Number(link[1])) : undefined;
+}
+/** The number beside the head's Applications tab. */
+const applicationsNumber = (html) => numberBeside(/<nav[^>]*aria-label="Sections"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1], "Applications");
+
+/** The collections that hold an intake's applications and what is kept about them. */
+const WHOLE_INTAKE = new Set(["intakeApplications", "intakeReviews", "intakeDecisions", "termRankings", "savedAnswers"]);
+
+/**
+ * Every query a database is asked from now on: its collection, whether it ran inside a kept read, whether it only
+ * counted, and its limit. `stop` hands the database back as it was.
+ */
+function spyOnQueries(db) {
+  const log = [];
+  const original = db.collection;
+  const wrap = (query, path, limit) =>
+    new Proxy(query, {
+      get(target, key) {
+        const value = target[key];
+        if (typeof value !== "function") return value;
+        if (key === "get") {
+          return (...args) => {
+            log.push({ path, inside: keptStandIn.inside(), aggregate: target.isAggregate === true, limit });
+            return value.apply(target, args);
+          };
+        }
+        if (key === "limit") return (n) => wrap(value.call(target, n), path, n);
+        if (["where", "select", "orderBy", "count"].includes(key)) return (...args) => wrap(value.apply(target, args), path, limit);
+        return value.bind(target);
+      },
+    });
+  db.collection = (path) => wrap(original(path), path, null);
+  return {
+    log,
+    stop: () => {
+      db.collection = original;
+    },
   };
 }
 
@@ -545,5 +607,73 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     }
     // A combined form's Review answers as before: no row.
     assert.equal(rowOf((await draw("zach", await page("(tabs)", "review", "page.tsx"), { roundId: ROUND, programmeId: AGI })).html), null);
+  });
+
+  // ADDED (December 2026): the head's number beside Applications, by reader and by stage, beside the row's.
+  test("the head's Applications number, by reader and by stage: the menu's kept read, the row's To review, and none while the intake takes no applications", async (t) => {
+    const Layout = (await loadTs(LAYOUT)).default;
+    const { readIntakeWaiting } = await loadTs(join("lib", "applications", "intakes", "review", "read.ts"));
+    const Review = await page("(tabs)", "review", "page.tsx");
+    const STAGES = [
+      ["applications open", withApplicants(beforeSeed), BEFORE, true],
+      ["past the day to apply by, applications still switched on", withApplicants(seed), WHEN, true],
+      ["applications switched off", withApplicants(seed, { applications: "closed" }), WHEN, false],
+      ["applications never switched on", withApplicants(beforeSeed, { applications: "draft" }), BEFORE, false],
+    ];
+    t.after(() => mock.timers.setTime(WHEN.getTime()));
+    for (const [stage, seedOf, clock, counted] of STAGES) {
+      mock.timers.setTime(clock.getTime());
+      fresh(seedOf());
+      for (const who of ["tess", "zach", "lloyd"]) {
+        keptStandIn.clear();
+        const drawn = applicationsNumber((await draw(who, Layout, PARAMS, { segment: "review", children: null })).html);
+        assert.notEqual(drawn, undefined, `${stage}, ${who}: no Applications tab`);
+        const row = /<nav[^>]*aria-label="Views"[^>]*>([\s\S]*?)<\/nav>/.exec((await draw(who, Review, PARAMS)).html)?.[1] ?? null;
+        if (who === "lloyd") assert.equal(row, null, `${stage}: the reviewer is drawn a row`);
+        if (!counted) {
+          assert.equal(drawn, null, `${stage}, ${who}: a number while the intake takes no applications`);
+          if (row !== null) assert.equal(numberBeside(row, "To review"), null, `${stage}, ${who}: the row's number`);
+          assert.deepEqual(keptStandIn.asked, [], `${stage}, ${who}: the count was asked`);
+          continue;
+        }
+        const waiting = await readIntakeWaiting(world.db, w.sessionFor(who), TERM, INTAKE);
+        assert.ok(waiting > 0, `${stage}, ${who}: nothing to count, so this proves nothing`);
+        assert.equal(drawn, waiting, `${stage}, ${who}: the head`);
+        // Asked of the menu's own kept read, for this reader on this intake, and of nothing else.
+        const session = w.sessionFor(who);
+        const reader = { uid: who, role: session.role, suRecognised: session.suRecognised === true };
+        assert.ok(keptStandIn.asked.length > 0, `${stage}, ${who}: the kept read was not asked`);
+        for (const asked of keptStandIn.asked) assert.deepEqual(asked, { name: "intake-waiting-for-reader", args: [reader, TERM, INTAKE] }, `${stage}, ${who}`);
+        // The row of views says the same number, for the intake's deciders.
+        if (row !== null) assert.equal(numberBeside(row, "To review"), drawn, `${stage}, ${who}: the row and the tab`);
+      }
+    }
+  });
+
+  test("drawing the head reads none of the intake's applications, reviews or decisions outside the one kept reading, and none at all while that reading is kept", async (t) => {
+    const Layout = (await loadTs(LAYOUT)).default;
+    mock.timers.setTime(BEFORE.getTime());
+    t.after(() => mock.timers.setTime(WHEN.getTime()));
+    keptStandIn.keep(true);
+    t.after(() => keptStandIn.keep(false));
+    fresh(withApplicants(beforeSeed)());
+    // The pages are drawn on the course routes' view of the database.
+    const reads = spyOnQueries(world.courseDb);
+    t.after(reads.stop);
+    // A whole read of the intake's applications, or of anything kept about them. The head's own two questions of its
+    // applications ask the database for a count, or for one document at most (whether a place has been sent).
+    const whole = (read) => WHOLE_INTAKE.has(read.path) && !(read.path === "intakeApplications" && (read.aggregate || read.limit === 1));
+    for (const who of ["tess", "zach", "lloyd"]) {
+      reads.log.length = 0;
+      const first = applicationsNumber((await draw(who, Layout, PARAMS, { segment: "home", children: null })).html);
+      assert.ok(first > 0, `${who}: ${first}`);
+      assert.deepEqual(reads.log.filter((read) => whole(read) && !read.inside), [], `${who}: read outside the kept reading`);
+      assert.ok(reads.log.some((read) => read.inside && read.path === "intakeApplications"), `${who}: the number is not the kept reading's`);
+      // Drawn again within the minute: the kept copy, and none of the intake's applications read at all.
+      reads.log.length = 0;
+      const again = applicationsNumber((await draw(who, Layout, PARAMS, { segment: "home", children: null })).html);
+      assert.equal(again, first, who);
+      assert.deepEqual(reads.log.filter(whole), [], `${who}: read again while the copy is kept`);
+    }
   });
 });

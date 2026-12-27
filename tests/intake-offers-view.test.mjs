@@ -41,6 +41,7 @@ import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, setPath, settingsP
 import { AGI, CAST, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
+import { KEPT_STAND_IN, keptStandIn } from "./lib/keptStandIn.mjs";
 
 /** Tue 19 Jan 2027, noon in London: a week after the first places went, with one day to reply by gone. */
 const NOW = new Date("2027-01-19T12:00:00Z");
@@ -66,6 +67,8 @@ const made = makeWorld("__intakeOffersView", [
   ],
   ["next/link", "export default ({ href, className, children, prefetch, scroll, ...rest }) => globalThis.__offersH('a', { href, className, ...rest }, children);"],
   ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],
+  // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+  KEPT_STAND_IN,
   ...stylesheets().map((specifier) => [specifier, STYLES]),
 ]);
 const { world, lib, loadTs } = made;
@@ -554,25 +557,31 @@ describe("3. what the Offers view says", () => {
     assert.equal((await load("tess")).view.counts.toReview, null);
   });
 
-  test("one load reads the intake once: what it reads for an intake of sixty applications", async () => {
+  test("one load reads the intake once: what it reads for an intake of sixty applications", async (context) => {
     await seeded();
     for (let n = 0; n < 60 - Object.keys(PEOPLE).length - 1; n += 1) {
       const uid = `extra${String(n).padStart(2, "0")}`;
       world.db.seed(appPath(uid), sentApp(uid, `Extra Person ${n}`, t(1)));
     }
+    // To review is the menu's copy, kept for a minute per reader and intake: kept here as the menu leaves it.
+    keptStandIn.keep(true);
+    context.after(() => keptStandIn.keep(false));
+    const kept = await load("zach");
     const before = world.db.stats.reads;
     const answer = await load("zach");
     const reads = world.db.stats.reads - before;
     assert.equal(answer.status, "ok");
     assert.equal(answer.view.rows.length, 60);
+    assert.deepEqual(answer.view.counts, kept.view.counts);
+    assert.deepEqual(keptStandIn.asked.at(-1), { name: "intake-waiting-for-reader", args: [{ uid: "zach", role: "admin", suRecognised: as("zach").suRecognised === true }, TERM, INTAKE] });
     // Read operations, each a document or a query: the term asked twice before anything else (is it joined by
     // invitation; the caller's role), then one read of the intake (its term, its question sets, its run, its
     // settings, and one query each for its applications, reviews, decisions and the term's rankings), and the saved
-    // answers of the one started application. To review is the menu's minute's copy, read once a minute at most
-    // (the reads of `reviewCountFor` are counted below). None of them grows with the number of applications. A change
-    // here is a change to what one load costs: say why.
+    // answers of the one started application. To review is the kept copy, so it reads nothing here. None of them
+    // grows with the number of applications. A change here is a change to what one load costs: say why.
     // CHANGED ON PURPOSE (December 2026): 12 became 11. The run's day for its groups to go out is no longer read: the
-    // Group pill says the day each person's own place promised them, which their result keeps.
+    // Group pill says the day each person's own place promised them, which their result keeps. To review was worked
+    // out over the load's own read, and is now the menu's kept copy.
     assert.equal(reads, 11);
   });
 });

@@ -35,6 +35,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 import {
   A,
   AGI,
@@ -94,6 +95,8 @@ const { loadTs } = createLoader({
     ["server-only", "export {};"],
     ["firebase-admin/firestore", FIELD_VALUE_STUB],
     ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__hubAttendancePages.db; }"],
+    // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+    KEPT_STAND_IN,
     ["@/lib/firebase/session", SESSION],
     ["./session", SESSION],
     [

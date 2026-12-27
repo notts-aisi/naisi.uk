@@ -8,7 +8,7 @@ import { isReviewable } from "../apply/model";
 import { isIdPart } from "../collections";
 import { pendingOutcome } from "../decide/state";
 import { reviewIsCounted, type IntakeStatus } from "../model";
-import { readIntakeWaiting, waitingIn } from "./read";
+import { keptIntakeWaiting, whoOf } from "../menuCounts";
 import { loadWorld, readRoleOnIntake, type World } from "./world";
 
 /**
@@ -16,13 +16,15 @@ import { loadWorld, readRoleOnIntake, type World } from "./world";
  * admin, or the intake's lead): the number beside To review, and how many
  * decisions wait in Ready to send.
  *
- *  - TO REVIEW is the menu's "Review N" for this reader: the same function
- *    (`readIntakeWaiting`), counted only while the intake takes applications
- *    (`reviewIsCounted`), as the menu counts it. The tab beside Applications
- *    draws the same number. Read live: the menu keeps its copy for a minute
- *    in the site's data cache, which is not asked here, so for up to that
- *    minute the menu may say an older number. Null when there is none to draw
- *    (nought, or not counted at this stage).
+ *  - TO REVIEW is the menu's "Review N" for this reader, and the number the
+ *    intake's head draws beside Applications: ONE KEPT READING, the copy the
+ *    menu keeps for a minute per reader and intake (`keptIntakeWaiting`,
+ *    `../menuCounts.ts`), counted only while the intake takes applications
+ *    (`reviewIsCounted`), as the menu counts it. The menu, the tab and the row
+ *    of views say one number, and nothing that draws them reads the intake's
+ *    applications for it outside that reading. Each says what it said when it
+ *    was drawn until the page or the head is drawn again. Null when there is
+ *    none to draw (nought, not counted at this stage, or not read).
  *  - READY TO SEND is the number of rows Ready to send lists as decided and
  *    waiting (`readyToSendCount`): asked of each application exactly as
  *    `readReadyToSend` asks it, so the view's number and the page's rows
@@ -57,12 +59,13 @@ export function readyToSendCount(user: SessionUser, world: Pick<World, "termId" 
 }
 
 /**
- * The menu's "Review N" for this reader on this intake, while the intake's stage counts it; null for none, and when
- * the count could not be read (the tab is then drawn without it, as the menu is).
+ * The menu's "Review N" for this reader on this intake, while the intake's stage counts it: the menu's own kept copy
+ * (`keptIntakeWaiting`), so the menu, the intake's head and its row of views say one number from one reading. Null for
+ * none, and when the count could not be read (the tab is then drawn without it, as the menu is).
  */
-export async function reviewCountFor(db: Firestore, user: SessionUser, termId: string, intakeId: string, status: IntakeStatus): Promise<number | null> {
+export async function reviewCountFor(user: SessionUser, termId: string, intakeId: string, status: IntakeStatus): Promise<number | null> {
   if (!reviewIsCounted(status)) return null;
-  const counted = await readIntakeWaiting(db, user, termId, intakeId).catch((err) => {
+  const counted = await keptIntakeWaiting(whoOf(user), termId, intakeId).catch((err) => {
     console.error("[applications-tab] could not count an intake's applications", termId, intakeId, err instanceof Error ? err.name : "");
     return null;
   });
@@ -70,19 +73,21 @@ export async function reviewCountFor(db: Firestore, user: SessionUser, termId: s
 }
 
 /**
- * Both numbers from an intake already read, for a decider of it the caller has gated. To review is the menu's own
- * count (`readIntakeWaiting`), worked out over the same read rather than reading the intake again.
+ * Both numbers from an intake already read, for a decider of it the caller has gated: Ready to send over that read,
+ * and To review from the one kept reading (`reviewCountFor`), never worked out again over this read, so it is the
+ * number the menu and the head say.
  */
 export async function countsOfWorld(user: SessionUser, world: World): Promise<ApplicationsCounts> {
   const ready = readyToSendCount(user, world);
-  const toReview = reviewIsCounted(world.context.view.status) ? waitingIn(user, world) : 0;
-  return { toReview: toReview > 0 ? toReview : null, ready: ready > 0 ? ready : null };
+  const toReview = await reviewCountFor(user, world.termId, world.intakeId, world.context.view.status);
+  return { toReview, ready: ready > 0 ? ready : null };
 }
 
 /**
- * Both numbers for a page of the tab, or null for anybody who is not one of the intake's deciders. A page that has
- * already counted Ready to send (Ready to send itself) hands its number in, and then nothing of the intake's
- * applications is read here: only the term and its run, for the stage.
+ * Both numbers for a page of the tab, or null for anybody who is not one of the intake's deciders. Each page reads
+ * them once. A page that has already counted Ready to send (Ready to send itself) hands its number in, and then
+ * nothing of the intake's applications is read here: only the term and its run, for the stage, and the kept reading.
+ * Any other page (Review, Questions) reads the intake once, for Ready to send's number.
  */
 export async function readApplicationsCounts(
   db: Firestore,
@@ -99,7 +104,7 @@ export async function readApplicationsCounts(
   if (known.ready !== undefined) {
     const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now, { withSets: false });
     if (!loaded.ok) return null;
-    return { toReview: await reviewCountFor(db, user, termId, intakeId, loaded.context.view.status), ready: known.ready > 0 ? known.ready : null };
+    return { toReview: await reviewCountFor(user, termId, intakeId, loaded.context.view.status), ready: known.ready > 0 ? known.ready : null };
   }
   const world = await loadWorld(db, termId, intakeId, now);
   return world ? countsOfWorld(user, world) : null;

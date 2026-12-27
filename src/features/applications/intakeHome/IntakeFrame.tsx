@@ -38,10 +38,13 @@ import styles from "./IntakeFrame.module.css";
  * Applications over their own queue (none at all on a course people join by
  * invitation, which has no Applications tab).
  *
- * The number beside Applications is the menu's "Review N" for the reader, by
- * the same function, counted only while the intake takes applications
- * (`reviewCountFor`), so no page of the intake reads its applications for it
- * at any other stage.
+ * The number beside Applications is the menu's "Review N" for the reader:
+ * the menu's own copy, kept for a minute per reader and intake, and asked only
+ * while the intake takes applications (`reviewCountFor`). The head reads none
+ * of the intake's applications for it outside that one kept reading, and the
+ * row of views on the tab's pages says the same number from the same copy. The
+ * head is not drawn again as the reader moves between the intake's pages, so
+ * its number stays as it was drawn until the head is drawn again.
  */
 export async function intakeFrame({
   db,
@@ -93,7 +96,7 @@ export async function intakeFrame({
   const run = standing?.run ?? null;
   // Beside Applications: the menu's Review N for this reader, while the intake takes applications.
   const invitation = standing?.facts.joinMode === "invitation";
-  const applications = standing && !invitation ? await reviewCountFor(db, user, form.round.id, programme.id, standing.view.status) : null;
+  const applications = standing && !invitation ? await reviewCountFor(user, form.round.id, programme.id, standing.view.status) : null;
   return (
     <ApplicationsRoot className={shared.page}>
       <PageHead

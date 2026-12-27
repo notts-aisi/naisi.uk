@@ -193,16 +193,7 @@ const STILL_TO_READ_OR_DECIDE: ReadonlySet<StageName> = new Set(["sent", "in-rev
 export async function readIntakeWaiting(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<number | null> {
   const opened = await open(db, user, termId, intakeId);
   if (!opened) return null;
-  return waitingIn(user, opened.world);
-}
-
-/**
- * The same number over an intake already read (`loadWorld`), for a page that has read it for its own sake and is
- * not to read it again: worked out by the same lists for the caller's role on it. Nought for a caller with no role.
- */
-export function waitingIn(user: SessionUser, world: World): number {
-  const role = roleOnIntake(user, world.access);
-  if (!role) return 0;
+  const { world, role } = opened;
   const gate = gateFor(user, world);
   const context = contextOfWorld(world, new Map());
   if (isDeciderRole(role)) {
