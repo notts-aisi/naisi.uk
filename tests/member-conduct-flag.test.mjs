@@ -553,7 +553,7 @@ const FLAG_READERS = new Map([
   ["features/applications/intakeReview/OneApplication.tsx", { does: "screen", why: "draws the marker's pill and line on an application for its lead or a reviewer, from the POST's answer alone" }],
   ["features/applications/intakeReview/DecidePanel.tsx", { does: "screen", why: "draws nothing that decides until the marker's answer has come, and the marker in place of every control that decides" }],
   ["features/applications/intakeReview/DecidePanelSlot.tsx", { does: "screen", why: "the decide panel's place, and for an admin alone the Flags card beside the decision, closed until Open, on every application" }],
-  ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: nothing that sends or ticks Met until the marker's POST answers, then the rows it names show the pill and have no tick, no send and no Met" }],
+  ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: nothing that sends or ticks Met on a row until the marker's POST has answered for it, and the rows it names show the pill and have no tick, no send and no Met" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
@@ -766,16 +766,20 @@ test("MARKER: every answer that carries it is given only after the showing is re
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') > -1, "the refusal records no showing");
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') < refuse.indexOf("adminFirstRefusal("), "the refusal is worded before its showing is recorded");
   // CHANGED ON PURPOSE: the failure is its own kind of error, so "Send n now" can skip that one row and go on.
-  assert.match(refuse, /if \(!shown\) throw new ShowingNotRecorded\(\);/);
-  // A refused press is throttled by account BEFORE anything is recorded: a throttled one records nothing.
+  assert.match(refuse, /if \(!shown\) throw new MarkerNotAnswered\(\);/);
+  // A refused press is throttled BEFORE anything is recorded, so a throttled one records nothing; the limit is counted
+  // for the caller and the person together, so a press about anybody else always takes the ordinary path.
   const throttled = refuse.indexOf("if (!hit.ok) return { ok: false, status: 429, error: TOO_MANY_ATTEMPTS };");
-  assert.ok(refuse.indexOf("rateLimit(`intake-admin-first-refused:${actor.uid}`") > -1 && throttled > -1, "a refused press is not throttled");
+  assert.ok(refuse.indexOf("rateLimit(`intake-admin-first-refused:${actor.uid}:${uid}`, REFUSED_PRESSES, REFUSED_WINDOW_MS)") > -1 && throttled > -1, "a refused press is not throttled for one person at a time");
+  assert.equal(first.split("rateLimit(").length - 1, 1, "another limiter answers about the marker");
   assert.ok(throttled < refuse.indexOf("await showMarker("), "a refused press records its showing before it is throttled");
   // The refusal carries the marker, so the screen turns to it.
   assert.match(refuse, /return \{ ok: false, status: 403, error: adminFirstRefusal\(shown\.admins\), marker: \{ admins: shown\.admins \} \};/);
   const show = between(first, "export async function showMarker", "async function adminsNamedFor");
   assert.ok(show.indexOf("await recordConductFlagMarkerShown(") > -1 && show.indexOf("await recordConductFlagMarkerShown(") < show.indexOf("adminsNamedFor("));
   assert.match(show, /if \(!recorded\) return null;/);
+  // The admins that cannot be read answer nothing of the marker either: the refusal is not given, the row is skipped.
+  assert.match(show, /try \{\s*return \{ admins: await adminsNamedFor\(db, viewer, subjectUids\) \};\s*\} catch \(err\) \{[^}]*return null;\s*\}/);
   // On a screen: what the caller may read first, never an admin, then the marker, then the showing, then the answer.
   const markers = code("lib/applications/intakes/decide/adminFirstMarkers.ts");
   for (const [name, read, where, sent] of [

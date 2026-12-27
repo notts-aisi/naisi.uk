@@ -2355,16 +2355,20 @@ each recording the showing in `recordOpenings` (kind `conduct-flag-marker`,
 who it was shown to, whom, where) before it answers; when that cannot be
 recorded, nothing of the marker is answered. No GET and no page drawn on the
 server differs for such a person, and the lead's decide panel and Ready to
-send draw nothing that decides or sends until the POST has answered. A
+send draw nothing that decides or sends for an application until the POST
+has answered for it (a Ready to send read again keeps the rows already
+answered for). A
 decision by anybody who is not an admin (an outcome, on hold, clear, met, an
 interview, a send, Offer and send now) is refused inside its own
 transaction, after who may decide, the term's own refusal and the check that
 the application is there and sent, by reading the flags through that
 transaction, with the marker's words and the marker itself, so the screen
 turns to it at once; the refusal records its showing first and writes
-nothing else. Refused presses are throttled by account (the limiter's own
-429, nothing recorded); "Send n now" skips a row whose showing cannot be
-recorded and goes on. An admin is never refused and never shown the marker:
+nothing else. Refused presses are throttled for one caller and one person
+at a time (the limiter's own 429, nothing recorded), so a press about
+anybody else always answers as it otherwise would; "Send n now" skips a row
+whose refusal cannot be given (its showing not recorded, or the admins not
+read) and goes on. An admin is never refused and never shown the marker:
 beside the decision an admin has the person's Flags card, closed until Open,
 on every application. The combined form's review never asks.
 `decide/adminFirst.ts`, `decide/adminFirstMarkers.ts`;

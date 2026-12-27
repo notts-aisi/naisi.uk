@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
-import { ShowingNotRecorded } from "./adminFirst";
+import { MarkerNotAnswered } from "./adminFirst";
 import { COULD_NOT_SEND_DECISION, DECIDE_LIMITS, overPlacesQuestion, type OverPlaces } from "./model";
 import { overPlaces, readIntakePlaces } from "./places";
 import { readReadyToSend } from "./read";
@@ -34,7 +34,8 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * is refused by its own send (`./adminFirst.ts`, the showing recorded) and
  * counted as skipped, with the marker's sentence as its refusal. The screen
  * never ticks one; a list of ids made by hand meets the refusal. When that
- * row's showing cannot be recorded, the row alone is skipped, with the
+ * row's refusal cannot be given (its showing cannot be recorded, or the
+ * admins it names cannot be read), the row alone is skipped, with the
  * route's own sentence for a send that failed, and the press goes on: the
  * rows already sent stay sent and are counted.
  *
@@ -122,8 +123,8 @@ export async function sendAllReady(
     try {
       sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);
     } catch (err) {
-      // A row whose refusal could not be recorded: that row alone is skipped, said as a send that failed.
-      if (!(err instanceof ShowingNotRecorded)) throw err;
+      // A row whose refusal could not be given: that row alone is skipped, said as a send that failed.
+      if (!(err instanceof MarkerNotAnswered)) throw err;
       receipt.skipped += 1;
       receipt.firstRefusal ??= COULD_NOT_SEND_DECISION;
       continue;

@@ -154,6 +154,12 @@ const marker = (who, uid, extra = {}) => call(who, markerRoute.POST, P({ uid }),
 const readyMarker = (who, extra = {}) => call(who, readyMarkerRoute.POST, P(), extra);
 const meeting = (uid) => ({ uid, mode: "in-person", day: "2099-02-04", time: "14:00", place: "A room on campus", link: "", message: "Come and talk to us." });
 
+/** Every query of the accounts fails, as a database that will not answer one would: the admins cannot be read. */
+function adminsUnreadable() {
+  const real = world.db.collection;
+  world.db.collection = (name) => (name === "users" ? { ...real(name), where: () => ({ get: async () => { throw new Error("the accounts could not be read"); } }) } : real(name));
+}
+
 /** The record of showings refuses every write, as a database that will not take them would. */
 function logFails() {
   world.db.batch = () => ({ create: () => {}, set: () => {}, update: () => {}, delete: () => {}, commit: async () => { throw new Error("the record of openings refused the write"); } });
@@ -275,6 +281,26 @@ describe("1. as the intake's lead, on an application an admin decides alone", ()
     assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["eli-zq@example.com", "ines-zq@example.com"]);
     assert.deepEqual(openingRows(), [], "a showing was recorded");
     assert.ok(!JSON.stringify(all.body).includes(REFUSAL), "the marker was answered with its showing unrecorded");
+  });
+
+  test("with the admins unreadable: Send n now skips the marked row alone and sends the rest; a single press and the marker POSTs answer their usual failure", async () => {
+    reset(seed());
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    assert.equal((await decide("tess", "eli", accept)).status, 200);
+    assert.equal((await decide("tess", "ines", { kind: "decide", outcome: "not-this-time" })).status, 200);
+    adminsUnreadable();
+    const all = await call("tess", sendAllRoute.POST, P(), { body: { uids: ["bea", "eli", "ines"] } });
+    assert.equal(all.status, 200);
+    assert.deepEqual([all.body.sent, all.body.skipped, all.body.firstRefusal], [2, 1, "We could not send that. Try again in a moment."]);
+    assert.equal(world.db.read(appPath("bea")).result, undefined, "the row that waits for an admin was sent");
+    assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["eli-zq@example.com", "ines-zq@example.com"]);
+    const before = allButOpenings();
+    assert.deepEqual([(await decide("tess", "bea", { kind: "clear" })).status, (await decide("tess", "bea", { kind: "clear" })).body], [500, { error: "We could not save that. Try again in a moment." }]);
+    for (const response of [await marker("tess", "bea"), await readyMarker("tess")]) {
+      assert.deepEqual([response.status, response.body], [500, { error: words.MARKER_NOT_LOADED }]);
+    }
+    assert.equal(allButOpenings(), before);
+    assert.ok(!JSON.stringify(all.body).includes(REFUSAL));
   });
 });
 
@@ -605,14 +631,27 @@ describe("9. on the page", () => {
     assert.deepEqual(controlsIn(asking).filter((control) => SENDS.test(control)), [], "a control that sends was drawn before the marker's answer");
     assert.ok(!/Send \d+ now|Nothing to send|Nobody is ticked/.test(asking), "a count was drawn before the marker's answer");
     assert.ok(asking.includes("Loading."));
-    // The lead's, with Bea's row and Cora's interview marked (the screen's twelfth state is the marker's answer).
-    const marked = drawWith({ 11: { view: ready, asks: 0, state: "marked", uids: ["bea", "cora"], admins: ADMINS } }, createElement(Screen, { paths, initial: ready }));
+    // The lead's, with Bea's row and Cora's interview marked and Eli's not (the screen's twelfth state is what it
+    // knows of the marker's answers, row by row).
+    const known = (rows) => ({ rows: new Map(rows), admins: ADMINS, answered: true, failed: null });
+    const marked = drawWith({ 11: known([["bea", true], ["cora", true], ["eli", false]]) }, createElement(Screen, { paths, initial: ready }));
     const controls = controlsIn(marked);
     for (const gone of ["input: Send Bea Lindqvist now", "input: Cora Hale met", "input: Interview notes for Cora Hale"]) assert.ok(!controls.includes(gone), `${gone} is drawn on a marked row`);
     assert.ok(!marked.includes("Send Bea Lindqvist’s decision") && !marked.includes("Save Cora Hale’s notes"));
     for (const there of ["input: Send Eli Moss now", "button: Send 1 now"]) assert.ok(controls.includes(there), `${there} is missing for the row that can go`);
     assert.equal(marked.split(words.TALK_TO_AN_ADMIN_FIRST).length - 1, 2, "the pill is not on each marked row");
     assert.equal(marked.split(REFUSAL).length - 1, 2, "the line is not on each marked row");
+    // Read again after a press: the rows already answered for keep their controls while it is asked again, and only
+    // a row not yet answered for waits, drawing nothing that sends and no pill. Nobody flagged: nothing moves.
+    const reread = drawWith({ 11: known([["eli", false], ["cora", false]]) }, createElement(Screen, { paths, initial: ready }));
+    const kept = controlsIn(reread);
+    for (const there of ["input: Send Eli Moss now", "button: Send 1 now", "input: Cora Hale met"]) assert.ok(kept.includes(there), `${there} went while the list was asked again`);
+    assert.ok(!kept.includes("input: Send Bea Lindqvist now") && !reread.includes("Send Bea Lindqvist’s decision"), "a row not answered for has a send");
+    assert.ok(!reread.includes(words.TALK_TO_AN_ADMIN_FIRST));
+    // The ask for this list failed: nothing that sends or decides, the failure and Try again.
+    const failedAsk = drawWith({ 11: { ...known([["eli", false], ["cora", false]]), failed: { view: ready, asks: 0, error: words.MARKER_NOT_LOADED } } }, createElement(Screen, { paths, initial: ready }));
+    assert.deepEqual(controlsIn(failedAsk).filter((control) => SENDS.test(control)), [], "a control that sends was drawn while the ask failed");
+    assert.ok(failedAsk.includes(words.MARKER_NOT_LOADED) && controlsIn(failedAsk).includes("button: Try again"));
   });
 
   test("the panel waits for the marker's answer and draws it in place of every control that decides", async () => {
@@ -647,6 +686,8 @@ describe("9. on the page", () => {
     assert.match(ready, /else if \(about && err instanceof DecideError && err\.adminFirst\) markRow\(about, err\.adminFirst\.admins\);/);
     assert.equal(ready.split(", undefined, row.uid)").length - 1, 2, "Met or Save notes does not say which row it is about");
     assert.match(ready, /\(over\) => setAsking\(\{ kind: "one", uid: row\.uid, name: row\.name, message: "", over \}\), undefined, row\.uid, \)/);
+    // The yes to "Send anyway?" for one row is a press of that row too.
+    assert.match(ready, /const told = toldOf\(await sendOne\(paths\.api, yes\.uid, yes\.message, true\), "Sent", yes\.name\); if \(second\?\.uid === yes\.uid\) setSecond\(null\); return told; \}, undefined, undefined, yes\.uid, \)/);
   });
 });
 
@@ -718,22 +759,26 @@ describe("10. an account with no sent application of this intake, and the caller
 });
 
 // ---------------------------------------------------------------------------
-// LAST IN THIS FILE: the limiter counts in memory for the whole process, and this fills the lead's window.
-describe("11. a refused press is throttled", () => {
-  test("past the limit, the limiter's own refusal and nothing recorded; an admin's press still goes", async () => {
+// LAST IN THIS FILE: the limiter counts in memory for the whole process, and this fills the lead's count for Bea.
+describe("11. a refused press is throttled, for one person at a time", () => {
+  test("past the limit on one person, the limiter's own refusal and nothing recorded; a press about anybody else answers as always, its showing recorded", async () => {
     reset(seed());
+    world.db.seed(flagPath("cora"), RECORDS.deprioritise("cora"));
     assert.equal((await decide("zach", "bea", accept)).status, 200);
+    // What a press on somebody with no flag answers, before any limit: the same after it.
+    const metOnInes = await decide("tess", "ines", { kind: "met", notes: "" });
     const realNow = Date.now;
     // A window of its own, an hour on: the refused presses made above were counted in an earlier one.
     Date.now = () => realNow() + 60 * 60 * 1000;
     try {
-      const LIMIT = 30; // refused presses an account makes in ten minutes (`decide/adminFirst.ts`)
+      const LIMIT = 30; // refused presses one caller makes about one person in ten minutes (`decide/adminFirst.ts`)
       for (let at = 0; at < LIMIT; at += 1) {
         const refused = await decide("tess", "bea", { kind: "clear" });
         assert.deepEqual([refused.status, refused.body], [403, REFUSED], `press ${at + 1}`);
       }
       assert.equal(showings().length, LIMIT);
       const before = allButOpenings();
+      // The next press on Bea, by any route: the limiter's own refusal, and nothing recorded.
       const TOO_MANY = { error: "Too many attempts. Please wait a few minutes and try again." };
       for (const press of [
         () => decide("tess", "bea", accept),
@@ -744,10 +789,16 @@ describe("11. a refused press is throttled", () => {
         assert.deepEqual([throttled.status, throttled.body], [429, TOO_MANY]);
       }
       assert.equal(showings().length, LIMIT, "a throttled press recorded a showing");
+      // Cora, flagged too: refused in the marker's words, the showing naming her recorded first.
+      const onCora = await decide("tess", "cora", { kind: "clear" });
+      assert.deepEqual([onCora.status, onCora.body], [403, REFUSED]);
+      assert.deepEqual(showings().slice(LIMIT), [{ actorUid: "tess", actorName: "Tess Okoro", subjectUids: ["cora"], where: "refused" }]);
+      // Ines, with no flag: what she always answers, and nothing recorded.
+      assert.deepEqual(await decide("tess", "ines", { kind: "met", notes: "" }), metOnInes);
+      assert.equal(showings().length, LIMIT + 1);
       assert.equal(allButOpenings(), before);
       assert.equal(world.mail.length, 0);
-      // Somebody with no flag is not throttled by it, and an admin is never refused.
-      assert.equal((await decide("tess", "eli", accept)).status, 200);
+      // An admin is never refused.
       assert.equal((await call("zach", sendRoute.POST, P(), { body: { uid: "bea", message: "" } })).status, 200);
     } finally {
       Date.now = realNow;
