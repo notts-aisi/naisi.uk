@@ -14,8 +14,9 @@
  *    ticks, their defaults and what a save or a send stores;
  *  - whether a person can be placed in a group (`placingFit`), its whole
  *    table: a weekday group, a weekend group, an online group, lists not said,
- *    an empty said list, no campus on either side, and a group whose London
- *    day is not its day in UTC;
+ *    an empty said list, no campus on either side, and the day a group is
+ *    judged by (its stored London weekday, or an instant turned into London's
+ *    day by the one helper that does it);
  *  - the access rules hold a group's campus to exactly the code's list, so a
  *    group saved with a campus the code knows is never refused in a browser;
  *  - no file but the campus module spells a campus's stored value, so the
@@ -37,6 +38,7 @@ const form = await loader.loadTs("lib/courses/campusForm.ts");
 const placing = await loader.loadTs("lib/courses/campusPlacing.ts");
 const painted = await loader.loadTs("lib/applications/handover/paintedWeek.ts");
 const grid = await loader.loadTs("lib/admissions/availability.ts");
+const weekPlan = await loader.loadTs("lib/courses/weekPlan.ts");
 
 describe("the campuses", () => {
   test("a group's four, in the order a control offers them, each with its name", () => {
@@ -143,10 +145,10 @@ describe("the campus questions as a form holds them", () => {
   });
 
   test("as it opens: weekdays none ticked, weekends the main campus ticked, while not said; as said once said", () => {
-    assert.deepEqual(open(null), { mainCampus: null, weekday: [], weekend: [], weekendOwn: false });
-    assert.deepEqual(open(S), { mainCampus: S, weekday: [], weekend: [S], weekendOwn: false });
-    assert.deepEqual(open(S, [J], [U]), { mainCampus: S, weekday: [J], weekend: [U], weekendOwn: true });
-    assert.deepEqual(open(S, [], []), { mainCampus: S, weekday: [], weekend: [], weekendOwn: true }, "nowhere, said, ticks nothing");
+    assert.deepEqual(open(null), { mainCampus: null, weekday: [], weekdayOwn: false, weekend: [], weekendOwn: false });
+    assert.deepEqual(open(S), { mainCampus: S, weekday: [], weekdayOwn: false, weekend: [S], weekendOwn: false });
+    assert.deepEqual(open(S, [J], [U]), { mainCampus: S, weekday: [J], weekdayOwn: true, weekend: [U], weekendOwn: true });
+    assert.deepEqual(open(S, [], []), { mainCampus: S, weekday: [], weekdayOwn: true, weekend: [], weekendOwn: true }, "nowhere, said, ticks nothing");
   });
 
   test("changing the main campus moves the weekend default only while the weekend ticks are untouched, and leaves the weekday ticks", () => {
@@ -172,6 +174,55 @@ describe("the campus questions as a form holds them", () => {
     assert.deepEqual(form.campusSaveOfForm(open(S)), { campus: S, weekdayCampuses: [], weekendCampuses: [S] });
     assert.deepEqual(form.campusSaveOfForm(form.formWithWeekend(open(S), [])), { campus: S, weekdayCampuses: [], weekendCampuses: [] });
     assert.deepEqual(form.campusSaveOfForm(form.formWithWeekday(open(U), [J, U, "online"])), { campus: U, weekdayCampuses: [J], weekendCampuses: [U] });
+  });
+
+  test("the application's autosave carries a list only once it is the person's own; a list showing its default goes as not carried", () => {
+    assert.equal(form.campusAutosaveOfForm(open(null)), null, "nothing without a main campus");
+    const chosen = form.formWithMain(open(null), J);
+    assert.deepEqual(form.campusAutosaveOfForm(chosen), { campus: J, weekdayCampuses: null, weekendCampuses: null });
+    const weekday = form.formWithWeekday(chosen, [S]);
+    assert.deepEqual(form.campusAutosaveOfForm(weekday), { campus: J, weekdayCampuses: [S], weekendCampuses: null });
+    const both = form.formWithWeekend(weekday, []);
+    assert.deepEqual(form.campusAutosaveOfForm(both), { campus: J, weekdayCampuses: [S], weekendCampuses: [] });
+    // Said before (from When you're free, or an earlier touch): carried as said.
+    assert.deepEqual(form.campusAutosaveOfForm(open(U, [], [J])), { campus: U, weekdayCampuses: [], weekendCampuses: [J] });
+    // A send stores what is ticked, both lists, and from then on they stand.
+    const sent = form.formSaid(chosen);
+    assert.deepEqual(form.campusAutosaveOfForm(sent), { campus: J, weekdayCampuses: [], weekendCampuses: [J] });
+    assert.deepEqual(form.formWithMain(sent, U).weekend, [J]);
+  });
+
+  test("a send stores the ticks shown only once the time step was seen, and only while a list still shows its default", () => {
+    const chosen = form.formWithMain(open(null), U);
+    assert.equal(form.campusSaveOnSend(chosen, false), null, "a tick never shown is no answer");
+    assert.deepEqual(form.campusSaveOnSend(chosen, true), { campus: U, weekdayCampuses: [], weekendCampuses: [U] }, "the defaults shown, as said");
+    assert.equal(form.campusSaveOnSend(open(U, [], [J]), true), null, "both said already: nothing more to store");
+    assert.deepEqual(form.campusSaveOnSend(form.formWithWeekend(chosen, []), true), { campus: U, weekdayCampuses: [], weekendCampuses: [] });
+    assert.equal(form.campusSaveOnSend(open(null), true), null, "no main campus, nothing stored");
+  });
+
+  test("one rule for the weekend default, on a first visit and after a reload alike", () => {
+    // What a record holds after the application's autosave of a main campus alone: the main campus, lists not said.
+    const stored = (save) => campus.withCampusAnswer({ mainCampus: null, weekdayCampuses: null, weekendCampuses: null }, {
+      mainCampus: save.campus,
+      weekdayCampuses: save.weekdayCampuses,
+      weekendCampuses: save.weekendCampuses,
+    });
+    // Never touched: in this visit the default follows a new main campus...
+    const firstVisit = form.formWithMain(open(null), J);
+    assert.deepEqual(form.formWithMain(firstVisit, U).weekend, [U]);
+    // ...and after a reload, opened from what the autosave stored, it still does.
+    const reloaded = form.campusFormOf(stored(form.campusAutosaveOfForm(firstVisit)));
+    assert.equal(reloaded.weekendOwn, false);
+    assert.deepEqual(reloaded.weekend, [J]);
+    assert.deepEqual(form.formWithMain(reloaded, S).weekend, [S]);
+    // Touched: in this visit what they said stands...
+    const touched = form.formWithWeekend(firstVisit, [J, U]);
+    assert.deepEqual(form.formWithMain(touched, S).weekend, [J, U]);
+    // ...and after a reload too.
+    const touchedReloaded = form.campusFormOf(stored(form.campusAutosaveOfForm(touched)));
+    assert.equal(touchedReloaded.weekendOwn, true);
+    assert.deepEqual(form.formWithMain(touchedReloaded, S).weekend, [J, U]);
   });
 
   test("a default alone is no change; a tick is", () => {
@@ -285,26 +336,24 @@ describe("can this person be placed in this group", () => {
     assert.equal(fit(person(J), session(3, "20:00", 120), J), "not-free");
   });
 
-  test("weekday or weekend is the group's day in London, never its day in UTC", () => {
-    // In summer London is an hour ahead of UTC, so just after midnight in London is the day before in UTC.
-    const londonDay = (instant) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long" }).format(instant);
-    const saturdayNight = new Date("2027-06-11T23:30:00Z");
-    const mondayNight = new Date("2027-06-13T23:30:00Z");
-    assert.equal(londonDay(saturdayNight), "Saturday");
-    assert.equal(saturdayNight.getUTCDay(), 5, "a Friday in UTC");
-    assert.equal(londonDay(mondayNight), "Monday");
-    assert.equal(mondayNight.getUTCDay(), 0, "a Sunday in UTC");
-    // A group meeting at 00:30 London time on each of those days. Nobody's painted week reaches that hour, so the
-    // question of time is answered "free" here to ask only the question of the day.
-    const always = { kind: "given", covers: () => true };
-    const who = person(J, [U], [S], always);
-    const saturday = session(6, "00:30", 60);
-    const monday = session(1, "00:30", 60);
-    assert.equal(fit(who, saturday, S), "can-also-get-to", "a weekend group: the weekend list");
-    assert.equal(fit(who, saturday, U), "cannot-get-to");
-    assert.equal(fit(who, monday, U), "can-also-get-to", "a weekday group: the weekday list");
-    assert.equal(fit(who, monday, S), "cannot-get-to");
-    assert.equal(placing.isWeekendDay(6) && placing.isWeekendDay(0) && !placing.isWeekendDay(1) && !placing.isWeekendDay(5), true);
+  test("a group's day is the London weekday it is stored with; a day from an instant comes from the London helper, never from UTC", () => {
+    // Every caller hands placingFit a group's stored session: `courseGroups.session.weekday`, a London wall-clock
+    // day (0 = Sunday). A day worked out from an instant (a register's session start) comes from
+    // `londonWallClockOf`, the one helper that turns an instant into London's day. In summer London is an hour ahead
+    // of UTC, so just after midnight in London is still the day before in UTC.
+    const saturdayNight = weekPlan.londonWallClockOf(new Date("2027-06-11T23:30:00Z"));
+    assert.deepEqual(saturdayNight, { dateKey: "2027-06-12", hhmm: "00:30", weekday: 6 }, "a Friday in UTC, a Saturday in London");
+    const mondayNight = weekPlan.londonWallClockOf(new Date("2027-06-13T23:30:00Z"));
+    assert.deepEqual(mondayNight, { dateKey: "2027-06-14", hhmm: "00:30", weekday: 1 }, "a Sunday in UTC, a Monday in London");
+    // In winter London is UTC: the same hour is the same day.
+    assert.equal(weekPlan.londonWallClockOf(new Date("2027-01-15T23:30:00Z")).weekday, 5);
+    // The weekend is Saturday and Sunday by that numbering, and nothing else.
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6].filter(placing.isWeekendDay), [0, 6]);
+    // The function reads the day it is handed as the day: Saturday is judged by the weekend list, Friday by the weekday one.
+    const who = person(J, [U], [S]);
+    assert.equal(fit(who, session(6, "11:00"), S), "can-also-get-to");
+    assert.equal(fit(who, session(5, "11:00"), S), "cannot-get-to");
+    assert.equal(fit(who, session(5, "11:00"), U), "can-also-get-to");
   });
 
   test("the first match keeps working for its callers, beside this", () => {

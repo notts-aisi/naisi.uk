@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { INTAKE, TERM, OWN_A, applySeed, appPath } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, TERM, OWN_A, SHARED_B, applySeed, appPath, setPath } from "./lib/intakeApplyWorld.mjs";
 import { makeWorld } from "./lib/handoverWorld.mjs";
 
 globalThis.__pagesReact = { h: createElement };
@@ -164,8 +164,40 @@ describe("/apply/<term>/<course>", () => {
     assert.ok([...checkboxes(html, "intake-main-campus-weekdays"), ...checkboxes(html, "intake-main-campus-weekends")].every((tick) => !tick.checked), "nothing ticked with no main campus");
     assert.equal(checkboxes(html, "intake-main-campus-weekdays").length, 3, "no main campus to leave out yet");
     assert.equal(checkboxes(html, "intake-main-campus-weekends").length, 3);
-    // With a main campus said, the form opens on a later step: the ticks' defaults then are held in
-    // tests/course-campuses.test.mjs, on the one form model both pages draw from.
+    // What a tick means, between the questions and the grid of times.
+    const line = "One week for every campus you ticked: you can be there in these times.";
+    assert.ok(said.indexOf("The free buses don't run at weekends.") < said.indexOf(line), "under the questions");
+    assert.ok(said.indexOf(line) < said.indexOf("Add times by typing instead"), "above the grid");
+  });
+
+  test("after a reload, a weekend list never touched shows the main campus ticked; one said stands as said", async () => {
+    // The term's grid is required and Bea has painted no week, so the form opens on the time step whatever the campus.
+    seeded();
+    const at = new Date("2026-11-01T10:00:00Z");
+    world.db.seed("savedAnswers/bea", {
+      uid: "bea",
+      answers: { hope: { value: "one two three four five six", updatedAt: at }, how: { value: "A little", updatedAt: at }, done: { value: ["Python"], updatedAt: at } },
+    });
+    world.db.seed(appPath("bea"), { ...world.db.read(appPath("bea")), answers: { [OWN_A]: { explain: "one two three four" } } });
+    const set = world.db.read(setPath(SHARED_B));
+    world.db.seed(setPath(SHARED_B), { ...set, questions: set.questions.map((question) => (question.type === "grid" ? { ...question, required: true } : question)) });
+    const checkboxes = (html, name) =>
+      (html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [])
+        .filter((tag) => tag.includes(`name="${name}"`))
+        .map((tag) => ({ value: tag.match(/value="([^"]*)"/)?.[1], checked: tag.includes('checked=""') }));
+    const ticked = (html, name) => checkboxes(html, name).filter((tick) => tick.checked).map((tick) => tick.value);
+    // A main campus saved and the lists not said (the autosave of a main campus alone leaves them so).
+    world.db.seed("availability/bea", { mainCampus: "university-park" });
+    let { html } = await draw(applyPage, "bea");
+    assert.match(text(html), /Your main campus/, "the form opens on the time step");
+    assert.deepEqual(checkboxes(html, "intake-main-campus-weekdays").map((tick) => tick.value), ["jubilee", "sutton-bonington"]);
+    assert.deepEqual(ticked(html, "intake-main-campus-weekdays"), []);
+    assert.deepEqual(ticked(html, "intake-main-campus-weekends"), ["university-park"], "the default, as on the first visit");
+    // Said, the main campus unticked for weekends: what was said stands.
+    world.db.seed("availability/bea", { mainCampus: "university-park", weekdayCampuses: ["jubilee"], weekendCampuses: ["sutton-bonington"] });
+    ({ html } = await draw(applyPage, "bea"));
+    assert.deepEqual(ticked(html, "intake-main-campus-weekdays"), ["jubilee"]);
+    assert.deepEqual(ticked(html, "intake-main-campus-weekends"), ["sutton-bonington"]);
   });
 
   test("a rejected account is told, in one sentence, and is shown no form", async () => {
@@ -278,7 +310,7 @@ describe("/profile/availability", () => {
       .filter((tag) => tag.includes(`name="${name}"`))
       .map((tag) => ({ value: tag.match(/value="([^"]*)"/)?.[1], checked: tag.includes('checked=""') }));
 
-  test("under the main campus, where else on weekdays and where at weekends, in the picture's words; defaults while not said", async () => {
+  test("under the main campus, where else on weekdays and where at weekends, in the form's words; defaults while not said", async () => {
     seeded();
     world.db.seed("availability/bea", { ...world.db.read("availability/bea"), mainCampus: "sutton-bonington" });
     const { html } = await draw(freePage, "bea", { args: noParams });
@@ -288,6 +320,9 @@ describe("/profile/availability", () => {
       /Your main campus We'll try to place you there\. Jubilee University Park Sutton Bonington On weekdays, I can also get to Free buses run between campuses on weekdays\. Jubilee University Park At weekends, I can get to The free buses don't run at weekends\. Jubilee University Park Sutton Bonington/,
     );
     assert.ok(said.indexOf("At weekends, I can get to") < said.indexOf("Usual week"), "all three above the week's tabs");
+    // What a tick means, between the questions and the week.
+    const line = "One week for every campus you ticked: you can be there in these times.";
+    assert.ok(said.indexOf("The free buses don't run at weekends.") < said.indexOf(line) && said.indexOf(line) < said.indexOf("Usual week"));
     // Weekdays: the other two, none ticked to start. Weekends: all three, the main one ticked to start.
     assert.deepEqual(ticks(html, "free-main-campus-weekdays"), [
       { value: "jubilee", checked: false },

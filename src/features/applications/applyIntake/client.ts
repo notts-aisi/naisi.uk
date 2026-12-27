@@ -45,10 +45,13 @@ export type SaveBody =
   | { kind: "start" }
   | { kind: "answers"; setId: string; answers: Record<string, unknown> }
   | { kind: "week"; days: string[] }
-  | { kind: "campus"; campus: string; weekdayCampuses: string[]; weekendCampuses: string[] };
+  | ({ kind: "campus" } & CampusSaveBody);
 
-/** What a campus save carries: the main campus, and the weekday and weekend ticks as they stand. */
-export type CampusSaveBody = { campus: string; weekdayCampuses: string[]; weekendCampuses: string[] };
+/**
+ * What a campus save carries: the main campus, and the weekday and weekend ticks as they stand, or null for a list
+ * that still shows its default (the server then leaves it as stored).
+ */
+export type CampusSaveBody = { campus: string; weekdayCampuses: string[] | null; weekendCampuses: string[] | null };
 
 export const saveRequest = (termId: string, intakeId: string, body: SaveBody, leaving = false) =>
   call<{ created: boolean }>(base(termId, intakeId), "PUT", body, leaving);

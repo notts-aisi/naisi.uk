@@ -17,7 +17,8 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import { MAIN_CAMPUS_ID, computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
-import { campusFormOf, campusSaveOfForm, type CampusForm } from "@/lib/courses/campusForm";
+import { campusAutosaveOfForm, campusFormOf, campusSaveOnSend, formSaid, type CampusForm } from "@/lib/courses/campusForm";
+import { WEEK_FOR_TICKED_CAMPUSES } from "@/lib/courses/campusWords";
 import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
@@ -106,11 +107,10 @@ export default function IntakeApply(props: ApplyProps) {
     return out;
   });
   const [days, setDays] = useState(props.usual);
-  // The main campus and where else they can get to: saved together whenever the person changes any of them.
+  // The main campus and where else they can get to, saved whenever the person changes any of them. A list still
+  // showing its default is not saved until it is touched or the application is sent (`campusAutosaveOfForm`), so
+  // the weekend default follows the main campus on a first visit and after a reload alike.
   const [campuses, setCampuses] = useState<CampusForm>(() => campusFormOf(props));
-  // Whether both lists are said on the person's record. While one is not, its ticks are a default, and a send
-  // first saves what is ticked, so the copy sent is what the page showed.
-  const [listsSaid, setListsSaid] = useState(props.weekdayCampuses !== null && props.weekendCampuses !== null);
   const mainCampus = campuses.mainCampus;
   const columns = useMemo(() => columnsOf(days), [days]);
   const [order, setOrder] = useState(props.ranking.items.map((item) => item.intakeId));
@@ -263,10 +263,8 @@ export default function IntakeApply(props: ApplyProps) {
   const changeCampuses = (next: CampusForm) => {
     setCampuses(next);
     // Nothing is saved without a main campus: ticks made before one is chosen go with it.
-    const save = campusSaveOfForm(next);
-    if (!save) return;
-    saver.campusChanged(save);
-    setListsSaid(true);
+    const save = campusAutosaveOfForm(next);
+    if (save) saver.campusChanged(save);
   };
 
   async function reorder(ids: string[]) {
@@ -294,11 +292,12 @@ export default function IntakeApply(props: ApplyProps) {
     setAttempted(true);
     setSendError(null);
     setSending(true);
-    // A tick shown by default is an answer once the person sends: what is ticked now is what is stored.
-    const ticked = listsSaid || !timeSeen ? null : campusSaveOfForm(campuses);
+    // A tick shown by default is an answer once the person sends: what is ticked now is what is stored, both lists
+    // as said. Only once the time step has been on the screen: a tick never shown is no answer.
+    const ticked = campusSaveOnSend(campuses, timeSeen);
     if (ticked) {
       saver.campusChanged(ticked);
-      setListsSaid(true);
+      setCampuses(formSaid(campuses));
     }
     // The answers, then what is in the access-requirements box: nothing is sent unless both are held.
     const stopped = await whatStopsASend({
@@ -455,6 +454,7 @@ export default function IntakeApply(props: ApplyProps) {
           error={attempted && campusProblem ? campusProblem.message : null}
           disabled={!hydrated}
         />
+        <p className={form.help}>{WEEK_FOR_TICKED_CAMPUSES}</p>
         <AvailabilityStep grid={GRID} columns={columns} onChange={paint} />
         <p className={form.help}>{W.TIME_SAVED_ON_ACCOUNT}</p>
         {timeSet ? sectionView(timeSet, false) : null}

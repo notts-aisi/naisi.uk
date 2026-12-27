@@ -267,17 +267,16 @@ describe("the screen keeps the promises a browser would test", () => {
 
   test("the time step asks the campuses first, saves them as they are chosen, and says the main one is missing once a send was tried", () => {
     const time = screen.slice(screen.indexOf('current?.kind === "time"'), screen.indexOf('current?.kind === "rank"'));
-    assert.ok(time.indexOf("<CampusQuestions") !== -1 && time.indexOf("<CampusQuestions") < time.indexOf("<AvailabilityStep"), "the campuses above the week, as on the board");
+    assert.ok(time.indexOf("<CampusQuestions") !== -1 && time.indexOf("<CampusQuestions") < time.indexOf("<AvailabilityStep"), "the campuses above the week");
     assert.match(time, /error=\{attempted && campusProblem \? campusProblem\.message : null\}/);
-    assert.match(screen, /saver\.campusChanged\(save\)/);
-    assert.match(screen, /if \(!save\) return;/, "nothing is saved without a main campus");
+    assert.match(screen, /const save = campusAutosaveOfForm\(next\);\n\s+if \(save\) saver\.campusChanged\(save\);/, "a list showing its default is not saved; nothing without a main campus");
     assert.match(screen, /mainCampus,\n\s+needsRanking/, "the screen's own walk asks the campus, as the send does");
     assert.match(hook, /campusChanged/);
   });
 
   test("a send first saves the ticks it showed when the lists are not said yet, before the gate flushes", () => {
     const send = screen.slice(screen.indexOf("async function send()"));
-    const ticked = send.indexOf("const ticked = listsSaid || !timeSeen ? null : campusSaveOfForm(campuses);");
+    const ticked = send.indexOf("const ticked = campusSaveOnSend(campuses, timeSeen);");
     assert.ok(ticked !== -1, "the ticks shown are taken as the answer, and only once the time step has been on the screen");
     assert.match(screen, /if \(steps\.find\(\(each\) => each\.id === id\)\?\.kind === "time"\) setTimeSeen\(true\);/, "going to the time step is seeing it");
     assert.ok(ticked < send.indexOf("saver.campusChanged(ticked)") && send.indexOf("saver.campusChanged(ticked)") < send.indexOf("whatStopsASend"), "queued before the gate's flush");

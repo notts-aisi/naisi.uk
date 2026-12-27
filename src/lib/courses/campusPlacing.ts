@@ -35,9 +35,14 @@ import { campusListOf, campusOf, mainCampusOf, weekdayCampusesOf, type MainCampu
  *  - while a list is NOT SAID, the person counts at their main campus only,
  *    on any day.
  *
- * Whether a group falls on a weekday or at the weekend is its day in London:
- * `session.weekday` is a London wall-clock day (`SessionSlot`), and no instant
- * is made from it, so a day in UTC is never consulted.
+ * Whether a group falls on a weekday or at the weekend is its day in London.
+ * Every caller hands this a London weekday: a group's weekly time is stored as
+ * one (`courseGroups.session.weekday`, 0 = Sunday, with `startTimeLocal` a
+ * London wall clock, read by `normalizeCourseGroup`), and the arranging code
+ * passes it on as a `SessionSlot` unchanged. Nothing here makes an instant, so
+ * a day in UTC is never consulted. A caller that only has an instant (a
+ * register's session start) turns it into London's day with
+ * `londonWallClockOf` in `src/lib/courses/weekPlan.ts` first.
  *
  * "Free at the group's time" is the arranging code's own question,
  * `canMake` (`src/lib/applications/arrange/plan.ts`), asked of the one

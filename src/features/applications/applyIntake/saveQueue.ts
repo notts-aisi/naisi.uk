@@ -109,7 +109,11 @@ export class SaveQueue {
 
   /** The main campus and both lists, as they stand: they go as one save, the newest winning. */
   campusChanged(campus: CampusSaveBody) {
-    this.pending.campus = { campus: campus.campus, weekdayCampuses: [...campus.weekdayCampuses], weekendCampuses: [...campus.weekendCampuses] };
+    this.pending.campus = {
+      campus: campus.campus,
+      weekdayCampuses: campus.weekdayCampuses === null ? null : [...campus.weekdayCampuses],
+      weekendCampuses: campus.weekendCampuses === null ? null : [...campus.weekendCampuses],
+    };
     this.answered("campus");
     this.touch();
   }
