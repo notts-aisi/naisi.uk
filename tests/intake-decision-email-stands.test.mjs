@@ -16,7 +16,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { INTAKE, TERM, appPath, applySeed, settingsPath, OWN_A } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, TERM, appPath, applySeed, settingsPath, OWN_A } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session } from "./lib/applicationsSmallTerm.mjs";
 
@@ -46,7 +46,7 @@ function seed() {
     termId: TERM, intakeId: INTAKE, uid: "bea", courseId: null, email: "bea@example.com", displayName: "Bea Lindqvist", via: "form",
     stage: "sent", answers: { [OWN_A]: { explain: "something" } }, sharedSnapshot: null, sentAt: t(1), afterDeadline: false, createdAt: t(0), updatedAt: t(1),
   };
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return base;
 }
 const GOOD = { reason: "We told them the wrong thing", message: "Hello Bea, we got that wrong." };

@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CAST } from "./lib/handoverWorld.mjs";
-import { INTAKE, INTAKE_TWO, TERM, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { RUN } from "./lib/perCourseTermWorld.mjs";
 import { AGI, ROUND, makePeopleWorld } from "./lib/peopleWorld.mjs";
 
@@ -296,6 +296,50 @@ describe("2e. the Dates card opened as the lead and as an admin", () => {
     assert.doesNotMatch(admin.html, /<input[^>]*id="settings-dates-opens"[^>]*disabled=""/);
     // Without asking, the card shows its rows, not its fields.
     assert.doesNotMatch((await draw("tess")).html, /id="settings-dates-opens"/);
+  });
+});
+
+describe("2f. the day groups go out, while people were promised it", () => {
+  const promised = (uid, groupsBy, over = {}) =>
+    world.db.seed(appPath(uid), {
+      termId: TERM, intakeId: INTAKE, uid, courseId: null, email: `${uid}-zq@example.com`, displayName: uid, via: "form", stage: "sent", answers: {},
+      sharedSnapshot: null, sentAt: NOW, afterDeadline: false, createdAt: NOW, updatedAt: NOW,
+      result: { outcome: "accept", sentAt: NOW, message: "", bookingLink: null, suggestedIntake: null, ...(groupsBy ? { groupsBy } : {}) },
+      ...over,
+    });
+  test("under the field, before the save, how many were promised the day stored now, for the lead and an admin; nothing else changes", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-05" });
+    promised("bea", "2027-02-05");
+    promised("ines", "2027-02-05", { reply: { answer: "cannot", at: NOW, reason: "" } });
+    promised("wen", "2027-02-03");
+    promised("rex", null);
+    for (const who of ["tess", "zach"]) {
+      const drawn = await w.draw(SettingsPage, who, on(), { edit: "dates" });
+      assert.equal(viewOf(drawn).promisedGroupsBy, 2, who);
+      assert.match(drawn.text, /2 people were promised their group by Fri 5 Feb\. Changing this does not tell them\./);
+      // Under the day groups go out, and nowhere else.
+      const field = drawn.html.indexOf('id="settings-dates-groups-out"');
+      const said = drawn.html.indexOf("2 people were promised");
+      assert.ok(field > 0 && said > field && said < drawn.html.indexOf('id="settings-dates-week1"'), who);
+    }
+    // One person.
+    promised("bea", "2027-02-03");
+    assert.match((await w.draw(SettingsPage, "tess", on(), { edit: "dates" })).text, /1 person was promised their group by Fri 5 Feb\. Changing this does not tell them\./);
+    // Nobody: no line, and the rows alone say nothing of it.
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-06" });
+    const none = await w.draw(SettingsPage, "tess", on(), { edit: "dates" });
+    assert.equal(viewOf(none).promisedGroupsBy, null);
+    assert.doesNotMatch(none.text, /promised their group/);
+    assert.doesNotMatch((await draw("tess")).text, /promised their group/);
+  });
+
+  test("the guided page draws the same fields without it", () => {
+    const form = { opensDay: "", opensTime: "", applyByDay: "", applyByTime: "", closesDay: "", closesTime: "", resultsBy: "", groupsOut: "2027-02-05", week1: "", parts: [] };
+    const html = renderToStaticMarkup(createElement(DatesFields, { idPrefix: "t", form, onChange() {}, plan: null, week1Fixed: false, withClosing: false }));
+    assert.doesNotMatch(html, /promised/);
+    const said = renderToStaticMarkup(createElement(DatesFields, { idPrefix: "t", form, onChange() {}, plan: null, week1Fixed: false, withClosing: false, promised: "1 person was promised their group by Fri 5 Feb. Changing this does not tell them." }));
+    assert.match(said, /1 person was promised their group by Fri 5 Feb\. Changing this does not tell them\./);
   });
 });
 

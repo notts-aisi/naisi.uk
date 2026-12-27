@@ -7,7 +7,12 @@ import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
+import { promisedGroupsDay } from "./offerDays";
 import { sentLabelOf } from "./view";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
 
 /**
  * WHAT A PERSON IS TOLD ABOUT THEIR OWN APPLICATION, once something has been
@@ -15,9 +20,11 @@ import { sentLabelOf } from "./view";
  *
  * It reads the person's OWN record (the `result` a send wrote and the `reply`
  * they gave, both through the fail-closed readers in `./outcome.ts`) and, for a
- * suggestion, the other intake's term and switch, live. It reads nothing the
- * committee wrote, so `tests/applications-boundary.test.mjs` lets the page
- * import it. A `result` that cannot be read gives NO card.
+ * suggestion, the other intake's term and switch, live; for a place, whether
+ * they hold a seat in a group they have been told about. It reads nothing the committee wrote, so
+ * `tests/applications-boundary.test.mjs` lets the page import it: what a place
+ * promised is copied onto the person's own result when it is sent. A `result`
+ * that cannot be read gives NO card.
  *
  * Every field is written out here, one by one: what leaves this file is what
  * the screens may be handed as props, and nothing else of the record does.
@@ -27,6 +34,8 @@ import { sentLabelOf } from "./view";
 export type ReplySaid = {
   answer: ReplyAnswer;
   label: string | null;
+  /** The same day as the site says a day in London ("Thu 21 Jan"), for a place's card; null with no day on record. */
+  on: string | null;
   /**
    * For "cannot": whether the person's place was really given back (their row
    * on the run is closed), so the card says so only when it is true. Null for
@@ -60,8 +69,19 @@ export type MeetingShown = {
   link: { text: string; href: string; host: string } | null;
 };
 
+/**
+ * A place, offered before the groups are made: the first name on the person's application, and the days as the site
+ * says them in London. `week1` is when the course starts ("Mon 15 Feb"), null with no first day set; `groupsBy` is the
+ * day their group's day, time and campus will be confirmed by, as THEIR place promised it (kept on their own result
+ * when it was sent), null when it promised none or once that day has gone; `replyBy` is the day to answer by that was
+ * sent with the place, null when it asked for none or once that day has gone (nothing lapses: both choices stay, and
+ * the page asks as it does with no day). `inAGroup` is true once they hold a seat in one of the run's groups (staff
+ * placed them) and Publish has told them about it: the page then promises no group "by email".
+ */
+export type OfferShown = { firstName: string; week1: string | null; groupsBy: string | null; replyBy: string | null; inAGroup: boolean };
+
 export type OutcomeCard =
-  | { kind: "accept"; course: string; reply: ReplySaid | null }
+  | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown }
   | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
   | { kind: "invitation"; course: string; reply: ReplySaid | null }
@@ -87,7 +107,7 @@ async function said(db: Firestore, application: IntakeApplicationDoc, runId: str
       placeGone = data?.status === "withdrawn" && data?.uid === application.uid && from?.roundId === application.termId && from?.programmeId === application.intakeId;
     }
   }
-  return { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null, placeGone };
+  return { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null, on: reply.at ? londonDayLabel(reply.at) : null, placeGone };
 }
 
 /** The suggested intake's own state, for the button. Null when it cannot be read. */
@@ -107,9 +127,31 @@ async function suggestedCourse(db: Firestore, uid: string, termId: string, intak
   return { name, action: "next", href: mailingList(entry.courseId) };
 }
 
+/** A civil date as the site says it, or null. */
+const dayLabel = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
+
+/**
+ * Whether the person holds a seat in one of the run's groups that they have been told about: their own seat on the
+ * run (`courseEnrolments`, one document, theirs, never shown), a learner's, taking part or finished, with a group,
+ * and told (`placementIsTold`). A seat an admin placed that Publish has not told them about is as no seat: nothing on
+ * their page may act on it before Publish has, and Publish is the email their page still promises.
+ */
+async function holdsAToldSeat(db: Firestore, runId: string | null, uid: string): Promise<boolean> {
+  if (!runId || !isId(runId) || !isIdPart(uid)) return false;
+  const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
+  if (!snap.exists) return false;
+  const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+  const inAGroup = seat.uid === uid && seat.role === "learner" && (seat.status === "active" || seat.status === "completed") && seat.groupId !== null;
+  return inAGroup && placementIsTold(seat);
+}
+
+/** The first word of the name on the person's own application: what their page greets them by. */
+const firstNameOf = (displayName: string) => displayName.trim().split(/\s+/)[0] ?? "";
+
 /**
  * The card for one application, or null when nothing readable was sent. The
- * caller has already established the application is the person's.
+ * caller has already established the application is the person's. `week1` is
+ * the intake's first day as its entry says it, for a place's card.
  */
 export async function readOutcomeCard(
   db: Firestore,
@@ -117,12 +159,29 @@ export async function readOutcomeCard(
   course: string,
   runId: string | null,
   now: Date,
+  week1: string | null = null,
 ): Promise<OutcomeCard | null> {
   const result = application.result;
   if (!result) return null;
   switch (result.outcome) {
-    case "accept":
-      return { kind: "accept", course, reply: await said(db, application, runId) };
+    case "accept": {
+      // The days THIS place was sent with, from the person's own result: the day their group was promised by and the
+      // day to answer by, each said only while it is still to come.
+      const today = londonDateKey(now);
+      const reply = await said(db, application, runId);
+      return {
+        kind: "accept",
+        course,
+        reply,
+        offer: {
+          firstName: firstNameOf(application.displayName),
+          week1: dayLabel(week1),
+          groupsBy: promisedGroupsDay(result.groupsBy, today),
+          replyBy: result.replyBy && result.replyBy >= today ? dayLabel(result.replyBy) : null,
+          inAGroup: reply?.answer === "cannot" ? false : await holdsAToldSeat(db, runId, application.uid),
+        },
+      };
+    }
     case "invitation":
       return { kind: "invitation", course, reply: await said(db, application, runId) };
     case "interview": {

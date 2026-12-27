@@ -85,6 +85,7 @@ export async function POST(req: Request, ctx: Ctx) {
         meeting: sample.meeting,
         senderName: sample.senderName,
         moved: sample.moved,
+        offer: sample.offer,
         wording: prepared.settings.outcomeWording[kind] ?? null,
       });
       if (sent.delivered.length === 0) {

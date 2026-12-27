@@ -1114,8 +1114,10 @@ const BUILT = new Map([
   [
     "src/lib/applications/intakes/decide/words.ts",
     {
-      built: ["target ? target.href : null", "target.href"],
-      from: "a decider's booking link, and an interview's Meet link in the email's card, each of which the site's link rule (answerLinkTarget, over https through bookingLinkTarget) opened: the address it wrote out, never the typed text, and no button or link when it opens nowhere",
+      built: ["target ? target.href : null", "target.href", "v.applicationUrl", "v.applicationUrl"],
+      from:
+        "a decider's booking link, and an interview's Meet link in the email's card, each of which the site's link rule (answerLinkTarget, over https through bookingLinkTarget) opened: the address it wrote out, never the typed text, and no button or link when it opens nowhere; " +
+        "and a place's two choices, each the person's own application page (applicationUrl), built from the site's own address, the term's id and the intake's id (intakeApplicationUrl), never from anything typed",
     },
   ],
   [

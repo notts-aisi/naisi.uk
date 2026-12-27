@@ -21,7 +21,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
@@ -56,7 +56,7 @@ const seed = (kinds = ["accept", "not-this-time", "lets-talk"]) => {
   for (const uid of Object.keys(NAMES)) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = tested(kinds);
   for (const uid of ["cora", "dina", "eli"]) base[`users/${uid}`] = userDoc(CAST[uid]);
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return base;
 };
 const accept = { kind: "decide", outcome: "accept" };
@@ -152,7 +152,10 @@ describe("a lead and an admin decide, read and send", () => {
     assert.equal(preview.status, 200);
     const text = JSON.stringify(preview.body);
     assert.ok(!text.includes("@example.com"));
-    assert.match(preview.body.first, /You have a place on AGI Strategy Fellowship, Spring 2027\./);
+    // A place's email names the course and term, and promises the day the intake's groups go out.
+    assert.equal(preview.body.subject, "You’re in: AGI Strategy Fellowship, Spring 2027");
+    assert.equal(preview.body.offer.promise.day, "Wed 28 Jan");
+    assert.deepEqual(preview.body.offer.choices, ["Accept my place", "Decline"]);
 
     const everyone = ["bea", "ines", "eli", "cora", "dina"];
     const all = await call("tess", sendAllRoute.POST, P(), { body: { uids: everyone } });

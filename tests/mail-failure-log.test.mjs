@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { INTAKE, TERM, appPath, applySeed, settingsPath, OWN_A } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, TERM, appPath, applySeed, settingsPath, OWN_A } from "./lib/intakeApplyWorld.mjs";
 import { CAST, makeWorld, RUN, runDoc } from "./lib/handoverWorld.mjs";
 
 const made = makeWorld("__mailFailureLog");
@@ -52,7 +52,7 @@ describe("the places", () => {
       termId: TERM, intakeId: INTAKE, uid: "bea", courseId: null, email: ADDRESS, displayName: "Bea Lindqvist", via: "form", stage: "sent",
       answers: { [OWN_A]: { explain: "something" } }, sharedSnapshot: null, sentAt: new Date(), afterDeadline: false, createdAt: new Date(), updatedAt: new Date(),
     };
-    base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+    base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
     reset(base);
     await storeLib.changeDecision(world.db, CAST.tess, TERM, INTAKE, "bea", { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null }, new Date());
     const sent = await sendLib.sendDecision(world.db, CAST.tess, TERM, INTAKE, "bea", { message: "" }, new Date());

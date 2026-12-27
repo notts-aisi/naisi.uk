@@ -52,9 +52,14 @@ function WithAddress({ text }: { text: string }) {
 type Props = {
   termId: string;
   intakeId: string;
-  mode: "accept" | "invitation";
+  /**
+   * `offer`: a place offered before the groups are made, answered "Accept my place" (recorded as "coming") or
+   * "Decline" (today's "I can't make it", asked once more). Its card says what was said; this draws the buttons.
+   * `accept`: the older card of a place, kept for a place given back.
+   */
+  mode: "accept" | "offer" | "invitation";
   /** What the person said already, or null. */
-  said: { answer: ReplyAnswer; label: string | null; placeGone: boolean | null } | null;
+  said: { answer: ReplyAnswer; label: string | null; on?: string | null; placeGone: boolean | null } | null;
 };
 
 function saidLine(answer: ReplyAnswer, label: string | null, placeGone: boolean | null): string {
@@ -122,8 +127,54 @@ export default function OutcomeReply({ termId, intakeId, mode, said }: Props) {
   ) : null;
 
   // The final answers, and the one that can still be changed.
-  if (said && !(mode === "accept" && said.answer === "coming")) {
+  if (said && !((mode === "accept" || mode === "offer") && said.answer === "coming")) {
     return <p className={styles.said}>{saidLine(said.answer, said.label, said.placeGone)}</p>;
+  }
+
+  // "Decline" asks once more, in the site's own dialog, with the same short "why" as "I can't make it", which it is.
+  const askToGiveBack = (
+    <Modal open={asking} onClose={() => setAsking(false)} ariaLabel={W.GIVE_BACK_TITLE} width="sm" sheet>
+      {(dismiss) => (
+        <div className={styles.ask}>
+          <h3 className={styles.askTitle}>{W.GIVE_BACK_TITLE}</h3>
+          <p className={styles.body}>{W.GIVE_BACK_BODY}</p>
+          <div className={styles.field}>
+            <label htmlFor={`why-${intakeId}`} className={styles.label}>
+              {W.WHY_LABEL}
+            </label>
+            <CountedTextarea id={`why-${intakeId}`} value={reason} max={OUTCOME_LIMITS.replyReason} onChange={(event) => setReason(event.target.value)} />
+          </div>
+          {problem}
+          <div className={styles.actions}>
+            <button type="button" className={styles.primary} disabled={busy} onClick={() => send("cannot", reason.trim())}>
+              {sending ? W.SENDING : W.CONFIRM_CANNOT}
+            </button>
+            <button type="button" className={styles.quiet} disabled={busy} onClick={dismiss}>
+              {W.GO_BACK}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+
+  if (mode === "offer") {
+    return (
+      <>
+        {asking ? null : problem}
+        <div className={styles.choices}>
+          {said ? null : (
+            <button type="button" className={styles.primary} disabled={busy} onClick={() => send("coming")}>
+              {sending ? W.SENDING : W.ACCEPT_MY_PLACE}
+            </button>
+          )}
+          <button type="button" className={styles.secondary} disabled={busy} onClick={() => setAsking(true)}>
+            {W.DECLINE_THE_PLACE}
+          </button>
+        </div>
+        {askToGiveBack}
+      </>
+    );
   }
 
   if (mode === "accept") {
@@ -142,29 +193,7 @@ export default function OutcomeReply({ termId, intakeId, mode, said }: Props) {
           </button>
         </div>
         {said ? null : <p className={styles.hint}>{W.ACCEPT_HINT}</p>}
-        <Modal open={asking} onClose={() => setAsking(false)} ariaLabel={W.GIVE_BACK_TITLE} width="sm" sheet>
-          {(dismiss) => (
-            <div className={styles.ask}>
-              <h3 className={styles.askTitle}>{W.GIVE_BACK_TITLE}</h3>
-              <p className={styles.body}>{W.GIVE_BACK_BODY}</p>
-              <div className={styles.field}>
-                <label htmlFor={`why-${intakeId}`} className={styles.label}>
-                  {W.WHY_LABEL}
-                </label>
-                <CountedTextarea id={`why-${intakeId}`} value={reason} max={OUTCOME_LIMITS.replyReason} onChange={(event) => setReason(event.target.value)} />
-              </div>
-              {problem}
-              <div className={styles.actions}>
-                <button type="button" className={styles.primary} disabled={busy} onClick={() => send("cannot", reason.trim())}>
-                  {sending ? W.SENDING : W.CONFIRM_CANNOT}
-                </button>
-                <button type="button" className={styles.quiet} disabled={busy} onClick={dismiss}>
-                  {W.GO_BACK}
-                </button>
-              </div>
-            </div>
-          )}
-        </Modal>
+        {askToGiveBack}
       </>
     );
   }

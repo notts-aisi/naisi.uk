@@ -45,6 +45,8 @@ const CSS = [
   "./form.module.css",
   "./accessRequirements.module.css",
   "@/features/applications/apply/form.module.css",
+  // A place's page draws the course's crest, or the NAISI emblem in its place.
+  "./BrandMark.module.css",
 ];
 const HANDLE = `globalThis["__intakeOutcomeCards"]`;
 const made = makeWorld("__intakeOutcomeCards", [
@@ -104,7 +106,7 @@ const WHILE = "We’re reading applications as they come in, and we’ll be in t
 
 /** Words that belong to one card and to no other. */
 const TELLS = {
-  accept: "You’re in.",
+  accept: "Accept my place",
   interview: "We’d like to meet you",
   suggest: "suits you better",
   invitation: "Accept the invitation",
@@ -155,8 +157,11 @@ describe("2. each outcome draws its own card and nothing of another", () => {
     fresh();
     plant("bea", result("accept"));
     const html = decoded(await markup("bea"));
-    assert.ok(html.includes("You have a place on AGI Strategy Fellowship. We’ll put you in a group using your availability, and you’ll hear about times before week 1."));
-    assert.ok(html.includes("I’m coming") && html.includes("I can’t make it"));
+    assert.ok(html.includes("You’re in, bea"), "greeted by the first name on the application");
+    assert.ok(html.includes("AGI Strategy Fellowship · Spring 2027"));
+    assert.ok(html.includes("Accept, then check when you’re free.") && html.includes("We’ll email your group. You can accept it or ask for a different one."));
+    assert.ok(html.includes(">Accept my place<") && html.includes(">Decline<"));
+    assert.ok(!html.includes("I’m coming") && !html.includes(WHILE), "no older buttons and no reading line once a place is sent");
   });
 
   test("the decider's own words are plain text and a booking link only when the link rule would open it", async () => {
@@ -336,9 +341,9 @@ describe("4 and 5. an invitation, and what a reply leaves on the card", () => {
     fresh();
     plant("bea", result("accept"), { over: { reply: { answer: "coming", at: AT, reason: "" } } });
     let html = decoded(await markup("bea"));
-    assert.ok(html.includes("You told us you’re coming on 1 Feb 2027."));
-    assert.ok(!html.includes(">I’m coming<"));
-    assert.ok(html.includes("I can’t make it"));
+    assert.ok(html.includes("You accepted your place on Mon 1 Feb."));
+    assert.ok(!html.includes(">Accept my place<"));
+    assert.ok(html.includes(">Decline<"), "a place accepted can still be given back");
     plant("bea", result("accept"), { over: { reply: { answer: "cannot", at: AT, reason: "private reason" } } });
     html = decoded(await markup("bea"));
     assert.ok(html.includes("You told us you can’t make it on 1 Feb 2027."));
@@ -355,12 +360,68 @@ describe("4 and 5. an invitation, and what a reply leaves on the card", () => {
     html = decoded(await markup("bea"));
     assert.ok(html.includes("You told us you can’t make it on 1 Feb 2027. We’ve given your place back."));
   });
+  test("a place given back says what they told us and nothing that says they are in or that we are reading", async () => {
+    fresh();
+    plant("bea", result("accept"), { over: { reply: { answer: "cannot", at: AT, reason: "" } } });
+    world.db.seed(`courseApplications/${"agi-strategy-spring-2027__run00002"}__bea`, { runId: "agi-strategy-spring-2027__run00002", uid: "bea", status: "withdrawn", fromForm: { roundId: TERM, programmeId: INTAKE } });
+    const html = decoded(await markup("bea"));
+    assert.ok(html.includes("You told us you can’t make it on 1 Feb 2027. We’ve given your place back."));
+    assert.ok(!html.includes("You’re in"), "never You're in");
+    assert.ok(!html.includes(WHILE) && !html.includes("We’re reading applications"), "never that applications are being read");
+    assert.ok(!html.includes("You have a place"));
+    assert.ok(!html.includes(">Accept my place<") && !html.includes(">Decline<"));
+    assert.ok(html.includes("Your answers"), "what they sent is still there to read");
+  });
+
   test("a reply that cannot be read draws no said-line and no buttons that would work", async () => {
     fresh();
     plant("bea", result("accept"), { over: { reply: { answer: "maybe" } } });
     const html = decoded(await markup("bea"));
-    assert.ok(html.includes("You’re in."));
-    assert.ok(!html.includes("You told us"));
+    assert.ok(html.includes("You’re in, bea"));
+    assert.ok(!html.includes("You told us") && !html.includes("You accepted your place"));
+  });
+});
+
+describe("5b. the days a place promised, on the person's own page", () => {
+  const SEAT = `courseEnrolments/${"agi-strategy-spring-2027__run00002"}__bea`;
+  test("the day their group was promised by is the one their place was sent with, and none with none kept", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${"agi-strategy-spring-2027__run00002"}`, { groupsGoOutOn: "2099-03-03" });
+    plant("bea", result("accept", { groupsBy: "2099-02-10" }));
+    let html = decoded(await markup("bea"));
+    assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
+    assert.ok(!html.includes("3 Mar"), "never the intake's day as it is now");
+    plant("bea", result("accept"));
+    html = decoded(await markup("bea"));
+    assert.ok(html.includes("Your group’s day, time and campus will be confirmed by email."));
+  });
+
+  test("a day to reply by that has passed is not asked for, and both choices stay", async () => {
+    fresh();
+    plant("bea", result("accept", { groupsBy: "2099-02-10", replyBy: "2099-01-21" }));
+    let html = decoded(await markup("bea"));
+    assert.ok(html.includes("Please answer by") && html.includes("Wed 21 Jan"));
+    plant("bea", result("accept", { groupsBy: "2099-02-10", replyBy: "2020-01-06" }));
+    html = decoded(await markup("bea"));
+    assert.ok(!html.includes("Please answer by"), "the form with no day");
+    assert.ok(html.includes(">Accept my place<") && html.includes(">Decline<"), "nothing lapsed");
+  });
+
+  test("somebody told their group is promised no group by email; a placement nobody has told changes nothing", async () => {
+    fresh();
+    plant("bea", result("accept"));
+    const seat = { runId: "agi-strategy-spring-2027__run00002", uid: "bea", courseId: "c", groupId: "agi-strategy-spring-2027__grp00021", status: "active", role: "learner" };
+    world.db.seed(SEAT, { ...seat, allocatedEmailAt: null });
+    assert.ok(decoded(await markup("bea")).includes("Your group’s day, time and campus will be confirmed by email."), "the email Publish will send");
+    world.db.seed(SEAT, { ...seat, allocatedEmailAt: AT });
+    let html = decoded(await markup("bea"));
+    assert.ok(!html.includes("confirmed by email"), "no promise line");
+    assert.ok(!html.includes("will be confirmed by"));
+    assert.ok(html.includes(">Accept my place<"));
+    // A day still to come is still the day they were promised.
+    plant("bea", result("accept", { groupsBy: "2099-02-10" }));
+    html = decoded(await markup("bea"));
+    assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
   });
 });
 
@@ -414,7 +475,7 @@ describe("7. another person's application", () => {
     const stranger = decoded(await markup("ines"));
     // Nobody made an application: the page says the one thing it says to anybody who has none.
     const nobody = decoded(await markup("ines", "no-such-intake"));
-    assert.ok(!stranger.includes("You’re in."));
+    assert.ok(!stranger.includes("You’re in"));
     assert.ok(!stranger.includes(WHILE), "ines sent nothing, so she is not told we are reading hers");
     const page = await mine.loadOwnApplicationPage(world.db, user("ines"), TERM, INTAKE, new Date());
     assert.equal(page.state, "none");

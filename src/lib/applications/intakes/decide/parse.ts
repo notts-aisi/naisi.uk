@@ -131,13 +131,18 @@ export function parseInterviewInvite(body: unknown): Parsed<InterviewInvite> {
   };
 }
 
-/** A send of one application, with the admin's own message when it is a second place. */
-export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string; confirmOverPlaces: boolean }> {
+/**
+ * A send of one application, with the admin's own message when it is a second place. `offerNow`, a strict `true`,
+ * decides a place and sends it in the same press ("Offer and send now"); absent is an ordinary send of what is
+ * decided, and anything else is refused, so a body that cannot say which is never read as either.
+ */
+export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string; confirmOverPlaces: boolean; offerNow: boolean }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
   const message = text(body.message, DECIDE_LIMITS.message);
   const confirmOverPlaces = confirmation(body.confirmOverPlaces);
-  if (message === null || confirmOverPlaces === null) return bad();
-  return { ok: true, value: { uid: body.uid, message, confirmOverPlaces } };
+  const offerNow = confirmation(body.offerNow);
+  if (message === null || confirmOverPlaces === null || offerNow === null) return bad();
+  return { ok: true, value: { uid: body.uid, message, confirmOverPlaces, offerNow } };
 }
 
 /** A reversal: why, and the admin's message to the person. Both are checked for being there inside the writer too. */

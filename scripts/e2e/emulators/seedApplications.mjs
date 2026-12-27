@@ -15,7 +15,8 @@
  *
  * Who applies: Bea, Carl, Dara, Elio and Finn have SENT an application to the
  * Foundations Fellowship; Gus and Hal have STARTED one to the Policy Fellowship and
- * never sent it.
+ * never sent it. The helpers below send one more on the spot, for a spec that
+ * needs it made after the specs before it have run.
  */
 import { AUTH_EMULATOR_HOST, EMULATOR_WEB_API_KEY, ORIGIN, SEEDED_PASSWORD } from "./config.mjs";
 import { INTAKE, PEOPLE, SETS, TERM, WORDS } from "./people.mjs";
@@ -80,6 +81,17 @@ export async function sendAsSeededPolicy(who, saying) {
   await call(cookie, "PUT", url, MAIN_CAMPUS);
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
   await call(cookie, "PUT", url, { kind: "answers", setId: SETS.policyOwn, answers: { why: saying } });
+  await call(cookie, "POST", `${url}/send`, {});
+}
+
+/** One person's whole application to the late intake (a shared answer, its own one question and the main campus), sent through the site's routes. */
+export async function sendAsSeededLate(who, saying) {
+  const cookie = await sessionCookieFor(who);
+  const url = api(INTAKE.late);
+  await call(cookie, "PUT", url, { kind: "start" });
+  await call(cookie, "PUT", url, MAIN_CAMPUS);
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.sharedAbout, answers: { hope: `${saying} ${WORDS.long}` } });
+  await call(cookie, "PUT", url, { kind: "answers", setId: SETS.lateOwn, answers: { why: saying } });
   await call(cookie, "POST", `${url}/send`, {});
 }
 

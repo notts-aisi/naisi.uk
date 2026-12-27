@@ -111,8 +111,9 @@ export type Place = {
   offeredOn: Day | null;
   /**
    * The day to answer by, when one is stored: a combined form's invitation,
-   * and its day to confirm a place by. An intake stores none, so it is null
-   * for every intake's place.
+   * and its day to confirm a place by; on an intake, the day a place was sent
+   * asking to be answered by (null for a place sent with none, and for an
+   * invitation).
    */
   replyBy: Day | null;
   /** The day they said they are coming, or accepted the invitation, when it is on record. */
@@ -446,7 +447,7 @@ export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result"
   if (result.outcome === "accept") {
     if (answer === "cannot") return { ...sent, status: "gave-back", endedOn: answeredOn };
     if (answer === "coming") return { ...sent, status: "coming", saidYesOn: answeredOn };
-    return { ...sent, status: "offered" };
+    return { ...sent, status: "offered", replyBy: dayOfKey(result.replyBy) };
   }
   if (result.outcome === "invitation") {
     if (answer === "accepted") return { ...sent, status: "coming", saidYesOn: answeredOn, byInvitation: true };

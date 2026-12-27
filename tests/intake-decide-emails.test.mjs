@@ -39,12 +39,13 @@ describe("the template writes no sentence of its own", () => {
 });
 
 describe("what each kind says", () => {
-  test("accepted names the course and term; Let's talk carries the message and a Book a time button", () => {
-    assert.match(draw("accept"), /You have a place on Technical AI Safety, Spring 2027\./);
+  test("a place names the course and term and promises a day; Let's talk carries the message and a Book a time button", () => {
+    assert.match(draw("accept"), /You’re in: Technical AI Safety, Spring 2027/);
     const accepted = words.outcomeLines("accept", V, null);
-    assert.equal(accepted.subject, "You have a place on Technical AI Safety, Spring 2027", "no full stop in the subject");
-    assert.equal(accepted.paragraphs[0], "Open your application to tell us you’re coming, or let us know if you can’t make it.");
-    assert.equal(words.outcomeLines("accept", V, { subject: "", body: "Our own paragraph." }).paragraphs[1], "Our own paragraph.", "the intake's own paragraph follows");
+    assert.equal(accepted.subject, "You’re in: Technical AI Safety, Spring 2027", "no full stop in the subject");
+    assert.equal(accepted.received, "We’d love you to join us. Week 1 starts on Mon 14 Jan.");
+    assert.deepEqual(accepted.paragraphs, [V.message], "a decider's note, when there is one, follows the promise");
+    assert.deepEqual(words.outcomeLines("accept", { ...V, message: "" }, { subject: "", body: "Our own paragraph." }).paragraphs, ["Our own paragraph."], "the intake's own paragraph follows the promise");
     const talk = draw("lets-talk");
     assert.match(talk, /We’d like to talk with you/);
     assert.match(talk, /Sample message from the person who decided\./);

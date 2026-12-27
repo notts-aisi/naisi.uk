@@ -41,6 +41,7 @@ export default function DatesFields({
   week1Fixed,
   withClosing,
   adminOnly = null,
+  promised = null,
   disabled,
 }: {
   idPrefix: string;
@@ -53,6 +54,8 @@ export default function DatesFields({
   withClosing: boolean;
   /** For a lead: the dates that would open or close applications, read only; null for an admin. */
   adminOnly?: { opens: boolean; closes: boolean } | null;
+  /** Said under the day groups go out: how many people were promised the day stored now. Settings alone passes it. */
+  promised?: string | null;
   disabled?: boolean;
 }) {
   const opensLocked = adminOnly?.opens === true;
@@ -96,6 +99,7 @@ export default function DatesFields({
         </Field>
         <Field id={`${idPrefix}-groups-out`} label="Groups go out" hint={GROUPS_OUT_HINT}>
           <Input id={`${idPrefix}-groups-out`} type="date" value={form.groupsOut} onChange={(e) => patch({ groupsOut: e.target.value })} disabled={disabled} />
+          {promised ? <p className={styles.quiet}>{promised}</p> : null}
         </Field>
         <Field id={`${idPrefix}-week1`} label="Week 1 starts" hint={WEEK1_HINT}>
           <Input

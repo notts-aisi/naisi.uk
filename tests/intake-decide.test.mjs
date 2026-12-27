@@ -23,7 +23,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
@@ -74,7 +74,7 @@ function seed({ tested = true, apps = ["bea", "ines", "cora", "dina", "eli"], ov
   if (tested) base[settingsPath(INTAKE)] = testedSettings(INTAKE);
   for (const uid of ["cora", "dina", "eli"]) base[`users/${uid}`] = userDoc(CAST[uid]);
   // The intake's run is running, as it is once a term is under way: a lead's send may hand people onto it.
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return { ...base, ...over };
 }
 
@@ -403,7 +403,7 @@ describe("an invitation", () => {
 
 
 describe("an offer never starts a run, and any decider sends one", () => {
-  const draftRun = () => ({ [`courseRuns/${RUN.agiSpring}`]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01" }) });
+  const draftRun = () => ({ [`courseRuns/${RUN.agiSpring}`]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT }) });
 
   test("a lead's first acceptance to a draft run is sent, and moves the run on to Applications open, never Running", async () => {
     reset(seed({ over: draftRun() }));

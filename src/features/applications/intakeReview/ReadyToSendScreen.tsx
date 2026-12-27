@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { own } from "@/lib/applications/keys";
-import type { ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
+import type { PreviewView, ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
 import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 import {
   DECIDE_LIMITS,
   NOT_DELIVERED_PREFIX,
+  REPLY_BY_SETTING,
   TEST_FIRST_RULE,
   overPlacesQuestion,
   sendAnywayLabel,
@@ -18,7 +19,8 @@ import Modal from "@/components/ui/Modal";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import TestToChoice from "@/features/applications/kit/TestToChoice";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
-import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, sendAll, sendOne, sendTest, type Told } from "./decideClient";
+import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, saveReplyBy, sendAll, sendOne, sendTest, type Told } from "./decideClient";
+import OutcomeEmailBox from "./OutcomeEmailBox";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
@@ -39,6 +41,12 @@ import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
  *    as the send is made. A press that somebody else's send stopped part-way
  *    says what went and what did not, and asks again for the ones left, with
  *    the numbers as they stand; Back leaves them ready to send.
+ *  - THE DAY TO REPLY BY sits at the head of the list: every place sent from
+ *    now asks for it, and a place already sent keeps its own. It is saved
+ *    through the intake's own settings route. A place that cannot go now (no
+ *    day for groups to go out, or the day to reply by gone) says why on its
+ *    row and is not ticked; a suggestion that invites somebody to a course the
+ *    caller does not lead says so on its row and has no Send.
  *  - A SENT decision whose email did not go (held, suppressed or refused) is
  *    listed with "Send the email again". Nothing says an email went that did
  *    not.
@@ -53,7 +61,7 @@ import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
  */
 
 /** What a send said, in words: the email's fate is always told. */
-const toldOf = (done: Told, what: string, name = ""): string => {
+export const toldOf = (done: Told, what: string, name = ""): string => {
   const told = done.emailed ? `${what}, and emailed.` : done.why ? `${what}. ${NOT_DELIVERED_PREFIX}: ${done.why}.` : `${what}.`;
   // A place was sent and the account is still waiting: the sender is told why, in one sentence.
   return done.accountStillWaiting ? `${told} ${name || "Their"}${name ? "’s" : ""} account is still waiting, because their university email isn’t confirmed. Approve them from Approvals once it is.` : told;
@@ -81,8 +89,8 @@ export type Asking =
   | { kind: "one"; uid: string; name: string; message: string; over: OverPlaces }
   | { kind: "all"; uids: string[]; emailing: number; over: OverPlaces };
 
-/** A row "Send n now" can send: tested, the caller's to press, and not a second place. */
-const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace;
+/** A row "Send n now" can send: tested, the caller's to press, not a second place, and able to go now. */
+const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null;
 
 /**
  * The words on the press that sends the ticked rows: "Send 3 now". With none
@@ -120,15 +128,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{
-    uid: string;
-    subject: string;
-    greeting: string | null;
-    first: string;
-    paragraphs: string[];
-    button: string | null;
-    signOff: string | null;
-  } | null>(null);
+  const [preview, setPreview] = useState<{ uid: string; email: PreviewView } | null>(null);
+  // The day to reply by as typed, starting from what is stored.
+  const [replyBy, setReplyBy] = useState(initial.replyBy.key ?? "");
   const [second, setSecond] = useState<{ uid: string; message: string } | null>(null);
   // The rows the admin has unticked: a row that arrives is ticked until they say otherwise.
   const [off, setOff] = useState<string[]>([]);
@@ -194,16 +196,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   async function showPreview(row: ReadyRow) {
     setError(null);
     try {
-      const drawn = await loadPreview(paths.api, row.uid);
-      setPreview({
-        uid: row.uid,
-        subject: drawn.subject,
-        greeting: drawn.greeting,
-        first: drawn.first,
-        paragraphs: drawn.paragraphs,
-        button: drawn.button?.label ?? null,
-        signOff: drawn.signOff,
-      });
+      setPreview({ uid: row.uid, email: await loadPreview(paths.api, row.uid) });
     } catch (err) {
       setError(err instanceof DecideError ? err.message : "That could not be shown.");
     }
@@ -219,6 +212,51 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
       <div className={styles.sections}>
         <section className={`${review.card} ${styles.wide}`} aria-label="Ready to send">
           <h2 className={review.cardTitle}>Ready to send · {view.ready.length}</h2>
+          <div className={styles.replyBy}>
+            <label className={review.field}>
+              {REPLY_BY_SETTING.label}
+              <input
+                type="date"
+                className={`${review.input} ${styles.mono}`}
+                value={replyBy}
+                disabled={busy}
+                onChange={(event) => setReplyBy(event.target.value)}
+              />
+            </label>
+            <HydratedButton
+              type="button"
+              className={styles.outcome}
+              disabled={busy || !replyBy || replyBy === (view.replyBy.key ?? "")}
+              onClick={() =>
+                void act(async () => {
+                  await saveReplyBy(paths.api, replyBy);
+                }, undefined, (fresh) => {
+                  setReplyBy(fresh.replyBy.key ?? "");
+                  if (fresh.replyBy.label) setSaid(REPLY_BY_SETTING.saved(fresh.replyBy.label));
+                })
+              }
+            >
+              {REPLY_BY_SETTING.save}
+            </HydratedButton>
+            {view.replyBy.key ? (
+              <HydratedButton
+                type="button"
+                className={styles.outcome}
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await saveReplyBy(paths.api, null);
+                    setReplyBy("");
+                    return REPLY_BY_SETTING.cleared;
+                  })
+                }
+              >
+                {REPLY_BY_SETTING.clear}
+              </HydratedButton>
+            ) : null}
+          </div>
+          <span className={review.note}>{view.replyBy.label ? REPLY_BY_SETTING.hint : REPLY_BY_SETTING.none}</span>
+          {view.placesBlocked ? <p className={review.error}>{view.placesBlocked}</p> : null}
           {view.ready.length === 0 ? <p className={review.note}>Nothing is waiting. Decide an application and it waits here until you send it.</p> : null}
           <div className={styles.stack}>
             {view.ready.map((row) => (
@@ -244,7 +282,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                   Open
                 </Link>
                 {row.needsTestOn ? <span className={styles.rowSub}>The Invitation email has to be tested on {row.needsTestOn}’s own Ready to send tab first.</span> : null}
-                {row.secondPlace ? (
+                {row.notTheirs ? (
+                  <span className={styles.rowSub}>{row.notTheirs}</span>
+                ) : row.secondPlace ? (
                   view.role === "admin" ? (
                     <HydratedButton
                       type="button"
@@ -262,7 +302,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     type="button"
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
-                    disabled={busy || !row.tested}
+                    disabled={busy || !row.tested || row.blocked !== null}
                     onClick={() =>
                       void act(
                         async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name),
@@ -278,15 +318,8 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
           </div>
 
           {preview ? (
-            <div className={styles.previewBox} aria-label="Email preview">
-              <strong>{preview.subject}</strong>
-              {preview.greeting ? <span>{preview.greeting}</span> : null}
-              <span>{preview.first}</span>
-              {preview.paragraphs.map((text, at) => (
-                <span key={at}>{text}</span>
-              ))}
-              {preview.button ? <span className={review.pill}>{preview.button}</span> : null}
-              {preview.signOff ? <span>{preview.signOff}</span> : null}
+            <div className={styles.stack} aria-label="Email preview">
+              <OutcomeEmailBox email={preview.email} />
               <HydratedButton type="button" className={styles.outcome} onClick={() => setPreview(null)}>
                 Close preview
               </HydratedButton>
@@ -363,15 +396,19 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <div key={row.uid} className={styles.row}>
                   <span className={styles.rowName}>{row.name}</span>
                   <span className={styles.rowSub}>{row.kindLabel}</span>
-                  <HydratedButton
-                    type="button"
-                    className={styles.outcome}
-                    aria-label={`Send the email to ${row.name} again`}
-                    disabled={busy}
-                    onClick={() => void act(async () => toldOf(await resendEmail(paths.api, row.uid), "Sent again"))}
-                  >
-                    Send the email again
-                  </HydratedButton>
+                  {row.notTheirs ? (
+                    <span className={styles.rowSub}>{row.notTheirs}</span>
+                  ) : (
+                    <HydratedButton
+                      type="button"
+                      className={styles.outcome}
+                      aria-label={`Send the email to ${row.name} again`}
+                      disabled={busy}
+                      onClick={() => void act(async () => toldOf(await resendEmail(paths.api, row.uid), "Sent again"))}
+                    >
+                      Send the email again
+                    </HydratedButton>
+                  )}
                 </div>
               ))}
             </div>

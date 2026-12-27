@@ -17,9 +17,11 @@ import {
   TAKE_IT_OFF,
   applicationsRow,
   datesRows,
+  dayLabel,
   groupSizeWords,
   joinRows,
   placesLine,
+  promisedGroupsBySentence,
   takeOffSentence,
   takeOffTitle,
   weeksNote,
@@ -137,6 +139,7 @@ export default function IntakeSettings({
                   week1Fixed={view.week1Fixed}
                   withClosing
                   adminOnly={admin ? null : datesOnlyAnAdminChanges(view, at)}
+                  promised={view.promisedGroupsBy && view.groupsOutOn ? promisedGroupsBySentence(view.promisedGroupsBy, dayLabel(view.groupsOutOn) ?? view.groupsOutOn) : null}
                   disabled={dates.line.state === "saving"}
                 />
                 <div className={styles.actions}>

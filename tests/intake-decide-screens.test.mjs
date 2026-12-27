@@ -32,7 +32,7 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
 const row = (over) => ({
   uid: "bea", name: "Bea Lindqvist", firstName: "Bea", outcome: "accept", outcomeLabel: "Accept", kind: "accept", kindLabel: "Accepted",
   decidedBy: "Tess", decidedOn: "13 Jan 2027", tested: true, secondPlace: false, mayPress: true, afterInterview: false,
-  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", needsTestOn: null, ...over,
+  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", needsTestOn: null, notTheirs: null, blocked: null, ...over,
 });
 const view = (over = {}) => ({
   role: "lead", course: "AGI Strategy Fellowship", term: "Spring 2027",
@@ -44,7 +44,7 @@ const view = (over = {}) => ({
     { kind: "accept", label: "Accepted", state: "fresh", waiting: 1 },
     { kind: "lets-talk", label: "Let’s talk", state: "none", waiting: 1 },
   ],
-  sendable: 1, ...over,
+  sendable: 1, replyBy: { key: null, label: null }, placesBlocked: null, ...over,
 });
 const paths = { api: "/api/x/decide", page: "/admin/x/ready" };
 

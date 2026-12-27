@@ -20,6 +20,9 @@
  *     suite's folder is untouched by this one (no spec of tests/e2e is named
  *     here).
  *  6. The spec folder is not one the old suite's runner picks up.
+ *  7. Every seeded run but the late intake's has a day for its groups to go
+ *     out, worked out from the day the seed runs (a place is not sent without
+ *     one), and the late intake has none.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -127,6 +130,31 @@ test("the seed's term is of the per-course kind and its documents carry no real 
   assert.equal(term.formVersion, 3);
   assert.equal(seed.autumnDocuments()[`admissionRounds/autumn-2026__bspec000`].formVersion, 2);
   assert.ok(term.programmeIds.length >= 3);
+});
+
+test("every run but the late intake's has a day for its groups to go out, weeks after the day the seed runs in London and before week 1", async () => {
+  // A place's email promises that day and none is sent without it, so the intake whose places the specs send must have
+  // it on whatever day the suite runs. It is worked out from the seed's own clock: tried on the real clock and on
+  // instants at a year's end and at both of London's clock changes, never against a day written down here.
+  const people = await import(join(ROOT, EMULATORS_DIR, "people.mjs"));
+  assert.deepEqual(seed.NO_GROUPS_DAY, [people.INTAKE.late], "a course other than the late intake's is left with no day for its groups");
+  for (const now of [new Date(), new Date("2026-12-31T23:30:00Z"), new Date("2027-03-27T23:30:00Z"), new Date("2027-10-30T23:30:00Z")]) {
+    const docs = seed.termDocuments(now);
+    const today = seed.londonDay(now);
+    const term = docs[`admissionRounds/${people.TERM}`];
+    for (const [intakeId, entry] of Object.entries(term.programmes)) {
+      const run = docs[`courseRuns/${entry.runId}`];
+      assert.ok(run, `${intakeId} has no run`);
+      if (seed.NO_GROUPS_DAY.includes(intakeId)) {
+        assert.equal(run.groupsGoOutOn, null, `${intakeId} has a day for its groups, so the refusal without one is never shown`);
+        continue;
+      }
+      assert.match(run.groupsGoOutOn, /^\d{4}-\d{2}-\d{2}$/, `${intakeId}: the day is not stored as a London day`);
+      assert.ok(run.groupsGoOutOn >= seed.addDays(today, 28), `${intakeId}: groups go out on ${run.groupsGoOutOn}, under four weeks after ${today}`);
+      assert.ok(entry.resultsBy < run.groupsGoOutOn && run.groupsGoOutOn < entry.week1, `${intakeId}: groups go out on ${run.groupsGoOutOn}, not between the results and week 1`);
+    }
+    assert.notEqual(docs[`courseRuns/${people.RUN.foundations}`].groupsGoOutOn, null, "the intake whose places the specs send has no day for its groups");
+  }
 });
 
 test("the runner starts every child from a short list of names, refuses beside a .env file, and stops only what it started", () => {

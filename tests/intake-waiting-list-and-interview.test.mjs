@@ -29,14 +29,15 @@
  * 6. An interview may follow the waiting list, and the waiting list an
  *    interview, with no reversal.
  * 7. A decision holds twelve sends: the thirteenth is refused.
- * 8. The seven older kinds' fingerprints are exactly what they were, so the
- *    tests recorded for them stay current.
+ * 8. Six of the seven older kinds' fingerprints are exactly what they were,
+ *    so the tests recorded for them stay current. The Accepted email's moved:
+ *    it is a place offered before the groups are made now.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { renderToStaticMarkup } from "react-dom/server";
-import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
@@ -94,7 +95,7 @@ function seed({ kinds = ALL_KINDS, over = {} } = {}) {
   for (const uid of Object.keys(NAMES)) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = testedSettings(INTAKE, kinds);
   for (const uid of ["cora", "dina", "eli"]) base[`users/${uid}`] = userDoc(CAST[uid]);
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return { ...base, ...over };
 }
 
@@ -750,10 +751,12 @@ describe("7. a decision holds twelve sends", () => {
   });
 });
 
-describe("8. the older kinds' fingerprints are what they were", () => {
+describe("8. the older kinds' fingerprints are what they were, but a place's", () => {
   test("so every test recorded for them stays current, and each new kind has its own", () => {
+    // The Accepted email is a place's without a group now, so its fingerprint moved on purpose and its old tests are
+    // stale; the six others are exactly what they were.
+    assert.notEqual(testLib.outcomeWordingFingerprint("accept", { outcomeWording: {} }), "53e27c746d066428163ae552864b705e254ed06f41534d1e04a15119ededa42b");
     const before = {
-      accept: "53e27c746d066428163ae552864b705e254ed06f41534d1e04a15119ededa42b",
       "lets-talk": "e1895ef9eb3ff397b482a96a7a8bd5ff301e8ee37fd8605f64fba8605de9c85a",
       "another-course": "a84b6690f10e90082f182a179a535ecbf903ec6414a06ec99d1068e9f87ee1d0",
       invitation: "23ff3edc8d990f8f85657f8705cca48e151fabeaa743369b3db533f135aebd20",

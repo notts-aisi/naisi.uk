@@ -63,6 +63,11 @@ export type SetUpView = {
   /** Places held, and of those how many have said they are coming. */
   held: number;
   coming: number;
+  /**
+   * How many places sent and not withdrawn, answered or not, promised the person their group by the day groups go
+   * out as it is stored now (`groupsOutOn`): said under that field while its day is changed. Null with none.
+   */
+  promisedGroupsBy: number | null;
   peoplePerGroup: number | null;
   sessionsMode: SessionsMode;
   lead: SetUpPerson | null;
@@ -365,6 +370,11 @@ export function takeOffSentence(held: number): string {
 }
 
 export const TAKE_IT_OFF = "Take it off the term";
+
+/** Under the day groups go out, while people were promised that day: "{n} people were promised their group by {day}. …" */
+export function promisedGroupsBySentence(count: number, day: string): string {
+  return `${count === 1 ? "1 person was" : `${count} people were`} promised their group by ${day}. Changing this does not tell them.`;
+}
 
 // ---------------------------------------------------------------------------
 // Started from another term

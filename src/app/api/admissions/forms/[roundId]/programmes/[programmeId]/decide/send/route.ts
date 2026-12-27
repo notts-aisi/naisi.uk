@@ -10,8 +10,11 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
- * Send one decided application: `{ uid, message, confirmOverPlaces? }`, where
- * `message` is the admin's own words and is only read for a second place.
+ * Send one decided application: `{ uid, message, confirmOverPlaces?, offerNow? }`,
+ * where `message` is the admin's own words and is only read for a second
+ * place. `offerNow: true` is "Offer and send now" on one application: a place
+ * decided and sent in the same transaction, where a place could be chosen, with
+ * every check below asked of it as of any send.
  *
  * ONE TRANSACTION writes the decision's stamp and the person's own `result`
  * together (and, for an accept, hands them onto the intake's run), asking
@@ -41,7 +44,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   const db = getAdminDb();
   if (!db) return notConfigured();
   try {
-    const sent = await sendDecision(db, user, roundId, programmeId, parsed.value.uid, { message: parsed.value.message, confirmOverPlaces: parsed.value.confirmOverPlaces });
+    const sent = await sendDecision(db, user, roundId, programmeId, parsed.value.uid, {
+      message: parsed.value.message,
+      confirmOverPlaces: parsed.value.confirmOverPlaces,
+      offerNow: parsed.value.offerNow,
+    });
     if (!sent.ok) {
       return NextResponse.json({ error: sent.error, ...(sent.overPlaces ? { overPlaces: sent.overPlaces } : {}) }, { status: sent.status, headers: NOT_KEPT });
     }

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { isId, own } from "../../keys";
@@ -8,14 +8,20 @@ import { canDecide } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { termRefusesWrites } from "../writable";
+import type { OfferDays } from "../apply/offerDays";
+import { readRunIn } from "../../handover/run";
+import { outcomeCopy } from "@/lib/email/intakeOutcome";
+import { accessOfIntake } from "../review/world";
 import { readDecisionFacts } from "./facts";
 import {
   EMAIL_KIND_OF,
   INTERVIEW_TIME_GONE_RESEND,
   NOTHING_TO_SEND_AGAIN,
   NOT_FOUND_ERROR,
+  ONLY_THE_INVITED_COURSES_DECIDERS,
   type DecideOutcome,
 } from "./model";
+import { placeDaysNow, placeDaysSent } from "./placeDays";
 import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import type { OutcomeEmailKind } from "./words";
@@ -30,16 +36,31 @@ import type { OutcomeEmailKind } from "./words";
  * through the same claim as the first try (`./emailMarker.ts`), so two presses
  * send once, and it is refused when the email went already.
  *
- * It asks again who may (a decider of this intake, never the applicant),
- * whether the term takes writes, and rebuilds the email from what the send
- * stored on the person's own application: nothing is read from the request but
- * who. An interview sent with a day and a time is the Interview email again,
- * signed with its sender's first name as their account reads now, and refused
- * once its time has passed; one sent the older way is the Let’s talk email. It
- * writes only the email's own marker.
+ * It asks again who may (a decider of this intake, never the applicant, and
+ * for an invitation a suggestion made, a decider of the course it invites to,
+ * as its send asks), whether the term takes writes, and rebuilds the email
+ * from what the send stored: nothing is read from the request but who. An
+ * interview sent with a day and a time is the Interview email again, signed
+ * with its sender's first name as their account reads now, and refused once
+ * its time has passed; one sent the older way is the Let’s talk email.
+ *
+ * A PLACE NEVER TELLS SOMEBODY A DAY THAT HAS PASSED OR A DAY THEY WERE NOT
+ * TOLD. Whether its email may already have reached them is read off its
+ * marker: a claim that was never let go may have gone before the press was
+ * cut off (an email that went is never sent again). Such an email is sent
+ * with the days stored on its send, never today's settings, and refused once
+ * its day to reply by or its promised day has passed (`placeDaysSent`). One
+ * whose claim was let go, or never made, told the person nothing, so it is
+ * sent with the days a first send would use today (`placeDaysNow`), refused as
+ * a first send is, and those days become the days stored on it and on the
+ * person's result. A place keeps its email as it goes again (`outcomeCopy`).
+ * Apart from those, it writes only the email's own marker.
  */
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
+
+/** What a place's send entry keeps of its email, put new when the email is sent again with other days or words. */
+const PLACE_ENTRY_FIELDS = new Set(["replyBy", "groupsBy", "week1", "subject", "text"]);
 
 export async function resendDecisionEmail(
   db: Firestore,
@@ -99,6 +120,10 @@ export async function resendDecisionEmail(
     const suggested = app.result.suggestedIntake;
     const other = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
     const invites = outcome === "suggest" && other?.joinMode === "invitation";
+    // An invitation a suggestion made is the invited course's to send, again as at first: an admin or that course's lead.
+    if (invites && suggested && other && !canDecide(actor, accessOfIntake(termId, suggested.intakeId, other), { termId, intakeId: suggested.intakeId, uid })) {
+      return refuse(403, ONLY_THE_INVITED_COURSES_DECIDERS);
+    }
     // An interview sent with a day and a time is the Interview email; one sent with a booking link, the Let’s talk.
     const meeting = outcome === "interview" ? app.result.meeting : null;
     const kind: OutcomeEmailKind | null =
@@ -106,6 +131,24 @@ export async function resendDecisionEmail(
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // An interview whose time has gone is not sent again: nobody is invited to a time that has passed.
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
+    // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
+    let offer: OfferDays | null = null;
+    let restore: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
+    if (kind === "accept") {
+      const mayHaveGone = markRecord !== null && markRecord.claimedAt !== undefined && markRecord.claimedAt !== null;
+      if (mayHaveGone && last.groupsBy) {
+        const days = placeDaysSent({ replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
+        if (!days.ok) return refuse(409, days.error);
+        offer = days.days;
+      } else {
+        const run = entry.runId ? await readRunIn(tx, db, entry.runId) : null;
+        const groupsGoOutOn = run?.run.groupsGoOutOn ?? null;
+        const days = placeDaysNow({ replyBy: settings?.offerReplyBy ?? null, week1: entry.week1, groupsGoOutOn }, now);
+        if (!days.ok) return refuse(409, days.error);
+        offer = days.days;
+        restore = { replyBy: settings?.offerReplyBy ?? null, groupsBy: groupsGoOutOn as string, week1: entry.week1 };
+      }
+    }
     // Whoever sent the interview signs it again, by the name their account gives now.
     let senderName = "";
     if (meeting) {
@@ -130,28 +173,72 @@ export async function resendDecisionEmail(
         if (!message) return refuse(409, NOTHING_TO_SEND_AGAIN);
       }
     }
-    return {
-      ok: true,
-      value: {
-        outcome,
+    const courseName = invites && other ? other.name : entry.name;
+    const value: SentDecision = {
+      outcome,
+      kind,
+      secondPlace: kind === "second-place",
+      to: app.email,
+      course: courseName,
+      term: facts.term.round.label,
+      message,
+      bookingLink: app.result.bookingLink ?? "",
+      otherCourse: other?.name ?? "",
+      wording: wording ? { subject: wording.subject, body: wording.body } : null,
+      marker,
+      handedOver: false,
+      ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
+      ...(kind === "waiting-list" || kind === "interview" || kind === "accept" ? { firstName: firstNameOf(app.displayName) } : {}),
+      ...(offer ? { offer } : {}),
+      ...(meeting ? { meeting, senderName } : {}),
+      // A change to an interview still open says so again: it is the same email.
+      ...(meeting && last.moved ? { moved: true as const } : {}),
+    };
+    // A place keeps its email as it goes again, with the days it goes with: written only when either changed.
+    if (outcome === "accept") {
+      const copy = await outcomeCopy({
         kind,
-        secondPlace: kind === "second-place",
-        to: app.email,
-        course: invites && other ? other.name : entry.name,
+        to: "",
+        termId,
+        intakeId,
+        course: courseName,
         term: facts.term.round.label,
         message,
-        bookingLink: app.result.bookingLink ?? "",
-        otherCourse: other?.name ?? "",
-        wording: wording ? { subject: wording.subject, body: wording.body } : null,
-        marker,
-        handedOver: false,
-        ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
-        ...(kind === "waiting-list" || kind === "interview" ? { firstName: firstNameOf(app.displayName) } : {}),
-        ...(meeting ? { meeting, senderName } : {}),
-        // A change to an interview still open says so again: it is the same email.
-        ...(meeting && last.moved ? { moved: true as const } : {}),
-      },
-    };
+        bookingLink: value.bookingLink,
+        otherCourse: value.otherCourse,
+        wording: value.wording,
+        firstName: value.firstName,
+        offer,
+      });
+      const days = restore ?? { replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 };
+      const changed =
+        days.replyBy !== last.replyBy ||
+        days.groupsBy !== last.groupsBy ||
+        days.week1 !== last.week1 ||
+        (copy?.subject ?? null) !== (last.copy?.subject ?? null) ||
+        (copy?.text ?? null) !== (last.copy?.text ?? null);
+      if (changed) {
+        // The send's own entry, as stored, with only its days and its copy put new: whatever else it holds stays.
+        const list = Array.isArray(facts.decisionRaw.sent) ? [...(facts.decisionRaw.sent as unknown[])] : [];
+        const rest = Object.fromEntries(Object.entries(rawSent ?? {}).filter(([key]) => !PLACE_ENTRY_FIELDS.has(key)));
+        list[at] = {
+          ...rest,
+          ...(days.replyBy ? { replyBy: days.replyBy } : {}),
+          ...(days.groupsBy ? { groupsBy: days.groupsBy } : {}),
+          ...(days.week1 ? { week1: days.week1 } : {}),
+          ...(copy ? { subject: copy.subject, text: copy.text } : {}),
+        };
+        tx.update(facts.decisionRef, { sent: list, updatedAt: FieldValue.serverTimestamp() });
+        if (restore) {
+          tx.update(facts.appRef, {
+            "result.replyBy": restore.replyBy ?? FieldValue.delete(),
+            "result.groupsBy": restore.groupsBy,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    }
+    return { ok: true, value };
   });
   if (!planned.ok) return planned;
   return { ok: true, value: await deliverSentDecision(db, actor, termId, intakeId, uid, planned.value) };

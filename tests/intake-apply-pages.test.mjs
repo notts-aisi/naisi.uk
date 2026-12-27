@@ -48,6 +48,8 @@ const STYLESHEETS = [
   "@/features/applications/status/status.module.css",
   "@/features/applications/availability/availability.module.css",
   "@/features/applications/apply/form.module.css",
+  // A place's page draws the course's crest, or the NAISI emblem in its place.
+  "./BrandMark.module.css",
   "@/features/applications/apply/rank.module.css",
   "@/features/applications/apply/availability.module.css",
   "./availability.module.css",

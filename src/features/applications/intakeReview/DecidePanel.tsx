@@ -1,13 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
-import type { PanelView } from "@/lib/applications/intakes/decide/read";
-import { DECIDE_LIMITS, INTERVIEW_DIALOG, NOT_DELIVERED_PREFIX, OUTCOME_LABEL, type DecideOutcome } from "@/lib/applications/intakes/decide/model";
+import type { PanelView, SentEmailView } from "@/lib/applications/intakes/decide/read";
+import {
+  DECIDE_LIMITS,
+  INTERVIEW_DIALOG,
+  NOT_DELIVERED_PREFIX,
+  OFFER_DIALOG,
+  OFFER_PLACE,
+  OUTCOME_LABEL,
+  SENT_OFFER,
+  overPlacesQuestion,
+  sendAnywayLabel,
+  type DecideOutcome,
+  type OverPlaces,
+} from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
 import AssessmentBlock from "./AssessmentBlock";
 import InterviewDialog from "./InterviewDialog";
-import { DecideError, loadPanel, reverseDecision, saveDecision } from "./decideClient";
+import OutcomeEmailBox from "./OutcomeEmailBox";
+import { toldOf } from "./ReadyToSendScreen";
+import { DecideError, loadPanel, loadSentOffer, offerNow, reverseDecision, saveDecision } from "./decideClient";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
 import { HydratedButton } from "@/components/ui/Hydrated";
@@ -28,6 +43,16 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * outcome has gone it shows what was sent, and to an admin alone, a reversal:
  * a reason, and a message to the person, pre-filled for the admin to edit,
  * that goes only when the admin presses send.
+ *
+ * OFFERING A PLACE has two ways, under "Offer a place" once Accept is chosen:
+ * "Offer and send now", which asks once more in its own dialog (who they
+ * appear as, the day to reply by, that applications stay open, the places
+ * left, the email itself and its test) and then decides and sends it in one
+ * press; and "Add to Ready to send", which only stores it. The first is not
+ * offered for a second place, which goes from Ready to send with an admin's
+ * message. A send past the places asks "Send anyway?" as Ready to send does.
+ * A place that was sent shows the day it asked to be answered by and "Read
+ * the email", the email as it went.
  */
 
 const FIRST_FOUR: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
@@ -48,6 +73,10 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   const [notes, setNotes] = useState("");
   const [reverseReason, setReverseReason] = useState("");
   const [reverseMessage, setReverseMessage] = useState("");
+  // "Offer and send now": its confirm, the question when it would go past the places, and "Read the email".
+  const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState<OverPlaces | null>(null);
+  const [reading, setReading] = useState<SentEmailView | null>(null);
 
   const show = useCallback((loaded: PanelView) => {
     setPanel(loaded);
@@ -103,6 +132,33 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
     }
   }
 
+  /** Decide and send the place in one press; `yes` after the sender was asked about going past the places. */
+  async function sendNow(yes: boolean) {
+    setBusy(true);
+    setError(null);
+    setSaid(null);
+    try {
+      const done = await offerNow(api, uid, yes);
+      setSaid(toldOf(done, "Sent", panel?.name ?? ""));
+      setPicked(null);
+      await refresh();
+    } catch (err) {
+      if (err instanceof DecideError && err.overPlaces) setAsking(err.overPlaces);
+      else setError(err instanceof DecideError ? err.message : "That did not work. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function readEmail() {
+    setError(null);
+    try {
+      setReading(await loadSentOffer(api, uid));
+    } catch (err) {
+      setError(err instanceof DecideError ? err.message : "That could not be shown.");
+    }
+  }
+
   if (!panel) return <section className={styles.panel}><p className={review.note}>{error ?? "Loading."}</p></section>;
 
   const wasDecline = panel.outcome === "decline";
@@ -144,6 +200,16 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
       {panel.state === "sent" ? (
         <>
           <p>{panel.sentLine ? `Sent: ${panel.sentLine}.` : "A decision has been sent."}</p>
+          {panel.sentOffer ? (
+            <div className={styles.between}>
+              <span>{panel.sentOffer.replyBy ? SENT_OFFER.replyBy(panel.sentOffer.replyBy) : SENT_OFFER.noReplyBy}</span>
+              {panel.sentOffer.readable ? (
+                <HydratedButton type="button" className={styles.textButton} disabled={busy} onClick={() => void readEmail()}>
+                  {SENT_OFFER.readTheEmail}
+                </HydratedButton>
+              ) : null}
+            </div>
+          ) : null}
           {panel.role === "admin" ? (
             <div className={styles.stack}>
               <strong>Reverse this decision</strong>
@@ -302,20 +368,48 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           ) : null}
           {picked === "decline" ? <span className={review.note}>No email goes to them, ever. Their page will just say the application is closed.</span> : null}
 
-          <HydratedButton
-            type="button"
-            className={styles.confirm}
-            disabled={busy || picked === null || (picked === "hold" && !reason.trim()) || (picked === "suggest" && !suggest)}
-            onClick={() => void confirm()}
-          >
-            {picked === "hold" ? "Put on hold" : "Add to Ready to send"}
-          </HydratedButton>
+          {picked === "accept" && panel.offer && canChoose ? (
+            <div className={styles.offerBlock} aria-label={OFFER_PLACE.title}>
+              <strong>{OFFER_PLACE.title}</strong>
+              {panel.offer.placesLeft !== null ? <span className={review.note}>{OFFER_PLACE.placesLeft(panel.offer.placesLeft, panel.offer.ready)}</span> : null}
+              {panel.secondPlace ? (
+                <span className={review.note}>{OFFER_PLACE.secondPlace}</span>
+              ) : (
+                <HydratedButton
+                  type="button"
+                  className={styles.confirm}
+                  disabled={busy || panel.offer.blocked !== null || panel.offer.untested !== null}
+                  onClick={() => setConfirming(true)}
+                >
+                  {OFFER_PLACE.sendNow}
+                </HydratedButton>
+              )}
+              <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => void confirm()}>
+                {OFFER_PLACE.addToReady}
+              </HydratedButton>
+              {panel.secondPlace ? null : <span className={review.note}>{OFFER_PLACE.how}</span>}
+              {panel.secondPlace ? null : panel.offer.blocked ? (
+                <p className={review.error}>{panel.offer.blocked}</p>
+              ) : panel.offer.untested ? (
+                <p className={review.note}>{panel.offer.untested}</p>
+              ) : null}
+            </div>
+          ) : (
+            <HydratedButton
+              type="button"
+              className={styles.confirm}
+              disabled={busy || picked === null || (picked === "hold" && !reason.trim()) || (picked === "suggest" && !suggest)}
+              onClick={() => void confirm()}
+            >
+              {picked === "hold" ? "Put on hold" : "Add to Ready to send"}
+            </HydratedButton>
+          )}
           {panel.waiting || panel.hold ? (
             <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => void act(() => saveDecision(api, uid, { kind: "clear" }).then(() => undefined), "Cleared.")}>
               Clear this decision
             </HydratedButton>
           ) : null}
-          <span className={review.note}>Nothing sends from here. It waits in Ready to send until you send it.</span>
+          {picked === "accept" ? null : <span className={review.note}>Nothing sends from here. It waits in Ready to send until you send it.</span>}
           {panel.mayInvite ? (
             <div className={styles.stack}>
               <HydratedButton type="button" className={styles.outcome} disabled={busy} onClick={() => setInviting(true)}>
@@ -353,9 +447,113 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           }}
         />
       ) : null}
+      {panel.offer ? (
+        <Modal open={confirming} onClose={() => setConfirming(false)} ariaLabel={OFFER_DIALOG.title(panel.name)} width="md" sheet>
+          {(dismiss) => (
+            <div className={styles.dialog}>
+              <h2 className={styles.title}>{OFFER_DIALOG.title(panel.name)}</h2>
+              <ul className={styles.ticks}>
+                {[
+                  OFFER_DIALOG.onPeople,
+                  panel.offer?.replyBy ? OFFER_DIALOG.until(panel.offer.replyBy) : null,
+                  panel.offer?.placesLeft !== null && panel.offer?.placesLeft !== undefined && panel.offer.placesLeft >= 0
+                    ? `${OFFER_DIALOG.stayOpen} ${OFFER_DIALOG.placesLeft(panel.offer.placesLeft, panel.offer.ready)}`
+                    : OFFER_DIALOG.stayOpen,
+                ]
+                  .filter((line): line is string => line !== null)
+                  .map((line) => (
+                    <li key={line} className={styles.tick}>
+                      <Tick />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+              </ul>
+              {panel.offer?.email ? <OutcomeEmailBox email={panel.offer.email} heading={OFFER_DIALOG.theEmail} clipped /> : null}
+              {panel.offer?.tested?.on ? (
+                <p className={review.note}>{panel.offer.tested.byYou ? OFFER_DIALOG.testedByYou(panel.offer.tested.on) : OFFER_DIALOG.testedOn(panel.offer.tested.on)}</p>
+              ) : null}
+              <div className={styles.askButtons}>
+                <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
+                  {OFFER_DIALOG.back}
+                </HydratedButton>
+                <HydratedButton
+                  type="button"
+                  className={`${styles.confirm} ${styles.wideButton}`}
+                  disabled={busy}
+                  onClick={() => {
+                    dismiss();
+                    void sendNow(false);
+                  }}
+                >
+                  {OFFER_DIALOG.send(panel.firstName)}
+                </HydratedButton>
+              </div>
+            </div>
+          )}
+        </Modal>
+      ) : null}
+      <Modal open={asking !== null} onClose={() => setAsking(null)} ariaLabel={asking ? overPlacesQuestion(asking) : "Send anyway?"} width="sm" sheet>
+        {(dismiss) =>
+          asking ? (
+            <div className={styles.ask}>
+              <h2 className={styles.title}>{overPlacesQuestion(asking)}</h2>
+              <div className={styles.askButtons}>
+                <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
+                  {OFFER_DIALOG.back}
+                </HydratedButton>
+                <HydratedButton
+                  type="button"
+                  className={`${styles.confirm} ${styles.wideButton}`}
+                  disabled={busy}
+                  onClick={() => {
+                    dismiss();
+                    void sendNow(true);
+                  }}
+                >
+                  {sendAnywayLabel({ name: panel.firstName })}
+                </HydratedButton>
+              </div>
+            </div>
+          ) : null
+        }
+      </Modal>
+      <Modal open={reading !== null} onClose={() => setReading(null)} ariaLabel={SENT_OFFER.readTheEmail} width="md" sheet>
+        {(dismiss) =>
+          reading ? (
+            <div className={styles.dialog}>
+              <h2 className={styles.title}>{SENT_OFFER.readTheEmail}</h2>
+              {reading.kept ? (
+                <div className={styles.previewBox} aria-label={reading.subject}>
+                  <strong>{reading.subject}</strong>
+                  <span className={styles.keptText}>{reading.text}</span>
+                </div>
+              ) : (
+                <>
+                  <p className={review.note}>{reading.note}</p>
+                  <OutcomeEmailBox email={reading.email} />
+                </>
+              )}
+              <div className={styles.askButtons}>
+                <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
+                  {SENT_OFFER.close}
+                </HydratedButton>
+              </div>
+            </div>
+          ) : null
+        }
+      </Modal>
       {error ? <p className={review.error} role="alert">{error}</p> : null}
       {said ? <p className={review.said} role="status">{said}</p> : null}
     </section>
     </>
+  );
+}
+
+/** The tick beside each line of the confirm: drawn, so no character carries it. */
+function Tick() {
+  return (
+    <svg className={styles.tickMark} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

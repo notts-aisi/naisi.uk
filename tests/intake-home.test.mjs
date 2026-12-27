@@ -548,6 +548,8 @@ async function makeSpring() {
     startDate: "2027-02-01",
     weekPlan: Array.from({ length: 8 }, (_, i) => ({ kind: "week", weekNumber: i + 1, weekId: `w0${i + 1}` })),
     allocationPublishedAt: at("2027-01-30T18:00:00Z"),
+    // The day the intake said its groups go out: the places sent the day before promise it.
+    groupsGoOutOn: "2027-01-30",
   });
   for (const [uid, who] of Object.entries(extra)) seed[`users/${uid}`] = userDoc(who);
   seed[`courseGroups/${SPRING_A}`] = groupDoc({ runId: SPRING, name: "Group A", facilitatorUids: ["rahul"], capacity: 10, session: { weekday: 1, startTimeLocal: "18:00", durationMinutes: 120, location: "Room A1", meetingUrl: null, notes: "" } });

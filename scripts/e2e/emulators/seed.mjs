@@ -10,20 +10,24 @@
  * What it writes:
  *  - one Auth account and one `users` document for each of `PEOPLE`, all with
  *    the same emulator-only password;
- *  - a per-course term (`formVersion: 3`) with five intakes: two fellowships
+ *  - a per-course term (`formVersion: 3`) with six intakes: two fellowships
  *    taking applications (the first with shared sections, its own sections, a
  *    link question and a time question), an invitation-only course, one
- *    switched closed and one never opened, each with its course, run and side
- *    document;
+ *    switched closed, one never opened and one still open after its apply-by
+ *    day, each with its course, run and side document. Every run but the late
+ *    intake's carries the day its groups go out, which a place's email
+ *    promises and without which none is sent: the late intake has none
+ *    (`NO_GROUPS_DAY`), so the lead spec can show a place refused for it;
  *  - an Autumn-style combined form (`formVersion: 2`) with one sent
  *    application, as the older form stores it.
  *
  * Dates are relative to the clock the seed runs on, because the routes under
- * test read `new Date()`: the opening, the apply-by day, the results day, week
- * 1 (which is also every run's start), the term's first and last day and the
- * academic year all come from the one `now` handed to `termDocuments`, in the
- * order a real term has (`termDates`). The only fixed dates left are the
- * Autumn-style form's, which describes a term that is over.
+ * test read `new Date()`: the opening, the apply-by day, the results day, the
+ * day groups go out (some five weeks after the seed runs, in London's
+ * calendar), week 1 (which is also every run's start), the term's first and
+ * last day and the academic year all come from the one `now` handed to
+ * `termDocuments`, in the order a real term has (`termDates`). The only fixed
+ * dates left are the Autumn-style form's, which describes a term that is over.
  */
 import { pathToFileURL } from "node:url";
 import { getApps, initializeApp } from "firebase-admin/app";
@@ -73,8 +77,9 @@ export function academicYearAt(at) {
 
 /**
  * Every date of the seeded per-course term, from one `now`, in a real term's
- * order: opening < apply-by < results day < week 1 = run start < term's last
- * day, with the term's first day a fortnight before week 1.
+ * order: opening < apply-by < results day < the day groups go out < week 1 =
+ * run start < term's last day, with the term's first day a fortnight before
+ * week 1.
  */
 export function termDates(now = new Date()) {
   const opened = new Date(now.getTime() - DAY);
@@ -85,6 +90,8 @@ export function termDates(now = new Date()) {
     opened,
     applyBy,
     resultsBy: addDays(applyByDay, 6),
+    // The day the groups go out, between the results and week 1: a place's email promises it, and none is sent without it.
+    groupsGoOut: addDays(applyByDay, 7),
     week1,
     startsOn: addDays(week1, -14),
     endsOn: addDays(week1, 46),
@@ -92,6 +99,13 @@ export function termDates(now = new Date()) {
     graduation: `${Number(londonDay(now).slice(0, 4)) + 2}-07`,
   };
 }
+
+/**
+ * The intakes whose course has NO day for its groups to go out. A place's email promises that day, so no place is
+ * sent on these: the late intake is the one, and the lead spec shows a place on it refused in the site's sentence.
+ * Every other run, the Foundations Fellowship's among them (the one whose places the specs send), has the day.
+ */
+export const NO_GROUPS_DAY = [INTAKE.late];
 
 function app() {
   assertEmulatorsOnly();
@@ -342,7 +356,13 @@ export function termDocuments(now = new Date()) {
   ];
   for (const [intakeId, courseId, runId, title, kind, colour, status] of meta) {
     docs[`courses/${courseId}`] = { title, status: "published", kind, colour };
-    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", { status, academicYear: dates.academicYear, startDate: dates.week1 });
+    docs[`courseRuns/${runId}`] = runDoc(courseId, title, "Spring 2027", {
+      status,
+      academicYear: dates.academicYear,
+      startDate: dates.week1,
+      // Stored as the run's own Groups go out writer stores it: a London day, or null when it is not set.
+      groupsGoOutOn: NO_GROUPS_DAY.includes(intakeId) ? null : dates.groupsGoOut,
+    });
     docs[`intakeSettings/${TERM}__${intakeId}`] = {
       termId: TERM,
       intakeId,

@@ -1,7 +1,12 @@
 import {
+  ACCEPT_MY_PLACE,
+  answerBy,
   bookATimeOn,
   bookingLinkTarget,
+  DECLINE_THE_PLACE,
   INTERVIEW_FIRST,
+  OFFER_CONFIRMED_BY,
+  OFFER_WELCOME,
   MEETING_HOW,
   meetingWhen,
   WAITING_LIST_FIRST,
@@ -25,7 +30,7 @@ import { paragraphsOf } from "../confirmationWords";
  *
  * | Kind | To | Says |
  * | --- | --- | --- |
- * | `accept` | the applicant | a place on the course, this term |
+ * | `accept` | the applicant | a place on the course, this term, before the groups are made: when week 1 starts, the day their group's day, time and campus will be confirmed by, the day to answer by, and two choices that open their page |
  * | `lets-talk` | the applicant | the decider's own message, and a booking link if there is one (an interview chosen the older way) |
  * | `interview` | the applicant | the day, time and place or link of an interview, the decider's line and name |
  * | `another-course` | the applicant | that another course suits them better |
@@ -42,10 +47,15 @@ import { paragraphsOf } from "../confirmationWords";
  * says too). No kind says anything about how many places there
  * are or what the chances are.
  *
- * The waiting list and the interview greet the person by name and are signed
- * off; their extra parts (`greeting`, `card`, `closing`, `signOff`) are set by
- * those two kinds alone, so the other seven are drawn, and fingerprinted,
- * exactly as before.
+ * The waiting list, the interview and a place greet the person by name and
+ * are signed off; their extra parts (`greeting`, `card`, `closing`,
+ * `signOff`, and a place's `offer`) are set by those three kinds alone, so the
+ * other six are drawn, and fingerprinted, exactly as before.
+ *
+ * A PLACE'S TWO CHOICES ONLY OPEN THE PERSON'S PAGE: both go to their own
+ * application, where the answer is given and counts. Following either link
+ * records nothing, so a mail scanner that opens every link answers for
+ * nobody.
  *
  * Pure: no server import, so a template, the fingerprint, a preview and a test
  * read the same words.
@@ -108,6 +118,12 @@ export type OutcomeValues = {
   senderName?: string;
   /** The interview changes the day, time or place of one still open: its first sentence says so. */
   moved?: boolean;
+  /**
+   * A place's days, as the site says them in London ("Wed 10 Feb"): when week 1 starts ("" when the intake has no
+   * first day), when the person's group's day, time and campus will be confirmed by (the day groups go out), and the
+   * day to answer by ("" when none was set). Read by the Accepted email alone, which is never drawn without the second.
+   */
+  offer?: { week1: string; groupsBy: string; replyBy: string } | null;
 };
 
 export type OutcomeLines = {
@@ -128,8 +144,18 @@ export type OutcomeLines = {
   card?: { when: string; how: string; where: string; href: string | null };
   /** A sentence whose first words are bold, after the paragraphs: the interview's. */
   closing?: { strong: string; rest: string };
-  /** The last line of all: set by the waiting list and the interview alone. */
+  /** The last line of all: set by the waiting list, the interview and a place alone. */
   signOff?: string;
+  /**
+   * A place offered before the groups are made: the sentence that promises the day (its day in bold), the day to
+   * answer by (bold, or null with none), and the two choices, each a button that opens the person's own page. Set by
+   * the Accepted email alone, and drawn after the first line.
+   */
+  offer?: {
+    promise: { before: string; day: string; after: string };
+    answerBy: string | null;
+    choices: { label: string; href: string }[];
+  };
 };
 
 /** The values the fingerprint draws every kind with. Fixed: never a person's. */
@@ -143,6 +169,8 @@ export const OUTCOME_SAMPLE: OutcomeValues = {
   firstName: "Sample",
   meeting: { at: new Date("2030-01-15T14:00:00Z"), mode: "in-person", place: "Sample place", link: "" },
   senderName: "Sample sender",
+  // Read by the Accepted email alone: every sentence it can carry, the day to answer by included.
+  offer: { week1: "Mon 14 Jan", groupsBy: "Wed 9 Jan", replyBy: "Fri 4 Jan" },
 };
 
 /**
@@ -158,7 +186,6 @@ export const OUTCOME_SAMPLE_MOVED: OutcomeValues = {
 export const OUTCOME_LINK_LABEL = "Open your application on the site";
 
 const EVENTS_SENTENCE = "We’d love to see you at our events.";
-const COMING_SENTENCE = "Open your application to tell us you’re coming, or let us know if you can’t make it.";
 const NO_THIS_TIME = "We can’t offer you a place this time.";
 const SIGN_OFF = "NAISI";
 /** The email's own way to say no more: a reply reaches the society's inbox. The page says it with the address. */
@@ -168,6 +195,13 @@ export const INTERVIEW_MOVED_FIRST = "We’ve found a new time for our conversat
 /** The interview email's closing line, its first words in bold. */
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
+/** A place's subject: "You’re in: {course}, {term}". */
+export const offerSubject = (course: string, term: string) => `You’re in: ${course}, ${term}`;
+/** "Week 1 starts on Mon 15 Feb.", after the welcome, in the email. */
+export const weekOneStartsOn = (day: string) => `Week 1 starts on ${day}.`;
+/** What follows the promised day in the email: the page says the promise alone. */
+export const OFFER_ASK_AGAIN = ". If you can’t make it, you can ask for a different one then.";
+export { ACCEPT_MY_PLACE, DECLINE_THE_PLACE, OFFER_CONFIRMED_BY, OFFER_WELCOME, answerBy };
 
 /** "Hi Bea,", or "Hi there," with no name. */
 export const greetingOf = (firstName: string | undefined) => `Hi ${(firstName ?? "").trim() || "there"},`;
@@ -198,8 +232,28 @@ function outcomeLinesRaw(
   const base = { button: null, linkLabel: link };
   switch (kind) {
     case "accept": {
-      const received = `You have a place on ${v.course}, ${v.term}.`;
-      return { ...base, subject: ownSubject || `You have a place on ${v.course}, ${v.term}`, received, paragraphs: [COMING_SENTENCE, ...own, ...said] };
+      // A place offered before the groups are made: the day the group is promised by, the day to answer by, and the
+      // two choices, which open the person's page and record nothing there. The decider's note and the intake's own
+      // wording, when there are some, come after the promise.
+      const offer = v.offer ?? null;
+      const week1 = offer?.week1.trim() ?? "";
+      const replyBy = offer?.replyBy.trim() ?? "";
+      return {
+        ...base,
+        subject: ownSubject || offerSubject(v.course, v.term),
+        greeting: greetingOf(v.firstName),
+        received: week1 ? `${OFFER_WELCOME} ${weekOneStartsOn(week1)}` : OFFER_WELCOME,
+        paragraphs: [...own, ...said],
+        offer: {
+          promise: { before: `${OFFER_CONFIRMED_BY} `, day: offer?.groupsBy.trim() ?? "", after: OFFER_ASK_AGAIN },
+          answerBy: replyBy ? answerBy(replyBy) : null,
+          choices: [
+            { label: ACCEPT_MY_PLACE, href: v.applicationUrl },
+            { label: DECLINE_THE_PLACE, href: v.applicationUrl },
+          ],
+        },
+        signOff: SIGN_OFF,
+      };
     }
     case "lets-talk": {
       const received = `Thank you for applying to ${v.course}, ${v.term}. We’d like to talk with you.`;

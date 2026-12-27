@@ -2,7 +2,13 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
-import { londonWallClockOf } from "@/lib/courses/weekPlan";
+import { isValidDateKey, londonWallClockOf } from "@/lib/courses/weekPlan";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
+import { formatRunStartShort } from "@/lib/courses/window";
+import type { OfferDays } from "../apply/offerDays";
+import { accessOfIntake } from "../review/world";
+import { countPlaces } from "./places";
 import type { SessionUser } from "@/lib/firebase/session";
 import { namesFor } from "../../editor/people";
 import { isId } from "../../keys";
@@ -21,12 +27,15 @@ import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen } from "./state";
-import { EMAIL_KIND_OF, NOT_FOUND_ERROR, OUTCOME_LABEL, type DecideOutcome } from "./model";
+import { EMAIL_KIND_OF, NOT_FOUND_ERROR, ONLY_THE_INVITED_COURSES_DECIDERS, OUTCOME_LABEL, SENT_BEFORE_A_COPY, testFirst, type DecideOutcome } from "./model";
+import { placeDaysNow, type PlaceDays } from "./placeDays";
+import type { DecisionSend } from "../review/decision";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { outcomeTestStanding } from "./outcomeTest";
 import { firstNameOf } from "./sendOne";
-import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind } from "./words";
+import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind, type OutcomeLines } from "./words";
 import { own } from "../../keys";
+import { isSecondPlaceBeside } from "../heldAlongside";
 
 /**
  * THE READS BEHIND READY TO SEND, ON HOLD AND INTERVIEWS: deciders only (an
@@ -60,8 +69,16 @@ export type ReadyRow = {
   tested: boolean;
   /** This accept, or this suggestion of an invitation-only course, is a second place this term. */
   secondPlace: boolean;
-  /** The caller may send it: false for a lead on a second place. */
+  /**
+   * The caller may send it: false for a lead on a second place, and for a suggestion of a course people join by
+   * invitation (which IS an invitation to it) when the caller is neither an admin nor that course's own lead, the
+   * refusal the send itself would give.
+   */
   mayPress: boolean;
+  /** Not the caller's to send because it invites somebody to a course they do not lead: the send's own refusal, said on the row. */
+  notTheirs: string | null;
+  /** A place that cannot go yet, in the sentence its send would be refused with (no day for groups to go out, or the day to reply by gone). */
+  blocked: string | null;
   /** The course a second place's email is about: the invited course for an invitation, else this one. */
   secondPlaceCourse: string;
   /** The second place is an INVITATION to an invitation-only course, to be accepted on its page. */
@@ -89,7 +106,12 @@ export type HoldRow = {
 };
 
 /** A decision that was sent and whose email did not go: it can be sent again from its row. */
-export type EmailNotSentRow = { uid: string; name: string; kindLabel: string };
+/**
+ * A sent decision whose email did not go, offered "Send the email again". `notTheirs` is the sentence the resend would
+ * be refused with when the email is an invitation to a course the caller may not invite to (it is that course's to
+ * send), and then the row offers no button; null otherwise.
+ */
+export type EmailNotSentRow = { uid: string; name: string; kindLabel: string; notTheirs: string | null };
 
 export type InterviewRow = {
   uid: string;
@@ -118,15 +140,22 @@ export type ReadyView = {
   sendable: number;
   /** The society's shared inbox, which a test can be sent to beside the decider's own address, or null when none is set. */
   sharedInbox: string | null;
+  /** The day places sent from now ask to be answered by: the stored day ("2027-01-22") and how the site says it, or nulls. */
+  replyBy: { key: string | null; label: string | null };
+  /** Why no place can go now, in the one sentence a send of one would be refused with; null while places can go. */
+  placesBlocked: string | null;
 };
 
-/** Who holds a place on another intake of the term, from every application of the term. */
+/**
+ * Who a place on this intake would be a SECOND place for: everybody holding a place on another intake of the term
+ * that a place here is a second place beside (`isSecondPlaceBeside`), from every application of the term.
+ */
 async function placeHolders(db: Firestore, termId: string, intakeId: string): Promise<Set<string>> {
   const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).get();
   const held = new Set<string>();
   for (const doc of snap.docs) {
     const read = normaliseIntakeApplication(doc.id, doc.data());
-    if (read && read.intakeId !== intakeId && holdsAPlace(read)) held.add(read.uid);
+    if (read && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read)) held.add(read.uid);
   }
   return held;
 }
@@ -155,6 +184,9 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   const interviews: InterviewRow[] = [];
   const emailNotSent: EmailNotSentRow[] = [];
   const rawDecisions = await rawDecisionDocs(db, termId, intakeId);
+  // Whether a place can go now: the day groups go out, as the intake's run stores it, and the day to reply by.
+  const placeDays = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
+  const placesBlocked = placeDays.ok ? null : placeDays.error;
   for (const app of world.applications) {
     const decision = world.decisions.get(app.uid);
     if (!decision || !isReviewable(app) || !canDecide(user, world.access, { termId, intakeId, uid: app.uid })) continue;
@@ -168,7 +200,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       const marks = raw ? own(raw, "emails") : undefined;
       const mark = marks && typeof marks === "object" ? (own(marks as Record<string, unknown>, `r${n}`) as Record<string, unknown> | undefined) : undefined;
       if (decision.reversals[n - 1].message && !(mark && typeof mark === "object" && (mark.doneAt || mark.outcome === "went"))) {
-        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL.reversal });
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL.reversal, notTheirs: null });
       }
     }
     if (decision.hold && !decision.wasSent) {
@@ -204,6 +236,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       const marks = raw ? own(raw, "emails") : undefined;
       const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
       const lastOutcome = decision.sent[at].outcome;
+      const invited = lastOutcome === "suggest" ? inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null) : null;
       // An interview sent with a day and a time went as the Interview email; one sent with a booking link, the Let’s talk.
       const sentKind =
         lastOutcome === "interview" && app.result?.meeting
@@ -212,7 +245,11 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
             ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null))
             : null;
       if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went"))) {
-        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind] });
+        // An invitation a suggestion made is sent again by whoever may invite to that course, as it was sent at first.
+        const invitedEntry = invited ? own(world.context.term.programmes, invited.intakeId) : undefined;
+        const mayResend =
+          invited === null || (invitedEntry !== undefined && canDecide(user, accessOfIntake(termId, invited.intakeId, invitedEntry), { termId, intakeId: invited.intakeId, uid: app.uid }));
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs: mayResend ? null : ONLY_THE_INVITED_COURSES_DECIDERS });
       }
     }
     const pending = pendingOutcome(decision);
@@ -227,6 +264,10 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       kind === null ||
       (target ? targetSettings !== undefined && outcomeTestStanding(second ? "second-place" : "invitation", targetSettings).state === "fresh" : settings !== null && outcomeTestStanding(kind, settings).state === "fresh");
     const suggestedName = decision.suggestedIntake ? (own(world.context.term.programmes, decision.suggestedIntake.intakeId)?.name ?? "") : "";
+    // A suggestion of a course joined by invitation IS an invitation to it: only an admin or that course's own lead sends it.
+    const targetEntry = target ? own(world.context.term.programmes, target.intakeId) : undefined;
+    const theirs =
+      target === null || (targetEntry !== undefined && canDecide(user, accessOfIntake(termId, target.intakeId, targetEntry), { termId, intakeId: target.intakeId, uid: app.uid }));
     ready.push({
       uid: app.uid,
       name: app.displayName,
@@ -241,7 +282,9 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       secondPlace: second,
       secondPlaceCourse: target ? target.name : world.context.entry.name,
       secondPlaceInvitation: target !== null,
-      mayPress: !second || role === "admin",
+      mayPress: (!second || role === "admin") && theirs,
+      notTheirs: theirs ? null : ONLY_THE_INVITED_COURSES_DECIDERS,
+      blocked: outcome === "accept" ? placesBlocked : null,
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),
       byLine: outcome === "interview" ? "Own message written" : `Decided by ${by(decision.decidedByUid)}${decision.decidedAt ? `, ${day(decision.decidedAt)}` : ""}`,
@@ -266,9 +309,80 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       interviews,
       tests,
       emailNotSent,
-      sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace).length,
+      sendable: ready.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null).length,
       sharedInbox: sharedInboxAddress(),
+      replyBy: { key: world.settings?.offerReplyBy ?? null, label: dayOfKey(world.settings?.offerReplyBy ?? null) },
+      placesBlocked,
     },
+  };
+}
+
+/** A civil date as the site says it ("Fri 22 Jan"), or null. */
+function dayOfKey(key: string | null): string | null {
+  return key ? (formatRunStartShort(key) ?? null) : null;
+}
+
+/** The day the intake's groups go out, as its run stores it, or null with no run or no day. */
+async function groupsGoOutOf(db: Firestore, runId: string | null): Promise<string | null> {
+  return runId ? readGroupsGoOut(db, runId) : null;
+}
+
+/**
+ * The days a place sent NOW would carry, or the sentence its send would be refused with, asked in the send's own
+ * order (`./placeDays.ts`): the day to reply by set for offers, never one already gone; then the day groups go out,
+ * which the place promises.
+ */
+function daysNow(settings: Pick<IntakeSettingsDoc, "offerReplyBy"> | null, week1: string | null, groupsGoOutOn: string | null, now: Date): PlaceDays {
+  return placeDaysNow({ replyBy: settings?.offerReplyBy ?? null, week1, groupsGoOutOn }, now);
+}
+
+/**
+ * A place's email as it would go to this person now, for the panel's confirm; null when it cannot be drawn (a copy of
+ * the site that does not know its own address), so the panel is still read and its press is refused as a send would be.
+ */
+function placeEmailFor(
+  termId: string,
+  intakeId: string,
+  course: string,
+  term: string,
+  settings: Pick<IntakeSettingsDoc, "outcomeWording"> | null,
+  displayName: string,
+  days: OfferDays,
+): PreviewView | null {
+  try {
+    const drawn = drawOutcome({
+      kind: "accept",
+      to: "",
+      termId,
+      intakeId,
+      course,
+      term,
+      message: "",
+      bookingLink: "",
+      otherCourse: "",
+      wording: settings?.outcomeWording.accept ?? null,
+      firstName: firstNameOf(displayName),
+      offer: days,
+    });
+    return previewOf(drawn.lines);
+  } catch {
+    return null;
+  }
+}
+
+/** An email as drawn, as a screen shows it: its words and nothing of where it goes. */
+function previewOf(lines: OutcomeLines): PreviewView {
+  return {
+    subject: lines.subject,
+    greeting: lines.greeting ?? null,
+    first: lines.received,
+    paragraphs: lines.paragraphs,
+    button: lines.button,
+    signOff: lines.signOff ?? null,
+    link: lines.linkLabel,
+    offer: lines.offer
+      ? { promise: lines.offer.promise, answerBy: lines.offer.answerBy, choices: lines.offer.choices.map((choice) => choice.label) }
+      : null,
   };
 }
 
@@ -380,10 +494,22 @@ export type PreviewView = {
   /** The last line, for the kinds that are signed off; null for the rest. */
   signOff: string | null;
   link: string;
+  /**
+   * A place's promise (its day apart, as the email draws it in bold), its day to answer by, and the words of its two
+   * choices; null for every other kind.
+   */
+  offer: { promise: { before: string; day: string; after: string }; answerBy: string | null; choices: string[] } | null;
 };
 
-/** The email exactly as that person would get it, for a decider. No address is in it. */
-export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PreviewView>> {
+/** A read that can also be refused because what it would draw cannot be drawn now: a place with no day to promise. */
+export type OfferAnswer<T> = Answer<T> | { ok: false; status: 409; error: string };
+
+/**
+ * The email exactly as that person would get it, for a decider. No address is in it. A place is drawn with the days
+ * it would carry if it went now; while it could not go (no day for groups to go out, or the day to reply by gone),
+ * the answer is the sentence its send would be refused with.
+ */
+export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<OfferAnswer<PreviewView>> {
   if (!isIdPart(uid)) return notFound();
   // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
   if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
@@ -402,6 +528,12 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   if (!kind) return notFound();
   const other = decision.suggestedIntake ? own(world.context.term.programmes, decision.suggestedIntake.intakeId) : undefined;
   const invitedSettings = target ? (await invitedCoursesSettings(db, termId, world.context.term.programmes, [decision]))[target.intakeId] : undefined;
+  let offer: OfferDays | null = null;
+  if (kind === "accept") {
+    const days = daysNow(world.settings, world.context.entry.week1, await groupsGoOutOf(db, world.context.entry.runId), new Date());
+    if (!days.ok) return { ok: false, status: 409, error: days.error };
+    offer = days.days;
+  }
   const drawn = drawOutcome({
     kind,
     to: "",
@@ -415,19 +547,9 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
     otherCourse: other?.name ?? "",
     wording: target && (kind === "invitation" || kind === "second-place") ? (invitedSettings?.outcomeWording[kind] ?? null) : (world.settings?.outcomeWording[kind] ?? null),
     firstName: app ? firstNameOf(app.displayName) : "",
+    offer,
   });
-  return {
-    ok: true,
-    value: {
-      subject: drawn.lines.subject,
-      greeting: drawn.lines.greeting ?? null,
-      first: drawn.lines.received,
-      paragraphs: drawn.lines.paragraphs,
-      button: drawn.lines.button,
-      signOff: drawn.lines.signOff ?? null,
-      link: drawn.lines.linkLabel,
-    },
-  };
+  return { ok: true, value: previewOf(drawn.lines) };
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +601,30 @@ export type PanelView = {
   firstName: string;
   course: string;
   term: string;
+  /**
+   * Offering a place, while one could be chosen here: the places left after this one (null with no number set), the
+   * places waiting in Ready to send, the day a place sent now asks to be answered by, the Accepted email's test, why
+   * a place could not go now, and the email as it would go to this person. Null once something final has been sent,
+   * and after an interview until they have met.
+   */
+  offer: {
+    placesLeft: number | null;
+    ready: number;
+    replyBy: string | null;
+    /** The Accepted email's test, while it counts: its day, and whether it was the caller's. */
+    tested: { on: string | null; byYou: boolean } | null;
+    /** The refusal a send would give for want of that test, or null. */
+    untested: string | null;
+    /** The refusal a send would give for want of a day to promise, or because the day to reply by has gone, or null. */
+    blocked: string | null;
+    email: PreviewView | null;
+  } | null;
+  /**
+   * A place that was sent: the day it asked to be answered by ("Fri 22 Jan", or null when it asked for none), and
+   * whether "Read the email" has an email to show (`readSentOffer`): the copy kept when it went, or for a place sent
+   * before copies were kept, the email drawn from today's words. Null for anything else.
+   */
+  sentOffer: { replyBy: string | null; readable: boolean } | null;
   /** Pangram's check and Claude's read, and when and by whom each was last run. PRESENT FOR AN ADMIN ALONE: the key is absent from everybody else's payload. */
   assessment?: AssessmentBlock;
 };
@@ -518,6 +664,48 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
     assessment = await assessmentBlockOf(db, intakeId, (raw as Record<string, unknown> | undefined)?.assessment, current);
   }
   const outcome = (waiting ?? (decision?.wasSent ? lastSentOutcome(decision) : decision?.outcome ?? null)) as DecideOutcome | null;
+  // Offering a place, where one could be chosen: as the panel's own choices allow it.
+  const mayOffer = state === "open" || state === "waiting-list" || (state === "interview-sent" && decision?.interview.metAt != null);
+  let offer: PanelView["offer"] = null;
+  if (mayOffer) {
+    const entry = world.context.entry;
+    const held = countPlaces(entry.places, world.applications, { termId, intakeId, exceptUid: uid }).held;
+    const ready = world.applications.filter((each) => each.uid !== uid && pendingOutcome(world.decisions.get(each.uid) ?? null) === "accept").length;
+    const days = daysNow(world.settings, entry.week1, await groupsGoOutOf(db, entry.runId), new Date());
+    const standing = world.settings ? outcomeTestStanding("accept", world.settings) : ({ state: "none" } as const);
+    const fresh = standing.state === "fresh" ? standing : null;
+    offer = {
+      placesLeft: entry.places === null ? null : entry.places - held - ready - 1,
+      ready,
+      replyBy: dayOfKey(world.settings?.offerReplyBy ?? null),
+      tested: fresh ? { on: fresh.at ? londonDayLabel(fresh.at) : null, byYou: fresh.byUid === user.uid } : null,
+      untested: fresh ? null : testFirst(OUTCOME_KIND_LABEL.accept),
+      blocked: days.ok ? null : days.error,
+      email: days.ok ? placeEmailFor(termId, intakeId, entry.name, world.context.term.round.label, world.settings, app.displayName, days.days) : null,
+    };
+  }
+  // A place that was sent: its own day to reply by, and whether "Read the email" has an email to show.
+  let sentOffer: PanelView["sentOffer"] = null;
+  if (state === "sent" && last?.outcome === "accept" && app.result?.outcome === "accept" && decision) {
+    const entry = world.context.entry;
+    const needsDay = !last.copy && !last.groupsBy;
+    const shown = sentPlaceEmail(
+      {
+        termId,
+        intakeId,
+        courseName: entry.name,
+        term: world.context.term.round.label,
+        week1: entry.week1,
+        settings: world.settings,
+        displayName: app.displayName,
+        result: app.result,
+        last,
+        second: sentSecond(raw as Record<string, unknown> | undefined, decision.sent.length - 1),
+      },
+      needsDay ? await groupsGoOutOf(db, entry.runId) : null,
+    );
+    sentOffer = { replyBy: dayOfKey(app.result.replyBy), readable: shown !== null };
+  }
   return {
     ok: true,
     value: {
@@ -552,7 +740,111 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       firstName: firstNameOf(app.displayName),
       course: world.context.entry.name,
       term: world.context.term.round.label,
+      offer,
+      sentOffer,
       ...(assessment ? { assessment } : {}),
     },
   };
+}
+
+/**
+ * "READ THE EMAIL", as a decider reads it: the email a place's send kept, its subject and plain-text part exactly as
+ * they went (`kept`); or, for a place sent before the site kept a copy of each one, the email drawn from today's words
+ * with the days that send stored (or, with none stored, the days the intake gives now), under the one line that says
+ * so. No address is in either.
+ */
+export type SentEmailView = { kept: true; subject: string; text: string } | { kept: false; note: string; email: PreviewView };
+
+/**
+ * A sent place's email as "Read the email" shows it, or null when there is nothing to show: a place sent before the
+ * site kept a copy, with no day for its groups stored on the send or set on the intake now, cannot be drawn.
+ */
+function sentPlaceEmail(
+  input: {
+    termId: string;
+    intakeId: string;
+    courseName: string;
+    term: string;
+    week1: string | null;
+    settings: Pick<IntakeSettingsDoc, "outcomeWording"> | null;
+    displayName: string;
+    result: { message: string; replyBy: string | null };
+    last: DecisionSend;
+    second: boolean;
+  },
+  groupsGoOutOn: string | null,
+): SentEmailView | null {
+  const { last } = input;
+  if (last.copy) return { kept: true, subject: last.copy.subject, text: last.copy.text };
+  const kind: OutcomeEmailKind = input.second ? "second-place" : "accept";
+  const groupsBy = last.groupsBy ?? (groupsGoOutOn && isValidDateKey(groupsGoOutOn) ? groupsGoOutOn : null);
+  if (kind === "accept" && !groupsBy) return null;
+  try {
+    const drawn = drawOutcome({
+      kind,
+      to: "",
+      termId: input.termId,
+      intakeId: input.intakeId,
+      course: input.courseName,
+      term: input.term,
+      message: input.result.message,
+      bookingLink: "",
+      otherCourse: "",
+      wording: input.settings?.outcomeWording[kind] ?? null,
+      firstName: firstNameOf(input.displayName),
+      offer:
+        kind === "accept"
+          ? { week1: dayOfKey(last.week1 ?? input.week1) ?? "", groupsBy: dayOfKey(groupsBy) ?? "", replyBy: dayOfKey(last.replyBy ?? input.result.replyBy) ?? "" }
+          : null,
+    });
+    return { kept: false, note: SENT_BEFORE_A_COPY, email: previewOf(drawn.lines) };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a send entry, as stored, is a second place's. */
+function sentSecond(raw: Record<string, unknown> | undefined, at: number): boolean {
+  const entry = raw && Array.isArray(raw.sent) ? (raw.sent[at] as Record<string, unknown> | undefined) : undefined;
+  return entry?.second === true;
+}
+
+/**
+ * "READ THE EMAIL": a place's email as that person was sent it, for the intake's deciders alone (an admin, or its
+ * lead): the copy its send kept, or for a place sent before copies were kept, the email drawn from today's words under
+ * the line that says so (`SentEmailView`). Everybody else, the applicant included, is told "Not found", and so is
+ * anything that is not a place sent, or an older place that cannot be drawn. No address is in it.
+ */
+export async function readSentOffer(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<SentEmailView>> {
+  if (!isId(termId) || !isIdPart(intakeId) || !isIdPart(uid)) return notFound();
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  if (!(await isDeciderOn(db, user, termId, intakeId))) return notFound();
+  const world = await loadWorld(db, termId, intakeId);
+  if (!world) return notFound();
+  if (!canDecide(user, world.access, { termId, intakeId, uid })) return notFound();
+  const app = world.applications.find((each) => each.uid === uid);
+  const decision = world.decisions.get(uid) ?? null;
+  if (!app || !app.result || app.result.outcome !== "accept" || !decision || decision.unreadable || decision.sent.length === 0) return notFound();
+  const at = decision.sent.length - 1;
+  const last = decision.sent[at];
+  if (last.outcome !== "accept") return notFound();
+  const raw = (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data();
+  const entry = world.context.entry;
+  const needsDay = !last.copy && !last.groupsBy;
+  const shown = sentPlaceEmail(
+    {
+      termId,
+      intakeId,
+      courseName: entry.name,
+      term: world.context.term.round.label,
+      week1: entry.week1,
+      settings: world.settings,
+      displayName: app.displayName,
+      result: app.result,
+      last,
+      second: sentSecond(raw, at),
+    },
+    needsDay ? await groupsGoOutOf(db, entry.runId) : null,
+  );
+  return shown ? { ok: true, value: shown } : notFound();
 }

@@ -25,6 +25,7 @@ import {
   decideReply,
 } from "./replyRules";
 import { ApplyRefusal, openContext, type Applicant } from "./store";
+import { isSecondPlaceBeside } from "../heldAlongside";
 
 /**
  * A PERSON'S ANSWER TO WHAT THEY WERE SENT, written in one transaction.
@@ -122,8 +123,8 @@ export async function recordIntakeReply(
       );
       for (const doc of mine.docs) {
         const other = normaliseIntakeApplication(doc.id, doc.data());
-        if (!other || other.termId !== termId || other.uid !== user.uid || other.intakeId === intakeId) continue;
-        if (holdsAPlace(other)) {
+        if (!other || other.uid !== user.uid) continue;
+        if (holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other)) {
           const there = own(ctx.term.programmes, other.intakeId);
           throw new ApplyRefusal(409, alreadyHoldsAPlace(there ? there.name : ""));
         }

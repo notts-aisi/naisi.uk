@@ -13,7 +13,8 @@ type Props = {
  * per-course term is sent: a place, an invitation to talk, an interview with a
  * day and a time, another course's name, an invitation to an invitation-only
  * course, the waiting list, a kind no, a reversal and a second place. One
- * template for all nine, because they differ only in their words.
+ * template for all nine, because they differ only in their words. A place's
+ * two choices are buttons that open the person's own page, and nothing more.
  *
  * EVERY SENTENCE COMES FROM `outcomeLines`
  * (`src/lib/applications/intakes/decide/words.ts`), and this file writes none
@@ -55,11 +56,32 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
           </Text>
         </Section>
       ) : null}
+      {lines.offer ? (
+        <Text style={paragraph}>
+          {lines.offer.promise.before}
+          <strong>{lines.offer.promise.day}</strong>
+          {lines.offer.promise.after}
+        </Text>
+      ) : null}
       {lines.paragraphs.map((text, at) => (
         <Text key={at} style={paragraph}>
           {text}
         </Text>
       ))}
+      {lines.offer?.answerBy ? (
+        <Text style={paragraph}>
+          <strong>{lines.offer.answerBy}</strong>
+        </Text>
+      ) : null}
+      {lines.offer
+        ? lines.offer.choices.map((choice, at) => (
+            <Section key={at} style={choiceRow}>
+              <Button href={choice.href} style={at === 0 ? choiceFirst : choiceOther}>
+                {choice.label}
+              </Button>
+            </Section>
+          ))
+        : null}
       {lines.closing ? (
         <Text style={paragraph}>
           <strong>{lines.closing.strong}</strong>
@@ -106,6 +128,35 @@ const cardLine: React.CSSProperties = {
   color: "#27272a",
   margin: "0",
   whiteSpace: "pre-line",
+};
+
+const choiceRow: React.CSSProperties = { margin: "0 0 8px" };
+
+const choiceFirst: React.CSSProperties = {
+  display: "block",
+  backgroundColor: "#1c2c6c",
+  color: "#ffffff",
+  fontSize: "15px",
+  fontWeight: 600,
+  textAlign: "center",
+  textDecoration: "none",
+  padding: "12px 18px",
+  borderRadius: "8px",
+};
+
+const choiceOther: React.CSSProperties = {
+  display: "block",
+  backgroundColor: "#ffffff",
+  color: "#1c2c6c",
+  fontSize: "15px",
+  fontWeight: 600,
+  textAlign: "center",
+  textDecoration: "none",
+  padding: "11px 18px",
+  borderRadius: "8px",
+  borderWidth: "1px",
+  borderStyle: "solid",
+  borderColor: "#1c2c6c",
 };
 
 const cta: React.CSSProperties = {

@@ -312,6 +312,17 @@
   }
 }
 
+/* A place's page: the course's crest and its name with the term, above "You're in". */
+.courseLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* Small phones. */
 @media (max-width: 36rem) { /* --bp-sm */
   .page {

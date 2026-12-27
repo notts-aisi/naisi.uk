@@ -2983,6 +2983,58 @@ exactly those, so the screen asks again about that one set and its yes sends tha
 another reason stays on the list for an ordinary press). An invitation holds no place until it is accepted, so its send is never asked, and an applicant
 never reads a number of places.
 
+**A place offered before the groups are made.** Every place an intake sends is offered without a group: no offer
+names one yet. It PROMISES A DAY: the person's group's day, time and campus will be confirmed by the day the intake's
+groups go out, as its run stores it (`groupsGoOutOn`, set in Settings under Dates or on the Groups tab). With no such
+day no place is sent, by one send or by "Send n now", and the refusal says to set it and where; with one already gone
+in London none is sent either, and the refusal says groups were due to go out on that day, sending nobody to move it,
+because the day is what everybody already offered was promised (`intakes/apply/offerDays.ts`, `offerPromise`). The
+day a place promised is copied onto the person's own `result.groupsBy` and onto its send's entry, so their page says
+the day THEY were promised whatever the intake's day becomes, and Settings says under that field how many places
+sent and not withdrawn promised the day stored now ("Changing this does not tell them."). It may ask for AN ANSWER BY A
+DAY: the intake's
+`offerReplyBy`, set on Ready to send through the intake's own settings route by the lead or an admin (never a day
+already gone), is copied at each send of a place onto the person's `result.replyBy` and onto that send's entry in
+`sent[]`, so changing it later leaves the places already sent as they were; with none set a place asks for none, and an
+invitation and a second place carry none. A send whose day to reply by has gone is refused. Nothing lapses on the
+day: an answer after it is taken, and once it has passed the person's page stops asking for it. The send's entry also
+keeps the days its email named (`groupsBy`, `week1`) and, for every place, the email's subject and plain-text part as
+the mail door was handed them (`subject`, `text`, drawn by `outcomeCopy` in `src/lib/email/intakeOutcome.ts`). "Read
+the email" on the application shows that copy, to the intake's deciders alone; a place sent before copies were kept
+is shown drawn from today's words, under the line "Sent before the site kept a copy. This is how that email reads
+today." "SEND THE EMAIL AGAIN" on a place never tells somebody a day that has passed or a day they were not told
+(`decide/resend.ts`, `decide/placeDays.ts`): an email whose claim was never let go may have reached them, so it goes
+with the days stored on its send, and is refused once its day to reply by or its promised day has passed; an email
+whose claim was let go told them nothing, so it goes with the days a first send would use today, refused as a first
+send is, and those become the days stored on it and on the person's result. An invitation a suggestion made is sent
+again only by an admin or the invited course's own lead, as it was sent at first.
+
+"OFFER AND SEND NOW" on one application decides a place and sends it in the one transaction of a send
+(`sendDecision` with `offerNow`, through `POST …/decide/send`), after a confirm that says they appear on People as
+Offered, the day to reply by, that applications stay open with the places left, the email itself and its test. It is
+offered where the decide panel could choose a place (never after something final, and after an interview only once
+they have met), it replaces whatever was decided and waiting or on hold, and every refusal of a send is asked of it;
+refused, nothing is decided either. "Add to Ready to send" is the decision alone, as before. A second place goes from
+Ready to send, where an admin writes the message. The person is on People as Offered the moment it is sent.
+
+The person's page for a place says when the course starts, the day their group is promised by with the two steps
+(accept, then check when they are free; the group email follows), the day to answer by, and two choices: "Accept my
+place", recorded as "I'm coming" is, and "Decline", today's "I can't make it", asked once more with its optional
+reason. Somebody Publish has told their group is promised no group "by email" (a placement nobody has told is as no
+seat there). After "Decline" the page says what they
+told us and nothing that says they are in or that applications are being read. Both choices in the email only OPEN that page: following a link records nothing, so a mail scanner answers
+for nobody. Nobody is given a seat in a group by any of it.
+
+WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecondPlaceBeside`), asked by every place
+that decides it: planning an invitation, the decide panel's and Ready to send's reads, the send (and so "Send n now"),
+and the person's own yes to an invitation. Today it answers yes for any other intake of the term.
+
+The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
+{day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,
+`applicationsStandOf`, "Rolling: {n} since."), for its deciders, from the intake's dates and two counts
+(`intakes/review/earlyRound.ts`). Where one person's place and group stand, as the Offers view draws them, are two pure
+answers in `decide/offerStands.ts`; the group can only be "not told yet" until an offer can name one.
+
 **The older catalogue** (`listPublishedCourses`) never draws a run an intake names as a course's run
 (`runsNamedByAnIntake`, one read of the per-course terms, failing closed): an offer leaves such a run at Applications
 open for the whole term and it has no dates of its own, so the intake speaks for it. A run nobody names, and a combined
@@ -2993,13 +3045,18 @@ again.
 **The emails** (`decide/words.ts`, `src/emails/ApplicationOutcomeEmail.tsx`, `src/lib/email/intakeOutcome.ts`)
 are nine kinds, all transactional: accepted, Let's talk (an interview sent the older way), Interview, another
 course, invitation, waiting list, not this time, a reversal and a second place. Every sentence comes from
-`outcomeLines` and the template writes none of its own. The Interview and the waiting list greet the person
+`outcomeLines` and the template writes none of its own. The accepted email is a place offered before the groups
+are made: "You're in: [course], [term]", when week 1 starts, the day the group is promised by (in bold), "Please
+answer by [day]." when there is one, and two buttons, "Accept my place" and "Decline", each opening the person's
+page; it greets them by the first name on their application and is signed off, and it is never drawn without the
+day it promises. The Interview and the waiting list greet the person
 by the first name on their application, have no button and are signed off; the Interview gives the day and
 time in London, the place or the link, the decider's line signed with their first name (as staff are named to
 applicants), and "If you can't make it, reply to this email and we'll find another time." The waiting list
 says its one sentence, the decider's own words after it, and nothing about places or chances. A reply to
-any of them goes to the site's own reply address, the society's inbox, never to a person's address. The seven
-older kinds are drawn exactly as before, so their recorded tests stay current (the fingerprints are pinned in
+any of them goes to the site's own reply address, the society's inbox, never to a person's address. Six of the
+seven older kinds are drawn exactly as before, so their recorded tests stay current; the accepted email's words
+changed, so its earlier tests went stale and each intake sends itself the Accepted test again (the fingerprints are pinned in
 `tests/intake-waiting-list-and-interview.test.mjs`); the Interview's fingerprint covers its remote form too. Each kind has its own test to yourself per intake (`POST …/decide/test`, `decide/outcomeRecord.ts`),
 recorded in `intakeSettings.emailTests.<kind>` with a fingerprint of the wording (`decide/outcomeTest.ts`,
 which extends the confirmation test's mechanism), and a send of a kind with no current test is refused. A

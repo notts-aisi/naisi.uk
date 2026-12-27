@@ -131,6 +131,15 @@ export const INTERVIEW_SAME_AS_BEFORE = "They already have that day, time and pl
 export const INTERVIEW_CHANGED_SINCE = "This application changed since you opened it. Close this and open it again.";
 export const INTERVIEW_TIME_GONE_RESEND = "That interview’s time has passed, so its email is not sent again. Change the interview to a new time instead.";
 export const SENT_TOO_OFTEN = "This application has had twelve decisions sent. Ask an admin to look at the record.";
+/** An offer would ask to be answered by a day already gone in London: "The day to reply by, Fri 22 Jan, has passed. …" */
+export const replyByGone = (day: string) => `The day to reply by, ${day}, has passed. Change it on Ready to send, then send this again.`;
+/** A place's email that may already have reached the person is not sent again asking for a day that has gone. */
+export const replyByGoneResend = (day: string) => `That offer’s day to reply by, ${day}, has passed, so its email is not sent again.`;
+/**
+ * "Read the email" for a place sent before the site kept a copy of each one: the email is drawn from today's words,
+ * under this line.
+ */
+export const SENT_BEFORE_A_COPY = "Sent before the site kept a copy. This is how that email reads today.";
 export const DECIDED_OFFLINE = "This decision cannot be read, so it cannot be changed. Ask an admin.";
 export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which only an admin can send. An admin will send it.";
 export const NEEDS_THE_MESSAGE = "A second place goes with your message to them. Write it first.";
@@ -174,6 +183,66 @@ export function sendAnywayLabel(emailing: { name: string } | { count: number }):
   if ("name" in emailing) return `Send anyway and email ${emailing.name.trim() || "them"}`;
   return `Send anyway and email ${emailing.count} ${emailing.count === 1 ? "person" : "people"}`;
 }
+
+/**
+ * "Offer a place" on one application, and the dialog "Offer and send now" opens: a place decided and sent in one press,
+ * after asking once more. The day, the counts and the name are filled in from what the server read.
+ */
+export const OFFER_PLACE = {
+  title: "Offer a place",
+  sendNow: "Offer and send now",
+  addToReady: "Add to Ready to send",
+  how: "Send now emails 1 person, after asking you once more. Ready to send emails nobody until you send it from there.",
+  /** "{n} places are left after this one, counting the {m} offers in Ready to send." */
+  placesLeft: (left: number, ready: number) =>
+    `${placesLeftAfter(left)}${ready > 0 ? `, counting the ${ready} ${ready === 1 ? "offer" : "offers"} in Ready to send` : ""}.`,
+  secondPlace: "This is a second place, so it goes from Ready to send, where an admin writes the message to them.",
+} as const;
+
+/** "{n} places are left after this one", "1 place is left after this one", "No places are left after this one". */
+function placesLeftAfter(left: number): string {
+  if (left <= 0) return "No places are left after this one";
+  return `${left} ${left === 1 ? "place is" : "places are"} left after this one`;
+}
+
+export const OFFER_DIALOG = {
+  title: (name: string) => `Offer ${name.trim() || "them"} a place and email them now?`,
+  onPeople: "They appear on People as Offered.",
+  /** "They have until Fri 22 Jan to say they’re coming, or that they can’t make it." Only when a day to reply by is set. */
+  until: (day: string) => `They have until ${day} to say they’re coming, or that they can’t make it.`,
+  stayOpen: "Applications stay open.",
+  /** "{n} places are left after this one, counting the {m} ready to send." */
+  placesLeft: (left: number, ready: number) => `${placesLeftAfter(left)}${ready > 0 ? `, counting the ${ready} ready to send` : ""}.`,
+  theEmail: "The email",
+  readAll: "Read all of it",
+  /** "You sent yourself a test of this email on Tue 12 Jan." */
+  testedByYou: (day: string) => `You sent yourself a test of this email on ${day}.`,
+  /** Somebody else's test, which counts for every decider of the intake. */
+  testedOn: (day: string) => `This email was tested on ${day}.`,
+  back: "Back",
+  /** A button that emails one person names them: "Offer and email {first name}". */
+  send: (firstName: string) => `Offer and email ${firstName.trim() || "them"}`,
+} as const;
+
+/** What staff read of a place once it is sent: the day it asked to be answered by, and the email as it went. */
+export const SENT_OFFER = {
+  /** "Reply by Fri 22 Jan." */
+  replyBy: (day: string) => `Reply by ${day}.`,
+  noReplyBy: "No day to reply by was set.",
+  readTheEmail: "Read the email",
+  close: "Close",
+} as const;
+
+/** Ready to send's day to reply by, which every place sent from now asks for. */
+export const REPLY_BY_SETTING = {
+  label: "Reply by",
+  hint: "Places sent from now ask to be answered by this day. Places already sent keep their own day. Nothing lapses on it.",
+  none: "No day is set: places sent now ask for no day.",
+  save: "Save the day",
+  clear: "Clear it",
+  saved: (day: string) => `Places sent from now ask for an answer by ${day}.`,
+  cleared: "Places sent from now ask for no day.",
+} as const;
 
 /** The words of "Invite to interview", the dialog a decider sends it from. */
 export const INTERVIEW_DIALOG = {
