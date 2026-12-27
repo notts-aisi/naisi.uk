@@ -91,7 +91,7 @@ export type IntakeTabInput = {
   weeks: number | null;
   /** The page on screen, whose tab is drawn whenever its page opens, so the bar always says where the reader is. */
   current?: string | null;
-  /** People join it by invitation: it takes no applications, so it has no Review, Ready to send or Application form. */
+  /** People join it by invitation: it takes no applications, so it has no Review or Application form. It keeps Ready to send. */
   invitation?: boolean;
 };
 
@@ -107,8 +107,13 @@ export function tabRowStart(rowWidth: number, current: { left: number; right: nu
   return (before ?? current).left;
 }
 
-/** The tabs of the applications a course people join by invitation does not have. */
-const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "ready", "form"]);
+/**
+ * The tabs of the applications a course people join by invitation does not
+ * have. Ready to send is not one of them: the email that invites somebody to
+ * such a course is tested on its own Ready to send, and an invitation to it
+ * waits there to be sent.
+ */
+const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "form"]);
 
 /** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
 const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
@@ -126,8 +131,9 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *  - Review, Ready to send, People, Weeks and Application form: always, as
  *    their pages hold the intake's setting up (its reviewers and batches, its
  *    email tests, its staff, its week plan, its questions); but a course
- *    people join by invitation takes no applications, so it has no Review,
- *    Ready to send or Application form;
+ *    people join by invitation takes no applications, so it has no Review
+ *    or Application form. It keeps Ready to send, where its invitation
+ *    email is tested;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go

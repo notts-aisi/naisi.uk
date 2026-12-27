@@ -3289,7 +3289,7 @@ const ROUND_READERS = new Map([
       proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;", "if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;"],
       why:
         "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role; " +
-        "and in joinsByInvitation, to tell an intake's Review, Ready to send and Application form whether the course takes applications, answering a combined form as not joined by invitation",
+        "and in joinsByInvitation, to tell an intake's Review and Application form whether the course takes applications, answering a combined form as not joined by invitation",
     },
   ],
   [
