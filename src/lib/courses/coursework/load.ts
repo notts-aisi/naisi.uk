@@ -36,7 +36,8 @@ import { BACK_TO_COURSEWORK } from "./words";
  * WHAT IS READ, after it: who holds a place on the programme, by the term's
  * own kind (`placesOn`: on a combined form `listPlaceHolders`, the People
  * tab's set by the same test, nobody before decisions have gone out; on an
- * intake `hubPlacesOn`, each place sent and still held, never somebody who
+ * intake `hubPlacesOn`, each place held, sent or given by its run alone (a
+ * learner's seat or its accepted row with nothing sent), never somebody who
  * left the run or was taken off it); the run, its live groups and its seats
  * (one equality on the run each); the run's weeks and each group's own copies;
  * every reflection, box, written answer and tick on the run, and where each
@@ -83,8 +84,8 @@ export type Gate =
 /**
  * Who holds a place on the programme now, for a reader the gate has let in:
  * a combined form's People tab set (`listPlaceHolders`), or an intake's
- * places sent and still held (`hubPlacesOn`, which asks the reader again and
- * answers a view-as session as a course that is not there).
+ * places held, sent or given by its run alone (`hubPlacesOn`, which asks the
+ * reader again and answers a view-as session as a course that is not there).
  */
 async function placesOn(
   db: Firestore,
@@ -145,9 +146,12 @@ export function placedIn(seat: CourseEnrolmentDoc | undefined | null, groups: re
  * Each person a row, with the group this viewer is shown them in and the
  * group whose weeks they read: the facilitators of the run's live groups
  * first, then everybody holding a place who facilitates none, then anybody
- * else placed in one of the run's live groups (a seat an admin made on the
- * run itself, with no place on the form behind it), who is taking part all
- * the same and whose coursework the group's pages already show.
+ * else placed in one of the run's live groups, who is taking part all the
+ * same and whose coursework the group's pages already show: on a combined
+ * form, a seat an admin made on the run itself with no place on the form
+ * behind it; on an intake, where such a seat is a place (`hubPlacesOn`),
+ * only somebody whose own record stands beside an active seat: an "I can't
+ * make it", a "No thanks", or an invitation not answered yet.
  */
 export function peopleOf(input: {
   viewer: CourseworkViewer;
@@ -198,7 +202,7 @@ export function peopleOf(input: {
   return people;
 }
 
-/** The people `peopleOf` names from their accounts: facilitators, everybody holding a place, and anybody placed with no place on the form. */
+/** The people `peopleOf` names from their accounts: facilitators, everybody holding a place, and anybody else placed in a live group. */
 export function accountsToName(groups: readonly CourseGroupDoc[], holders: readonly PlaceHolder[], seats: ReadonlyMap<string, CourseEnrolmentDoc>): string[] {
   const holding = new Set(holders.map((holder) => holder.uid));
   return [

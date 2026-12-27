@@ -25,9 +25,11 @@ import type { IntakeApplicationDoc } from "../apply/model";
  * An intake of a per-course term and a programme on a combined form are read
  * into the same facts by the loader, so a screen draws one shape. What
  * differs is only where a place is written: the person's own intake
- * application for an intake, and the combined form's application and
- * decision for a programme (read through the People tab's own model there,
- * so the two cannot disagree about who holds a place).
+ * application for an intake (or, for somebody no offer and no invitation gave
+ * a place, the intake's run alone: their seat, or its accepted row), and the
+ * combined form's application and decision for a programme (read through the
+ * People tab's own model there, so the two cannot disagree about who holds a
+ * place).
  *
  * ## Being named is not standing
  *
@@ -136,6 +138,28 @@ export type Place = {
     /** The place came by an invitation they accepted. */
     byInvitation: boolean;
   };
+  /**
+   * They have, or had, a place on the course that no offer and no invitation
+   * gave them: it is written only on the run, as their seat or the run's
+   * accepted row (somebody put on the course by hand). True whatever else is
+   * on file for them on this intake, an application on hold included. Nobody
+   * asked them whether they are coming.
+   */
+  placeWithoutOffer: boolean;
+  /**
+   * There is no application on file for them on this intake at all. True for
+   * everybody whose record here is an invitation's, answered or not (an
+   * invitation is no application), and for somebody the run alone places
+   * with no record at their own id or only an invitation's. False on a
+   * combined form, where everybody listed applied.
+   */
+  noApplication: boolean;
+  /**
+   * An application of theirs is on file here and is kept back for a check:
+   * nobody opens it until an admin lets it through. Only ever true beside
+   * `placeWithoutOffer` (a kept-back application is sent nothing).
+   */
+  applicationKeptBack: boolean;
 };
 
 /**
@@ -145,7 +169,8 @@ export type Place = {
  *  - `facilitator`: the run's groups that still meet, each one they facilitate.
  *  - `track-lead`: the run's own list of track leads.
  *  - `cover`: the registers that name them as given a session, while each holds.
- *  - `participant`: their application, and their seat on the run.
+ *  - `participant`: their application, and their seat on the run; or, with no
+ *    offer or invitation behind the place, the run alone (`place.placeWithoutOffer`).
  */
 export type HeldRole =
   | { kind: "lead"; from: "term"; standing: RoleStanding }
@@ -241,7 +266,11 @@ export type AccountFact = {
 /** A participant, with their place worked out by the term's own rule. */
 export type ParticipantFact = {
   uid: string;
-  /** The name their application or row carries, said when the account holds no name. */
+  /**
+   * The name their application or row carries, said when the account holds no
+   * name. With no application on file, the name the reader sees on their
+   * account (`nameSeenBy`), as no record carries one.
+   */
   nameOnRecord: string;
   place: Place;
 };
@@ -310,7 +339,41 @@ export type SentPlace = {
   saidYesOn: Day | null;
   endedOn: Day | null;
   byInvitation: boolean;
+  /** No offer and no invitation was sent: the run alone holds the place (`sentWithoutOffer`). */
+  placeWithoutOffer: boolean;
+  /** No application is on file for them on this intake at all (an invitation's record is none). */
+  noApplication: boolean;
+  /** Their application on file is kept back for a check. */
+  applicationKeptBack: boolean;
 };
+
+/** What is on file at somebody's own id on an intake, as a place no offer gave reads it. */
+export type OnFile = "nothing" | "application" | "kept-back";
+
+/**
+ * A PLACE NO OFFER AND NO INVITATION GAVE, before the run is asked: somebody
+ * the intake's run holds a place for (their seat, or its accepted row) to
+ * whom nothing was sent. Nothing was offered or answered on any record, so no
+ * day is known; they hold a place and are in no group yet (`coming`), and
+ * `placeOf` lays their seat over it by the one rule every place follows:
+ * placed in a group that still meets, finished, left or taken off, each as
+ * their seat says. `onFile`: what is on file at their own id on this intake
+ * all the same: nothing (or only an invitation's record), an application (on
+ * hold, say), or an application kept back for a check.
+ */
+export function sentWithoutOffer(onFile: OnFile): SentPlace {
+  return {
+    status: "coming",
+    offeredOn: null,
+    replyBy: null,
+    saidYesOn: null,
+    endedOn: null,
+    byInvitation: false,
+    placeWithoutOffer: true,
+    noApplication: onFile === "nothing",
+    applicationKeptBack: onFile === "kept-back",
+  };
+}
 
 /**
  * THE PLACE, with the run's seat laid over what was sent and answered. The
@@ -334,6 +397,9 @@ export function placeOf(
     group: group && seat ? { id: group.id, name: group.name, told: seat.told } : null,
     endedOn: sent.endedOn,
     marks: { secondPlace: false, byInvitation: sent.byInvitation },
+    placeWithoutOffer: sent.placeWithoutOffer,
+    noApplication: sent.noApplication,
+    applicationKeptBack: sent.applicationKeptBack,
   };
   if (seat && (seat.status === "withdrawn" || seat.status === "removed")) {
     base.status = seat.status === "removed" ? "taken-off" : "left";
@@ -356,15 +422,27 @@ export const placeHolds = (place: Pick<Place, "status">): boolean => HOLDING_STA
  * page is drawn from, so the list and the person cannot disagree. Null for
  * anybody sent neither a place nor an invitation, and for a result that
  * cannot be read. It agrees with `holdsAPlace` (`../apply/replyRules.ts`):
- * a reply that cannot be read is no reply, so the place still counts.
+ * a reply that cannot be read is no reply, so the place still counts. A
+ * record whose result is an invitation is an invitation's, answered or not,
+ * and no application (`noApplication`): said here, where it is known, so no
+ * screen has to work it out from a status a seat may since have overwritten.
  */
-export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply">): SentPlace | null {
+export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result" | "reply" | "keptBack">): SentPlace | null {
   const { result } = application;
   if (!result) return null;
   const offeredOn = dayOf(result.sentAt);
   const answer = application.reply?.answer ?? null;
   const answeredOn = dayOf(application.reply?.at ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false };
+  const sent = {
+    offeredOn,
+    replyBy: null,
+    saidYesOn: null,
+    endedOn: null,
+    byInvitation: false,
+    placeWithoutOffer: false,
+    noApplication: result.outcome === "invitation",
+    applicationKeptBack: application.keptBack !== null,
+  };
   if (result.outcome === "accept") {
     if (answer === "cannot") return { ...sent, status: "gave-back", endedOn: answeredOn };
     if (answer === "coming") return { ...sent, status: "coming", saidYesOn: answeredOn };
@@ -394,7 +472,7 @@ export function formSentPlace(
 ): SentPlace {
   const standing = formStandingOf(application);
   const offeredOn = dayOf(application.freedPlace?.offeredAt ?? application.result?.publishedAt ?? null);
-  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false };
+  const sent = { offeredOn, replyBy: null, saidYesOn: null, endedOn: null, byInvitation: false, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
   if (category === "invited") return { ...sent, status: "invited", replyBy: dayOfKey(application.invitation?.replyBy) };
   if (category === "gave-back") {
     const released = standing.kind === "released" ? standing : null;
@@ -558,7 +636,17 @@ function rankOf(roles: readonly HeldRole[], groupAt: ReadonlyMap<string, number>
   return rank === 100 ? rank + (place.group ? (groupAt.get(place.group.id) ?? 99) : 99) : rank;
 }
 
-const FALLBACK_NAME = "NAISI member";
+/** What the list calls somebody whose account is gone, or holds no name, when no record names them either. */
+export const FALLBACK_NAME = "NAISI member";
+
+/**
+ * THE NAME ONE READER SEES FOR ONE ACCOUNT, by the one rule (`nameForViewer`,
+ * for the reader's role), or `fallback` for an account that is gone. Every
+ * name the list and the hub's holders carry is decided here.
+ */
+export function nameSeenBy(viewer: { role: string }, account: AccountFact | undefined, fallback: string): string {
+  return account ? nameForViewer(viewer, account.names, fallback) : fallback;
+}
 
 /**
  * THE LIST, for one reader the gate let through (`reader`), with that
@@ -570,11 +658,7 @@ export function everybodyView(facts: EverybodyFacts, reader: { kind: EverybodyRe
   const recordName = new Map(facts.participants.map((participant) => [participant.uid, participant.nameOnRecord] as const));
   const addresses = ADDRESSES_SHOWN_TO.includes(reader.kind);
   const viewer = { role: reader.role };
-  const nameOf = (uid: string) => {
-    const account = facts.accounts.get(uid);
-    const fallback = recordName.get(uid)?.trim() || FALLBACK_NAME;
-    return account ? nameForViewer(viewer, account.names, fallback) : fallback;
-  };
+  const nameOf = (uid: string) => nameSeenBy(viewer, facts.accounts.get(uid), recordName.get(uid)?.trim() || FALLBACK_NAME);
   const emailOf = (uid: string) => (addresses ? (facts.accounts.get(uid)?.email ?? null) : null);
   const groupAt = new Map(facts.groups.map((group, at) => [group.id, at] as const));
 

@@ -4,7 +4,7 @@ import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
-import { statusWords } from "@/lib/applications/people/words";
+import { ADDED_BY_HAND_NO_APPLICATION, statusWords } from "@/lib/applications/people/words";
 import { personWeekFor, type WeekGroup } from "@/lib/applications/people/week";
 import { notesFor } from "@/lib/applications/arrange/notes";
 import { own } from "@/lib/applications/keys";
@@ -553,7 +553,12 @@ export async function loadTeamPersonPage(
     weeks: [],
     attendance: attendanceViewOf([], undefined, { coming: true }),
     feedback: [],
-    ...(row.applicationHref ? { application: { href: row.applicationHref, label: OPEN_THEIR_APPLICATION, line: appFacts.line } } : {}),
+    ...(row.applicationHref
+      ? { application: { href: row.applicationHref, label: OPEN_THEIR_APPLICATION, line: appFacts.line } }
+      : row.addedByHand
+        ? // Put on the course by hand with no application on file: the words, and nothing to open.
+          { application: { href: null, label: ADDED_BY_HAND_NO_APPLICATION, line: null } }
+        : {}),
     // Claude, Pangram and their account: an admin's alone.
     ...(assessment ? { claude: claudeLinesOf(assessment.get(uid) ?? null) } : {}),
     ...(isAdmin ? { account: { href: `/admin/members/${encodeURIComponent(uid)}`, label: openAccountWords(row.firstName) } } : {}),

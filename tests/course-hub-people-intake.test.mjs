@@ -19,9 +19,15 @@
  *    Group B, put back after a take-off; Bea said they are coming and is in no
  *    group; Tariq has not answered; Pia's place is a second place an admin
  *    sent; Nina said they can't make it; Omar left the run; Ines was taken off.
- *  - Kofi was told not this time and Hana is on hold: neither holds a place.
- *    Hana has a told seat in Group A all the same (planted: a seat with no
- *    place behind it), which no page here may treat as a place.
+ *  - Kofi was told not this time and holds no place. Hana is on hold, and has
+ *    a told seat in Group A all the same (planted): no offer gave Hana a
+ *    place, so the seat on the run is the place, as the list of everybody
+ *    counts one, and every page here treats it as one. Nobody asked Hana
+ *    whether they are coming ("Not asked"), and Hana's application, on file,
+ *    keeps its link.
+ *  - A told seat in Group A planted for Nina, who said they can't make it, is
+ *    a seat the run's own plan would act on behind a place given back, which
+ *    no page here may treat as a place: the person's own answer wins.
  *  - Alignment Research, Nadia's intake, is joined by invitation: Pia
  *    accepted, Bea accepted one an admin made Bea's second place, Kofi has not
  *    answered, Sana said no thanks.
@@ -39,7 +45,11 @@
  *     programme, or no place. As on an Autumn programme.
  *  2. The tab lists exactly who the list of everybody on the course says, in
  *     every state, in the tab's own words, with no column for when they are
- *     free, no address, no reason and nothing of an application.
+ *     free, no address, no reason and nothing of an application. Somebody put
+ *     on the course by hand reads "Not asked" for Coming?, counted under
+ *     neither Coming nor Haven't said; with no application on file, no link
+ *     to one, and "Added by hand, no application" in its place, on the tab
+ *     and on their page.
  *  3. A person's page reads nothing only the combined form holds, shows an
  *     address to an admin alone, and refuses somebody who holds no place.
  *     Each week the person reached links to its reading on the Coursework
@@ -56,10 +66,12 @@
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { AGI, COURSE, ROUND, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 
@@ -92,6 +104,10 @@ const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.t
 const peopleLib = await w.lib("applications", "people", "load.ts");
 const hubPeople = await w.lib("applications", "people", "hubLoad.ts");
 const reviewLib = await w.lib("applications", "intakes", "review", "read.ts");
+const rowMenu = await w.lib("applications", "people", "rowMenu.ts");
+/** The open More menu of one row, as the People tab draws it when its button is pressed. */
+const RowMenu = (await w.loadTs(join("features", "applications", "people", "RowMenu.tsx"))).default;
+const drawMenu = (row) => renderToStaticMarkup(createElement(RowMenu, { id: `menu-${row.uid}`, label: `More for ${row.name}`, items: rowMenu.rowMenuOf(row) }));
 const replies = await w.lib("applications", "intakes", "apply", "replyStore.ts");
 const decideLib = await w.lib("applications", "intakes", "decide", "store.ts");
 const sendLib = await w.lib("applications", "intakes", "decide", "sendOne.ts");
@@ -113,6 +129,8 @@ const AGREED = at("2027-01-05T10:00:00Z");
 const SPRING = RUN.agiSpring;
 const SPRING_A = "agi-spring-2027-group-a__grp00011";
 const SPRING_B = "agi-spring-2027-group-b__grp00012";
+/** Alignment Research's one group on its run, planted where a test needs one. */
+const TEAM = "alignment-spring-2027-team__grp00021";
 const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
 const TWO_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}`;
 
@@ -298,7 +316,7 @@ async function makeSpring() {
   world.db.seed(`courseEnrolments/${SPRING}__lena`, seat("lena", SPRING_B, { droppedOutAt: at("2027-02-08T09:00:00Z"), putBackAt: at("2027-02-09T09:00:00Z") }));
   world.db.seed(`courseEnrolments/${SPRING}__omar`, seat("omar", SPRING_B, { status: "withdrawn", droppedOutAt: at("2027-02-12T10:00:00Z") }));
   world.db.seed(`courseEnrolments/${SPRING}__ines`, seat("ines", null, { status: "removed", droppedOutAt: at("2027-02-15T09:00:00Z"), allocatedEmailAt: null }));
-  // A told seat with no place behind it: Hana is on hold.
+  // A told seat no application gave a place behind: Hana is on hold, and the seat is the place.
   world.db.seed(`courseEnrolments/${SPRING}__hana`, seat("hana", SPRING_A));
 
   // The store numbers documents made with no id from 1 again on each reset: those made here keep a name of their own.
@@ -306,6 +324,26 @@ async function makeSpring() {
 }
 
 const SPRING_SEED = await makeSpring();
+
+/**
+ * Two people put on AGI Strategy by hand, nothing of either on file: Callum
+ * with a told seat in Group A, Ruth with the run's accepted row alone (made by
+ * hand, from no form), as a course's own routes leave them.
+ */
+function byHand() {
+  for (const [uid, name] of [["callum", "Callum Price"], ["ruth", "Ruth Adler"]]) world.db.seed(`users/${uid}`, userDoc(session(uid, "member", false, name)));
+  world.db.seed(`courseEnrolments/${SPRING}__callum`, seat("callum", SPRING_A));
+  world.db.seed(`courseApplications/${SPRING}__ruth`, {
+    runId: SPRING,
+    courseId: COURSE.agi,
+    uid: "ruth",
+    displayName: "Ruth Adler",
+    status: "accepted",
+    fromForm: null,
+    createdAt: at("2027-02-05T10:00:00Z"),
+    updatedAt: at("2027-02-05T10:00:00Z"),
+  });
+}
 
 /** Start a test from Spring as made above, at the clock in the head. */
 function fresh() {
@@ -498,8 +536,10 @@ describe("2. the People tab for an intake", () => {
       const placed = everybody.view.people.filter((person) => person.roles.some((role) => role.kind === "participant")).map((person) => person.uid);
       assert.deepEqual(view.rows.map((row) => row.uid).sort(), [...placed].sort(), `${who}: the rows are the list's people with a place`);
       assert.deepEqual(rowsOf(view), [
-        // Holding a place: Group A, then Group B (the board's order), then nobody's group.
+        // Holding a place: Group A, then Group B (the board's order), then nobody's group. Hana's place is the
+        // told seat alone, no offer having given one, and nobody asked Hana anything.
         ["amara", "holding", "Group A", "yes", "holding", null],
+        ["hana", "holding", "Group A", "not-asked", "holding", null],
         ["milo", "holding", "Group A", "yes", "holding", null],
         ["rahul", "holding", "Group A", "yes", "holding", null],
         ["dev", "holding", "Group B", "yes", "holding", null],
@@ -512,8 +552,9 @@ describe("2. the People tab for an intake", () => {
         ["nina", "gave-back", null, "no", "gave-back", "Tue 2 Feb"],
         ["omar", "gave-back", null, "no", "left by themselves", "Fri 12 Feb"],
       ], who);
-      assert.deepEqual(view.counts, { everyone: 11, coming: 6, "havent-said": 2, "not-said-free": 0, "gave-back": 3, invited: 0 }, who);
-      assert.equal(view.sentence, "8 hold a place; 1 gave theirs back; 2 left.", who);
+      // Hana, whom nobody asked, is under neither Coming nor Haven't said.
+      assert.deepEqual(view.counts, { everyone: 12, coming: 6, "havent-said": 2, "not-said-free": 0, "gave-back": 3, invited: 0 }, who);
+      assert.equal(view.sentence, "9 hold a place; 1 gave theirs back; 2 left.", who);
       assert.equal(view.viewer, who === "zach" ? "admin" : "lead");
       assert.equal(view.blank, null, "an intake has no decision day to wait for");
       assert.equal(view.confirm, null, "an intake has no day to confirm a place by");
@@ -531,6 +572,7 @@ describe("2. the People tab for an intake", () => {
       const moving = view.rows.filter((row) => row.moveHref || row.visitHref).map((row) => [row.uid, row.moveHref, row.visitHref]);
       assert.deepEqual(moving, [
         ["amara", `${INTAKE_PATH}/people/amara/move`, `${INTAKE_PATH}/people/amara/visit`],
+        ["hana", `${INTAKE_PATH}/people/hana/move`, `${INTAKE_PATH}/people/hana/visit`],
         ["lena", `${INTAKE_PATH}/people/lena/move`, `${INTAKE_PATH}/people/lena/visit`],
       ], who);
       // Nobody planted apart, and no address, reaches the page or its payload.
@@ -541,10 +583,10 @@ describe("2. the People tab for an intake", () => {
   test("is drawn in the tab's table, with no column or filter for when people are free and a search for names", async () => {
     fresh();
     const drawn = await draw(pages.people, "tess", on());
-    for (const said of ["Everyone 11", "Coming 6", "Haven’t said 2", "Gave their place back or left 3", "Invited 0", "8 hold a place; 1 gave theirs back; 2 left."]) {
+    for (const said of ["Everyone 12", "Coming 6", "Haven’t said 2", "Gave their place back or left 3", "Invited 0", "9 hold a place; 1 gave theirs back; 2 left."]) {
       assert.ok(drawn.text.includes(said), `missing ${JSON.stringify(said)}\n${drawn.text}`);
     }
-    for (const said of ["Taken off the programme", "Left the programme", "Gave their place back", "Not in a group", "Yes, Tue 2 Feb", "Not yet"]) {
+    for (const said of ["Taken off the programme", "Left the programme", "Gave their place back", "Not in a group", "Yes, Tue 2 Feb", "Not yet", "Not asked"]) {
       assert.ok(drawn.text.includes(said), `missing ${JSON.stringify(said)}`);
     }
     for (const absent of ["When they’re free", "Not said when they’re free", "Not on file", "Leads see names, degrees and replies", "Search names or degrees"]) {
@@ -560,6 +602,40 @@ describe("2. the People tab for an intake", () => {
       for (const uid of ["amara", "pia", "nina", "omar"]) {
         const read = await reviewLib.readIntakeApplication(world.db, sessionOf(who), TERM, INTAKE, uid);
         assert.equal(read.ok, true, `${who} opens ${uid}'s application`);
+      }
+    }
+  });
+
+  test("no link and no words where the application on file opens for nobody (kept back), or the record is an invitation's whose status a seat overwrote", async () => {
+    fresh();
+    // Farah's application to AGI Strategy is kept back for a check, and Farah has a told seat in Group B all the same.
+    world.db.seed("users/farah", userDoc(session("farah", "member", false, "Farah Hussain")));
+    world.db.seed(appPath("farah", INTAKE), {
+      ...sentApp("hana", INTAKE),
+      uid: "farah",
+      email: "farah@example.com",
+      displayName: "Farah Hussain",
+      keptBack: { reason: "unconfirmed-email", email: "unconfirmed", at: at("2027-01-20T10:00:00Z") },
+    });
+    world.db.seed(`courseEnrolments/${SPRING}__farah`, seat("farah", SPRING_B));
+    // Sana said no thanks to Alignment Research's invitation, and has a completed seat in a group of its run.
+    world.db.seed(`courseGroups/${TEAM}`, groupDoc({ runId: RUN_TWO, courseId: COURSE_TWO, name: "Team", facilitatorUids: [] }));
+    world.db.seed(`courseEnrolments/${RUN_TWO}__sana`, { ...seat("sana", TEAM, { status: "completed" }), runId: RUN_TWO, courseId: COURSE_TWO });
+    for (const [uid, programmeId, lead] of [["farah", INTAKE, "tess"], ["sana", INTAKE_TWO, "nadia"]]) {
+      for (const who of [lead, "zach"]) {
+        const tab = viewOf(await draw(pages.people, who, on(programmeId)), "rows");
+        const row = tab.rows.find((each) => each.uid === uid);
+        assert.equal(row.category, "holding", `${who}: ${uid} holds a place by the seat`);
+        assert.equal(row.applicationHref, null, `${who}: ${uid} has no link to an application`);
+        assert.equal("addedByHand" in row, false, `${who}: ${uid} is no "added by hand, no application"`);
+        const menu = drawMenu(row);
+        assert.ok(!menu.includes("/review/applications/") && !menu.includes("Added by hand"), `${who}: ${uid}'s menu draws neither`);
+        const drawn = await draw(pages.person, who, about(uid, programmeId));
+        const view = personView(drawn);
+        assert.ok(view, `${who} about ${uid}`);
+        assert.equal(view.application, undefined, `${who} about ${uid}: no Application card`);
+        assert.ok(!drawn.text.includes("Open their application") && !drawn.text.includes("Added by hand"), `${who} about ${uid}`);
+        assert.ok(!drawn.html.includes("/review/applications/"), `${who} about ${uid}`);
       }
     }
   });
@@ -584,6 +660,49 @@ describe("2. the People tab for an intake", () => {
     holdsNothingApart(drawn, "nadia");
     // The other intake's lead, and the intake's own reviewer, read nothing of it.
     assert.match((await draw(pages.people, "tess", on(INTAKE_TWO))).text, /There is no programme here/);
+  });
+
+  test("somebody put on the course by hand: Coming? is \"Not asked\", and with no application on file the link is words", async () => {
+    fresh();
+    byHand();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.people, who, on());
+      const view = viewOf(drawn, "rows");
+      const row = (uid) => view.rows.find((each) => each.uid === uid);
+      // Callum has a told seat in Group A, Ruth the run's accepted row alone: nothing of either is on file.
+      assert.deepEqual(rowsOf({ rows: [row("callum"), row("ruth"), row("hana")] }), [
+        ["callum", "holding", "Group A", "not-asked", "holding", null],
+        ["ruth", "holding", null, "not-asked", "holding", null],
+        ["hana", "holding", "Group A", "not-asked", "holding", null],
+      ], who);
+      for (const uid of ["callum", "ruth"]) {
+        assert.equal(row(uid).applicationHref, null, `${who}: ${uid} has no application to open`);
+        assert.equal(row(uid).addedByHand, true, `${who}: ${uid}`);
+        assert.deepEqual(rowMenu.rowMenuOf(row(uid))[0], { kind: "words", label: "Added by hand, no application" }, `${who}: ${uid}`);
+      }
+      // Hana's application is on file (on hold): the link to it stays, and no words.
+      assert.equal(row("hana").applicationHref, `${INTAKE_PATH}/review/applications/hana`, who);
+      assert.equal("addedByHand" in row("hana"), false, who);
+      assert.deepEqual(rowMenu.rowMenuOf(row("hana"))[0], { kind: "link", href: `${INTAKE_PATH}/review/applications/hana`, label: "See Hana’s application" }, who);
+      // Everybody an offer placed is as before: the link, no words.
+      assert.equal("addedByHand" in row("amara"), false, who);
+      // Callum and Ruth hold places nobody asked about: under neither Coming nor Haven't said.
+      assert.deepEqual(view.counts, { everyone: 14, coming: 6, "havent-said": 2, "not-said-free": 0, "gave-back": 3, invited: 0 }, who);
+      assert.equal(view.sentence, "11 hold a place; 1 gave theirs back; 2 left.", who);
+      assert.ok(drawn.text.includes("Not asked"), who);
+      assert.ok(drawn.text.includes("Haven’t said 2"), who);
+      // The menu as it opens under each row: the words, no address and no control to press; Hana's, the link.
+      for (const uid of ["callum", "ruth"]) {
+        const menu = drawMenu(row(uid));
+        assert.ok(menu.includes("Added by hand, no application"), `${who}: ${uid}'s menu draws the words`);
+        assert.ok(!menu.includes("/review/applications/"), `${who}: ${uid}'s menu links to no application`);
+        assert.match(menu, /<span role="menuitem" aria-disabled="true"[^>]*>Added by hand, no application<\/span>/, `${who}: ${uid}: the words are marked as nothing to press`);
+        assert.ok(!/<(a|button)\b[^>]*>Added by hand/.test(menu), `${who}: ${uid}: the words are no link and no button`);
+      }
+      const hanaMenu = drawMenu(row("hana"));
+      assert.match(hanaMenu, new RegExp(`<a[^>]*href="${INTAKE_PATH}/review/applications/hana"[^>]*>See Hana’s application</a>`), who);
+      assert.ok(!hanaMenu.includes("Added by hand"), who);
+    }
   });
 });
 
@@ -652,14 +771,42 @@ describe("3. a person's page on an intake", () => {
     }
   });
 
-  test("nobody who holds no place on the intake has a page there, a told seat on its run or not", async () => {
+  test("somebody put on the course by hand: their page says \"Not asked\", and with no application on file the words where the link would be", async () => {
+    fresh();
+    byHand();
+    for (const who of ["tess", "zach"]) {
+      for (const uid of ["callum", "ruth"]) {
+        const drawn = await draw(pages.person, who, about(uid));
+        const view = personView(drawn);
+        assert.ok(view, `${who} about ${uid}`);
+        assert.equal(view.place.find((line) => line.key === "place").value, "Holds a place on AGI Strategy", `${who} about ${uid}`);
+        assert.equal(view.place.find((line) => line.key === "coming").value, "Not asked", `${who} about ${uid}`);
+        assert.deepEqual(view.application, { href: null, label: "Added by hand, no application", line: null }, `${who} about ${uid}`);
+        assert.ok(drawn.text.includes("Added by hand, no application"), `${who} about ${uid}`);
+        assert.ok(!drawn.text.includes("Open their application") && !drawn.text.includes("Said they’re coming"), `${who} about ${uid}`);
+        assert.ok(!drawn.html.includes(`/review/applications/${uid}`), `${who} about ${uid}`);
+      }
+      // Hana is on hold: nobody asked, and the application on file keeps its link.
+      const hana = personView(await draw(pages.person, who, about("hana")));
+      assert.equal(hana.place.find((line) => line.key === "coming").value, "Not asked", who);
+      assert.deepEqual(hana.application, { href: `${INTAKE_PATH}/review/applications/hana`, label: "Open their application", line: null }, who);
+    }
+  });
+
+  test("nobody the intake gives no place has a page there, a facilitator's seat on its run or not; a learner's seat is a place", async () => {
     fresh();
     for (const who of ["tess", "zach"]) {
-      for (const uid of ["hana", "kofi", "sofia", "nobody", "no-such-person"]) {
+      for (const uid of ["kofi", "sofia", "nobody", "no-such-person"]) {
         const drawn = await draw(pages.person, who, about(uid));
         assert.match(drawn.text, /Nobody to show here/, `${who} about ${uid}`);
         assert.equal(personView(drawn), null, `${who} about ${uid}`);
       }
+      // Hana is on hold: no application gave Hana a place, so the told seat in Group A is the place.
+      const hana = personView(await draw(pages.person, who, about("hana")));
+      assert.ok(hana, `${who} about hana`);
+      assert.equal(hana.place.find((line) => line.key === "place").value, "Holds a place on AGI Strategy", who);
+      assert.match(hana.header.group, /^Group A/, who);
+      assert.equal(hana.move.href, `${INTAKE_PATH}/people/hana/move`, who);
     }
   });
 });
@@ -838,27 +985,47 @@ describe("4. every route the pages send, about somebody on the intake", () => {
 
   test("somebody who holds no place on the intake is refused, though a seat on its run would do for the run", async () => {
     fresh();
-    // Hana is on hold, and has a told seat in Group A: the run's own plan would move Hana.
+    // Nina said they can't make it, and has a told seat in Group A: the run's own plan would move Nina. The
+    // answer on Nina's own application wins over the seat, so Nina holds no place on the intake.
+    world.db.seed(`courseEnrolments/${SPRING}__nina`, seat("nina", SPRING_A));
     const plan = await w.lib("courses", "staffMove", "plan.ts");
     world.course = true;
-    const facts = await plan.readMoveFacts(world.db, SPRING, "hana");
+    const facts = await plan.readMoveFacts(world.db, SPRING, "nina");
     world.course = false;
     assert.equal(facts.ok, true, "the seat alone is a place the run's plan would move");
     const before = everything();
     for (const who of LEAD) {
-      const moved = await ask(who, R.move.POST, about("hana"), { body: { ...MOVE_TO_B, preview: true } });
+      const moved = await ask(who, R.move.POST, about("nina"), { body: { ...MOVE_TO_B, preview: true } });
       assert.deepEqual([moved.status, moved.body.error], [404, "This person doesn’t hold a place on this course."], who);
-      const visited = await ask(who, R.visit.POST, about("hana"), { body: { ...VISIT_B, preview: true } });
+      const visited = await ask(who, R.visit.POST, about("nina"), { body: { ...VISIT_B, preview: true } });
       assert.deepEqual([visited.status, visited.body.error], [404, "This person doesn’t hold a place on this course."], who);
-      const notes = await ask(who, R.notes.GET, about("hana"));
+      const notes = await ask(who, R.notes.GET, about("nina"));
       assert.deepEqual([notes.status, notes.body.error], [404, "They don’t hold a place on this programme or facilitate one of its groups."], who);
       for (const Page of [pages.move, pages.visit]) {
-        assert.match((await draw(Page, who, about("hana"))).text, /This person doesn’t hold a place on this course\./, who);
+        assert.match((await draw(Page, who, about("nina"))).text, /This person doesn’t hold a place on this course\./, who);
       }
     }
-    const joined = await ask("zach", R.joined.POST, about("hana"), { body: { weekNumber: 2, reason: "Joined a week late." } });
+    const joined = await ask("zach", R.joined.POST, about("nina"), { body: { weekNumber: 2, reason: "Joined a week late." } });
     assert.deepEqual([joined.status, joined.body.error], [404, "They don’t hold a place on this course, so there’s no week to set."]);
     assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("somebody the run alone places holds a place for every page and preview: Hana, on hold, with a told seat", async () => {
+    fresh();
+    const before = everything();
+    for (const who of LEAD) {
+      const moved = await ask(who, R.move.POST, about("hana"), { body: { ...MOVE_TO_B, preview: true } });
+      assert.equal(moved.status, 200, `${who}: ${JSON.stringify(moved.body)}`);
+      const visited = await ask(who, R.visit.POST, about("hana"), { body: { ...VISIT_B, preview: true } });
+      assert.equal(visited.status, 200, `${who}: ${JSON.stringify(visited.body)}`);
+      const notes = await ask(who, R.notes.GET, about("hana"));
+      assert.equal(notes.status, 200, `${who}: ${JSON.stringify(notes.body)}`);
+      for (const Page of [pages.move, pages.visit]) {
+        assert.doesNotMatch((await draw(Page, who, about("hana"))).text, /This person doesn’t hold a place on this course\./, who);
+      }
+    }
+    assert.equal(everything(), before, "a preview and a read write nothing");
     assert.equal(world.mail.length, 0);
   });
 

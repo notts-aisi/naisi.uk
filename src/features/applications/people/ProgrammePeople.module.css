@@ -467,6 +467,15 @@
   outline-offset: -2px;
 }
 
+/* Words where a link would be: nothing to open, so drawn quiet and never as pressable. */
+.menuNote,
+.menuNote:hover {
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  cursor: default;
+}
+
 /* ── The foot ────────────────────────────────────────────────────────── */
 
 .foot {

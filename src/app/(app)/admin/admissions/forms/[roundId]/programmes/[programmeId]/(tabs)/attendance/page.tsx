@@ -42,10 +42,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * that is `peopleRowUidsOf`, the tab's own model over the applications and
  * decisions the programme's head has already read for its count (no run,
  * group or seat is read for it); on an intake, everybody the intake sent a
- * place or an invitation, by the list behind its People
- * (`loadEverybodyOnIntake`, its participants). Any other name (somebody
- * placed on the run with no application behind it, a facilitator among them)
- * stays words.
+ * place or an invitation and everybody its run alone places (a learner's
+ * seat or its accepted row with nothing sent), by the list behind its People
+ * (`loadEverybodyOnIntake`, its participants). Any other name (on a combined
+ * form somebody placed on the run with no application behind it; a
+ * facilitator holding no place) stays words.
  *
  * `?group=<id>` opens the tab on one group: the Overview's "See it" links
  * here that way. An id that is not one of the run's groups is ignored.

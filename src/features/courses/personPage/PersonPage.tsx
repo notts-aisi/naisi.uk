@@ -439,9 +439,13 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
           {view.application ? (
             <Card id="person-application" title={APPLICATION}>
               {view.application.line ? <p className={styles.line}>{view.application.line}</p> : null}
-              <Link href={view.application.href} className={styles.button}>
-                {view.application.label}
-              </Link>
+              {view.application.href ? (
+                <Link href={view.application.href} className={styles.button}>
+                  {view.application.label}
+                </Link>
+              ) : (
+                <p className={styles.line}>{view.application.label}</p>
+              )}
               {view.claude ? <ClaudeAndPangram claude={view.claude} /> : null}
             </Card>
           ) : null}

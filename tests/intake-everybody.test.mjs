@@ -40,6 +40,17 @@
  *  5. THE NARROW ANSWER the hub reads: for a combined form exactly
  *     `listPlaceHolders`, for an intake the same rule as the list, with each
  *     holder's seat; a refusal, never an empty course, for anybody else.
+ *  6. A PLACE NO OFFER GAVE, on an intake: a learner's seat on the run, or
+ *     the run's accepted row, of somebody no offer and no invitation was sent
+ *     (put on the course by hand, or a course whose people were all put on
+ *     it by hand). Listed once, with the place their seat gives them, marked
+ *     `placeWithoutOffer`, and `noApplication` as well when no application of
+ *     theirs is on file; among the hub's holders while it holds, and so
+ *     through `holdsPlaceOnIntake`, for each reader as their own list says; a
+ *     facilitator with a learner's seat is both, a facilitator's own seat is
+ *     no place; a "No thanks" or an "I can't make it" on file still wins
+ *     beside an active seat; every state of a seat beside every kind of
+ *     record; a combined form's answers do not move.
  *
  * WHAT IS PLANTED, AND WHY: the seats (allocation, Publish, leaving, a
  * take-off and putting somebody back are course routes with their own suites,
@@ -50,14 +61,17 @@
  * the list never reads them), and the mark of an application kept back for a
  * check (the applicant's own send writes it for a waiting account, which
  * `tests/intake-kept-back.test.mjs` drives; the decision and the send here are
- * real, and both refuse it).
+ * real, and both refuse it). In 6, the seats and the run's rows of the people
+ * no application placed, as a course's own routes leave them (nothing on the
+ * site writes such a place from an intake yet), and an invitation's result
+ * cleared as a reversal clears it.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, COURSE, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { A as AUTUMN_A, AGI, B as AUTUMN_B, C as AUTUMN_C, ROUND, TAIS, peopleSeed, ANSWER as AUTUMN_ANSWER, ACCESS as AUTUMN_ACCESS, SAM_SAID } from "./lib/peopleWorld.mjs";
 
 /** Tue 16 Feb 2027, noon in London: week 2 of Spring. Every read here is handed its own clock; this pins the rest. */
@@ -76,6 +90,7 @@ const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts")
 const formSecondPlace = await lib("applications", "intake", "secondPlace.ts");
 const repo = await lib("applications", "repo.ts");
 const people = await lib("applications", "people", "load.ts");
+const hub = await lib("applications", "people", "hubLoad.ts");
 
 // ---------------------------------------------------------------------------
 // The world
@@ -115,7 +130,24 @@ const extra = {
   hana: session("hana", "member", false, "Hana Novak"),
   keira: session("keira", "member", false, "Keira Doyle"),
 };
-const nameOf = (uid) => (extra[uid] ?? CAST[uid]).displayName;
+
+/** The fixtures' own people, none of whom was sent anything on this term, for section 6. */
+const BY_RUN = {
+  callum: session("callum", "member", false, "Callum Price"),
+  sam: session("sam", "member", false, "Sam Whitfield"),
+  ruth: session("ruth", "member", false, "Ruth Adler"),
+  drew: session("drew", "member", false, "Drew Ellis"),
+  farah: session("farah", "member", false, "Farah Hussain"),
+  chloe: session("chloe", "member", false, "Chloe Nguyen"),
+  noor: session("noor", "member", false, "Noor Hassan"),
+  amelia: session("amelia", "member", false, "Amelia Hart"),
+  gwen: session("gwen", "member", false, "Gwen Price"),
+  kai: session("kai", "member", false, "Kai Robertson"),
+  maya: session("maya", "member", false, "Maya Siddiqui"),
+  wren: session("wren", "member", false, "Wren Holt"),
+  tomas: session("tomas", "member", false, "Tomas Rey"),
+};
+const nameOf = (uid) => (extra[uid] ?? BY_RUN[uid] ?? CAST[uid]).displayName;
 
 /** A person's own application to an intake, sent, before anything is decided about it. */
 function sentApp(uid, intakeId, over = {}) {
@@ -722,7 +754,7 @@ const FIELDS = {
   facilitator: ["from", "groups", "kind", "standing"],
   cover: ["from", "kind", "sessions", "standing"],
   participant: ["from", "kind", "place"],
-  place: ["endedOn", "group", "marks", "offeredOn", "replyBy", "saidYesOn", "status"],
+  place: ["applicationKeptBack", "endedOn", "group", "marks", "noApplication", "offeredOn", "placeWithoutOffer", "replyBy", "saidYesOn", "status"],
   day: ["key", "words"],
   groupRef: ["id", "name"],
   placeGroup: ["id", "name", "told"],
@@ -862,5 +894,674 @@ describe("5. who holds a place, and where each sits", () => {
     assert.deepEqual(holding.sort(), places.holders.map((holder) => holder.uid).sort(), "the list and the hub agree");
     assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf("lloyd"), form, INTAKE), { status: "not-yours" }, "a reviewer");
     assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf("nadia"), form, INTAKE), { status: "none" }, "another course's lead");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. A place no offer gave
+// ---------------------------------------------------------------------------
+
+/** Alignment Research's one group, on its run. */
+const TEAM = "alignment-spring-2027-team__grp00021";
+/** AGI Strategy's group that no longer meets (`springWorld`). */
+const ARCHIVED = "agi-spring-2027-old__grp00013";
+const PUT_ON = at("2027-02-05T10:00:00Z");
+
+/** The facts on a place, in each of the ways they come. */
+const NOTHING_ON_FILE = { placeWithoutOffer: true, noApplication: true, applicationKeptBack: false };
+const APPLIED_NO_OFFER = { placeWithoutOffer: true, noApplication: false, applicationKeptBack: false };
+const KEPT_BACK_NO_OFFER = { placeWithoutOffer: true, noApplication: false, applicationKeptBack: true };
+const OFFERED = { placeWithoutOffer: false, noApplication: false, applicationKeptBack: false };
+/** An invitation's record is no application, whatever became of the invitation. */
+const INVITED = { placeWithoutOffer: false, noApplication: true, applicationKeptBack: false };
+
+/** A run's row for somebody, as a course's own list keeps one: accepted, and made by hand (from no form), unless said. */
+const runRow = (runId, courseId, uid, over = {}) => ({
+  runId,
+  courseId,
+  uid,
+  displayName: nameOf(uid),
+  status: "accepted",
+  fromForm: null,
+  createdAt: PUT_ON,
+  updatedAt: PUT_ON,
+  ...over,
+});
+const plantRow = (runId, courseId, uid, over) => world.db.seed(`courseApplications/${runId}__${uid}`, runRow(runId, courseId, uid, over));
+const plantSeat = (runId, uid, groupId, over = {}) =>
+  world.db.seed(`courseEnrolments/${runId}__${uid}`, seat(runId, uid, groupId, runId === RUN_TWO ? { courseId: COURSE_TWO, ...over } : over));
+const plantTeam = () => world.db.seed(`courseGroups/${TEAM}`, groupDoc({ runId: RUN_TWO, courseId: COURSE_TWO, name: "Team", facilitatorUids: [] }));
+const addFacilitator = (groupId, uid) => {
+  const group = world.db.read(`courseGroups/${groupId}`);
+  world.db.seed(`courseGroups/${groupId}`, { ...group, facilitatorUids: [...group.facilitatorUids, uid] });
+};
+/** What a send writes on an application, planted where the send is not the point: the list never reads these outcomes. */
+const resultOf = (outcome, over = {}) => ({ outcome, sentAt: SENT_ON, message: "", bookingLink: null, suggestedIntake: null, ...over });
+
+/** The lead of each intake: who reads its list beside an admin. */
+const LEAD_OF = { [INTAKE]: "tess", [INTAKE_TWO]: "nadia" };
+
+/**
+ * SPRING 2027 as above, and on AGI Strategy's run the people no offer placed,
+ * none with anything on file, each as a course's own routes leave one: Callum
+ * has a seat in Group A, told, and an accepted row made by hand; Sam a seat in
+ * Group B alone, not told yet; Ruth an accepted row alone, as the intake's own
+ * hand-over writes one; Drew facilitates Group B and has a learner's seat in
+ * it; Farah a seat in no group yet; Chloe a seat marked completed; Noor left
+ * the run (the seat withdrawn, the row closed); Amelia was taken off it (the
+ * seat removed with its group cleared, the row closed).
+ */
+async function byRunWorld() {
+  await springWorld();
+  for (const who of Object.values(BY_RUN)) world.db.seed(`users/${who.uid}`, userDoc(who));
+  addFacilitator(SPRING_B, "drew");
+  const agi = RUN.agiSpring;
+  plantSeat(agi, "callum", SPRING_A);
+  plantRow(agi, COURSE.agi, "callum");
+  plantSeat(agi, "sam", SPRING_B, { allocatedEmailAt: null });
+  plantRow(agi, COURSE.agi, "ruth", { fromForm: { roundId: TERM, programmeId: INTAKE } });
+  plantSeat(agi, "drew", SPRING_B);
+  plantSeat(agi, "farah", null, { allocatedEmailAt: null });
+  plantSeat(agi, "chloe", SPRING_A, { status: "completed" });
+  plantSeat(agi, "noor", SPRING_B, { status: "withdrawn", droppedOutAt: at("2027-02-11T10:00:00Z") });
+  plantRow(agi, COURSE.agi, "noor", { status: "withdrawn" });
+  plantSeat(agi, "amelia", null, { status: "removed", droppedOutAt: at("2027-02-14T10:00:00Z"), allocatedEmailAt: null });
+  plantRow(agi, COURSE.agi, "amelia", { status: "withdrawn" });
+}
+
+/**
+ * SPRING 2027 with Alignment Research (`INTAKE_TWO`) an incubator joined by
+ * invitation, whose people were all put on it by hand: its run running, one
+ * group (Team) facilitated by Wren, led by Nadia, and Gwen, Kai and Maya each
+ * with a seat in Team and an accepted row, and no application or invitation
+ * of anybody's on file.
+ */
+function secondIntakeByRun() {
+  const seed = applySeed();
+  const term = seed[`admissionRounds/${TERM}`];
+  term.programmes[INTAKE_TWO].joinMode = "invitation";
+  term.programmes[INTAKE_TWO].kind = "incubator";
+  seed[settingsPath(INTAKE)] = tested(INTAKE);
+  seed[settingsPath(INTAKE_TWO)] = tested(INTAKE_TWO);
+  seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running" };
+  for (const who of [...Object.values(extra), ...Object.values(BY_RUN)]) seed[`users/${who.uid}`] = userDoc(who);
+  seed[`courseGroups/${TEAM}`] = groupDoc({ runId: RUN_TWO, courseId: COURSE_TWO, name: "Team", facilitatorUids: ["wren"] });
+  for (const uid of ["gwen", "kai", "maya"]) {
+    seed[`courseEnrolments/${RUN_TWO}__${uid}`] = seat(RUN_TWO, uid, TEAM, { courseId: COURSE_TWO });
+    seed[`courseApplications/${RUN_TWO}__${uid}`] = runRow(RUN_TWO, COURSE_TWO, uid);
+  }
+  reset(seed, { now: () => REPLIED_ON });
+}
+
+/** One person in a reader's list, as the cases below read it; null when they are not in it. */
+function listed(view, uid) {
+  const person = personOf(view, uid);
+  if (!person) return null;
+  const place = placeOf(view, uid);
+  return {
+    roles: person.roles.map((role) => role.kind),
+    status: place?.status ?? null,
+    group: place?.group ? [place.group.name, place.group.told] : null,
+    placeWithoutOffer: place?.placeWithoutOffer ?? null,
+    noApplication: place?.noApplication ?? null,
+    applicationKeptBack: place?.applicationKeptBack ?? null,
+    filters: person.filters,
+  };
+}
+
+/** What the hub answers one reader about one person, and the People pages' own check. */
+async function hubSays(who, intakeId, uid) {
+  const form = await repo.loadTermForHub(world.db, TERM);
+  const answer = await load.hubPlacesOn(world.db, sessionOf(who), form, intakeId);
+  assert.equal(answer.status, "ok", who);
+  return {
+    holder: answer.places.holders.find((holder) => holder.uid === uid)?.name ?? null,
+    seat: answer.places.seats.get(uid) ?? null,
+    holds: await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, intakeId, uid),
+  };
+}
+
+/** Nobody is in a list twice, nor among the hub's holders twice. */
+function once(view, holders = []) {
+  const uids = view.people.map((person) => person.uid);
+  assert.deepEqual(uids, [...new Set(uids)], "somebody is listed twice");
+  const held = holders.map((holder) => holder.uid);
+  assert.deepEqual(held, [...new Set(held)], "somebody is among the holders twice");
+}
+
+/** Each reader's answer about anybody's place is their own list's: a participant holding a place, and nobody else. */
+async function answersAsListed(who, intakeId, uids) {
+  const { view } = await spring(who, intakeId);
+  const form = await repo.loadTermForHub(world.db, TERM);
+  for (const uid of uids) {
+    const place = placeOf(view, uid);
+    assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, intakeId, uid), place !== null && model.placeHolds(place), `${who} about ${uid}`);
+  }
+}
+
+const TAKING = ["everybody", "participants", "coming"];
+const NO_DAYS = [null, null, null, null];
+const NOWHERE = { holder: null, seat: null, holds: false };
+
+/**
+ * EVERY OTHER STATE A SEAT OR A ROW MEETS, each from Spring as above with one
+ * thing planted, read by an admin and by the intake's lead. `want` null: not
+ * on the intake's list. `holds`: the hub's answer and `holdsPlaceOnIntake`.
+ */
+const STATES = [
+  {
+    what: "a learner's seat in a group that no longer meets, nothing on file: holding, in no group",
+    intake: INTAKE,
+    uid: "gwen",
+    plant: () => plantSeat(RUN.agiSpring, "gwen", ARCHIVED),
+    want: { roles: ["participant"], status: "coming", group: null, ...NOTHING_ON_FILE, holds: true },
+  },
+  {
+    what: "a facilitator's seat and an accepted row, nothing on file, facilitating Group A: both roles, the row's place",
+    intake: INTAKE,
+    uid: "kai",
+    plant: () => {
+      addFacilitator(SPRING_A, "kai");
+      plantSeat(RUN.agiSpring, "kai", SPRING_A, { role: "facilitator" });
+      plantRow(RUN.agiSpring, COURSE.agi, "kai");
+    },
+    want: { roles: ["facilitator", "participant"], status: "coming", group: null, ...NOTHING_ON_FILE, holds: true },
+  },
+  {
+    what: "a seat and a row on the other course's run: nobody on this course",
+    intake: INTAKE,
+    uid: "maya",
+    plant: () => {
+      plantSeat(RUN_TWO, "maya", null);
+      plantRow(RUN_TWO, COURSE_TWO, "maya");
+    },
+    want: null,
+  },
+  {
+    what: "the same, on the course whose run it is",
+    intake: INTAKE_TWO,
+    uid: "maya",
+    plant: () => {
+      plantSeat(RUN_TWO, "maya", null);
+      plantRow(RUN_TWO, COURSE_TWO, "maya");
+    },
+    want: { roles: ["participant"], status: "coming", group: null, ...NOTHING_ON_FILE, holds: true },
+  },
+  {
+    what: "an application started and never sent, with a seat",
+    intake: INTAKE,
+    uid: "sana",
+    plant: () => plantSeat(RUN.agiSpring, "sana", SPRING_A),
+    want: { roles: ["participant"], status: "placed", group: ["Group A", true], ...APPLIED_NO_OFFER, holds: true },
+  },
+  {
+    what: "an application sent and not decided, with a seat",
+    intake: INTAKE,
+    uid: "tomas",
+    plant: () => {
+      world.db.seed(appPath("tomas", INTAKE), sentApp("tomas", INTAKE));
+      plantSeat(RUN.agiSpring, "tomas", SPRING_B);
+    },
+    want: { roles: ["participant"], status: "placed", group: ["Group B", true], ...APPLIED_NO_OFFER, holds: true },
+  },
+  {
+    what: "an application kept back for a check, with a seat",
+    intake: INTAKE,
+    uid: "keira",
+    plant: () => plantSeat(RUN.agiSpring, "keira", SPRING_A),
+    want: { roles: ["participant"], status: "placed", group: ["Group A", true], ...KEPT_BACK_NO_OFFER, holds: true },
+  },
+  {
+    what: "an application on hold, with a seat not told yet",
+    intake: INTAKE,
+    uid: "hana",
+    plant: () => plantSeat(RUN.agiSpring, "hana", SPRING_B, { allocatedEmailAt: null }),
+    want: { roles: ["participant"], status: "placed", group: ["Group B", false], ...APPLIED_NO_OFFER, holds: true },
+  },
+  {
+    what: "an interview sent, with a seat",
+    intake: INTAKE,
+    uid: "chloe",
+    plant: () => {
+      world.db.seed(appPath("chloe", INTAKE), sentApp("chloe", INTAKE, { result: resultOf("interview", { bookingLink: "https://example.com/book" }) }));
+      plantSeat(RUN.agiSpring, "chloe", SPRING_A);
+    },
+    want: { roles: ["participant"], status: "placed", group: ["Group A", true], ...APPLIED_NO_OFFER, holds: true },
+  },
+  {
+    what: "another course suggested, with an accepted row alone",
+    intake: INTAKE,
+    uid: "farah",
+    plant: () => {
+      world.db.seed(appPath("farah", INTAKE), sentApp("farah", INTAKE, { result: resultOf("suggest", { suggestedIntake: { termId: TERM, intakeId: INTAKE_TWO } }) }));
+      plantRow(RUN.agiSpring, COURSE.agi, "farah");
+    },
+    want: { roles: ["participant"], status: "coming", group: null, ...APPLIED_NO_OFFER, holds: true },
+  },
+  {
+    what: "a place sent and not answered, with an active seat in a group: placed, from the offer",
+    intake: INTAKE,
+    uid: "tariq",
+    plant: () => plantSeat(RUN.agiSpring, "tariq", SPRING_B),
+    want: { roles: ["participant"], status: "placed", group: ["Group B", true], ...OFFERED, holds: true },
+  },
+  {
+    what: "\"I can't make it\", with a completed seat: the seat wins, finished",
+    intake: INTAKE,
+    uid: "nina",
+    plant: () => plantSeat(RUN.agiSpring, "nina", SPRING_A, { status: "completed" }),
+    want: { roles: ["participant"], status: "finished", group: ["Group A", true], ...OFFERED, holds: true },
+  },
+  {
+    what: "\"I can't make it\", with a withdrawn seat: the seat wins, left",
+    intake: INTAKE,
+    uid: "nina",
+    plant: () => plantSeat(RUN.agiSpring, "nina", SPRING_A, { status: "withdrawn", droppedOutAt: at("2027-02-10T10:00:00Z") }),
+    want: { roles: ["participant"], status: "left", group: ["Group A", true], ...OFFERED, holds: false },
+  },
+  {
+    what: "an invitation not answered, with a seat in a group: still invited, the seat's group shown",
+    intake: INTAKE_TWO,
+    uid: "kofi",
+    plant: () => {
+      plantTeam();
+      plantSeat(RUN_TWO, "kofi", TEAM);
+    },
+    want: { roles: ["participant"], status: "invited", group: ["Team", true], ...INVITED, holds: false },
+  },
+  {
+    what: "an invitation declined, with a completed seat: the seat wins, finished",
+    intake: INTAKE_TWO,
+    uid: "sana",
+    plant: () => {
+      plantTeam();
+      plantSeat(RUN_TWO, "sana", TEAM, { status: "completed" });
+    },
+    want: { roles: ["participant"], status: "finished", group: ["Team", true], ...INVITED, holds: true },
+  },
+];
+
+describe("6. a place no offer gave, on an intake", () => {
+  test("a seat and the run's row, a seat alone, the row alone: listed and holding, both facts set, for an admin and the lead", async () => {
+    await byRunWorld();
+    const want = {
+      callum: { roles: ["participant"], status: "placed", group: ["Group A", true], ...NOTHING_ON_FILE, filters: TAKING },
+      sam: { roles: ["participant"], status: "placed", group: ["Group B", false], ...NOTHING_ON_FILE, filters: TAKING },
+      ruth: { roles: ["participant"], status: "coming", group: null, ...NOTHING_ON_FILE, filters: TAKING },
+    };
+    const seats = { callum: { groupId: SPRING_A, told: true }, sam: { groupId: SPRING_B, told: false }, ruth: null };
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      once(view);
+      for (const [uid, expected] of Object.entries(want)) {
+        assert.deepEqual(listed(view, uid), expected, `${who}: ${uid}`);
+        // Nothing was offered or answered on any record, so no day is known, and the place is no second place.
+        const place = placeOf(view, uid);
+        assert.deepEqual([place.offeredOn, place.replyBy, place.saidYesOn, place.endedOn], NO_DAYS, `${who}: ${uid}`);
+        assert.deepEqual(place.marks, { secondPlace: false, byInvitation: false }, `${who}: ${uid}`);
+        assert.deepEqual(await hubSays(who, INTAKE, uid), { holder: BY_RUN[uid].displayName, seat: seats[uid], holds: true }, `${who}: ${uid} on the hub`);
+      }
+      // Everybody an offer placed carries neither fact.
+      for (const uid of ["amara", "bea", "tariq", "nina", "omar", "ines", "pia"]) {
+        const place = placeOf(view, uid);
+        assert.deepEqual([place.placeWithoutOffer, place.noApplication, place.applicationKeptBack], [false, false, false], `${who}: ${uid}`);
+      }
+    }
+  });
+
+  test("both facts: nothing on file with a seat, nothing on file with a row alone, on hold with a seat, an ordinary offer, and an invitation", async () => {
+    await byRunWorld();
+    // Hana's application is on hold (sent, decided nothing, sent nothing): a seat in Group A as well.
+    plantSeat(RUN.agiSpring, "hana", SPRING_A);
+    const facts = (view, uid) => {
+      const place = placeOf(view, uid);
+      return { placeWithoutOffer: place.placeWithoutOffer, noApplication: place.noApplication, applicationKeptBack: place.applicationKeptBack };
+    };
+    // Joined by invitation, answered or not: no application on file, and no place without an offer.
+    for (const who of ["zach", "nadia"]) {
+      const { view } = await spring(who, INTAKE_TWO);
+      for (const uid of ["pia", "bea", "kofi", "sana"]) assert.deepEqual(facts(view, uid), INVITED, `${who}: ${uid}, by invitation`);
+    }
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      assert.deepEqual(facts(view, "callum"), NOTHING_ON_FILE, `${who}: a seat, nothing on file`);
+      assert.deepEqual(facts(view, "ruth"), NOTHING_ON_FILE, `${who}: a row alone, nothing on file`);
+      assert.deepEqual(facts(view, "hana"), APPLIED_NO_OFFER, `${who}: on hold, with a seat`);
+      assert.deepEqual(facts(view, "amara"), OFFERED, `${who}: an ordinary offer`);
+      // On hold with a seat is on the course, with no state of its own: placed in the seat's group, holding.
+      assert.deepEqual(listed(view, "hana"), { roles: ["participant"], status: "placed", group: ["Group A", true], ...APPLIED_NO_OFFER, filters: TAKING }, who);
+      assert.deepEqual(await hubSays(who, INTAKE, "hana"), { holder: "Hana Novak", seat: { groupId: SPRING_A, told: true }, holds: true }, who);
+    }
+  });
+
+  test("a facilitator with a learner's seat in their own group is a facilitator and a participant, once", async () => {
+    await byRunWorld();
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      once(view);
+      assert.deepEqual(
+        listed(view, "drew"),
+        { roles: ["facilitator", "participant"], status: "placed", group: ["Group B", true], ...NOTHING_ON_FILE, filters: ["everybody", "participants", "facilitators", "coming"] },
+        who,
+      );
+      assert.deepEqual(roleOf(view, "drew", "facilitator").groups, [{ id: SPRING_B, name: "Group B" }], who);
+      assert.deepEqual(await hubSays(who, INTAKE, "drew"), { holder: "Drew Ellis", seat: { groupId: SPRING_B, told: true }, holds: true }, who);
+    }
+  });
+
+  test("a facilitator's own seat, with no application and no row, makes nobody a participant", async () => {
+    await byRunWorld();
+    // Wren's seat on the run is a facilitator's, in Group A, active and told: read as a learner's, it would be a place there.
+    plantSeat(RUN.agiSpring, "wren", SPRING_A, { role: "facilitator" });
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      assert.equal(personOf(view, "wren"), null, `${who}: facilitating no group that meets, Wren is not on the course`);
+      assert.equal(roleOf(view, "sofia", "participant"), null, `${who}: nor is Sofia's own seat a place`);
+      assert.deepEqual(await hubSays(who, INTAKE, "wren"), NOWHERE, who);
+    }
+  });
+
+  test("every state a seat gives: in no group yet and finished hold a place; left and taken off are listed with their day and hold none", async () => {
+    await byRunWorld();
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      assert.deepEqual(listed(view, "farah"), { roles: ["participant"], status: "coming", group: null, ...NOTHING_ON_FILE, filters: TAKING }, who);
+      assert.deepEqual(listed(view, "chloe"), { roles: ["participant"], status: "finished", group: ["Group A", true], ...NOTHING_ON_FILE, filters: TAKING }, who);
+      assert.deepEqual(listed(view, "noor"), { roles: ["participant"], status: "left", group: ["Group B", true], ...NOTHING_ON_FILE, filters: ["everybody", "left"] }, who);
+      assert.deepEqual(placeOf(view, "noor").endedOn, { key: "2027-02-11", words: "Thu 11 Feb" }, who);
+      assert.deepEqual(listed(view, "amelia"), { roles: ["participant"], status: "taken-off", group: null, ...NOTHING_ON_FILE, filters: ["everybody", "left"] }, who);
+      assert.deepEqual(placeOf(view, "amelia").endedOn, { key: "2027-02-14", words: "Sun 14 Feb" }, who);
+      assert.deepEqual(await hubSays(who, INTAKE, "farah"), { holder: "Farah Hussain", seat: { groupId: null, told: false }, holds: true }, who);
+      assert.deepEqual(await hubSays(who, INTAKE, "chloe"), { holder: "Chloe Nguyen", seat: { groupId: SPRING_A, told: true }, holds: true }, who);
+      for (const uid of ["noor", "amelia"]) assert.deepEqual(await hubSays(who, INTAKE, uid), NOWHERE, `${who}: ${uid} holds no place`);
+    }
+  });
+
+  for (const state of STATES) {
+    test(`a state: ${state.what}`, async () => {
+      await springWorld();
+      for (const who of Object.values(BY_RUN)) world.db.seed(`users/${who.uid}`, userDoc(who));
+      state.plant();
+      for (const who of ["zach", LEAD_OF[state.intake]]) {
+        const { view } = await spring(who, state.intake);
+        once(view);
+        const person = listed(view, state.uid);
+        if (state.want === null) {
+          assert.equal(person, null, who);
+          assert.deepEqual(await hubSays(who, state.intake, state.uid), NOWHERE, who);
+          continue;
+        }
+        const { holds, ...want } = state.want;
+        const { filters: _filters, ...got } = person ?? {};
+        assert.deepEqual(got, want, who);
+        const said = await hubSays(who, state.intake, state.uid);
+        assert.equal(said.holds, holds, `${who}: holdsPlaceOnIntake`);
+        assert.equal(said.holder !== null, holds, `${who}: among the hub's holders`);
+      }
+    });
+  }
+
+  test("the counts and the hub's holders: each person once, under the status their seat gives them", async () => {
+    await byRunWorld();
+    const form = await repo.loadTermForHub(world.db, TERM);
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      const answer = await load.hubPlacesOn(world.db, sessionOf(who), form, INTAKE);
+      once(view, answer.places.holders);
+      // Section 3's world and eight more: six taking the course (Drew a facilitator as well), and two who left.
+      assert.deepEqual(
+        view.counts,
+        { everybody: 23, participants: 12, facilitators: 3, reviewers: 1, leads: 1, admins: 1, offered: 2, coming: 12, left: 4, "gave-back": 1 },
+        who,
+      );
+      assert.deepEqual(
+        answer.places.holders.map((holder) => holder.uid),
+        ["amara", "bea", "callum", "chloe", "dev", "drew", "farah", "lena", "milo", "pia", "rahul", "ruth", "sam", "tariq"],
+        who,
+      );
+      assert.deepEqual(Object.fromEntries(answer.places.seats), {
+        amara: { groupId: SPRING_A, told: true },
+        callum: { groupId: SPRING_A, told: true },
+        chloe: { groupId: SPRING_A, told: true },
+        dev: { groupId: SPRING_B, told: false },
+        drew: { groupId: SPRING_B, told: true },
+        farah: { groupId: null, told: false },
+        lena: { groupId: SPRING_B, told: true },
+        milo: { groupId: SPRING_A, told: true },
+        rahul: { groupId: SPRING_A, told: true },
+        sam: { groupId: SPRING_B, told: false },
+      }, who);
+      const holding = view.people.filter((person) => { const place = placeOf(view, person.uid); return place && model.placeHolds(place); }).map((person) => person.uid);
+      assert.deepEqual(holding.sort(), answer.places.holders.map((holder) => holder.uid).sort(), `${who}: the list and the hub agree`);
+    }
+  });
+
+  test("a second intake whose people the run alone places, with no record at all: its list, its counts and its holders", async () => {
+    secondIntakeByRun();
+    const form = await repo.loadTermForHub(world.db, TERM);
+    for (const who of ["zach", "nadia"]) {
+      const { view } = await spring(who, INTAKE_TWO);
+      once(view);
+      assert.deepEqual(
+        view.people.map((person) => [person.uid, person.roles.map((role) => role.kind)]),
+        [["nadia", ["lead"]], ["wren", ["facilitator"]], ["gwen", ["participant"]], ["kai", ["participant"]], ["maya", ["participant"]]],
+        who,
+      );
+      for (const uid of ["gwen", "kai", "maya"]) {
+        assert.deepEqual(listed(view, uid), { roles: ["participant"], status: "placed", group: ["Team", true], ...NOTHING_ON_FILE, filters: TAKING }, `${who}: ${uid}`);
+      }
+      // Everybody: Nadia, Wren, the three taking it, and the site admin.
+      assert.deepEqual(view.counts, { everybody: 6, participants: 3, facilitators: 1, reviewers: 0, leads: 1, admins: 1, offered: 0, coming: 3, left: 0, "gave-back": 0 }, who);
+      const answer = await load.hubPlacesOn(world.db, sessionOf(who), form, INTAKE_TWO);
+      once(view, answer.places.holders);
+      assert.deepEqual(answer.places.holders, [{ uid: "gwen", name: "Gwen Price" }, { uid: "kai", name: "Kai Robertson" }, { uid: "maya", name: "Maya Siddiqui" }], who);
+      assert.deepEqual(Object.fromEntries(answer.places.seats), { gwen: { groupId: TEAM, told: true }, kai: { groupId: TEAM, told: true }, maya: { groupId: TEAM, told: true } }, who);
+      for (const uid of ["gwen", "kai", "maya"]) assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, INTAKE_TWO, uid), true, `${who}: ${uid}`);
+      assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, INTAKE_TWO, "wren"), false, `${who}: the facilitator holds no place`);
+    }
+  });
+
+  test("which wins beside an active seat: a \"No thanks\" or an \"I can't make it\" on file; never a withdrawn invitation or a place not given", async () => {
+    await springWorld();
+    plantTeam();
+    // Sana said "No thanks" to Alignment Research's invitation; its run then has an active seat in Team and an accepted row for Sana.
+    plantSeat(RUN_TWO, "sana", TEAM);
+    plantRow(RUN_TWO, COURSE_TWO, "sana");
+    // Nina said "I can't make it" to AGI Strategy's place, which closed the run's row; an active seat in Group A came after.
+    assert.equal(world.db.read(`courseApplications/${RUN.agiSpring}__nina`)?.status, "withdrawn", "the answer closed Nina's row");
+    plantSeat(RUN.agiSpring, "nina", SPRING_A);
+    // Kofi's invitation to Alignment Research was withdrawn (its result cleared, as a reversal clears it); the run seats Kofi in Team.
+    world.db.seed(appPath("kofi", INTAKE_TWO), { ...world.db.read(appPath("kofi", INTAKE_TWO)), result: null });
+    plantSeat(RUN_TWO, "kofi", TEAM);
+    // Kofi was told not this time on AGI Strategy; its run seats Kofi in Group B all the same.
+    plantSeat(RUN.agiSpring, "kofi", SPRING_B);
+
+    // Beside an ACTIVE seat the person's own answer wins: it is their word, on the record their own page is drawn
+    // from, and every place follows one rule (a seat is laid over what was sent, never put in its place). The seat's
+    // group stays on the place, so staff can see the two disagree. Listed once, under gave-back alone, holding
+    // nothing. (Beside a completed, withdrawn or removed seat the seat wins: the states above.)
+    for (const who of ["zach", "nadia"]) {
+      const { view } = await spring(who, INTAKE_TWO);
+      once(view);
+      assert.deepEqual(listed(view, "sana"), { roles: ["participant"], status: "declined", group: ["Team", true], ...INVITED, filters: ["gave-back"] }, who);
+      assert.deepEqual(await hubSays(who, INTAKE_TWO, "sana"), NOWHERE, who);
+    }
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      once(view);
+      assert.deepEqual(listed(view, "nina"), { roles: ["participant"], status: "gave-back", group: ["Group A", true], ...OFFERED, filters: ["gave-back"] }, who);
+      assert.deepEqual(await hubSays(who, INTAKE, "nina"), NOWHERE, who);
+    }
+
+    // An application that gave no place is never read by the list's own read, so the run's seat is the place. A
+    // withdrawn invitation is no application, so nothing is on file for Kofi there; "not this time" is an application.
+    for (const who of ["zach", "nadia"]) {
+      const { view } = await spring(who, INTAKE_TWO);
+      assert.deepEqual(listed(view, "kofi"), { roles: ["participant"], status: "placed", group: ["Team", true], ...NOTHING_ON_FILE, filters: TAKING }, who);
+      assert.deepEqual(await hubSays(who, INTAKE_TWO, "kofi"), { holder: "Kofi Asante", seat: { groupId: TEAM, told: true }, holds: true }, who);
+    }
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      assert.deepEqual(listed(view, "kofi"), { roles: ["participant"], status: "placed", group: ["Group B", true], ...APPLIED_NO_OFFER, filters: TAKING }, who);
+      assert.deepEqual(await hubSays(who, INTAKE, "kofi"), { holder: "Kofi Asante", seat: { groupId: SPRING_B, told: true }, holds: true }, who);
+    }
+  });
+
+  test("named by their account, for the reader, never by the run's row; an account that is gone is a NAISI member", async () => {
+    await byRunWorld();
+    const account = world.db.read("users/callum");
+    world.db.seed("users/callum", { ...account, profile: { ...account.profile, fullName: "Callum James Price", preferredName: "Cal" } });
+    plantRow(RUN.agiSpring, COURSE.agi, "callum", { displayName: "Name kept on the row", email: "callum-row@example.net" });
+    await world.db.collection("users").doc("sam").delete();
+    const form = await repo.loadTermForHub(world.db, TERM);
+    for (const who of ["zach", "tess"]) {
+      const outcome = await spring(who);
+      const { view } = outcome;
+      assert.equal(personOf(view, "callum").name, "Callum James Price (Cal)", who);
+      assert.equal(personOf(view, "callum").email, "callum@example.com", `${who}: the account's own address, to an admin and the lead`);
+      assert.equal(personOf(view, "sam").name, "NAISI member", who);
+      assert.equal(personOf(view, "sam").email, null, who);
+      const text = JSON.stringify(outcome);
+      assert.ok(!text.includes("Name kept on the row") && !text.includes("callum-row@example.net"), `${who}: nothing of the run's row`);
+      const { holders } = (await load.hubPlacesOn(world.db, sessionOf(who), form, INTAKE)).places;
+      assert.deepEqual(holders.find((holder) => holder.uid === "callum"), { uid: "callum", name: "Callum James Price (Cal)" }, who);
+      assert.deepEqual(holders.find((holder) => holder.uid === "sam"), { uid: "sam", name: "NAISI member" }, who);
+    }
+  });
+
+  test("the lead's list, one rule: every learner's seat is listed to both readers, a row with no seat only where it is served, and each reader's answer is their list's", async () => {
+    await byRunWorld();
+    const agi = RUN.agiSpring;
+    const AUTUMN_AGI = { roundId: ROUND, programmeId: AGI };
+    // Tomas: an accepted row Autumn's AGI Strategy hand-over wrote on this run, and no seat. Gwen: the same row, and a seat.
+    plantRow(agi, COURSE.agi, "tomas", { fromForm: AUTUMN_AGI });
+    plantRow(agi, COURSE.agi, "gwen", { fromForm: AUTUMN_AGI });
+    plantSeat(agi, "gwen", SPRING_A);
+    // Maya: an accepted row made by hand, and no seat.
+    plantRow(agi, COURSE.agi, "maya");
+    const PEOPLE = ["tomas", "gwen", "maya", "ruth", "callum", "amara", "nina", "kofi"];
+    const on = async (who) => (await spring(who)).view;
+    const asks = async () => {
+      for (const who of ["zach", "tess"]) await answersAsListed(who, INTAKE, PEOPLE);
+    };
+
+    // An admin is served every row; the lead not one another programme's hand-over wrote. A seat is listed to both.
+    assert.equal(listed(await on("zach"), "tomas")?.status, "coming");
+    assert.equal(listed(await on("tess"), "tomas"), null, "a row another programme wrote, with no seat, is the admin's alone");
+    for (const who of ["zach", "tess"]) {
+      assert.equal(listed(await on(who), "gwen")?.status, "placed", `${who}: a seat is listed whatever the row says`);
+      for (const uid of ["maya", "ruth"]) assert.equal(listed(await on(who), uid)?.status, "coming", `${who}: ${uid}`);
+    }
+    await asks();
+
+    // While a second programme names the run (Autumn's AGI Strategy, re-pointed here), nobody leads it to the run's
+    // staffing question: every row a form's hand-over wrote and no seat holds drops for the lead, this intake's own
+    // (Ruth's) included. A row made by hand (Maya's) and a seat (Gwen's) do not.
+    const autumnTerm = world.db.read(`admissionRounds/${ROUND}`);
+    world.db.seed(`admissionRounds/${ROUND}`, { ...autumnTerm, programmes: { ...autumnTerm.programmes, [AGI]: { ...autumnTerm.programmes[AGI], runId: agi } } });
+    const admin = await on("zach");
+    const lead = await on("tess");
+    for (const uid of ["tomas", "ruth", "maya", "gwen"]) assert.ok(listed(admin, uid), `the admin: ${uid}`);
+    assert.equal(listed(lead, "ruth"), null, "this intake's own row, with no seat, drops for the lead");
+    assert.equal(listed(lead, "tomas"), null);
+    assert.equal(listed(lead, "maya")?.status, "coming", "a row made by hand is served to the lead still");
+    assert.equal(listed(lead, "gwen")?.status, "placed", "a seat is listed to the lead still");
+    await asks();
+  });
+
+  test("the facts are in the written list, reach both readers, and the list still fails on a field it does not name", async () => {
+    await byRunWorld();
+    plantSeat(RUN.agiSpring, "hana", SPRING_A);
+    for (const who of ["zach", "tess"]) {
+      const { view } = await spring(who);
+      checkView(view);
+      assert.deepEqual([placeOf(view, "callum").placeWithoutOffer, placeOf(view, "callum").noApplication, placeOf(view, "callum").applicationKeptBack], [true, true, false], who);
+      assert.deepEqual([placeOf(view, "hana").placeWithoutOffer, placeOf(view, "hana").noApplication, placeOf(view, "hana").applicationKeptBack], [true, false, false], who);
+      const onPlace = structuredClone(view);
+      placeOf(onPlace, "callum").addedBy = "zach";
+      assert.throws(() => checkView(onPlace), /carries a field the list does not name/, `${who}: a field on the place`);
+      const onPerson = structuredClone(view);
+      personOf(onPerson, "ruth").source = "run";
+      assert.throws(() => checkView(onPerson), /carries a field the list does not name/, `${who}: a field on the person`);
+    }
+    secondIntakeByRun();
+    for (const who of ["zach", "nadia"]) checkView((await spring(who, INTAKE_TWO)).view);
+  });
+
+  test("what is on file is read for the list alone, two fields by id, and never for the hub's answer of who holds a place", async () => {
+    await byRunWorld();
+    plantSeat(RUN.agiSpring, "hana", SPRING_A);
+    const form = await repo.loadTermForHub(world.db, TERM);
+    // Every batched read by id, as the store is asked it: the documents, and the read's options.
+    const asked = [];
+    const getAll = world.db.getAll;
+    world.db.getAll = (...args) => {
+      const last = args[args.length - 1];
+      const options = last && typeof last.path !== "string" ? last : null;
+      asked.push({ paths: (options ? args.slice(0, -1) : args).map((ref) => ref.path), options });
+      return getAll(...args);
+    };
+    const applicationsRead = () => asked.filter((read) => read.paths.some((path) => path.startsWith("intakeApplications/")));
+    try {
+      for (const who of ["zach", "tess"]) {
+        asked.length = 0;
+        assert.equal((await load.hubPlacesOn(world.db, sessionOf(who), form, INTAKE)).status, "ok", who);
+        for (const uid of ["callum", "ruth", "hana", "amara"]) await hub.holdsPlaceOnIntake(world.db, sessionOf(who), form, INTAKE, uid);
+        assert.deepEqual(applicationsRead(), [], `${who}: the hub's answer and holdsPlaceOnIntake read no application by id`);
+
+        asked.length = 0;
+        assert.equal((await spring(who)).status, "ok", who);
+        const reads = applicationsRead();
+        assert.equal(reads.length, 1, `${who}: the list reads what is on file once`);
+        assert.deepEqual(reads[0].options, { fieldMask: ["via", "keptBack"] }, `${who}: two fields of each`);
+        // Only the people the run alone places, each at their own id on this intake.
+        const placedByRun = ["amelia", "callum", "chloe", "drew", "farah", "hana", "noor", "ruth", "sam"];
+        assert.deepEqual(reads[0].paths.sort(), placedByRun.map((uid) => appPath(uid, INTAKE)).sort(), who);
+      }
+    } finally {
+      world.db.getAll = getAll;
+    }
+  });
+
+  test("who may ask is unchanged: another course's lead, the reviewer, the people placed and a view-as session are refused, and nothing is written", async () => {
+    await byRunWorld();
+    const form = await repo.loadTermForHub(world.db, TERM);
+    const before = everything();
+    for (const [uid, want] of [["nadia", "none"], ["lloyd", "not-yours"], ["callum", "none"], ["drew", "none"], ["hugo", "none"]]) {
+      assert.deepEqual(await spring(uid), { status: want }, uid);
+      assert.deepEqual(await load.hubPlacesOn(world.db, sessionOf(uid), form, INTAKE), { status: want }, uid);
+      for (const person of ["callum", "ruth", "drew"]) {
+        assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf(uid), form, INTAKE, person), false, `${uid} asking about ${person}`);
+      }
+    }
+    world.viewAs = true;
+    try {
+      assert.deepEqual(await spring("tess"), { status: "none" }, "viewing as the lead");
+      assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf("tess"), form, INTAKE, "callum"), false, "viewing as the lead");
+    } finally {
+      world.viewAs = false;
+    }
+    assert.equal(everything(), before, "asking wrote nothing");
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a combined form is unchanged: a seat and a row with no application on its run list nobody new and set neither fact", async () => {
+    autumnWorld();
+    const form = await repo.loadTermForHub(world.db, ROUND);
+    const before = { claudia: (await autumn("claudia")).view, zach: (await autumn("zach")).view };
+    world.db.seed("users/gwen", userDoc(BY_RUN.gwen));
+    world.db.seed(`courseEnrolments/${RUN.agi}__gwen`, seat(RUN.agi, "gwen", AUTUMN_A));
+    world.db.seed(`courseApplications/${RUN.agi}__gwen`, runRow(RUN.agi, COURSE.agi, "gwen"));
+    for (const who of ["claudia", "zach"]) {
+      const { view } = await autumn(who);
+      assert.deepEqual(view, before[who], who);
+      for (const person of view.people) {
+        const place = placeOf(view, person.uid);
+        if (place) assert.deepEqual([place.placeWithoutOffer, place.noApplication, place.applicationKeptBack], [false, false, false], `${who}: ${person.uid}`);
+      }
+      const answer = await load.hubPlacesOn(world.db, sessionOf(who), form, AGI);
+      assert.deepEqual(answer.places.holders, await people.listPlaceHolders(world.db, form, AGI), who);
+      assert.ok(!answer.places.holders.some((holder) => holder.uid === "gwen"), who);
+    }
   });
 });

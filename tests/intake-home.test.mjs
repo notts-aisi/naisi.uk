@@ -704,6 +704,23 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.equal(home.groups, null, "the groups card is for the weeks before week 1");
   });
 
+  test("People: somebody put on the course by hand, in no group yet, is \"Not asked\" in the People tab's words, never \"Coming\"", async () => {
+    fresh();
+    // Ana Silva: a learner's seat on the run in no group, and nothing on file (no offer, no invitation, no application).
+    world.db.seed("users/ana", userDoc(session("ana", "member", false, "Ana Silva")));
+    world.db.seed(`courseEnrolments/${SPRING}__ana`, seat("ana", null, { allocatedEmailAt: null }));
+    const words = await w.lib("applications", "people", "words.ts");
+    for (const who of ["zach", "tess"]) {
+      const home = homeOf(await drawHome(who));
+      const ana = home.people.rows.find((row) => row.uid === "ana");
+      assert.ok(ana, `${who}: Ana is among the People card's first rows`);
+      assert.deepEqual([ana.group, ana.pills], ["Not placed", [{ label: "Participant", tone: "neutral" }, { label: words.NOT_ASKED, tone: "neutral" }]], who);
+      assert.equal(words.NOT_ASKED, "Not asked");
+      // Nobody else's pill moved (Bea, who said they are coming, keeps Coming: the week 3 test above).
+      assert.ok(!home.people.rows.some((row) => row.uid !== "ana" && row.pills.some((pill) => pill.label === words.NOT_ASKED)), who);
+    }
+  });
+
   test("an admin's This week carries the check-in column; the lead's carries no count of one", async () => {
     fresh();
     const admin = homeOf(await drawHome("zach"));

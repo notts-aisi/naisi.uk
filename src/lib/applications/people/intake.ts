@@ -24,6 +24,13 @@ import { placesSentence } from "./words";
  *    already uses for a combined form's run.
  *  - Invited: an invitation not answered yet.
  *
+ * Somebody the run alone places (`place.placeWithoutOffer`: put on the course
+ * by hand) is a row in whichever kind their seat makes them, and was asked
+ * nothing: "Coming?" reads "Not asked", under neither Coming nor Haven't
+ * said. With no application on file too (`place.noApplication`) they were
+ * added by hand: the row has no application link and says so in its place
+ * (`addedByHand`).
+ *
  * WHAT IS LEFT OUT, because an intake does not keep it where staff read it:
  * when they are free (`free` is "not-on-file", and the table draws no column
  * for it), the degree line (empty), the reason somebody gave a place back
@@ -99,9 +106,12 @@ function statusOfPlace(place: Place): PersonStatus {
 /**
  * "Coming?": yes once they said "I'm coming" or accepted the invitation, with
  * the day when it is on record; a place held and not said yet is "Not yet";
- * a place given back is "No", as a combined form's tab says it.
+ * a place given back is "No", as a combined form's tab says it. Somebody whose
+ * place no offer and no invitation gave was never asked: "Not asked", in every
+ * state, never an answer they did not give.
  */
 function comingOfPlace(place: Place, category: PersonCategory): PersonComing {
+  if (place.placeWithoutOffer) return { kind: "not-asked" };
   if (category === "gave-back") return { kind: "no" };
   if (category === "invited") return { kind: "not-yet" };
   if (place.status === "coming" || place.saidYesOn !== null) return { kind: "yes", on: place.saidYesOn?.words ?? null };
@@ -124,8 +134,11 @@ export function intakePeopleView(input: IntakePeopleInput): PeopleView {
     const ended = place.status === "left" || place.status === "taken-off";
     const group = !ended ? place.group : null;
     const personPath = `${programmePath}/people/${encodeURIComponent(person.uid)}`;
-    // An invitation is no application: somebody joined by one, or turning one down, has none to open.
-    const applied = !place.marks.byInvitation && place.status !== "invited" && place.status !== "declined";
+    // An application to open, as the place says it, never worked out from a status a seat may have overwritten:
+    // an invitation's record is no application (`noApplication`, whatever became of it), nor is nothing on file
+    // (the row then says so where the link would be, `addedByHand`), and one kept back for a check is opened by
+    // nobody, so neither the link nor the words. An application on file otherwise (on hold, say) keeps its link.
+    const applied = !place.noApplication && !place.applicationKeptBack;
     // Who facilitates a group that still meets sits only in the group they run, so is never offered a move.
     const facilitates = person.roles.some((role) => role.kind === "facilitator");
     rows.push({
@@ -143,6 +156,7 @@ export function intakePeopleView(input: IntakePeopleInput): PeopleView {
         applied && person.uid !== input.viewerUid
           ? `${programmePath}/review/applications/${encodeURIComponent(person.uid)}`
           : null,
+      ...(place.placeWithoutOffer && place.noApplication ? { addedByHand: true as const } : {}),
       groupsHref: category === "holding" && view.runId !== null ? `${programmePath}/groups` : null,
       // The two ways to change somebody's group, offered as a combined form's tab offers them:
       // placed in a group of the run that still meets, told it, on a run that takes a move.

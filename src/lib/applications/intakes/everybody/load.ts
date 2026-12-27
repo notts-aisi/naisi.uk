@@ -2,7 +2,7 @@ import "server-only";
 import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { canReadApplication, opensProgrammeGroups, roleOnProgramme } from "@/lib/applications/access";
 import { placementFor } from "@/lib/applications/decisions";
-import { RUNS_COLLECTION, readRun } from "@/lib/applications/handover/run";
+import { RUN_APPLICATIONS_COLLECTION, RUNS_COLLECTION, readRun } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
 import type { ApplicationDoc, DecisionDoc, ProgrammeSettings } from "@/lib/applications/model";
 import { isId, type ApplicationForm } from "@/lib/applications/normalise";
@@ -15,26 +15,31 @@ import { isTimed } from "@/lib/applications/freedPlaces/groups";
 import { groupTagOf } from "@/lib/courses/programmeAttendance";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
 import { readRunLead } from "@/lib/courses/programmeLead";
+import { runStaffingOf } from "@/lib/courses/runStaffing";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
+import { normalizeCourseApplication, rowIsServedTo } from "@/lib/firestore/courseApplications";
 import { normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { UNNAMED_APPLICANT } from "@/lib/applications/review/people";
 import { nameOnRecord } from "@/lib/applications/handover/holders";
 import type { IntakeApplicationDoc } from "../apply/model";
-import { normaliseIntakeApplication } from "../apply/normalise";
-import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
+import { normaliseIntakeApplication, readKeptBack } from "../apply/normalise";
+import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { readSecondPlacesSent } from "../decide/read";
 import { isPerCourseReading } from "../normalise";
 import {
+  FALLBACK_NAME,
   accountFactOf,
   everybodyView,
   formSentPlace,
   holdersOf,
   intakeSentPlace,
+  nameSeenBy,
   placeOf,
+  sentWithoutOffer,
   type AccountFact,
   type CoverFact,
   type EverybodyReader,
@@ -42,6 +47,7 @@ import {
   type GroupRef,
   type HubPlaces,
   type HubSeat,
+  type OnFile,
   type ParticipantFact,
   type SeatFact,
 } from "./model";
@@ -85,8 +91,35 @@ import {
  *    reader (`readSecondPlacesSent`, which asks the reader's role on THIS
  *    intake again); never another intake's record, and nothing that grows
  *    with the applications nobody has sent anything;
+ *  - for an intake with a run, the run's own rows (one equality on `runId`,
+ *    four fields of each), for who the run has accepted with no offer or
+ *    invitation sent, kept only where `rowIsServedTo` serves the row to the
+ *    reader (for a lead, with their standing on the run, `runStaffingOf`,
+ *    which reads the terms); about one row per place the run has given, some
+ *    forty for a course of forty. For the people the run alone places (none
+ *    on an ordinary course): their own application's document on this
+ *    intake, by id, in one read, two fields of each (a field mask), for
+ *    whether one is on file at all and whether it is kept back (not read for
+ *    the hub's answer of who holds a place, which uses neither); and their
+ *    accounts, by id, in one read before the rest, not read again;
  *  - for a programme on a combined form, once decisions have gone out: the
  *    form's sent applications and its decisions, as the People tab reads them.
+ *
+ * ## The people the run alone places, and the lead's list
+ *
+ * One rule, for an admin and the intake's lead alike: EVERY learner's seat
+ * on the run is listed, gated by nothing but the list's own gate; an
+ * accepted row with no seat is listed only where `rowIsServedTo` serves it
+ * to the reader, the gate every staff reader of the run's rows asks. An
+ * admin is served every row. So the lead's list is shorter than an admin's
+ * in two cases, both of an accepted row with no seat: a row another
+ * programme's hand-over wrote on this run; and, while more than one
+ * programme in any term names this run (when nobody is its lead to
+ * `runStaffingOf`), every row a form's hand-over wrote, this intake's own
+ * included. A row made by hand (from no form) is served to both. Somebody
+ * with a seat is listed to both, whatever their row says. `hubPlacesOn`, and
+ * so `holdsPlaceOnIntake`, answers each reader from the same reads, so their
+ * answer is always their list's.
  *
  * WHAT IS WRITTEN: nothing.
  */
@@ -216,17 +249,125 @@ function intakeSecondPlace(application: Pick<IntakeApplicationDoc, "uid" | "resu
   return application.result?.outcome === "accept" && secondSent.has(application.uid);
 }
 
-/** Everybody an intake sent a place or an invitation to, with their place. */
+/**
+ * Who has an ACCEPTED row on the run, by uid, among the rows served to the
+ * reader (`rowIsServedTo`, with their own standing on the run): every row to
+ * an admin; to the intake's lead the rows their intake's hand-over wrote and
+ * those made by hand. One equality on one field, the status told apart here,
+ * so the read is the run's rows (one per place it has given, and each given
+ * back), never another run's, and only four fields of each.
+ */
+async function acceptedRowsOf(db: Firestore, actor: SessionUser, run: RunFacts): Promise<Set<string>> {
+  const staffing = await runStaffingOf(db, actor, run);
+  const snap = await db.collection(RUN_APPLICATIONS_COLLECTION).where("runId", "==", run.id).select("runId", "uid", "status", "fromForm").get();
+  const out = new Set<string>();
+  for (const doc of snap.docs) {
+    const row = normalizeCourseApplication(doc.id, doc.data() ?? {});
+    if (row.runId !== run.id || row.status !== "accepted" || !row.uid || !rowIsServedTo(row, staffing)) continue;
+    out.add(row.uid);
+  }
+  return out;
+}
+
+/** The name the reader sees for each of these people, who no record names. */
+type NamesOf = (uids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
+
+/**
+ * Names people no record names from their accounts, by the list's own rule
+ * (`nameSeenBy`, for the reader's role), never from anything else. Each
+ * account is read once, by id, and kept in `read` for the caller; one already
+ * there is not read again.
+ */
+function namerFor(db: Firestore, reader: Pick<SessionUser, "role">, read: Map<string, AccountFact>): NamesOf {
+  const viewer = { role: reader.role };
+  return async (uids) => {
+    for (const [uid, account] of await accountsOf(db, uids.filter((uid) => !read.has(uid)))) read.set(uid, account);
+    return new Map(uids.map((uid) => [uid, nameSeenBy(viewer, read.get(uid), FALLBACK_NAME)] as const));
+  };
+}
+
+/** What is on file at each of these people's own id on this intake; nobody missing reads as nothing. */
+type OnFileOf = (uids: readonly string[]) => Promise<ReadonlyMap<string, OnFile>>;
+
+/** The two fields of an application that say what is on file: whose record it is, and whether it is kept back. */
+const ON_FILE_FIELDS = ["via", "keptBack"];
+
+/**
+ * What these people have on file on this intake: a document at their own id
+ * (`intakeApplicationId`), read by id in one read bounded by how many they
+ * are, and of each only the two fields that say (`ON_FILE_FIELDS`, the read's
+ * field mask). An invitation's record is no application, so it reads as
+ * nothing; an application kept back for a check (by the normaliser's own
+ * reading, `readKeptBack`) as kept back; any other document there as an
+ * application. Nothing of it is handed on but that.
+ */
+function applicationsOnFile(db: Firestore, termId: string, intakeId: string): OnFileOf {
+  return async (uids) => {
+    const byId = new Map(uids.filter((uid) => isIdPart(uid)).map((uid) => [intakeApplicationId(termId, intakeId, uid), uid] as const));
+    const out = new Map<string, OnFile>();
+    if (byId.size === 0) return out;
+    const refs = [...byId.keys()].map((id) => db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id));
+    const snaps: DocumentSnapshot[] = await db.getAll(...refs, { fieldMask: ON_FILE_FIELDS });
+    for (const snap of snaps) {
+      const uid = byId.get(snap.id);
+      if (!uid || !snap.exists) continue;
+      const stored = (snap.data() ?? {}) as Record<string, unknown>;
+      if (stored.via === "invitation") continue;
+      out.set(uid, readKeptBack(stored.keptBack) !== null ? "kept-back" : "application");
+    }
+    return out;
+  };
+}
+
+/**
+ * EVERYBODY ON AN INTAKE, with their place: everybody it sent a place or an
+ * invitation to, and then everybody its run holds a place for that no offer
+ * and no invitation gave (`place.placeWithoutOffer`, with `noApplication`
+ * when no application of theirs is on file here at all):
+ *
+ *  1. a LEARNER'S SEAT on the run, of anybody not listed already, laid over a
+ *     place held and not yet placed (`sentWithoutOffer`) by the rule every
+ *     place follows (`placeOf`): placed in their group, told or not; in no
+ *     group yet; finished; left; taken off;
+ *  2. an ACCEPTED ROW on the run, of anybody with neither a seat nor an
+ *     application sent a place, where the row is served to the reader: holding
+ *     a place, in no group yet.
+ *
+ * Somebody put on the course who facilitates a group too is a facilitator and
+ * a participant, once (`rolesOf` gives one person both roles). A
+ * facilitator's own seat is no place (`seatsOf` reads learners' seats alone).
+ *
+ * WHICH WINS when the run and an application on file disagree. An application
+ * that was sent a place or an invitation is read first, and the seat is laid
+ * over it by `placeOf`, never put in its place. Beside an ACTIVE seat, the
+ * person's own answer wins: a "No thanks" to an invitation, or an "I can't
+ * make it", stays their answer, holding nothing, with the seat's group shown
+ * for staff to see the two disagree; it is the person's own word, on the
+ * record their own page is drawn from. Beside any other seat the seat wins,
+ * as it does for everybody: a completed seat reads finished (a place held), a
+ * withdrawn one left, a removed one taken off. An application that gave no
+ * place (not sent, on hold, told not this time, kept back, or an invitation
+ * whose result was withdrawn) is never read by the list's own read, so the
+ * run's seat or row is the place, and the person is on the course with no
+ * state of their own.
+ */
 async function intakeParticipants(
   db: Firestore,
+  actor: SessionUser,
   termId: string,
   intakeId: string,
+  run: RunFacts | null,
   seats: ReadonlyMap<string, SeatFact>,
   groups: ReadonlyMap<string, GroupRef>,
   secondSentOf: (acceptedUids: string[]) => Promise<ReadonlySet<string>>,
+  namesOf: NamesOf,
+  onFileOf: OnFileOf,
 ): Promise<ParticipantFact[]> {
   const out: ParticipantFact[] = [];
-  const applications = await intakeApplicationsOf(db, termId, intakeId);
+  const [applications, accepted] = await Promise.all([
+    intakeApplicationsOf(db, termId, intakeId),
+    run ? acceptedRowsOf(db, actor, run) : Promise.resolve(new Set<string>()),
+  ]);
   // Which accepts went as a second place: off those people's own decisions alone.
   const secondSent = await secondSentOf(applications.filter((application) => application.result?.outcome === "accept").map((application) => application.uid));
   for (const application of applications) {
@@ -236,6 +377,19 @@ async function intakeParticipants(
       uid: application.uid,
       nameOnRecord: intakeNameOnRecord(application),
       place: placeOf(sent, seats.get(application.uid) ?? null, groups, intakeSecondPlace(application, secondSent)),
+    });
+  }
+  const listed = new Set(out.map((participant) => participant.uid));
+  const bySeat = [...seats.keys()].filter((uid) => !listed.has(uid));
+  const byRow = [...accepted].filter((uid) => !listed.has(uid) && !seats.has(uid));
+  const runOnly = [...bySeat, ...byRow];
+  if (runOnly.length === 0) return out;
+  const [names, onFile] = await Promise.all([namesOf(runOnly), onFileOf(runOnly)]);
+  for (const uid of runOnly) {
+    out.push({
+      uid,
+      nameOnRecord: names.get(uid) ?? FALLBACK_NAME,
+      place: placeOf(sentWithoutOffer(onFile.get(uid) ?? "nothing"), seats.get(uid) ?? null, groups, false),
     });
   }
   return out;
@@ -383,9 +537,22 @@ export async function loadEverybodyOnIntake(
     adminsOf(db),
   ]);
   const groups = new Map(groupDocs.map((group) => [group.id, { id: group.id, name: groupNameOf(group) }] as const));
+  // The accounts read so far: the admins', then any the run alone names a participant by.
+  const read = new Map(admins);
   const [participants, runLead] = await Promise.all([
     perCourse
-      ? intakeParticipants(db, form.round.id, programme.id, seats, groups, (uids) => readSecondPlacesSent(db, actor, form.round.id, programme.id, uids))
+      ? intakeParticipants(
+          db,
+          actor,
+          form.round.id,
+          programme.id,
+          run,
+          seats,
+          groups,
+          (uids) => readSecondPlacesSent(db, actor, form.round.id, programme.id, uids),
+          namerFor(db, actor, read),
+          applicationsOnFile(db, form.round.id, programme.id),
+        )
       : formParticipants(db, actor, form, programme, groupDocs, run?.id ?? null, seats, groups, now),
     // Who leads the programme naming the run, by the one door, only when a session was given to somebody.
     run && covers.length > 0 ? readRunLead(db, run.id) : Promise.resolve(null),
@@ -398,8 +565,8 @@ export async function loadEverybodyOnIntake(
     ...groupDocs.flatMap((group) => group.facilitatorUids),
     ...covers.map((cover) => cover.byUid),
     ...participants.map((participant) => participant.uid),
-  ].filter((uid) => uid && !admins.has(uid));
-  const accounts = new Map([...admins, ...(await accountsOf(db, named))]);
+  ].filter((uid) => uid && !read.has(uid));
+  const accounts = new Map([...read, ...(await accountsOf(db, named))]);
 
   const view = everybodyView(
     {
@@ -448,7 +615,10 @@ export type HubPlacesOutcome =
  * term of either kind, as the hub's screens already ask a combined form
  * (`listPlaceHolders`): a combined form is answered by exactly that call, and
  * an intake by the same rule as the list (`holdsAPlace` on the person's own
- * application, and not somebody who has left the run or been taken off it).
+ * application, or with no offer or invitation sent a learner's seat on the
+ * run or its accepted row served to this reader, and not somebody who has
+ * left the run or been taken off it). A holder no record names is named by
+ * their account, for this reader.
  *
  * For an admin and the course's lead (`everybodyGate`), as every screen that
  * asks it is today. Anybody else is REFUSED, in the list's own words
@@ -466,11 +636,14 @@ export async function hubPlacesOn(
   const programme = own(form.programmes, programmeId);
   if (!programme) return { status: "none" };
   const gate = everybodyGate(actor, form, programmeId);
-  if (!gate.ok) return { status: gate.status };
+  if (!gate.ok || !actor) return { status: gate.ok ? "none" : gate.status };
   const run = await runOf(db, programme.runId);
   const seats = run ? await seatsOf(db, run.id) : new Map<string, SeatFact>();
   const holders = isPerCourseReading(form)
-    ? holdersOf(await intakeParticipants(db, form.round.id, programme.id, seats, new Map(), async () => new Set()))
+    ? holdersOf(
+        // Who holds a place, and their name: nothing of what is on file is read (`holdersOf` reads neither fact).
+        await intakeParticipants(db, actor, form.round.id, programme.id, run, seats, new Map(), async () => new Set(), namerFor(db, actor, new Map()), async () => new Map()),
+      )
     : await listPlaceHolders(db, form, programme.id);
   const out = new Map<string, HubSeat>();
   for (const holder of holders) {

@@ -95,12 +95,19 @@ export function someoneLeftOf(rows: readonly Pick<PersonRow, "category" | "statu
   return rows.some((row) => row.category === "gave-back" && row.status.kind === "left");
 }
 
-/** "Yes, Mon 26 Oct", "Not yet", "No". */
+/** "Yes, Mon 26 Oct", "Not yet", "No", "Not asked". */
 export function comingWords(coming: PersonComing): string {
   if (coming.kind === "yes") return coming.on ? `Yes, ${coming.on}` : "Yes";
   if (coming.kind === "not-confirmed") return `Not confirmed by ${coming.by}`;
+  if (coming.kind === "not-asked") return NOT_ASKED;
   return coming.kind === "not-yet" ? "Not yet" : "No";
 }
+
+/** "Coming?" for somebody put on the course by hand, whom nobody asked. Staff alone read it. */
+export const NOT_ASKED = "Not asked";
+
+/** Where the link to an application would be, for somebody put on the course by hand with none on file. */
+export const ADDED_BY_HAND_NO_APPLICATION = "Added by hand, no application";
 
 /**
  * The line under the filters while the form asks people to confirm by a day.

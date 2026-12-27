@@ -807,9 +807,11 @@ export type TeamPersonView = {
   /**
    * Their application, for whoever may open it: the link, and its line
    * ("Applied on Sat 24 Oct: AGI Strategy first, Technical AI Safety second.
-   * Didn’t offer to facilitate."), or null with nothing to say.
+   * Didn’t offer to facilitate."), or null with nothing to say. With no
+   * `href`, the words in its place for somebody put on an intake's course by
+   * hand with no application on file ("Added by hand, no application").
    */
-  application?: { href: string; label: string; line: string | null };
+  application?: { href: string | null; label: string; line: string | null };
   move?: { href: string; label: string };
   /** A one-week visit to another group's session, offered exactly where Move is. */
   visit?: { href: string; label: string };
