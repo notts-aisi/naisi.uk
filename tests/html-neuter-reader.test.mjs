@@ -1,27 +1,29 @@
 /**
- * The HTML neuterer reads its input once, and what it writes is safe whatever
- * it read.
+ * The course page's HTML cleaner reads a block in time that grows with its
+ * length, does not read one longer or deeper than its bounds at all, and what
+ * it writes is safe whatever it read.
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
- * `neuterRichTextHtml` (src/lib/firestore/coursePages.ts) finds tags and
- * attributes with two readers that only move forward, so it reads its input
- * once.
+ * `neuterRichTextHtml` (src/lib/firestore/coursePages.ts) is the shared rich
+ * text cleaner with the page list (`src/lib/html/cleanRichText.ts`), applied
+ * where the course page route writes a pitch and where the page reads one.
+ * This file holds four things about it:
  *
- * Changing the tokeniser of a sanitiser is the kind of change that can fix one
- * thing and open another, so this file holds four things:
- *
- *  1. SAME ANSWER on well-formed input. The implementation it replaced is kept
- *     below as a model, and the two are compared over a hand-written corpus
- *     and several thousand generated documents.
+ *  1. WHAT THE EDITOR WRITES comes through as written, over a hand-written
+ *     corpus, and several thousand generated documents come out safe and at
+ *     rest (cleaning them again changes nothing).
  *  2. SAFE OUTPUT on any input. Several thousand strings of markup soup, each
  *     checked against a statement of what the output may contain that does not
  *     depend on how the input was read.
- *  3. TIME. Every family of input that could make a pattern slow, at two
- *     hundred thousand characters, inside a bound a linear reader meets with
- *     room to spare and a quadratic one misses by minutes.
- *  4. THE EDGES where the new reader deliberately differs from the old one,
- *     written down so the difference is a decision.
+ *  3. TIME. The cleaner reads a block only when it is inside every one of its
+ *     bounds (`RICH_TEXT_BOUNDS`: how many characters, how many elements open
+ *     at once and how many images), and an email keeps a style only up to the
+ *     length there. Every family of input that could make a reader slow,
+ *     built just under the bounds, comes back inside a limit a loaded machine
+ *     meets with room to spare; the same families at twice and ten times a
+ *     bound come back empty at once, because nothing reads them.
+ *  4. THE EDGES, written down so each answer is a decision.
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -29,59 +31,11 @@ import { createLoader } from "./lib/tsLoader.mjs";
 import { timeBoxed } from "./lib/timeBox.mjs";
 
 const { loadTs } = createLoader();
-const { neuterRichTextHtml, SAFE_HREF } = await loadTs("lib/firestore/coursePages.ts");
+const { neuterRichTextHtml } = await loadTs("lib/firestore/coursePages.ts");
+const { cleanRichText, mostOpenAtOnce, imagesIn, RICH_TEXT_BOUNDS } = await loadTs("lib/html/cleanRichText.ts");
 
-// ---------------------------------------------------------------------------
-// The implementation this replaced, kept as a model. Only ever run on
-// well-formed input.
-// ---------------------------------------------------------------------------
-
-const DROP_WITH_CONTENT =
-  /<(script|style|title|textarea|noscript|iframe|object|embed|template|svg|math)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
-const ALLOWED_TAGS = new Set([
-  "p", "br", "hr", "strong", "b", "em", "i", "u", "s", "code", "pre", "blockquote",
-  "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "a", "span",
-]);
-const ALLOWED_ATTRS = { a: new Set(["href", "title"]) };
-const OLD_ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/g;
-const OLD_TAG = /<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>])*)>/g;
-const escapeAngles = (text) => text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const escapeAttrValue = (value) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-
-function oldKeptAttributes(tag, rawAttrs) {
-  const allowed = ALLOWED_ATTRS[tag];
-  if (!allowed) return "";
-  let out = "";
-  for (const match of rawAttrs.matchAll(OLD_ATTR)) {
-    const name = match[1].toLowerCase();
-    if (!allowed.has(name)) continue;
-    let value = match[2];
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    const cleaned = value.replace(/[\u0000- ]/g, "");
-    if (name === "href" && !SAFE_HREF.test(cleaned)) continue;
-    out += ` ${name}="${escapeAttrValue(cleaned)}"`;
-  }
-  return out;
-}
-
-function oldNeuter(raw) {
-  const stripped = raw.replace(DROP_WITH_CONTENT, "");
-  let out = "";
-  let cursor = 0;
-  OLD_TAG.lastIndex = 0;
-  let match;
-  while ((match = OLD_TAG.exec(stripped)) !== null) {
-    out += escapeAngles(stripped.slice(cursor, match.index));
-    cursor = OLD_TAG.lastIndex;
-    const name = match[1].toLowerCase();
-    if (!ALLOWED_TAGS.has(name)) continue;
-    out += match[0].startsWith("</") ? `</${name}>` : `<${name}${oldKeptAttributes(name, match[2])}>`;
-  }
-  out += escapeAngles(stripped.slice(cursor));
-  return out;
-}
+// A tag pattern that backtracks, kept to prove the time box below can tell.
+const BACKTRACKING_TAG = /<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>])*)>/g;
 
 // ---------------------------------------------------------------------------
 // A generator that can be replayed: the same seed is the same documents.
@@ -155,66 +109,74 @@ function soup(r) {
 // What the output may contain, stated without reference to how input is read
 // ---------------------------------------------------------------------------
 
-const NAMES = [...ALLOWED_TAGS].join("|");
-// A tag this function builds: a closing tag, or an opening tag whose only
-// attributes are href and title on `a`, each double-quoted with no quote or
-// angle bracket that could end it early.
-const BUILT_TAG = new RegExp(`</(?:${NAMES})>|<(?:${NAMES})>|<a(?: (?:href|title)="[^"<]*")+>`, "g");
+const ALLOWED_TAGS = ["p", "br", "hr", "strong", "em", "u", "s", "code", "blockquote", "ul", "ol", "li", "a"];
+const VOID = new Set(["br", "hr"]);
+const NAMES = ALLOWED_TAGS.join("|");
+// A tag the cleaner writes: a closing tag, a line break or rule in its closed
+// form, or an opening tag whose attributes are on the list for it, each
+// double-quoted with no quote or angle bracket that could end it early.
+const BUILT_TAG = new RegExp(
+  `</(?:${NAMES})>|<(?:br|hr) />|<(?:${NAMES})>|<a(?: (?:href|title|target|rel)="[^"<>]*")+>|<ol(?: (?:start|type)="[^"<>]*")+>`,
+  "g",
+);
+const decode = (value) => value.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+// A web address, a mail address, a phone number to call or text and nothing
+// after it, a path on this site, or a place on the page.
+const ALLOWED_HREF = /^(?:https?:|mailto:|(?:tel|sms):\+?[ ().-]*[0-9][0-9 ().-]*$|\/(?![/\\])|#)/i;
 
 function assertSafe(output, input) {
   const context = `\n  input:  ${JSON.stringify(input.slice(0, 300))}\n  output: ${JSON.stringify(output.slice(0, 300))}`;
   const text = output.replace(BUILT_TAG, "");
-  assert.ok(!text.includes("<"), `a "<" reached the output outside a tag this function built${context}`);
-  assert.ok(!text.includes(">"), `a ">" reached the output outside a tag this function built${context}`);
+  assert.ok(!text.includes("<"), `a "<" reached the output outside a tag the cleaner built${context}`);
+  assert.ok(!text.includes(">"), `a ">" reached the output outside a tag the cleaner built${context}`);
+  const open = [];
   for (const [tag] of output.matchAll(BUILT_TAG)) {
-    for (const [, name, value] of tag.matchAll(/ (href|title)="([^"]*)"/g)) {
-      assert.ok(!/[\u0000- ]/.test(value), `a control character or space survived in ${name}${context}`);
-      if (name === "href") assert.match(value, /^(https?:|mailto:|\/|#)/i, `an href outside the allowlist${context}`);
+    const name = tag.match(/^<\/?([a-z0-9]+)/)[1];
+    if (tag.startsWith("</")) {
+      assert.equal(open.pop(), name, `${tag} does not close the element last opened${context}`);
+    } else if (!VOID.has(name)) {
+      open.push(name);
+    }
+    for (const [, attr, value] of tag.matchAll(/ (href|target|rel|start|type)="([^"]*)"/g)) {
+      const written = decode(value);
+      const read = written.replace(/[\t\n\r]/g, "");
+      if (attr === "href") {
+        assert.match(written, ALLOWED_HREF, `an href outside the allowlist${context}`);
+        assert.match(read, ALLOWED_HREF, `an href that reads outside the allowlist${context}`);
+      }
+      if (attr === "target") assert.equal(value, "_blank", context);
     }
   }
+  assert.deepEqual(open, [], `elements left open at the end of the block${context}`);
 }
 
 // ---------------------------------------------------------------------------
-// 1. Same answer on well-formed input
+// 1. What the editor writes comes through as written
 // ---------------------------------------------------------------------------
 
-describe("on well-formed input the new reader gives the old reader's answer", () => {
+describe("what the page's editor writes comes through as written", () => {
   const written = [
     "",
     "plain text",
     "<p>Any student, <strong>no prerequisites</strong>.</p>",
-    '<h2>Who it is for</h2><ul><li>Six weeks</li><li>One session a week</li></ul><p><a href="https://naisi.uk/courses" title="Catalogue">the catalogue</a></p>',
-    '<p><a target="_blank" rel="noopener noreferrer nofollow" class="link" href="https://example.org/a?b=1">out</a></p>',
-    "<a href='https://naisi.uk' title='single quotes'>x</a>",
-    "<a href=https://naisi.uk title=bare>x</a>",
-    '<A HREF="HTTPS://NAISI.UK" TITLE="Upper">x</A>',
-    '<a href = "https://naisi.uk" title= "spaced">x</a>',
-    '<a download href="/courses">x</a>',
-    '<a href="/a" href="/b">two hrefs</a>',
-    '<a title="a > b" href="#top">a quoted bracket</a>',
-    '<a href="java\nscript:alert(1)">x</a>',
-    '<img src="x" onerror="alert(1)"><p onclick="alert(1)">hi</p>',
-    "<div><span>kept</span></div>",
-    "line<br>break<br/>and<hr />rule",
-    "</p x=\"1\"></div>",
-    "5 < 6 and 7 > 3",
-    "<!-- a comment --><p>after</p>",
-    "<scr<script>x</script>ipt>alert(1)</script>",
-    "<svg><script>alert(1)</script></svg><style>p{}</style>",
-    "R&D &amp; &lt;b&gt; &#60;",
-    "<pfoo>not a p</pfoo>",
-    "<p\n class=\"x\"\n>multi-line tag</p>",
+    '<ul><li><p>Six weeks</p></li><li><p>One session a week</p></li></ul><p><a target="_blank" rel="noopener noreferrer nofollow" href="https://naisi.uk/courses" title="The catalogue">the catalogue</a></p>',
+    '<p><a target="_blank" rel="noopener noreferrer" href="https://example.org/a?b=1&amp;c=2">out</a></p>',
+    '<ol start="4"><li><p>Fourth</p></li></ol><blockquote><p><em>Quoted</em> and <u>underlined</u>, <s>struck</s>, <code>coded</code>.</p></blockquote>',
+    "<p>line</p><hr /><p>a<br />break</p>",
+    "<p>R&amp;D &amp; &lt;b&gt; and 5 &lt; 6</p>",
   ];
 
   test("over a hand-written corpus", () => {
-    for (const html of written) assert.equal(neuterRichTextHtml(html), oldNeuter(html), JSON.stringify(html));
+    for (const html of written) assert.equal(neuterRichTextHtml(html), html, JSON.stringify(html));
   });
 
-  test("over four thousand generated documents", () => {
+  test("over four thousand generated documents, safe and at rest", () => {
     const r = seeded(20261002);
     for (let i = 0; i < 4000; i += 1) {
       const html = wellFormed(r);
-      assert.equal(neuterRichTextHtml(html), oldNeuter(html), `document ${i}: ${JSON.stringify(html)}`);
+      const once = neuterRichTextHtml(html);
+      assertSafe(once, html);
+      assert.equal(neuterRichTextHtml(once), once, `document ${i}: ${JSON.stringify(html)}`);
     }
   });
 
@@ -277,8 +239,9 @@ describe("the output is safe whatever the input", () => {
       const out = neuterRichTextHtml(html);
       assertSafe(out, html);
       // Said again in plain terms, so a mistake in assertSafe cannot hide one.
+      // A quoted value is text (a title may say anything), so it is read empty.
       assert.doesNotMatch(out, /<(?:script|img|svg|iframe|math)\b/i, html);
-      assert.doesNotMatch(out, /<[a-z][^<>]*\son[a-z]+\s*=/i, html);
+      assert.doesNotMatch(out.replace(/"[^"]*"/g, '""'), /<[a-z][^<>]*\son[a-z]+\s*=/i, html);
     }
   });
 
@@ -297,15 +260,29 @@ describe("the output is safe whatever the input", () => {
 // 3. Time
 // ---------------------------------------------------------------------------
 
-describe("it reads its input once", () => {
-  const N = 200_000;
-  // Generous for a slow runner: a linear reader takes a few milliseconds here,
-  // and a quadratic one takes minutes. Each family runs in a worker that is
-  // stopped at the limit (tests/lib/timeBox.mjs), so a reader that has gone
-  // slow fails here by name instead of hanging the suite.
-  const BOUND_MS = 1500;
+describe("a block is read in time that grows with its length, and one longer or deeper than the cleaner reads is not drawn", () => {
+  const { characters: MOST, open: DEEPEST, images: MOST_IMAGES, styleCharacters: LONGEST_STYLE } = RICH_TEXT_BOUNDS;
+  // Generous for a loaded machine or a slow runner: the slowest block inside
+  // both bounds takes some tens of milliseconds on its first call in a fresh
+  // worker, and a block outside them is turned away before anything reads it.
+  // Each family inside the bounds runs in a worker that is stopped at the
+  // limit (tests/lib/timeBox.mjs), so a reader that has gone slow fails here
+  // by name instead of hanging the suite.
+  const BOUND_MS = 1000;
   const LIMIT_MS = 6000;
   const MODULE = { kind: "call", module: "lib/firestore/coursePages.ts", fn: "neuterRichTextHtml" };
+  const CLEANER = (list) => ({ kind: "call", module: "lib/html/cleanRichText.ts", fn: "cleanRichText", args: [list] });
+
+  /** `[prefix, unit, total, suffix]` as the worker builds it: at most `most` characters in all, or one unit when a unit is longer. */
+  const upTo = ([prefix, unit, suffix], most) => [prefix, unit, Math.max(1, most - prefix.length - suffix.length - unit.length + 1), suffix];
+  /** The input the worker builds from `[prefix, unit, total, suffix]`. */
+  const built = ([prefix, unit, total, suffix]) => prefix + unit.repeat(Math.ceil(total / unit.length)) + suffix;
+  /** How long one call takes here, with what it returned. */
+  const timed = (call) => {
+    const started = performance.now();
+    const result = call();
+    return { took: performance.now() - started, result };
+  };
 
   // [prefix, repeated unit, suffix]
   const families = {
@@ -336,14 +313,151 @@ describe("it reads its input once", () => {
     ],
   };
 
-  for (const [name, [prefix, unit, suffix]] of Object.entries(families)) {
-    test(`${name}: ${N.toLocaleString("en-GB")} characters inside ${BOUND_MS} ms`, async () => {
-      const run = await timeBoxed({ ...MODULE, repeat: [prefix, unit, N, suffix] }, LIMIT_MS);
+  for (const [name, shape] of Object.entries(families)) {
+    test(`${name}: just under the length the cleaner reads, inside ${BOUND_MS} ms`, async () => {
+      const repeat = upTo(shape, MOST);
+      assert.ok(built(repeat).length <= MOST);
+      const run = await timeBoxed({ ...MODULE, repeat }, LIMIT_MS);
       assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped: the reader no longer reads this once`);
       assert.ok(run.took < BOUND_MS, `took ${Math.round(run.took)} ms`);
-      assertSafe(run.result, `${prefix}${unit}${unit}${unit}...${suffix}`);
+      assertSafe(run.result, `${shape[0]}${shape[1]}${shape[1]}${shape[1]}...${shape[2]}`);
     });
   }
+
+  test(`each of those families at twice and ten times that length is not drawn, inside ${BOUND_MS} ms`, () => {
+    for (const [name, shape] of Object.entries(families)) {
+      for (const times of [2, 10]) {
+        const html = built(upTo(shape, times * MOST));
+        assert.ok(html.length > MOST, name);
+        const run = timed(() => neuterRichTextHtml(html));
+        assert.equal(run.result, "", `${name} at ${times} times`);
+        assert.ok(run.took < BOUND_MS, `${name} at ${times} times took ${Math.round(run.took)} ms`);
+      }
+    }
+  });
+
+  // The shapes that make the library's parser keep many elements open, or
+  // break its text into many pieces, each as `[prefix, unit, suffix]` for a
+  // given number of elements open at once and of images, on the list it is
+  // slowest on.
+  const runs = (perUnit, open) => Math.max(1, Math.floor(open / perUnit));
+  /** A style of `color:` and then words, ending in a keyword, as long as an email keeps. */
+  const longestStyle = (word) => `color:${word.repeat(Math.floor((LONGEST_STYLE - 16) / word.length))} important`;
+  const heavy = {
+    "a paragraph, an unknown element, a list and an item, opened over and over and then closed": {
+      list: "email",
+      at: (open) => ["", "<p>a<x><ul><li>b".repeat(runs(4, open)) + "</li></ul></x></p>".repeat(runs(4, open)), ""],
+      deepens: true,
+    },
+    "divisions opened over and over and then closed": {
+      list: "web",
+      at: (open) => ["", "<div>a".repeat(open) + "</div>".repeat(open), ""],
+      deepens: true,
+    },
+    "an svg element and then paragraphs": {
+      list: "email",
+      at: (open) => [`<svg>${"<p>".repeat(open - 1)}`, "a", ""],
+      deepens: true,
+    },
+    "a noscript element and a paragraph's end tag, over and over and then closed": {
+      list: "web",
+      at: (open) => ["", "<noscript></p>".repeat(open - 1) + "</noscript>".repeat(open - 1), ""],
+      deepens: true,
+    },
+    "the most elements open, and one more opened and closed over and over": {
+      list: "email",
+      at: (open) => ["<div>".repeat(open - 1), "<b>x</b>", ""],
+      deepens: true,
+    },
+    "the most elements open, and an end tag that closes nothing over and over": {
+      list: "web",
+      at: (open) => ["<div>".repeat(open), "</x>", ""],
+      deepens: true,
+    },
+    "markup that takes more than one pass to come to rest": {
+      list: "email",
+      at: (open) => ["", "<p>a<b><hr>".repeat(runs(2, open)) + "</b></p>".repeat(runs(2, open)), ""],
+      deepens: true,
+    },
+    "a bracket that opens nothing, at every character": { list: "email", at: () => ["<p>", "<", "</p>"] },
+    "a bracket and a space, over and over": { list: "web", at: () => ["<p>", "< ", "</p>"] },
+    "line breaks": { list: "web", at: () => ["", "<br>", ""] },
+    "as many images with no address as a block holds, after a long run of ampersands": {
+      list: "email",
+      at: (open, images) => ["ā", "&", "<img>".repeat(images)],
+      adds: "images",
+    },
+    "a title of quotes, then as many images with no address as a block holds": {
+      list: "email",
+      at: (open, images) => ["<a title='ā", '"', `'>x</a>${"<img>".repeat(images)}`],
+      adds: "images",
+    },
+    "paragraphs that each carry their own styles": {
+      list: "email",
+      at: () => ["", '<p style="margin:0 0 14px;font-size:13px;color:#71717a">Sent by the committee</p>', ""],
+    },
+    "paragraphs whose styles are each as long as an email keeps, short words and then a keyword": {
+      list: "email",
+      at: () => ["", `<p style="${longestStyle(" ā")}">x</p>`, ""],
+    },
+    "links whose styles are each as long as an email keeps, short words and then a keyword": {
+      list: "email",
+      at: () => ["", `<a href="https://example.org/" style="${longestStyle(" ā")}">x</a>`, ""],
+    },
+    "one paragraph whose style fills the block, short words and then a keyword": {
+      list: "email",
+      at: () => ['<p style="color:', " ā", ' important">x</p>'],
+    },
+    "one link whose style fills the block, short words and then a keyword": {
+      list: "email",
+      at: () => ['<a href="https://example.org/" style="color:', " ā", ' important">x</a>'],
+    },
+  };
+
+  for (const [name, { list, at }] of Object.entries(heavy)) {
+    test(`${name}: just under every bound, on the ${list} list, inside ${BOUND_MS} ms`, async () => {
+      const repeat = upTo(at(DEEPEST, MOST_IMAGES), MOST);
+      const html = built(repeat);
+      assert.ok(html.length <= MOST && mostOpenAtOnce(html) <= DEEPEST, "the family is not inside both bounds");
+      assert.ok(imagesIn(html) <= MOST_IMAGES, "the family holds more images than a block may");
+      const run = await timeBoxed({ ...CLEANER(list), repeat }, LIMIT_MS);
+      assert.ok(run.finished, `still running after ${LIMIT_MS} ms and was stopped`);
+      assert.ok(run.took < BOUND_MS, `took ${Math.round(run.took)} ms`);
+      assert.equal(run.result, cleanRichText(html, list));
+      if (list === "web") assertSafe(run.result, name);
+    });
+  }
+
+  test(`each of those families at twice and ten times a bound is not drawn, inside ${BOUND_MS} ms`, () => {
+    for (const [name, { list, at, deepens, adds }] of Object.entries(heavy)) {
+      const cases = [2, 10].map((times) => [`${times} times the length`, built(upTo(at(DEEPEST, MOST_IMAGES), times * MOST))]);
+      if (deepens) {
+        for (const times of [2, 10]) cases.push([`${times} times the depth`, built(upTo(at(times * DEEPEST, MOST_IMAGES), MOST))]);
+      }
+      if (adds === "images") {
+        for (const times of [2, 10]) cases.push([`${times} times the images`, built(upTo(at(DEEPEST, times * MOST_IMAGES), MOST))]);
+      }
+      for (const [over, html] of cases) {
+        assert.ok(
+          html.length > MOST || mostOpenAtOnce(html) > DEEPEST || imagesIn(html) > MOST_IMAGES,
+          `${name}, ${over}: inside every bound`,
+        );
+        const run = timed(() => cleanRichText(html, list));
+        assert.equal(run.result, "", `${name}, ${over}`);
+        assert.ok(run.took < BOUND_MS, `${name}, ${over}: took ${Math.round(run.took)} ms`);
+      }
+    }
+  });
+
+  test(`an image with no address after every letter, as long as a block may be, holds more images than a block may and is not drawn, inside ${BOUND_MS} ms`, () => {
+    for (const list of ["web", "email"]) {
+      const html = built(upTo(["", "a<img>", ""], MOST));
+      assert.ok(html.length <= MOST && mostOpenAtOnce(html) <= DEEPEST && imagesIn(html) > MOST_IMAGES);
+      const run = timed(() => cleanRichText(html, list));
+      assert.equal(run.result, "", list);
+      assert.ok(run.took < BOUND_MS, `${list}: took ${Math.round(run.took)} ms`);
+    }
+  });
 
   test("sixty characters of quotes return at once", async () => {
     const run = await timeBoxed({ ...MODULE, input: `<A${'""'.repeat(29)}` }, LIMIT_MS);
@@ -352,10 +466,10 @@ describe("it reads its input once", () => {
   });
 
   test("the time limit itself works: a pattern that does backtrack is stopped and reported", async () => {
-    // The model's tag pattern, on forty characters. If this ever FINISHES, the
-    // box is not measuring what it claims to.
+    // A tag pattern that backtracks, on forty characters. If this ever
+    // FINISHES, the box is not measuring what it claims to.
     const run = await timeBoxed(
-      { kind: "regex-test", source: OLD_TAG.source, flags: "", input: `<a${'""'.repeat(40)}` },
+      { kind: "regex-test", source: BACKTRACKING_TAG.source, flags: "", input: `<a${'""'.repeat(40)}` },
       400,
     );
     assert.equal(run.finished, false);
@@ -363,32 +477,38 @@ describe("it reads its input once", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. Where the new reader differs, on purpose
+// 4. The edges
 // ---------------------------------------------------------------------------
 
-describe("a tag that never closes is text from there on", () => {
-  test("a tag with no closing bracket", () => {
-    assert.equal(neuterRichTextHtml('<p>ok</p><a href="x'), '<p>ok</p>&lt;a href="x');
-    assert.equal(neuterRichTextHtml("before <strong and after"), "before &lt;strong and after");
+describe("a tag that never closes", () => {
+  test("a tag the input ends inside is not drawn, and what came before it is", () => {
+    assert.equal(neuterRichTextHtml('<p>ok</p><a href="x'), "<p>ok</p>");
+    assert.equal(neuterRichTextHtml("before <strong and after"), "before ");
+    assert.equal(neuterRichTextHtml('<a title="never closes>and then <b>bold</b>'), "");
+    assert.equal(neuterRichTextHtml('<h2>Title</h2><p onclick="x">body</p><em'), "Title<p>body</p>");
   });
 
-  test("a quoted value that never closes takes the rest of the input with it", () => {
-    // The old reader went back and tried the quote as an ordinary character.
-    // This one does not go back.
+  test("an element opened and never closed ends where the block ends", () => {
     assert.equal(
-      neuterRichTextHtml('<a title="never closes>and then <b>bold</b>'),
-      '&lt;a title="never closes&gt;and then &lt;b&gt;bold&lt;/b&gt;',
+      neuterRichTextHtml('<p>Apply via <a href="https://naisi.uk/apply">the form'),
+      '<p>Apply via <a href="https://naisi.uk/apply">the form</a></p>',
     );
+    assert.equal(neuterRichTextHtml("<s>strike everything after"), "<s>strike everything after</s>");
   });
 
-  test("everything before the unclosed tag is read as usual", () => {
-    assert.equal(neuterRichTextHtml('<h2>Title</h2><p onclick="x">body</p><em'), "<h2>Title</h2><p>body</p>&lt;em");
-  });
-
-  test("a bracket that opens nothing was never a tag, before or after", () => {
-    for (const html of ["5 < 6", "<3", "< p>", "<>", "</>", "</ p>", "<!-- c -->", "a <", "<1a>"]) {
-      assert.equal(neuterRichTextHtml(html), oldNeuter(html), html);
-      assert.equal(neuterRichTextHtml(html), escapeAngles(html), html);
+  test("a bracket that opens nothing is text, and one that opens a comment is not drawn", () => {
+    for (const [html, out] of [
+      ["5 < 6", "5 &lt; 6"],
+      ["<3", "&lt;3"],
+      ["< p>", "&lt; p&gt;"],
+      ["<>", "&lt;&gt;"],
+      ["a <", "a &lt;"],
+      ["<1a>", "&lt;1a&gt;"],
+      ["</>", ""],
+      ["</ p>", ""],
+      ["<!-- c -->", ""],
+    ]) {
+      assert.equal(neuterRichTextHtml(html), out, html);
     }
   });
 });
@@ -409,8 +529,11 @@ describe("attributes are read the way they were", () => {
     assert.equal(link(' hidden disabled title="t"'), '<a title="t">x</a>');
   });
 
-  test("only href and title are kept, and an href has to be on the allowlist", () => {
-    assert.equal(link(' class="c" style="s" onclick="o" target="_blank" href="#a"'), '<a href="#a">x</a>');
+  test("a link keeps its address, its title and a new tab, and an href has to be on the allowlist", () => {
+    assert.equal(
+      link(' class="c" style="s" onclick="o" target="_blank" href="#a"'),
+      '<a target="_blank" href="#a" rel="noopener noreferrer">x</a>',
+    );
     assert.equal(link(' href="javascript:alert(1)" title="t"'), '<a title="t">x</a>');
     assert.equal(link(' href="data:text/html,x"'), "<a>x</a>");
   });
@@ -421,7 +544,7 @@ describe("attributes are read the way they were", () => {
   });
 
   test("a value is escaped so it cannot end its own quotes", () => {
-    assert.equal(link(" title='say \"hi\"'"), '<a title="say&quot;hi&quot;">x</a>');
+    assert.equal(link(" title='say \"hi\"'"), '<a title="say &quot;hi&quot;">x</a>');
     assert.equal(link(' title="a<b"'), '<a title="a&lt;b">x</a>');
   });
 });
