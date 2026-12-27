@@ -195,7 +195,7 @@ export default async function CourseApplyPage({
         <header className={styles.hero}>
           {/* The run label is a CHIP and nowhere else. It is an internal handle
               an admin typed, so it must never land inside a sentence. */}
-          <Badge tone="accent">{run.label}</Badge>
+          <Badge tone="accent" keepWhole>{run.label}</Badge>
           <Reveal variant="mask-wipe" as="h1" className={styles.title}>
             {closed ? "Your application" : "Apply"}: {course.title || "Course"}
           </Reveal>

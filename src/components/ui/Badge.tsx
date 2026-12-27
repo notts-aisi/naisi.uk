@@ -5,6 +5,8 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
   tone?: ChipTone;
   /** A small dot before the word. See Chip. */
   dot?: boolean;
+  /** Keep the words whole, for a label that is the only copy of a name. See Chip. */
+  keepWhole?: boolean;
   children: ReactNode;
 };
 

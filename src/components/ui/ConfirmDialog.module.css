@@ -1,0 +1,143 @@
+/* ConfirmDialog: the question, as a dialog on a laptop and a sheet on a
+   phone. Modal owns the panel, the scrim, the focus trap and the sheet's
+   shape; these classes are only the stack inside it. Nothing here is wider
+   than its container: long words wrap. */
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The sheet's handle, drawn only where the dialog is a sheet. */
+.grabber {
+  display: none;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.body > p {
+  margin: 0;
+}
+
+.body > p + p {
+  margin-top: var(--space-2);
+}
+
+/* What changes, what stays, who is emailed: a short label beside each fact. */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(4rem, max-content) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.fact {
+  display: contents;
+}
+
+.factLabel {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.factValue {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.reasonLabel {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.reasonHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.problem {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-danger-line);
+  background: var(--color-danger-soft);
+  color: var(--color-text);
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+
+/* On a laptop the quiet button first, then the one that acts, at the right.
+   The component draws them in that order here, and the other way round on a
+   phone, so the reading order and the Tab order are the order on screen. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+/* A label that names its count can be long: it wraps onto a second line and
+   the button grows taller, rather than running past the dialog. Two classes,
+   so this wins over the button's own one-line rule whatever the order the
+   stylesheets load in. */
+.actions .button {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Here Modal draws the dialog as a sheet from the bottom: its handle. */
+  .grabber {
+    display: block;
+    flex: none;
+    width: 2.5rem;
+    height: 0.25rem;
+    margin: 0 auto;
+    border-radius: var(--radius-pill);
+    background: var(--color-border-strong);
+  }
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  /* On a phone the buttons stack, the whole width: the component draws the
+     one that acts first, on top under the thumb, and the quiet one under it.
+     Each is the 44px Button. */
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

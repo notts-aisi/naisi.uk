@@ -7,7 +7,7 @@ import Chip, { type ChipTone } from "@/components/ui/Chip";
 import EmptyState from "@/components/ui/EmptyState";
 import Modal from "@/components/ui/Modal";
 import ProgressBar from "@/components/ui/ProgressBar";
-import SavedFlash from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED } from "@/components/ui/SavedFlash";
 import Skeleton from "@/components/ui/Skeleton";
 import { useAuth } from "@/auth/AuthProvider";
 import { useTaskRoster } from "@/features/tasks/hooks/useTaskRoster";
@@ -607,7 +607,7 @@ export default function RespondPage({ circulationId }: { circulationId: string }
           Previous
         </Button>
         <div className={styles.barSpacer}>
-          <SavedFlash state={autosave.state} />
+          <SavedFlash state={autosave.state} errorWords={LAST_CHANGE_NOT_STORED} />
         </div>
         <div className={styles.barActions}>
           {canEdit && (

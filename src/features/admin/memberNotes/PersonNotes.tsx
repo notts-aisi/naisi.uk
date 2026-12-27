@@ -438,7 +438,7 @@ export default function PersonNotes({ uid, firstName, place, lead, draft = "none
                           </Chip>
                         )}
                         {note.programme && !note.beforeAgreement && (
-                          <Chip tone="neutral" size="sm">
+                          <Chip tone="neutral" size="sm" keepWhole>
                             {NOTES_WORDS.from(note.programme)}
                           </Chip>
                         )}

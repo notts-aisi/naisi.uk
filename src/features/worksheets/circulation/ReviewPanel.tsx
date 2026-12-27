@@ -6,7 +6,7 @@ import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
 import MemberName, { MEMBER_NAME_FALLBACK } from "@/components/ui/MemberName";
 import MemberText from "@/components/ui/MemberText";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import {
   CIRCULATION_LIMITS,
@@ -262,7 +262,7 @@ export default function ReviewPanel({
     <section className={styles.panel} aria-label="Review">
       <header className={styles.head}>
         <h3 className={styles.title}>Review</h3>
-        {!readOnly && <SavedFlash state={saveState} />}
+        {!readOnly && <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />}
       </header>
 
       {error && (

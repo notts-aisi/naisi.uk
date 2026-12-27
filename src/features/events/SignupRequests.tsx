@@ -308,7 +308,8 @@ function RequestCard({
         <ul className={styles.about} aria-label="Who is asking">
           {request.about.map((line) => (
             <li key={`${line.kind}:${line.words}`}>
-              <Chip tone={TONE[line.kind]} size="sm">
+              {/* Course and group names, nowhere else on the request: kept whole. */}
+              <Chip tone={TONE[line.kind]} size="sm" keepWhole>
                 {line.words}
               </Chip>
             </li>

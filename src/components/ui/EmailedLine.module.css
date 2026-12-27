@@ -1,0 +1,17 @@
+/* EmailedLine: one quiet line beside or under a press that emails. Muted
+   text at the small size, holding 5.2:1 on a card; it wraps rather than
+   running past its box. */
+
+.line {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Nothing: a line of text wraps in whatever row it sits in. */
+}

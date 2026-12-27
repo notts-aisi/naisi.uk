@@ -220,7 +220,12 @@ export default function TaskCard({
         )}
 
         <div className={styles.metaBadges}>
-          {project && <Badge tone="accent">{project.name}</Badge>}
+          {project && (
+            // The project's name, written nowhere else on the card: kept whole.
+            <Badge tone="accent" keepWhole>
+              {project.name}
+            </Badge>
+          )}
           {(task.kind === "social" || task.kind === "event") && (
             <Badge tone="success">{TASK_KIND_LABELS[task.kind]}</Badge>
           )}

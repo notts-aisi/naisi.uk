@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useAuth } from "@/auth/AuthProvider";
 import Button from "@/components/ui/Button";
-import SavedFlash, { type SaveState } from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED, type SaveState } from "@/components/ui/SavedFlash";
 import { useAdminPageLock } from "@/features/admin/useAdminLock";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import { getClientDb } from "@/lib/firebase/client";
@@ -262,7 +262,7 @@ export default function CopyEditor({ circulation }: Props) {
     <section className={styles.editor} aria-label="The questions as they were sent">
       <header className={styles.head}>
         <h2 className={styles.title}>The questions as they were sent</h2>
-        <SavedFlash state={saveState} />
+        <SavedFlash state={saveState} errorWords={LAST_CHANGE_NOT_STORED} />
       </header>
 
       <p className={styles.note}>

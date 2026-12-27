@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
+import EmptyState from "@/components/ui/EmptyState";
 import InitialsChip from "@/components/ui/InitialsChip";
 import SegmentedControl, { type SegmentedOption } from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
@@ -152,7 +153,27 @@ export default function MembershipTable({
       {loading && rows.length === 0 ? (
         <p className={styles.muted}>Loading accounts…</p>
       ) : visible.length === 0 ? (
-        <p className={styles.muted}>No accounts match that.</p>
+        <EmptyState
+          size="card"
+          title="No accounts match that."
+          action={
+            // Offered only when a search or a filter is what hid them: with
+            // everything showing, there is nothing for this reader to undo.
+            query !== "" || show !== "all" || !includeUnapproved ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setQuery("");
+                  setShow("all");
+                  setIncludeUnapproved(true);
+                }}
+              >
+                Show every account
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <AdminTable caption="Members" minWidth="56rem" stackOnPhone>
           <thead>

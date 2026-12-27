@@ -7,7 +7,7 @@ import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Input } from "@/components/ui/Input";
 import MemberName from "@/components/ui/MemberName";
 import MemberText from "@/components/ui/MemberText";
-import SavedFlash from "@/components/ui/SavedFlash";
+import SavedFlash, { LAST_CHANGE_NOT_STORED } from "@/components/ui/SavedFlash";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import {
   EXERCISE_LIMITS,
@@ -492,7 +492,7 @@ export default function ExerciseSubmit({
             >
               {hasSubmitted ? "Resubmit for review" : "Submit for review"}
             </Button>
-            <SavedFlash state={saver.state} />
+            <SavedFlash state={saver.state} errorWords={LAST_CHANGE_NOT_STORED} />
           </div>
           {saveError && (
             // SavedFlash says a change didn't land; this says WHICH refusal it

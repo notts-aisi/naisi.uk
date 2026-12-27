@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import StaffNameText from "@/components/StaffNameText";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
+import ConfirmDialog, { EMAILS_LABEL } from "@/components/ui/ConfirmDialog";
 import { Field, Input, Textarea } from "@/components/ui/Input";
 import Notice from "@/components/ui/Notice";
 import OptionRow from "@/components/ui/OptionRow";
@@ -23,7 +24,9 @@ import {
 import { own } from "@/lib/applications/keys";
 import { answerText as renderAnswer } from "@/lib/events/requestWords";
 import { guestStaffName, staffNameWords, type StaffName } from "@/lib/names/staffName";
+import { emailsFact, peopleWords } from "@/lib/words/emails";
 import { useEventRsvps } from "./useEventRsvps";
+import { COUNT_FAILED_WORDS, askBroadcastCount } from "./broadcastCount";
 import OrderHelper from "./OrderHelper";
 import SignupRequests, { idsOf } from "./SignupRequests";
 import TestRsvpPanel from "./TestRsvpPanel";
@@ -93,6 +96,19 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
   const [broadcastSubject, setBroadcastSubject] = useState("");
   const [broadcastBody, setBroadcastBody] = useState("");
   const [broadcastIncludeWaitlist, setBroadcastIncludeWaitlist] = useState(true);
+  // The site's own question before an update goes, in place of the browser's
+  // box. It says how many the route will email, which it asks the route for
+  // when it opens; until then it says nothing it cannot know.
+  const [asking, setAsking] = useState<
+    | { kind: "closed" }
+    | { kind: "counting" }
+    | { kind: "counted"; people: number }
+    | { kind: "uncounted"; words: string }
+  >({ kind: "closed" });
+  const [sendProblem, setSendProblem] = useState<string | null>(null);
+  // Which question a count answers: one that lands after its dialog closed,
+  // or after a newer question, is dropped.
+  const askSeq = useRef(0);
   const [broadcastState, setBroadcastState] = useState<
     | { kind: "idle" }
     | { kind: "sending" }
@@ -172,7 +188,13 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
     await act(r.id, "deny-change");
   }
 
-  async function onSendBroadcast(e: React.FormEvent) {
+  // Who is attending in this browser's copy of the list: confirmed places,
+  // and the waiting list when it is ticked. It decides only whether there is
+  // anybody to ask about; the number the question shows is the route's.
+  const recipientCount =
+    confirmed.length + (broadcastIncludeWaitlist ? waitlisted.length : 0);
+
+  function onSendBroadcast(e: React.FormEvent) {
     e.preventDefault();
     if (!broadcastSubject.trim() || !broadcastBody.trim()) {
       setBroadcastState({
@@ -181,8 +203,6 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
       });
       return;
     }
-    const recipientCount =
-      confirmed.length + (broadcastIncludeWaitlist ? waitlisted.length : 0);
     if (recipientCount === 0) {
       setBroadcastState({
         kind: "error",
@@ -190,12 +210,26 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
       });
       return;
     }
-    if (
-      !window.confirm(
-        `Send this update to ${recipientCount} attendee${recipientCount === 1 ? "" : "s"}?`,
-      )
-    )
-      return;
+    const seq = (askSeq.current += 1);
+    setSendProblem(null);
+    setAsking({ kind: "counting" });
+    void askBroadcastCount(event.id, broadcastIncludeWaitlist).then((answer) => {
+      if (askSeq.current !== seq) return;
+      setAsking(
+        answer.kind === "count"
+          ? { kind: "counted", people: answer.people }
+          : { kind: "uncounted", words: answer.kind === "refused" ? answer.words : COUNT_FAILED_WORDS },
+      );
+    });
+  }
+
+  function closeAsking() {
+    askSeq.current += 1;
+    setAsking({ kind: "closed" });
+  }
+
+  /** Sends the update. True when the route took it. */
+  async function sendBroadcast(): Promise<boolean> {
     setBroadcastState({ kind: "sending" });
     try {
       const res = await fetch(`/api/events/${event.id}/broadcast`, {
@@ -211,11 +245,10 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
         | { ok?: true; sent?: number; failed?: number; error?: string }
         | null;
       if (!res.ok || !body?.ok) {
-        setBroadcastState({
-          kind: "error",
-          message: body?.error ?? `Send failed (${res.status})`,
-        });
-        return;
+        const message = body?.error ?? `Send failed (${res.status})`;
+        setBroadcastState({ kind: "error", message });
+        setSendProblem(message);
+        return false;
       }
       setBroadcastState({
         kind: "sent",
@@ -224,13 +257,17 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
       });
       setBroadcastSubject("");
       setBroadcastBody("");
+      return true;
     } catch (err) {
-      setBroadcastState({
-        kind: "error",
-        message: err instanceof Error ? err.message : "Send failed",
-      });
+      const message = err instanceof Error ? err.message : "Send failed";
+      setBroadcastState({ kind: "error", message });
+      setSendProblem(message);
+      return false;
     }
   }
+
+  // The question's words for where the count has got to.
+  const counted = asking.kind === "counted" ? asking.people : null;
 
   async function onCopyEmails() {
     const emails = Array.from(new Set(active.map((r) => r.email))).join(", ");
@@ -475,6 +512,40 @@ function EveryoneWhoSignedUp({ event, people }: Omit<Props, "everyone">) {
             </form>
           </Card>
         )}
+        <ConfirmDialog
+          open={asking.kind !== "closed"}
+          onClose={closeAsking}
+          title="Send this update?"
+          facts={[
+            { label: "Subject", value: broadcastSubject.trim() },
+            ...(asking.kind === "counting"
+              ? [{ label: EMAILS_LABEL, value: "Counting…" }]
+              : counted !== null
+                ? [{ label: EMAILS_LABEL, value: emailsFact(counted) }]
+                : []),
+          ]}
+          // The send is offered only with the route's own count, and only
+          // when that count is somebody.
+          confirmLabel={
+            asking.kind === "counting"
+              ? "Send the update"
+              : counted !== null && counted > 0
+                ? `Send the update to ${peopleWords(counted)}`
+                : null
+          }
+          ready={asking.kind !== "counting"}
+          cancelLabel="Keep writing"
+          closeOnConfirm={false}
+          busy={broadcastState.kind === "sending"}
+          busyLabel="Sending…"
+          problem={asking.kind === "uncounted" ? asking.words : sendProblem}
+          onConfirm={(_reason, close) => {
+            setSendProblem(null);
+            void sendBroadcast().then((sent) => {
+              if (sent) close();
+            });
+          }}
+        />
       </section>
 
       {/* Test data (admin) ---------------------------------------------- */}

@@ -1143,12 +1143,14 @@ function RecipientRow({
             (statusFilter === "all" ||
               statusFilter === roll.state ||
               (statusFilter === "lapsed" && roll.state === "unsubscribed"));
-          const stateClass =
+          // The kit's pill: the tone repeats the words, the symbol before them
+          // is decoration, and the full state is its title.
+          const stateTone =
             roll.state === "subscribed"
-              ? styles.statePillSubscribed
+              ? "success"
               : roll.state === "pending"
-                ? styles.statePillPending
-                : styles.statePillUnsubscribed;
+                ? "warning"
+                : "neutral";
           const symbol =
             roll.state === "subscribed"
               ? "✓"
@@ -1157,17 +1159,16 @@ function RecipientRow({
                 : "✗";
           return (
             <span key={ch} className={styles.cellChannel}>
-              <span
-                className={`${styles.statePill} ${stateClass} ${
-                  matched ? styles.statePillMatched : ""
-                }`}
+              <Chip
+                tone={stateTone}
+                icon={symbol}
+                className={matched ? styles.channelMatched : undefined}
                 title={pillTitle(ch, roll)}
               >
-                <span aria-hidden>{symbol}</span>
                 {roll.denominator > 1
                   ? `${roll.numerator}/${roll.denominator}`
                   : STATUS_LABEL[roll.state]}
-              </span>
+              </Chip>
             </span>
           );
         })}
