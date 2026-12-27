@@ -49,7 +49,7 @@ export async function freeAskTested(db: Firestore, termId: string, intakeId: str
   return snap.exists && freeAskTestIsCurrent(normaliseIntakeSettings(snap.id, snap.data()));
 }
 
-export type PreparedAskTest ={ ok: false; status: 404 | 409; error: string } | { ok: true; course: string; fingerprint: string };
+export type PreparedAskTest = { ok: false; status: 404 | 409; error: string } | { ok: true; courseName: string; fingerprint: string };
 
 /** Who may send the test (an admin or the intake's lead), and the course it is drawn for. */
 export async function prepareFreeAskTest(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<PreparedAskTest> {
@@ -57,7 +57,7 @@ export async function prepareFreeAskTest(db: Firestore, user: SessionUser, termI
   if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
   if (found.closed) return { ok: false, status: 409, error: found.closed };
   if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
-  return { ok: true, course: found.entry.shortName.trim() || found.entry.name.trim(), fingerprint: freeAskFingerprint() };
+  return { ok: true, courseName: found.entry.shortName.trim() || found.entry.name.trim(), fingerprint: freeAskFingerprint() };
 }
 
 

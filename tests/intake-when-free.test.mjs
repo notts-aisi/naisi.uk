@@ -670,7 +670,7 @@ describe("6. Ask N people", () => {
   });
 
   test("the email's words, exactly", () => {
-    const email = askEmail.freeAskEmail({ firstName: "Ola", course: "A course", day: "Mon 1 Mar", link: "https://x.invalid/free" });
+    const email = askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Mon 1 Mar", link: "https://x.invalid/free" });
     assert.deepEqual(email, {
       subject: "Two quick things before we place you in a group",
       greeting: "",
@@ -680,7 +680,7 @@ describe("6. Ask N people", () => {
       button: { label: "Check my times and campuses", href: "https://x.invalid/free" },
       signOff: { name: "NAISI", role: "" },
     });
-    assert.ok(askEmail.freeAskEmail({ firstName: "", course: "C", day: "D", link: "L" }).paragraphs[0].startsWith("Hi there, "));
+    assert.ok(askEmail.freeAskEmail({ firstName: "", courseName: "C", day: "D", link: "L" }).paragraphs[0].startsWith("Hi there, "));
   });
 
   test("two presses at once email each person once", async () => {

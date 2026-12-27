@@ -187,7 +187,7 @@ export async function sendFreeAsks(
       ref.update({ count: FieldValue.increment(-1), dayCount: FieldValue.increment(-1), claimedAt: null }).catch(() => {});
     let result: Awaited<ReturnType<typeof sendEmail>>;
     try {
-      const email = freeAskEmail({ firstName: person.firstName, course: reading.courseName, day: input.day, link });
+      const email = freeAskEmail({ firstName: person.firstName, courseName: reading.courseName, day: input.day, link });
       // ONE address. One message. Never an array, never a Cc.
       result = await sendEmail({
         to: person.to,
@@ -235,9 +235,9 @@ export async function sendFreeAsks(
  * copy of the site that does not know its address), with the sample's first
  * name and day.
  */
-export async function sendFreeAskTest(input: { to: string; course: string; byUid: string; termId: string; intakeId: string }) {
+export async function sendFreeAskTest(input: { to: string; courseName: string; byUid: string; termId: string; intakeId: string }) {
   const link = freeConfirmUrl(input.termId, input.intakeId) || FREE_ASK_SAMPLE.link;
-  const email = freeAskEmail({ ...FREE_ASK_SAMPLE, course: input.course, link });
+  const email = freeAskEmail({ ...FREE_ASK_SAMPLE, courseName: input.courseName, link });
   const subject = `${TEST_SUBJECT_MARK}${email.subject}`;
   return sendEmail({
     to: input.to,

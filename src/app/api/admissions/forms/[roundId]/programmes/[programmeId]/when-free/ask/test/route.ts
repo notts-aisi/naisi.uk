@@ -50,7 +50,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: prepared.status });
     const where = testAddressFor("me", user.email, ASK_REFUSAL.noOwnAddress);
     if (!where.ok) return NextResponse.json({ error: where.error }, { status: where.status });
-    const sent = await sendFreeAskTest({ to: where.address, course: prepared.course, byUid: user.uid, termId: roundId, intakeId: programmeId });
+    const sent = await sendFreeAskTest({ to: where.address, courseName: prepared.courseName, byUid: user.uid, termId: roundId, intakeId: programmeId });
     if (sent.delivered.length === 0) return NextResponse.json({ error: NOT_DELIVERED_ME }, { status: 409 });
     const recorded = await recordFreeAskTest(db, user, roundId, programmeId, prepared.fingerprint);
     if (!recorded.ok) return NextResponse.json({ error: recorded.error }, { status: recorded.status });

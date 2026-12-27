@@ -27,7 +27,7 @@ export type FreeAskValues = {
   /** The person's first name, or "" to greet them as "there". */
   firstName: string;
   /** "AGI Strategy". */
-  course: string;
+  courseName: string;
   /** The day groups go out, as the site says a day: "Wed 28 Oct". */
   day: string;
   /** The absolute address of the person's confirm page. */
@@ -41,7 +41,7 @@ export function freeAskEmail(values: FreeAskValues): FreeReminderEmail {
     subject: FREE_ASK_SUBJECT,
     greeting: "",
     paragraphs: [
-      `Hi ${first}, we’re about to put people into groups for ${values.course}. Please check that the times you gave us are still right, and tell us which campuses you can get to. It takes a minute. We’ll place you by ${values.day}.`,
+      `Hi ${first}, we’re about to put people into groups for ${values.courseName}. Please check that the times you gave us are still right, and tell us which campuses you can get to. It takes a minute. We’ll place you by ${values.day}.`,
     ],
     button: { label: FREE_ASK_BUTTON, href: values.link },
     signOff: { name: "NAISI", role: "" },
@@ -51,7 +51,7 @@ export function freeAskEmail(values: FreeAskValues): FreeReminderEmail {
 /** The values the test's fingerprint draws the email with. Fixed: they are never a person's. */
 export const FREE_ASK_SAMPLE: FreeAskValues = {
   firstName: "Sample",
-  course: "Sample course",
+  courseName: "Sample course",
   day: "Wed 9 Jan",
   link: "https://example.org/applications/sample-term/sample-course/free",
 };
