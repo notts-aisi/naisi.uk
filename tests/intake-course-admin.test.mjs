@@ -200,6 +200,7 @@ describe("an admin runs the whole journey through the routes", () => {
 // ---------------------------------------------------------------------------
 
 describe("everybody who is not an admin is refused, and nothing is written", () => {
+  // The intake's lead, below, sends FULL, which names a lead and how people join: an admin's alone.
   const PEOPLE = [
     ["tess", "the intake's lead", 403, false],
     ["lloyd", "the intake's reviewer", 403, false],
@@ -221,9 +222,11 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
       const refused = await put(uid, TERM, INTAKE, FULL, { viewAs });
       assert.equal(refused.status, status, `${who}: ${JSON.stringify(refused.body)}`);
       assert.equal(everything(), before, who);
-      // The same answer with no body at all.
+      // The same answer with no body at all. CHANGED ON PURPOSE: the intake's lead now configures
+      // it, but for who leads, how people join, the switch and taking it off (FULL carries the
+      // first two, so the whole change is refused above); with no body the lead meets the body check.
       const empty = await put(uid, TERM, INTAKE, undefined, { viewAs });
-      assert.equal(empty.status, status, `${who} with no body`);
+      assert.equal(empty.status, uid === "tess" ? 400 : status, `${who} with no body`);
     }
   });
 
@@ -251,8 +254,16 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
   test("the writer asks the session too, whatever a route did before it", async () => {
     fresh();
     const before = everything();
-    const refused = await write.updateIntake(world.db, CAST.tess, TERM, INTAKE, { places: 3 });
-    assert.deepEqual([refused.ok, refused.status, refused.error], [false, 403, write.ONLY_ADMINS_CONFIGURE]);
+    // CHANGED ON PURPOSE: the intake's lead now changes its places (tests/intake-set-up.test.mjs
+    // holds what a lead may and may not change), so the writer's own refusal is asked of the
+    // intake's reviewer, who stands as SU-recognised committee and leads nothing here, and of a
+    // member, who is refused before anything is read.
+    const reviewer = await write.updateIntake(world.db, CAST.lloyd, TERM, INTAKE, { places: 3 });
+    assert.deepEqual([reviewer.ok, reviewer.status, reviewer.error], [false, 403, write.ONLY_DECIDERS_CONFIGURE]);
+    const member = await write.updateIntake(world.db, CAST.nobody, TERM, INTAKE, { places: 3 });
+    assert.deepEqual([member.ok, member.status, member.error], [false, 403, write.ONLY_ADMINS_CONFIGURE]);
+    const leadsAdminsField = await write.updateIntake(world.db, CAST.tess, TERM, INTAKE, { joinMode: "invitation" });
+    assert.deepEqual([leadsAdminsField.ok, leadsAdminsField.status, leadsAdminsField.error], [false, 403, write.ONLY_ADMINS_FIELDS]);
     assert.equal(everything(), before);
   });
 });
@@ -263,14 +274,27 @@ describe("everybody who is not an admin is refused, and nothing is written", () 
 
 describe("opening applications", () => {
   const planted = (settings, over = {}) => ({ ...settings, ...over });
+  // CHANGED ON PURPOSE: an opening names everything it still waits for in one refusal (the guided page's words),
+  // and a first opening also waits for a reviewer and the questions said to be ready. Each test below that holds
+  // one missing thing plants the other two (`readyButFor`), so its refusal names that one thing alone.
+  const ONE_STEP = "1 step to do before you can open applications.";
+  const NO_TEST = `${ONE_STEP} Emails: test the confirmation email.`;
+  const NO_APPLY_BY = `${ONE_STEP} Dates: set the apply-by date.`;
+  const READY_QUESTIONS = { questions: { byUid: "zach", at: WHEN } };
+  function readyButFor(termId, intakeId, over = {}) {
+    const path = settingsPath(termId, intakeId);
+    world.db.seed(path, planted(world.db.read(path), { checked: READY_QUESTIONS, ...over }));
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
+  }
 
   test("is refused with no current test of the confirmation email, and says why in one sentence", async () => {
     fresh();
     const { termId, intakeId } = await termWithIntake();
     await put("zach", termId, intakeId, { applyBy: FULL.applyBy });
+    readyButFor(termId, intakeId);
     const before = everything();
     const refused = await put("zach", termId, intakeId, { applications: "open" });
-    assert.deepEqual([refused.status, refused.body], [409, { error: write.NO_CONFIRMATION_TEST }]);
+    assert.deepEqual([refused.status, refused.body], [409, { error: NO_TEST }]);
     assert.equal(everything(), before);
     assert.equal(world.db.read(`admissionRounds/${termId}`).programmes[intakeId].applications, "draft");
   });
@@ -281,10 +305,10 @@ describe("opening applications", () => {
     await put("zach", termId, intakeId, { applyBy: FULL.applyBy });
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, outcomeWording: { confirmation: { subject: "Changed", body: "after the test" } } }));
+    readyButFor(termId, intakeId, { emailTests: { confirmation: currentTest(settings) }, outcomeWording: { confirmation: { subject: "Changed", body: "after the test" } } });
     assert.equal(confirmation.confirmationTestStanding(adminShape(world.db.read(path))).state, "stale");
     const refused = await put("zach", termId, intakeId, { applications: "open" });
-    assert.deepEqual([refused.status, refused.body], [409, { error: write.NO_CONFIRMATION_TEST }]);
+    assert.deepEqual([refused.status, refused.body], [409, { error: NO_TEST }]);
   });
 
   test("is refused for an intake people join by invitation, and without an apply-by date", async () => {
@@ -292,9 +316,9 @@ describe("opening applications", () => {
     const { termId, intakeId } = await termWithIntake();
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    readyButFor(termId, intakeId, { emailTests: { confirmation: currentTest(settings) } });
     const noDate = await put("zach", termId, intakeId, { applications: "open" });
-    assert.deepEqual([noDate.status, noDate.body], [409, { error: write.NEEDS_APPLY_BY }]);
+    assert.deepEqual([noDate.status, noDate.body], [409, { error: NO_APPLY_BY }]);
     const invitation = await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy, joinMode: "invitation" });
     assert.deepEqual([invitation.status, invitation.body], [409, { error: write.INVITATION_ONLY }]);
     assert.equal(world.db.read(`admissionRounds/${termId}`).programmes[intakeId].applications, "draft");
@@ -305,7 +329,10 @@ describe("opening applications", () => {
     const { termId, intakeId } = await termWithIntake();
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    // CHANGED ON PURPOSE: a first opening also waits for a reviewer and the questions said to be
+    // ready (tests/intake-set-up.test.mjs holds each refusal), so both are planted here beside the test.
+    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, checked: { questions: { byUid: "zach", at: WHEN } } }));
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
     const stored = () => world.db.read(`admissionRounds/${termId}`).programmes[intakeId].applications;
 
     const opened = await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy });
@@ -337,13 +364,15 @@ describe("opening applications", () => {
     const { termId, intakeId } = await termWithIntake();
     const path = settingsPath(termId, intakeId);
     const settings = world.db.read(path);
-    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) } }));
+    // CHANGED ON PURPOSE: the first opening waits for a reviewer and the questions said to be ready too.
+    world.db.seed(path, planted(settings, { emailTests: { confirmation: currentTest(settings) }, checked: { questions: { byUid: "zach", at: WHEN } } }));
+    world.db.poke(`admissionRounds/${termId}`, { [`programmes.${intakeId}.reviewerUids`]: ["lloyd"] });
     assert.equal((await put("zach", termId, intakeId, { applications: "open", applyBy: FULL.applyBy })).status, 200);
     assert.equal((await put("zach", termId, intakeId, { applications: "closed" })).status, 200);
     // The wording changes after the test: closed to open is refused.
     world.db.poke(path, { outcomeWording: { confirmation: { subject: "Changed", body: "later" } } });
     const stale = await put("zach", termId, intakeId, { applications: "open" });
-    assert.deepEqual([stale.status, stale.body], [409, { error: write.NO_CONFIRMATION_TEST }]);
+    assert.deepEqual([stale.status, stale.body], [409, { error: NO_TEST }]);
     // A test of the wording as it stands now lets it open.
     const now = world.db.read(path);
     world.db.poke(path, { emailTests: { confirmation: currentTest(now) } });

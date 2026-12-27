@@ -359,6 +359,13 @@ export type AccountDeletionSummary = {
    */
   intakeEmailTestsCleared: number;
   /**
+   * Intakes whose setting up named this account, as the person who said a
+   * step was right (`intakeSettings.checked.*.byUid`) or who started it from
+   * another term (`intakeSettings.startedFrom.byUid`), and were taken off
+   * them. The mark and the note stay, with nobody named.
+   */
+  intakeSetUpNamesCleared: number;
+  /**
    * Emails a decider wrote to the people at a stage of an intake
    * (`intakeStageEmails`) that named this account, as a person it was sent to
    * or as the person who sent or tested it, and were taken off it. The emails
@@ -2009,6 +2016,43 @@ export async function clearIntakeEmailTestNames(db: Firestore, uid: string): Pro
 }
 
 /**
+ * Take a deleted account's uid off every intake's setting up: who said one of
+ * its two steps was right (`checked.dates.byUid`, `checked.questions.byUid`)
+ * and who started it from another term (`startedFrom.byUid`), an admin or the
+ * intake's lead. Each becomes null: the mark keeps its time and still counts,
+ * and the note still says where the intake was started from, with nobody
+ * named. Each side document that names the account is rewritten in a
+ * transaction of its own from what that transaction read. Counts the side
+ * documents changed.
+ */
+export async function clearIntakeSetUpNames(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("checked", "startedFrom").get();
+  const asMap = (v: unknown): Record<string, unknown> =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const named = (checkedField: unknown, startedFromField: unknown): string[] => {
+    const checked = asMap(checkedField);
+    const paths = ["dates", "questions"].filter((step) => asMap(checked[step]).byUid === uid).map((step) => `checked.${step}.byUid`);
+    if (asMap(startedFromField).byUid === uid) paths.push("startedFrom.byUid");
+    return paths;
+  };
+  let cleared = 0;
+  for (const doc of snap.docs) {
+    if (named((doc.data() ?? {}).checked, (doc.data() ?? {}).startedFrom).length === 0) continue;
+    cleared += await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists) return 0;
+      const paths = named((fresh.data() ?? {}).checked, (fresh.data() ?? {}).startedFrom);
+      if (paths.length === 0) return 0;
+      const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+      for (const path of paths) patch[path] = null;
+      tx.update(doc.ref, patch);
+      return 1;
+    });
+  }
+  return cleared;
+}
+
+/**
  * Take a deleted account's name off the emails sent to a stage
  * (`intakeStageEmails`), as a person the email was sent to (their uid in
  * `recipientUids` and their claim under `claims.<uid>`) and as the person who
@@ -2296,6 +2340,7 @@ export async function deleteAccountCascade(
     availabilityDeleted: false,
     intakeBatchNamesCleared: 0,
     intakeEmailTestsCleared: 0,
+    intakeSetUpNamesCleared: 0,
     intakeStageEmailNamesCleared: 0,
     membershipsDeleted: 0,
     membershipImportRowsDeleted: 0,
@@ -3102,6 +3147,13 @@ export async function deleteAccountCascade(
     summary.intakeEmailTestsCleared = await clearIntakeEmailTestNames(db, uid);
   } catch (err) {
     console.error("[deleteAccount] intake email tests clear failed:", uid, err);
+    partialFailure = true;
+  }
+  // Their uid on an intake's setting up: who said a step was right, and who started it from another term.
+  try {
+    summary.intakeSetUpNamesCleared = await clearIntakeSetUpNames(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intake set-up names clear failed:", uid, err);
     partialFailure = true;
   }
 

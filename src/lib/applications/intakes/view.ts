@@ -72,6 +72,8 @@ export type IntakeView = {
   resultsBy: string | null;
   /** A civil date. */
   week1: string | null;
+  /** When rolling applications end; null for a legacy intake and for one that ends by its switch. */
+  rollingEndsAt: Date | null;
   status: IntakeStatus;
 };
 
@@ -114,12 +116,16 @@ function legacyStatus(form: ApplicationForm, closed: boolean, now: Date): Intake
  * off its term, or on an archived term, is closed, and so is one with a
  * stored date nobody can read, or read at a clock reading that is not a time.
  * One switched to open whose opening is still ahead is a draft until then.
+ * One switched open whose rolling applications have ended (`rollingEndsAt`
+ * passed) is closed: the day does what switching it off does, and nothing
+ * else asks about it.
  */
 function perCourseStatus(
   entry: {
     applications: "draft" | "open" | "closed";
     opensAt: Date | null;
     applyBy: Date | null;
+    rollingEndsAt: Date | null;
     closed: boolean;
     datesUnreadable: boolean;
   },
@@ -130,6 +136,7 @@ function perCourseStatus(
   if (entry.closed || archived || entry.applications === "closed") return "closed";
   if (entry.applications === "draft") return "draft";
   if (before(now, entry.opensAt)) return "draft";
+  if (after(now, entry.rollingEndsAt)) return "closed";
   return after(now, entry.applyBy) ? "past-deadline" : "open";
 }
 
@@ -194,6 +201,7 @@ export function intakeViewOf(
       applyBy: form.round.closesAt,
       resultsBy: form.round.decisionsByDate,
       week1: named && named.startDate ? named.startDate : null,
+      rollingEndsAt: null,
       status: withRun(legacyStatus(form, programme.closed, now), named),
     };
   }
@@ -220,6 +228,7 @@ export function intakeViewOf(
     applyBy: entry.applyBy,
     resultsBy: entry.resultsBy,
     week1: entry.week1,
+    rollingEndsAt: entry.rollingEndsAt,
     status: withPerCourseRun(perCourseStatus(entry, term.round.archived, now), entry.applications, named),
   };
 }

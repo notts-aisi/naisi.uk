@@ -524,10 +524,14 @@ describe("the test of the confirmation email", () => {
 
   test("with it current an admin can open the intake, and without it cannot", async () => {
     fresh({ intake: { applications: "draft" } });
+    // CHANGED ON PURPOSE: a first opening also waits for the questions said to be ready (the intake has
+    // its reviewer already); tests/intake-set-up.test.mjs holds that refusal.
+    world.db.poke(settingsPath(INTAKE), { "checked.questions": { byUid: "zach", at: new Date() } });
     const open = () => call("zach", intakeRoute.PUT, { roundId: TERM, programmeId: INTAKE }, { body: { applications: "open" } });
     const refused = await open();
     assert.equal(refused.status, 409);
-    assert.match(refused.body.error, /test of the confirmation email/);
+    // CHANGED ON PURPOSE: an opening names everything it still waits for in one refusal, in the guided page's words.
+    assert.equal(refused.body.error, "1 step to do before you can open applications. Emails: test the confirmation email.");
     await press("zach");
     assert.equal((await open()).status, 200);
     assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].applications, "open");
@@ -535,5 +539,40 @@ describe("the test of the confirmation email", () => {
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
     world.db.poke(settingsPath(INTAKE), { outcomeWording: { confirmation: { subject: "Got it", body: "" } } });
     assert.equal((await open()).status, 409);
+  });
+});
+
+describe("the day rolling applications end closes the intake to every applicant route", () => {
+  // Relative to the real clock, as this world's dates are: the routes read `new Date()`.
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY_MS);
+  const ahead = (days) => new Date(Date.now() + days * DAY_MS);
+
+  test("before it, an application after the apply-by date is still taken, marked late; past it, nothing is started, saved or sent", async () => {
+    // People this file asks nothing else of, so the routes' limits on each person are not reached.
+    fresh({ intake: { opensAt: ago(10), applyBy: ago(5), rollingEndsAt: ahead(1) } });
+    assert.equal((await put("omar", { kind: "start" })).status, 200);
+    await fillIn("omar");
+    assert.equal((await put("tariq", { kind: "start" })).status, 200);
+    await fillIn("tariq");
+    assert.equal((await send("tariq")).status, 200);
+    assert.equal(world.db.read(appPath("tariq")).afterDeadline, true, "sent after the apply-by date, before the day it ends");
+
+    // The day passes.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.rollingEndsAt`]: ago(1 / 24) });
+    const before = everything();
+    const mailBefore = world.mail.length;
+    const tries = [
+      () => put("nobody", { kind: "start" }),
+      () => put("omar", answers(OWN_A, { explain: words(7) })),
+      () => send("omar"),
+    ];
+    for (const attempt of tries) {
+      const refused = await attempt();
+      assert.notEqual(refused.status, 200, JSON.stringify(refused.body));
+      assert.equal(refused.body.error, (await lib("applications", "intakes", "apply", "model.ts")).HAVE_CLOSED);
+    }
+    assert.equal(everything(), before, "nothing was written");
+    assert.equal(world.mail.length, mailBefore, "nobody was emailed");
   });
 });

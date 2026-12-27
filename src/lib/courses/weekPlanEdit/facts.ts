@@ -406,6 +406,16 @@ export function judgeChange(facts: PlanFacts, change: PlanChange): string | null
   return null;
 }
 
+/**
+ * Changing which weeks have a session (an intake's dates marking project
+ * weeks): nothing moves, but which registers are owed does, so it is taken
+ * only while the plan can change at all and nothing is kept against the run's
+ * weeks, as a move or a removal is.
+ */
+export function judgeMarks(facts: PlanFacts): string | null {
+  return planRefusal(facts) ?? facts.done;
+}
+
 /** Matching the plan to its pages: taken whenever the plan can change at all and is out of step. */
 export function judgeMatch(facts: PlanFacts): string | null {
   const standing = standingRefusal(facts.standing);

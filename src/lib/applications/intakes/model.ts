@@ -83,6 +83,14 @@ export type IntakeEntryFields = {
   week1: string | null;
   joinMode: JoinMode;
   applications: IntakeApplications;
+  /**
+   * When rolling applications end: an instant after `applyBy`, or null for an
+   * intake that takes applications until its switch is turned off. Past it the
+   * view reads the intake as closed, so every apply page and route refuses by
+   * the window they already ask (`./apply/window.ts`). Absent on every intake
+   * made before it existed, which reads as null.
+   */
+  rollingEndsAt: Date | null;
 };
 
 /**
@@ -91,9 +99,9 @@ export type IntakeEntryFields = {
  */
 export type IntakeReadFacts = {
   /**
-   * A stored `opensAt` or `applyBy` is there and cannot be read as an
-   * instant. Such an intake is never read as open: a deadline nobody can read
-   * is not a deadline that has not passed.
+   * A stored `opensAt`, `applyBy` or `rollingEndsAt` is there and cannot be
+   * read as an instant. Such an intake is never read as open: a deadline
+   * nobody can read is not a deadline that has not passed.
    */
   datesUnreadable: boolean;
 };
@@ -135,8 +143,25 @@ export type PhaseColour = "programme" | "second";
 
 export const PHASE_COLOURS: readonly PhaseColour[] = ["programme", "second"];
 
-/** One phase of the timeline an intake's page shows: "Reading groups", "Project". */
-export type TimelinePhase = { id: string; name: string; colour: PhaseColour };
+/**
+ * Whether the weeks of a phase have a session: "weekly" (the groups meet each
+ * week: the taught weeks) or "none" (project weeks, with no session).
+ */
+export type PhaseSessions = "weekly" | "none";
+
+export const PHASE_SESSIONS: readonly PhaseSessions[] = ["weekly", "none"];
+
+/**
+ * One phase of the timeline an intake's page shows: "Reading groups",
+ * "Project". `sessions` is there only when it is "none": a phase with none
+ * stored (every phase made before it existed) has a session each week.
+ */
+export type TimelinePhase = { id: string; name: string; colour: PhaseColour; sessions?: "none" };
+
+/** Whether a phase's weeks have a session. Absent means they do. */
+export function phaseHasSessions(phase: Pick<TimelinePhase, "sessions"> | null | undefined): boolean {
+  return phase?.sessions !== "none";
+}
 
 /**
  * The lowest number a week of the timeline may carry. Week 0 is a week before
@@ -205,6 +230,34 @@ export type IntakeEmailKind = IntakeOutcome | "invitation" | "reversal" | "secon
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "invitation", "reversal", "second-place", "confirmation"];
 
+/**
+ * Where an intake's sessions are held: in person, online, or either (people
+ * can join a session online, which counts as coming but not as in person).
+ * "either" is what a missing value means, and what every intake made before
+ * the choice existed reads as.
+ */
+export type SessionsMode = "in-person" | "either" | "online";
+
+export const SESSIONS_MODES: readonly SessionsMode[] = ["in-person", "either", "online"];
+
+/**
+ * Somebody said a step of setting the intake up is right: who, and when. A
+ * mark whose author's account has gone keeps its time and reads `byUid`
+ * null: the step stays done.
+ */
+export type CheckedMark = { byUid: string | null; at: Date | null };
+
+/** The two steps a copy from another term leaves to be checked: its dates and its questions. */
+export type CheckedStep = "dates" | "questions";
+
+export const CHECKED_STEPS: readonly CheckedStep[] = ["dates", "questions"];
+
+/**
+ * The intake another term's was copied from, when "Start from" was used:
+ * which, when, and who pressed it. Null for an intake set up from nothing.
+ */
+export type StartedFrom = { termId: string; intakeId: string; at: Date | null; byUid: string | null };
+
 /** `intakeSettings/{termId}__{intakeId}`, as this system reads it. */
 export type IntakeSettingsDoc = {
   id: string;
@@ -233,6 +286,22 @@ export type IntakeSettingsDoc = {
   outcomeWording: Partial<Record<IntakeEmailKind, EmailWording>>;
   /** When the intake's own questions stopped taking changes. Null until then. */
   questionsLockedAt: Date | null;
+  /**
+   * How many people a group holds at most, 2 to 30, or null while nobody has
+   * said. Its own field: Autumn's `groupSize` is a string on the programme
+   * entry and is never given this meaning.
+   */
+  peoplePerGroup: number | null;
+  /** Where sessions are held. "either" when nothing readable is stored. */
+  sessionsMode: SessionsMode;
+  /** The intake this one was started from, or null. */
+  startedFrom: StartedFrom | null;
+  /**
+   * The two steps somebody has said are right. A step a copy filled in is
+   * to do until it is marked; the questions' mark is also what opening
+   * applications asks for.
+   */
+  checked: Record<CheckedStep, CheckedMark | null>;
   createdAt: Date | null;
   updatedAt: Date | null;
 };
@@ -266,6 +335,9 @@ export const INTAKE_LIMITS = {
   /** A batch's applicants. An intake is a few hundred people at the most. */
   maxBatchApplicants: 600,
   maxReviewsNeeded: 12,
+  /** People in a group: a group of one is no group, and the largest room a session meets in is about thirty. */
+  minPeoplePerGroup: 2,
+  maxPeoplePerGroup: 30,
 } as const;
 
 // ---------------------------------------------------------------------------

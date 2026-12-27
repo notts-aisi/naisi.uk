@@ -40,7 +40,9 @@
  *  3. Link by link: the Weeks list's Review and Notes, a group's page's way
  *     back and its Set the time, All groups' Publish and room pages, and the
  *     tabs, each drawn for an intake exactly where its page opens, and a
- *     combined form's as before.
+ *     combined form's as before. An intake's own Settings is its last tab
+ *     from the day it exists; the guided page that sets it up (`set-up`)
+ *     opens for it, sits outside the tabs and is never one.
  */
 import { after, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -449,15 +451,16 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     assert.equal(hrefsIn(autumn.html).filter((href) => href.startsWith(`/admin/admissions/forms/${ROUND}/rooms`)).length, 2, "Autumn's two room links");
   });
 
-  test("the tabs: Attendance, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before", async () => {
+  test("the tabs: Attendance, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before; Settings last throughout", async () => {
     const Layout = (await loadTs(LAYOUT)).default;
     const tabs = async (who) =>
       hrefsIn((await draw(who, Layout, PARAMS, { segment: "home", children: null })).html)
         .filter((href) => href.startsWith(`${INTAKE_PATH}/`))
         .map((href) => href.slice(INTAKE_PATH.length + 1));
     fresh();
+    // CHANGED ON PURPOSE: an intake's own Settings tab is last from the day the intake exists.
     for (const who of ["tess", "zach"]) {
-      assert.deepEqual(await tabs(who), ["home", "review", "ready", "people", "groups", "weeks", "form", "attendance", "coursework", "messages", "surveys"], who);
+      assert.deepEqual(await tabs(who), ["home", "review", "ready", "people", "groups", "weeks", "form", "attendance", "coursework", "messages", "surveys", "settings"], who);
       const surveys = await draw(who, await page("(tabs)", "surveys", "page.tsx"), PARAMS);
       assert.equal(surveys.to, `${INTAKE_PATH}/surveys/before`, who);
     }
@@ -466,6 +469,9 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     const before = seed();
     before[`courseRuns/${SPRING}`] = { ...before[`courseRuns/${SPRING}`], status: "draft", allocationPublishedAt: null };
     fresh(before);
-    assert.deepEqual(await tabs("tess"), ["home", "review", "ready", "people", "groups", "weeks", "form"]);
+    assert.deepEqual(await tabs("tess"), ["home", "review", "ready", "people", "groups", "weeks", "form", "settings"]);
+    // The guided page that sets an intake up opens for one, and is never a tab.
+    assert.ok(INTAKE_HUB_PAGES.has("set-up"));
+    assert.ok(!(await tabs("zach")).includes("set-up"));
   });
 });

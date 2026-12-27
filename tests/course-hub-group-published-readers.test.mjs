@@ -500,6 +500,13 @@ const READERS = {
       "the Programmes page's 'holding a place', for an admin or the programme's lead alone: two aggregate counts of the " +
       "run's seats, which name nobody and say nothing of any group, so no placement is shown or sent",
   },
+  "lib/applications/intakes/write.ts": {
+    kind: "staff",
+    proof: ['(doc) => !["withdrawn", "removed"].includes(String((doc.data() ?? {}).status)),'],
+    why:
+      "taking a course off its term, an admin's alone inside the intake's writer: the run's seats are counted only to refuse " +
+      "while anybody holds one, and the refusal says how many; no seat or group is shown or sent",
+  },
   "lib/courses/weekPlanEdit/facts.ts": {
     kind: "staff",
     proof: ["const told = places.docs.some((doc) => (doc.data() ?? {}).allocatedEmailAt != null);"],

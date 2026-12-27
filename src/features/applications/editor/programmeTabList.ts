@@ -31,7 +31,8 @@ export type Tab = {
     | "coursework"
     | "messages"
     | "surveys"
-    | "setup";
+    | "setup"
+    | "settings";
   label: string;
   count?: number | null;
 };
@@ -112,10 +113,12 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
  *    out, once their pages open for an intake. Surveys' own address sends an
- *    intake on to Before, the first of its views that opens for one.
+ *    intake on to Before, the first of its views that opens for one;
+ *  - Settings, last: from the day the intake exists. An intake's Settings is
+ *    its own page (`settings`); a combined form's (`setup`) is unchanged.
  *
- * No Overview (Home is the intake's first page) and no Settings, whose page
- * does not open for an intake. A reviewer is shown Review alone, as today.
+ * No Overview (Home is the intake's first page). A reviewer is shown Review
+ * alone, as today.
  */
 export function intakeTabs(input: IntakeTabInput): Tab[] {
   const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null } = input;
@@ -131,5 +134,6 @@ export function intakeTabs(input: IntakeTabInput): Tab[] {
   for (const tab of DELIVERY) {
     if (groupsOut || current === tab.segment) tabs.push({ ...tab });
   }
+  tabs.push({ segment: "settings", label: "Settings" });
   return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));
 }

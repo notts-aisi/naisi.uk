@@ -114,11 +114,21 @@ export function breakLabelOf(label: string): string {
   return label.replace(/\s+/g, " ").trim();
 }
 
-type Slot = { kind: "week"; source: string | null } | { kind: "break"; label: string };
+/** A week's slot carries its session mark with it, so a step that moves a week moves its mark. */
+type Slot = { kind: "week"; source: string | null; sessions?: "none" } | { kind: "break"; label: string };
+
+/** A week entry at `weekNumber`, at its own address, keeping a session mark when there is one. */
+function weekEntry(weekNumber: number, sessions: "none" | undefined): WeekPlanEntry {
+  return { kind: "week", weekNumber, weekId: weekDocId(weekNumber), ...(sessions === "none" ? { sessions } : {}) };
+}
 
 /** What `step` makes of `plan`, or why it cannot be taken on this plan at all. */
 export function applyStep(plan: readonly WeekPlanEntry[], step: PlanStep): { ok: true; change: PlanChange } | { ok: false; why: StepProblem } {
-  const slots: Slot[] = plan.map((entry) => (entry.kind === "week" ? { kind: "week", source: entry.weekId } : { kind: "break", label: entry.label }));
+  const slots: Slot[] = plan.map((entry) =>
+    entry.kind === "week"
+      ? { kind: "week", source: entry.weekId, ...(entry.sessions === "none" ? { sessions: "none" as const } : {}) }
+      : { kind: "break", label: entry.label },
+  );
   // The number each week had before the step, by its slot.
   const before = new Map<Slot, number>();
   let n = 0;
@@ -165,7 +175,7 @@ export function applyStep(plan: readonly WeekPlanEntry[], step: PlanStep): { ok:
     }
     number += 1;
     const target = weekDocId(number);
-    next.push({ kind: "week", weekNumber: number, weekId: target });
+    next.push(weekEntry(number, slot.sessions));
     weeks.push({ weekNumber: number, target, source: slot.source });
     const was = before.get(slot);
     if (was !== undefined && was !== number) renumbered.push({ from: was, to: number });
@@ -221,7 +231,7 @@ export function matchedPlan(plan: readonly WeekPlanEntry[]): WeekPlanEntry[] {
   return plan.map((entry) => {
     if (entry.kind !== "week") return entry;
     n += 1;
-    return { kind: "week", weekNumber: n, weekId: weekDocId(n) };
+    return weekEntry(n, entry.sessions);
   });
 }
 

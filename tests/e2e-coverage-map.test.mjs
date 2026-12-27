@@ -761,6 +761,11 @@ const NOT_COVERED = {
     coverWhen:
       "When an admin screen adds a course to a term, because from then on an intake made here is one applicants can be sent to.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
+    reason:
+      "Course hub: an admin's press that starts an intake from its course's intake on an earlier per-course term (its dates moved on to the term, its places, how people join and its weeks; nothing about a person), only into an intake with nothing of those set. Who may, what it copies, what it refuses to overwrite and what it leaves to be checked are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real route and writers.",
+    coverWhen: "When the emulator seed holds a course with an intake on an earlier term and a new term to add it to, and a spec presses Start from.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake": {
     reason:
       "Configuring an intake of a per-course term (its dates, lead, places, timeline and whether it takes applications): admin only, executed by tests/intake-course-admin.test.mjs as an admin, a lead, a reviewer, a course author, a member, somebody signed out and a view-as session, with every refusal of opening applications.",
@@ -2203,6 +2208,18 @@ const NOT_COVERED = {
       "Course hub: an intake's home (the milestone line, Needs you, This week or the groups, and People) for an intake of a per-course term, its lead and admins. Who it opens for, every stage's line, the tabs beside it and what the server sends a lead are executed by tests/intake-home.test.mjs against the in-memory store, with the real page and loaders. No browser spec seeds an intake whose run is under way.",
     coverWhen:
       "When the emulator seed holds an intake with a sent offer and a run in its taught weeks, and a spec opens its home as the lead.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up": {
+    reason:
+      "Course hub: the guided page that starts an intake of a per-course term (its steps, each Done, To do or Optional from what is stored, the step open beside them, and Open applications at its foot), for its lead and admins. Who it opens for, every step's state and what opening waits for are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real page, loader and routes.",
+    coverWhen:
+      "When the emulator seed holds a per-course term with a course added to it and nothing open, and a spec sets the intake up as an admin and opens its applications.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings": {
+    reason:
+      "Course hub: an intake's Settings (its dates and weeks, places and groups, how people join, who leads and reviews, and what only an admin may change) for an intake of a per-course term, its lead and admins. Who it opens for, what a lead may and may not change on the server, and what the page draws are executed by tests/intake-set-up.test.mjs and tests/intake-settings.test.mjs against the in-memory store, with the real page, loader and route.",
+    coverWhen:
+      "When the emulator seed holds an intake of a per-course term with a lead, and a spec opens its Settings as the lead and as an admin.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     reason:

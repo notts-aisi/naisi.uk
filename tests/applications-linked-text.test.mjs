@@ -1594,12 +1594,27 @@ const BUILT = new Map([
     "src/features/applications/intakeHome/IntakeHome.tsx",
     // ADDED (December 2026): an intake's home, drawing the addresses its loader built.
     {
-      built: ["card.href", "card.href", "home.setUpHref", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
+      built: ["card.href", "card.href", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
       from:
         "addresses `loadIntakeHome` built on the server from the intake's ids in the address and stored ids (a group's, a person's, the run's), " +
-        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, the Requests page, " +
-        "and an intake's tab on its course's page. Nothing anybody typed",
+        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, and the Requests page. " +
+        "Nothing anybody typed",
     },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
+    // ADDED (December 2026): the guided page's way back to Courses.
+    { built: ["PROGRAMMES_PATH"], from: "the Courses page, a fixed address in the code (`PROGRAMMES_PATH`)" },
+  ],
+  [
+    "src/features/applications/intakeSetUp/SetUpChecklist.tsx",
+    // ADDED (December 2026): an intake's home while it is set up.
+    { built: ["`${setUp.guided}?step=${step.key}`", "`${setUp.guided}?step=${item.key}`", "`${setUp.guided}?step=emails`"], from: "the guided page's address, built by `loadIntakeHome` from the intake's ids in the address, encoded, and a step's fixed key. Nothing anybody typed" },
+  ],
+  [
+    "src/features/applications/intakeSetUp/NewIntake.tsx",
+    // ADDED (December 2026): the guided page that starts an intake.
+    { built: ["`${view.hub}/form`", "`${view.hub}/ready`"], from: "an intake's own address in the course hub, built by `loadIntakeSetUp` from the term's and the intake's stored ids, encoded, and one of its tabs. Nothing anybody typed" },
   ],
   [
     "src/features/applications/intakeHome/IntakeCards.tsx",

@@ -625,6 +625,27 @@ const ROUND_SURFACES = {
       "forwards it to the programme's own address; a round of the older kind is no term to the hub's loader, and the page says " +
       "there is no programme here",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Settings, for an admin and the intake's lead, through loadIntakeSetUp, which reads the term as a term of its " +
+      "own kind (readTerm) and asks the caller's role on the intake at the point of use; a reviewer is sent to Review",
+    why:
+      "an intake's own Settings, which a programme on a combined form does not have (its Settings tab is setup, unchanged): " +
+      "loadIntakeSetUp answers one as combined and the page forwards it to the programme's own address; a round of the older kind " +
+      "is no term, and the page says there is no programme here",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the guided page that starts an intake, for an admin and the intake's lead, through loadIntakeSetUp, which reads the term " +
+      "as a term of its own kind (readTerm) and asks the caller's role on the intake at the point of use; a reviewer is sent to Review",
+    why:
+      "starting an intake, which a programme on a combined form does not have: loadIntakeSetUp answers one as combined and the page " +
+      "forwards it to the programme's own address; a round of the older kind is no term, and the page says there is no programme here",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
     perCourse: "not-found",
@@ -1652,6 +1673,16 @@ const ROUND_SURFACES = {
       "configures an intake of a term whose courses each take their own applications. It reaches the round " +
       "only through updateIntake, which answers a combined form with its own refusal and a round of the " +
       "older kind as no term, so nothing is written to either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "starts one intake of a per-course term from its course's intake on an earlier per-course term, through startIntakeFrom, which " +
+      "reads the term through readTerm, every per-course term for the earlier intake, and saves through updateIntake",
+    why:
+      "starts an intake of a term whose courses each take their own applications. It reaches the round only through " +
+      "startIntakeFrom, which answers a combined form and a round of the older kind as no intake, so nothing is written to either",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/confirmation-test": {
     kind: "form",
@@ -3153,6 +3184,38 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/setUp/startFrom.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads one intake of a per-course term through readTerm, and every per-course term (a combined form is never a source) for " +
+        "the course's intake on an earlier term, to fill the intake in from it through updateIntake",
+      asks: 0,
+      proof: ["const read = snap.exists ? readTerm(snap.id, snap.data()) : null;", 'if (!read || read.kind !== "per-course")'],
+      why:
+        "reads a round by its id and asks it what it is through readTerm, which asks the contract's two questions; a combined form " +
+        "and a round of the older kind are no intake to start, and are read only as the course's last intake, never written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/setUp/load.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads one intake of a per-course term through readTerm, with its settings, its run, its places held and its own " +
+        "questions, for its Settings tab, the page that sets it up and its home's checklist; for an admin on that page, the " +
+        "earlier per-course term it could start from, through startFromOffer",
+      asks: 0,
+      proof: ["const read = readTerm(snap.id, snap.data());", 'if (read.kind === "legacy") {'],
+      why:
+        "reads a round by its id and asks it what it is through readTerm, which asks the contract's two questions; a combined " +
+        "form is answered as combined to a caller with a role on the programme (its own Settings are unchanged) and as nothing to " +
+        "anybody else, and a round of the older kind is no term",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/places.ts",
     {
       kind: "form",
@@ -3319,14 +3382,17 @@ const ROUND_READERS = new Map([
       perCourse: "serves",
       perCourseWhy:
         "the two writers of a per-course term: making one, and adding a course to one inside a " +
-        "transaction that reads the term and asks what it is before it writes",
-      asks: 2,
-      asksPerCourse: 2,
+        "transaction that reads the term and asks what it is before it writes; and the question a route " +
+        "asks before it reads a body, whether the caller leads an intake of a per-course term",
+      asks: 3,
+      asksPerCourse: 3,
       proof: ["if (isApplicationForm(stored)) return refuse(409, COMBINED_FORM);", "formVersion: PER_COURSE_FORM_VERSION"],
       why:
         "makes a term of the second kind, adds a course to one and configures one of its intakes. Adding " +
         "and configuring each read the round in their transaction and ask first: a combined form is " +
-        "refused with its own sentence, and a round of the older kind is no term",
+        "refused with its own sentence, and a round of the older kind is no term. Before a route reads a " +
+        "body it asks whether the caller leads the intake (mayConfigureIntake), and a combined form or a " +
+        "round of the older kind answers no",
     },
   ],
   [
@@ -5395,7 +5461,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/route.ts",
-    { doors: [], why: "an admin's request to configure an intake of a per-course term, through updateIntake" },
+    { doors: [], why: "an admin's or the intake's lead's request to configure an intake of a per-course term, through mayConfigureIntake and updateIntake" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/page.tsx",
@@ -5412,10 +5478,11 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/write.ts",
     {
-      doors: ["createPerCourseTerm", "addCourseToTerm", "updateIntake"],
+      doors: ["createPerCourseTerm", "addCourseToTerm", "updateIntake", "mayConfigureIntake"],
       why:
         "the three writers: makes a per-course term, adds a course to one after reading it and every " +
-        "term for the course's last intake, and configures one of its intakes; each hands back ids",
+        "term for the course's last intake, and configures one of its intakes; each hands back ids. " +
+        "And whether a caller may configure an intake at all, which hands back a yes or no",
     },
   ],
   [
@@ -5690,6 +5757,36 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx",
     { doors: [], why: "an intake's home, through loadIntakeHome: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
+  ],
+  [
+    "src/lib/applications/intakes/setUp/startFrom.ts",
+    {
+      doors: ["startIntakeFrom"],
+      why:
+        "an admin's press that fills an intake being set up in from its course's intake on an earlier term, through the intake's " +
+        "own writer, asked of what that writer's transaction reads; it hands on the term's name and how many weeks it copied",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
+    { doors: [], why: "the guided page that starts an intake, through loadIntakeSetUp: an admin and the intake's lead, a reviewer turned away with the way to Review, a combined form to its own address" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from/route.ts",
+    { doors: [], why: "an admin's request to start an intake from its course's last intake, through startIntakeFrom" },
+  ],
+  [
+    "src/lib/applications/intakes/setUp/load.ts",
+    {
+      doors: ["loadIntakeSetUp"],
+      why:
+        "one intake as its setting up shows it: the caller's role on the intake first, then its dates, places, weeks, lead and " +
+        "reviewers, its email tests and its own questions; it hands on plain data, and answers a combined form's programme as combined",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings/page.tsx",
+    { doors: [], why: "an intake's Settings, through loadIntakeSetUp: an admin and the intake's lead, a reviewer turned away with the way to Review, a combined form to its own address" },
   ],
   [
     "src/features/applications/intakeHome/IntakeFrame.tsx",
