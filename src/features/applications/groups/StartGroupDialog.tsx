@@ -31,7 +31,7 @@ import { FACILITATOR, NOBODY_IS_EMAILED, NO_FACILITATOR_YET, placesLeftWords, we
 import { hourWords } from "@/lib/applications/intakes/whenFree/words";
 import { GROUP_CAMPUSES, type GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS, CAMPUS_LABEL } from "@/lib/courses/campusWords";
-import { CLOSE, DAY, NAME, PLACES } from "@/lib/courses/groupTimes/words";
+import { CLOSE, DAY, NAME, PLACES, REFUSAL } from "@/lib/courses/groupTimes/words";
 import { ROOM } from "@/lib/courses/roomWords";
 import { notMovedWords } from "./peopleInGroupsWords";
 import styles from "./StartGroupDialog.module.css";
@@ -155,7 +155,7 @@ export default function StartGroupDialog({
       .then((read) => {
         if (cancelled) return;
         setLoaded({ query, slot: read.ok && read.body.slot ? read.body.slot : null });
-        if (!read.ok) setProblem(read.body.error ?? "That didn’t load. Try again in a minute.");
+        setProblem(read.ok ? null : (read.body.error ?? "That didn’t load. Try again in a minute."));
       });
     return () => {
       cancelled = true;
@@ -330,7 +330,20 @@ export default function StartGroupDialog({
             <label className={shared.label} htmlFor={`${id}-name`}>
               {NAME}
             </label>
-            <input id={`${id}-name`} className={shared.input} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="off" />
+            <input
+              id={`${id}-name`}
+              className={shared.input}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={80}
+              autoComplete="off"
+              aria-describedby={name.trim() === "" ? `${id}-name-hint` : undefined}
+            />
+            {name.trim() === "" ? (
+              <p id={`${id}-name-hint`} className={`${shared.hint} ${styles.warn}`}>
+                {REFUSAL.name}
+              </p>
+            ) : null}
           </div>
           <div className={`${shared.field} ${styles.places}`}>
             <label className={shared.label} htmlFor={`${id}-places`}>
@@ -343,11 +356,11 @@ export default function StartGroupDialog({
               onChange={(event) => setPlaces(event.target.value)}
               inputMode="numeric"
               autoComplete="off"
-              aria-describedby={over ? `${id}-over` : undefined}
+              aria-describedby={over || placesNumber === undefined ? `${id}-over` : undefined}
             />
-            {over ? (
+            {over || placesNumber === undefined ? (
               <p id={`${id}-over`} className={`${shared.hint} ${styles.warn}`}>
-                {over}
+                {placesNumber === undefined ? REFUSAL.places : over}
               </p>
             ) : null}
           </div>
