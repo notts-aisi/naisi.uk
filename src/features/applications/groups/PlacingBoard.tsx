@@ -2,15 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import Badge from "@/components/ui/Badge";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
+import Modal from "@/components/ui/Modal";
 import Notice from "@/components/ui/Notice";
+import { askMidTermMoves } from "@/features/courses/askMidTermMoves";
+import type { PlacePreview, Placement, PreviewResult } from "@/features/courses/useAllocation";
 import { own } from "@/lib/applications/keys";
 import type { CampusChoice } from "@/lib/applications/intakes/whenFree/counts";
-import type { BarWords } from "@/lib/applications/intakes/placing/words";
-import { barsOfPlacing, type BoardGroupView, type ChoiceView, type Line, type PersonView, type PlacingBoardView } from "@/lib/applications/intakes/placing/model";
+import {
+  PLACING_WARNING_KINDS,
+  warningsOfPlacing,
+  type BoardGroupView,
+  type ChoiceView,
+  type Line,
+  type PersonView,
+  type PlacingBoardView,
+  type PlacingWarning,
+  type PlacingWarningKind,
+} from "@/lib/applications/intakes/placing/model";
 import {
   ASK_ELSEWHERE,
   AT_ANOTHER_CAMPUS,
@@ -38,15 +50,17 @@ import {
   WHEN_THEYRE_FREE,
   emailsLinkWords,
   leaveUnplacedWords,
+  noMainCampusParts,
   panelLabel,
   placeInWords,
 } from "@/lib/applications/intakes/placing/words";
 import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords } from "@/lib/applications/intakes/whenFree/words";
 import type { WeekChartView } from "@/lib/courses/personPage/model";
+import { maxWidth } from "@/theme/breakpoints";
 import { Chart } from "./BoardPersonPanel";
 import CampusSwitch from "./CampusSwitch";
 import { GroupsFrame, groupsPath } from "./GroupsViews";
-import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, notMovedWords } from "./peopleInGroupsWords";
+import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, RETRY, notMovedWords, panelFailedWords } from "./peopleInGroupsWords";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
 
@@ -69,12 +83,37 @@ import styles from "./PlacingBoard.module.css";
  * board is read again after it. Before it goes, a bar asks when a warning
  * holds (somebody placed where they said they cannot get to, a group already
  * at its size, two groups of theirs at the same time); nothing is written
- * until "Place anyway", and "Leave … unplaced" writes nothing. Nobody is
- * emailed by anything here except "Ask if they can get elsewhere", which says
- * whom it emails.
+ * until "Place anyway", and "Leave … unplaced" writes nothing. The press
+ * tells the route which warnings were shown (`warningsSeen`), and the route
+ * works them out again from what is stored then: one this board did not
+ * show comes back as the bar, and nothing is written until it is said yes
+ * to. Moving somebody already told their group asks first the question every
+ * board asks before a move made mid-term (`askMidTermMoves`). Nobody is
+ * emailed by anything here except "Ask if they can get elsewhere", which
+ * says whom it emails.
+ *
+ * Below 60rem the person's panel is the kit's own sheet (`Modal`); wider, it
+ * stands beside the board.
  */
 
-type Pending = { uid: string; groupId: string; bars: BarWords[] };
+/** A placement a bar is asking about: the warnings shown, those already said yes to, and the press's placements once the mid-term question has been asked. */
+type Pending = { uid: string; groupId: string; warnings: PlacingWarning[]; seen: PlacingWarningKind[]; placements: Placement[] | null };
+
+/** The panel's chart: not read yet, read (a chart, or none on file), or the read failed with its status. */
+type ChartRead = { state: "reading" } | { state: "read"; chart: WeekChartView | null } | { state: "failed"; status: number | undefined };
+
+/** Every person's chart, read once for the board: not yet, read, or failed with its status. */
+type ChartsRead = { state: "read"; byUid: Record<string, WeekChartView | null> } | { state: "failed"; status: number | undefined } | null;
+
+/** Below this the panel is a sheet over the page. */
+const NARROW = maxWidth("lg");
+const subscribeNarrow = (onChange: () => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const narrowSnapshot = () => window.matchMedia(NARROW).matches;
+const narrowServerSnapshot = () => false;
 
 const TONE_CLASS: Record<Line["tone"], string> = {
   quiet: styles.quiet,
@@ -85,7 +124,7 @@ const TONE_CLASS: Record<Line["tone"], string> = {
 
 const PILL_TONE = { quiet: "neutral", caution: "warning", warn: "warning", danger: "danger" } as const;
 
-async function call(path: string, method: "POST" | "GET", body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
+async function call(path: string, method: "POST" | "GET", body?: unknown): Promise<{ ok: boolean; status?: number; body: Record<string, unknown> }> {
   try {
     const response = await fetch(path, {
       method,
@@ -93,10 +132,22 @@ async function call(path: string, method: "POST" | "GET", body?: unknown): Promi
       ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    return { ok: response.ok, body: answer };
+    return { ok: response.ok, status: response.status, body: answer };
   } catch {
     return { ok: false, body: {} };
   }
+}
+
+/** The warnings the allocate route asked about, each a known kind with the bar's words; none when it asked nothing. */
+function warningsFrom(body: Record<string, unknown>): PlacingWarning[] {
+  if (!Array.isArray(body.warnings)) return [];
+  return body.warnings.flatMap((each): PlacingWarning[] => {
+    const raw = each as { kind?: unknown; words?: { lead?: unknown; rest?: unknown } } | null;
+    const kind = PLACING_WARNING_KINDS.find((known) => known === raw?.kind);
+    const lead = raw?.words?.lead;
+    const rest = raw?.words?.rest;
+    return kind && typeof lead === "string" && typeof rest === "string" ? [{ kind, words: { lead, rest } }] : [];
+  });
 }
 
 /** The ask route's answer, counted: what the panel says back ("Emailed 1 person."). */
@@ -256,6 +307,20 @@ function QuietCard({ group }: { group: BoardGroupView }) {
   );
 }
 
+/** Above a campus's list: how many people not placed have no main campus on file, with the switch's own way to All. */
+function NoMainCampusLine({ count, onAll }: { count: number; onAll: () => void }) {
+  const parts = noMainCampusParts(count);
+  return (
+    <p className={`${styles.line} ${styles.quiet}`}>
+      {parts.before}
+      <HydratedButton type="button" className={styles.inlineLink} onClick={onAll}>
+        {parts.all}
+      </HydratedButton>
+      {parts.after}
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The panel
 // ---------------------------------------------------------------------------
@@ -265,16 +330,21 @@ function Panel({
   person,
   chart,
   busy,
+  inSheet,
   onClose,
+  onRetry,
   onPlace,
   onHold,
   roundApi,
 }: {
   view: PlacingBoardView;
   person: PersonView;
-  chart: WeekChartView | null | undefined;
+  chart: ChartRead;
   busy: boolean;
+  /** Drawn inside the kit's sheet, which keeps Escape and the keyboard itself. */
+  inSheet: boolean;
   onClose: () => void;
+  onRetry: () => void;
   onPlace: (groupId: string) => void;
   onHold: (held: boolean) => void;
   roundApi: string;
@@ -297,12 +367,13 @@ function Panel({
   }, []);
 
   useEffect(() => {
+    if (inSheet) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, inSheet]);
 
   const best = person.best && person.best !== person.groupId ? (own(view.groups, person.best) ?? null) : null;
   const sendTest = async () => {
@@ -325,8 +396,13 @@ function Panel({
     setAsked(answer.body);
   };
 
+  const failed = chart.state === "failed" ? chart : null;
+  const drawn = chart.state === "read" ? chart.chart : null;
+  // An ask that went is not pressed again from this panel; one that did not go may be.
+  const askWent = asked !== null && tallyOf(asked).sent > 0;
+
   return (
-    <aside className={styles.panel} aria-label={panelLabel(person.name)}>
+    <aside className={inSheet ? styles.panelInSheet : styles.panel} aria-label={panelLabel(person.name)}>
       <div className={styles.panelHead}>
         <div className={styles.panelTitle}>
           <h3 ref={heading} tabIndex={-1} className={styles.panelName}>
@@ -340,9 +416,19 @@ function Panel({
       </div>
       <div className={styles.panelBody}>
         <h4 className={styles.panelHeading}>{WHEN_THEYRE_FREE}</h4>
-        {chart ? <Chart chart={chart} current={person.groupId} name={person.name} onPick={null} disabled /> : null}
+        {drawn ? <Chart chart={drawn} current={person.groupId} name={person.name} onPick={null} disabled /> : null}
+        {failed ? (
+          <div className={styles.failed}>
+            <p className={styles.line} role="alert">
+              {panelFailedWords(failed.status)}
+            </p>
+            <HydratedUiButton variant="secondary" onClick={onRetry}>
+              {RETRY}
+            </HydratedUiButton>
+          </div>
+        ) : null}
         <p className={`${styles.line} ${styles.quiet}`}>
-          {chart ? `${FILLED_IS_FREE} ` : ""}
+          {drawn ? `${FILLED_IS_FREE} ` : ""}
           {person.confirmed}
         </p>
         {best ? (
@@ -381,7 +467,7 @@ function Panel({
         {person.noGroupPossible ? (
           <div className={styles.ask}>
             {view.askElsewhereTested ? (
-              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null || asked !== null} onClick={() => void ask()}>
+              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null || askWent} onClick={() => void ask()}>
                 {sending === "ask" ? SENDING : ASK_ELSEWHERE}
               </HydratedUiButton>
             ) : (
@@ -420,23 +506,25 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [charts, setCharts] = useState<Record<string, WeekChartView | null> | null>(null);
+  const [charts, setCharts] = useState<ChartsRead>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const narrow = useSyncExternalStore(subscribeNarrow, narrowSnapshot, narrowServerSnapshot);
 
   const shown = view.choices.find((each) => each.choice === choice) ?? view.choices[0];
   const picked = pickedUid ? (own(view.people, pickedUid) ?? null) : null;
   const roundApi = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
+  const allocatePath = `/api/courses/runs/${encodeURIComponent(view.runId)}/allocate`;
   const boardHref = groupsPath(view.roundId, view.programmeId);
 
-  // The panel's chart: read once, when a panel first opens.
+  // The panel's chart: read once, when a panel first opens; read again by "Try again" after a read that failed.
   useEffect(() => {
     if (!picked || charts !== null) return;
     let cancelled = false;
     void call(`${roundApi}/placing/weeks`, "GET").then((answer) => {
       if (cancelled) return;
-      const read = answer.ok && answer.body.charts && typeof answer.body.charts === "object" ? (answer.body.charts as Record<string, WeekChartView | null>) : {};
-      setCharts(read);
+      const read = answer.ok && answer.body.charts && typeof answer.body.charts === "object" ? (answer.body.charts as Record<string, WeekChartView | null>) : null;
+      setCharts(read ? { state: "read", byUid: read } : { state: "failed", status: answer.status });
     });
     return () => {
       cancelled = true;
@@ -455,13 +543,51 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
     }
   };
 
-  const place = async (uid: string, groupId: string) => {
+  /** The route's preview, for the question every board asks before a move made mid-term. */
+  const preview = async (asking: Placement[]): Promise<PreviewResult> => {
+    const said = await call(allocatePath, "POST", { placements: asking, preview: true });
+    return said.ok && Array.isArray(said.body.preview) ? { ok: true, preview: said.body.preview as PlacePreview[] } : { ok: false, error: problemOf(said.body) };
+  };
+
+  /**
+   * A press: once, for somebody already told their group, the question every
+   * board asks before a move made mid-term (`askMidTermMoves`), whose refusal
+   * is said before anything is pressed; then the run's own route, told which
+   * warnings were shown and said yes to (`seen`). A warning the route finds
+   * that is not among them comes back as the bar, with nothing written. The
+   * route ends a hold on somebody it places, in the same write.
+   */
+  const press = async (uid: string, groupId: string, seen: PlacingWarningKind[], asked: Placement[] | null) => {
     const person = own(view.people, uid);
     const group = own(view.groups, groupId);
     setPending(null);
     setBusy(true);
     setProblem(null);
-    const answer = await call(`/api/courses/runs/${encodeURIComponent(view.runId)}/allocate`, "POST", { placements: [{ uid, groupId }] });
+    let placements = asked;
+    if (!placements) {
+      const said = await askMidTermMoves([{ uid, groupId }], {
+        told: () => person?.told === true,
+        preview,
+        confirm: (question) => window.confirm(question),
+      });
+      if (!said.go) {
+        setBusy(false);
+        if (said.error) setProblem(said.error);
+        return;
+      }
+      const known = said.refused[0];
+      if (known) {
+        setBusy(false);
+        return setProblem(notMovedWords(person?.name ?? "", group?.name ?? "", known.reason, known.words));
+      }
+      placements = said.placements;
+    }
+    const answer = await call(allocatePath, "POST", { placements, warningsSeen: seen });
+    const asking = answer.ok ? [] : warningsFrom(answer.body);
+    if (asking.length > 0) {
+      setBusy(false);
+      return setPending({ uid, groupId, warnings: asking, seen, placements });
+    }
     if (!answer.ok) {
       setBusy(false);
       return setProblem(problemOf(answer.body));
@@ -472,23 +598,25 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
       setBusy(false);
       return setProblem(notMovedWords(person?.name ?? "", group?.name ?? "", refusal.reason, refusal.words));
     }
-    // Placing somebody held back ends the hold.
-    if (person?.heldBack) await call(`${roundApi}/placing/hold`, "POST", { uid, held: false });
     setBusy(false);
     setPickedUid(null);
     router.refresh();
   };
 
+  /** "Place anyway": the same press, with the bar's warnings said yes to. */
+  const placeAnyway = (asking: Pending) =>
+    void press(asking.uid, asking.groupId, [...new Set([...asking.seen, ...asking.warnings.map((warning) => warning.kind)])], asking.placements);
+
   const attempt = (uid: string, groupId: string) => {
     const person = own(view.people, uid);
     const group = own(view.groups, groupId);
     if (!person || !group || person.groupId === groupId) return;
-    const bars = barsOfPlacing(view, uid, groupId);
     setProblem(null);
     // The second press of the same placement while its bar asks is "Place anyway".
-    if (bars.length > 0 && pending?.uid === uid && pending.groupId === groupId) return void place(uid, groupId);
-    if (bars.length > 0) setPending({ uid, groupId, bars });
-    else void place(uid, groupId);
+    if (pending && pending.uid === uid && pending.groupId === groupId) return placeAnyway(pending);
+    const warnings = warningsOfPlacing(view, uid, groupId);
+    if (warnings.length > 0) setPending({ uid, groupId, warnings, seen: [], placements: null });
+    else void press(uid, groupId, [], null);
   };
 
   const hold = async (uid: string, held: boolean) => {
@@ -507,6 +635,23 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
     const over = event.over ? String(event.over.id) : "";
     if (over.startsWith("group:")) attempt(uid, over.slice("group:".length));
   };
+
+  /** The person's panel: beside the board, or inside the kit's sheet below 60rem. */
+  const panelFor = (person: PersonView, inSheet: boolean, close: () => void) => (
+    <Panel
+      key={person.uid}
+      view={view}
+      person={person}
+      chart={charts === null ? { state: "reading" } : charts.state === "read" ? { state: "read", chart: own(charts.byUid, person.uid) ?? null } : charts}
+      busy={busy}
+      inSheet={inSheet}
+      onClose={close}
+      onRetry={() => setCharts(null)}
+      onPlace={(groupId) => attempt(person.uid, groupId)}
+      onHold={(held) => void hold(person.uid, held)}
+      roundApi={roundApi}
+    />
+  );
 
   const pendingPerson = pending ? (own(view.people, pending.uid) ?? null) : null;
   const quiet = shown.quiet.map((id) => own(view.groups, id)).filter((group): group is BoardGroupView => Boolean(group));
@@ -567,13 +712,13 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
           <Notice
             tone="warning"
             role="alert"
-            title={pending.bars.map((bar) => bar.lead).join(" ")}
+            title={pending.warnings.map((warning) => warning.words.lead).join(" ")}
             actions={
               <>
                 <HydratedUiButton variant="secondary" disabled={busy} onClick={() => setPending(null)}>
                   {leaveUnplacedWords(pendingPerson.firstName)}
                 </HydratedUiButton>
-                <HydratedUiButton disabled={busy} onClick={() => void place(pending.uid, pending.groupId)}>
+                <HydratedUiButton disabled={busy} onClick={() => placeAnyway(pending)}>
                   {PLACE_ANYWAY}
                 </HydratedUiButton>
               </>
@@ -599,6 +744,7 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
                 <Badge tone="warning">{shown.notPlacedCount}</Badge>
               </div>
               <p className={`${styles.line} ${styles.quiet}`}>{shown.notPlacedLine}</p>
+              {shown.noMainCampus > 0 ? <NoMainCampusLine count={shown.noMainCampus} onAll={() => choose("all")} /> : null}
               {view.heldBackLine ? <p className={`${styles.line} ${styles.quiet}`}>{view.heldBackLine}</p> : null}
               {shown.sections.map((section) => (
                 <div key={section.heading ?? "everybody"} className={styles.section}>
@@ -662,22 +808,16 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
             ) : null}
           </div>
 
-            {picked ? (
-              <Panel
-                key={picked.uid}
-                view={view}
-                person={picked}
-                chart={charts === null ? undefined : (own(charts, picked.uid) ?? null)}
-                busy={busy}
-                onClose={() => setPickedUid(null)}
-                onPlace={(groupId) => attempt(picked.uid, groupId)}
-                onHold={(held) => void hold(picked.uid, held)}
-                roundApi={roundApi}
-              />
-            ) : null}
+            {picked && !narrow ? panelFor(picked, false, () => setPickedUid(null)) : null}
           </div>
           <DragOverlay>{draggingName ? <span className={styles.ghost}>{draggingName}</span> : null}</DragOverlay>
         </DndContext>
+        {/* While a bar asks, the sheet steps aside so the bar can be read and answered; it comes back after "Leave … unplaced". */}
+        {picked && narrow && !pending ? (
+          <Modal open onClose={() => setPickedUid(null)} ariaLabel={panelLabel(picked.name)} sheet side>
+            {(dismiss) => panelFor(picked, true, dismiss)}
+          </Modal>
+        ) : null}
 
         {view.foot.pills.length > 0 ? (
           <footer className={styles.foot}>

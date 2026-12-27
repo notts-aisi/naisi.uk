@@ -247,6 +247,7 @@
 .placeHere:focus-visible,
 .moveRow:focus-visible,
 .link:focus-visible,
+.inlineLink:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--color-accent-ring);
   outline-offset: 2px;
@@ -441,6 +442,13 @@
   overflow: hidden;
 }
 
+/* Inside the kit's sheet: the sheet is the card, so the panel is only its contents. */
+.panelInSheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .panelHead {
   display: flex;
   align-items: flex-start;
@@ -489,6 +497,26 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text);
+}
+
+/* The panel's week could not be read: the line, and Try again. */
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* "All" inside a sentence: the switch's own way there. */
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .moveList {
@@ -552,18 +580,9 @@
 }
 
 @media (max-width: 60rem) { /* --bp-lg */
-  /* The panel is a sheet over the page, above the phone's bottom bar. */
+  /* Below this the panel is drawn inside the kit's sheet (Modal), never beside the board. */
   .panel {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: var(--app-bottom-inset, 0px);
-    left: 0;
-    z-index: 40;
-    width: auto;
-    max-height: 85vh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
+    display: none;
   }
 }
 
@@ -593,6 +612,12 @@
   }
   .name {
     min-height: 44px;
+  }
+  .inlineLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
   }
   .twoLine {
     flex-direction: row;
