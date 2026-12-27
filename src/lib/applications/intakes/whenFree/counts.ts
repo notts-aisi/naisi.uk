@@ -220,7 +220,7 @@ export function choiceCounts(people: readonly FreePerson[], groups: readonly Fre
 
 /** How many of the people have each campus as their main one. */
 export function mainCampusCounts(people: readonly FreePerson[]): Record<MainCampus, number> {
-  const out = { jubilee: 0, "university-park": 0, "sutton-bonington": 0 } as Record<MainCampus, number>;
+  const out = Object.fromEntries(MAIN_CAMPUSES.map((campus) => [campus, 0])) as Record<MainCampus, number>;
   for (const person of people) {
     const main = person.campuses.mainCampus;
     if (main) out[main] += 1;

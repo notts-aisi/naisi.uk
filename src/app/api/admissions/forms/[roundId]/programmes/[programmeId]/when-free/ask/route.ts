@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { askDayOf, freeAskTested, freeConfirmUrl, readAskAudience, sendFreeAsks } from "@/lib/applications/intakes/whenFree/ask";
+import { askDayOf, freeConfirmUrl, readAskAudience, sendFreeAsks } from "@/lib/applications/intakes/whenFree/ask";
+import { freeAskTested } from "@/lib/applications/intakes/whenFree/askTestRecord";
 import { FREE_ASK_SUBJECT } from "@/lib/applications/intakes/whenFree/askEmail";
 import { readPlacingWeeks } from "@/lib/applications/intakes/whenFree/read";
 import { ASK_REFUSAL, noRunWords } from "@/lib/applications/intakes/whenFree/words";

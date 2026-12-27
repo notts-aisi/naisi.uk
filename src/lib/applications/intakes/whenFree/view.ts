@@ -5,7 +5,8 @@ import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { lengthBeforeNoun } from "@/lib/courses/sessionLength";
 import type { SessionUser } from "@/lib/firebase/session";
-import { askDayOf, freeAskTested, readAskAudience } from "./ask";
+import { askDayOf, readAskAudience } from "./ask";
+import { freeAskTested } from "./askTestRecord";
 import {
   CAMPUS_CHOICES,
   choiceCounts,

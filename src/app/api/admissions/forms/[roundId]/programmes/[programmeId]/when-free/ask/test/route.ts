@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prepareFreeAskTest, recordFreeAskTest, sendFreeAskTest } from "@/lib/applications/intakes/whenFree/ask";
+import { sendFreeAskTest } from "@/lib/applications/intakes/whenFree/ask";
+import { prepareFreeAskTest, recordFreeAskTest } from "@/lib/applications/intakes/whenFree/askTestRecord";
 import { ASK_REFUSAL } from "@/lib/applications/intakes/whenFree/words";
 import { NOT_DELIVERED_ME, testAddressFor } from "@/lib/applications/intakes/testDestination";
 import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";
