@@ -202,8 +202,12 @@ function holds(pages, expected) {
 
 /** No line reads badly once a name is left out, and every page drew its lines. */
 function readsCleanly(pages) {
-  for (const [page, text] of Object.entries(pages)) {
-    assert.ok(text.length > 0, `${page}: nothing drawn`);
+  for (const [page, drawn] of Object.entries(pages)) {
+    assert.ok(drawn.length > 0, `${page}: nothing drawn`);
+    // CHANGED ON PURPOSE: a week stored with its own This week is drawn as it always was, with "On this page",
+    // whose rows tell a screen reader a section's state after its name (", Not done yet", ", Done"). Flattened,
+    // that reads " , ": a section's state, not a line about who reads. Only that exact mark is set aside.
+    const text = drawn.replace(/ , (?:Not done yet|Done)(?= |$)/g, "");
     for (const bad of ["undefined", "null", " , ", ",,", ", ,", " and and ", ", and admins", ", and the admins", "Only  ", "  and admins"]) {
       assert.ok(!text.includes(bad), `${page} reads "${bad}": ${text}`);
     }

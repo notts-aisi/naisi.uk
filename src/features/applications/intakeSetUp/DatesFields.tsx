@@ -5,6 +5,7 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { Field, Input } from "@/components/ui/Input";
 import Switch from "@/components/ui/Switch";
 import TimeField from "@/components/ui/TimeField";
+import { own } from "@/lib/applications/keys";
 import { INTAKE_LIMITS } from "@/lib/applications/intakes/model";
 import {
   spansOf,
@@ -245,7 +246,7 @@ export default function DatesFields({
                       inputMode="numeric"
                       min={1}
                       step={1}
-                      value={form.partWeeksTyped[part.id] ?? String(part.weeks)}
+                      value={own(form.partWeeksTyped, part.id) ?? String(part.weeks)}
                       onChange={(e) => onChange(withPartWeeksTyped(form, part.id, e.target.value))}
                       disabled={disabled}
                     />
