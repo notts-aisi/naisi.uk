@@ -11,6 +11,7 @@ import {
   readDays,
   storedForm,
   withCampuses,
+  withUsualRight,
   withUsualWeek,
   withWeek,
   withWeekRight,
@@ -266,6 +267,46 @@ export async function markWeekRight(
     stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
     record = withCampus(withWeekRight(record, monday, now), campus, now);
+    tx.set(ref, storedForm(record));
+    return record;
+  });
+}
+
+/**
+ * "YES, THIS IS RIGHT" FOR THE USUAL WEEK, the confirm step a place leads to,
+ * in one transaction and one write:
+ *
+ *  - `usual` is the usual week the page was drawn from. If the stored one is
+ *    no longer that, nothing is written and the refusal carries the fresh
+ *    view (`stillDrawnFrom`, the one check every save here makes).
+ *  - `days` is the week as the person changed it on the page, or null (or
+ *    absent) when they did not touch it. When it differs from what is stored
+ *    it is written as the usual week, as `changeUsualWeek` writes one.
+ *  - `campus` is the three answers as ticked (`campusSaveOf`), written as
+ *    said (`withCampuses`, the shape `saveCampuses` writes).
+ *  - Then the mark, from the usual week as it now stands (`withUsualRight`).
+ *
+ * The person's own record only: `uid` is the session's.
+ */
+export async function confirmUsualWeek(
+  db: Firestore,
+  uid: string,
+  days: unknown,
+  usual: unknown,
+  now: Date,
+  campus: CampusSave,
+): Promise<AvailabilityRecord> {
+  const drawnFrom = readDays(usual);
+  const changed = days === null || days === undefined ? null : readDays(days);
+  if (!drawnFrom || (days !== null && days !== undefined && !changed)) throw new AvailabilityError(DAYS_REFUSED);
+  const said = { ...campus, mainCampus: requireMainCampus(campus.mainCampus) };
+  return db.runTransaction(async (tx) => {
+    const ref = refOf(db, uid);
+    const snap = await tx.get(ref);
+    let record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    if (changed && changed.join("") !== record.usualWeek.days.join("")) record = withUsualWeek(record, changed, now);
+    record = withUsualRight(withCampuses(record, said, now), now);
     tx.set(ref, storedForm(record));
     return record;
   });
