@@ -138,8 +138,17 @@
 
 /* ── The board ──────────────────────────────────────────────────────── */
 
+/* The board's row, and the panel beside it: only the board scrolls sideways, so the panel stays in view. */
+.boardRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 .board {
   display: flex;
+  flex: 1 1 auto;
   align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
@@ -568,6 +577,7 @@
   .best {
     display: none;
   }
+  .boardRow,
   .board,
   .columns {
     flex-direction: column;

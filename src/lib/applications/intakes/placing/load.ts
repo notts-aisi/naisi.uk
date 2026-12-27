@@ -70,21 +70,21 @@ async function byIds(db: Firestore, refs: DocumentReference[]): Promise<Map<stri
 export async function readOtherPlaces(
   db: Firestore,
   reading: Pick<PlacingReading, "termId" | "intakeId" | "people">,
-): Promise<Map<string, { course: string; sessions: SessionSlot[] }[]>> {
-  const out = new Map<string, { course: string; sessions: SessionSlot[] }[]>();
+): Promise<Map<string, { courseName: string; sessions: SessionSlot[] }[]>> {
+  const out = new Map<string, { courseName: string; sessions: SessionSlot[] }[]>();
   const term = await loadTermForHub(db, reading.termId);
   if (!term) return out;
   const others = term.programmeIds
     .filter((id) => id !== reading.intakeId)
     .map((id) => own(term.programmes, id))
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry && entry.runId && isId(entry.runId)))
-    .map((entry) => ({ runId: entry.runId as string, course: entry.shortName.trim() || entry.name.trim() }));
+    .map((entry) => ({ runId: entry.runId as string, courseName: entry.shortName.trim() || entry.name.trim() }));
   const uids = reading.people.map((person) => person.uid).filter((uid) => isIdPart(uid));
   if (others.length === 0 || uids.length === 0) return out;
 
   const seatRefs = others.flatMap((other) => uids.map((uid) => db.collection("courseEnrolments").doc(courseEnrolmentId(other.runId, uid))));
   const seats = await byIds(db, seatRefs);
-  const wanted: { uid: string; course: string; runId: string; groupId: string }[] = [];
+  const wanted: { uid: string; courseName: string; runId: string; groupId: string }[] = [];
   for (const other of others) {
     for (const uid of uids) {
       const snap = seats.get(`courseEnrolments/${courseEnrolmentId(other.runId, uid)}`);
@@ -92,7 +92,7 @@ export async function readOtherPlaces(
       const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
       if (seat.runId !== other.runId || seat.uid !== uid || seat.role !== "learner" || enrolmentHasLeft(seat.status) || !seat.groupId) continue;
       if (seat.groupId.includes("/")) continue;
-      wanted.push({ uid, course: other.course, runId: other.runId, groupId: seat.groupId });
+      wanted.push({ uid, courseName: other.courseName, runId: other.runId, groupId: seat.groupId });
     }
   }
   const groups = await byIds(db, [...new Set(wanted.map((each) => each.groupId))].map((id) => db.collection("courseGroups").doc(id)));
@@ -103,9 +103,9 @@ export async function readOtherPlaces(
     if (group.runId !== each.runId || group.archived) continue;
     const session: SessionSlot = { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes };
     const list = out.get(each.uid) ?? [];
-    const known = list.find((entry) => entry.course === each.course);
+    const known = list.find((entry) => entry.courseName === each.courseName);
     if (known) known.sessions.push(session);
-    else list.push({ course: each.course, sessions: [session] });
+    else list.push({ courseName: each.courseName, sessions: [session] });
     out.set(each.uid, list);
   }
   return out;

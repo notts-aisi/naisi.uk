@@ -1,6 +1,7 @@
 import { minuteLabel, minutesFromTimeLocal, type AvailabilityGrid, type SessionSlot } from "@/lib/admissions/availability";
 import type { PaintedWeek } from "@/lib/applications/handover/paintedWeek";
 import { WEEK_FROM_MONDAY, hasSessionTime } from "@/lib/applications/handover/times";
+import { own } from "@/lib/applications/keys";
 import type { ProgrammeKind } from "@/lib/applications/model";
 import { MAIN_CAMPUSES, campusOf, type CampusAnswer, type GroupCampus, type MainCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
@@ -160,7 +161,7 @@ export type BoardInput = {
    * name and the weekly times of the groups they sit in there. Only for
    * saying whether a group here meets at the same time.
    */
-  otherPlaces: ReadonlyMap<string, readonly { course: string; sessions: readonly SessionSlot[] }[]>;
+  otherPlaces: ReadonlyMap<string, readonly { courseName: string; sessions: readonly SessionSlot[] }[]>;
   /** "Ask if they can get elsewhere" has been tested as it is worded now, for this intake. */
   askElsewhereTested: boolean;
 };
@@ -217,8 +218,8 @@ export type BoardGroupView = {
 
 /** What a card says of one person, for one choice of campus. */
 export type CardView = {
-  /** "Can make {n} of {m} groups", or "Held back". */
-  status: Line;
+  /** "Can make {n} of {m} groups", "Held back", or null while no group has a weekly time. */
+  status: Line | null;
   /** The groups they can be placed in, those at another campus ("{group}, at {campus}") and "part of {group}", or null. */
   groups: string | null;
   /** "University Park. Also Jubilee on weekdays", "Jubilee. Here on weekdays", or null. */
@@ -462,7 +463,7 @@ function cardGroupsLine(fits: Record<string, FitView>, groups: readonly BoardGro
   const elsewhere = new Map<MainCampus, string[]>();
   const part: string[] = [];
   for (const group of groups) {
-    const fit = fits[group.id];
+    const fit = own(fits, group.id);
     if (!fit) continue;
     if (fit.placeable) {
       const meets = campusOf(group.campus);
@@ -492,7 +493,7 @@ function bestOf(fits: Record<string, FitView>, groups: readonly BoardGroupIn[], 
     const fit = campusFitOf(campuses, group);
     return fit === "main-campus" ? 0 : fit === "can-also-get-to" ? 2 : 1;
   };
-  const placeableHere = groups.filter((group) => fits[group.id]?.placeable);
+  const placeableHere = groups.filter((group) => own(fits, group.id)?.placeable);
   if (placeableHere.length === 0) return null;
   return [...placeableHere].sort((a, b) => rank(a) - rank(b))[0].id;
 }
@@ -535,7 +536,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       const fit = hasSessionTime(group.session) ? fitOf(person, group) : "not-free";
       const canGet = campusFitOf(person.campuses, group) !== "cannot-get-to";
       const clashWith = others.find((other) => other.sessions.some((session) => meetAtOnce(session, group.session)));
-      if (clashWith && twoGroupsCourse === null) twoGroupsCourse = clashWith.course;
+      if (clashWith && twoGroupsCourse === null) twoGroupsCourse = clashWith.courseName;
       fits[group.id] = {
         time: hasSessionTime(group.session) ? timeLine(share, group.session.durationMinutes) : { text: NO_WEEK_ON_FILE, tone: "quiet" },
         lit: canGet && (share.kind === "all" || share.kind === "part"),
@@ -634,9 +635,10 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
 
   // Each choice of campus.
   const fewestFirst = (a: string, b: string) => {
-    const pa = personViews[a];
-    const pb = personViews[b];
-    const count = (person: PersonView) => timed.filter((group) => person.fits[group.id]?.placeable).length;
+    const pa = own(personViews, a);
+    const pb = own(personViews, b);
+    if (!pa || !pb) return a.localeCompare(b);
+    const count = (person: PersonView) => timed.filter((group) => own(person.fits, group.id)?.placeable).length;
     return Number(pa.heldBack) - Number(pb.heldBack) || count(pa) - count(pb) || pa.name.localeCompare(pb.name, "en") || a.localeCompare(b);
   };
   const choices: ChoiceView[] = CAMPUS_CHOICES.map((each) => {
@@ -671,11 +673,16 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     }
     const cards: Record<string, CardView> = {};
     for (const uid of listed) {
-      const person = personViews[uid];
-      const canMake = timed.filter((group) => person.fits[group.id]?.placeable).length;
+      const person = own(personViews, uid);
+      if (!person) continue;
+      const canMake = timed.filter((group) => own(person.fits, group.id)?.placeable).length;
       const source = people.find((each) => each.uid === uid);
       cards[uid] = {
-        status: person.heldBack ? { text: HELD_BACK, tone: "quiet" } : { text: canMakeGroupsWords(canMake, timed.length), tone: canMake === 0 ? "danger" : "quiet" },
+        status: person.heldBack
+          ? { text: HELD_BACK, tone: "quiet" }
+          : timed.length === 0
+            ? null
+            : { text: canMakeGroupsWords(canMake, timed.length), tone: canMake === 0 ? "danger" : "quiet" },
         groups: person.heldBack ? null : cardGroupsLine(person.fits, timed, each),
         campus: source ? cardCampusLine(source.campuses, each) : null,
       };
@@ -715,7 +722,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
   const noRoom = groups.filter((group) => !group.room.trim()).map((group) => group.name);
   const empty = groups.filter((group) => !people.some((person) => placedIn(person) === group.id)).map((group) => group.name);
   const noFacilitator = groups.filter((group) => group.facilitatorUids.length === 0).length;
-  const over = groups.filter((group) => groupViews[group.id].over);
+  const over = groups.filter((group) => own(groupViews, group.id)?.over === true);
   const pills: Line[] = [];
   if (stillToPlace > 0) pills.push({ text: notPlacedPill(stillToPlace), tone: "warn" });
   if (clashCount > 0) pills.push({ text: clashPill(clashCount), tone: "danger" });
@@ -723,7 +730,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
   for (const name of empty) pills.push({ text: emptyPill(name), tone: "warn" });
   if (cannotCount > 0) pills.push({ text: cantGetToGroupPill(cannotCount), tone: "warn" });
   if (noFacilitator > 0) pills.push({ text: noFacilitatorPill(noFacilitator), tone: "warn" });
-  for (const group of over) pills.push({ text: overPill(group.name, groupViews[group.id].size), tone: "warn" });
+  for (const group of over) pills.push({ text: overPill(group.name, own(groupViews, group.id)?.size ?? 0), tone: "warn" });
 
   const hours = hoursOf(grid);
   return {
@@ -758,10 +765,10 @@ function toneOf(tone: WorthTone): Tone {
  * campus they can also get to: that is the column's quiet note.
  */
 export function barsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">, uid: string, groupId: string): BarWords[] {
-  const person = view.people[uid];
-  const group = view.groups[groupId];
+  const person = own(view.people, uid);
+  const group = own(view.groups, groupId);
   if (!person || !group || person.groupId === groupId) return [];
-  const fit = person.fits[groupId];
+  const fit = own(person.fits, groupId);
   const bars: BarWords[] = [];
   if (fit?.campusBar) bars.push(fit.campusBar);
   if (group.count >= group.size) bars.push(group.sizeBar);

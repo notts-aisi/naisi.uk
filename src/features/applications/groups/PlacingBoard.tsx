@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import Badge from "@/components/ui/Badge";
-import Button from "@/components/ui/Button";
-import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import Notice from "@/components/ui/Notice";
+import { own } from "@/lib/applications/keys";
 import type { CampusChoice } from "@/lib/applications/intakes/whenFree/counts";
 import type { BarWords } from "@/lib/applications/intakes/placing/words";
 import { barsOfPlacing, type BoardGroupView, type ChoiceView, type Line, type PersonView, type PlacingBoardView } from "@/lib/applications/intakes/placing/model";
@@ -121,9 +121,9 @@ function PersonCard({ person, card, picked, onPick }: { person: PersonView; card
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `person:${person.uid}` });
   return (
     <li ref={setNodeRef} {...listeners} className={[styles.card, picked ? styles.cardPicked : "", isDragging ? styles.dragging : ""].filter(Boolean).join(" ")}>
-      <button type="button" className={styles.name} onClick={onPick} aria-pressed={picked}>
+      <HydratedButton type="button" className={styles.name} onClick={onPick} aria-pressed={picked}>
         {person.name}
-      </button>
+      </HydratedButton>
       <LineText line={card.status} />
       {card.groups ? <span className={styles.line}>{card.groups}</span> : null}
       <LineText line={person.worth} />
@@ -141,9 +141,9 @@ function MemberRow({ member, onPick, picked }: { member: BoardGroupView["members
   return (
     <li ref={member.movable ? setNodeRef : undefined} {...(member.movable ? listeners : {})} className={[styles.member, isDragging ? styles.dragging : ""].filter(Boolean).join(" ")}>
       {member.movable ? (
-        <button type="button" className={styles.name} onClick={() => onPick(member.uid)} aria-pressed={picked}>
+        <HydratedButton type="button" className={styles.name} onClick={() => onPick(member.uid)} aria-pressed={picked}>
           {member.name}
-        </button>
+        </HydratedButton>
       ) : (
         <span className={styles.memberName}>{member.name}</span>
       )}
@@ -191,7 +191,7 @@ function GroupColumn({
   busy: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
-  const fit = pickedPerson ? pickedPerson.fits[group.id] : null;
+  const fit = pickedPerson ? (own(pickedPerson.fits, group.id) ?? null) : null;
   const folded = pickedPerson !== null && fit !== null && !fit.lit && pickedPerson.groupId !== group.id;
   if (folded && fit) {
     return (
@@ -209,10 +209,10 @@ function GroupColumn({
     <section ref={setNodeRef} className={[styles.column, lit ? styles.lit : "", isOver ? styles.over : ""].filter(Boolean).join(" ")} aria-label={group.name}>
       <GroupHead group={group} />
       {lit && fit ? (
-        <button type="button" className={styles.placeHere} onClick={onPlaceHere} disabled={busy}>
+        <HydratedButton type="button" className={styles.placeHere} onClick={onPlaceHere} disabled={busy}>
           <span className={styles.strong}>{PLACE_HERE}</span>
           <LineText line={fit.time} />
-        </button>
+        </HydratedButton>
       ) : null}
       {group.note ? (
         <div className={styles.note}>
@@ -304,7 +304,7 @@ function Panel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const best = person.best && person.best !== person.groupId ? view.groups[person.best] : null;
+  const best = person.best && person.best !== person.groupId ? (own(view.groups, person.best) ?? null) : null;
   const sendTest = async () => {
     setSending("test");
     setProblem(null);
@@ -334,9 +334,9 @@ function Panel({
           </h3>
           <span className={`${styles.line} ${styles.quiet}`}>{person.where}</span>
         </div>
-        <button type="button" className={styles.close} onClick={onClose} aria-label={CLOSE}>
+        <HydratedButton type="button" className={styles.close} onClick={onClose} aria-label={CLOSE}>
           ×
-        </button>
+        </HydratedButton>
       </div>
       <div className={styles.panelBody}>
         <h4 className={styles.panelHeading}>{WHEN_THEYRE_FREE}</h4>
@@ -356,23 +356,23 @@ function Panel({
         {moveOpen ? (
           <ul className={styles.moveList}>
             {view.groupOrder.map((id) => {
-              const group = view.groups[id];
-              const fit = person.fits[id];
+              const group = own(view.groups, id);
+              const fit = own(person.fits, id);
               if (!group || !fit) return null;
               return (
                 <li key={id}>
-                  <button type="button" className={styles.moveRow} disabled={busy || person.groupId === id} onClick={() => onPlace(id)}>
+                  <HydratedButton type="button" className={styles.moveRow} disabled={busy || person.groupId === id} onClick={() => onPlace(id)}>
                     <span>{group.name}</span>
                     <LineText line={fit.time} />
-                  </button>
+                  </HydratedButton>
                 </li>
               );
             })}
             {person.groupId === null ? (
               <li>
-                <button type="button" className={styles.moveRow} disabled={busy} onClick={() => onHold(!person.heldBack)}>
+                <HydratedButton type="button" className={styles.moveRow} disabled={busy} onClick={() => onHold(!person.heldBack)}>
                   <span>{person.heldBack ? STOP_HOLDING_BACK : HOLD_BACK}</span>
-                </button>
+                </HydratedButton>
               </li>
             ) : null}
           </ul>
@@ -425,7 +425,7 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const shown = view.choices.find((each) => each.choice === choice) ?? view.choices[0];
-  const picked = pickedUid ? (view.people[pickedUid] ?? null) : null;
+  const picked = pickedUid ? (own(view.people, pickedUid) ?? null) : null;
   const roundApi = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   const boardHref = groupsPath(view.roundId, view.programmeId);
 
@@ -456,8 +456,8 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
   };
 
   const place = async (uid: string, groupId: string) => {
-    const person = view.people[uid];
-    const group = view.groups[groupId];
+    const person = own(view.people, uid);
+    const group = own(view.groups, groupId);
     setPending(null);
     setBusy(true);
     setProblem(null);
@@ -480,11 +480,13 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
   };
 
   const attempt = (uid: string, groupId: string) => {
-    const person = view.people[uid];
-    const group = view.groups[groupId];
+    const person = own(view.people, uid);
+    const group = own(view.groups, groupId);
     if (!person || !group || person.groupId === groupId) return;
     const bars = barsOfPlacing(view, uid, groupId);
     setProblem(null);
+    // The second press of the same placement while its bar asks is "Place anyway".
+    if (bars.length > 0 && pending?.uid === uid && pending.groupId === groupId) return void place(uid, groupId);
     if (bars.length > 0) setPending({ uid, groupId, bars });
     else void place(uid, groupId);
   };
@@ -506,9 +508,10 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
     if (over.startsWith("group:")) attempt(uid, over.slice("group:".length));
   };
 
-  const pendingPerson = pending ? view.people[pending.uid] : null;
-  const quiet = shown.quiet.map((id) => view.groups[id]).filter((group): group is BoardGroupView => Boolean(group));
-  const columns = shown.columns.map((id) => view.groups[id]).filter((group): group is BoardGroupView => Boolean(group));
+  const pendingPerson = pending ? (own(view.people, pending.uid) ?? null) : null;
+  const quiet = shown.quiet.map((id) => own(view.groups, id)).filter((group): group is BoardGroupView => Boolean(group));
+  const columns = shown.columns.map((id) => own(view.groups, id)).filter((group): group is BoardGroupView => Boolean(group));
+  const draggingName = dragging ? (own(view.people, dragging)?.name ?? null) : null;
   const options = view.choices.map((each) => ({ value: each.choice, label: each.label, count: each.count }));
 
   const beside = (
@@ -567,12 +570,12 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
             title={pending.bars.map((bar) => bar.lead).join(" ")}
             actions={
               <>
-                <Button variant="secondary" disabled={busy} onClick={() => setPending(null)}>
+                <HydratedUiButton variant="secondary" disabled={busy} onClick={() => setPending(null)}>
                   {leaveUnplacedWords(pendingPerson.firstName)}
-                </Button>
-                <Button disabled={busy} onClick={() => void place(pending.uid, pending.groupId)}>
+                </HydratedUiButton>
+                <HydratedUiButton disabled={busy} onClick={() => void place(pending.uid, pending.groupId)}>
                   {PLACE_ANYWAY}
-                </Button>
+                </HydratedUiButton>
               </>
             }
           >
@@ -586,7 +589,8 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
         ) : null}
 
         <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
-          <div className={[styles.board, picked ? styles.boardWithPanel : ""].filter(Boolean).join(" ")}>
+          <div className={styles.boardRow}>
+          <div className={styles.board}>
             <section className={styles.notPlaced} aria-labelledby="placing-not-placed">
               <div className={styles.notPlacedHead}>
                 <h3 id="placing-not-placed" className={styles.groupName}>
@@ -601,8 +605,8 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
                   {section.heading ? <h4 className={styles.sectionHeading}>{section.heading}</h4> : null}
                   <ul className={styles.cards}>
                     {section.uids.map((uid) => {
-                      const person = view.people[uid];
-                      const card = shown.cards[uid];
+                      const person = own(view.people, uid);
+                      const card = own(shown.cards, uid);
                       if (!person || !card) return null;
                       return <PersonCard key={uid} person={person} card={card} picked={pickedUid === uid} onPick={() => setPickedUid(pickedUid === uid ? null : uid)} />;
                     })}
@@ -651,18 +655,19 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
                     <QuietCard key={group.id} group={group} />
                   ))}
                 </ul>
-                <button type="button" className={styles.link} onClick={() => choose("all")}>
+                <HydratedButton type="button" className={styles.link} onClick={() => choose("all")}>
                   {SHOW_ALL_CAMPUSES}
-                </button>
+                </HydratedButton>
               </aside>
             ) : null}
+          </div>
 
             {picked ? (
               <Panel
                 key={picked.uid}
                 view={view}
                 person={picked}
-                chart={charts === null ? undefined : (charts[picked.uid] ?? null)}
+                chart={charts === null ? undefined : (own(charts, picked.uid) ?? null)}
                 busy={busy}
                 onClose={() => setPickedUid(null)}
                 onPlace={(groupId) => attempt(picked.uid, groupId)}
@@ -671,7 +676,7 @@ export default function PlacingBoard({ view, views }: { view: PlacingBoardView; 
               />
             ) : null}
           </div>
-          <DragOverlay>{dragging && view.people[dragging] ? <span className={styles.ghost}>{view.people[dragging].name}</span> : null}</DragOverlay>
+          <DragOverlay>{draggingName ? <span className={styles.ghost}>{draggingName}</span> : null}</DragOverlay>
         </DndContext>
 
         {view.foot.pills.length > 0 ? (
