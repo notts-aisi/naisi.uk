@@ -1500,9 +1500,11 @@ const BUILT = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     {
       built: [
-        'firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", )',
+        'perCourse ? null : `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`',
+        'perCourse ? null : firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", )',
       ],
-      from: "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting. Nothing anybody typed",
+      from:
+        "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Neither on an intake (null), whose two pages do not open yet. Nothing anybody typed",
     },
   ],
   [

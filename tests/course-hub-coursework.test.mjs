@@ -708,7 +708,12 @@ describe("8. the tree", () => {
       );
       assert.ok(gate !== -1 && refused > gate && firstRead > refused, `${name} reads before its gate`);
     }
-    assert.match(load, /const outcome = await loadProgrammeRun\(db, actor, roundId, programmeId\);/);
+    // The gate reads the term of either kind, and who holds a place only once it has let the caller in.
+    assert.match(load, /const outcome = await loadHubProgrammeRun\(db, actor, roundId, programmeId\);/);
+    const opened = load.slice(load.indexOf("export async function openCoursework("));
+    const refusedFirst = opened.indexOf('if (outcome.status !== "ok") return outcome;');
+    assert.ok(refusedFirst !== -1 && refusedFirst < opened.indexOf("placesOn(db, actor, form, view.programmeId)"), "who holds a place is read before the gate");
+    assert.equal((tabLoad.match(/listPlaceHolders\(|hubPlacesOn\(/g) ?? []).length, 0, "the tab reads who holds a place outside its gate");
     // Never a survey, never a note on the tab, and no word leaves for the tab.
     assert.doesNotMatch(load, /survey/i);
     assert.doesNotMatch(tabLoad, /survey/i);

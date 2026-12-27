@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { dayLabel, didNotHappenLine, groupSessions, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { readReminderState, sendReminders } from "@/lib/courses/registerRemind";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -18,7 +18,8 @@ import { notOwedWords } from "@/lib/courses/groupArchive/words";
  *  1. A view-as session is refused before anything else.
  *  2. Signed in, then the body, before any document is read: which group,
  *     which session, and how many people the button said it emails.
- *  3. The gate, from the form, the Overview's own (`loadProgrammeRun`): an
+ *  3. The gate, from the term, the Overview's own (`loadHubProgrammeRun`, a
+ *     programme on a combined form or an intake of a per-course term): an
  *     admin and the programme's lead. A reviewer is refused; a form, a
  *     programme or a role that is not there is answered as nothing being
  *     there.
@@ -88,7 +89,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, actor, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (outcome.status === "none") {
     return NextResponse.json({ error: "There is no programme here." }, { status: 404 });
   }

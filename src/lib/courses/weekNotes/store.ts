@@ -127,7 +127,9 @@ function inputFor(
  * a fact an admin's page shows beside a draft, never sent to Claude and never
  * in a lead's view. Read as the coursework door reads the term: nothing before
  * decision day, and only applications in the term, of the people the page
- * lists, who are never the person looking.
+ * lists, who are never the person looking. An intake's application asks
+ * nobody whether they would facilitate, and `loadForm` answers null for a
+ * per-course term, so for an intake this is nobody, which is true.
  */
 async function offeredToFacilitate(db: Firestore, roundId: string, uids: ReadonlySet<string>): Promise<Set<string>> {
   const form = await loadForm(db, roundId);

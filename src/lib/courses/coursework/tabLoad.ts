@@ -3,11 +3,11 @@ import { readsGroupIdFor } from "@/lib/courses/weekCopy";
 import type { Firestore } from "firebase-admin/firestore";
 import type { ProgrammeRunView } from "@/lib/applications/handover/programmeRun";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
-import { listPlaceHolders } from "@/lib/applications/people/load";
 import { readRunCoursework } from "@/lib/courses/facilitatorWeek/readers";
 import { boxesReaderForStaff } from "@/lib/courses/fillInBoxes/access";
 import { resolveGroupCalendar, type GroupCalendar } from "@/lib/courses/groupResolve";
 import { readPackCaseRecords } from "@/lib/courses/packsAndCases/readers";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { weekOpensOn } from "@/lib/courses/weekPlan";
 import { readFirstReadsKeptFrom, readRunWeekRecords } from "@/lib/courses/weekWork/firstRead";
 import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole } from "@/lib/courses/writtenAnswers/access";
@@ -36,14 +36,16 @@ import { NOT_IN_A_GROUP_YET } from "./words";
  * A PROGRAMME'S COURSEWORK TAB, READ (Zach, Fri 30 Oct; redrawn Fri 13 Nov
  * 2026), on the server, for the programme's lead and admins.
  *
- * THE GATE comes first, from the form, before the run is read
- * (`openCoursework` in `./load.ts`, through `loadProgrammeRun`): an admin or
- * the programme's lead. A reviewer is answered `not-yours`, anybody with no
- * role on the programme as for a programme that is not there.
+ * THE GATE comes first, from the term, before the run is read
+ * (`openCoursework` in `./load.ts`, through `loadHubProgrammeRun`: a
+ * programme on a combined form or an intake of a per-course term): an admin
+ * or the programme's lead. A reviewer is answered `not-yours`, anybody with
+ * no role on the programme as for a programme that is not there.
  *
- * WHAT IS READ, after it, and never a word anybody wrote: the form and who
- * holds a place (`listPlaceHolders`); the run's live groups and its seats;
- * the run's weeks and each group's own copies; every week record on the run
+ * WHAT IS READ, after it, and never a word anybody wrote: who holds a place
+ * (the gate's own, by the term's kind); the run's live groups and its seats;
+ * who leads the programme, for the line about who opens the tab; the run's
+ * weeks and each group's own copies; every week record on the run
  * with the times answers were first read, in ONE read through the store of
  * those times (`readRunWeekRecords`), the records handed on so they are not
  * read again, and the day the site began keeping those times
@@ -93,7 +95,7 @@ export type CourseworkTabView = {
 
 export type CourseworkTabOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
   | { status: "ok"; view: CourseworkTabView };
 
@@ -121,16 +123,19 @@ export async function loadCourseworkTab(
 ): Promise<CourseworkTabOutcome> {
   const gate = await openCoursework(db, actor, roundId, programmeId);
   if (gate.status !== "ok") return gate;
-  const { view, run, form, viewer } = gate;
+  const { view, run, viewer, holders, perCourse } = gate;
 
   const now = new Date();
-  const [holders, groups, { enrolments, seats }, runWeeks, programme, facts, weekRecords, keptFrom] = await Promise.all([
-    listPlaceHolders(db, form, view.programmeId),
+  const [groups, { enrolments, seats }, runWeeks, leadFirstName, facts, weekRecords, keptFrom] = await Promise.all([
     liveGroupsOf(db, run.id),
     // One equality on one field: the run's seats.
     readRunSeats(db, run.id),
     weeksRead(db, run.id, null),
-    runProgrammeOf(db, run.id),
+    // Who leads the programme naming the run, while they stand: a combined
+    // form's programme as ever (`runProgrammeOf`, which reads combined forms
+    // alone), an intake's through the one door that reads a term of either
+    // kind (`readRunLead`).
+    perCourse ? readRunLead(db, run.id).then((lead) => lead?.firstName || null) : runProgrammeOf(db, run.id).then((programme) => programme?.leadFirstName ?? null),
     reviewerFactsOf(db, actor, run.id),
     // Every week record on the run and the first reads on them: one equality on the run, read once.
     readRunWeekRecords(db, run.id),
@@ -238,7 +243,7 @@ export async function loadCourseworkTab(
         waiting: rows.filter((row) => row.noFeedback).length,
       },
       showCounts: showCounts(inGroup),
-      leadFirstName: programme?.leadFirstName ?? null,
+      leadFirstName,
       names: Object.fromEntries(rows.map((row) => [row.uid, row.name])),
       week,
       questionHref:

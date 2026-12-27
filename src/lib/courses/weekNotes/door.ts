@@ -13,7 +13,7 @@ import { WEEK_NOTES_WORDS } from "./words";
 
 /**
  * THE DOOR TO A WEEK'S NOTES ABOUT PEOPLE (privacy v15). The programme's
- * coursework door first (`openCourseworkDoor`, decided from the form before
+ * coursework door first (`openCourseworkDoor`, decided from the term before
  * the run is read): an admin, or the programme's lead, who reads the saved
  * notes kept for leads and nothing of Claude's; the routes that draft, save
  * and discard pass `adminOnly`, so the lead is turned away there. Then the

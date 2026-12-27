@@ -3,7 +3,8 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import RunBlank from "@/features/applications/groups/RunBlank";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import WeekNotesScreen from "@/features/courses/weekNotes/WeekNotesScreen";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadWeekNotes } from "@/lib/courses/weekNotes/store";
 import { WEEK_NOTES_WORDS } from "@/lib/courses/weekNotes/words";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -12,8 +13,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 /**
  * ONE WEEK'S NOTES ABOUT PEOPLE (privacy v15), beside the week's review on a
- * programme's Weeks tab. Decided from the form before the run is read
- * (`loadProgrammeRun`, as the tab is): a reviewer is told the tab is the
+ * programme's Weeks tab. Decided from the term before the run is read
+ * (`loadHubProgrammeRun`, as the tab is: a programme on a combined form or an
+ * intake of a per-course term): a reviewer is told the tab is the
  * lead's and an admin's. Then the week's door (`loadWeekNotes`), which asks
  * again:
  *
@@ -42,7 +44,7 @@ export default async function WeekNotesPage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;
@@ -62,9 +64,11 @@ export default async function WeekNotesPage({
       </Refusal>
     );
   }
+  // On an intake the lead has nowhere to add notes of their own yet, and the page says so.
+  const perCourse = isPerCourseReading(outcome.form);
   return page.viewer === "admin" ? (
-    <WeekNotesScreen viewer="admin" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} />
+    <WeekNotesScreen viewer="admin" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} perCourse={perCourse} />
   ) : (
-    <WeekNotesScreen viewer="lead" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} />
+    <WeekNotesScreen viewer="lead" view={page.view} roundId={view.roundId} programmeId={view.programmeId} programmeName={view.programmeName} perCourse={perCourse} />
   );
 }

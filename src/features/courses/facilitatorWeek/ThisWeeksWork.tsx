@@ -495,7 +495,8 @@ export function ReflectionsHalf({
  * line per group, the week it is getting ready for, and "See it". No board
  * draws it; its words are listed for the boards' designers to confirm.
  */
-export function GroupWeeksCard({ groups }: { groups: Array<{ id: string; name: string; weekNumber: number | null; href: string }> }) {
+/** Each group's week, and the way to the lead's view of it; a group with no `href` is drawn with no way in. */
+export function GroupWeeksCard({ groups }: { groups: Array<{ id: string; name: string; weekNumber: number | null; href: string | null }> }) {
   return (
     <section className={weekly.card} aria-labelledby="group-weeks">
       <div className={weekly.cardHead}>
@@ -510,9 +511,11 @@ export function GroupWeeksCard({ groups }: { groups: Array<{ id: string; name: s
               <span className={styles.wkPersonName}>{group.name}</span>
               <span className={styles.wkGroupWeekMeta}>{groupWeekLineWords(group.weekNumber)}</span>
             </span>
-            <Link href={group.href} className={styles.wkSeeIt} aria-label={`${SEE_IT}: ${groupWeekTitleWords(group.name)}`}>
-              {SEE_IT}
-            </Link>
+            {group.href && (
+              <Link href={group.href} className={styles.wkSeeIt} aria-label={`${SEE_IT}: ${groupWeekTitleWords(group.name)}`}>
+                {SEE_IT}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

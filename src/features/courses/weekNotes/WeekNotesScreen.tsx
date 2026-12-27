@@ -20,6 +20,9 @@ import styles from "./weekNotes.module.css";
  * "Suggest for next term" unticked, who reads it, Save and Discard) and each
  * note already saved from this week, and the foot. FOR THE PROGRAMME'S LEAD:
  * the saved notes kept for leads, read only, and never a draft or a count.
+ * On an intake of a per-course term (`perCourse`) the lead's line and the
+ * foot do not offer notes of their own: the column for them on a person's
+ * page reads a combined form alone, so it is not drawn for an intake yet.
  *
  * Drawn on the server from `loadWeekNotes`; the press and the draft cards are
  * the only client parts, and they are handed ids and words.
@@ -29,11 +32,14 @@ type Props = {
   roundId: string;
   programmeId: string;
   programmeName: string;
+  /** The programme is an intake of a per-course term. */
+  perCourse?: boolean;
 } & ({ viewer: "admin"; view: WeekNotesAdminView } | { viewer: "lead"; view: WeekNotesLeadView });
 
 export default function WeekNotesScreen(props: Props) {
   const { roundId, programmeId, programmeName, view } = props;
   const admin = props.viewer === "admin" ? props.view : null;
+  const perCourse = props.perCourse === true;
 
   return (
     <section className={styles.page} aria-labelledby="week-notes-title">
@@ -62,9 +68,13 @@ export default function WeekNotesScreen(props: Props) {
 
       <SectionTabs tabs={weekTabs(roundId, programmeId, view.weekId)} current="notes" ariaLabel={WEEK_TABS_LABEL} />
 
-      {admin ? <AdminBody view={admin} roundId={roundId} programmeId={programmeId} /> : <LeadBody view={props.view as WeekNotesLeadView} />}
+      {admin ? (
+        <AdminBody view={admin} roundId={roundId} programmeId={programmeId} />
+      ) : (
+        <LeadBody view={props.view as WeekNotesLeadView} line={perCourse ? WEEK_NOTES_WORDS.leadLineCourse : WEEK_NOTES_WORDS.leadLine} />
+      )}
 
-      <p className={styles.foot}>{WEEK_NOTES_WORDS.foot(view.weekNumber)}</p>
+      <p className={styles.foot}>{perCourse ? WEEK_NOTES_WORDS.footCourse(view.weekNumber) : WEEK_NOTES_WORDS.foot(view.weekNumber)}</p>
     </section>
   );
 }
@@ -137,10 +147,10 @@ function AdminBody({ view, roundId, programmeId }: { view: WeekNotesAdminView; r
   );
 }
 
-function LeadBody({ view }: { view: WeekNotesLeadView }) {
+function LeadBody({ view, line }: { view: WeekNotesLeadView; line: string }) {
   return (
     <>
-      <p className={styles.line}>{WEEK_NOTES_WORDS.leadLine}</p>
+      <p className={styles.line}>{line}</p>
       {view.cards.length === 0 ? (
         <p className={styles.line}>{WEEK_NOTES_WORDS.leadEmpty}</p>
       ) : (

@@ -3727,6 +3727,17 @@ the day of the last sessions), are worked out on the server from the run's
 own records, once, by `src/lib/courses/programmeAttendance.ts`, so every
 number agrees between them and the CSV.
 
+The Attendance tab and its CSV open for an intake of a per-course term as for
+a programme on a combined form: they read the term through
+`loadHubProgrammeRun`, and everything after it is the intake's run's. On an
+intake a name opens the person's page when the list behind its People has
+them as a participant (`loadEverybodyOnIntake`), the line under the
+facilitators' notes names the intake's lead (`readRunLead`, which reads a term
+of either kind), and the week card and the written answers card draw no link
+to the lead's view of a group's week or to the page of one question, which do
+not open for an intake yet. The register reminder's route serves an intake
+too; its button is on the Overview, which does not open for an intake.
+
 - **Who is a row** follows the register: the lead sees the people Publish
   has told; an admin sees everybody placed. Somebody who left (withdrawn,
   or taken off the run) stays listed with the marks they had, only in the
@@ -5392,9 +5403,11 @@ admin's.
 
 ### The Coursework tab, `.../programmes/[programmeId]/coursework`
 
-For the programme's lead and admins (the Groups and Attendance tabs' gate,
-`loadProgrammeRun`); a reviewer is told it is theirs. A row per person holding
-a place (the People tab's set, in a group or not yet), anybody else placed in
+For the programme's lead and admins (the Weeks tab's gate,
+`loadHubProgrammeRun`, a programme on a combined form or an intake of a
+per-course term); a reviewer is told it is theirs. A row per person holding
+a place (on a combined form the People tab's set; on an intake its places sent
+and still held, `hubPlacesOn`; in a group or not yet), anybody else placed in
 one of the run's live groups, and each facilitator, marked as facilitating;
 grouped by group, each group's head naming its facilitators. A column per
 week of the run's plan written as blocks, read in the week the person reads

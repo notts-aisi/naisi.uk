@@ -3,7 +3,7 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import RunBlank from "@/features/applications/groups/RunBlank";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import WeekReviewScreen from "@/features/courses/weekReview/WeekReviewScreen";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { explainersFromWeek } from "@/lib/courses/explainers/readers";
 import { loadWeekReview } from "@/lib/courses/weekReview/store";
 import { LEAD_REVIEW_WORDS, REVIEW_WORDS } from "@/lib/courses/weekReview/words";
@@ -14,8 +14,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 /**
  * ONE WEEK'S REVIEW (privacy v15, "AI-assisted review"), under the week on a
  * programme's Weeks tab, FOR AN ADMIN ALONE: what Claude returns is seen by
- * admins only. Decided from the form before the run is read
- * (`loadProgrammeRun`, as the tab is): a reviewer is told the tab is the
+ * admins only. Decided from the term before the run is read
+ * (`loadHubProgrammeRun`, as the tab is: a programme on a combined form or an
+ * intake of a per-course term): a reviewer is told the tab is the
  * lead's and an admin's; the programme's lead is shown a calm "admins only"
  * and nothing of the week is read for them; an admin's page is read on the
  * server after the review's own door (`loadWeekReview`), which asks again.
@@ -44,7 +45,7 @@ export default async function WeekReviewPage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
   const { view } = outcome;

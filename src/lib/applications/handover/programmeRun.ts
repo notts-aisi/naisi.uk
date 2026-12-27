@@ -6,6 +6,7 @@ import { displayNameOf } from "@/lib/courses/registerAccess";
 import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { opensProgrammeGroups, roleOnProgramme } from "../access";
+import { isPerCourseReading } from "../intakes/normalise";
 import { own } from "../keys";
 import { isId, type ApplicationForm } from "../normalise";
 import { loadForm, loadTermForHub } from "../repo";
@@ -55,8 +56,13 @@ export type ProgrammeRunOutcome =
   | { status: "ok"; view: ProgrammeRunView; form: ApplicationForm }
   /** No form here, no such programme on it, or no role on it. */
   | { status: "none" }
-  /** A role on the programme that is neither an admin's nor its lead's. The run was not read. */
-  | { status: "not-yours" };
+  /**
+   * A role on the programme that is neither an admin's nor its lead's. The run
+   * was not read. `perCourse` is there, true, only for an intake of a
+   * per-course term read by `loadHubProgrammeRun`, so a page can send a
+   * reviewer to the intake's own Review tab without reading the term again.
+   */
+  | { status: "not-yours"; perCourse?: true };
 
 export async function loadProgrammeRun(
   db: Firestore,
@@ -88,7 +94,10 @@ export async function loadHubProgrammeRun(
   programmeId: string,
 ): Promise<ProgrammeRunOutcome> {
   if (!isId(roundId) || !isId(programmeId)) return { status: "none" };
-  return programmeRunOf(db, actor, await loadTermForHub(db, roundId), programmeId);
+  const form = await loadTermForHub(db, roundId);
+  const outcome = await programmeRunOf(db, actor, form, programmeId);
+  // A combined form's answer is exactly `programmeRunOf`'s.
+  return outcome.status === "not-yours" && form !== null && isPerCourseReading(form) ? { status: "not-yours", perCourse: true } : outcome;
 }
 
 /** The view, from a term already read (or null for none). */

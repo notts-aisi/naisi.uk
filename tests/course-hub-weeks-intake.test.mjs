@@ -23,10 +23,10 @@
  *     other intake and the lead of an Autumn programme are shown there is no
  *     programme here; everybody else is sent away by the admissions pages'
  *     gate. As on an Autumn programme, whose own suites are unchanged.
- *  2. The week's review, its notes and Schedule an explainer stay shut to an
- *     intake, an admin included: they open through the coursework door,
- *     which reads who holds a place from the combined form, and nothing yet
- *     says who is on an intake.
+ *  2. The week's review, its notes and Schedule an explainer open through the
+ *     coursework door, which answers an intake for its lead and an admin, and
+ *     nobody else (the door and its pages are held in full by
+ *     `tests/course-hub-coursework-intake.test.mjs`).
  *  3. Every route the four pages send, on the intake's run, as every kind of
  *     reader: exactly the people the same route lets through on an Autumn
  *     programme's run, everybody else refused before anything is written, and
@@ -346,18 +346,24 @@ describe("1. a week's page, its history, its preview and Copy weeks, for an inta
 // ---------------------------------------------------------------------------
 
 describe("2. the week's review, its notes and Schedule an explainer", () => {
-  test("open through the coursework door, which still answers an intake as a programme that is not there, an admin included", async () => {
-    // Who holds a place is read from the combined form's applications and
-    // decisions after decision day; nothing says who is on an intake yet, so
-    // these pages stay shut to one rather than draw a review of nobody.
-    // `tests/admissions-form-fence.test.mjs` holds that their pages reach no
-    // per-course term.
+  test("open through the coursework door, which now opens to an intake for its lead and an admin, and to nobody else", async () => {
+    // Who holds a place on an intake is the hub's one answer for either kind
+    // of term (`hubPlacesOn`): nobody here, as no place has been sent on
+    // Spring. The door, its pages and its routes, and every kind of reader,
+    // are held by `tests/course-hub-coursework-intake.test.mjs`.
     const before = everything();
     for (const who of ["zach", "tess"]) {
       world.course = true;
       const door = await openCourseworkDoor(world.db, w.sessionFor(who), TERM, INTAKE);
       world.course = false;
-      assert.deepEqual([door.ok, door.status], [false, 404], who);
+      assert.equal(door.ok, true, `${who}: ${JSON.stringify(door)}`);
+      assert.deepEqual([door.runId, door.holders], [SPRING, []], who);
+    }
+    for (const [who, status] of [["lloyd", 403], ["nadia", 404], ["claudia", 404], ["fern", 404]]) {
+      world.course = true;
+      const door = await openCourseworkDoor(world.db, w.sessionFor(who), TERM, INTAKE);
+      world.course = false;
+      assert.deepEqual([door.ok, door.status], [false, status], who);
     }
     // Autumn's programme opens through it for its lead, as before.
     const autumn = await openCourseworkDoor(world.db, w.sessionFor("claudia"), ROUND, AGI);

@@ -161,6 +161,7 @@ const REAL_IDS = [
       "src/lib/courses/coursework/input.ts": ["Q1"],
       "src/lib/courses/weekReview/claude.ts": ["Q1", "Q2"],
       "src/lib/courses/weekReview/input.ts": ["Q2"],
+      "tests/course-hub-coursework-intake.test.mjs": ["Q1"],
       "tests/coursework-claude.test.mjs": ["Q1", "Q7"],
       "tests/week-review.test.mjs": ["Q7"],
     },

@@ -2417,12 +2417,23 @@ soon as its run is there, and the route serves it; a combined form keeps the
 link to Times once decisions have gone out. On the Facilitators view an intake
 lists nobody who offered (its form asks no facilitating question), and the
 people an admin may make the case to are not read for it, so nothing there asks
-anybody: a group's facilitators are named by hand. The run an intake names
-takes no application of its own, and no programme on a combined form can name
-it. Every other screen of the hub still loads through the combined form's own
-loaders, and says there is no programme here for an intake. That includes
-Times, Publish, asking somebody to facilitate, and a week's review, its notes
-and Schedule an explainer: they read who holds a place from the combined form's
+anybody: a group's facilitators are named by hand.
+So do the Attendance tab and its CSV, the register reminder's route (its
+button is on the Overview, which does not open for an intake), and the
+Coursework tab, a person's coursework, and a week's review, its notes and
+Schedule an explainer, with their routes. The coursework pages open through the coursework door
+(`src/lib/courses/coursework/door.ts`) and the tab's gate (`openCoursework`),
+which read the term through `loadHubProgrammeRun` and ask who holds a place by
+the term's own kind. On a combined form that is the
+People tab's set, nobody before decision day; an intake has no decision day,
+and its holders are the places it sent that are still held (`hubPlacesOn` in
+`src/lib/applications/intakes/everybody/`), never somebody who left the run or
+was taken off it. An intake's lead is drawn no column of notes beside a
+person's coursework yet. The run an intake names takes no application of its
+own, and no programme on a combined form can name it. Every other screen of
+the hub still loads through the combined form's own loaders, and says there is
+no programme here for an intake. That includes Times, Publish and asking
+somebody to facilitate: they read who holds a place from the combined form's
 applications after decision day, and a per-course term has neither. The public
 pages read one through one reader (see "What the public sees" below), and
 `/apply/<termId>` is not found.

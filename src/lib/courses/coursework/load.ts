@@ -2,11 +2,12 @@ import "server-only";
 import { copiesOf } from "@/lib/courses/weekCopy";
 import type { Firestore } from "firebase-admin/firestore";
 import type { PlaceHolder } from "@/lib/applications/handover/holders";
-import { loadProgrammeRun, type ProgrammeRunView } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun, type ProgrammeRunView } from "@/lib/applications/handover/programmeRun";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { listPlaceHolders } from "@/lib/applications/people/load";
-import { loadForm } from "@/lib/applications/repo";
 import { liveGroupsOf, reviewerFactsOf } from "@/lib/courses/writtenAnswers/access";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseEnrolment, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
@@ -25,15 +26,19 @@ import { BACK_TO_COURSEWORK } from "./words";
  * row, which week each reads and what a cell says; the tab itself is read by
  * `./tabLoad.ts`, with this file's gate and rows.
  *
- * THE GATE comes first, from the form, before the run is read
- * (`loadProgrammeRun`, the Groups and Attendance tabs' own): an admin or the
- * programme's lead. A reviewer is answered `not-yours`, anybody with no role
- * on the programme as for a programme that is not there.
+ * THE GATE comes first, from the term, before the run is read
+ * (`loadHubProgrammeRun`, the Weeks tab's own: a programme on a combined
+ * form or an intake of a per-course term, answered the same way):
+ * an admin or the programme's lead. A reviewer is answered `not-yours`,
+ * anybody with no role on the programme as for a programme that is not
+ * there.
  *
- * WHAT IS READ, after it: the form, and who holds a place on the programme
- * (`listPlaceHolders`, the People tab's set by the same test, nobody before
- * decisions have gone out); the run, its live groups and its seats (one
- * equality on the run each); the run's weeks and each group's own copies;
+ * WHAT IS READ, after it: who holds a place on the programme, by the term's
+ * own kind (`placesOn`: on a combined form `listPlaceHolders`, the People
+ * tab's set by the same test, nobody before decisions have gone out; on an
+ * intake `hubPlacesOn`, each place sent and still held, never somebody who
+ * left the run or was taken off it); the run, its live groups and its seats
+ * (one equality on the run each); the run's weeks and each group's own copies;
  * every reflection, box, written answer and tick on the run, and where each
  * week stands (`readRunCoursework`, one equality on the run per store, words
  * only for the one person whose page is drawn); for the tab, each person's
@@ -60,18 +65,55 @@ import { BACK_TO_COURSEWORK } from "./words";
 
 export type Gate =
   | { status: "none" }
-  | { status: "not-yours" }
+  /** `perCourse` as `loadHubProgrammeRun` answers it: true only for an intake of a per-course term. */
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
-  | { status: "ok"; view: ProgrammeRunView; run: CourseRunDoc; form: ApplicationForm; viewer: CourseworkViewer };
+  | {
+      status: "ok";
+      view: ProgrammeRunView;
+      run: CourseRunDoc;
+      form: ApplicationForm;
+      viewer: CourseworkViewer;
+      /** Everybody holding a place on the programme now, by the name on record. */
+      holders: PlaceHolder[];
+      /** The programme is an intake of a per-course term. */
+      perCourse: boolean;
+    };
+
+/**
+ * Who holds a place on the programme now, for a reader the gate has let in:
+ * a combined form's People tab set (`listPlaceHolders`), or an intake's
+ * places sent and still held (`hubPlacesOn`, which asks the reader again and
+ * answers a view-as session as a course that is not there).
+ */
+async function placesOn(
+  db: Firestore,
+  actor: SessionUser,
+  form: ApplicationForm,
+  programmeId: string,
+): Promise<{ status: "ok"; holders: PlaceHolder[] } | { status: "none" } | { status: "not-yours" }> {
+  if (!isPerCourseReading(form)) return { status: "ok", holders: await listPlaceHolders(db, form, programmeId) };
+  const answer = await hubPlacesOn(db, actor, form, programmeId);
+  return answer.status === "ok" ? { status: "ok", holders: answer.places.holders } : answer;
+}
 
 export async function openCoursework(db: Firestore, actor: SessionUser, roundId: string, programmeId: string): Promise<Gate> {
-  const outcome = await loadProgrammeRun(db, actor, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (outcome.status !== "ok") return outcome;
-  const { view } = outcome;
+  const { view, form } = outcome;
   if (!view.run) return { status: "blank", view };
-  const [runSnap, form] = await Promise.all([db.collection("courseRuns").doc(view.run.id).get(), loadForm(db, view.roundId)]);
-  if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true || !form) return { status: "blank", view: { ...view, blank: "run-gone" } };
-  return { status: "ok", view, run: normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), form, viewer: view.viewer };
+  const [runSnap, places] = await Promise.all([db.collection("courseRuns").doc(view.run.id).get(), placesOn(db, actor, form, view.programmeId)]);
+  if (places.status !== "ok") return { status: places.status };
+  if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true) return { status: "blank", view: { ...view, blank: "run-gone" } };
+  return {
+    status: "ok",
+    view,
+    run: normalizeCourseRun(runSnap.id, runSnap.data() ?? {}),
+    form,
+    viewer: view.viewer,
+    holders: places.holders,
+    perCourse: isPerCourseReading(form),
+  };
 }
 
 /**
@@ -194,7 +236,7 @@ export type NoWeeksView = {
 
 export type PersonCourseworkOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  | { status: "not-yours"; perCourse?: true }
   | { status: "blank"; view: ProgrammeRunView }
   /** The person holds no place on the programme and facilitates none of its run's groups. */
   | { status: "not-here"; programmeName: string }
@@ -203,8 +245,8 @@ export type PersonCourseworkOutcome =
    * still names the person and carries the column of what the team keeps
    * about them, as it always did.
    */
-  | { status: "no-weeks"; view: NoWeeksView }
-  | { status: "ok"; view: PersonCourseworkView };
+  | { status: "no-weeks"; view: NoWeeksView; perCourse: boolean }
+  | { status: "ok"; view: PersonCourseworkView; perCourse: boolean };
 
 /**
  * ONE PERSON'S WEEK ON THE PROGRAMME'S SIDE (the reading view, at
@@ -226,10 +268,9 @@ export async function loadPersonCoursework(
 ): Promise<PersonCourseworkOutcome> {
   const gate = await openCoursework(db, actor, roundId, programmeId);
   if (gate.status !== "ok") return gate;
-  const { view, run, form, viewer } = gate;
+  const { view, run, viewer, holders, perCourse } = gate;
 
-  const [holders, groups, { enrolments, seats }, facts] = await Promise.all([
-    listPlaceHolders(db, form, view.programmeId),
+  const [groups, { enrolments, seats }, facts] = await Promise.all([
     liveGroupsOf(db, run.id),
     // One equality on one field: the run's seats, for the people of the person's section.
     readRunSeats(db, run.id),
@@ -289,7 +330,8 @@ export async function loadPersonCoursework(
         },
         crumb: tab,
       },
+      perCourse,
     };
   }
-  return { status: "ok", view: { ...read, roundId: view.roundId, programmeId: view.programmeId } };
+  return { status: "ok", view: { ...read, roundId: view.roundId, programmeId: view.programmeId }, perCourse };
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { attendanceCsvTable, buildRunAttendance, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { toCSV } from "@/lib/csv";
@@ -15,7 +15,8 @@ import { slugify } from "@/lib/firestore/slugId";
  *
  * ## Gated like the tab
  *
- * `loadProgrammeRun`, the tab's own gate, decided from the form before the
+ * `loadHubProgrammeRun`, the tab's own gate (a programme on a combined form
+ * or an intake of a per-course term), decided from the term before the
  * run is read: an admin and the programme's lead; a reviewer is refused; a
  * form, a programme or a role that is not there is answered as nothing being
  * there. Who is a row is the grid's rule (`buildRunAttendance`), so the file
@@ -56,7 +57,7 @@ export async function POST(_req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, actor, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (outcome.status === "none") {
     return NextResponse.json({ error: "There is no programme here." }, { status: 404 });
   }
