@@ -613,7 +613,9 @@ The same shape, older:
   on the server, reading those people's flags, recording one opening naming
   exactly those answered, then answering. `tests/admin-flag-columns.test.mjs`
   runs both routes as every kind of caller and draws the two screens for a
-  lead and for an admin.
+  lead and for an admin. The write that flags several people of a finished
+  course at once is the one write listed in `COUNT_ANSWERS`, whose answer may
+  be `{ ok: true, added, notAdded }` in place of `{ ok, id }` and nothing more.
 - `tests/full-name-readers.test.mjs` holds who reads a full name: every file
   under `src` that names the `fullName` field, a staff name or a function
   that returns one is listed with who reads it (the rule itself, a shape, the

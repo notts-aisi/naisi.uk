@@ -2700,6 +2700,8 @@ describe("the application form passage", () => {
         ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts", "the admin's Flag column on an intake's All applications, the kinds of the people on their own list, recorded as one opening before it answers"],
         ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts", "the admin's Flag column on an intake's People tab, the kinds of the people on their own tab, recorded as one opening before it answers"],
         ["src/features/admin/flags/CourseFlags.tsx", "the admin's flag column and its two filters beside a course's lists, drawn only for an admin"],
+        ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", "the admin's route that flags several people of a finished course at once, answering how many and nothing of a flag"],
+        ["src/features/admin/flags/ForNextTime.tsx", "the admin's bar that flags several people of a finished course at once"],
       ]),
       "naming a conduct flag",
       "The policy says only admins read the reason for a flag, and that " +

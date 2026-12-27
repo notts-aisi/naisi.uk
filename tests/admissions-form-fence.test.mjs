@@ -1917,9 +1917,17 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "the admins' Flag column on an intake's People tab, through peopleFlagList, which reads the round only through loadTermForHub and the tab's own loadHubProgrammePeople, and draws no column for a programme of a combined form",
+      "the admins' Flag column on an intake's People tab, through peopleFlagList, which reads the round only through loadTermForHub and the tab's own loadHubProgrammePeople, and draws a column for a programme of a combined form only once its course is over",
     why:
-      "an admin's Flag column beside a course's People tab. It reaches the round only through peopleFlagList, which answers a programme of a combined form and a round of the older kind as the one \"Not found\", so no flag is read and nothing is recorded for either",
+      "an admin's Flag column beside a course's People tab. It reaches the round only through peopleFlagList, which answers a combined form's course still running and a round of the older kind as the one \"Not found\", so no flag is read and nothing is recorded for either",
+  },
+  "/api/admin/flags/courses/[roundId]/[programmeId]/several": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "flags several people of a finished course at once, through peopleFlagList, which reads the round only through loadTermForHub and the tab's own loadHubProgrammePeople, for an intake as for a programme of a combined form once its course is over",
+    why:
+      "an admin's press that flags several people of a finished course's People tab. It reaches the round only through peopleFlagList, which answers a course still running on a combined form and a round of the older kind as the one \"Not found\", so nothing is written for either",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through": {
     kind: "form",
@@ -5652,8 +5660,9 @@ const PER_COURSE_READERS = new Map([
       doors: ["applicationsFlagList", "peopleFlagList"],
       why:
         "the lists an admin's flag columns are drawn beside: an intake's All applications through readIntakeList, and an " +
-        "intake's People tab through loadTermForHub and loadHubProgrammePeople, a combined form's drawing none; hands on " +
-        "account ids and stages, never the term, and reads no flag",
+        "intake's People tab through loadTermForHub and loadHubProgrammePeople, a combined form's only once its course is " +
+        "over by the run's own record; hands on account ids, stages and what a flag about the course keeps, never the " +
+        "term, and reads no flag",
     },
   ],
   [
@@ -5663,6 +5672,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
     { doors: [], why: "an admin's Flag column on an intake's People tab, through peopleFlagList; hands on kinds, never the term" },
+  ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts",
+    { doors: [], why: "an admin's press that flags several people of a finished course at once, through peopleFlagList; hands on counts, never the term" },
   ],
   [
     "src/app/api/admin/flags/choices/route.ts",

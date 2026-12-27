@@ -52,6 +52,8 @@ const { world, reset, call, formRoute, lib, loadTs, sessionOf } = made;
 const COURSE_ROUTES = join("app", "api", "admin", "flags", "courses", "[roundId]", "[programmeId]");
 const applicationsRoute = await loadTs(join(COURSE_ROUTES, "applications", "route.ts"));
 const peopleRoute = await loadTs(join(COURSE_ROUTES, "people", "route.ts"));
+const severalRoute = await loadTs(join(COURSE_ROUTES, "several", "route.ts"));
+const choicesRoute = await loadTs(join("app", "api", "admin", "flags", "choices", "route.ts"));
 const listRoute = await formRoute("programmes", "[programmeId]", "review");
 const decideRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
 const sendRoute = await formRoute("programmes", "[programmeId]", "decide", "send");
@@ -140,6 +142,16 @@ function seed({ flags = true } = {}) {
   for (const uid of ["bea", "ines", "cora", "zach"]) base[`courseEnrolments/${RUN.agiSpring}__${uid}`] = seat(uid);
   if (flags) for (const [uid, doc] of Object.entries(FLAGS)) base[flagPath(uid)] = doc;
   return base;
+}
+
+/**
+ * Autumn's combined form with its course still running, whatever today's date: its run marked running, and none of
+ * its groups left to date a last session by, so nothing reads it as over.
+ */
+function autumnRunning(base) {
+  const out = { ...base, [`courseRuns/${RUN.agi}`]: runDoc({ status: "running" }) };
+  for (const path of Object.keys(out)) if (path.startsWith("courseGroups/") && out[path]?.runId === RUN.agi) delete out[path];
+  return out;
 }
 
 /** Where each prioritised applicant stands, made through the real deciding routes as an admin. */
@@ -349,13 +361,15 @@ describe("5. an intake's People tab", () => {
     assert.deepEqual(await people("zach"), { status: 500, body: { error: "We couldn’t record that you opened the list, so it stays closed. Try again." } });
   });
 
-  test("a programme of a combined form draws no column: \"Not found\", and nothing is read or recorded", async () => {
-    reset(seed());
+  test("a programme of a combined form draws no column while its course runs: \"Not found\", and nothing is read or recorded", async () => {
+    // CHANGED ON PURPOSE with "For next time": a combined form's course draws no column while it runs (it does once
+    // over, section 8), so the course here is held running.
+    reset(autumnRunning(seed()));
     assert.deepEqual(await people("zach", { roundId: ROUND, programmeId: AGI }), { status: 404, body: { error: "Not found" } });
-    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), false);
-    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), true);
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), null);
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), { forNextTime: false });
     // Nobody but an admin is handed the column, the intake's lead included.
-    for (const who of ["tess", "lloyd", "yusuf", "nadia"]) assert.equal(await columns.peopleFlagColumn(world.db, sessionOf(who), TERM, INTAKE), false, who);
+    for (const who of ["tess", "lloyd", "yusuf", "nadia"]) assert.equal(await columns.peopleFlagColumn(world.db, sessionOf(who), TERM, INTAKE), null, who);
     assert.deepEqual(openings(), []);
   });
 });
@@ -522,10 +536,216 @@ describe("7. on the screens", () => {
     const preset = drawWith({ 0: new Map(answer.marks.map((mark) => [mark.uid, mark])) }, createElement(ProgrammePeople, { view: tab.view }));
     assert.doesNotMatch(plain, NEW_WORDS);
     assert.equal(preset, plain);
-    const admin = drawWith({ 0: new Map(answer.marks.map((mark) => [mark.uid, mark])) }, createElement(ProgrammePeople, { view: tab.view, flags: true }));
+    const admin = drawWith({ 0: new Map(answer.marks.map((mark) => [mark.uid, mark])) }, createElement(ProgrammePeople, { view: tab.view, flags: { forNextTime: false, self: "zach" } }));
     assert.match(text(admin), /Flag Admins only/);
     for (const mark of answer.marks) for (const kind of mark.kinds) assert.ok(admin.includes({ prioritise: "Prioritise", deprioritise: "Deprioritise", record: "For the record" }[kind]));
     assert.doesNotMatch(admin, /zq1100|zq2200|Open the first|Prioritised/, "the People column says more than the kinds");
     assert.equal((admin.match(/<th /g) ?? []).length, (plain.match(/<th /g) ?? []).length + 1);
+    // While the course runs: no tick and no "For next time".
+    assert.doesNotMatch(admin, /type="checkbox"|For next time/);
+  });
+
+  test("once over: \"For next time\", a tick on each row but the admin's own, and the bar for the people ticked", async () => {
+    reset(seed());
+    const tab = await hub.loadHubProgrammePeople(world.db, sessionOf("zach"), TERM, INTAKE);
+    const marks = new Map((await people("zach")).body.marks.map((mark) => [mark.uid, mark]));
+    const ProgrammePeople = (await loadScreen("features/applications/people/ProgrammePeople.tsx")).default;
+    const flags = { forNextTime: true, self: "zach" };
+    // The People tab's own state, as drawn: [marks, notOffered, problem, chosen, flagged, ...].
+    const html = drawWith({ 0: marks }, createElement(ProgrammePeople, { view: tab.view, flags }));
+    assert.match(text(html), /For next time Admins only/);
+    const ticks = [...html.matchAll(/<input type="checkbox"[^>]*aria-label="Choose ([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(ticks, tab.view.rows.filter((row) => row.uid !== "zach").map((row) => row.name));
+    assert.ok(!html.includes("people chosen"), "the bar is drawn with nobody ticked");
+    const chosen = tab.view.rows.filter((row) => row.uid !== "zach").map((row) => row.uid);
+    const ticked = drawWith({ 0: marks, 3: chosen }, createElement(ProgrammePeople, { view: tab.view, flags }));
+    assert.match(text(ticked), new RegExp(`${chosen.length} people chosen`));
+    assert.match(text(ticked), /Nobody is emailed\. Each flag is about this course\./);
+    // For a lead, and for an admin while the course runs, nothing of it, whatever is preset.
+    for (const props of [{ view: tab.view }, { view: tab.view, flags: { forNextTime: false, self: "zach" } }]) {
+      const none = drawWith({ 0: marks, 3: chosen }, createElement(ProgrammePeople, props));
+      assert.doesNotMatch(none, /type="checkbox"|people chosen|For next time/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// "For next time": several people of a finished course flagged at once
+// ---------------------------------------------------------------------------
+describe("8. for next time, on a course that is over", () => {
+  /** A day to look again, well inside the five years a flag allows, from the real clock the route reads. */
+  const DAY_AHEAD = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
+  const REASON = "Came to every session and helped the others with the reading.";
+  const several = (who, body, params = P, extra = {}) => call(who, severalRoute.POST, params, { body, ...extra });
+  const body = (uids, over = {}) => ({ uids, kind: "prioritise", reason: REASON, lookAgainOn: DAY_AHEAD, ...over });
+
+  /** Spring's intake with its course over by the run's own record (marked completed), or still running. */
+  function overSeed({ status = "completed", flags = false, extra = {} } = {}) {
+    const base = seed({ flags });
+    base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status, startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
+    return { ...base, ...extra };
+  }
+  const flagsOf = (uid) => world.db.read(flagPath(uid));
+  const writtenFlags = () => world.db.paths().filter((path) => path.startsWith("memberConductFlags/")).sort();
+
+  test("an intake's tab is \"For next time\" once over, by the run's own record, and a Flag column while it runs", async () => {
+    reset(overSeed());
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), { forNextTime: true });
+    reset(overSeed({ status: "running" }));
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), TERM, INTAKE), { forNextTime: false });
+    for (const who of ["tess", "lloyd", "yusuf"]) assert.equal(await columns.peopleFlagColumn(world.db, sessionOf(who), TERM, INTAKE), null, who);
+  });
+
+  test("an admin flags the people chosen, each about this course, and is answered counts alone", async () => {
+    reset(overSeed());
+    const answer = await several("zach", body(["bea", "cora"]));
+    assert.deepEqual([answer.status, answer.body], [200, { ok: true, added: 2, notAdded: 0 }]);
+    // What a flag about this course keeps, worded as the form's choices word it.
+    const choices = (await call("zach", choicesRoute.GET, {})).body;
+    const course = choices.courses.find((each) => each.termId === TERM && each.intakeId === INTAKE);
+    for (const uid of ["bea", "cora"]) {
+      const [entry, ...rest] = flagsOf(uid).entries;
+      assert.deepEqual(rest, []);
+      assert.deepEqual(entry.about, { kind: "course", courseId: course.courseId, runId: course.runId, termId: TERM, intakeId: INTAKE, label: course.label });
+      assert.deepEqual([entry.kind, entry.reason, entry.lookAgainOn, entry.setByUid, entry.setByName], ["prioritise", REASON, DAY_AHEAD, "zach", "Zach Levin"]);
+    }
+    // Adding records no opening, and the people not chosen are untouched.
+    assert.deepEqual(openings(), []);
+    assert.deepEqual(writtenFlags(), [flagPath("bea"), flagPath("cora")]);
+  });
+
+  test("each person is their own transaction, on their own record", async () => {
+    reset(overSeed());
+    const real = world.db.runTransaction.bind(world.db);
+    let transactions = 0;
+    world.db.runTransaction = (fn) => {
+      transactions += 1;
+      return real(fn);
+    };
+    assert.deepEqual((await several("zach", body(["bea", "ines", "cora"]))).body, { ok: true, added: 3, notAdded: 0 });
+    assert.equal(transactions, 3);
+  });
+
+  test("fifty is the most; none, more, a repeat and anything not an id are refused, and nothing is written", async () => {
+    reset(overSeed());
+    const made = Array.from({ length: 47 }, (_, at) => `made-up-person-${at}`);
+    for (const [uids, why] of [[[], "none"], [[...made, "bea", "ines", "cora", "zz-one-more"], "fifty-one"], [["bea", "bea"], "a repeat"], [["bea", 7], "not an id"], ["bea", "not a list"]]) {
+      const answer = await several("zach", body(uids));
+      assert.deepEqual([answer.status, answer.body], [400, { error: "Choose between 1 and 50 people." }], why);
+    }
+    assert.deepEqual(writtenFlags(), []);
+    // Fifty: the three the tab lists are flagged; the made-up ids are not, and nothing of theirs is read or recorded.
+    const fifty = await several("zach", body(["bea", "ines", "cora", ...made]));
+    assert.deepEqual(fifty.body, { ok: true, added: 3, notAdded: 47 });
+    assert.deepEqual(writtenFlags(), [flagPath("bea"), flagPath("cora"), flagPath("ines")]);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("never the admin's own account, whoever else is chosen; nothing is written", async () => {
+    reset(overSeed());
+    const answer = await several("zach", body(["bea", "zach"]));
+    assert.deepEqual([answer.status, answer.body], [400, { error: "You cannot flag your own account. Ask another admin." }]);
+    assert.deepEqual(writtenFlags(), []);
+  });
+
+  test("somebody the tab does not list, or whose account is gone, is not flagged, and nothing is recorded", async () => {
+    // Omar applied to the other intake; Ghost holds a seat on the run with no account behind it.
+    reset(overSeed({ extra: { [`courseEnrolments/${RUN.agiSpring}__ghost`]: seat("ghost") } }));
+    const answer = await several("zach", body(["omar", "nobody", "ghost", "bea"]));
+    assert.deepEqual(answer.body, { ok: true, added: 1, notAdded: 3 });
+    assert.deepEqual(writtenFlags(), [flagPath("bea")]);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("a record holding twenty is recorded as an opening of it before it is counted, and shut when that cannot be", async () => {
+    const twenty = record("cora", ...Array.from({ length: 20 }, (_, at) => entry(`fullflag${String(at).padStart(4, "0")}`, "record")));
+    reset(overSeed({ extra: { [flagPath("cora")]: twenty } }));
+    const answer = await several("zach", body(["cora", "bea"]));
+    assert.deepEqual(answer.body, { ok: true, added: 1, notAdded: 1 });
+    assert.equal(flagsOf("cora").entries.length, 20);
+    assert.deepEqual(
+      openings().map((row) => ({ kind: row.kind, actorUid: row.actorUid, subjectUid: row.subjectUid, where: row.where })),
+      [{ kind: "conduct-flag", actorUid: "zach", subjectUid: "cora", where: "record" }],
+    );
+    // When the opening cannot be recorded: nothing counted, the route's own failure, Cora's record untouched.
+    reset(overSeed({ extra: { [flagPath("cora")]: twenty } }));
+    const realCollection = world.db.collection.bind(world.db);
+    world.db.collection = (name) =>
+      name === "recordOpenings" ? { doc: () => ({ create: async () => { throw new Error("the record of openings refused the write"); } }) } : realCollection(name);
+    const shut = await several("zach", body(["cora"]));
+    assert.deepEqual([shut.status, shut.body], [500, { error: "Could not save the flags." }]);
+    assert.equal(flagsOf("cora").entries.length, 20);
+  });
+
+  test("a course still running takes nobody at once: \"Not found\" before the body is read, and nothing is written", async () => {
+    reset(overSeed({ status: "running" }));
+    for (const sent of [body(["bea"]), { uids: "not even a list" }, undefined]) {
+      assert.deepEqual(await several("zach", sent), { status: 404, body: { error: "Not found" } });
+    }
+    assert.deepEqual(writtenFlags(), []);
+    assert.deepEqual(await several("zach", body(["bea"]), { roundId: TERM, programmeId: "no-such-intake" }), { status: 404, body: { error: "Not found" } });
+  });
+
+  test("every other caller is refused, and nothing is written or recorded", async () => {
+    reset(overSeed());
+    const REFUSED = { error: "Only an admin can read or change flags." };
+    for (const [who, status, answer] of [[null, 401, { error: "Not signed in" }], ...["nobody", "bea", "lloyd", "tess", "nadia", "fola", "yusuf", "cole", ...HOLDERS].map((uid) => [uid, 403, REFUSED])]) {
+      assert.deepEqual(await several(who, body(["bea"])), { status, body: answer }, String(who));
+    }
+    assert.equal((await several("zach", body(["bea"]), P, { viewAs: true })).status, 403);
+    assert.deepEqual(writtenFlags(), []);
+    assert.deepEqual(openings(), []);
+  });
+
+  test("a programme of a combined form takes it too once its course is over, and its tab is as it was while it runs", async () => {
+    reset(autumnRunning(overSeed()));
+    const params = { roundId: ROUND, programmeId: AGI };
+    // Running: no column for anybody, the admin included; nothing to ask, nothing to press.
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), null);
+    assert.deepEqual(await people("zach", params), { status: 404, body: { error: "Not found" } });
+    assert.deepEqual(await several("zach", body(["bea"]), params), { status: 404, body: { error: "Not found" } });
+    // Over by the run's own record: "For next time" for an admin, and nobody else.
+    reset(overSeed({ extra: { [`courseRuns/${RUN.agi}`]: runDoc({ status: "completed" }) } }));
+    assert.deepEqual(await columns.peopleFlagColumn(world.db, sessionOf("zach"), ROUND, AGI), { forNextTime: true });
+    assert.equal(await columns.peopleFlagColumn(world.db, sessionOf("claudia"), ROUND, AGI), null);
+    const listed = (await columns.peopleFlagList(world.db, sessionOf("zach"), ROUND, AGI)).uids;
+    assert.ok(listed.length > 0, "the combined form's tab lists nobody here");
+    const answer = await several("zach", body([listed[0]]), params);
+    assert.deepEqual(answer.body, { ok: true, added: 1, notAdded: 0 });
+    const [kept] = flagsOf(listed[0]).entries;
+    assert.deepEqual([kept.about.kind, kept.about.termId, kept.about.intakeId], ["course", ROUND, AGI]);
+    assert.equal((await people("zach", params)).status, 200);
+  });
+
+  test("the bar's words, exactly, with the two lines by the reason box", async () => {
+    const { loadTs: loadBar } = createLoader({
+      stubs: new Map([
+        ["server-only", "export {};"],
+        ["next/link", "export default ({ href, className, children }) => globalThis.__flagColumnsH('a', { href, className }, children);"],
+        ...[...new Set([...readFileSync(join(SRC, "features", "admin", "flags", "ForNextTime.tsx"), "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)].map((m) => m[1]))].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+        ...["./AdminsOnly.module.css", "./Button.module.css", "./Input.module.css", "./MayReadLine.module.css", "./SegmentedControl.module.css", "./FlagForm.module.css", "./Modal.module.css", "./Notice.module.css", "./OptionRow.module.css", "./ResponsiveSelect.module.css", "./Dropdown.module.css"].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+      ]),
+    });
+    globalThis.__flagColumnsH = ReactModule.createElement;
+    const Bar = (await loadBar(join("features", "admin", "flags", "ForNextTime.tsx"))).default;
+    const flat = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    const draw = (chosen) => renderToStaticMarkup(ReactModule.createElement(Bar, { roundId: TERM, programmeId: INTAKE, chosen, onClear: () => {}, onFlagged: () => {} }));
+    const three = draw([{ uid: "a", firstName: "Bea" }, { uid: "b", firstName: "Ines" }, { uid: "c", firstName: "Cora" }]);
+    const plain = flat(three);
+    for (const words of ["3 people chosen", "Bea, Ines and Cora", "Clear", "Admins only", "Prioritise", "Deprioritise", "For the record", "One reason for all three", "Look again on", "Flag 3 people", "Nobody is emailed. Each flag is about this course."]) {
+      assert.ok(plain.includes(words), `the bar lacks ${words}`);
+    }
+    // By the box: the line about personal data, and under it, exactly, the quiet line.
+    assert.match(plain, /One reason for all three \S*.*This is personal data about named people, and they can ask to see it\. Leave out health information and allegations of crimes\. Write this as if the person may read it\./);
+    const one = flat(draw([{ uid: "a", firstName: "Bea" }]));
+    for (const words of ["1 person chosen", "Reason", "Flag 1 person", "This is personal data about a named person, and they can ask to see it. Leave out health information and allegations of crimes. Write this as if the person may read it."]) {
+      assert.ok(one.includes(words), `the bar for one lacks ${words}`);
+    }
+    assert.equal(words.chosenNames(["A", "B", "C", "D", "E", "F"]), "A, B, C, D and 2 others");
+    assert.equal(words.chosenNames(["A", "B", "C", "D", "E"]), "A, B, C, D and 1 other");
+    assert.equal(words.reasonLabel(14), "One reason for all 14");
+    assert.equal(words.flaggedWords(3, 0), "Flagged 3 people.");
+    assert.equal(words.flaggedWords(1, 0), "Flagged 1 person.");
+    assert.equal(words.flaggedWords(2, 1), "Flagged 2 of 3 people.");
   });
 });

@@ -571,7 +571,10 @@ const FLAG_READERS = new Map([
   ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts", { does: "opens", why: "the Flag column of an intake's People tab: the kinds of the people on the admin's own tab, worked out on the server, recorded as one opening naming exactly those answered before it answers" }],
   ["features/admin/flags/CourseFlags.tsx", { does: "screen", why: "an admin's flag column, its two filters and the strip beside a course's lists, asked only when a screen is handed the course, which a page hands an admin alone" }],
   ["features/applications/intakeReview/AllApplications.tsx", { does: "screen", why: "an intake's All applications, which draws the admins' Flag column, its two filters and the strip only when handed the intake, which the page hands an admin alone" }],
-  ["features/applications/people/ProgrammePeople.tsx", { does: "screen", why: "a course's People tab, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone and only on an intake" }],
+  ["features/applications/people/ProgrammePeople.tsx", { does: "screen", why: "a course's People tab, which draws the admins' Flag column only when handed `flags`, which the page hands an admin alone, on an intake and on a combined form's course once it is over, with the ticks and the bar for next time once over" }],
+  // "For next time": several people of a finished course flagged at once, each about it.
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { does: "writes", why: "flags several people a finished course's People tab lists at once, one transaction each on their own record; admin-only, answers counts alone, and records an opening before counting a record that is full" }],
+  ["features/admin/flags/ForNextTime.tsx", { does: "screen", why: "the bar that flags several people of a finished course at once, drawn on the People tab for an admin alone while anybody is ticked; it writes through the several-people route and reads nothing back" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
@@ -640,7 +643,14 @@ const FLAG_HANDLERS = new Map([
   ["app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts#POST", "writes"],
   ["app/api/admin/flags/courses/[roundId]/[programmeId]/applications/route.ts#POST", "opens"],
   ["app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts#POST", "opens"],
+  ["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts#POST", "writes"],
 ]);
+
+/**
+ * The writes that answer counts and nothing else, `{ ok: true, added, notAdded }`, in place of `{ ok, id }`: one
+ * press that adds a flag to several people has no one id to answer, and may name none of them.
+ */
+const COUNT_ANSWERS = new Set(["app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts#POST"]);
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -955,11 +965,54 @@ test("COLUMN: a screen leads see draws the column only when its page hands it th
   for (const drawn of ["<FlagsProblem", "<FlagColumnHeading", "<FlagMarkCell"]) {
     const at = people.indexOf(drawn);
     assert.ok(at > -1, `People no longer draws ${drawn}`);
-    assert.match(people.slice(Math.max(0, at - 400), at), /\{flags (?:&&|\?)/, `People draws ${drawn} without asking whether it was handed the column`);
+    assert.match(people.slice(Math.max(0, at - 700), at), /\{flags (?:&&|\?)/, `People draws ${drawn} without asking whether it was handed the column`);
   }
   const peoplePage = readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "people", "page.tsx"), "utf8");
-  assert.match(peoplePage, /const adminFlags = view\.viewer === "admin" && \(await peopleFlagColumn\(db, user, roundId, programmeId\)\) \? \{ flags: true as const \} : \{\};/);
+  assert.match(peoplePage, /const column = view\.viewer === "admin" \? await peopleFlagColumn\(db, user, roundId, programmeId\) : null;/);
+  assert.match(peoplePage, /const adminFlags = column \? \{ flags: \{ forNextTime: column\.forNextTime, self: user\.uid \} \} : \{\};/);
+  // The ticks and the bar: only where the column is drawn, and only once the course is over.
+  for (const drawn of ['type="checkbox"', "<ForNextTimeBar"]) {
+    const at = people.indexOf(drawn);
+    assert.ok(at > -1, `People no longer draws ${drawn}`);
+    assert.match(people.slice(Math.max(0, at - 400), at), /\{flags && forNextTime (?:&&|\?)/, `People draws ${drawn} without asking whether the course is over`);
+  }
 });
+
+test("FOR NEXT TIME: several at once is worked out from the tab's own list, one transaction a person, counted and never named", () => {
+  const code = TREE.get("app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts").code;
+  const steps = [
+    "assertNotImpersonating()",
+    "await getCurrentUser()",
+    'actor.role !== "admin"',
+    "isAddressableId(roundId)",
+    "getAdminDb()",
+    "await peopleFlagList(db, actor, roundId, programmeId, now)",
+    "if (!list || !list.column.forNextTime) return NextResponse.json({ error: \"Not found\" }, { status: 404 });",
+    "rateLimit(`admin-flags-several:${actor.uid}`, PRESSES, WINDOW_MS)",
+    "await req.json()",
+    "chosenOf(body.uids)",
+    "if (uids.includes(actor.uid)) return NextResponse.json({ error: OWN_ACCOUNT }, { status: 400 });",
+    'about: { kind: "course", ...list.course }',
+    "if (!listed.has(uid)) {",
+    "db.runTransaction(",
+    "tx.getAll(db.collection(\"users\").doc(uid), ref)",
+    "if (!member.exists) return",
+    "addFlagEntry(",
+    "tx.set(ref, storedFlagDoc(uid, next.entries, now));",
+    'if (outcome === "full") {',
+    "await openConductFlagRecorded(",
+    "return NextResponse.json({ ok: true, added, notAdded });",
+  ].map((step) => [step, code.indexOf(step)]);
+  for (const [step, at] of steps) assert.ok(at > -1, `the route no longer does ${step}`);
+  for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `the route does ${steps[i][0]} before ${steps[i - 1][0]}`);
+  // One limiter, keyed by the caller alone; fifty the most; the course's people from the tab, never the body.
+  assert.equal(code.split("rateLimit(").length - 1, 1);
+  assert.match(code, /const MOST = 50;/);
+  assert.match(code, /const listed = new Set\(list\.uids\);/);
+  assert.match(code, /subjectUid: uid, where: "record" \}/);
+});
+
+/** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
 
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
 function mutatingHandlersOf(raw) {
@@ -1016,8 +1069,11 @@ function ownReturns(fn) {
   return out;
 }
 
-/** Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. */
-function answerProblem(call, sf) {
+/**
+ * Why an answer a write builds says more than `{ ok, id }` or an error, or null when it says no more. `counts`: the
+ * write is one of `COUNT_ANSWERS`, which answers `{ ok: true, added, notAdded }` in place of `{ ok, id }`.
+ */
+function answerProblem(call, sf, counts = false) {
   const [first] = call.arguments;
   if (!first || !tsc.isObjectLiteralExpression(first)) return `answers ${first ? first.getText(sf) : "nothing"}, not an object written out`;
   const props = first.properties.map((p) => (tsc.isPropertyAssignment(p) || tsc.isShorthandPropertyAssignment(p) ? p.name.getText(sf) : `...${p.getText(sf)}`));
@@ -1042,6 +1098,14 @@ function answerProblem(call, sf) {
     const okTrue = okInit && okInit.kind === tsc.SyntaxKind.TrueKeyword;
     const idPlain = idInit && (tsc.isIdentifier(idInit) || tsc.isPropertyAccessExpression(idInit));
     return okTrue && idPlain ? null : `{ ok, id } built from ${first.getText(sf)}`;
+  }
+  if (counts && props.length === 3 && ["ok", "added", "notAdded"].every((key) => props.includes(key))) {
+    const okTrue = value("ok").initializer?.kind === tsc.SyntaxKind.TrueKeyword;
+    const plain = ["added", "notAdded"].every((key) => {
+      const init = value(key).initializer;
+      return Boolean(init) && tsc.isIdentifier(init);
+    });
+    return okTrue && plain ? null : `{ ok, added, notAdded } built from ${first.getText(sf)}`;
   }
   return `answers ${first.getText(sf)}`;
 }
@@ -1097,8 +1161,13 @@ function takeOffAnswerProblem(call, sf) {
   return `answers ${first.getText(sf)}`;
 }
 
-/** Every problem with what one write route answers: any answer built in the file, and anything a write handler returns. */
-function writeAnswerProblems(raw, methods, problemOf = answerProblem) {
+/**
+ * Every problem with what one write route answers: any answer built in the file, and anything a write handler returns.
+ * `how` is the scan for one answer: a function is a scan of its own (the take-off's), `true` is the usual scan
+ * for a write listed in `COUNT_ANSWERS`, and anything else is the usual scan.
+ */
+function writeAnswerProblems(raw, methods, how = answerProblem) {
+  const problemOf = typeof how === "function" ? how : (node, file) => answerProblem(node, file, how === true);
   const { sf, handlers, unreadable } = mutatingHandlersOf(raw);
   const problems = unreadable.map((name) => `${name} is exported in a form this scan cannot read`);
   const visit = (node) => {
@@ -1150,6 +1219,17 @@ test("WRITES: the scan finds a handler in every export form and catches an answe
   ]) {
     assert.notDeepEqual(writeAnswerProblems(source, ["POST", "PATCH", "DELETE"]), [], `the scan let through: ${source}`);
   }
+  // A count answer passes only for a write listed as one, and says nothing more even then.
+  const counted = "export async function POST() { return NextResponse.json({ ok: true, added, notAdded }); }";
+  assert.deepEqual(writeAnswerProblems(counted, ["POST"], true), []);
+  assert.notDeepEqual(writeAnswerProblems(counted, ["POST"]), [], "a count answer passes for a write not listed as one");
+  for (const source of [
+    "export async function POST() { return NextResponse.json({ ok: true, added, notAdded, uids }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, added: marks.length, notAdded }); }",
+    "export async function POST() { return NextResponse.json({ ok: true, added, id }); }",
+  ]) {
+    assert.notDeepEqual(writeAnswerProblems(source, ["POST"], true), [], `the scan let through: ${source}`);
+  }
 });
 
 test("WRITES: every mutating handler that reaches a flag is listed as a write or an opening, in every export form, both ways", () => {
@@ -1178,13 +1258,17 @@ test("WRITES: every write answers { ok, id } or an error, and returns nothing el
   }
   assert.ok(writes.size >= 2, "the scan holds fewer write routes than there are");
   for (const [path, methods] of writes) {
-    // The take-off's answers are its own, held to them by their own scan; every other write keeps the { ok, id } rule.
+    // The take-off's answers are its own, held to them by their own scan; every other write keeps the { ok, id } rule,
+    // or a count where the write is listed as answering one.
     if (path === TAKE_OFF_ROUTE) {
       assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods, takeOffAnswerProblem), [], `${path} answers more than its own keys or an error`);
       continue;
     }
-    assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods), [], `${path} answers more than { ok, id } or an error`);
+    const counts = methods.some((method) => COUNT_ANSWERS.has(`${path}#${method}`));
+    assert.deepEqual(writeAnswerProblems(TREE.get(path).raw, methods, counts), [], `${path} answers more than { ok, id } or an error`);
   }
+  // Every count answer listed is a write that is there.
+  for (const key of COUNT_ANSWERS) assert.equal(FLAG_HANDLERS.get(key), "writes", `${key} is listed as answering counts and is not a write`);
 });
 
 test("WRITES: the take-off's own scan lets through its answers and catches one that says more", () => {

@@ -754,6 +754,10 @@ const MUST_GUARD = [
     "src/app/api/admin/flags/courses/[roundId]/[programmeId]/people/route.ts",
     "draws the Flag column of an intake's People tab, recording in the caller's name an opening of everybody it names before it answers",
   ],
+  [
+    "src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts",
+    "adds a flag to several people of a finished course at once, each in the caller's name",
+  ],
   // Reading a conduct flag is an opening, recorded in the caller's name
   // before the flag is read (privacy v17), as opening sealed predictions is.
   [
