@@ -44,6 +44,9 @@ export const COLUMNS = {
 
 export const SEARCH_LABEL = "Search names or degrees";
 
+/** The search's label on an intake's tab, where no degree line is drawn. */
+export const SEARCH_NAMES_LABEL = "Search names";
+
 /** The line beside the search: what a lead is and is not shown. */
 export const WHO_SEES =
   "Leads see names, degrees and replies. Email addresses and access requirements stay with admins.";
@@ -128,6 +131,9 @@ export function freeWords(free: PersonFree): string {
       return "Not said";
     case "no-times":
       return "No group times yet";
+    case "not-on-file":
+      // Never drawn: an intake's table has no column for it (`PeopleView.perCourse`).
+      return "Not on file";
   }
 }
 
@@ -174,3 +180,12 @@ export function notSentWords(programmeName: string): string {
 export const NOT_YOURS_TITLE = "Only the programme’s lead and admins can open People";
 export const NOT_YOURS_WHY =
   "People lists everyone who holds a place or gave it back, by name, with their replies and when they’re free, so only the programme’s lead or an admin can open it.";
+
+/**
+ * The same refusal on an intake of a per-course term, whose People tab draws
+ * nobody's week, with the way to the intake's Review, which its reviewer
+ * opens (Applications is the combined form's and shows nothing for one).
+ */
+export const NOT_YOURS_WHY_INTAKE =
+  "People lists everyone who holds a place or gave it back, by name, with their replies, so only the programme’s lead or an admin can open it.";
+export const GO_TO_REVIEW = "Go to Review";

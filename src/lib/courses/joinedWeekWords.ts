@@ -10,6 +10,8 @@ export const JOINED_WEEK_WORDS = {
   noProgramme: "There’s no programme here.",
   noRun: "This programme has no course run yet.",
   noSeat: "They aren’t in a group on this run, so there’s no week to set.",
+  /** On an intake of a per-course term, for somebody who holds no place on it, whatever their seat says. */
+  notOnCourse: "They don’t hold a place on this course, so there’s no week to set.",
   chooseWeek: "Choose a week, from week 1.",
   sayWhy: "Say why the week is changing.",
   tooLong: `Keep the reason to ${JOINED_WEEK_LIMITS.reason} characters.`,

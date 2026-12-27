@@ -10930,8 +10930,12 @@ describe("v15 lets the people leading a programme keep notes, and keeps every no
     const body = door.slice(door.indexOf("export async function openProgrammeNotes("));
     const order = [
       "if (user.uid === subjectUid) return refuse(403, NOTES_WORDS.notYours);",
-      "const outcome = await loadProgrammeRun(db, user, roundId, programmeId);",
+      "const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);",
       'if (outcome.status === "not-yours") return refuse(403, NOTES_WORDS.notTheirs);',
+      // An intake of a per-course term: on it now is the list of everybody on the course's answer.
+      "if (isPerCourseReading(outcome.form)) {",
+      "hubPlacesOn(db, user, outcome.form, view.programmeId)",
+      "places.places.holders.some((holder) => holder.uid === subjectUid)",
       "if (!form || form.decisionsSentAt === null) return refuse(404, NOTES_WORDS.notOnProgramme);",
       "holdsPlaceOn(form, view.programmeId, application,",
       "if (!onProgramme) return refuse(404, NOTES_WORDS.notOnProgramme);",
@@ -11184,7 +11188,8 @@ describe("v15 lets the people running a programme rate written work for each oth
       "The policy says what Claude and Pangram return is seen by admins only. A new caller shows it somewhere new: decide it is an admin's alone first.",
     );
     const page = strip(read("src/lib/courses/personPage/load.ts"));
-    assert.match(page, /isAdmin && !self \? notesFor\(db, gate\.view\.roundId, gate\.view\.programmeId, \[uid\]\) : Promise\.resolve\(null\),/, "the person's page reads Claude's and Pangram's reads for somebody who is not an admin");
+    // Never on an intake's page either: an intake keeps its own reads, and the form's place would say Claude hasn't read it.
+    assert.match(page, /isAdmin && !self && !perCourse \? notesFor\(db, gate\.view\.roundId, gate\.view\.programmeId, \[uid\]\) : Promise\.resolve\(null\),/, "the person's page reads Claude's and Pangram's reads for somebody who is not an admin");
     assert.match(page, /\.\.\.\(assessment \? \{ claude: claudeLinesOf\(assessment\.get\(uid\) \?\? null\) \} : \{\}\),/);
     assert.match(page, /\.\.\.\(isAdmin \? \{ account: \{ href: `\/admin\/members\/\$\{encodeURIComponent\(uid\)\}`/, "the link to the account is put in the view for somebody who is not an admin");
     // tests/course-person-page.test.mjs draws the page as every reader, and searches the lead's for a marker planted in each.

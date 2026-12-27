@@ -5,10 +5,12 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import MovePage from "@/features/courses/staffMove/MovePage";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { moveChoices, planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePageView } from "@/lib/courses/staffMove/view";
-import { BACK_TO_PEOPLE, MOVE_PAGE_TITLE, moveTitle } from "@/lib/courses/staffMove/words";
+import { BACK_TO_PEOPLE, MOVE_PAGE_TITLE, MOVE_REFUSAL, moveTitle } from "@/lib/courses/staffMove/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -19,8 +21,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * of a group. `?to=<groupId>` opens it with a group already chosen, so a page
  * can link here with one.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read; a reviewer is told it is the lead's and
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before the run is read; a reviewer is told it is the lead's and
  * an admin's. Everything it says is worked out by the plan its route shares
  * (`src/lib/courses/staffMove/plan.ts`): the week the move is from (stated,
  * never chosen), what will happen, who is emailed and the email to the
@@ -49,7 +51,7 @@ export default async function StaffMovePage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;
@@ -62,7 +64,9 @@ export default async function StaffMovePage({
   }
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   const backHref = `${base}/people`;
-  const read = isAddressableId(uid) ? await readMoveFacts(db, view.run.id, uid) : null;
+  // On an intake the person must hold a place there, by the list of everybody on it, before their seat is read.
+  const onIntake = !isPerCourseReading(outcome.form) || (isAddressableId(uid) && (await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid)));
+  const read = !isAddressableId(uid) ? null : onIntake ? await readMoveFacts(db, view.run.id, uid) : { ok: false as const, error: MOVE_REFUSAL.notOnCourse };
   if (!read || !read.ok) {
     return (
       <Refusal title={MOVE_PAGE_TITLE} href={backHref} action={BACK_TO_PEOPLE}>

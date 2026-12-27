@@ -5,7 +5,9 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import VisitPage from "@/features/courses/visit/VisitPage";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { dbReader, planVisit, previewOf, readVisitFacts, sessionChoices, standingVisits, weekChoices } from "@/lib/courses/visit/plan";
 import { visitLimitRefusal } from "@/lib/courses/visit/limits";
 import type { VisitPageView } from "@/lib/courses/visit/view";
@@ -20,8 +22,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * of a group. `?week=<n>&to=<groupId>` opens it with a week and a session
  * already chosen, so a page can link here with them.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from
- * the form before the run is read; a reviewer is told it is the lead's and
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before the run is read; a reviewer is told it is the lead's and
  * an admin's. Everything it says is worked out by the plan its route shares
  * (`src/lib/courses/visit/plan.ts`): the weeks of their group still to come,
  * each other group's session that week with its places left, what will
@@ -52,7 +54,7 @@ export default async function StaffVisitPage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
   const { view } = outcome;
@@ -66,7 +68,13 @@ export default async function StaffVisitPage({
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   const backHref = `${base}/people`;
   const now = new Date();
-  const read = isAddressableId(uid) ? await readVisitFacts(dbReader(db), db, view.run.id, uid, "ahead", now) : null;
+  // On an intake the person must hold a place there, by the list of everybody on it, before their seat is read.
+  const onIntake = !isPerCourseReading(outcome.form) || (isAddressableId(uid) && (await holdsPlaceOnIntake(db, user, outcome.form, view.programmeId, uid)));
+  const read = !isAddressableId(uid)
+    ? null
+    : onIntake
+      ? await readVisitFacts(dbReader(db), db, view.run.id, uid, "ahead", now)
+      : { ok: false as const, error: VISIT_REFUSAL.notOnCourse };
   if (!read || !read.ok) {
     return (
       <Refusal title={VISIT_PAGE_TITLE} href={backHref} action={BACK_TO_PEOPLE}>

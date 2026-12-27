@@ -578,11 +578,15 @@ export const MOVE_REFUSAL = {
   reasonLink: "Leave links out of the reason. It goes into both groups’ history.",
   notYours: "Only the programme’s lead and admins can move somebody to another group.",
   noProgramme: "That programme is not on this form.",
+  /** `noProgramme` where the term is a per-course one, whose courses are not on a form. */
+  noCourse: "That course is not in this term.",
   noRun: "This programme doesn’t name a course run yet, so it has no groups.",
   runGone: "The course run this programme names is no longer on the site.",
   runOver: "The course run is over, so nobody can be moved on it.",
   runArchived: "The course run is archived, so nobody can be moved on it.",
   noPlace: "This person doesn’t hold a place in a group on the run.",
+  /** On an intake of a per-course term, for somebody who holds no place on it, whatever their seat on the run says. */
+  notOnCourse: "This person doesn’t hold a place on this course.",
   oneGroup: "This run has one group, so there is no other group to move anybody to.",
   noGroup: "That group isn’t one of this run’s groups.",
   changed: "Something changed while you were looking. Check the page, then press again.",

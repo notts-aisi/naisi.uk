@@ -628,11 +628,15 @@ export const VISIT_REFUSAL = {
   reasonLink: "Leave links out of the reason. It goes into both groups’ history.",
   notYours: "Only the programme’s lead and admins can arrange a visit to another group.",
   noProgramme: "That programme is not on this form.",
+  /** `noProgramme` where the term is a per-course one, whose courses are not on a form. */
+  noCourse: "That course is not in this term.",
   noRun: "This programme doesn’t name a course run yet, so it has no groups.",
   runGone: "The course run this programme names is no longer on the site.",
   runOver: "The course run is over, so no visit can be arranged on it.",
   runArchived: "The course run is archived, so no visit can be arranged on it.",
   noPlace: "This person doesn’t hold a place in a group on the run.",
+  /** On an intake of a per-course term, for somebody who holds no place on it, whatever their seat on the run says. */
+  notOnCourse: "This person doesn’t hold a place on this course.",
   oneGroup: "This run has one group, so there is no other group’s session to go to.",
   noGroup: "That group isn’t one of this run’s groups.",
   noVisit: "There is no visit that week to call off.",

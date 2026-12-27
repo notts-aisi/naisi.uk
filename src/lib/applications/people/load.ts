@@ -52,8 +52,12 @@ export type PeopleOutcome =
   | { status: "ok"; view: PeopleView }
   /** No form here, no such programme on it, or no role on it. */
   | { status: "none" }
-  /** A role on the programme that is neither an admin's nor its lead's. Only the form was read. */
-  | { status: "not-yours" };
+  /**
+   * A role on the programme that is neither an admin's nor its lead's. Only
+   * the form was read. `perCourse` when the programme is an intake of a
+   * per-course term (`./hubLoad.ts`), so the refusal speaks of that tab.
+   */
+  | { status: "not-yours"; perCourse?: true };
 
 const GROUPS_COLLECTION = "courseGroups";
 

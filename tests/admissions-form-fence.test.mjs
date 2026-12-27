@@ -508,24 +508,39 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one person's page for an intake of a per-course term too, through loadTeamPersonPage (loadHubProgrammeRun and " +
+      "the People tab's loadHubProgrammePeople), for somebody the list of everybody on the course names; what only the " +
+      "combined form holds (their application's line, when they're free, Claude's and Pangram's reads) is not read for one",
     why:
       "one person's page on the programme, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadTeamPersonPage, whose gate is loadHubProgrammeRun, which reads a combined form as the form's own loader does " +
+      "and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "moving somebody to another group for good on an intake of a per-course term too, through loadHubProgrammeRun, " +
+      "for somebody holding a place there by the list of everybody on the course (holdsPlaceOnIntake); the move is the " +
+      "run's own, as for a programme",
     why:
       "moving one person on the programme to another group for good, for its lead and admins. It reaches the round " +
-      "only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a one-week visit to another group's session on an intake of a per-course term too, through loadHubProgrammeRun, " +
+      "for somebody holding a place there by the list of everybody on the course (holdsPlaceOnIntake); the visit is the " +
+      "run's own, as for a programme",
     why:
       "arranging a one-week visit to another group's session for one person on the programme, for its lead and admins. It reaches " +
-      "the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "the round only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers " +
+      "'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question": {
     kind: "form",
@@ -565,11 +580,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the People tab for an intake of a per-course term too, through loadHubProgrammePeople, which draws the list of " +
+      "everybody on the course (loadEverybodyOnIntake) in the tab's shape, with no column for when they're free",
     why:
       "one programme's People tab, everyone who holds a place on it or gave it back. It reaches the round only " +
-      "through loadProgrammePeople, which starts from the form's own loader and answers 'none' for a round that " +
-      "is not a form",
+      "through loadHubProgrammePeople, which reads a combined form through the tab's own loadProgrammePeople and " +
+      "answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
     kind: "form",
@@ -1134,41 +1152,57 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "moves somebody on an intake of a per-course term too, through loadHubProgrammeRun, only somebody holding a place " +
+      "there by the list of everybody on the course (holdsPlaceOnIntake, a 404 otherwise); the run's own move after it",
     why:
       "moving one person on the programme to another group for good, for its lead and admins, through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' (a 404) for a round that is not " +
-      "a form, before anything about the person is read",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' (a 404) for " +
+      "a round of the older kind, before anything about the person is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "arranges or calls off a visit on an intake of a per-course term too, through loadHubProgrammeRun, only for " +
+      "somebody holding a place there by the list of everybody on the course (holdsPlaceOnIntake, a 404 otherwise)",
     why:
       "arranging or calling off a one-week visit for one person on the programme, for its lead and admins, through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' (a 404) for a round that is not " +
-      "a form, before anything about the person is read",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' (a 404) for " +
+      "a round of the older kind, before anything about the person is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "sets the week somebody has been in their group since on an intake of a per-course term too, an admin's, through " +
+      "loadHubProgrammeRun, only for somebody holding a place there by the list of everybody on the course",
     why:
-      "setting the week one person has been in their group since, for an admin, through loadProgrammeRun, which " +
-      "starts from the form's own loader and answers 'none' (a 404) for a round that is not a form, before the seat is read",
+      "setting the week one person has been in their group since, for an admin, through loadHubProgrammeRun, which " +
+      "reads a combined form as the form's own loader does and answers 'none' (a 404) for a round of the older kind, " +
+      "before the seat is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the notes about somebody on an intake of a per-course term too, through openProgrammeNotes, whose gate is " +
+      "loadHubProgrammeRun and which asks the list of everybody on the course who holds a place there",
     why:
       "the notes about one person on the programme, for its lead and admins, through openProgrammeNotes, which " +
-      "starts from loadProgrammeRun and the form's own loader and answers 'none' (a 404) for a round that is not " +
-      "a form, before anything about the person is read",
+      "starts from loadHubProgrammeRun and, for a combined form, the form's own loader, and answers 'none' (a 404) " +
+      "for a round of the older kind, before anything about the person is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes/[noteId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "changing or deleting one note about somebody on an intake of a per-course term too, through the same door as " +
+      "the list (openProgrammeNotes), before the note is read",
     why:
       "changing or deleting one note about a person on the programme, through the same door as the list, which " +
-      "answers 'none' (a 404) for a round that is not a form before the note is read",
+      "answers 'none' (a 404) for a round of the older kind before the note is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     kind: "form",
@@ -5862,6 +5896,75 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/visit/plan.ts",
     { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+  ],
+  // The People tab, a person's page, moving them, a one-week visit, the week
+  // they joined their group and the notes about them, opened to an intake:
+  // who is on it is the list of everybody on the course's answer, never the
+  // combined form's. When they're free stays the combined form's alone.
+  [
+    "src/lib/applications/people/hubLoad.ts",
+    {
+      doors: ["loadHubProgrammePeople"],
+      why:
+        "the People tab's load for a term of either kind: a combined form through the tab's own loadProgrammePeople, " +
+        "an intake from the list of everybody on the course (loadEverybodyOnIntake), drawn in the tab's shape; hands " +
+        "on the rows, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/personPage/load.ts",
+    {
+      doors: ["loadTeamPersonPage"],
+      why:
+        "a person's page for the team, gated by loadHubProgrammeRun and the People tab's loadHubProgrammePeople; for an " +
+        "intake it reads nothing of the combined form (no application line, no week, no Claude or Pangram), and the run's " +
+        "records as for a programme; hands on the page's view",
+    },
+  ],
+  [
+    "src/lib/memberNotes/programme.ts",
+    {
+      doors: ["openProgrammeNotes"],
+      why:
+        "the notes door, gated by loadHubProgrammeRun; for an intake, holding a place is the list of everybody on the " +
+        "course's answer (hubPlacesOn) beside facilitating a live group of the run; hands on the door, never the term",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/page.tsx",
+    { doors: [], why: "the People tab, for an intake as for a programme, with no column for when they're free on an intake" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/page.tsx",
+    { doors: [], why: "one person's page, for an intake as for a programme, through loadTeamPersonPage, which says what is not read for one" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move/page.tsx",
+    { doors: [], why: "moving one person for good: on an intake only somebody holding a place there, then the run's own plan, as for a programme" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit/page.tsx",
+    { doors: [], why: "a one-week visit for one person: on an intake only somebody holding a place there, then the run's own plan, as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move/route.ts",
+    { doors: [], why: "the move's press and preview: on an intake only somebody holding a place there, then the run's own save, as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit/route.ts",
+    { doors: [], why: "a visit's press, preview and calling off: on an intake only somebody holding a place there, then the run's own save" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week/route.ts",
+    { doors: [], why: "the week somebody joined their group, an admin's: on an intake only somebody holding a place there, then the run's seat" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes/route.ts",
+    { doors: [], why: "the notes about one person, through openProgrammeNotes, for an intake as for a programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes/[noteId]/route.ts",
+    { doors: [], why: "one note about one person, through openProgrammeNotes, for an intake as for a programme" },
   ],
   [
     "src/lib/courses/visitRequest/ask.ts",
