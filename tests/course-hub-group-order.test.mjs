@@ -409,6 +409,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "decision: one person's record opened, a flag added, changed or removed, addressed by the person's account id, " +
       "and the choices a new flag offers. None lists a run's groups.",
   ],
+  // ADDED (December 2026), with chasing an offer nobody has answered on an intake's Offers view.
+  [
+    "src/features/applications/intakeReview/chaseClient.ts",
+    "The Offers view's door to the routes that chase an offer: Remind, Give more time, Withdraw the offer and Remind " +
+      "everyone, addressed by the intake's deciding routes and an applicant's id. None lists a run's groups.",
+  ],
   // ADDED (December 2026), with email by stage on an intake's Review tab.
   [
     "src/features/applications/intakeReview/stageEmailClient.ts",
