@@ -21,6 +21,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * refused; anybody else, a run's track lead included, is told there is no
  * programme here, as is everybody for a run no programme names.
  *
+ * A run an intake of a per-course term names is read the same way, for that
+ * intake's lead or an admin: its groups and their facilitators, and nobody
+ * listed as having offered, since an intake's form asks no facilitating
+ * question.
+ *
  * NO ADDRESS IS IN IT. Names, the line under a name, the answers to the form's
  * facilitator questions and nothing else of any application, and the email as
  * it went, which holds none.

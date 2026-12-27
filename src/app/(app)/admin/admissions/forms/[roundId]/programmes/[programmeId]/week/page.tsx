@@ -35,8 +35,10 @@ import { weekDocId } from "@/lib/firestore/courses";
  * read them); an admin reads them here as on the group page.
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`openLeadDoor`), decided from the
- * form before the run is read; a reviewer is told it is the lead's and an
- * admin's. Outside the tabs, as a single application is: a screen of its own,
+ * term before the run is read; a reviewer is told it is the lead's and an
+ * admin's. A programme here is one on a combined form or an intake of a
+ * per-course term: after the door everything is keyed by the run and the
+ * group. Outside the tabs, as a single application is: a screen of its own,
  * with the way back to the Attendance tab. Nothing here writes: once a
  * person's boxes are opened in the browser, the page names them to the
  * first-read route, so the day each was first read is kept, never who.

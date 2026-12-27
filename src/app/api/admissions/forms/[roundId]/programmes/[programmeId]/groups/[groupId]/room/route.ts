@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isId } from "@/lib/applications/normalise";
 import { campusLabel } from "@/lib/courses/campus";
 import { claimGroupNotice, groupNoticeAudience, sendGroupChangeNotice, type NoticeTally } from "@/lib/courses/groupChange/notice";
@@ -21,8 +21,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * as the run editor's group card's "Location". One week's room is the group
  * page's Change this week, or The week's rooms.
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`, the
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`, the
  * gate of the Groups tab and of the campus and time routes beside this one).
  * A reviewer of the programme is refused; anybody with no role on it is told
  * the programme is not there. A view-as session is turned away first.
@@ -38,6 +38,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * with the new count) and the group's notice for the day claimed, both before
  * anything changes. Without `tell`, nobody is emailed, as before. A change
  * writes one row of the group's history either way.
+ *
+ * An intake of a per-course term is served the same way (`loadHubProgrammeRun`,
+ * the loader for a term of either kind), for its lead and an admin: who is
+ * told is the group's people who have been told their group, read from the
+ * run, as for a programme.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; groupId: string }> };
@@ -80,7 +85,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: ROOM_REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: ROOM_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;

@@ -414,37 +414,55 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one group's page for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; everything after the gate is read from the run and the group, and every change " +
+      "goes through the run's and the group's own routes",
     why:
-      "one group's own page under the programme's Groups tab, the programme's lead's and an admin's. It reaches the " +
-      "round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round " +
-      "that is not a form, and the page then says there is no programme here",
+      "one group's own page under the programme's Groups tab, the programme's lead's and an admin's. It " +
+      "reaches the round only through loadHubProgrammeRun, which reads a combined form as the form's own " +
+      "loader does and answers 'none' for a round of the older kind, and the page then says there is no " +
+      "programme here",
   },
   // ADDED (November 2026), with covering a register: the group's register,
   // and the report its writer writes in a facilitator's place, under its page.
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/register": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one group's register for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; the register's own gate and every save are the group's, keyed by the " +
+      "run",
     why:
-      "one group's register under its page in the programme's Groups tab, the programme's lead's and an admin's. It " +
-      "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' " +
-      "for a round that is not a form, and the page then says there is no programme here",
+      "one group's register under its page in the programme's Groups tab, the programme's lead's and an " +
+      "admin's. It reaches the round only through loadHubProgrammeRun, which reads a combined form as the " +
+      "form's own loader does and answers 'none' for a round of the older kind, and the page then says " +
+      "there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/report": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one session's report for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; the report itself is read and sent by the group's own route",
     why:
-      "one session's report, written by whoever took its register in a facilitator's place, under the group's page in " +
-      "the programme's Groups tab. It reaches the round only through loadProgrammeRun, which starts from the form's own " +
-      "loader and answers 'none' for a round that is not a form, and the page then says there is no programme here",
+      "one session's report, written by whoever took its register in a facilitator's place, under the " +
+      "group's page in the programme's Groups tab. It reaches the round only through loadHubProgrammeRun, " +
+      "which reads a combined form as the form's own loader does and answers 'none' for a round of the " +
+      "older kind, and the page then says there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "All groups for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term " +
+      "of either kind; for an intake, which has no decision day and no Times view, it draws Times' own Add " +
+      "a group as soon as the run is there",
     why:
-      "one programme's Groups tab, its All groups view (once Sessions), each group of the run it names, and its archived groups. It " +
-      "reaches the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' " +
-      "for a round that is not a form",
+      "one programme's Groups tab, its All groups view (once Sessions), each group of the run it names, and " +
+      "its archived groups. It reaches the round only through loadHubProgrammeRun, which reads a combined " +
+      "form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": {
     kind: "form",
@@ -464,10 +482,15 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Facilitators view for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; its model is read through hubAskContext, and nobody is listed to be " +
+      "asked for an intake",
     why:
-      "one programme's Groups tab, its Facilitators view. It reaches the round only through loadProgrammeRun, which " +
-      "starts from the form's own loader and answers 'none' for a round that is not a form",
+      "one programme's Groups tab, its Facilitators view. It reaches the round only through " +
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework": {
     kind: "form",
@@ -506,10 +529,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one question across a group for an intake of a per-course term too, through openLeadDoor, which " +
+      "reads a term of either kind; after the door everything is keyed by the run and the group",
     why:
-      "one question of a week across a group of the programme's run, for its lead and admins. It reaches the round only " +
-      "through openLeadDoor, which calls loadProgrammeRun, starting from the form's own loader and answering 'none' for a round that is not a form",
+      "one question of a week across a group of the programme's run, for its lead and admins. It reaches " +
+      "the round only through openLeadDoor, which calls loadHubProgrammeRun, which reads a combined form as " +
+      "the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/reflections": {
     kind: "forwards",
@@ -520,10 +547,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a group's week for an intake of a per-course term too, through openLeadDoor, which reads a term of " +
+      "either kind; after the door everything is keyed by the run and the group",
     why:
-      "the lead's and admins' view of one group's week. It reaches the round only through openLeadDoor, which calls " +
-      "loadProgrammeRun, starting from the form's own loader and answering 'none' for a round that is not a form",
+      "the lead's and admins' view of one group's week. It reaches the round only through openLeadDoor, " +
+      "which calls loadHubProgrammeRun, which reads a combined form as the form's own loader does and " +
+      "answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance": {
     kind: "form",
@@ -542,11 +573,16 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a programme's own address for an intake of a per-course term too, through loadHubFormForStaff, which " +
+      "reads a term of either kind; it forwards an intake's admin and lead to Overview and its reviewer to " +
+      "Review",
     why:
-      "a programme's own address with no tab, which forwards to its Overview or its applications. It reaches the " +
-      "round only through loadFormForStaff, the form's own loader, which answers null for a round that is not " +
-      "a form, and the page then says there is no programme here",
+      "a programme's own address with no tab, which forwards to its Overview or its applications. It " +
+      "reaches the round only through loadHubFormForStaff, which reads a combined form as the form's own " +
+      "loader does and answers null for a round of the older kind, and the page then says there is no " +
+      "programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
@@ -1340,46 +1376,66 @@ const ROUND_SURFACES = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups-go-out": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the day groups go out for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; it writes that day on the intake's run and emails nobody",
     why:
       "sets the day groups go out on the run a programme names, reaching the round only through " +
-      "loadProgrammeRun, which answers a round that is not a form as a programme that is not here",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "adds a group to the run an intake of a per-course term names too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind, as soon as the run is there; it emails nobody",
     why:
-      "adds a group to the run a programme names, from the Groups tab's Times view, reaching the round " +
-      "only through loadProgrammeRun, which answers a round that is not a form as a programme that is not here",
+      "adds a group to the run a programme names, from the Groups tab's Times view (and All groups for an " +
+      "intake), reaching the round only through loadHubProgrammeRun, which reads a combined form as the " +
+      "form's own loader does and answers 'none' for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a group's room for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; who is told is the group's told people, read from the run",
     why:
-      "sets a group's weekly room through setGroupRoom, after loadProgrammeRun, which reaches the round only " +
-      "through the form's own loader and answers a round that is not a form as a programme that is not here",
+      "sets a group's weekly room through setGroupRoom, after loadHubProgrammeRun, which reads a combined " +
+      "form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a group's places for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the places are counted on the run",
     why:
-      "sets a group's own places through setGroupPlaces, after loadProgrammeRun, which reaches the round only " +
-      "through the form's own loader and answers a round that is not a form as a programme that is not here",
+      "sets a group's own places through setGroupPlaces, after loadHubProgrammeRun, which reads a combined " +
+      "form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a group's name for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the name is the group's own",
     why:
-      "renames a group through renameGroup, after loadProgrammeRun, which reaches the round only through the " +
-      "form's own loader and answers a round that is not a form as a programme that is not here",
+      "renames a group through renameGroup, after loadHubProgrammeRun, which reads a combined form as the " +
+      "form's own loader does and answers 'none' for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "a group's campus for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; it emails nobody",
     why:
       "sets one group's campus on the run a programme names, from the Room panel of the group's page, " +
-      "reaching the round only through loadProgrammeRun, which answers a round that is not a form as a " +
-      "programme that is not here",
+      "reaching the round only through loadHubProgrammeRun, which reads a combined form as the form's own " +
+      "loader does and answers 'none' for a round of the older kind",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/time": {
     kind: "form",
@@ -2492,8 +2548,9 @@ const ROUND_READERS = new Map([
       kind: "form",
       perCourse: "serves",
       perCourseWhy:
-        "loadHubProgrammeForStaff reads a term of either kind through loadTermForHub, for the head the " +
-        "course hub's tabbed pages sit under; every other loader here reads the combined form alone",
+        "loadHubProgrammeForStaff and loadHubFormForStaff read a term of either kind through loadTermForHub, " +
+        "for the head the course hub's tabbed pages sit under and a programme's own address; every other " +
+        "loader here reads the combined form alone",
       asks: 1,
       proof: ['.where("formVersion", "==", FORM_VERSION)', "loadForm(db, roundId)"],
       why:
@@ -5493,8 +5550,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/editor/load.ts",
     {
-      doors: ["loadHubProgrammeForStaff"],
-      why: "the head of the course hub's tabbed pages, for a programme on a combined form or an intake",
+      doors: ["loadHubProgrammeForStaff", "loadHubFormForStaff"],
+      why:
+        "the head of the course hub's tabbed pages, for a programme on a combined form or an intake, and the " +
+        "term of either kind for a programme's own address, which forwards to the caller's first tab",
     },
   ],
   [
@@ -5572,7 +5631,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
-    { doors: [], why: "whether the programme naming the run is an incubator; the route itself loads the programme through loadProgrammeRun, which answers none for an intake, so it falls closed first" },
+    { doors: [], why: "a group's room, for an intake as for a programme (loadHubProgrammeRun); whether the programme naming the run is an incubator; who is told is read from the run" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind/route.ts",
@@ -5628,7 +5687,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/courses/runs/[runId]/facilitators/asking/route.ts",
-    { doors: [], why: "hands the naming's ids to the facilitators' model, which loads the programme through loadProgrammeRun and answers none for an intake, so it falls closed" },
+    { doors: [], why: "hands the naming's ids to the facilitators' model, which reads a term of either kind, so an intake's run is read for its lead and admins" },
   ],
   [
     "src/app/api/courses/runs/[runId]/normalise-weeks/route.ts",
@@ -5700,7 +5759,13 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/facilitatorAsks/load.ts",
-    { doors: [], why: "readRunLead for who signs an ask; the model itself loads the programme through loadProgrammeRun, which answers none for an intake, so it falls closed first" },
+    {
+      doors: ["loadFacilitatorsModel"],
+      why:
+        "the Facilitators view's model, through hubAskContext, for a programme on a combined form or an intake: " +
+        "for an intake its groups, their facilitators and the run's asks, nobody listed as having offered, and the " +
+        "people an admin may make the case to left unread; readRunLead for who signs an ask",
+    },
   ],
   [
     "src/lib/courses/facilitatorGuide/access.ts",
@@ -5910,6 +5975,74 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy/page.tsx",
     { doors: [], why: "Copy weeks from the course, for an intake as for a programme: the copy lands on the run the intake names alone" },
+  ],
+  // The groups pages and routes, moved onto loadHubProgrammeRun as the week
+  // pages were, with what they hand on. Times, Publish, Pitches and Circles
+  // are not here: Times and Publish need who holds a place on an intake, and
+  // asking somebody to facilitate (askContext) needs the people to ask.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/page.tsx",
+    { doors: [], why: "a programme's own address, for an intake as for a programme: an admin and the lead to Overview, a reviewer to Review on an intake and to Applications on a combined form" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions/page.tsx",
+    { doors: [], why: "All groups, for an intake as for a programme: the run's groups, and for an intake Times' own Add a group, worked out from the run's own groups" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators/page.tsx",
+    { doors: [], why: "the Facilitators view's gate, for an intake as for a programme; the view reads its model through the run's asking route" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/page.tsx",
+    { doors: [], why: "one group's page, for an intake as for a programme: the group of the run the intake names, read and changed through the group's own routes" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/register/page.tsx",
+    { doors: [], why: "one group's register, for an intake as for a programme: the register's own gate, then the group's people as the run holds them" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/report/page.tsx",
+    { doors: [], why: "one session's report, for an intake as for a programme: the report of a session of a group on the run the intake names" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week/page.tsx",
+    { doors: [], why: "a group's week through openLeadDoor, for an intake as for a programme: everything after the door is read by the run and the group" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx",
+    { doors: [], why: "one question across a group through openLeadDoor, for an intake as for a programme; readRunLead names an intake's lead under a facilitator's own work, which runProgrammeOf cannot" },
+  ],
+  [
+    "src/lib/courses/facilitatorWeek/leadDoor.ts",
+    { doors: ["openLeadDoor"], why: "the lead's door to a group's week and one question across it, through loadHubProgrammeRun: a programme on a combined form or an intake" },
+  ],
+  [
+    "src/lib/courses/facilitatorAsks/context.ts",
+    { doors: ["hubAskContext"], why: "the Facilitators view's gate and context for a term of either kind; askContext beside it, which every ask goes through, reads the combined form alone" },
+  ],
+  [
+    "src/lib/courses/getReady/read.ts",
+    { doors: [], why: "Publish's readiness and Overview's Get ready read the form through loadForm first and answer null for a per-course term, so the facilitators' model is asked for a combined form's programme alone" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/route.ts",
+    { doors: [], why: "Add a group, for an intake as for a programme, as soon as its run is there; the group is added to the run the intake names" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/places/route.ts",
+    { doors: [], why: "a group's places, for an intake as for a programme, counted on the run the intake names" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/name/route.ts",
+    { doors: [], why: "a group's name, for an intake as for a programme, on a group of the run the intake names" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/campus/route.ts",
+    { doors: [], why: "a group's campus, for an intake as for a programme, on a group of the run the intake names" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups-go-out/route.ts",
+    { doors: [], why: "the day groups go out, for an intake as for a programme, written on the run the intake names; it emails nobody" },
   ],
 ]);
 

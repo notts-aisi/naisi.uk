@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isId } from "@/lib/applications/normalise";
 import { addGroup } from "@/lib/courses/groupTimes/act";
 import { parseNewGroup } from "@/lib/courses/groupTimes/rules";
@@ -14,8 +14,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * `{ name, weekday, start, minutes, places }`. `places` is a whole number,
  * or null for no limit.
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`,
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`,
  * the gate of the Groups tab). A reviewer of the programme is refused;
  * anybody with no role on it is told the programme is not there. A view-as
  * session is turned away first.
@@ -28,6 +28,12 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * The group starts as the run editor starts one: nobody in it, no
  * facilitator and no room. Nobody is emailed. The answer is built field by
  * field.
+ *
+ * AN INTAKE OF A PER-COURSE TERM is served the same way (`loadHubProgrammeRun`,
+ * the loader for a term of either kind), for its lead and an admin, as soon as
+ * its run is there: a per-course term has no decision day, and nothing here
+ * ever waited for one. All groups draws this dialog for an intake, whose Times
+ * view does not open.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -64,7 +70,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: REFUSAL.notYoursAdd }, { status: 403 });
   const { view } = outcome;

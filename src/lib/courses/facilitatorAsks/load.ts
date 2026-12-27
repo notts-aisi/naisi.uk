@@ -2,11 +2,12 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { MarkedRange, SessionSlot } from "@/lib/admissions/availability";
 import { hasSessionTime } from "@/lib/applications/handover/times";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { ProgrammeKind } from "@/lib/applications/model";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
-import { askContext, type AskRefusal } from "./context";
+import { hubAskContext, type AskRefusal } from "./context";
 import { groupAskFacts, type GroupAskFacts } from "./groups";
 import type { SentAskEmail, WallClock } from "./model";
 import { loadCasePeople, loadFacilitatorPeople, type FacilitatorPerson } from "./people";
@@ -39,10 +40,18 @@ import {
  * has been asked, the email the last person asked got, and the people who
  * said on the form they would like to facilitate, with where each stands.
  *
- * Read for the programme's lead or an admin (`askContext`). Every value is
- * from a record. NO ADDRESS IS IN IT: names, the line under a name, the
- * answers to the form's facilitator questions, and the email as it was sent,
- * which holds none.
+ * Read for the programme's lead or an admin (`hubAskContext`, the gate
+ * `askContext` keeps, for a term of either kind). Every value is from a
+ * record. NO ADDRESS IS IN IT: names, the line under a name, the answers to
+ * the form's facilitator questions, and the email as it was sent, which holds
+ * none.
+ *
+ * FOR AN INTAKE OF A PER-COURSE TERM the groups, their facilitators, the asks
+ * on the run, the training and the tests are the run's, as for a programme.
+ * Nobody is listed as having offered (an intake's form asks no facilitating
+ * question), and the people an admin may make the case to are not read: they
+ * are everybody holding a place on the intake, and nothing here says who that
+ * is, so the card is not drawn rather than drawn empty.
  */
 
 export type ViewChip = { words: string; tone: ChipTone };
@@ -141,13 +150,13 @@ export async function loadFacilitatorsModel(
   programmeId: string,
   now: Date,
 ): Promise<{ ok: true; model: FacilitatorsModel } | AskRefusal> {
-  const context = await askContext(db, actor, roundId, programmeId);
+  const context = await hubAskContext(db, actor, roundId, programmeId);
   if (!context.ok) return context;
   const { form, programme, sets, run, groups } = context;
 
   const [people, cases, runAsks, training, test, caseTest, lead, accounts] = await Promise.all([
     loadFacilitatorPeople(db, form, sets, programme, actor.uid),
-    context.viewer === "admin" ? loadCasePeople(db, form, sets, programme, actor.uid) : Promise.resolve([]),
+    context.viewer === "admin" && !isPerCourseReading(form) ? loadCasePeople(db, form, sets, programme, actor.uid) : Promise.resolve([]),
     listRunAsks(db, run.id),
     readTraining(db, run.id),
     readAskTest(db, run.id),

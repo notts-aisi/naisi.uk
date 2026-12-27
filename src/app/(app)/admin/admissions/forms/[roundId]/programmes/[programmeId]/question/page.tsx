@@ -11,6 +11,7 @@ import { loadGroupQuestion } from "@/lib/courses/coursework/questionLoad";
 import { BACK_TO_COURSEWORK, ONE_QUESTION_TITLE } from "@/lib/courses/coursework/words";
 import { openLeadDoor } from "@/lib/courses/facilitatorWeek/leadDoor";
 import { noGroupsWords } from "@/lib/courses/facilitatorWeek/words";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { reviewerFactsOf } from "@/lib/courses/writtenAnswers/access";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
@@ -33,8 +34,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * (`src/lib/courses/coursework/forwards.ts`).
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`openLeadDoor`), decided from the
- * form before the run is read, any live group of the programme's run; a
- * reviewer is told it is the lead's and an admin's. Whose answers it lists is
+ * term before the run is read, any live group of the programme's run; a
+ * reviewer is told it is the lead's and an admin's. A programme here is one
+ * on a combined form or an intake of a per-course term: after the door
+ * everything is keyed by the run and the group. Whose answers it lists is
  * the one gate on whose work a reader may act on, person by person
  * (`loadGroupQuestion`): the group's fellows and its facilitators' own work,
  * and never the reader's own. Ratings for the team are the reader's here, as
@@ -92,6 +95,9 @@ export default async function ProgrammeQuestionPage({
   const { run, groups, group, viewer } = door;
   const [facts, programme] = await Promise.all([reviewerFactsOf(db, user, run.id), runProgrammeOf(db, run.id)]);
   const programmeName = programme?.shortName || door.view.programmeName;
+  // `runProgrammeOf` reads combined forms alone: an intake's lead is read from the run, so the
+  // line under a facilitator's own work names the lead who reads it, as it does on a programme.
+  const leadFirstName = programme ? programme.leadFirstName : ((await readRunLead(db, run.id))?.firstName || null);
   const view = await loadGroupQuestion(db, user, {
     door: "programme",
     run,
@@ -108,7 +114,7 @@ export default async function ProgrammeQuestionPage({
     personBase: `${programmePath}/coursework`,
     back: { label: group.name, href: `${programmePath}/groups/${encodeURIComponent(group.id)}` },
     crumb: tab,
-    leadFirstName: programme?.leadFirstName ?? null,
+    leadFirstName,
     // The page where lines are picked to read out is the group's facilitators' and admins', under /learn: not offered here.
     readOutHref: null,
     // The lead chooses the group here too: every live group of the run, which this door admits them to.

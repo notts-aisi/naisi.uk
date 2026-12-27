@@ -62,6 +62,24 @@ export async function loadFormForStaff(
   return loadedFor(db, user, await loadForm(db, roundId), now);
 }
 
+/**
+ * THE TERM, OF EITHER KIND, for somebody with a role on it: a combined form,
+ * as `loadFormForStaff` reads it, or a per-course term read through
+ * `loadTermForHub` in the same shape. For a programme's own address in the
+ * course hub, which forwards to the tab the caller opens first, and nothing
+ * else: every screen of the combined form's own still loads through
+ * `loadFormForStaff`, which answers null for a per-course term.
+ */
+export async function loadHubFormForStaff(
+  db: Firestore,
+  user: SessionUser,
+  roundId: string,
+  now: Date = new Date(),
+): Promise<LoadedForm | null> {
+  if (!isId(roundId)) return null;
+  return loadedFor(db, user, await loadTermForHub(db, roundId), now);
+}
+
 /** What a staff screen is drawn from, for somebody with a role on the form they are handed. */
 async function loadedFor(
   db: Firestore,

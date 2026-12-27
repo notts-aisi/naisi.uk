@@ -21,6 +21,11 @@ import styles from "./GroupsGoOut.module.css";
  *
  * The words of this card are not drawn on the boards: listed in the build
  * notes for the boards' designers to confirm.
+ *
+ * FOR AN INTAKE OF A PER-COURSE TERM (`perCourse`) the hint leaves out who
+ * says the day and that people can change when they are free before it: those
+ * sentences on Home, week 1 and the application page read combined forms, so
+ * on an intake nobody is shown the day but the hub's head.
  */
 
 const SAVE_DELAY_MS = 700;
@@ -36,11 +41,14 @@ export default function GroupsGoOut({
   roundId,
   programmeId,
   initial,
+  perCourse = false,
 }: {
   roundId: string;
   programmeId: string;
   /** The day as stored, "YYYY-MM-DD", or null while there is none. */
   initial: string | null;
+  /** The programme is an intake of a per-course term. */
+  perCourse?: boolean;
 }) {
   const ids = useId();
   const live = useHydrated();
@@ -125,10 +133,16 @@ export default function GroupsGoOut({
             }}
           />
         </div>
-        <p id={`${ids}-hint`} className={styles.hint}>
-          The day everyone holding a place gets the email with their group, day and room. Home, week 1 and their
-          application say it. Until then they can change when they’re free. Leave it empty until you know.
-        </p>
+        {perCourse ? (
+          <p id={`${ids}-hint`} className={styles.hint}>
+            The day everyone holding a place gets the email with their group, day and room. Leave it empty until you know.
+          </p>
+        ) : (
+          <p id={`${ids}-hint`} className={styles.hint}>
+            The day everyone holding a place gets the email with their group, day and room. Home, week 1 and their
+            application say it. Until then they can change when they’re free. Leave it empty until you know.
+          </p>
+        )}
       </div>
     </section>
   );

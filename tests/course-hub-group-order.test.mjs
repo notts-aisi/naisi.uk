@@ -53,6 +53,15 @@ const COMPARATOR_HOME = "src/lib/firestore/courseGroups.ts";
  * the groups are handed on to, which must ask the comparator.
  */
 const READS_WITHOUT_A_LIST = new Map([
+  // What Add a group starts on, drawn on All groups for an intake.
+  [
+    "src/lib/courses/groupTimes/offer.ts",
+    {
+      why:
+        "What Add a group starts on reads the run's groups for the lengths they last, the next group's name and the " +
+        "places they share: never a list of groups on a page.",
+    },
+  ],
   // Archiving or restoring a group, from the run editor and the group's page.
   [
     "src/lib/courses/groupArchive/read.ts",

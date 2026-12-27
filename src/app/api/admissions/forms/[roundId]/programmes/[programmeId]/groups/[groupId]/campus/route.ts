@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isId } from "@/lib/applications/normalise";
 import { parseCampusBody, type GroupCampus } from "@/lib/courses/campus";
 import { setGroupCampus } from "@/lib/courses/campusSet";
@@ -14,8 +14,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * "university-park", "jubilee" and "online", or null for none chosen
  * (`src/lib/courses/campus.ts`).
  *
- * WHO MAY is the programme's lead or an admin, decided from the form once a
- * valid body has arrived and before the run is read (`loadProgrammeRun`,
+ * WHO MAY is the programme's lead or an admin, decided from the term once a
+ * valid body has arrived and before the run is read (`loadHubProgrammeRun`,
  * the gate of the Groups tab and of the programme's `groups/[groupId]/time`
  * route). A reviewer of the programme is refused; anybody with no role on it
  * is told the programme is not there. A view-as session is turned away first.
@@ -25,6 +25,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * as a room may (`src/lib/courses/campusSet.ts`).
  *
  * Nobody is emailed. The answer is built field by field.
+ *
+ * An intake of a per-course term is served the same way (`loadHubProgrammeRun`,
+ * the loader for a term of either kind), for its lead and an admin.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; groupId: string }> };
@@ -63,7 +66,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const outcome = await loadProgrammeRun(db, user, roundId, programmeId);
+  const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return NextResponse.json({ error: CAMPUS_REFUSAL.noProgramme }, { status: 404 });
   if (outcome.status === "not-yours") return NextResponse.json({ error: CAMPUS_REFUSAL.notYours }, { status: 403 });
   const { view } = outcome;

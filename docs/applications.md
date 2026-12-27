@@ -2407,14 +2407,25 @@ tab, its Weeks tab (with a week's own page, its history, its preview and Copy
 weeks from the course, all through `loadHubProgrammeRun`), and who leads a run
 (`src/lib/courses/programmeLead.ts`) read a term of either kind, so an
 intake's lead leads its run and writes its weeks through the run's own routes.
-The run an intake names takes no application of its own, and no programme on a
-combined form can name it. Every other screen of the hub still loads through
-the combined form's own loaders, and says there is no programme here for an
-intake. That includes a week's review, its notes and Schedule an explainer:
-they open through the coursework door, which reads who holds a place from the
-combined form's applications after decision day, and a per-course term has
-neither. The public pages read one through one reader (see "What the
-public sees" below), and `/apply/<termId>` is not found.
+So do a programme's own address (`loadHubFormForStaff`), All groups, the
+Facilitators view, a group's page, its register and its report, a group's week
+and one question across it (`openLeadDoor`), and the routes behind them that sit
+under the programme (add a group, a group's room, places, name and campus, and
+the day groups go out). A per-course term has no decision day and its Times
+view does not open, so All groups draws Times' own Add a group for an intake as
+soon as its run is there, and the route serves it; a combined form keeps the
+link to Times once decisions have gone out. On the Facilitators view an intake
+lists nobody who offered (its form asks no facilitating question), and the
+people an admin may make the case to are not read for it, so nothing there asks
+anybody: a group's facilitators are named by hand. The run an intake names
+takes no application of its own, and no programme on a combined form can name
+it. Every other screen of the hub still loads through the combined form's own
+loaders, and says there is no programme here for an intake. That includes
+Times, Publish, asking somebody to facilitate, and a week's review, its notes
+and Schedule an explainer: they read who holds a place from the combined form's
+applications after decision day, and a per-course term has neither. The public
+pages read one through one reader (see "What the public sees" below), and
+`/apply/<termId>` is not found.
 
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)

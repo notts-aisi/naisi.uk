@@ -6205,7 +6205,10 @@ The code is `src/lib/courses/sessionChange/` and one route,
   page's words, this week's room where it is not the regular one, and the
   group's own week when it is running behind ("Week 4, Tue 1 Dec, 6pm ·
   moved"). Its "Add a group" opens Times' own, and is offered only once
-  decisions have gone out, as Times draws one only then. An old address with `?week=5` (from when the view was Sessions)
+  decisions have gone out, as Times draws one only then. For an intake of a
+  per-course term, which has no decision day and whose Times view does not
+  open, the same dialog is drawn on All groups itself as soon as the intake's
+  run is there. An old address with `?week=5` (from when the view was Sessions)
   opens All groups as it is; a week is chosen on the group's page now, or on
   The week's rooms for every group's room in one week.
 - **A group's facilitators**: "Change a session" on their group's page, which

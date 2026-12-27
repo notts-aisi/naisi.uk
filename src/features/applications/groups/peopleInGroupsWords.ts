@@ -37,6 +37,14 @@ export function boardLine(counts: {
 /** The line before decisions have gone out, when nobody holds a place yet. */
 export const NOBODY_YET = "Nobody holds a place until decisions go out.";
 
+/**
+ * The same line for an intake of a per-course term, which has no decision
+ * day: a person holds a place from the send of their offer, or from their
+ * yes to an invitation (each writes their row on the run), and To place lists
+ * them from then.
+ */
+export const HOLD_FROM_OFFER = "People hold a place once their offer is sent, or once they accept an invitation.";
+
 /** "4 still to place", beside "Publish groups…". */
 export function stillToPlace(count: number): string {
   return `${count} still to place`;
@@ -252,6 +260,14 @@ export const EVERYONE_PLACED = "Everyone holding a place is in a group.";
 export const NO_GROUPS = "This run has no groups yet. Add them on the Times view.";
 
 export const GO_TO_TIMES = "Go to Times";
+
+/**
+ * The same, for an intake of a per-course term: its Times view does not
+ * open, and its groups are added on All groups.
+ */
+export const NO_GROUPS_INTAKE = "This run has no groups yet. Add them on All groups.";
+
+export const GO_TO_ALL_GROUPS = "Go to All groups";
 export const LOADING = "Loading the groups…";
 export const RETRY = "Try again";
 
