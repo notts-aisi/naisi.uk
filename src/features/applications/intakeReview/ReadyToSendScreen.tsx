@@ -180,9 +180,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
       live = false;
     };
   }, [lead, paths.api, view, asks]);
-  // A list read again keeps the rows last marked until its own answer comes; a failure is only ever this list's own.
+  // A list read again waits for its own answer, as the first one did: an answer is only ever the list's it was asked for.
   const adminFirst: { state: "asking" | "clear" } | ReadyAdminFirst =
-    !lead ? { state: "clear" } : marks && ((marks.view === view && marks.asks === asks) || marks.state === "marked") ? marks : { state: "asking" };
+    !lead ? { state: "clear" } : marks && marks.view === view && marks.asks === asks ? marks : { state: "asking" };
   /** The marker's answer has come: until then (and while it failed) nothing that sends or decides is drawn or counted. */
   const answered = adminFirst.state === "clear" || adminFirst.state === "marked";
   /** The row waits for an admin: its pill, and no tick, no send and no Met. */
@@ -191,7 +191,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const sendable = (row: ReadyRow) => answered && canSend(row) && !waitsForAdmin(row);
   /** A press refused because an admin decides that row (set since the list was drawn): the row turns to the marker. */
   const markRow = (uid: string, admins: string[]) =>
-    setMarks((was) => ({ view, asks, state: "marked", uids: [...new Set([...(was?.state === "marked" ? was.uids : []), uid])], admins }));
+    setMarks((was) => ({ view, asks, state: "marked", uids: [...new Set([...(was?.state === "marked" && was.view === view ? was.uids : []), uid])], admins }));
 
   /**
    * `onOver` is handed the two numbers when the server asks before going past the places: nothing went. `then` is
