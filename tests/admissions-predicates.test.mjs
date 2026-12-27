@@ -1136,11 +1136,12 @@ test("MODEL: every admissions step is best-effort and none can abort the cascade
   // name on the intakes' review batches, its uid on the intakes' email tests,
   // its uid on an intake's setting up (who said a step was right, and who
   // started it from another term), and one more for its name on the emails
-  // sent to a stage.
-  assert.equal((block.match(/\btry \{/g) ?? []).length, 14, "one try per step");
+  // sent to a stage. And one for an intake's placing board: its key among the
+  // people held back, and its uid as who held somebody back.
+  assert.equal((block.match(/\btry \{/g) ?? []).length, 15, "one try per step");
   // One more `partialFailure` than tries: an account whose id cannot be a
   // document's id is residue, not a skip (the saved answers and week step).
-  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 15);
+  assert.equal((block.match(/partialFailure = true;/g) ?? []).length, 16);
   assert.match(block, /clearAdmissionRoundRoles\(db, uid\)/);
   for (const step of [
     /deleteIntakeApplications\(db, uid\)/,
@@ -1149,6 +1150,7 @@ test("MODEL: every admissions step is best-effort and none can abort the cascade
     /SAVED_ANSWERS_COLLECTION/,
     /TERM_RANKINGS_COLLECTION, uid\)/,
     /clearIntakeBatchNames\(db, uid\)/,
+    /clearIntakeHeldBack\(db, uid\)/,
     /clearIntakeSetUpNames\(db, uid\)/,
     /clearIntakeStageEmailNames\(db, uid\)/,
   ]) {

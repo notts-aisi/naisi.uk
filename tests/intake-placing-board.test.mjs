@@ -514,6 +514,7 @@ describe("3. the board, as the seeded intake draws it", () => {
     const view = await boardOf("tess");
     assert.equal(view.noGroups, true);
     assert.deepEqual(view.foot.pills.map((pill) => pill.text), ["7 not placed"], "Eli and Fay sit in a group that no longer meets: not placed");
+    assert.equal(choiceOf(view, "all").cards.ada.status, null, "no group has a time, so no card says how many it can make");
     const drawn = await draw("tess");
     assert.ok(drawn.text.includes("This run has no groups yet. Add them on All groups."), drawn.text);
     assert.match(drawn.html, /href="[^"]*\/groups\/sessions"[^>]*>Go to All groups/);
