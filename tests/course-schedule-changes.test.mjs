@@ -1671,9 +1671,15 @@ test("a member can still write progress on a completed run, because no route com
   assert.match(GROUP_FACILITATORS, /status: "active"/);
   assert.match(GROUP_FACILITATORS, /status: "removed"/);
   // Nothing writes the other two onto an enrolment.
-  for (const source of [ALLOCATE, REMOVE_ROUTE, FACILITATORS, GROUP_FACILITATORS, STATUS_ROUTE, STATUS_MOVE]) {
+  // CHANGED ON PURPOSE: on an intake's run, staff record "They've left" with
+  // leaving's own write of the seat, so the remove route writes `withdrawn`
+  // once, under that branch alone; it still writes `completed` nowhere.
+  for (const source of [ALLOCATE, FACILITATORS, GROUP_FACILITATORS, STATUS_ROUTE, STATUS_MOVE]) {
     assert.doesNotMatch(source, /status:\s*"withdrawn"/);
   }
+  assert.equal(REMOVE_ROUTE.match(/status:\s*"withdrawn"/g)?.length, 1);
+  assert.match(REMOVE_ROUTE, /if \(intake && press\?\.how === "left"\) \{[^}]*tx\.update\(enrolmentRef, \{\s*status: "withdrawn" satisfies CourseEnrolmentStatus,/);
+  assert.doesNotMatch(REMOVE_ROUTE, /status:\s*"completed"/);
   assert.doesNotMatch(STATUS_ROUTE, /courseEnrolments/);
   assert.doesNotMatch(STATUS_MOVE, /courseEnrolments/);
   // Course run's take-off closes the person's row on the run's own list
