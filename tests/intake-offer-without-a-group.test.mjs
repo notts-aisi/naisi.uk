@@ -1087,13 +1087,15 @@ describe("14. the day a person was promised their group by", () => {
     assert.equal(late.outcome.reply, null, "nothing lapsed: still waiting for their answer");
   });
 
-  test("somebody holding a seat in one of the run's groups is known to the page; nobody else is", async () => {
+  test("somebody holding a seat in one of the run's groups that Publish has told them about is known to the page; nobody else is", async () => {
     fresh();
     assert.equal((await offerNow("tess", "bea")).ok, true);
     assert.equal((await pageOf()).outcome.offer.inAGroup, false);
-    const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: SPRING_GROUP, status: "active", role: "learner" };
+    const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: SPRING_GROUP, status: "active", role: "learner", allocatedEmailAt: t(4) };
     world.db.seed(seatPath("bea"), seat);
     assert.equal((await pageOf()).outcome.offer.inAGroup, true);
+    world.db.seed(seatPath("bea"), { ...seat, allocatedEmailAt: null });
+    assert.equal((await pageOf()).outcome.offer.inAGroup, false, "a placement Publish has not told is as no seat");
     world.db.seed(seatPath("bea"), { ...seat, groupId: null });
     assert.equal((await pageOf()).outcome.offer.inAGroup, false, "a seat with no group is no group");
     world.db.seed(seatPath("bea"), { ...seat, status: "withdrawn" });

@@ -142,6 +142,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "invites one person to interview with a day, a time and a place or a link: decides it, stamps it as sent and writes the person's own result, together",
   },
+  "src/lib/applications/intakes/decide/resend.ts#resendDecisionEmail": {
+    asks: "in-transaction",
+    why: "sends a sent decision's email again: for a place whose email told the person nothing, writes the days and the email it now goes with onto that send's entry and the person's own result before it is sent",
+  },
   "src/lib/applications/intakes/decide/reverse.ts#reverseDecision": {
     asks: "in-transaction",
     why: "reverses a sent decision: returns it to unsent, clears the person's own result and gives an accepted person's place on the run back",

@@ -202,6 +202,14 @@ const READERS = {
       "notice audience, which leaves out every seat Publish has not told, and the run's places are read again only to give " +
       "each of those people the lines of their own weeks, a seat nobody has told given none; nothing is shown to anybody",
   },
+  "lib/applications/intakes/apply/ownOutcome.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "a place's card on the person's own application page: their own seat only, read by their uid and never shown. A " +
+      "seat in a group Publish has told them about stops the card promising their group by email; a seat nobody has told " +
+      "is as no seat, so the card still promises the email Publish will send",
+  },
   "lib/courses/weekOne/door.ts": {
     kind: "told",
     asks: 1,

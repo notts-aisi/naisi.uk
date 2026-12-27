@@ -407,10 +407,13 @@ describe("5b. the days a place promised, on the person's own page", () => {
     assert.ok(html.includes(">Accept my place<") && html.includes(">Decline<"), "nothing lapsed");
   });
 
-  test("somebody already in a group is promised no group by email", async () => {
+  test("somebody told their group is promised no group by email; a placement nobody has told changes nothing", async () => {
     fresh();
     plant("bea", result("accept"));
-    world.db.seed(SEAT, { runId: "agi-strategy-spring-2027__run00002", uid: "bea", courseId: "c", groupId: "agi-strategy-spring-2027__grp00021", status: "active", role: "learner" });
+    const seat = { runId: "agi-strategy-spring-2027__run00002", uid: "bea", courseId: "c", groupId: "agi-strategy-spring-2027__grp00021", status: "active", role: "learner" };
+    world.db.seed(SEAT, { ...seat, allocatedEmailAt: null });
+    assert.ok(decoded(await markup("bea")).includes("Your group’s day, time and campus will be confirmed by email."), "the email Publish will send");
+    world.db.seed(SEAT, { ...seat, allocatedEmailAt: AT });
     let html = decoded(await markup("bea"));
     assert.ok(!html.includes("confirmed by email"), "no promise line");
     assert.ok(!html.includes("will be confirmed by"));
