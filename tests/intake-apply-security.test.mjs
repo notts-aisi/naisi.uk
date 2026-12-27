@@ -290,7 +290,7 @@ describe("6. the lock under a race", () => {
     for (const [key, { reads }] of Object.entries(WRITERS)) {
       const body = found.get(key);
       const inside = body.slice(body.search(/\.runTransaction\s*\(/));
-      const firstWrite = inside.search(/\btx\.(?:set|update|create|delete)\s*\(|\bsaveUsualWeek\(/);
+      const firstWrite = inside.search(/\btx\.(?:set|update|create|delete)\s*\(|\bsaveUsualWeek\(|\bsaveCampuses\(/);
       assert.ok(firstWrite !== -1, `${key} writes nothing: it is no writer`);
       for (const pattern of reads) {
         const at = inside.search(pattern);
@@ -339,6 +339,7 @@ describe("6. the lock under a race", () => {
       store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE, { kind: "week", days: FULL_WEEK }, NOW()),
       (err) => err.status === 409,
     );
-    assert.equal(world.db.read("availability/bea"), undefined);
+    // Bea's record holds the main campus Bea gave and no week: the refused save wrote nothing to it.
+    assert.deepEqual(world.db.read("availability/bea"), { mainCampus: "jubilee" });
   });
 });

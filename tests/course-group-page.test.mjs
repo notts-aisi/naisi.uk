@@ -741,8 +741,10 @@ describe("3. the group's page, and the facilitator's cut", () => {
     // The page hands the panel the programme whose campus route saves it.
     const [body] = find((await groupPage("claudia")).element, "GroupPage");
     assert.deepEqual(body.props.links.campusAt, { roundId: ROUND, programmeId: AGI });
-    // The panel: the campus picker first, saving on its own and emailing
-    // nobody, then the room with its own button, which says what it emails.
+    // The panel: the campus picker first (four cards, two by two, in the
+    // order a control offers them, with the line that it emails nobody),
+    // saving on its own, then the room with its own button, which says what
+    // it emails.
     world.db.poke(`courseGroups/${B}`, { "session.location": "Hallward B12", campus: "jubilee" });
     const view = await read("lead", "claudia");
     const { default: RoomPanel } = await loadTs(join("features", "courses", "groupPage", "RoomPanel.tsx"));
@@ -750,8 +752,11 @@ describe("3. the group's page, and the facilitator's cut", () => {
       createElement(RoomPanel, { view, roomPath: "/room", campusAt: { roundId: ROUND, programmeId: AGI }, onCampusSaved() {}, onClose() {}, onDone() {} }),
     );
     const said = text(html);
-    assert.match(said, /Change Group B’s room Close The room the group meets in every week\. One week’s room is changed with Change this week\. Campus Not chosen yet University Park Jubilee Online The campus saves as soon as you choose it\. Nobody is emailed\. Room/);
-    assert.match(html, /<option value="jubilee" selected="">Jubilee<\/option>/);
+    assert.match(said, /Change Group B’s room Close The room the group meets in every week\. One week’s room is changed with Change this week\. Campus Jubilee University Park Sutton Bonington Online Changing the campus emails nobody\. It shows in the next email that names the group\. The campus saves as soon as you choose it\. Room/);
+    const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    assert.deepEqual(radios.map((tag) => tag.match(/value="([^"]*)"/)?.[1]), ["jubilee", "university-park", "sutton-bonington", "online"]);
+    assert.deepEqual(radios.filter((tag) => tag.includes('checked=""')).map((tag) => tag.match(/value="([^"]*)"/)?.[1]), ["jubilee"]);
+    assert.doesNotMatch(html, /<select/, "a group's campus is chosen from cards, not a drop-down");
     assert.match(html, /aria-label="Campus for Group B"/);
     // The room's own button keeps its words with the count it emails.
     assert.ok(said.includes(model.roomButtonWords(0)), said);

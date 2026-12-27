@@ -2263,7 +2263,7 @@ builds one of their ids by hand:
 | `savedAnswers` | `{uid}` | a person's answers to shared questions |
 | `termRankings` | `{termId}__{uid}` | a person's order of preference for a term |
 | `courseTestimonials` | generated | one testimonial of a course |
-| `availability` | `{uid}` | a person's usual week and week-by-week changes |
+| `availability` | `{uid}` | a person's usual week, week-by-week changes, main campus and where else they can get to |
 
 Six are named in `intakes/collections.ts`, which also builds and reads back
 every id. The three that hold what the committee thinks and does about
@@ -2675,11 +2675,29 @@ is drawn, when an application is started (the first save creates it) and when it
 it closed can read what they wrote and is told it has closed; they cannot save or send.
 
 **The sections.** About you (read from the account, not questions), the term's shared sections,
-the course's own, "Time and availability" (the grid, then the section marked as the course's time
-question), "Your choices" (only when the person has a second application in the term) and "Check
-and send". `apply/progress.ts` is the one place that says which sections an intake has and how far
-through them a person is: the screen and the send both ask it. Saving the grid writes the
-person's usual week through `saveUsualWeek`, in the same transaction.
+the course's own, "Time and availability" (the person's main campus and where else they can get to,
+the grid, then the section marked as the course's time question), "Your choices" (only when the
+person has a second application in the term) and "Check and send". `apply/progress.ts` is the one
+place that says which sections an intake has and how far through them a person is: the screen and
+the send both ask it. Saving the grid writes the person's usual week through `saveUsualWeek`, and
+choosing a main campus or ticking a campus writes all three on the same record through
+`saveCampuses`, each in the save's own transaction. The main campus is one of Jubilee, University
+Park and Sutton Bonington (never Online), it is asked on every application, and the send is refused
+until it is chosen. Under it, "On weekdays, I can also get to" ticks the other two (none to start)
+and "At weekends, I can get to" ticks any of the three (the main one to start), and a line above the
+grid says what a tick means. Each list is either not said (a record saved before the questions, or
+by anything that does not ask them) or said, and a said list may be empty. A tick shown by default
+is not an answer: the application's autosave carries a list only once the person has touched it,
+so the weekend default follows the main campus on a first visit and after a reload alike, and a send
+stores both lists as shown, once the time step has been on the screen (`src/lib/courses/campusForm.ts`).
+A new main campus leaves the weekday list; the weekend list stays as said. The send waits for
+neither list. When you're free (`/profile/availability`) asks the same three, and every save there
+carries them as ticked, with the usual week the page was drawn from: the route refuses a save, with
+the fresh week, when the stored one has moved since (one check, `stillDrawnFrom`, for the usual
+week, one week and "This week is right"), and a change of campus alone sends the usual week back
+exactly as drawn, so it never rewrites a week painted elsewhere. Whether a person can then be placed
+in a group (free at its time, and able to get to its campus on that day of the week) is one pure
+function, `placingFit` in `src/lib/courses/campusPlacing.ts`; nothing draws it yet.
 
 **Saved answers.** A shared section whose required questions all have a valid saved answer is
 done the moment an application is started. Changing one while applying writes the saved answer
@@ -2689,8 +2707,9 @@ and never an application already sent: the send copies the shared answers into t
 **Send** (`sendIntakeApplication`, one transaction, everything decided from what it read): the
 term takes writes, the intake is taking applications now, the application is the caller's and not
 sent, the account has finished joining, every required answer is there and inside its word range,
-the order is given where one is owed, and both locks read. It writes the stage, the time,
-`afterDeadline` and the snapshot, and stamps the intake's `questionsLockedAt` and the term's
+the main campus is chosen, the order is given where one is owed, and both locks read. It writes the
+stage, the time, `afterDeadline` and the snapshot (the shared answers, the usual week, the main
+campus and the two lists as they were), and stamps the intake's `questionsLockedAt` and the term's
 `sharedLockedAt` when they read open. A lock whose document or field is missing or unreadable
 refuses the send; a send never creates either document. After the transaction, one confirmation
 email goes to the address on the session. A waiting account (`pending`) whose university email is

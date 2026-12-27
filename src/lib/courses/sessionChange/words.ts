@@ -414,8 +414,8 @@ export const REFUSAL = {
   metNeedsMove: "Say when the session met: it met at another time is a move.",
   /** The length, when it is no length. */
   length: "Choose how long the session is, up to 8 hours.",
-  /** The campus, when it is none of the three. */
-  campus: "Choose University Park, Jubilee or Online.",
+  /** The campus, when it is none of the four. */
+  campus: "Choose Jubilee, University Park, Sutton Bonington or Online.",
   /** "Room to be confirmed" ticked with a room typed. */
   roomOrToBeConfirmed: "Either type the room or tick Room to be confirmed, not both.",
   /** The flags a press may carry, when one is not true or false. */

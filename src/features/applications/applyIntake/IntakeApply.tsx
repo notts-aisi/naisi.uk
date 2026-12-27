@@ -10,12 +10,15 @@ import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import RankList from "@/features/applications/apply/RankList";
 import { ACCESS_NOT_SAVED_SO_NOT_SENT, useAccessRequirements } from "@/features/applications/apply/useAccessRequirements";
 import { BackIcon, CloseIcon, SendIcon, TickIcon } from "@/features/applications/apply/icons";
+import { CampusQuestions } from "@/features/courses/CampusChoice";
 import LinkedText from "@/features/applications/kit/LinkedText";
 import kit from "@/features/applications/kit/kit.module.css";
 import { useHydrated } from "@/hooks/useHydrated";
 import { own } from "@/lib/applications/keys";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
-import { computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
+import { MAIN_CAMPUS_ID, computeProgress, type Problem } from "@/lib/applications/intakes/apply/progress";
+import { campusAutosaveOfForm, campusFormOf, campusSaveOnSend, formSaid, type CampusForm } from "@/lib/courses/campusForm";
+import { WEEK_FOR_TICKED_CAMPUSES } from "@/lib/courses/campusWords";
 import { linkProblem, problemToShow } from "@/lib/applications/intakes/apply/answers";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
 import type { ApplyProps, QuestionProps, SectionProps } from "@/lib/applications/intakes/apply/props";
@@ -104,6 +107,11 @@ export default function IntakeApply(props: ApplyProps) {
     return out;
   });
   const [days, setDays] = useState(props.usual);
+  // The main campus and where else they can get to, saved whenever the person changes any of them. A list still
+  // showing its default is not saved until it is touched or the application is sent (`campusAutosaveOfForm`), so
+  // the weekend default follows the main campus on a first visit and after a reload alike.
+  const [campuses, setCampuses] = useState<CampusForm>(() => campusFormOf(props));
+  const mainCampus = campuses.mainCampus;
   const columns = useMemo(() => columnsOf(days), [days]);
   const [order, setOrder] = useState(props.ranking.items.map((item) => item.intakeId));
   const [ranked, setRanked] = useState(props.ranking.ranked);
@@ -149,15 +157,19 @@ export default function IntakeApply(props: ApplyProps) {
       answers,
       sharedHeld: heldShared,
       week: days,
+      mainCampus,
       needsRanking: props.ranking.needed,
       ranked,
     });
-  }, [values, days, ranked, props]);
+  }, [values, days, mainCampus, ranked, props]);
 
   const steps = progress.steps;
   const secondSummary = !props.started && props.ranking.needed && props.otherCourses.length > 0;
   const firstTodo = steps.find((step) => step.kind !== "about" && step.kind !== "check" && !step.done);
   const [at, setAt] = useState<string>(() => (secondSummary ? "summary" : (firstTodo?.id ?? "check")));
+  // Whether the time step, and with it the campus ticks, has been on the screen in this visit: a tick never shown
+  // is no answer, so a send stores the ticks only once they have been seen.
+  const [timeSeen, setTimeSeen] = useState(() => steps.find((each) => each.id === at)?.kind === "time");
   const [question, setQuestion] = useState(0);
   const [attempted, setAttempted] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
@@ -204,6 +216,7 @@ export default function IntakeApply(props: ApplyProps) {
   const goTo = (id: string, last = false) => {
     void saver.flush(false, true);
     if (leavingRank && id !== "rank") void reorder(order);
+    if (steps.find((each) => each.id === id)?.kind === "time") setTimeSeen(true);
     setAt(id);
     setQuestion(last ? 9999 : 0);
     closeSections(false);
@@ -247,6 +260,13 @@ export default function IntakeApply(props: ApplyProps) {
     saver.weekChanged(nextDays);
   };
 
+  const changeCampuses = (next: CampusForm) => {
+    setCampuses(next);
+    // Nothing is saved without a main campus: ticks made before one is chosen go with it.
+    const save = campusAutosaveOfForm(next);
+    if (save) saver.campusChanged(save);
+  };
+
   async function reorder(ids: string[]) {
     setOrder(ids);
     setRankNote(null);
@@ -272,6 +292,13 @@ export default function IntakeApply(props: ApplyProps) {
     setAttempted(true);
     setSendError(null);
     setSending(true);
+    // A tick shown by default is an answer once the person sends: what is ticked now is what is stored, both lists
+    // as said. Only once the time step has been on the screen: a tick never shown is no answer.
+    const ticked = campusSaveOnSend(campuses, timeSeen);
+    if (ticked) {
+      saver.campusChanged(ticked);
+      setCampuses(formSaid(campuses));
+    }
     // The answers, then what is in the access-requirements box: nothing is sent unless both are held.
     const stopped = await whatStopsASend({
       flush: () => saver.flush(false, true),
@@ -417,8 +444,17 @@ export default function IntakeApply(props: ApplyProps) {
     title = W.STEP_NAMES.time;
     lede = W.TIME_LEDE;
     const timeSet = props.timeSection;
+    const campusProblem = current.problems.find((problem) => problem.questionId === MAIN_CAMPUS_ID) ?? null;
     body = (
       <div className={form.body}>
+        <CampusQuestions
+          name="intake-main-campus"
+          form={campuses}
+          onChange={changeCampuses}
+          error={attempted && campusProblem ? campusProblem.message : null}
+          disabled={!hydrated}
+        />
+        <p className={form.help}>{WEEK_FOR_TICKED_CAMPUSES}</p>
         <AvailabilityStep grid={GRID} columns={columns} onChange={paint} />
         <p className={form.help}>{W.TIME_SAVED_ON_ACCOUNT}</p>
         {timeSet ? sectionView(timeSet, false) : null}

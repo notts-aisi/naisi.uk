@@ -1,4 +1,5 @@
 import type { SessionSlot } from "@/lib/admissions/availability";
+import type { GroupCampus } from "@/lib/courses/campus";
 import { draftOver, recognise, type DraftGroup, type LiveGroupFacts, type LivePeople } from "@/lib/applications/arrange/changes";
 import type { CircleGroup, CirclesView, RingGroup, RingOption, RingPerson } from "@/lib/applications/arrange/view";
 import { own } from "@/lib/applications/keys";
@@ -42,7 +43,7 @@ export type DrawnRing = {
   /** Its stored day and start, for a change of time; null for a preview's new group. */
   slot: { weekday: number; start: string } | null;
   /** The campus a live group meets on, or null (none chosen, or a preview's new group). */
-  campus: "university-park" | "jubilee" | "online" | null;
+  campus: GroupCampus | null;
   /** The room a live group meets in every week, "" for none or a preview's new group. */
   location: string;
 };

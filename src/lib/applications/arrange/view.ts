@@ -1,4 +1,5 @@
 import type { SessionSlot } from "@/lib/admissions/availability";
+import type { GroupCampus } from "@/lib/courses/campus";
 import type { TimeAnswerView } from "@/lib/courses/timeAnswer/model";
 import type { Lean } from "../assessment/types";
 
@@ -152,7 +153,7 @@ export type CircleGroup = {
   /** Everybody being arranged who can make its time. */
   canMake: string[];
   /** The campus it meets on, or null while none is chosen. */
-  campus: "university-park" | "jubilee" | "online" | null;
+  campus: GroupCampus | null;
   /** The room it meets in every week, "" for none. */
   location: string;
 };

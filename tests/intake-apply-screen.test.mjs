@@ -6,7 +6,9 @@
  *
  *  - TYPING IS NEVER LOST: what is waiting is sent when the screen is put
  *    away (`dispose`, which every in-app way out reaches), and a screen
- *    nobody typed in saves nothing;
+ *    nobody typed in saves nothing; a person who leaves has every request
+ *    started at once and kept alive, what a save in flight had not finished
+ *    among them;
  *  - a refusal for good (closed, sent, signed out) stops saving and says why in
  *    the server's own sentence; a refusal of one request does not, and only
  *    that request is dropped; a lost connection and a fault are tried again;
@@ -73,6 +75,46 @@ describe("typing is never lost", () => {
     assert.equal(sent.find((each) => each.body.kind === "answers").body.answers.hope, "two");
   });
 
+  /** The campuses as the screen hands them over: the main one and both lists as ticked. */
+  const campuses = (campus, weekdayCampuses = [], weekendCampuses = [campus]) => ({ campus, weekdayCampuses, weekendCampuses });
+
+  test("the campuses too: the main one and both lists go as a save of their own, the newest wins, and it starts an application as any save does", async () => {
+    const { q, sent } = queue({ started: false });
+    q.campusChanged(campuses("university-park", ["jubilee"]));
+    q.campusChanged(campuses("sutton-bonington", [], ["sutton-bonington", "jubilee"]));
+    q.weekChanged(["f", "f", "f", "f", "f", "f", "f"]);
+    await q.dispose();
+    assert.deepEqual(sent.map((each) => each.body.kind).sort(), ["campus", "week"]);
+    assert.deepEqual(sent.find((each) => each.body.kind === "campus").body, {
+      kind: "campus",
+      campus: "sutton-bonington",
+      weekdayCampuses: [],
+      weekendCampuses: ["sutton-bonington", "jubilee"],
+    });
+    assert.equal(q.dirty, false);
+  });
+
+  test("an empty list goes as an empty list, never as no list", async () => {
+    const { q, sent } = queue();
+    q.campusChanged(campuses("jubilee", [], []));
+    await q.dispose();
+    assert.deepEqual(sent[0].body, { kind: "campus", campus: "jubilee", weekdayCampuses: [], weekendCampuses: [] });
+  });
+
+  test("a main campus the server will not take is dropped and says why, until another is chosen", async () => {
+    const { q, sent, states } = queue({ answers: [refusal(400, "Choose your main campus: Jubilee, University Park or Sutton Bonington.")] });
+    q.campusChanged(campuses("online"));
+    assert.equal(await q.flush(), false);
+    assert.equal(q.failure().final, true);
+    assert.equal(q.dirty, false, "the refused campus is not sent again");
+    assert.equal(await q.flush(), false, "not saved while the refused choice stands");
+    q.campusChanged(campuses("jubilee"));
+    assert.equal(q.failure(), null, "choosing again takes the refusal away");
+    assert.equal(await q.flush(), true);
+    assert.deepEqual(sent.at(-1).body, { kind: "campus", ...campuses("jubilee") });
+    assert.equal(states.at(-1).kind, "saved");
+  });
+
   test("a screen nobody typed in sends nothing, and starts no application", async () => {
     const { q, sent } = queue({ started: false });
     await q.dispose();
@@ -94,6 +136,116 @@ describe("typing is never lost", () => {
     assert.equal(sent.length, 1);
     assert.equal(sent[0].leaving, false);
     await q.dispose();
+  });
+
+  /** A queue whose network answers only when the test says so: each request is kept with the way to answer it. */
+  function slowQueue() {
+    const sent = [];
+    const states = [];
+    const q = new SaveQueue({
+      termId: TERM,
+      intakeId: INTAKE,
+      started: true,
+      onState: (state) => states.push(state),
+      send: (body, leaving) => new Promise((answer) => sent.push({ body, leaving, answer })),
+    });
+    return { q, sent, states };
+  }
+  const TAKEN = { ok: true, body: { created: false } };
+  const CUT_OFF = { ok: false, status: 0, error: "We could not reach the site. Check your connection.", retry: true };
+  const WEEK = ["f", "f", "f", "f", "f", "f", "f"];
+  const kinds = (sent) => sent.map((each) => (each.leaving ? `${each.body.kind}, kept alive` : each.body.kind));
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+  test("leaving with three things waiting starts all three at once, each kept alive, before any is answered", async () => {
+    const { q, sent, states } = slowQueue();
+    q.changed("set-a", "hope", "words typed a moment ago");
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const left = q.flush(true);
+    assert.deepEqual(kinds(sent), ["answers, kept alive", "week, kept alive", "campus, kept alive"], "a page that is going runs nothing after its last line");
+    assert.equal(q.dirty, false);
+    for (const each of sent) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(states.at(-1).kind, "saved");
+  });
+
+  test("leaving while a save is on its way sends again what that save had not finished, and the save sends nothing more", async () => {
+    const { q, sent, states } = slowQueue();
+    q.changed("set-a", "hope", "words typed a moment ago");
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const movingOn = q.flush();
+    assert.deepEqual(kinds(sent), ["answers"], "one request at a time while the screen is there");
+    const left = q.flush(true);
+    assert.deepEqual(kinds(sent), ["answers", "answers, kept alive", "week, kept alive", "campus, kept alive"]);
+    // The request that was on its way dies with the page.
+    sent[0].answer(CUT_OFF);
+    await turn();
+    assert.equal(sent.length, 4, "the save that was in flight sends nothing more of its own");
+    assert.equal(states.at(-1).kind, "saving", "nothing is said to be saved, or lost, before the kept-alive requests are answered");
+    assert.equal(q.failure(), null);
+    for (const each of sent.slice(1)) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(await movingOn, true);
+    assert.equal(states.at(-1).kind, "saved");
+    assert.equal(q.dirty, false);
+  });
+
+  test("what was changed after a save set off is newer: on leaving it is the one that goes", async () => {
+    const { q, sent } = slowQueue();
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const movingOn = q.flush();
+    q.campusChanged(campuses("university-park"));
+    q.changed("set-a", "hope", "words typed since");
+    const left = q.flush(true);
+    const alive = sent.filter((each) => each.leaving).map((each) => each.body);
+    assert.deepEqual(alive.map((body) => body.kind), ["answers", "week", "campus"]);
+    assert.equal(alive.at(-1).campus, "university-park");
+    assert.equal(sent.filter((each) => each.body.kind === "campus").length, 1, "the campus chosen first is never sent");
+    for (const each of sent) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(await movingOn, true);
+  });
+
+  test("a kept-alive request that did not go is waiting again, and goes if the screen is still there", async () => {
+    const { q, sent, states } = slowQueue();
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const left = q.flush(true);
+    sent[0].answer(TAKEN);
+    sent[1].answer(CUT_OFF);
+    assert.equal(await left, false);
+    assert.equal(q.dirty, true);
+    assert.equal(states.at(-1).kind, "failed");
+    const again = q.flush();
+    assert.deepEqual(kinds(sent).slice(2), ["campus"], "only what did not go, and one at a time again");
+    sent[2].answer(TAKEN);
+    assert.equal(await again, true);
+    assert.equal(states.at(-1).kind, "saved");
+    await q.dispose();
+  });
+
+  test("leaving twice sends nothing twice, with a save on its way or without", async () => {
+    const plain = slowQueue();
+    plain.q.weekChanged(WEEK);
+    const once = plain.q.flush(true);
+    const twice = plain.q.flush(true);
+    assert.equal(plain.sent.length, 1);
+    plain.sent[0].answer(TAKEN);
+    assert.deepEqual([await once, await twice], [true, true]);
+
+    const midway = slowQueue();
+    midway.q.weekChanged(WEEK);
+    midway.q.campusChanged(campuses("jubilee"));
+    const movingOn = midway.q.flush();
+    const first = midway.q.flush(true);
+    const second = midway.q.flush(true);
+    assert.deepEqual(kinds(midway.sent), ["week", "week, kept alive", "campus, kept alive"]);
+    for (const each of midway.sent) each.answer(TAKEN);
+    assert.deepEqual([await movingOn, await first, await second], [true, true, true]);
+    assert.equal(midway.states.at(-1).kind, "saved");
   });
 });
 
@@ -223,6 +375,23 @@ describe("the screen keeps the promises a browser would test", () => {
     assert.match(hook, /current\.dispose\(\)/, "the cleanup that runs on every way out of the screen");
     assert.match(hook, /addEventListener\("beforeunload"/);
     assert.match(hook, /addEventListener\("pagehide"/);
+  });
+
+  test("the time step asks the campuses first, saves them as they are chosen, and says the main one is missing once a send was tried", () => {
+    const time = screen.slice(screen.indexOf('current?.kind === "time"'), screen.indexOf('current?.kind === "rank"'));
+    assert.ok(time.indexOf("<CampusQuestions") !== -1 && time.indexOf("<CampusQuestions") < time.indexOf("<AvailabilityStep"), "the campuses above the week");
+    assert.match(time, /error=\{attempted && campusProblem \? campusProblem\.message : null\}/);
+    assert.match(screen, /const save = campusAutosaveOfForm\(next\);\n\s+if \(save\) saver\.campusChanged\(save\);/, "a list showing its default is not saved; nothing without a main campus");
+    assert.match(screen, /mainCampus,\n\s+needsRanking/, "the screen's own walk asks the campus, as the send does");
+    assert.match(hook, /campusChanged/);
+  });
+
+  test("a send first saves the ticks it showed when the lists are not said yet, before the gate flushes", () => {
+    const send = screen.slice(screen.indexOf("async function send()"));
+    const ticked = send.indexOf("const ticked = campusSaveOnSend(campuses, timeSeen);");
+    assert.ok(ticked !== -1, "the ticks shown are taken as the answer, and only once the time step has been on the screen");
+    assert.match(screen, /if \(steps\.find\(\(each\) => each\.id === id\)\?\.kind === "time"\) setTimeSeen\(true\);/, "going to the time step is seeing it");
+    assert.ok(ticked < send.indexOf("saver.campusChanged(ticked)") && send.indexOf("saver.campusChanged(ticked)") < send.indexOf("whatStopsASend"), "queued before the gate's flush");
   });
 
   test("Send is held while anything required is missing, and the screen says what, each a way to its step", () => {

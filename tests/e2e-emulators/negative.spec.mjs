@@ -265,6 +265,8 @@ test("negative: what the site refuses", async (t) => {
         await nobody.getByLabel("Why this course?").fill("Applying after the day, as the page allows.");
         await carryOn();
         await nobody.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+        // The main campus: the send waits for it.
+        await nobody.getByRole("group", { name: "Your main campus" }).getByText("University Park", { exact: true }).click();
         await carryOn();
         await nobody.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
         await nobody.getByRole("button", { name: W.SEND }).click();

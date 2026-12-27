@@ -3,12 +3,19 @@ import { rateLimit } from "@/lib/rateLimit";
 import { APPLICANT_RATE_LIMITS, readJsonBody, tooManyAttempts } from "@/lib/applications/applicant/requests";
 import { requireIntakeApplicant } from "@/lib/applications/intakes/applicantGate";
 import { viewOf } from "@/lib/applications/availability/model";
-import { AvailabilityError, changeUsualWeek } from "@/lib/applications/availability/store";
+import { AvailabilityError, changeUsualWeek, campusSaveOf } from "@/lib/applications/availability/store";
 
 /**
- * `PUT { days }`: write the caller's own usual week (seven hex strings on the
- * grid). It creates the record when there is none and leaves every stored
- * week's differences as they are. Their own record only.
+ * `PUT { days, usual, campus, weekdayCampuses, weekendCampuses }`: write the
+ * caller's own usual week (seven hex strings on the grid), their main campus
+ * (one of the three real campuses, never Online) and where else they can get
+ * to on weekdays and at weekends, as ticked when they saved (`campusSaveOf`),
+ * in one transaction. `usual` is the usual week the page was drawn from: when
+ * the stored one is no longer that, nothing is written and the refusal (409)
+ * carries the fresh view, so a save never rewrites a week painted elsewhere
+ * since. A save with no main campus is refused: the form cannot be saved
+ * without it. It creates the record when there is none and leaves every
+ * stored week's differences as they are. Their own record only.
  */
 export async function PUT(req: Request) {
   const caller = await requireIntakeApplicant();
@@ -19,8 +26,9 @@ export async function PUT(req: Request) {
 
   const body = await readJsonBody(req);
   try {
+    const campus = campusSaveOf(body);
     const now = new Date();
-    const record = await changeUsualWeek(db, user.uid, body?.days, now);
+    const record = await changeUsualWeek(db, user.uid, body?.days, body?.usual, now, campus);
     return NextResponse.json({ ok: true, availability: viewOf(record, now) });
   } catch (err) {
     if (err instanceof AvailabilityError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });

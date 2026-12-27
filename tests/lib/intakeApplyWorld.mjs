@@ -13,7 +13,10 @@
  *    question);
  *  - the intakes' side documents with their questions OPEN;
  *  - applicants: `bea` and `ines` (members), `wen` (pending, her university
- *    address unchecked) and `rex` (a rejected account).
+ *    address unchecked) and `rex` (a rejected account). Bea, Ines and Wen
+ *    have each said their main campus (kept with their week, and asked on
+ *    every application's time step, which stops a send without it); a suite
+ *    about a missing one takes it away.
  *
  * Nothing here names a real person. Every address is on a reserved domain.
  */
@@ -66,6 +69,7 @@ export const settingsPath = (intakeId) => `intakeSettings/${TERM}__${intakeId}`;
 export const appPath = (uid, intakeId = INTAKE) => `intakeApplications/${TERM}__${intakeId}__${uid}`;
 export const rankingPath = (uid) => `termRankings/${TERM}__${uid}`;
 export const accessPath = (uid) => `admissionApplicationPrivate/${TERM}__${uid}`;
+export const availabilityPath = (uid) => `availability/${uid}`;
 
 /** A long answer of this many words. */
 export const words = (n) => Array.from({ length: n }, (_, at) => `word${at}`).join(" ");
@@ -112,6 +116,10 @@ export function applySeed({ term = {}, intake = {}, over = {} } = {}) {
   seed[settingsPath(INTAKE_TWO)] = { termId: TERM, intakeId: INTAKE_TWO, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests: {}, outcomeWording: {}, questionsLockedAt: null };
   for (const uid of ["bea", "ines", "wen", "rex"]) {
     seed[`users/${uid}`] = userDoc(CAST[uid]);
+  }
+  // A main campus and no week: the week stays theirs to paint.
+  for (const [uid, campus] of [["bea", "jubilee"], ["ines", "university-park"], ["wen", "sutton-bonington"]]) {
+    seed[availabilityPath(uid)] = { mainCampus: campus };
   }
   // Wen is waiting to be approved and has not yet checked her university address.
   seed["users/wen"].profile.uniEmailVerifiedAt = null;

@@ -522,12 +522,33 @@ describe("optional sections and the time step", () => {
     assert.equal(after.totalCount, 5);
   });
 
-  test("the time step never blocks, and is done, where the term's grid is not required", async () => {
+  test("the time step never blocks on the week, and is done, where the term's grid is not required", async () => {
     fresh();
     const walked = await walk();
     const time = walked.steps.find((step) => step.id === "time");
-    assert.equal(time.done, true, "nothing painted, and nothing owed");
+    assert.equal(time.done, true, "nothing painted, a main campus given, and nothing owed");
     assert.deepEqual(time.problems, []);
+  });
+
+  test("the main campus is asked on every application: without it the time step is not done and the send is owed it", async () => {
+    const campusWords = await lib("courses", "campusWords.ts");
+    // Whatever the term's grid asks: not required (the world's), required, and none at all.
+    for (const grid of ["optional", "required", "none"]) {
+      const seed = applySeed();
+      const sharedB = seed[`admissionRounds/${TERM}/questionSets/${SHARED_B}`];
+      if (grid === "required") sharedB.questions[0].required = true;
+      if (grid === "none") sharedB.questions = sharedB.questions.filter((question) => question.type !== "grid");
+      seed["availability/bea"] = { grid: { version: 1, startMinute: 540, endMinute: 1260, slotMinutes: 15 }, usualWeek: { version: 1, startMinute: 540, endMinute: 1260, slotMinutes: 15, days: Array.from({ length: 7 }, () => "f".repeat(12)) }, weeks: {} };
+      reset(seed);
+      const walked = await walk();
+      const time = walked.steps.find((step) => step.id === "time");
+      assert.equal(time.done, false, grid);
+      assert.deepEqual(time.problems.map((problem) => [problem.questionId, problem.message]), [[progress.MAIN_CAMPUS_ID, campusWords.MAIN_CAMPUS_NEEDED]], grid);
+      // Never read as the order's problem, which names no set and no question (the send tells the two apart so).
+      assert.ok(walked.blockers.some((problem) => problem.questionId === progress.MAIN_CAMPUS_ID), grid);
+      await store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE, { kind: "campus", campus: "jubilee" }, NOW());
+      assert.equal((await walk()).steps.find((step) => step.id === "time").done, true, grid);
+    }
   });
 
   test("where the grid is required, nothing painted is a problem until time is", async () => {

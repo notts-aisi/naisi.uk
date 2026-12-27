@@ -289,7 +289,7 @@ export type CourseGroupDoc = {
   sessionChanges: Record<string, SessionChange>;
   /**
    * The campus the group meets on (`src/lib/courses/campus.ts`): one of
-   * University Park, Jubilee and Online, or null while nobody has chosen,
+   * Jubilee, University Park, Sutton Bonington and Online, or null while nobody has chosen,
    * which is every group made before campuses. Written by the run editor's
    * group card (client-direct, held by the rules to exactly these values)
    * and by the Groups tab's campus route. Not a room and never a link.
@@ -520,7 +520,7 @@ function normalizeSessionOverride(v: unknown): GroupSessionOverride {
   if (raw.notes !== undefined) out.notes = str(raw.notes, GROUP_FIELD_LIMITS.notes);
   // A kept link's mark, only beside a link of the week's own.
   if (raw.linkPinned === true && raw.meetingUrl !== undefined) out.linkPinned = true;
-  // Only one of the three campuses is a campus. Anything else (a garbled
+  // Only one of the four campuses is a campus. Anything else (a garbled
   // value, a null) is left out, so the week reads the group's own.
   const campus = campusOf(raw.campus);
   if (campus) out.campus = campus;

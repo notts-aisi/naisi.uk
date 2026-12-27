@@ -108,6 +108,8 @@ test("waiting: kept back, confirmed, let through, and a place that approves", as
       await page.getByLabel("Explain what the first reading argues.").fill(WORDS.explain);
       await page.getByRole("button", { name: W.SAVE_AND_CONTINUE }).click();
       await page.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+      // The main campus: the send waits for it.
+      await page.getByRole("group", { name: "Your main campus" }).getByText("Sutton Bonington", { exact: true }).click();
       await page.getByRole("button", { name: W.SAVE_AND_CONTINUE }).click();
       await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
       await page.getByText(W.KEPT_BACK_BEFORE_SENDING).first().waitFor({ timeout: WAIT });

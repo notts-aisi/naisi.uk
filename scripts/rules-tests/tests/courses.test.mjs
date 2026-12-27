@@ -919,35 +919,57 @@ describe("courseGroups", () => {
     await assertFails(db.collection("courseGroups").doc("g1").update({ runId: "run2" }));
   });
 
-  it("lets an admin set a group's campus to one of the three or none, and nothing else; its other editors use the campus route", async () => {
+  it("lets an admin set a group's campus to one of the four or none, and nothing else; its other editors use the campus route", async () => {
     await seedCast();
     await seedRun("run1", { trackLeadUids: ["lead"] });
     await seed(async (db) => {
       await db.collection("courseGroups").doc("g1").set(groupDoc({ facilitatorUids: ["facil"] }));
     });
     const admin = await asUser("admin1");
-    for (const campus of ["university-park", "jubilee", "online", null]) {
+    for (const campus of ["jubilee", "university-park", "sutton-bonington", "online", null]) {
       await assertSucceeds(admin.collection("courseGroups").doc("g1").update({ campus }));
     }
-    // Every other editor of the group is refused the campus from a browser:
-    // it is set on the group's page, through its route.
+    // Every other editor of the group is refused the campus from a browser,
+    // Sutton Bonington as much as the others: it is set on the group's page,
+    // through its route.
     for (const uid of ["facil", "lead", "approver"]) {
-      await assertFails((await asUser(uid)).collection("courseGroups").doc("g1").update({ campus: "jubilee" }));
+      for (const campus of ["jubilee", "sutton-bonington"]) {
+        await assertFails((await asUser(uid)).collection("courseGroups").doc("g1").update({ campus }));
+      }
     }
-    // The three campuses the owner asked for, as stored, and nothing else:
-    // not a label, not another campus, not another type. A browser meets the
-    // list only when a group is born (an admin's update takes the admin
-    // branch, which the shape checks never bound), so it is held there, for
-    // each value.
+    // The four campuses, as stored, and nothing else: not a label, not
+    // another campus, not another type. A browser meets the list only when a
+    // group is born (an admin's update takes the admin branch, which the
+    // shape checks never bound), so it is held there, for each value.
     const approver = await asUser("approver");
     let n = 2;
-    for (const campus of ["university-park", "jubilee", "online", null]) {
+    for (const campus of ["jubilee", "university-park", "sutton-bonington", "online", null]) {
       await assertSucceeds(approver.collection("courseGroups").doc(`g${n}`).set(groupDoc({ campus })));
       n += 1;
     }
-    for (const campus of ["Online", "Jubilee", "sutton-bonington", "kings-meadow", "", 3, true, { name: "jubilee" }]) {
+    for (const campus of ["Online", "Jubilee", "Sutton Bonington", "sutton_bonington", "kings-meadow", "", 3, true, { name: "jubilee" }]) {
       await assertFails(approver.collection("courseGroups").doc(`g${n}`).set(groupDoc({ campus })));
       n += 1;
+    }
+    // Nobody else may start a group from a browser with a campus on it.
+    for (const uid of ["facil", "lead"]) {
+      await assertFails((await asUser(uid)).collection("courseGroups").doc(`g${n}`).set(groupDoc({ campus: "sutton-bonington" })));
+      n += 1;
+    }
+  });
+
+  it("keeps a group's other editors saving its notes once its campus is Sutton Bonington, as for any other campus", async () => {
+    await seedCast();
+    await seedRun("run1", { trackLeadUids: ["lead"] });
+    // Set by the campus route (the Admin SDK), as every non-admin's campus is.
+    await seed(async (db) => {
+      await db.collection("courseGroups").doc("g1").set(groupDoc({ facilitatorUids: ["facil"], campus: "sutton-bonington" }));
+      await db.collection("courseGroups").doc("g2").set(groupDoc({ facilitatorUids: ["facil"], campus: "jubilee" }));
+    });
+    for (const uid of ["facil", "lead", "approver"]) {
+      for (const id of ["g1", "g2"]) {
+        await assertSucceeds((await asUser(uid)).collection("courseGroups").doc(id).update({ "session.notes": `Bring the reading (${uid}).` }));
+      }
     }
   });
 

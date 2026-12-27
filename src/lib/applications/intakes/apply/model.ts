@@ -1,4 +1,5 @@
 import type { AvailabilityMask } from "@/lib/admissions/availability";
+import type { CampusList, MainCampus } from "@/lib/courses/campus";
 import type { AboutYou } from "../../model";
 import type { ApplicationReply, ApplicationResult } from "./outcome";
 
@@ -58,6 +59,18 @@ export type SharedSnapshot = {
   answers: Record<string, AnswerValue>;
   /** The usual week as it was, or null when the person had painted none. */
   availability: AvailabilityMask | null;
+  /**
+   * The person's main campus as it was, kept with the week (`availability/{uid}.mainCampus`), or null for a
+   * snapshot taken before the question existed. Read by whoever reads the snapshot's week, and by nobody new.
+   */
+  mainCampus: MainCampus | null;
+  /**
+   * Where else they could get to on weekdays and where at weekends, as they were, kept with the main campus
+   * (`availability/{uid}`). Null for a list not said, which is every snapshot taken before the questions existed;
+   * a said list may be empty. Read by nobody new, as the main campus.
+   */
+  weekdayCampuses: CampusList;
+  weekendCampuses: CampusList;
   takenAt: Date | null;
 };
 

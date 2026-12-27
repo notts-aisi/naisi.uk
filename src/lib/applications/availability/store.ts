@@ -1,6 +1,8 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import type { AvailabilityMask } from "@/lib/admissions/availability";
+import { campusListOf, mainCampusOf, type MainCampus } from "@/lib/courses/campus";
+import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../intakes/collections";
 import {
   AVAILABILITY_GRID,
@@ -8,12 +10,14 @@ import {
   normaliseAvailability,
   readDays,
   storedForm,
+  withCampuses,
   withUsualWeek,
   withWeek,
   withWeekRight,
   readWeek,
   viewOf,
   type AvailabilityRecord,
+  type CampusSave,
 } from "./model";
 
 /**
@@ -42,6 +46,33 @@ export const USUAL_MOVED =
 
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
+
+/**
+ * THE MAIN CAMPUS A SAVE CARRIES: one of the three real campuses, or the
+ * refusal. Every save on When you're free sends the person's main campus with
+ * the week, and the form cannot be saved without it; Online is no main campus.
+ */
+export function requireMainCampus(raw: unknown): MainCampus {
+  const campus = mainCampusOf(raw);
+  if (!campus) throw new AvailabilityError(MAIN_CAMPUS_REFUSED);
+  return campus;
+}
+
+/**
+ * WHAT A SAVE SAYS ABOUT CAMPUSES, from a request's body: the main campus
+ * (`campus`, required, as `requireMainCampus`), and the two lists as ticked
+ * when the person saved (`weekdayCampuses`, `weekendCampuses`). A list is read
+ * through `campusListOf`: a value that is not one of the three is dropped, and
+ * a body that carries no list (a page drawn before the questions) leaves the
+ * stored one as it is, said or not said.
+ */
+export function campusSaveOf(body: Record<string, unknown> | null | undefined): CampusSave {
+  return {
+    mainCampus: requireMainCampus(body?.campus),
+    weekdayCampuses: campusListOf(body?.weekdayCampuses),
+    weekendCampuses: campusListOf(body?.weekendCampuses),
+  };
+}
 
 function refOf(db: Firestore, uid: string) {
   return db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid));
@@ -100,34 +131,107 @@ export async function saveUsualWeek(
   else await ref.set(write, { merge: true });
 }
 
-/** The usual week, written by the person's own route: the same write, then the record as it now stands. */
-export async function changeUsualWeek(db: Firestore, uid: string, days: unknown, now: Date): Promise<AvailabilityRecord> {
+/**
+ * WRITE THE CAMPUSES ON THEIR OWN, for the application's time step, where they
+ * are saved as they are chosen and ticked. `current` is the person's record as
+ * the caller read it inside `options.tx` (or just before, with no
+ * transaction), because a new main campus leaves the weekday list as stored;
+ * `save` is as `campusSaveOf` reads it. ONE merge write of the three fields,
+ * so the week is left exactly as it is stored. It creates the record when
+ * there is none.
+ */
+export async function saveCampuses(
+  db: Firestore,
+  uid: string,
+  current: AvailabilityRecord,
+  save: CampusSave,
+  options: { tx?: Transaction; now?: Date } = {},
+): Promise<void> {
+  const now = options.now ?? new Date();
+  const next = withCampuses(current, { ...save, mainCampus: requireMainCampus(save.mainCampus) }, now);
+  const write = {
+    mainCampus: next.mainCampus,
+    weekdayCampuses: next.weekdayCampuses === null ? null : [...next.weekdayCampuses],
+    weekendCampuses: next.weekendCampuses === null ? null : [...next.weekendCampuses],
+    updatedAt: now.toISOString(),
+  };
+  const ref = refOf(db, uid);
+  if (options.tx) options.tx.set(ref, write, { merge: true });
+  else await ref.set(write, { merge: true });
+}
+
+/**
+ * THE ONE CHECK every save on When you're free makes inside its transaction:
+ * the stored usual week is still the one the page was drawn from (`usual` in
+ * the body). If it is not (another tab, another device, or the application's
+ * time step painted it since), nothing is written and the refusal carries the
+ * fresh view, so the page shows the week as it now stands. A save from a page
+ * that is up to date goes through. A save never rewrites a week from a copy
+ * older than what is stored.
+ */
+function stillDrawnFrom(record: AvailabilityRecord, drawnFrom: readonly string[], now: Date, exists: boolean): void {
+  if (record.usualWeek.days.join("") !== drawnFrom.join("")) {
+    throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, exists) });
+  }
+}
+
+/**
+ * The usual week, written by the person's own route: the same write, then the
+ * record as it now stands. `usual` is the usual week the page was drawn from
+ * (`stillDrawnFrom`). `campus`, when given, is what the save says about
+ * campuses (`campusSaveOf`), written with it in the same transaction (the
+ * route requires a main campus; see `requireMainCampus`).
+ */
+export async function changeUsualWeek(
+  db: Firestore,
+  uid: string,
+  days: unknown,
+  usual: unknown,
+  now: Date,
+  campus?: CampusSave,
+): Promise<AvailabilityRecord> {
   const read = readDays(days);
-  if (!read) throw new AvailabilityError(DAYS_REFUSED);
+  const drawnFrom = readDays(usual);
+  if (!read || !drawnFrom) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withUsualWeek(normaliseAvailability(snap.exists ? snap.data() : null), read, now);
+    const record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    const next = withCampus(withUsualWeek(record, read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
 }
 
-/** One week as painted: only its differences from the usual week are kept. */
+/** The record with the campuses a save carried, or as it was when it carried none. */
+function withCampus(record: AvailabilityRecord, campus: CampusSave | undefined, now: Date): AvailabilityRecord {
+  return campus === undefined ? record : withCampuses(record, { ...campus, mainCampus: requireMainCampus(campus.mainCampus) }, now);
+}
+
+/**
+ * One week as painted: only its differences from the usual week are kept.
+ * `usual` and `campus` as `changeUsualWeek`'s.
+ */
 export async function changeWeek(
   db: Firestore,
   uid: string,
   monday: unknown,
   days: unknown,
+  usual: unknown,
   now: Date,
+  campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const read = readDays(days);
-  if (!read) throw new AvailabilityError(DAYS_REFUSED);
+  const drawnFrom = readDays(usual);
+  if (!read || !drawnFrom) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withWeek(normaliseAvailability(snap.exists ? snap.data() : null), monday, read, now);
+    const record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    const next = withCampus(withWeek(record, monday, read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
@@ -137,8 +241,10 @@ export async function changeWeek(
  * "This week is right", for the week AS THE PERSON SEES IT, in one
  * transaction: `days` is the week as painted and `usual` the usual week the
  * page drew it from. If the stored usual week is no longer that, nothing is
- * written and the refusal carries the fresh view. Otherwise the week is saved
- * when it differs from what is stored, and stamped, together or not at all.
+ * written and the refusal carries the fresh view (`stillDrawnFrom`).
+ * Otherwise the week is saved when it differs from what is stored, and
+ * stamped, together or not at all. `campus` as `changeUsualWeek`'s, written
+ * in the same transaction.
  */
 export async function markWeekRight(
   db: Firestore,
@@ -147,6 +253,7 @@ export async function markWeekRight(
   days: unknown,
   usual: unknown,
   now: Date,
+  campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const week = readDays(days);
@@ -156,11 +263,9 @@ export async function markWeekRight(
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
     let record = normaliseAvailability(snap.exists ? snap.data() : null);
-    if (record.usualWeek.days.join("") !== drawnFrom.join("")) {
-      throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, snap.exists) });
-    }
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
-    record = withWeekRight(record, monday, now);
+    record = withCampus(withWeekRight(record, monday, now), campus, now);
     tx.set(ref, storedForm(record));
     return record;
   });

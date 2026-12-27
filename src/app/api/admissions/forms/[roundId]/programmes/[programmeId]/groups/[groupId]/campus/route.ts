@@ -10,9 +10,9 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 
 /**
- * A GROUP'S CAMPUS, from the Groups tab: `{ campus }`, one of
- * "university-park", "jubilee" and "online", or null for none chosen
- * (`src/lib/courses/campus.ts`).
+ * A GROUP'S CAMPUS, from the Groups tab: `{ campus }`, one of the four stored
+ * values (`GROUP_CAMPUSES` in `src/lib/courses/campus.ts`), or null for none
+ * chosen.
  *
  * WHO MAY is the programme's lead or an admin, decided from the term once a
  * valid body has arrived and before the run is read (`loadHubProgrammeRun`,

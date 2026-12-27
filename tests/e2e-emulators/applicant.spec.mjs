@@ -168,8 +168,18 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByRole("heading", { name: "The reading" }).waitFor({ timeout: WAIT });
       await page.getByLabel("Explain what the first reading argues.").fill(WORDS.explain);
       await carryOn(page);
-      // The time step: the week by typing, then the course's time question.
+      // The time step: the main campus (the send waits for it), the week by typing, then the course's time question.
       await page.getByRole("heading", { name: W.STEP_NAMES.time }).waitFor({ timeout: WAIT });
+      await page.getByRole("group", { name: "Your main campus" }).getByText("Jubilee", { exact: true }).click();
+      assert.ok(await page.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is chosen");
+      // Under it: where else on weekdays (the other two, none ticked) and at weekends (all three, the main one ticked).
+      const weekdays = page.getByRole("group", { name: "On weekdays, I can also get to" });
+      const weekends = page.getByRole("group", { name: "At weekends, I can get to" });
+      assert.equal(await weekdays.getByRole("checkbox").count(), 2, "the weekday question never offers the main campus");
+      assert.ok(!(await weekdays.getByRole("checkbox", { name: "University Park" }).isChecked()), "none ticked to start");
+      assert.ok(await weekends.getByRole("checkbox", { name: "Jubilee" }).isChecked(), "the main campus ticked for weekends to start");
+      await weekdays.getByText("University Park", { exact: true }).click();
+      assert.ok(await weekdays.getByRole("checkbox", { name: "University Park" }).isChecked());
       await page.getByRole("button", { name: "Add times by typing instead" }).click();
       await page.getByLabel("From", { exact: true }).fill("6pm");
       await page.getByLabel("To", { exact: true }).fill("9pm");
@@ -178,6 +188,9 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByLabel("Which evenings suit you best?").fill("Tuesday and Thursday");
       await carryOn(page);
       await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
+      // The screen moves on at once and saves behind it (the answer, the week, the campuses): the step is
+      // answered when the screen itself says so. It has said "Saving…" since the first change on this step.
+      await page.getByText(/^Saved (just now|\d+ seconds ago)/).first().waitFor({ timeout: WAIT });
     });
 
     await step(STEPS.applicant[7], async () => {

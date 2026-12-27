@@ -267,7 +267,7 @@ export function startOf(session: ResolvedSession | null | undefined): Date | nul
   return session ? sessionInstants(session).startsAt : null;
 }
 
-/** A stored campus value for a history row: one of the three, or null. */
+/** A stored campus value for a history row: one of the four, or null. */
 export function campusValue(value: unknown): GroupCampus | null {
   return campusOf(value);
 }
