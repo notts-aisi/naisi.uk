@@ -91,17 +91,20 @@ export async function POST(req: Request, ctx: Ctx) {
   // exists or not.
   if (uid === actor.uid) return NextResponse.json({ error: OWN_ACCOUNT }, { status: 400 });
 
-  // Where it is opened from: no body is the record itself; `{ where: "application" }` is the strip beside an application.
-  const where = whereOpened(await req.text().catch(() => null));
-  if (!where) return NextResponse.json({ error: BODY_NOT_READ }, { status: 400 });
+  const said = await req.text().catch(() => null);
 
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   try {
-    // The member, so an opening is recorded only against somebody who is there.
+    // The member, so an opening is recorded only against somebody who is there: asked before the body is read
+    // for where, so a made-up id is "no member" whatever is sent with it.
     const member = await db.collection("users").doc(uid).get();
     if (!member.exists) return NextResponse.json({ error: "No member with that id." }, { status: 404 });
+
+    // Where it is opened from: no body is the record itself; `{ where: "application" }` is the strip beside an application.
+    const where = whereOpened(said);
+    if (!where) return NextResponse.json({ error: BODY_NOT_READ }, { status: 400 });
 
     // Recorded first; read only once the record is stored.
     const opened = await openConductFlagRecorded(

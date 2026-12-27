@@ -369,6 +369,12 @@ describe("3. as an admin", () => {
       assert.equal((await call("zach", openRecordRoute.POST, { uid: "bea" }, { body })).status, 400, JSON.stringify(body));
     }
     assert.equal(openingRows().length, count);
+    // A made-up id is "no member" whatever is sent with it: the member is asked for before the body is read.
+    for (const body of [undefined, { where: "application" }, { where: "list" }, {}]) {
+      const answer = await call("zach", openRecordRoute.POST, { uid: "nobody-by-this-id" }, body === undefined ? {} : { body });
+      assert.equal(answer.status, 404, JSON.stringify(body));
+    }
+    assert.equal(openingRows().length, count);
     // A lead may not open it at all, from an application or anywhere.
     assert.equal((await call("tess", openRecordRoute.POST, { uid: "bea" }, { body: { where: "application" } })).status, 403);
   });

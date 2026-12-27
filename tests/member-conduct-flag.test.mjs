@@ -460,11 +460,15 @@ test("MODEL: one person's record is recorded as opened before it is read, and st
   for (let i = 1; i < order.length; i += 1) assert.ok(order[i - 1][1] < order[i][1], `the opening route does ${order[i][0]} before ${order[i - 1][0]}`);
   assert.equal(code.split('collection("memberConductFlags")').length, 2, "the opening route reads a flag outside the recorded opening");
   assert.match(code, /if \(!opened\.ok\) return NextResponse\.json\(\{ error: NOT_RECORDED \}, \{ status: 500 \}\);/);
-  // CHANGED ON PURPOSE: where it was opened from is the body, read after who may and before anything is read or
-  // recorded: none is the record itself, exactly { where: "application" } the strip beside an application, and
-  // anything else a 400 (the handlers below run each).
+  // CHANGED ON PURPOSE: where it was opened from is the body, read for it after who may and after the member is
+  // found to be there (a made-up id is "no member" whatever is sent with it), and before anything of a flag is
+  // read or recorded: none is the record itself, exactly { where: "application" } the strip beside an
+  // application, and anything else a 400 (the handlers below run each).
   const where = code.indexOf("const where = whereOpened(");
-  assert.ok(where > code.indexOf("uid === actor.uid") && where < code.indexOf("getAdminDb()"), "the body is read out of order");
+  assert.ok(
+    where > code.indexOf("uid === actor.uid") && where > code.indexOf("if (!member.exists)") && where < code.indexOf("openConductFlagRecorded("),
+    "the body is read out of order",
+  );
   assert.match(code, /if \(!where\) return NextResponse\.json\(\{ error: BODY_NOT_READ \}, \{ status: 400 \}\);/);
   assert.match(code, /if \(body\.trim\(\) === ""\) return "record";/);
   assert.match(code, /keys\.length === 1 && keys\[0\] === "where" && \(parsed as \{ where: unknown \}\)\.where === "application" \? "application" : null/);
