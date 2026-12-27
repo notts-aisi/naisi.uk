@@ -228,6 +228,8 @@ const WEEK_READERS = {
     "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, which no loader calls yet",
   "src/features/applications/applyIntake/IntakeApply.tsx":
     "the apply screen's time step: the signed-in person's own usual week, painted and saved on their own record, drawn back to them only",
+  "src/features/applications/applyIntake/ConfirmFree.tsx":
+    "the page that asks a person holding a place whether their week is still right: the signed-in person's own usual week, drawn back to them read only and as they paint it after Change my week, their own record only",
   "src/features/applications/availability/WhenYoureFreePage.tsx":
     "the person's own When you're free page: their own usual week and weeks, drawn back to them as they paint, for the signed-in person's own record only",
   "src/lib/applications/handover/board.ts": "the allocation board's fit marks, for the rows rowIsServedTo serves (an admin, and the lead whose programme's hand-over wrote them)",
