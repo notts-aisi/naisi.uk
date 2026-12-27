@@ -75,7 +75,7 @@ export type WhenFreeRow = {
   /** Where else they can get to, in words. */
   campusLine: string;
   campusNotSaid: boolean;
-  /** "Yes, Tue 9 Mar", or null for "Not yet". */
+  /** "Yes, Thu 17 Jun", or null for "Not yet". */
   confirmed: string | null;
   /** "6 of 77", or "No availability given" with no week to read. */
   canMake: string;

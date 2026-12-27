@@ -23,7 +23,7 @@ export const CHANGE_MY_WEEK = "Change my week";
 export const YES_THIS_IS_RIGHT = "Yes, this is right";
 /** "We’ll place you in a group by", before the day in bold. */
 export const PLACE_YOU_BY = "We’ll place you in a group by";
-/** After "Yes, this is right", and whenever their mark counts for this place: "You confirmed this on Tue 2 Feb." */
+/** After "Yes, this is right", and whenever their mark counts for this place: "You confirmed this on Thu 17 Jun." */
 export const confirmedOn = (day: string) => `You confirmed this on ${day}.`;
 /** The link from their application's page to this one. */
 export const CHECK_WHEN_FREE = "Check when you’re free";

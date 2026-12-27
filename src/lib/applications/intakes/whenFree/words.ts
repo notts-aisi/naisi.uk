@@ -206,7 +206,7 @@ export const COLUMN_WORDS = {
 
 export const NOT_YET = "Not yet";
 
-/** "Yes, Tue 9 Mar". */
+/** "Yes, Thu 17 Jun". */
 export function confirmedOnWords(day: string): string {
   return `Yes, ${day}`;
 }

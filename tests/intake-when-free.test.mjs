@@ -66,6 +66,36 @@ const made = makeWorld("__intakeWhenFree", [
 ]);
 const { world, reset, loadTs, call, everything, formRoute } = made;
 
+/**
+ * THE PAGE'S OWN PRESS, run without a browser: the staff view's client part loaded a second time, through its own
+ * loader, with React's hooks stood in for by a few lines that keep each `useState` in order between draws. A draw
+ * is the component called as a function, which hands back its tree of elements; a press is the handler on the
+ * element, called as the browser would. Nothing is mounted, so no effect runs (the page has none that the press needs).
+ */
+const HOOKS = "const H = (globalThis.__whenFreeHooks ??= { state: [], at: 0, refreshed: 0 });\n" +
+  "export const Fragment = Symbol.for('react.fragment');\n" +
+  "export function createElement(type, props, ...children) { return { type, props: { ...(props ?? {}), children: children.length <= 1 ? children[0] : children } }; }\n" +
+  "export function useState(first) { const at = H.at++; if (!(at in H.state)) H.state[at] = typeof first === 'function' ? first() : first;\n" +
+  "  return [H.state[at], (next) => { H.state[at] = typeof next === 'function' ? next(H.state[at]) : next; }]; }\n" +
+  "export const useMemo = (make) => make();\nexport const useCallback = (fn) => fn;\nexport const useRef = (first) => ({ current: first ?? null });\n" +
+  "export const useEffect = () => {};\nexport const useLayoutEffect = () => {};\nexport const useId = () => 'id';\n" +
+  "export const useSyncExternalStore = (_subscribe, read) => read();\nexport const createContext = (value) => ({ value });\n" +
+  "export const useContext = (context) => context.value;\nexport const forwardRef = (render) => render;\nexport const memo = (component) => component;\n" +
+  "export const Children = { map: (list, fn) => [].concat(list ?? []).map(fn), toArray: (list) => [].concat(list ?? []), count: (list) => [].concat(list ?? []).length };\n" +
+  "export const isValidElement = (node) => Boolean(node && typeof node === 'object' && 'props' in node);\nexport const cloneElement = (node, props) => ({ ...node, props: { ...node.props, ...props } });\n" +
+  "export const useReducer = (reduce, first) => { const [state, set] = useState(first); return [state, (action) => set((now) => reduce(now, action))]; };\n" +
+  "export const useTransition = () => [false, (fn) => fn()];\nexport const startTransition = (fn) => fn();\nexport const useDeferredValue = (value) => value;\nexport const useImperativeHandle = () => {};\n" +
+  "export default { createElement, Fragment, useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useId, useSyncExternalStore, createContext, useContext, forwardRef, memo, Children, isValidElement, cloneElement, useReducer, useTransition, startTransition, useDeferredValue, useImperativeHandle };";
+const JSX = "export const Fragment = Symbol.for('react.fragment');\n" +
+  "export function jsx(type, props) { return { type, props: props ?? {} }; }\nexport const jsxs = jsx;\nexport const jsxDEV = jsx;";
+const pressed = makeWorld("__intakeWhenFreePress", [
+  ...[...STYLESHEETS].map((path) => [path, CLASS_NAMES]),
+  ["react", HOOKS],
+  ["react/jsx-runtime", JSX],
+  ["next/navigation", "export const useRouter = () => ({ refresh() { globalThis.__whenFreeHooks.refreshed += 1; }, push() {}, replace() {} });"],
+]);
+const pressPage = await pressed.loadTs(join("features", "applications", "groups", "WhenPeopleFree.tsx"));
+
 const reader = await loadTs(join("lib", "applications", "intakes", "whenFree", "read.ts"));
 const viewLib = await loadTs(join("lib", "applications", "intakes", "whenFree", "view.ts"));
 const counts = await loadTs(join("lib", "applications", "intakes", "whenFree", "counts.ts"));
@@ -505,21 +535,38 @@ describe("4. the counts, as tables", () => {
 
   test("an hour of the group counts as made only when every quarter of it is free; minutes free and no whole hour say nothing about the group", () => {
     const placedIn = (id, spans) => ({ ...person("q", spans, { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }), status: "placed", group: { id, name: id } });
-    // A two-hour group, and a second group they can make, so "No group fits" does not answer instead. Friday morning
-    // takes each week past four hours, so none of them is read as a little week (from its first mark on).
+    // Friday morning takes each week past four hours, so none of them is read as a little week (from its first mark on).
+    // Nothing else is free on the group's own day: the line that answers must still not say they are never free then.
     const friday = ["09:00", "13:00"];
-    const two = [grp("g", 2, "10:00", "jubilee", 120), grp("h", 2, "15:00", "jubilee", 120)];
-    const half = counts.worthKnowing(placedIn("g", { 2: [["10:30", "11:30"], ["15:00", "17:00"]], 5: [friday] }), [], two, GRID, 120);
+    const two = [grp("g", 2, "10:00", "jubilee", 120)];
+    const half = counts.worthKnowing(placedIn("g", { 2: [["10:30", "11:30"]], 5: [friday] }), [], two, GRID, 120);
     assert.ok(!/^Can make 0 of|^None of g/.test(half?.text ?? ""), JSON.stringify(half));
-    assert.deepEqual(half, { text: "Only Tuesdays and Fridays", tone: "quiet" }, "free for an hour across two of the group's: the next rule answers");
-    const quarters = counts.worthKnowing(placedIn("g", { 2: [["10:15", "11:00"], ["11:15", "12:00"], ["15:00", "17:00"]], 5: [friday] }), [], two, GRID, 120);
-    assert.deepEqual(quarters, { text: "Only Tuesdays and Fridays", tone: "quiet" }, "every hour missing a quarter: no hour made");
-    // A one-hour group.
-    const one = [grp("o", 4, "15:00", "jubilee", 60), grp("h", 4, "18:00", "jubilee", 120)];
+    assert.deepEqual(half, { text: "Only Tuesdays and Fridays. No group fits", tone: "warn" }, "free for an hour across two of the group's: the next rules answer, naming the Tuesday");
+    const quarters = counts.worthKnowing(placedIn("g", { 2: [["10:15", "11:00"], ["11:15", "12:00"]], 5: [friday] }), [], two, GRID, 120);
+    assert.deepEqual(quarters, { text: "Only Tuesdays and Fridays. No group fits", tone: "warn" }, "every hour missing a quarter: no hour made");
+    // A one-hour group, and nothing else free that day.
+    const one = [grp("o", 4, "15:00", "jubilee", 60)];
     const oneAt = (spans) => counts.worthKnowing(placedIn("o", { ...spans, 5: [friday] }), [], one, GRID, 60);
-    assert.deepEqual(oneAt({ 4: [["15:15", "16:00"], ["18:00", "20:00"]] }), { text: "Only Thursdays and Fridays", tone: "quiet" }, "part of its one hour: nothing about the group");
-    assert.deepEqual(oneAt({ 4: [["18:00", "20:00"]] }), { text: "None of o falls in their time", tone: "warn" });
-    assert.deepEqual(oneAt({ 4: [["15:00", "16:00"], ["18:00", "20:00"]] }), { text: "Only Thursdays and Fridays", tone: "quiet" }, "all of it: nothing about the group");
+    assert.deepEqual(oneAt({ 4: [["15:15", "16:00"]] }), { text: "Only Thursdays and Fridays. No group fits", tone: "warn" }, "part of its one hour: nothing about the group");
+    assert.deepEqual(oneAt({}), { text: "None of o falls in their time", tone: "warn" });
+    assert.deepEqual(oneAt({ 4: [["15:00", "16:00"]] }), { text: "Only Thursdays and Fridays", tone: "quiet" }, "all of it: nothing about the group");
+  });
+
+  test("the summary reads a day as free when any quarter of it is free: part of an hour is never no time that day", () => {
+    const friday = ["09:00", "13:00"];
+    // Not placed, part-hours on one day and whole hours on another.
+    const part = person("p", { 2: [["10:30", "11:30"]], 5: [friday] });
+    assert.equal(counts.weekSummary(part, GRID), "Only Tuesdays and Fridays");
+    assert.deepEqual(counts.worthKnowing(part, [part], [], GRID, 120), { text: "Only Tuesdays and Fridays", tone: "quiet" });
+    // One day, its first free quarter after the grid opens: that quarter's own time.
+    assert.equal(counts.weekSummary(person("q", { 3: [["14:30", "21:00"]] }), GRID), "Only Wednesdays after 2:30pm");
+    // One quarter past noon is not "before noon"; a quarter that ends at noon is.
+    const mornings = (friday) => person("r", { 1: [["09:00", "11:00"]], 3: [["09:00", "11:00"]], 5: [["09:00", "10:00"], friday] });
+    assert.equal(counts.weekSummary(mornings(["11:45", "12:00"]), GRID), "Only before noon");
+    assert.equal(counts.weekSummary(mornings(["11:45", "12:15"]), GRID), "No Tuesdays or Thursdays");
+    // A weekday free for half an hour only is a day they are free on: not "No" that day.
+    const allButOne = { 1: [["09:00", "21:00"]], 2: [["09:00", "21:00"]], 3: [["13:15", "13:45"]], 4: [["09:00", "21:00"]], 6: [["09:00", "21:00"]] };
+    assert.equal(counts.weekSummary(person("s", allButOne), GRID), "No Fridays");
   });
 
   test("the summary of a week: one day, two days, before noon, every weekday but one or two", () => {
@@ -534,19 +581,19 @@ describe("4. the counts, as tables", () => {
   });
 
   test("No group possible at their campus: true, and false each way it can be", () => {
-    const lone = (extra = {}) => person("me", { 4: [["09:00", "21:00"]] }, { mainCampus: "sutton-bonington", weekdayCampuses: [], weekendCampuses: ["sutton-bonington"] }, extra);
-    const other = (uid, campuses = { mainCampus: "sutton-bonington", weekdayCampuses: [], weekendCampuses: [] }) => person(uid, { 4: [["09:00", "21:00"]] }, campuses);
-    const groups = [grp("mon", 1, "10:00", "sutton-bonington")];
+    const lone = (extra = {}) => person("me", { 4: [["09:00", "21:00"]] }, { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, extra);
+    const other = (uid, campuses = { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }) => person(uid, { 4: [["09:00", "21:00"]] }, campuses);
+    const groups = [grp("mon", 1, "10:00", "jubilee")];
     const ask = (me, everyone, gs = groups) => counts.noGroupPossible(me, everyone, gs, GRID, 120);
     const me = lone();
     assert.equal(ask(me, [me, other("o1")]), true, "two are too few to start a group");
     assert.equal(ask(me, [me, other("o1"), other("o2")]), false, "three at a time at their campus");
-    assert.equal(ask(me, [me, other("o1"), other("o2", { mainCampus: "jubilee", weekdayCampuses: ["sutton-bonington"], weekendCampuses: [] })]), false, "the third can also get there on that day");
+    assert.equal(ask(me, [me, other("o1"), other("o2", { mainCampus: "university-park", weekdayCampuses: ["jubilee"], weekendCampuses: [] })]), false, "the third can also get there on that day");
     assert.equal(ask(me, [me, other("o1"), { ...other("o2"), status: "placed", group: { id: "mon", name: "mon" } }]), true, "somebody placed does not count towards a new group");
     assert.equal(ask({ ...me, status: "placed", group: { id: "mon", name: "mon" } }, [me]), false, "placed");
-    assert.equal(ask(me, [me], [grp("thu", 4, "10:00", "sutton-bonington")]), false, "can be placed in a group that meets");
-    assert.equal(ask(lone({ campuses: { mainCampus: "sutton-bonington", weekdayCampuses: null, weekendCampuses: [] } }), [me]), false, "a list not said");
-    assert.equal(ask(lone({ campuses: { mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: [] } }), [me]), false, "names another campus");
+    assert.equal(ask(me, [me], [grp("thu", 4, "10:00", "jubilee")]), false, "can be placed in a group that meets");
+    assert.equal(ask(lone({ campuses: { mainCampus: "jubilee", weekdayCampuses: null, weekendCampuses: [] } }), [me]), false, "a list not said");
+    assert.equal(ask(lone({ campuses: { mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: [] } }), [me]), false, "names another campus");
     assert.equal(ask(lone({ campuses: { mainCampus: null, weekdayCampuses: [], weekendCampuses: [] } }), [me]), false, "no main campus");
     assert.equal(ask({ ...me, week: { kind: "none-given" } }, [me]), false, "no week to read");
     assert.deepEqual(counts.worthKnowing(me, [me], groups, GRID, 120), { text: "No group possible at their campus", tone: "warn" });
@@ -704,8 +751,8 @@ describe("6. Ask N people", () => {
     assert.deepEqual([passed.status, passed.body.error], [409, "Groups were due to go out on Wed 4 Mar, so this email can’t promise a day."]);
     assert.equal(world.mail.length, 0);
     // The day on a pinned clock.
-    assert.deepEqual(askLib.askDayOf("2027-02-17", new Date("2027-02-17T23:30:00Z")), { ok: true, day: "Wed 17 Feb" }, "the day itself, still to come in London");
-    assert.equal(askLib.askDayOf("2027-02-17", new Date("2027-02-18T00:30:00Z")).ok, false, "the next London day");
+    assert.deepEqual(askLib.askDayOf("2027-06-15", new Date("2027-06-15T22:30:00Z")), { ok: true, day: "Tue 15 Jun" }, "the day itself, still to come in London");
+    assert.equal(askLib.askDayOf("2027-06-15", new Date("2027-06-15T23:30:00Z")).ok, false, "the next London day: midnight in summer time is 11pm GMT");
     assert.equal(askLib.askDayOf(null, NOW).state, "no-day");
   });
 
@@ -756,12 +803,12 @@ describe("6. Ask N people", () => {
   });
 
   test("the email's words, exactly", () => {
-    const email = askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Mon 1 Mar", link: "https://x.invalid/free" });
+    const email = askEmail.freeAskEmail({ firstName: "Ola", courseName: "A course", day: "Tue 13 Jul", link: "https://x.invalid/free" });
     assert.deepEqual(email, {
       subject: "Two quick things before we place you in a group",
       greeting: "",
       paragraphs: [
-        "Hi Ola, we’re about to put people into groups for A course. Please check that the times you gave us are still right, and tell us which campuses you can get to. It takes a minute. We’ll place you by Mon 1 Mar.",
+        "Hi Ola, we’re about to put people into groups for A course. Please check that the times you gave us are still right, and tell us which campuses you can get to. It takes a minute. We’ll place you by Tue 13 Jul.",
       ],
       button: { label: "Check my times and campuses", href: "https://x.invalid/free" },
       signOff: { name: "NAISI", role: "" },
@@ -884,22 +931,87 @@ describe("6. Ask N people", () => {
     assert.equal(words.askedWords({ sent: 0, failed: 0, held: 1, suppressed: 1 }), "Emailed 0 people. 2 couldn’t be sent just now. Try again in a few minutes.");
   });
 
-  test("each email names the day the person's own page names: their offer's promised day, else the run's", async () => {
-    // The run's day moved later than the day the offers promised; Tam's own offer promised a day already gone.
+  test("the screen after a press, through the page's own press: one address on the do-not-email list, one send that throws", async () => {
+    reset(seed());
+    markTested();
+    unreachable();
+    world.mailFate = (args) => (args.to === "tam@example.com" ? "fail" : "sent");
+    const { view } = await viewAs("tess");
+    // The stand-in's own record of state, emptied for this page (it is the object the stand-in module holds).
+    const hooks = globalThis.__whenFreeHooks;
+    Object.assign(hooks, { state: [], at: 0, refreshed: 0 });
+    const draw = () => {
+      hooks.at = 0;
+      return pressPage.default({ view });
+    };
+    /** Every element in a drawn tree that `test` holds for, children first to last. */
+    const all = (node, test, out = []) => {
+      if (Array.isArray(node)) for (const each of node) all(each, test, out);
+      else if (node && typeof node === "object" && "props" in node) {
+        if (test(node)) out.push(node);
+        all(node.props.children, test, out);
+      }
+      return out;
+    };
+    const realFetch = globalThis.fetch;
+    const posted = [];
+    let answered = null;
+    try {
+      // The press goes to the route itself, as the admin pressing it; the test waits on the same answer the page does.
+      globalThis.fetch = (url, init) => {
+        posted.push([url, JSON.parse(init.body)]);
+        answered = call("zach", askRoute.POST, PARAMS, { body: JSON.parse(init.body) }).then((answer) => ({
+          ok: answer.status >= 200 && answer.status < 300,
+          json: async () => answer.body,
+        }));
+        return answered;
+      };
+      const [button] = all(draw(), (node) => node.props.children === "Ask 3 people" && typeof node.props.onClick === "function");
+      assert.ok(button, "the button says how many it asks: the suppressed address is not counted");
+      button.props.onClick();
+      const [dialog] = all(draw(), (node) => typeof node.props.onConfirm === "function");
+      assert.equal(dialog.props.open, true);
+      let closed = false;
+      dialog.props.onConfirm(null, () => {
+        closed = true;
+        dialog.props.onClose();
+      });
+      assert.ok(answered, "the press posted");
+      await answered;
+      for (let turn = 0; turn < 50 && !closed; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(closed, "the press came back and closed the dialog");
+      assert.deepEqual(posted, [["/api/admissions/forms/" + encodeURIComponent(TERM) + "/programmes/" + encodeURIComponent(INTAKE) + "/when-free/ask", { emails: 3 }]]);
+      assert.equal(hooks.refreshed, 1, "the page is read again");
+      const after = draw();
+      const [line] = all(after, (node) => node.type === pressPage.AskedLine);
+      assert.ok(line, "the page says how the press went");
+      assert.deepEqual(line.props.answer, { sent: 2, held: 0, suppressed: 0, failed: 1, justAsked: 0 });
+      const shown = pressPage.AskedLine(line.props);
+      assert.deepEqual([shown.type, shown.props.role, shown.props.children], ["p", "status", "Emailed 2 people. 1 couldn’t be sent just now. Try again in a few minutes."]);
+      assert.equal(all(after, (node) => typeof node.props.onConfirm === "function")[0].props.open, false);
+      assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["uma@example.com", "vic@example.com"], "only what went is said to be sent");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("each email names the day from the one function its confirm page asks: their own day ahead, their own day gone, none on their offer", async () => {
+    // The run's day is later than the day the offers promised. Tam's own offer promised a day already gone; Sol's
+    // promised none; Vic's place came by invitation.
     reset(seed({ groupsOut: "2099-02-06" }));
     world.db.seed(appPath("tam"), { ...world.db.read(appPath("tam")), result: { ...accepted(), groupsBy: "2020-03-04" } });
+    world.db.seed(appPath("sol"), { ...world.db.read(appPath("sol")), result: { ...accepted(), groupsBy: null } });
     const { reading } = await read("tess");
     const audience = await askLib.readAskAudience(world.db, reading, NOW, "Fri 6 Feb");
     const days = Object.fromEntries(audience.sendable.map((person) => [person.uid, person.day]));
-    assert.deepEqual(days, { rui: "Wed 28 Jan", sol: "Wed 28 Jan", tam: "Fri 6 Feb", uma: "Wed 28 Jan", vic: "Fri 6 Feb" });
-    for (const uid of ["rui", "sol", "uma", "vic"]) {
-      assert.equal((await freePageLib.loadFreeConfirmPage(world.db, uid, TERM, INTAKE, NOW)).placeBy, days[uid], `${uid}: the email and the page name one day`);
-    }
-    assert.equal((await freePageLib.loadFreeConfirmPage(world.db, "tam", TERM, INTAKE, NOW)).placeBy, null, "Tam's page names none: his email names the run's");
+    assert.deepEqual(days, { rui: "Wed 28 Jan", sol: "Fri 6 Feb", tam: "Fri 6 Feb", uma: "Wed 28 Jan", vic: "Fri 6 Feb" });
     await askLib.sendFreeAsks(world.db, { reading, people: audience.sendable, actor: made.sessionOf("tess"), now: NOW });
-    const said = (to) => text(renderToStaticMarkup(world.mail.find((mail) => mail.to === to).react));
-    assert.ok(said("rui@example.com").includes("We’ll place you by Wed 28 Jan."));
-    assert.ok(said("vic@example.com").includes("We’ll place you by Fri 6 Feb."));
+    const said = (uid) => text(renderToStaticMarkup(world.mail.find((mail) => mail.to === `${uid}@example.com`).react));
+    for (const [uid, why] of [["rui", "their own day ahead"], ["tam", "their own day gone"], ["sol", "none on their offer"], ["vic", "an invitation"]]) {
+      const page = await freePageLib.loadFreeConfirmPage(world.db, uid, TERM, INTAKE, NOW);
+      assert.equal(page.placeBy, days[uid], `${uid}, ${why}: the email and the page name one day`);
+      assert.ok(said(uid).includes(`We’ll place you by ${page.placeBy}.`), `${uid}, ${why}`);
+    }
   });
 
   test("somebody whose week has no time marked is Not yet, and is asked", async () => {

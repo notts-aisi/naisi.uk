@@ -29,7 +29,7 @@ export type FreeAskValues = {
   firstName: string;
   /** "AGI Strategy". */
   courseName: string;
-  /** The day they will be placed by, as their own page names it, as the site says a day: "Tue 9 Mar". */
+  /** The day they will be placed by, as their own page names it, as the site says a day: "Tue 13 Jul". */
   day: string;
   /** The absolute address of the person's confirm page. */
   link: string;
