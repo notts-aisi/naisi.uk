@@ -13,6 +13,7 @@ import ResponsiveSelect, {
 import { useAuth } from "@/auth/AuthProvider";
 import { getClientDb } from "@/lib/firebase/client";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   DEFAULT_LABELS,
   RECIPIENT_MODIFIER_LABELS,
@@ -114,6 +115,13 @@ export default function EmailDesignEditor({ templateId }: Props) {
 
   async function handleSave() {
     if (!user || !template) return;
+    // A part longer than the email draws is refused before anything is
+    // written, with the line that says which and by how much.
+    const tooLong = richTextSaveRefusal(blocks, "email");
+    if (tooLong) {
+      setError(tooLong);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

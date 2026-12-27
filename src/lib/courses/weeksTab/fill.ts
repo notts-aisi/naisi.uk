@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { normalizeCourseWeek, sanitizeWeekPlan, weekDocId } from "@/lib/firestore/courses";
 import { templateWeekFields } from "@/lib/firestore/courseTemplates";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 
 /**
  * COPYING A SAVED TEMPLATE INTO THE WEEKS OF A RUN THAT ARE EMPTY, and
@@ -182,6 +183,7 @@ export async function fillEmptyWeeks(
     }
 
     const writes: { ref: DocumentReference; data: Record<string, unknown> }[] = [];
+    const guides: { weekNumber: number; guideBlocks: ReturnType<typeof normalizeCourseWeek>["guideBlocks"] }[] = [];
     const written: number[] = [];
     const left: number[] = [];
     candidates.forEach((n, i) => {
@@ -194,6 +196,7 @@ export async function fillEmptyWeeks(
       }
       const source = byNumber.get(n) as TemplateWeek;
       const week = normalizeCourseWeek(source.id, source.data);
+      guides.push({ weekNumber: n, guideBlocks: week.guideBlocks });
       writes.push({
         ref: refs[i],
         data: {
@@ -206,6 +209,11 @@ export async function fillEmptyWeeks(
       });
       written.push(n);
     });
+
+    // A week whose guide holds a part longer than the week page draws is not
+    // copied, nor is any other: the line names the week and the part.
+    const tooLong = weekGuidesRefusal(guides);
+    if (tooLong) throw new FillRefusal(tooLong, 400);
 
     // ---- WRITES. Nothing above may follow one.
     for (const write of writes) tx.set(write.ref, write.data);

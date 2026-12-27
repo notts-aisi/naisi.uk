@@ -10,6 +10,7 @@ import {
   COURSE_FIELD_LIMITS,
   normalizeCourseWeek,
   sanitizeWeekPlan,
+  type CourseWeekDoc,
 } from "@/lib/firestore/courses";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { weekBlocksField } from "@/lib/courses/weekBlocks/model";
@@ -18,6 +19,7 @@ import { runStarted } from "@/lib/courses/olderEditor/runStarted";
 import { firstWeekMet } from "@/lib/courses/olderEditor/weekInUse";
 import { COPY_CANT_REPLACE, weekStaysPublishedWords } from "@/lib/courses/olderEditor/words";
 import { isAddressableId } from "@/lib/addressableId";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 
 /**
  * Copy-forward: clone one run's `weeks` subcollection into another run of the
@@ -214,6 +216,8 @@ export async function POST(
   }
 
   const pending: WeekWrite[] = [];
+  /** Each week the copy writes, by its number, with its guide. */
+  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"] }[] = [];
   let skipped = 0;
 
   for (const docSnap of sourceWeeks.docs) {
@@ -232,6 +236,7 @@ export async function POST(
       Math.max(1, Math.floor(rawNumber) || 1),
     );
 
+    copied.push({ weekNumber, guideBlocks: week.guideBlocks });
     pending.push({
       ref: targetWeeks.doc(docSnap.id),
       data: {
@@ -256,6 +261,11 @@ export async function POST(
       },
     });
   }
+
+  // A week whose guide holds a part longer than the week page draws is not
+  // copied, nor is any other: the line names the week and the part.
+  const tooLong = weekGuidesRefusal(copied);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   // With `overwrite`, the copy may replace weeks the run already has, so it
   // runs in one transaction with its writes: the run's weeks are read again

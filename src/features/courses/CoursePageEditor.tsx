@@ -13,6 +13,7 @@ import Switch from "@/components/ui/Switch";
 import { AdminLoadingBar, AdminPage } from "@/features/admin/adminList";
 import BlockEditor from "@/components/blocks/BlockEditor";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   COURSE_PAGE_LIMITS,
   isSafeCoverImageUrl,
@@ -345,6 +346,10 @@ export default function CoursePageEditor({ courseId }: Props) {
       if (row.dateKey) step.dateKey = row.dateKey;
       journey.push(step);
     }
+
+    // A part of the pitch longer than the page draws.
+    const tooLong = richTextSaveRefusal(page.pitchBlocks, "web");
+    if (tooLong) return { error: tooLong };
 
     const cover = page.coverImageUrl.trim();
     if (cover && !isSafeCoverImageUrl(cover)) {

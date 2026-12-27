@@ -55,6 +55,7 @@ import SurveyAfterSettings from "@/features/surveys/events/SurveyAfterSettings";
 import { STEP_WORDS, asksMissed, questionProblems, setUpSummaryWords, setUpWords, settingsOf, timesOf, whoAt } from "@/lib/surveys/events/after";
 import type { SurveyItem } from "@/lib/surveys/items";
 import BlockEditor from "@/components/blocks/BlockEditor";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import ImageUpload from "@/components/blocks/ImageUpload";
 import {
   approveEvent,
@@ -746,6 +747,10 @@ export default function EventEditor({ eventId, announcementsQueued = false, surv
     if (!dirty) return;
     const limitProblem = signupFormLimitError();
     if (limitProblem) throw new Error(limitProblem);
+    // A part of the description longer than the event page draws: nothing is
+    // saved, who it is for included, and the line says which part.
+    const tooLong = richTextSaveRefusal(blocks, "web");
+    if (tooLong) throw new Error(tooLong);
     // The form as it stands when Save is pressed. Once the write has landed
     // this is what the form was last given, so none of it counts as an
     // unsaved change any more and the stored event can arrive over it.

@@ -8,6 +8,7 @@ import {
   COURSE_FIELD_LIMITS,
   normalizeCourseWeek,
   sanitizeWeekPlan,
+  type CourseWeekDoc,
 } from "@/lib/firestore/courses";
 import {
   COURSE_TEMPLATES_COLLECTION,
@@ -19,6 +20,7 @@ import { runGuideFields } from "@/lib/courses/guide/model";
 import { isAddressableId } from "@/lib/addressableId";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { FillRefusal, fillEmptyWeeks } from "@/lib/courses/weeksTab/fill";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 import { FILL_ONLY_FOR_LEAD } from "@/lib/courses/weeksTab/words";
 import { firstWeekMet } from "@/lib/courses/olderEditor/weekInUse";
 import { weekStaysPublishedWords } from "@/lib/courses/olderEditor/words";
@@ -295,6 +297,8 @@ export async function POST(
   // would be waste.
   const pending: WeekWrite[] = [];
   const incomingIds = new Set<string>();
+  /** Each week the copy writes, by its number, with its guide. */
+  const copied: { weekNumber: number; guideBlocks: CourseWeekDoc["guideBlocks"] }[] = [];
   for (const docSnap of sourceWeeks.docs) {
     const week = normalizeCourseWeek(docSnap.id, docSnap.data() ?? {});
     incomingIds.add(docSnap.id);
@@ -303,6 +307,7 @@ export async function POST(
       COURSE_FIELD_LIMITS.maxWeekPlanEntries,
       Math.max(1, Math.floor(rawNumber) || 1),
     );
+    copied.push({ weekNumber, guideBlocks: week.guideBlocks });
     pending.push({
       // The SNAPSHOT's doc id, never `weekDocId(weekNumber)` — the
       // id-preserving half of the invariant (see the module comment).
@@ -315,6 +320,11 @@ export async function POST(
       },
     });
   }
+
+  // A week whose guide holds a part longer than the week page draws is not
+  // copied, nor is any other: the line names the week and the part.
+  const tooLong = weekGuidesRefusal(copied);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   let outcome: { created: number; replaced: number; removedIds: string[] };
   try {

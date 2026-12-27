@@ -5,6 +5,7 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { canApproveEvent } from "@/lib/firestore/users";
 import { sanitizeBlocks } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   FOOD_TAGS,
   asCoverBranding,
@@ -160,6 +161,10 @@ export async function POST(
     typeof body.posterUrl === "string" && body.posterUrl ? body.posterUrl : null;
 
   const newBlocks = sanitizeBlocks(body.blocks);
+  // A part longer than the event page draws is refused with the editor's own
+  // line, before anything is written.
+  const tooLong = richTextSaveRefusal(newBlocks, "web");
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   // Range-check the authored per-question limits here rather than in
   // `isValidQuestion`, which is the filter behind `sanitizeSignupForm`: a check

@@ -11,6 +11,7 @@ import { getClientDb } from "@/lib/firebase/client";
 import type { CirculationDoc } from "@/lib/firestore/circulations";
 import {
   answerIsEmpty,
+  bodyBlocksOf,
   questionsOf,
   sanitizeItems,
   validateWorksheetItems,
@@ -18,6 +19,7 @@ import {
   type WorksheetQuestion,
 } from "@/lib/firestore/worksheets";
 import { own } from "@/lib/applications/keys";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import WorksheetEditor from "../editor/WorksheetEditor";
 import { useCirculationResponses } from "../hooks/useCirculationResponses";
 import styles from "./CopyEditor.module.css";
@@ -104,11 +106,16 @@ export default function CopyEditor({ circulation }: Props) {
 
   const save = useCallback(
     async (next: WorksheetItem[]) => {
+      // `clampLimits: false` on the SAVING path, as the library editor does:
+      // an out-of-range number is stored as typed and reported under the row
+      // by `validateWorksheetItems`, rather than changed under the author.
+      const items = sanitizeItems(next, { clampLimits: false });
+      // A part of a body longer than the page draws is refused before anything
+      // is written; the autosave says so where it reports a change not stored.
+      const refused = richTextSaveRefusal(bodyBlocksOf(items), "web");
+      if (refused) throw new Error(refused);
       await updateDoc(doc(getClientDb(), "circulations", circulation.id), {
-        // `clampLimits: false` on the SAVING path, as the library editor does:
-        // an out-of-range number is stored as typed and reported under the row
-        // by `validateWorksheetItems`, rather than changed under the author.
-        items: sanitizeItems(next, { clampLimits: false }),
+        items,
         // The stamp the "tell them" message hangs off, and the only record that
         // the copy diverged from the worksheet it came from.
         itemsEditedAt: serverTimestamp(),

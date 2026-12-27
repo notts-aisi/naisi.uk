@@ -20,6 +20,7 @@ import {
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { runGuideFields } from "@/lib/courses/guide/model";
 import { isAddressableId } from "@/lib/addressableId";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 import { programmeLedBy } from "@/lib/courses/programmeLead";
 import { courseTemplateRows, loadTemplateList, type TemplateListRow } from "@/lib/courses/weeksTab/templates";
 
@@ -248,6 +249,12 @@ export async function POST(
     typeof run.label === "string" ? run.label : "",
     memberCount,
   );
+
+  // A week whose guide holds a part longer than the week page draws is not
+  // saved into a template, nor is any other: the line names the week and the
+  // part.
+  const tooLong = weekGuidesRefusal(weeks);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   // ---- Write the snapshot.
   const courseTitle = typeof course.title === "string" ? course.title : "";

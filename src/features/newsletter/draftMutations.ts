@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 import { getClientAuth, getClientDb } from "@/lib/firebase/client";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 
 function actingUid(): string {
   const uid = getClientAuth().currentUser?.uid;
@@ -52,6 +53,13 @@ export async function updateDraft(
   id: string,
   fields: Partial<{ subject: string; blocks: Block[] }>,
 ) {
+  // A part longer than the email draws is refused before anything is
+  // written, with the line that says which and by how much. A newsletter is
+  // drawn in email only.
+  if (fields.blocks !== undefined) {
+    const refused = richTextSaveRefusal(fields.blocks, "email");
+    if (refused) throw new Error(refused);
+  }
   const db = getClientDb();
   const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
   if (fields.subject !== undefined) patch.subject = fields.subject.trim();

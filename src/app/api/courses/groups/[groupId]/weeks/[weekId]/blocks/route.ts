@@ -30,6 +30,7 @@ import {
   type CourseWeekDoc,
 } from "@/lib/firestore/courses";
 import { templateWeekFields } from "@/lib/firestore/courseTemplates";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 
 /**
  * A WEEK FOR ONE GROUP, BY MARKDOWN: copy the week as Markdown, change
@@ -293,6 +294,10 @@ export async function PUT(req: Request, ctx: Params) {
           409,
         );
       }
+      // A run's week whose guide holds a part longer than the week page draws
+      // is not copied: the line names the week and the part.
+      const tooLong = weekGuidesRefusal([canonical]);
+      if (tooLong) throw new SaveRefusal(tooLong, 400);
       // The one copy function, then the paste's blocks and title in place of the run's.
       tx.create(copyRef, {
         ...templateWeekFields(canonical),

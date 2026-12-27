@@ -567,6 +567,16 @@ export function questionsOf(items: WorksheetItem[]): WorksheetQuestion[] {
 }
 
 /**
+ * Every block of every question's and section's body, in the order the editor
+ * shows them: what a save asks `richTextSaveRefusal` about (bodies are drawn
+ * on pages only), so its "Text block k" counts the worksheet's rich text
+ * blocks from the top.
+ */
+export function bodyBlocksOf(items: readonly WorksheetItem[]): Block[] {
+  return items.flatMap((item) => (item.kind === "pageBreak" ? [] : item.body));
+}
+
+/**
  * Split the items into the pages the respond view renders, one per page break.
  *
  * A page break is a SEPARATOR, not a page, so a break as the first item, as

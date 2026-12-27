@@ -13,6 +13,7 @@ import { getClientAuth, getClientDb } from "@/lib/firebase/client";
 import { newSurveyAfter, type StoredSurveyAfter } from "@/lib/events/surveyAfter";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
 import { sanitizeSignupForm } from "@/lib/firestore/events";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import type {
   CoverBranding,
   CoverLogoColor,
@@ -106,6 +107,13 @@ type EditableEventFields = Partial<{
 }>;
 
 export async function updateEvent(id: string, fields: EditableEventFields) {
+  // A part longer than the event page draws is refused before anything is
+  // written, with the line that says which and by how much. The description
+  // is drawn on pages only.
+  if (fields.blocks !== undefined) {
+    const refused = richTextSaveRefusal(fields.blocks, "web");
+    if (refused) throw new Error(refused);
+  }
   const db = getClientDb();
   const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
   if (fields.title !== undefined) patch.title = fields.title.trim();

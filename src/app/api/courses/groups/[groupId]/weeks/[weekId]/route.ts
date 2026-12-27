@@ -23,6 +23,7 @@ import {
   type Material,
 } from "@/lib/firestore/courses";
 import { sanitizeBlocks } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 
 /**
@@ -429,7 +430,12 @@ export async function PATCH(
     if (body.guideBlocks.length > LIMITS.maxGuideBlocks) {
       return fieldError(`A week holds at most ${LIMITS.maxGuideBlocks} guide blocks.`);
     }
-    patch.guideBlocks = sanitizeBlocks(body.guideBlocks);
+    const guideBlocks = sanitizeBlocks(body.guideBlocks);
+    // A part longer than the week page draws is refused with the editor's
+    // own line, before anything is written.
+    const tooLong = richTextSaveRefusal(guideBlocks, "web");
+    if (tooLong) return fieldError(tooLong);
+    patch.guideBlocks = guideBlocks;
   }
 
   if (Object.keys(patch).length === 0) {
