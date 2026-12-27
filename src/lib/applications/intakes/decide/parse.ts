@@ -27,6 +27,16 @@ const bad = (error: string = BODY_NOT_READ): { ok: false; error: string } => ({ 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown, max: number): string | null => (v === undefined || v === null ? "" : typeof v === "string" ? v.trim().slice(0, max) : null);
 
+/**
+ * The sender's yes to going past the number of places, after they were asked.
+ * Only a strict `true` is a yes; absent is no; anything else is refused, so a
+ * body that cannot say which is never read as either.
+ */
+function confirmation(v: unknown): boolean | null {
+  if (v === undefined || v === false) return false;
+  return v === true ? true : null;
+}
+
 /** A real civil date, "2027-02-01". */
 function isCivilDate(v: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -77,11 +87,12 @@ export function parseDecideChange(body: unknown): Parsed<DecideChange> {
 }
 
 /** A send of one application, with the admin's own message when it is a second place. */
-export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string }> {
+export function parseSendOne(body: unknown): Parsed<{ uid: string; message: string; confirmOverPlaces: boolean }> {
   if (!isRecord(body) || !isIdPart(body.uid)) return bad();
   const message = text(body.message, DECIDE_LIMITS.message);
-  if (message === null) return bad();
-  return { ok: true, value: { uid: body.uid, message } };
+  const confirmOverPlaces = confirmation(body.confirmOverPlaces);
+  if (message === null || confirmOverPlaces === null) return bad();
+  return { ok: true, value: { uid: body.uid, message, confirmOverPlaces } };
 }
 
 /** A reversal: why, and the admin's message to the person. Both are checked for being there inside the writer too. */
@@ -125,10 +136,12 @@ export function parseAssessPart(body: unknown): Parsed<{ part: "claude" | "pangr
  * or names no list is refused, never read as "every row": the one input that
  * narrows a bulk send must not fail open.
  */
-export function parseSendAll(body: unknown): Parsed<{ uids: string[] }> {
+export function parseSendAll(body: unknown): Parsed<{ uids: string[]; confirmOverPlaces: boolean }> {
   if (!isRecord(body)) return bad();
   if (!Array.isArray(body.uids) || body.uids.length > DECIDE_LIMITS.maxSendAll || !body.uids.every(isIdPart)) return bad();
-  return { ok: true, value: { uids: [...new Set(body.uids as string[])] } };
+  const confirmOverPlaces = confirmation(body.confirmOverPlaces);
+  if (confirmOverPlaces === null) return bad();
+  return { ok: true, value: { uids: [...new Set(body.uids as string[])], confirmOverPlaces } };
 }
 
 /** Send a sent decision's email again: who. */

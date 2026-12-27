@@ -802,7 +802,6 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/route.ts", { of: "a course", why: "what Ready to send names: the course it is for" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", { of: "a course", why: "what a test of an outcome email names: the course it is for" }],
   ["src/features/applications/intakeReview/DecidePanel.tsx", { of: "a course", why: "the decide panel's templates: the course the application is for" }],
-  ["src/features/applications/intakeReview/ReadyToSendScreen.tsx", { of: "a course", why: "the second-place message's template: the course it is for" }],
   ["src/lib/applications/intakes/decide/sendOne.ts", { of: "a course", why: "what a send names for its email: the course it was sent to" }],
   ["src/lib/applications/intakes/decide/words.ts", { of: "a course", why: "the outcome emails' sentences: the course they are about" }],
   ["src/lib/email/intakeOutcome.ts", { of: "a course", why: "what an outcome email names: the course it is for" }],

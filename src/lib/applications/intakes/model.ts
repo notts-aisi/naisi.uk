@@ -282,7 +282,10 @@ export const INTAKE_LIMITS = {
  *    switched;
  *  - it FAILS CLOSED: a stored date that cannot be read, or a clock reading
  *    that is not a time, reads `closed`, never `open`;
- *  - `running` and `completed` come from its run's own status, and win.
+ *  - `completed` comes from its run's own status, and wins. `running` comes
+ *    from it too, and on a per-course term is shown only where the switch and
+ *    the dates take no applications anyway: a run under way never closes an
+ *    intake (on Autumn's combined form it wins, as it always has).
  */
 export type IntakeStatus = "draft" | "open" | "past-deadline" | "closed" | "running" | "completed";
 

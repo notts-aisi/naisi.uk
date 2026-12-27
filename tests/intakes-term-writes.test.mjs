@@ -90,7 +90,7 @@ const WRITERS = {
   "src/lib/applications/intakes/apply/replyStore.ts#recordIntakeReply": {
     asks: false,
     why:
-      "records one person's answer to what they were sent, and moves their place on the intake's run: it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
+      "records one person's answer to what they were sent, and moves their place on the intake's run (and a draft run on to Applications open when an invitation is taken up): it asks through openContext (loadApplyContext, then termRefusesWrites of the term it read), the first call inside its transaction and before any write, so the asking is the one function the applicant writers share",
   },
   "src/lib/applications/intakes/apply/accessRequirements.ts#saveOwnTermAccessRequirements": {
     asks: false,
@@ -144,7 +144,7 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/decide/invite.ts#applyInvitation": {
     asks: false,
-    why: "is called only from inside the transactions of inviteToIntake and sendDecision, each of which asks termRefusesWrites of the term it read before this writes the one record it planned",
+    why: "is called only from inside the transactions of inviteToIntake and sendDecision, each of which asks termRefusesWrites of the term it read before this writes the one record it planned, and moves a draft run that plan read on to Applications open",
   },
   "src/lib/applications/intakes/decide/assess.ts#claim": {
     asks: "in-transaction",
@@ -160,7 +160,7 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/decide/handOver.ts#applyHandOver": {
     asks: false,
-    why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned",
+    why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned, with the run's counts and, for a draft run, its move on to Applications open",
   },
   "src/lib/applications/intakes/decide/outcomeRecord.ts#recordOutcomeTest": {
     asks: false,

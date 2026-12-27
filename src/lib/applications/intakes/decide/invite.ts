@@ -8,9 +8,12 @@ import { normaliseIntakeSettings } from "../normalise";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { storedReplySaysAnswered, storedResultSaysSent } from "../apply/outcome";
 import type { IntakeEntry, IntakeSettingsDoc } from "../model";
+import { isId } from "../../keys";
+import { readRun, runRef, runStanding } from "../../handover/run";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
 import { readDecisionFacts } from "./facts";
+import { OFFER_MOVES_DRAFT_TO, offerOpening } from "../offerOpening";
 import { NEEDS_THE_MESSAGE, NOT_FOUND_ERROR, SECOND_PLACE_ADMIN_ONLY, testFirst } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { holdsAPlace } from "./state";
@@ -32,6 +35,13 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * address), and that the Invitation email has been tested for this intake.
  * The email goes after the commit, once, behind a claimed marker on the
  * record. Accepting or declining is the applicant's package's.
+ *
+ * AN INVITATION IS AN OFFER, so it never starts the intake's run either: a
+ * run that is still a draft (and stands, for the intake's course) is moved on
+ * to Applications open in the same transaction, past the week id check every
+ * exit from draft meets (`../offerOpening.ts`), so accepting it
+ * never meets a draft. A run that does not stand is left alone, and the
+ * acceptance says so in its own words, as before.
  */
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
@@ -56,6 +66,8 @@ export type InvitationPlan = {
   message: string;
   /** A withdrawn invitation is there: the new one replaces it whole, so nothing of the old record (its mark above all) survives. */
   overwrite: boolean;
+  /** The intake's run, when it is still a draft that this invitation moves on to Applications open; null otherwise. */
+  opensRun: DocumentReference | null;
 };
 
 /**
@@ -111,9 +123,21 @@ export async function planInvitation(
   }
   const kind = secondPlace ? "second-place" : "invitation";
   if (!settings || !outcomeTestIsCurrent(kind, settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL[kind]));
+  // The intake's run, read here with the rest: a draft that stands is moved on by this offer, unless its week ids stop it.
+  let opensRun: DocumentReference | null = null;
+  if (entry.runId && isId(entry.runId)) {
+    const ref = runRef(db, entry.runId);
+    const snap = await tx.get(ref);
+    const read = snap.exists ? readRun(snap.id, snap.data()) : null;
+    if (read && runStanding(read, entry.courseId).ok) {
+      const opening = offerOpening(read.run);
+      if (opening.opens && opening.blocked) return refuse(409, opening.blocked);
+      if (opening.opens) opensRun = ref;
+    }
+  }
   return {
     ok: true,
-    plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId, secondPlace, message: secondPlace ? message : "", overwrite: withdrawn },
+    plan: { appRef, email: account.email, displayName: account.displayName ?? "", settings, courseId: entry.courseId, secondPlace, message: secondPlace ? message : "", overwrite: withdrawn, opensRun },
   };
 }
 
@@ -142,6 +166,8 @@ export function applyInvitation(tx: Transaction, plan: InvitationPlan, input: { 
   // A full overwrite (never a merge) over a withdrawn invitation, so nothing of the old record carries into the new one.
   if (plan.overwrite) tx.set(plan.appRef, record);
   else tx.create(plan.appRef, record);
+  // An offer moves a draft run on, never further: the status the person lands in while applications stay open.
+  if (plan.opensRun) tx.update(plan.opensRun, { status: OFFER_MOVES_DRAFT_TO, updatedAt: FieldValue.serverTimestamp() });
 }
 
 export async function inviteToIntake(

@@ -332,7 +332,7 @@ export function termDocuments(now = new Date()) {
   set(SETS.draftOwn, { type: "programme", programmeId: INTAKE.draft }, "Draft course", [q("why", "Why this course?", { type: "short" })]);
 
   const meta = [
-    // Not a draft: an acceptance that would start a draft run is an admin's to send, which a lead is not.
+    // Applications open is the status the first offer moves a draft run to; the drafts below move there with their first offer.
     [INTAKE.foundations, COURSE.foundations, RUN.foundations, "Foundations Fellowship", "fellowship", "agi-strategy", "applications-open"],
     [INTAKE.policy, COURSE.policy, RUN.policy, "Policy Fellowship", "fellowship", "technical-ai-safety", "draft"],
     [INTAKE.incubator, COURSE.incubator, RUN.incubator, "Research Incubator", "incubator", "alignment", "draft"],

@@ -10,16 +10,19 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
- * Send one decided application: `{ uid, message }`, where `message` is the
- * admin's own words and is only read for a second place.
+ * Send one decided application: `{ uid, message, confirmOverPlaces? }`, where
+ * `message` is the admin's own words and is only read for a second place.
  *
  * ONE TRANSACTION writes the decision's stamp and the person's own `result`
  * together (and, for an accept, hands them onto the intake's run), asking
  * again who may, whether the term takes writes, whether the decision is
  * waiting, whether that kind's email has been tested for this intake, and
- * whether it is a second place (an admin's alone, with their message). The
- * email goes AFTER the commit, once, behind a claimed marker. A decline sends
- * nobody anything.
+ * whether it is a second place (an admin's alone, with their message). An
+ * acceptance that would take the places held past the number set on the
+ * intake is not sent: the answer is a 409 whose sentence is the question and
+ * whose `overPlaces` carries the two numbers, and the same send goes when it
+ * is made again with `confirmOverPlaces: true`. The email goes AFTER the
+ * commit, once, behind a claimed marker. A decline sends nobody anything.
  *
  * In order: a view-as session is refused; the session (401); the ids; the body
  * (400); a throttle; the transaction ("Not found" for anybody who may not).
@@ -38,8 +41,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
   const db = getAdminDb();
   if (!db) return notConfigured();
   try {
-    const sent = await sendDecision(db, user, roundId, programmeId, parsed.value.uid, { message: parsed.value.message });
-    if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: sent.status, headers: NOT_KEPT });
+    const sent = await sendDecision(db, user, roundId, programmeId, parsed.value.uid, { message: parsed.value.message, confirmOverPlaces: parsed.value.confirmOverPlaces });
+    if (!sent.ok) {
+      return NextResponse.json({ error: sent.error, ...(sent.overPlaces ? { overPlaces: sent.overPlaces } : {}) }, { status: sent.status, headers: NOT_KEPT });
+    }
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, sent.value);
     return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why, ...(sent.value.accountStillWaiting ? { accountStillWaiting: true } : {}) }, { headers: NOT_KEPT });
   } catch (err) {

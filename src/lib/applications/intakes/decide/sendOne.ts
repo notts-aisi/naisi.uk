@@ -28,10 +28,13 @@ import {
   NOT_SENT_APPLICATION,
   ONLY_THE_INVITED_COURSES_DECIDERS,
   SECOND_PLACE_ADMIN_ONLY,
+  overPlacesQuestion,
   testFirst,
   type DecideOutcome,
+  type OverPlaces,
 } from "./model";
 import { outcomeTestIsCurrent } from "./outcomeTest";
+import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { Done, Refusal } from "./store";
@@ -54,7 +57,19 @@ import type { Done, Refusal } from "./store";
  *  - it is a SECOND PLACE (an accept for somebody who already holds a place
  *    on another intake of the term) and the caller is not an admin, or the
  *    admin has not written their message;
- *  - it is an accept and the person cannot be handed onto the intake's run.
+ *  - it is an accept and the person cannot be handed onto the intake's run;
+ *  - it is an accept, the intake has a number of places, the places held
+ *    with this one would go past it, and the caller has not said yes to
+ *    that (`confirmOverPlaces`). The refusal carries the two numbers, and the
+ *    same send made again with the yes goes. The count is read INSIDE this
+ *    transaction (`./places.ts`), so two sends racing for the last place
+ *    meet: whichever commits second has read the first one's result and is
+ *    asked.
+ *
+ * ANY DECIDER'S ACCEPTANCE IS SENT, the first or not, an admin's or the
+ * lead's (a second place stays an admin's). Sending one never starts the
+ * course's run and never closes applications: a run still a draft moves on to
+ * Applications open in the same transaction (`./handOver.ts`).
  *
  * It then writes TOGETHER: the decision (`sentAt`, `sentByUid`, one entry in
  * `sent`) and the person's `result`, and for an accept the hand-over onto the
@@ -128,19 +143,22 @@ export function decisionStillStands(sent: Pick<SentDecision, "marker" | "markerO
 /** What became of an email: whether it went, and if not, in a few words why. */
 export type Delivery = { emailed: boolean; why: string | null };
 
+/** A refusal of a send, which carries the two numbers when it is the question about going past the places. */
+export type SendRefusal = Refusal & { overPlaces?: OverPlaces };
+
 export async function sendDecision(
   db: Firestore,
   actor: SessionUser,
   termId: string,
   intakeId: string,
   uid: string,
-  input: { message: string },
+  input: { message: string; confirmOverPlaces?: boolean },
   now: Date = new Date(),
-): Promise<Done<SentDecision> | Refusal> {
+): Promise<Done<SentDecision> | SendRefusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return { ok: false, status: 404, error: NOT_FOUND_ERROR };
   const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
 
-  return db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
+  return db.runTransaction(async (tx): Promise<Done<SentDecision> | SendRefusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
@@ -203,8 +221,16 @@ export async function sendDecision(
     // Approvals page's own writer asks it, and not of a session made before a change of role.
     const approver = account && isWaiting(account) ? await tx.get(db.collection("users").doc(actor.uid)) : null;
 
-    const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now, roleOnIntake(actor, facts.access) === "admin") : null;
+    const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now) : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
+
+    // PLACES, COUNTED, in this transaction: an acceptance that would take the places held past the number set is
+    // asked about first, whoever sends it. Everybody else's applications are counted, and this one is added.
+    if (outcome === "accept" && entry.places !== null && input.confirmOverPlaces !== true) {
+      const count = countPlaces(entry.places, await readPlaceHolders(db, termId, intakeId, tx), { termId, intakeId, exceptUid: uid });
+      const over = overPlaces(count, 1);
+      if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
+    }
 
     // Everything is read; now write, together.
     const words = secondPlace ? message : decision.message;

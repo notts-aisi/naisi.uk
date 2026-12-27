@@ -548,11 +548,22 @@ describe("where an intake is, from its switch and its dates", () => {
     assert.equal(await stage(at("2027-01-10T12:00:00Z"), { applications: "closed" }), "closed");
   });
 
-  test("a date nobody can read, and a run that is running, read as closed", async () => {
+  test("a date nobody can read reads as closed", async () => {
     assert.equal(await stage(at("2027-01-10T12:00:00Z"), { applyBy: "not a date" }), "closed");
-    planted();
-    world.db.poke(`courseRuns/${RUN.agiSpring}`, { status: "running" });
-    assert.equal(intakeOf(await read(at("2027-01-10T12:00:00Z")), INTAKE).stage, "closed");
+  });
+
+  test("a run that is running closes nothing: the switch and the dates say where the intake is; a run that has finished closes it", async () => {
+    const underWay = async (now, first = {}, status = "running") => {
+      planted({ first });
+      world.db.poke(`courseRuns/${RUN.agiSpring}`, { status });
+      return intakeOf(await read(now), INTAKE).stage;
+    };
+    assert.equal(await underWay(at("2027-01-10T12:00:00Z")), "open");
+    assert.equal(await underWay(at("2027-02-02T12:00:00Z")), "past-apply-by");
+    assert.equal(await underWay(at("2027-01-02T12:00:00Z")), "not-open");
+    assert.equal(await underWay(at("2027-01-10T12:00:00Z"), { applications: "closed" }), "closed");
+    assert.equal(await underWay(at("2027-01-10T12:00:00Z"), {}, "applications-open"), "open");
+    assert.equal(await underWay(at("2027-01-10T12:00:00Z"), {}, "completed"), "closed");
   });
 });
 
