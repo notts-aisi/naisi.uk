@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
+import { SearchInput } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { OfferPill, OffersView } from "@/lib/applications/intakes/decide/offers";
@@ -27,20 +29,14 @@ import styles from "./offers.module.css";
  * pressable, since nothing would be listening; a name typed into the search
  * before then is kept, and read when the page comes alive.
  *
+ * Its controls are the kit's: the search box (`SearchInput`), the filters
+ * (`Select`) and "Show more" (`Button`).
+ *
  * ON A PHONE the table is drawn a card a row: the person and the line under
  * their name, then the four pills, each said with its column's name, so
- * nothing is behind a sideways scroll. The filters scroll inside their own
- * row. The page never scrolls sideways.
+ * nothing is behind a sideways scroll. Each name is a 44px target. The
+ * filters scroll inside their own row. The page never scrolls sideways.
  */
-
-function SearchIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.searchIcon}>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="M16 16l4 4" />
-    </svg>
-  );
-}
 
 /** One pill and the line under it, with its column's name for a screen reader (and shown on a phone). */
 function PillCell({ pill, column }: { pill: OfferPill; column: string }) {
@@ -87,21 +83,16 @@ export default function OffersScreen({ view }: { view: OffersView }) {
             </h2>
             <p className={styles.sentence}>{view.head}</p>
           </div>
-          <label className={styles.search}>
-            <span className={styles.srOnly}>{OFFERS_WORDS.find}</span>
-            <SearchIcon />
-            <input
-              ref={searchBox}
-              type="search"
-              className={styles.searchInput}
-              placeholder={OFFERS_WORDS.find}
-              maxLength={200}
-              onInput={(event) => {
-                setSearch(event.currentTarget.value);
-                setShown(OFFERS_PAGE_SIZE);
-              }}
-            />
-          </label>
+          <SearchInput
+            ref={searchBox}
+            label={OFFERS_WORDS.find}
+            className={styles.search}
+            maxLength={200}
+            onInput={(event) => {
+              setSearch(event.currentTarget.value);
+              setShown(OFFERS_PAGE_SIZE);
+            }}
+          />
         </div>
 
         <div className={styles.filters} role="group" aria-label={OFFERS_WORDS.filters}>
@@ -170,9 +161,9 @@ export default function OffersScreen({ view }: { view: OffersView }) {
             {showingOffers(drawn.length, matching.length)} {OFFERS_WORDS.never}
           </p>
           {drawn.length < matching.length ? (
-            <button type="button" className={styles.showMore} disabled={!live} onClick={() => setShown((was) => was + OFFERS_PAGE_SIZE)}>
+            <Button type="button" variant="ghost" disabled={!live} onClick={() => setShown((was) => was + OFFERS_PAGE_SIZE)}>
               {OFFERS_WORDS.showMore}
-            </button>
+            </Button>
           ) : null}
         </div>
       </section>

@@ -80,3 +80,37 @@
 
 .hint { font-size: var(--text-sm); color: var(--color-text-muted); }
 .error { font-size: var(--text-sm); color: var(--color-danger-text); }
+
+/* The search box (`SearchInput`): the field with a magnifier inside its
+   leading edge. The field keeps its 44px floor, its ring and its 16px words. */
+.searchBox {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.search {
+  padding-left: 2.5rem;
+}
+
+/* Its words for a screen reader. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

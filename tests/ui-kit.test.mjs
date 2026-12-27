@@ -156,6 +156,8 @@ const REGISTER = {
   "components/ui/Skeleton.tsx": "loading: the shape that stands in, for a block or a list",
   "components/ui/SegmentedControl.tsx": "a control with several states shown at once, one press picks",
   "components/ui/Select.tsx": "a value from a list in a form",
+  // ADDED (December 2026).
+  "components/ui/Input.tsx": "a field to type into, and the search box drawn from it (SearchInput)",
 };
 
 describe("the register", () => {
@@ -794,6 +796,56 @@ describe("choosing one of several", () => {
 // ---------------------------------------------------------------------------
 // 5. The empty state
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// The search box (ADDED, December 2026)
+// ---------------------------------------------------------------------------
+
+describe("the search box", () => {
+  test("the kit's field drawn as a search, named for a screen reader, the magnifier hidden, the name its placeholder unless one is given", async () => {
+    const { SearchInput } = await loadTs("components/ui/Input.tsx");
+    const html = draw(SearchInput, { label: "Find a person", className: "where", maxLength: 200 });
+    assert.match(html, /^<label class="searchBox where"><span class="srOnly">Find a person<\/span><svg[^>]*aria-hidden="true"[^>]*class="searchIcon"/);
+    const field = /<input [^>]*\/>/.exec(html)[0];
+    for (const part of ['type="search"', 'placeholder="Find a person"', 'class="control search"']) assert.ok(field.includes(part), `${part} in ${field}`);
+    assert.match(field, /max[lL]ength="200"/, "the field's own props reach it");
+    assert.equal(textOf(html), "Find a person");
+    // A placeholder of the caller's own wins; nothing a caller hands in makes it anything but a search.
+    const own = draw(SearchInput, { label: "Search", placeholder: "Names only", type: "text" });
+    assert.ok(own.includes('placeholder="Names only"') && own.includes('type="search"'), own);
+    assert.match(own, /^<label class="searchBox">/);
+  });
+
+  test("its field keeps the kit field's 44px floor and ring; the magnifier sits inside it and takes no press", () => {
+    const css = cssOf("components", "ui", "Input.module.css");
+    assert.match(ruleOf(css, ".control"), /min-height: 2\.75rem;/);
+    assert.match(ruleOf(css, ".search"), /padding-left: 2\.5rem;/);
+    assert.match(ruleOf(css, ".searchBox"), /position: relative;/);
+    assert.match(ruleOf(css, ".searchIcon"), /pointer-events: none;/);
+    assert.match(ruleOf(css, ".searchIcon"), /position: absolute;/);
+  });
+
+  test("the field drawn for every other caller is as it was", async () => {
+    const { Input, Textarea, Select } = await loadTs("components/ui/Input.tsx");
+    assert.equal(draw(Input, { id: "x" }), '<input id="x" class="control "/>');
+    assert.equal(draw(Input, { id: "x", className: "wide" }), '<input id="x" class="control wide"/>');
+    assert.equal(draw(Textarea, { id: "y" }), '<textarea id="y" class="control textarea "></textarea>');
+    assert.equal(draw(Select, { id: "z" }), '<select id="z" class="control select "></select>');
+  });
+
+  test("an intake's Offers draws the kit's controls: the search box, the filters and Show more, and none of its own", () => {
+    const source = stripSource(read("features", "applications", "intakeReview", "OffersScreen.tsx"), { keepStrings: true });
+    assert.match(source, /import \{ SearchInput \} from "@\/components\/ui\/Input";/);
+    assert.match(source, /import Button from "@\/components\/ui\/Button";/);
+    assert.match(source, /import Select from "@\/components\/ui\/Select";/);
+    assert.match(source, /<SearchInput\b/);
+    assert.match(source, /<Button type="button" variant="ghost"/);
+    assert.doesNotMatch(source, /<input\b|<button\b|<select\b/);
+    // Each name is a 44px target on a phone.
+    const css = cssOf("features", "applications", "intakeReview", "offers.module.css");
+    assert.match(css.slice(css.lastIndexOf("@media")), /\.name \{\s*min-height: 44px;/);
+  });
+});
 
 describe("the empty state", () => {
   test("a sentence, an optional second line and an optional action, in that order", () => {
