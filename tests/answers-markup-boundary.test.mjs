@@ -132,6 +132,10 @@ const MATHS_READERS = new Map([
     "tests/answers-markup-boundary.test.mjs",
     "names the module to hold this list and the rules round it; it hands questionSegments no text",
   ],
+  [
+    "tests/raw-html-sinks.test.mjs",
+    "names the module's address to recognise the one place a maths segment's markup is drawn; it loads nothing from it and hands questionSegments no text",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

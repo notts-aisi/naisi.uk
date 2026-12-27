@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
+import Modal from "@/components/ui/Modal";
 import { Field, Input } from "@/components/ui/Input";
 import Notice from "@/components/ui/Notice";
 import SectionTabs from "@/components/ui/SectionTabs";
@@ -75,7 +76,7 @@ export default function DraftEditor({ draftId }: Props) {
     | { kind: "sent"; addresses: string[] }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
-  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     const db = getClientDb();
@@ -259,33 +260,31 @@ export default function DraftEditor({ draftId }: Props) {
     }
   }
 
-  async function onOpenPreview() {
-    setPreviewBusy(true);
-    try {
-      const res = await fetch("/api/newsletter/preview", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ subject, blocks, previewName }),
-      });
-      if (!res.ok) {
-        const msg = await res.text().catch(() => "");
-        setError(`Preview failed (${res.status})${msg ? `: ${msg.slice(0, 200)}` : ""}`);
-        return;
-      }
-      const html = await res.text();
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      const win = window.open(url, "_blank", "noopener,noreferrer");
-      if (!win) {
-        setError("Couldn't open the preview. Check your browser's popup blocker.");
-      }
-      // Revoke the URL after the new tab has had a chance to load it.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Preview error");
-    } finally {
-      setPreviewBusy(false);
-    }
-  }
+  // The full-size preview is the same sandboxed frame as the Preview tab, in
+  // a panel the height of the window. Its frame is mounted only while the
+  // panel is open, so a closed panel asks the server for nothing.
+  const fullPreview = (
+    <Modal
+      open={previewOpen}
+      onClose={() => setPreviewOpen(false)}
+      ariaLabel="Email preview, full size"
+      width="md"
+      side
+    >
+      {(dismiss) => (
+        <div className={styles.fullPreview}>
+          <div className={styles.fullPreviewHead}>
+            <Button variant="secondary" onClick={dismiss}>
+              Close preview
+            </Button>
+          </div>
+          {previewOpen && (
+            <EmailPreview subject={subject} blocks={blocks} previewName={previewName} />
+          )}
+        </div>
+      )}
+    </Modal>
+  );
 
   async function onSend() {
     if (!draft) return;
@@ -406,8 +405,8 @@ export default function DraftEditor({ draftId }: Props) {
             >
               {testStatus.kind === "sending" ? "Sending test…" : "Send test to me"}
             </Button>
-            <Button variant="ghost" onClick={onOpenPreview} disabled={previewBusy}>
-              {previewBusy ? "Opening…" : "Open preview in new tab"}
+            <Button variant="ghost" onClick={() => setPreviewOpen(true)}>
+              Open full-size preview
             </Button>
           </div>
         </div>
@@ -419,6 +418,8 @@ export default function DraftEditor({ draftId }: Props) {
             </Button>
           </div>
         )}
+
+        {fullPreview}
       </div>
     );
   }
@@ -529,8 +530,8 @@ export default function DraftEditor({ draftId }: Props) {
           >
             {testStatus.kind === "sending" ? "Sending test…" : "Send test to me"}
           </Button>
-          <Button variant="ghost" onClick={onOpenPreview} disabled={previewBusy}>
-            {previewBusy ? "Opening…" : "Open preview in new tab"}
+          <Button variant="ghost" onClick={() => setPreviewOpen(true)}>
+            Open full-size preview
           </Button>
         </div>
 
@@ -622,6 +623,8 @@ export default function DraftEditor({ draftId }: Props) {
           </Button>
         </div>
       )}
+
+      {fullPreview}
     </div>
   );
 
