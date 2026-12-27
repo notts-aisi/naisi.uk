@@ -773,6 +773,15 @@ describe("6. the board: what the dialog starts from, the ways in, Board or Week"
       const drawn = await draw(who, { show: "week" });
       assert.ok(!drawn.text?.includes("Start a group"), who);
     }
+    const signedOut = await draw(null, { show: "week" });
+    assert.ok(signedOut.redirect || !signedOut.text.includes("Start a group"), "signed out");
+    world.viewAs = true;
+    try {
+      const viewing = await draw("tess", { show: "week" });
+      assert.ok(viewing.redirect || !viewing.text.includes("Start a group"), "a view-as session");
+    } finally {
+      world.viewAs = false;
+    }
   });
 
   test("Board or Week lives in the address and nowhere else: the one word opens the Week", () => {
