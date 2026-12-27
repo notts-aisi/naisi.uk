@@ -101,8 +101,9 @@ import {
  *
  * The people holding a place for placing (the placing reader's: coming or
  * placed), the facilitators of the run's groups that still meet, the offers
- * not yet answered (named, never placed), and who is held back (a hold on
- * somebody already in a group counts for nothing).
+ * not yet answered (named, never placed), and who is held back. A hold
+ * counts only while the person is in no group that still meets, by any
+ * door: placed or moved into one, or named one's facilitator (`heldNow`).
  *
  * ## What leaves it
  *
@@ -528,7 +529,9 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
   }));
   const placedIn = (person: (typeof people)[number]) => (person.status === "placed" ? person.group?.id ?? null : null);
   const notPlaced = people.filter((person) => placedIn(person) === null);
-  const held = (uid: string) => input.heldBack.has(uid) && notPlaced.some((person) => person.uid === uid);
+  // Named a facilitator of a group that still meets: in that group, whatever their seat says.
+  const facilitating = new Set(groups.flatMap((group) => group.facilitatorUids));
+  const held = (uid: string) => heldNow(input.heldBack, uid, !notPlaced.some((person) => person.uid === uid) || facilitating.has(uid));
   const freePeople: FreePerson[] = people.map((person) => ({
     uid: person.uid,
     name: person.name,
@@ -769,6 +772,17 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     foot: { pills, sentence: pills.length > 0 ? footSentence({ notPlaced: stillToPlace, noRoom, empty }) : null },
     askElsewhereTested: input.askElsewhereTested,
   };
+}
+
+/**
+ * THE ONE RULE FOR WHETHER A HOLD COUNTS: it is stored, and the person is in
+ * no group that still meets (`inLiveGroup`: placed or moved into one, or
+ * named one's facilitator). A hold on somebody in such a group is no hold,
+ * whichever door put them there, so a hold that one of those doors left
+ * stored never reads as one while they are there. Send groups asks the same.
+ */
+export function heldNow(heldBack: ReadonlySet<string>, uid: string, inLiveGroup: boolean): boolean {
+  return heldBack.has(uid) && !inLiveGroup;
 }
 
 function toneOf(tone: WorthTone): Tone {

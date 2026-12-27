@@ -14,9 +14,12 @@
  * people. Browsers are refused the document both ways (`firestore.rules`);
  * one route writes it (`./holdBack.ts`), for an admin or the intake's lead.
  *
- * A HOLD COUNTS ONLY WHILE THE PERSON IS NOT IN A GROUP. Placing somebody
- * held back ends the hold: the board ends it as it places them, and a hold
- * left on somebody in a group is read as no hold by everything that asks.
+ * A HOLD COUNTS ONLY WHILE THE PERSON IS IN NO GROUP THAT STILL MEETS.
+ * Placing or moving somebody held back into a group ends the hold in the
+ * same write as their seat (the run's allocate route). A door that puts them
+ * in a group without that write (named a group's facilitator) leaves it
+ * stored, and it is read as no hold while they are there: the one rule is
+ * `heldNow` in `./model.ts`.
  *
  * TAKEN OUT WITH THE PERSON'S ACCOUNT (`clearIntakeHeldBack` in
  * `src/lib/firestore/accountDeletion.ts`): their key goes from every intake,
