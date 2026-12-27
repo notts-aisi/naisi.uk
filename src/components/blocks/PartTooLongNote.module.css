@@ -1,0 +1,17 @@
+/*
+  One quiet line where a part too long to draw would have been: the site's
+  smallest note, as the line by a field where staff write about a person
+  (`MayReadLine`) draws it.
+*/
+
+.note {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-snug);
+  color: var(--color-text-muted);
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  /* Nothing: one line of text that wraps. */
+}

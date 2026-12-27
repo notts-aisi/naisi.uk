@@ -12,6 +12,11 @@ type Props = {
   recipientName: string;
   unsubscribeUrl: string;
   preheader?: string;
+  /**
+   * Only the preview routes pass it: a part too long to draw is drawn as a
+   * line saying so (`BlockRenderer`). A real send never does.
+   */
+  staffPreview?: boolean;
 };
 
 export default function NewsletterEmail({
@@ -20,6 +25,7 @@ export default function NewsletterEmail({
   recipientName,
   unsubscribeUrl,
   preheader,
+  staffPreview,
 }: Props) {
   return (
     <EmailChrome
@@ -38,7 +44,7 @@ export default function NewsletterEmail({
       }
     >
       {blocks.map((block) => (
-        <BlockRenderer key={block.id} block={block} />
+        <BlockRenderer key={block.id} block={block} staffPreview={staffPreview} />
       ))}
     </EmailChrome>
   );

@@ -6,19 +6,27 @@ import {
   Section,
   Text,
 } from "@react-email/components";
-import { cleanRichText } from "@/lib/html/cleanRichText";
+import { cleanRichText, richTextProblem } from "@/lib/html/cleanRichText";
+import { PART_TOO_LONG_TO_SHOW } from "@/lib/html/richTextSave";
 import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks";
 
 /**
  * Render a single block as email-safe React Email JSX. All styles are inline:
  * Gmail and Outlook strip <style> blocks.
+ *
+ * `staffPreview` is for the three preview routes alone, which only staff can
+ * call: there, a rich text block too long to draw is drawn as one plain
+ * paragraph saying so, so whoever previews sees a part is missing before
+ * anything is sent. Off unless passed, so a real send draws nothing for such a
+ * block, as the cleaner leaves it; `tests/raw-html-sinks.test.mjs` holds that
+ * nothing else passes it.
  */
-export default function BlockRenderer({ block }: { block: Block }) {
+export default function BlockRenderer({ block, staffPreview = false }: { block: Block; staffPreview?: boolean }) {
   switch (block.type) {
     case "heading":
       return <HeadingBlockView block={block} />;
     case "richText":
-      return <RichTextBlockView block={block} />;
+      return <RichTextBlockView block={block} staffPreview={staffPreview} />;
     case "image":
       return <ImageBlockView block={block} />;
     case "divider":
@@ -70,12 +78,28 @@ function HeadingBlockView({ block }: { block: Extract<Block, { type: "heading" }
   );
 }
 
-function RichTextBlockView({ block }: { block: Extract<Block, { type: "richText" }> }) {
+function RichTextBlockView({
+  block,
+  staffPreview,
+}: {
+  block: Extract<Block, { type: "richText" }>;
+  staffPreview: boolean;
+}) {
+  const clean = cleanRichText(block.html, "email");
+  // Only a block the cleaner drew nothing for is asked why: one it drew
+  // something for is inside every bound.
+  if (staffPreview && clean === "" && richTextProblem(block.html, "email") !== null) {
+    return (
+      <Section style={sectionStyle}>
+        <Text style={richTextStyle}>{PART_TOO_LONG_TO_SHOW}</Text>
+      </Section>
+    );
+  }
   return (
     <Section style={sectionStyle}>
       <div
         // Only what `cleanRichText` keeps for an email reaches the inbox.
-        dangerouslySetInnerHTML={{ __html: cleanRichText(block.html, "email") }}
+        dangerouslySetInnerHTML={{ __html: clean }}
         style={richTextStyle}
       />
     </Section>

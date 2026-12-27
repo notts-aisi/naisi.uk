@@ -38,6 +38,8 @@ export async function POST(req: Request) {
         subject,
         blocks: personalisedBlocks,
         preheader: subject,
+        // A preview, for staff: a part too long to draw says so.
+        staffPreview: true,
       }),
     );
     return new NextResponse(html, {

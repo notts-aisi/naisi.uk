@@ -41,6 +41,8 @@ export async function POST(req: Request) {
         recipientName: previewName,
         unsubscribeUrl: "#",
         preheader: subject,
+        // A preview, for staff: a part too long to draw says so.
+        staffPreview: true,
       }),
     );
     return new NextResponse(html, {

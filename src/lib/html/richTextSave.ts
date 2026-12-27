@@ -50,6 +50,13 @@ export function firstRichTextProblem(
   return null;
 }
 
+/**
+ * What staff are shown where a stored part too long to draw would have been:
+ * on a page (`PartTooLongNote`) and in an email preview (`BlockRenderer`'s
+ * `staffPreview`). Never in a real send, never to anybody else.
+ */
+export const PART_TOO_LONG_TO_SHOW = "This part is too long to show. Edit it to split it up.";
+
 /** How an editor that names no block of its own names one: "Text block 2". */
 export function textBlockPart(textBlock: number): string {
   return `Text block ${textBlock}`;
