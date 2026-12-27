@@ -276,7 +276,7 @@ describe("the interview's dialog", () => {
     return calls;
   }
 
-  test("a first invitation: the board's words, the test offered until the email is tested, and its press carries the count it was opened with", async () => {
+  test("a first invitation: its words, the test offered until the email is tested, and its press carries the count it was opened with", async () => {
     const drawn = await open({ tested: false, seen: 2 });
     for (const words of [
       "Invite Bea Lindqvist to interview",
