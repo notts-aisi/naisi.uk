@@ -1,7 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
-import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
@@ -69,11 +68,13 @@ import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
  * and an intake that is not there are answered `none`, the one answer.
  *
  * WHAT IS READ. One read of the intake (`loadWorld`: its term and run, its
- * settings, every application, review and decision, the term's rankings), the
- * day the run's groups go out (`readGroupsGoOut`), London's today, and the
- * row of views' To review number (the menu's minute's copy). The places are
- * counted over the applications that read holds, with the one rule every
- * count of places asks (`countPlaces`), so nothing is read twice.
+ * settings, every application, review and decision, the term's rankings),
+ * London's today, and the row of views' To review number, the copy the menu
+ * keeps for a minute (`reviewCountFor`). The places are counted over the
+ * applications that read holds, with the one rule every count of places asks
+ * (`countPlaces`), so nothing is read twice. The Group pill's day is the one
+ * each person's own place promised them (`result.groupsBy`), never the run's
+ * day as it is now, so the run is not asked for it.
  *
  * WHAT IS HANDED ON. Names, the words of each pill and its line, an
  * application page's address under the intake's own, and numbers. Never an
@@ -119,7 +120,7 @@ export type OffersOutcome = { status: "ok"; view: OffersView } | { status: "revi
 
 const TONE: Record<PillTone, OfferPill["tone"]> = { grey: "neutral", amber: "warning", green: "success", red: "danger" };
 
-/** "Wed 27 Jan" for a civil date, or null. */
+/** A civil date as a short day ("Tue 26 Jan" form), or null. */
 const civilDay = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
 const dayOf = (at: Date | null): string | null => (at ? londonDayLabel(at) : null);
 
@@ -234,7 +235,7 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   if (role !== "admin" && role !== "lead") return role === "reviewer" ? { status: "reviewer" } : { status: "none" };
 
   const entry = world.context.entry;
-  const [groupsGoOutOn, counts] = await Promise.all([entry.runId ? readGroupsGoOut(db, entry.runId) : Promise.resolve(null), countsOfWorld(user, world)]);
+  const counts = await countsOfWorld(user, world);
   const todayKey = londonDateKey(now);
   const sections = reviewSections(world.context.sets, intakeId);
   const base = `/admin/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}`;
@@ -257,7 +258,8 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
     const reviews = reviewsOf.get(app.uid) ?? [];
     const decided = decisionStandsOf(decision);
     const place = placeStandsOf(app, todayKey);
-    const group = groupStandsOf({ place, groupsGoOutOn });
+    // The day this person's own place promised them their group by, as their email and their page say it.
+    const group = groupStandsOf({ place, promisedBy: app.result?.groupsBy ?? null });
     const waitingAt = position.get(app.uid) ?? null;
     const row: OfferRow = {
       uid: app.uid,

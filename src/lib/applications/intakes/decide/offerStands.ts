@@ -164,8 +164,8 @@ export function placeStandsOf(app: Pick<IntakeApplicationDoc, "result" | "reply"
 
 export type GroupStands =
   /**
-   * Nobody has told them a group yet. `promisedBy` is the day ("YYYY-MM-DD") a place sent before the groups were
-   * made promised it by (the day the intake's groups go out), while that place is held or waiting; null otherwise.
+   * Nobody has told them a group yet. `promisedBy` is the day ("YYYY-MM-DD") their own place promised it by, the day
+   * its email named, while that place is held or waiting; null otherwise, and for a place that named no day.
    */
   { state: "not-told"; tone: "grey"; promisedBy: string | null };
 
@@ -173,19 +173,23 @@ export type GroupStands =
 export const GROUP_PILL: Record<GroupStands["state"], string> = {
   "not-told": "Not emailed",
 };
-/** "Timings by Wed 10 Feb", under the Group pill. */
+/** "Timings by {day}", under the Group pill. */
 export const timingsBy = (day: string) => `Timings by ${day}`;
 
 /** What the Group pill is worked out from. More facts join this as the ways a group can stand do. */
 export type GroupFacts = {
   /** Where their place stands (`placeStandsOf`). */
   place: PlaceStands;
-  /** The day the intake's groups go out, as its run stores it, or null. */
-  groupsGoOutOn: string | null;
+  /**
+   * The day their own place promised them their group by, as it was kept on their result when it was sent
+   * (`result.groupsBy`): what their email and their own page say, whatever the intake's day becomes. Null for a place
+   * that named no day (a second place), and for one sent before that day was kept.
+   */
+  promisedBy: string | null;
 };
 
-/** Where a person's group stands. */
+/** Where a person's group stands: the day their place promised, while that place is emailed or accepted. */
 export function groupStandsOf(facts: GroupFacts): GroupStands {
   const waitingOrHeld = facts.place.state === "emailed" || facts.place.state === "accepted";
-  return { state: "not-told", tone: "grey", promisedBy: waitingOrHeld ? facts.groupsGoOutOn : null };
+  return { state: "not-told", tone: "grey", promisedBy: waitingOrHeld ? facts.promisedBy : null };
 }

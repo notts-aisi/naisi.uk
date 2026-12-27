@@ -399,6 +399,37 @@ describe("3. what the Offers view says", () => {
     assert.ok(view.rows.every((row) => Object.values(row.pills).every((pill) => pill.strong === (row.uid === "ines" && pill === row.pills.place))));
   });
 
+  test("Timings by is the day each person's own place promised them: kept when the course's day moves after, and none for a second place", async () => {
+    await seeded();
+    // The course's day for its groups to go out moves after the places went: nobody was told the new day, so every
+    // line keeps the day that person's email named.
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-05" });
+    const moved = (await load("tess")).view;
+    for (const uid of ["bea", "ines", "cora"]) assert.equal(rowOf(moved, uid).pills.group.line, "Timings by Sat 6 Feb", uid);
+    // Somebody who gave their place back, or was never emailed one, has no line, whatever the day.
+    for (const uid of ["dina", "eli", "omar"]) assert.equal(rowOf(moved, uid).pills.group.line, null, uid);
+    // A place sent once the day had moved names the new day, to that person alone.
+    assert.equal((await decide("omar", outcome("accept"), t(9))).ok, true);
+    assert.equal((await send("omar", t(9))).ok, true);
+    const after = (await load("tess")).view;
+    assert.equal(rowOf(after, "omar").pills.group.line, "Timings by Fri 5 Feb");
+    assert.equal(rowOf(after, "bea").pills.group.line, "Timings by Sat 6 Feb");
+  });
+
+  test("a second place named no day in its email, and keeps none: its Group pill has no line", async () => {
+    made.reset(baseSeed());
+    world.db.seed(appPath("bea", INTAKE_TWO), { ...sentApp("bea", PEOPLE.bea, t(1)), intakeId: INTAKE_TWO, result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } });
+    assert.equal((await decide("bea", outcome("accept"))).ok, true);
+    const sent = await sendLib.sendDecision(world.db, as("zach"), TERM, INTAKE, "bea", { message: "A second place, with our thanks." }, t(6));
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sent.value.kind, "second-place");
+    assert.equal(world.db.read(appPath("bea")).result.groupsBy, undefined, "a second place keeps no day");
+    for (const who of ["zach", "tess"]) {
+      const row = rowOf((await load(who)).view, "bea");
+      assert.deepEqual([row.pills.place.label, row.pills.group.label, row.pills.group.line], ["Emailed, no answer", "Not emailed", null], who);
+    }
+  });
+
   test("the line under each name", async () => {
     await seeded();
     const { view } = await load("tess");
@@ -536,10 +567,13 @@ describe("3. what the Offers view says", () => {
     assert.equal(answer.view.rows.length, 60);
     // Read operations, each a document or a query: the term asked twice before anything else (is it joined by
     // invitation; the caller's role), then one read of the intake (its term, its question sets, its run, its
-    // settings, and one query each for its applications, reviews, decisions and the term's rankings), the day its
-    // groups go out, and the saved answers of the one started application. To review is counted over the same read.
-    // None of them grows with the number of applications. A change here is a change to what one load costs: say why.
-    assert.equal(reads, 12);
+    // settings, and one query each for its applications, reviews, decisions and the term's rankings), and the saved
+    // answers of the one started application. To review is the menu's minute's copy, read once a minute at most
+    // (the reads of `reviewCountFor` are counted below). None of them grows with the number of applications. A change
+    // here is a change to what one load costs: say why.
+    // CHANGED ON PURPOSE (December 2026): 12 became 11. The run's day for its groups to go out is no longer read: the
+    // Group pill says the day each person's own place promised them, which their result keeps.
+    assert.equal(reads, 11);
   });
 });
 
