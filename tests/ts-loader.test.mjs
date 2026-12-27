@@ -1306,6 +1306,13 @@ const USERS = new Map([
       "impersonation guard are stubbed; `firebase-admin/firestore` is the real one",
   ],
   [
+    "raw-html-sinks.test.mjs",
+    "it renders BlockView and BlockRenderer, a .tsx pair, with the real cleaner behind them, runs " +
+      "personaliseBlocks and the seeded email copy, draws the public course page and calls the " +
+      "newsletter preview route, because the claim is about what those draw and answer; only the " +
+      "page's lookups, the session and `next/server` are stubbed",
+  ],
+  [
     "html-neuter-reader.test.mjs",
     "it executes `neuterRichTextHtml` over several thousand generated documents and times it on " +
       "two hundred thousand characters, because the claim is about what the shipping reader writes " +

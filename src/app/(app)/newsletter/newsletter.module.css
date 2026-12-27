@@ -280,6 +280,19 @@
   gap: var(--space-3);
 }
 
+/* The full-size preview: the email's frame in a panel the height of the
+   window, with its close button above it. */
+.fullPreview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fullPreviewHead {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* === Mobile === */
 @media (max-width: 48rem) { /* --bp-md */
   /* The card keeps the page's own 16px gutter and no more. */

@@ -152,18 +152,33 @@ export function personaliseString(input: string, tokens: TokenValues): string {
   });
 }
 
+/** A value written as text inside HTML: `&`, `<`, `>`, `"` and `'` escaped. */
+function asHtmlText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Replace tokens in any text content of the block list. Used at send time,
- * never at edit time.
+ * never at edit time. In a rich text block a token's value is written as
+ * text, so a name that holds `<`, `&` or a quote reads as typed.
  */
 export function personaliseBlocks(blocks: Block[], tokens: TokenValues): Block[] {
   const sub = (s: string) => personaliseString(s, tokens);
+  const htmlTokens: TokenValues = {};
+  for (const [key, value] of Object.entries(tokens)) {
+    htmlTokens[key] = typeof value === "string" ? asHtmlText(value) : value;
+  }
   return blocks.map((b) => {
     switch (b.type) {
       case "heading":
         return { ...b, text: sub(b.text) };
       case "richText":
-        return { ...b, html: sub(b.html) };
+        return { ...b, html: personaliseString(b.html, htmlTokens) };
       case "image":
         return { ...b, alt: sub(b.alt), caption: b.caption ? sub(b.caption) : b.caption };
       case "divider":

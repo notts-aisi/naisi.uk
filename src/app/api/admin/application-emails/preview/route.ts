@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { EMAIL_PREVIEW_HEADERS } from "@/lib/html/emailPreviewHeaders";
+import { readEmailPreviewBody } from "@/lib/html/emailPreviewBody";
 import { render } from "@react-email/render";
 import ApplicationEmail from "@/emails/ApplicationEmail";
 import {
@@ -19,12 +21,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  let payload: { subject?: string; blocks?: unknown; tokens?: unknown };
-  try {
-    payload = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+  const read = await readEmailPreviewBody(req);
+  if ("refusal" in read) return read.refusal;
+  const payload = read.body as { subject?: string; blocks?: unknown; tokens?: unknown };
 
   const rawSubject = (payload.subject ?? "").toString();
   const blocks = sanitizeBlocks(payload.blocks);
@@ -43,7 +42,7 @@ export async function POST(req: Request) {
     );
     return new NextResponse(html, {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
+      headers: EMAIL_PREVIEW_HEADERS,
     });
   } catch (err) {
     console.error("[application-email preview]", err);
