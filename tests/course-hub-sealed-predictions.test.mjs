@@ -923,9 +923,9 @@ describe("7. the tree", () => {
     const six = (await w.weekCard("chloe", 6)).html;
     assert.ok(six.indexOf('id="block-k6-p4"') < six.indexOf('id="your-predictions"'));
     assert.ok(six.indexOf('id="your-predictions"') < six.indexOf("Go further"));
-    // Drawn once. A week in sections has no "On this page" beside it: This week lists the sections instead.
+    // CHANGED ON PURPOSE: week 6 is stored with its own This week, drawn as it always was: "On this page" names it once.
     assert.equal(six.split('id="your-predictions"').length, 2);
-    assert.equal(six.split('href="#your-predictions"').length, 1);
+    assert.equal(six.split('href="#your-predictions"').length, 2);
   });
 
   test("a number is typed in a box labelled by its question, with a slider beside it that a keyboard and a screen reader pass over", async () => {

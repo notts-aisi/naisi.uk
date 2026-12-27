@@ -506,25 +506,24 @@ describe("4. every reader of answers leaves a fill-in box out", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. counts by This week's tasks", () => {
-  // Part 3 is This week's third row: the section, its time and what finishes it, then when it is due for Chloe's
-  // group (the stored task that covers it), then where her boxes stand.
-  const TASK3 = "Your keeper's plan About 30 minutes · fill in the boxes";
-  const DUE3 = "Bring it to your session, Tue 8 Dec";
+  // CHANGED ON PURPOSE: week 6 is stored with its own This week, so it is drawn as it always was: part 3's
+  // task row in its author's words, time and when, then where Chloe's boxes stand.
+  const TASK3 = "Part 3: draft your keeper's plan About 30 minutes Bring it to your session, Tue 8 Dec";
 
   test("part 3: a draft until every box holds something, then done", async () => {
     let page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} 4 Not done yet: `));
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Not done yet: Part 4`));
     assert.match(page.text, /Section 3 · About 30 minutes Your keeper's plan/);
 
     await w.writeFillIn("chloe", FB[0], "w06", "One.");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} Draft · 1 of 12 filled`));
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Draft · 1 of 12 filled`));
     assert.match(page.text, /Section 3 · About 30 minutes Draft Your keeper's plan/);
     assert.match(page.text, /This week 0 of 4 done/);
 
     await fillAll("chloe");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Done: ${TASK3} Done ${DUE3}`));
+    assert.match(page.text, new RegExp(`Done: ${TASK3} Done`));
     assert.match(page.text, /Section 3 · About 30 minutes Done Your keeper's plan/);
     assert.match(page.text, /This week 1 of 4 done/);
     assert.match(page.text, /12 of 12 filled/);
@@ -532,15 +531,16 @@ describe("5. counts by This week's tasks", () => {
     // Emptying one box makes it a draft again.
     await w.writeFillIn("chloe", FB[11], "w06", "");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} Draft · 11 of 12 filled`));
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Draft · 11 of 12 filled`));
     assert.match(page.text, /This week 0 of 4 done/);
   });
 
-  test("This week, down the left on a laptop, marks part 3 a draft under its row", async () => {
+  test("On this page marks part 3 a draft beside its title", async () => {
+    // CHANGED ON PURPOSE: a week with its own This week is drawn as it always was, with "On this page".
     await w.writeFillIn("chloe", FB[0], "w06", "One.");
     const { html } = await w.weekPage("chloe", 6);
-    const nav = html.slice(html.indexOf('aria-label="This week’s sections"'));
-    assert.match(nav, /Your keeper&#x27;s plan<\/span>.*?Draft · 1 of 12 filled/s);
+    const rail = html.slice(html.indexOf('aria-label="On this page"'));
+    assert.match(rail, /<span class="railLabel">Your keeper&#x27;s plan<span class="srOnly">, Not done yet<\/span><\/span><span class="railCount">Draft<\/span>/);
   });
 
   test("the overview hands part 3's task its boxes, and which of them are written", async () => {
@@ -583,9 +583,8 @@ describe("5. counts by This week's tasks", () => {
 // ---------------------------------------------------------------------------
 
 describe("6. the checklist in blocks (part 2)", () => {
-  // Part 2 is This week's second row: the section, its time and what finishes it (its steps).
-  const TASK2 = "Go deep on one lighthouse About 30 minutes · tick all 3 steps";
-  const DUE2 = "Before your session, Tue 8 Dec";
+  // CHANGED ON PURPOSE: part 2's task row in its author's words, time and when (drawn as it always was).
+  const TASK2 = "Part 2: go deep on one lighthouse About 30 minutes Before your session, Tue 8 Dec";
 
   test("three steps to tick, each a real checkbox, for somebody taking part", async () => {
     const { text, html } = await w.weekPage("chloe", 6);
@@ -602,12 +601,12 @@ describe("6. the checklist in blocks (part 2)", () => {
 
   test("ticked by their own ids: part 2 and its task are done only when all three are", async () => {
     let page = await w.weekPage("chloe", 6, CI.slice(0, 2));
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK2} ${DUE2}`));
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK2}`));
     assert.doesNotMatch(page.text, /Section 2 · About 30 minutes Done/);
     page = await w.weekPage("chloe", 6, ["k6-ci9", ...CI.slice(1)]);
     assert.doesNotMatch(page.text, /Section 2 · About 30 minutes Done/, "a tick on another id counts for nothing");
     page = await w.weekPage("chloe", 6, CI);
-    assert.match(page.text, new RegExp(`Done: ${TASK2} Done ${DUE2}`));
+    assert.match(page.text, new RegExp(`Done: ${TASK2} Done`));
     assert.match(page.text, /Section 2 · About 30 minutes Done Go deep on one lighthouse/);
     assert.match(page.text, /This week 1 of 4 done/);
     // The overview names the three steps as what the task needs ticked.

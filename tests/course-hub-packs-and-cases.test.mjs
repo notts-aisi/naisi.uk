@@ -760,9 +760,9 @@ describe("4. Your case study", () => {
     w.seedDraw("chloe", "w3", { pack: W3.elections, caseId: W3.surprise });
     const { html, text } = await w.weekPage("chloe", 3);
     inOrder(text, [
-      // This week's row for the case study, worked out from the week: the case given and the ready mark under it.
-      "Your case study",
-      "get ready for your talk",
+      // CHANGED ON PURPOSE: week 3 is stored with its own This week, drawn as it always was: the case
+      // study's row in its author's words, the case given and the ready mark under it.
+      "Your case study: a 3-minute talk on a case from your pack",
       "Your case: The surprise result, 2016",
       "Not ready yet",
       "Your case study",
@@ -788,9 +788,8 @@ describe("4. Your case study", () => {
     assert.equal((html.match(/<details class="caseGroup">/g) ?? []).length, 1);
     // The ready box is a real checkbox with its words as its label.
     assert.match(html, /<label class="readyRow" for="[^"]+"><span class="tickBox"><input id="[^"]+" type="checkbox" class="tickInput"[^>]*\/>/);
-    // This week, down the left on a laptop, lists the case study.
-    const nav = html.slice(html.indexOf('aria-label="This week’s sections"'), html.indexOf("</nav>", html.indexOf('aria-label="This week’s sections"')));
-    assert.ok(nav.includes("Your case study"));
+    // "On this page" lists the case study (drawn as it always was).
+    inOrder(text, ["On this page", "Your case study", "In the session"]);
   });
 
   test("before a case is given: \"Not given yet\", when it is given out, and no ready box to press", async () => {
@@ -800,8 +799,8 @@ describe("4. Your case study", () => {
     // always was; the case study holds nothing but the case, so its row says Waiting. Every task is counted.
     inOrder(text, [
       "This week 0 of 3 done",
-      // Its sections and the case study, each as This week now lists them.
-      "Not done yet:",
+      // CHANGED ON PURPOSE: the author's task row, drawn as it always was.
+      "Not done yet: Parts 1 to 3",
       "Waiting: Your case study",
       "Waiting for your case Waiting",
       "Your case study",
@@ -809,9 +808,7 @@ describe("4. Your case study", () => {
       "Not given yet",
       "Ready for my talk",
     ]);
-    assert.doesNotMatch(text, /Your case: Not given yet|Not ready yet/);
-    // The pack's own section is a row of This week now: all that is left of it is the pack, so it waits.
-    assert.match(text, /Waiting: Your pack .*? Waiting for your pack Waiting/);
+    assert.doesNotMatch(text, /Your case: Not given yet|Not ready yet|Waiting for your pack/);
     // When the slips go out is said once, under the pack above, so the case says nothing more.
     assert.doesNotMatch(text, /Given out at the end of session/);
     assert.match(html, /type="checkbox" class="tickInput" disabled=""/);

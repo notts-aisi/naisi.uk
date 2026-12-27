@@ -58,7 +58,7 @@ import {
   type WeekBlock,
 } from "@/lib/courses/weekBlocks/model";
 import { safeSourceUrl } from "@/lib/courses/weekBlocks/prose";
-import { hasSections, weekSections, type SectionRow } from "@/lib/courses/weekBlocks/sections";
+import { drawnInSections, weekSections, type SectionRow } from "@/lib/courses/weekBlocks/sections";
 import {
   NEXT_SECTION,
   SECTIONS_NAV,
@@ -503,8 +503,9 @@ export default function BlockWeek({
   const counts = tasksDone(taskNeedsList, state);
 
   // THE WEEK IN SECTIONS (a Part, in the store): This week worked out from them, each with its own
-  // done mark, the first one not done open on a phone and in the middle on a laptop.
-  const sectioned = hasSections(blocks);
+  // done mark, the first one not done open on a phone and in the middle on a laptop. A week with a This
+  // week of its author's own is drawn as it always was, with every row its author wrote (`drawnInSections`).
+  const sectioned = drawnInSections(blocks);
   const sections = weekSections(blocks);
   const sectionDone = (row: SectionRow): boolean => participant && row.counted && taskDone(row.needs, state);
   const nextSection = participant ? (sections.rows.find((row) => row.counted && !sectionDone(row)) ?? null) : null;
@@ -708,21 +709,7 @@ export default function BlockWeek({
           mark: participant && isCounted(needs) ? (done ? "done" : "open") : null,
           indent: true,
         });
-        body.push(
-          <SectionFrame
-            key={block.id}
-            id={block.id}
-            number={number}
-            title={block.title}
-            time={row ? sectionTimeWords(row) : block.time}
-            done={done}
-            mark={participant && isCounted(needs)}
-            open={openIds.has(block.id)}
-            selected={selectedId === block.id}
-            onToggle={() => toggleSection(block.id)}
-            back={previousRow ? { label: lookBackWords(number - 1), go: () => goToSection(previousRow.id) } : null}
-            forward={nextRow ? { label: goToSectionWords(number + 1, nextRow.title), go: () => goToSection(nextRow.id) } : null}
-          >
+        const partView = (
           <PartView
             part={block}
             number={number}
@@ -781,7 +768,29 @@ export default function BlockWeek({
               })
             }
           />
-          </SectionFrame>,
+        );
+        // A week drawn in sections shows each in its frame; a week drawn as it always was, down the page.
+        body.push(
+          sectioned ? (
+            <SectionFrame
+              key={block.id}
+              id={block.id}
+              number={number}
+              title={block.title}
+              time={row ? sectionTimeWords(row) : block.time}
+              done={done}
+              mark={participant && isCounted(needs)}
+              open={openIds.has(block.id)}
+              selected={selectedId === block.id}
+              onToggle={() => toggleSection(block.id)}
+              back={previousRow ? { label: lookBackWords(number - 1), go: () => goToSection(previousRow.id) } : null}
+              forward={nextRow ? { label: goToSectionWords(number + 1, nextRow.title), go: () => goToSection(nextRow.id) } : null}
+            >
+              {partView}
+            </SectionFrame>
+          ) : (
+            <Fragment key={block.id}>{partView}</Fragment>
+          ),
         );
         break;
       }
@@ -948,7 +957,7 @@ export default function BlockWeek({
               <WeekWays runId={runId} prev={prev?.weekNumber ?? null} next={next} landmark />
               {learner && (
                 <div>
-                  <Link href={`${runHomeHref}/progress`} className={weekly.footLink}>
+                  <Link href={`${runHomeHref}/progress`} className={styles.progressLink}>
                     See your progress week by week
                   </Link>
                 </div>
@@ -1003,7 +1012,7 @@ export default function BlockWeek({
           {learner && (
             // The progress page is the learner's own, as on every week page.
             <div>
-              <Link href={`${runHomeHref}/progress`} className={weekly.footLink}>
+              <Link href={`${runHomeHref}/progress`} className={styles.progressLink}>
                 See your progress week by week
               </Link>
             </div>

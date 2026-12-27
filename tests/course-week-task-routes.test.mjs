@@ -370,7 +370,9 @@ describe("5. done: a section, the week, and This week's count", () => {
       [
         [1, "Read: two short pieces", "About 40 minutes · tick both pieces", true],
         [2, "Reflect on what you read", "About 10 minutes · write a sentence or two", true],
-        [3, "Try the tool", "35 min · leave a link and a short answer, finish the task, write a short answer and leave a link", true],
+        // CHANGED ON PURPOSE: what finishes a section is said in the order of its blocks (the link box is its
+        // second), each kind once.
+        [3, "Try the tool", "35 min · leave a link and a short answer, leave a link, finish the task and write a short answer", true],
         [4, "Your written answer", "About 30 minutes · send your answer", true],
       ],
     );
@@ -379,6 +381,24 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.deepEqual(sectionRow("pt-s3").needs.handInIds, ["tk-s1", "lb-s1", "tk-s2", "tk-s3"]);
     assert.equal(sectionWords.minutesWords(110), "1 hour 50 min");
     assert.equal(sectionWords.sectionsDoneWords(2, 4), "2 of 4 sections done");
+  });
+
+  test("what finishes a section is said in the order its blocks come in, each kind once, with how many of it", () => {
+    const blocks = sectionedWeekBlocks();
+    const tool = blocks.find((block) => block.id === "pt-s3");
+    const [task, box, tick] = tool.blocks;
+    const reading = blocks.find((block) => block.id === "pt-s1").blocks[0];
+    const reflect = blocks.find((block) => block.id === "pt-s2").blocks.find((block) => block.type === "reflection");
+    const lineOf = () => sectionWords.sectionClosesWords(sectionsLib.weekSections(blocks).rows.find((row) => row.id === "pt-s3").closes);
+    // A link box before a reading and a task: said in that order.
+    tool.blocks = [box, { ...reading, id: "src-s8" }, tick];
+    assert.equal(lineOf(), "leave a link, tick the piece and finish the task");
+    // Two readings with a reflection between them: the readings once, counted, where the first is.
+    tool.blocks = [{ ...reading, id: "src-s8" }, reflect, { ...reading, id: "src-s9" }];
+    assert.equal(lineOf(), "tick both pieces and write a sentence or two");
+    // Two link boxes either side of a task: the links once, where the first is, counted.
+    tool.blocks = [box, task, { ...box, id: "lb-s9" }];
+    assert.equal(lineOf(), "leave 2 links and leave a link and a short answer");
   });
 
   test("a section's time: its minutes only when every block that takes time carries them, or the section was written with no time", () => {
@@ -429,6 +449,29 @@ describe("5. done: a section, the week, and This week's count", () => {
     assert.deepEqual(left.map(wordsOf.notDoneWords), ["“Somewhere a check went wrong” has no link yet.", "The task “Install the made-up tool” isn’t finished.", "The task “One line on the tool” isn’t finished."]);
   });
 
+  test("a task's link alone on its line is its action: a full-width button at least 44px tall on a phone; a link in words stays a link", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = await w.weekPage("chloe", 3);
+    assert.match(page.html, /<a href="https:\/\/example\.com\/explorer" class="inlineLink actionLink" target="_blank" rel="noopener noreferrer">Open the explorer<\/a>/);
+    // A link inside a sentence is drawn as before.
+    assert.doesNotMatch(page.html, /actionLink[^>]*>(?!Open the explorer)/);
+    const css = readFileSync(join(process.cwd(), "src", "features", "courses", "weekBlocks", "handIn.module.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 36rem)"));
+    const rule = phone.slice(phone.indexOf("a.actionLink {"), phone.indexOf("}", phone.indexOf("a.actionLink {")));
+    for (const line of ["display: flex;", "width: 100%;", "min-height: 44px;", "justify-content: center;"]) assert.ok(rule.includes(line), line);
+    // Beside the page's own links on a laptop: no rule outside the phone's draws it as a button.
+    assert.doesNotMatch(css.slice(0, css.indexOf("@media (max-width: 36rem)")), /\.actionLink \{[^}]*min-height/);
+  });
+
+  test("See your progress week by week is drawn as the link it is, in the page's link style", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = await w.weekPage("chloe", 3);
+    assert.match(page.html, /<a href="[^"]*\/progress" class="progressLink">See your progress week by week<\/a>/);
+    const css = readFileSync(join(process.cwd(), "src", "features", "courses", "weekBlocks", "blockWeek.module.css"), "utf8");
+    const rule = css.slice(css.indexOf(".progressLink {"), css.indexOf("}", css.indexOf(".progressLink {")));
+    for (const line of ["color: var(--color-accent-text);", "text-decoration: underline;", "min-height: 44px;"]) assert.ok(rule.includes(line), line);
+  });
+
   test("the week page: This week lists the sections, the first not done is open, and each saves and finishes count", async () => {
     let page = await w.weekPage("chloe", 3);
     assert.match(page.text, /This week 0 of 4 sections done/);
@@ -448,7 +491,8 @@ describe("5. done: a section, the week, and This week's count", () => {
     page = await w.weekPage("chloe", 3, ["src-s1", "src-s2"]);
     assert.match(page.text, /This week 2 of 4 sections done/);
     assert.deepEqual([...page.html.matchAll(/data-open="(true|false)"/g)].map((m) => m[1]), ["false", "false", "true", "false"]);
-    assert.ok(page.text.includes("Try the tool 35 min · leave a link and a short answer, finish the task, write a short answer and leave a link Next"));
+    // CHANGED ON PURPOSE: what finishes it in the order of its blocks.
+    assert.ok(page.text.includes("Try the tool 35 min · leave a link and a short answer, leave a link, finish the task and write a short answer Next"));
 
     // The task's own card, in its own words.
     for (const phrase of ["Task", "Name a pattern", "Link to your notes", "What did you name it, and why?", "Finish the task", "Add your link and your short answer first."]) {
@@ -509,8 +553,46 @@ describe("6. deletion with an account", () => {
 });
 
 describe("7. weeks stored today that are not all sections", () => {
-  test("a week with blocks outside any section: they keep their place around the sections, and the case study is a row of This week", async () => {
+  test("a week stored with its own This week is drawn as it always was: every row its author wrote, counted as they counted, its sections down the page", async () => {
+    // CHANGED ON PURPOSE: week 2 holds sections and a This week its author wrote row by row. A This week
+    // worked out from the sections put words in place of the author's and counted other rows than it
+    // showed, so such a week is drawn as it always was.
     at("2026-11-08T12:00:00Z");
+    const { text, html } = await w.weekPage("chloe", 2);
+    const order = [
+      "This week",
+      "0 of 3 done",
+      "Parts 1 to 3 below: two shared readings, then your pack",
+      "Part 4: your forecast, the week’s written answer (200 to 300 words)",
+      "About 30 minutes",
+      "Your case study: a 3-minute talk on a case from your pack",
+      "About 30 minutes",
+      "Why this week",
+      "Content note",
+      "Before the session",
+      "Section 1",
+      "Section 5",
+      "Your case study",
+      "In the session",
+      "Go further (optional)",
+      "Hands-on route (optional, for coders)",
+    ];
+    let from = 0;
+    for (const phrase of order) {
+      const found = text.indexOf(phrase, from);
+      assert.ok(found >= 0, `missing, or out of order: ${phrase}`);
+      from = found + phrase.length;
+    }
+    // Nothing opens and closes, and no word count stands where a time goes.
+    assert.doesNotMatch(html, /This week’s sections|class="sectionFrame"/);
+    assert.match(html, /aria-label="On this page"/);
+    assert.doesNotMatch(text, /200 to 300 words · send your answer/);
+  });
+
+  test("the same week with no This week of its own is drawn in sections: blocks outside them keep their place, and the case study is a row of This week", async () => {
+    at("2026-11-08T12:00:00Z");
+    const stored = w.world.db.read(`courseRuns/${RUN.agi}/weeks/w02`);
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w02`, { ...stored, blocks: stored.blocks.filter((block) => block.type !== "thisWeek") });
     const { text, html } = await w.weekPage("chloe", 2);
     // Why this week, the content note and Before the session sit above the sections; In the session, Go further
     // and the hands-on route below them; nothing of them is in a section that opens and closes.
@@ -524,6 +606,7 @@ describe("7. weeks stored today that are not all sections", () => {
     assert.equal([...html.matchAll(/class="sectionFrame"/g)].length, 5);
     const nav = html.slice(html.indexOf('aria-label="This week’s sections"'), html.indexOf("</nav>", html.indexOf('aria-label="This week’s sections"')));
     assert.ok(nav.includes("Your case study"), "the case study at the top of the week is a row of This week");
+    w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w02`, stored);
   });
 
   test("an older week, written before blocks, is drawn exactly as before: no sections", async () => {

@@ -78,20 +78,14 @@ describe("1. a week written as blocks, drawn", () => {
     inOrder(text, [
       "Fellowship: AGI Strategy · Week 1 of 6",
       "Who keeps the lamps",
-      // This week lists the week's sections, worked out from them, each with when it is due for
-      // Chloe's group (the stored task that covers it), and keeps the stored count and its lines.
+      // CHANGED ON PURPOSE: a week stored with its own This week is drawn as it always was. This week's
+      // rows are its author's, each with its own words, time and when, and the count is theirs: the task
+      // row counted, then the row with nothing to do this week, with its own words, time and note.
       "This week",
       "0 of 1 done",
-      "Start with what you think",
-      "About 5 minutes · write a sentence or two",
-      "Next",
+      "Not done yet: Work through the three parts below, writing in the boxes as you go",
+      "About 60 minutes",
       "Before your first session, Tue 3 Nov, if you can",
-      "Two keepers' views",
-      "About 45 minutes · tick both pieces and write a sentence or two",
-      "Before your first session, Tue 3 Nov, if you can",
-      "What would change your mind?",
-      "About 10 minutes · write a sentence or two",
-      // Under the sections, the stored row with nothing to do this week, with its own words, time and note.
       "Nothing to do this week: Talk and short answer",
       "None this week",
       "You will pick a topic at the end of the session",
@@ -165,13 +159,12 @@ describe("1. a week written as blocks, drawn", () => {
     assert.match(html, /href="https:\/\/example\.com\/diary" target="_blank" rel="noopener noreferrer"/);
     // No Start here or Glossary until those pages exist.
     assert.doesNotMatch(text, /Start here|Glossary/);
-    // This week's bar is the count's own, and the sections down the left are This week itself: no
-    // "On this page" beside a week in sections.
-    assert.equal((html.match(/role="progressbar"/g) ?? []).length, 1);
-    assert.doesNotMatch(text, /On this page/);
-    assert.match(html, /<nav[^>]*aria-label="This week’s sections"/);
-    // The first section not done is the one open on a phone and in the middle on a laptop; the others are shut.
-    assert.deepEqual([...html.matchAll(/data-open="(true|false)" data-selected="(true|false)"/g)].map((m) => `${m[1]} ${m[2]}`), ["true true", "false false", "false false"]);
+    // CHANGED ON PURPOSE: a week with its own This week is drawn as it always was: no bar, every section
+    // down the page with none shut, and "On this page" beside it, with the parts.
+    assert.doesNotMatch(html, /role="progressbar"/);
+    assert.doesNotMatch(html, /aria-label="This week’s sections"/);
+    assert.doesNotMatch(html, /data-open=/);
+    inOrder(text, ["On this page", "This week", "0 of 1", "Why this week", "Before the session", "Start with what you think", "Two keepers' views", "What would change your mind?", "In the session", "Go further"]);
   });
 
   test("week 2 holds every kind of block: what this page draws, and nothing of what a later page will", async () => {
@@ -182,28 +175,21 @@ describe("1. a week written as blocks, drawn", () => {
       "This week",
       // Chloe has done nothing and has no pack or case yet. "Parts 1 to 3" still holds readings to tick, so its row
       // is open, as it always was; the case study holds nothing but the case, so its row says Waiting. Every task counts.
-      // This week lists the sections and the case study, each with when it is due (the stored task that
-      // covers it), and the stored count: every task counts, as it always did. A section or the case
-      // that waits on the facilitator's slip says so under its row.
+      // CHANGED ON PURPOSE: a week stored with its own This week is drawn as it always was, every row its
+      // author's own words, time and when, and the count from the same three task rows.
       "0 of 3 done",
-      "Not done yet: Start with a base rate",
-      "About 20 minutes · tick both pieces and write a sentence or two",
+      "Not done yet: Parts 1 to 3 below: two shared readings, then your pack",
+      "About 55 to 70 minutes",
       "Before your session, Tue 10 Nov",
-      "Two ways to be wrong",
-      "Your pack",
-      "20 to 30 minutes · tick your pick’s reading",
-      "Before your session, Tue 10 Nov",
-      "Waiting for your pack Waiting",
-      "Your forecast, the week’s written answer",
-      "About 30 minutes · send your answer",
+      "Not done yet: Part 4: your forecast, the week’s written answer (200 to 300 words)",
+      "About 30 minutes",
       "By the end of Mon 9 Nov",
-      "Plan and pitch",
-      "Your case study",
-      "get ready for your talk",
+      "Waiting: Your case study: a 3-minute talk on a case from your pack",
+      "About 30 minutes",
       "At your session, Tue 10 Nov",
       "Waiting for your case Waiting",
-      // Under the sections, the stored rows that count nothing, each with its own words, time and note, as before.
-      "Part 5 and the pitch",
+      // Then the rows that count nothing, each with its own words, time and note, as before.
+      "Nothing to do this week: Part 5 and the pitch",
       "None this week",
       "They come back in a later week",
       "Optional, not counted: Hands-on route (optional, for coders)",
@@ -635,10 +621,9 @@ describe("4. counts by This week's tasks", () => {
     assert.match(page.text, /0 of 1 done/, "one source still to tick");
     page = await w.weekPage("chloe", 1, sources("k1"));
     assert.match(page.text, /1 of 1 done/);
-    // Each section's Done in This week, and each of the three sections' Done chips.
-    for (const row of ["Start with what you think About 5 minutes · write a sentence or two Done", "What would change your mind? About 10 minutes · write a sentence or two Done"]) {
-      assert.ok(page.text.includes(row), row);
-    }
+    // CHANGED ON PURPOSE (a week with its own This week, drawn as it always was): the task's Done in
+    // This week, and each of the three sections' Done chips.
+    assert.match(page.text, /Before your first session, Tue 3 Nov, if you can Done/);
     for (const head of ["Section 1 · About 5 minutes Done", "Section 2 · About 45 minutes Done", "Section 3 · About 10 minutes Done"]) {
       assert.ok(page.text.includes(head), head);
     }
@@ -676,8 +661,8 @@ describe("4. counts by This week's tasks", () => {
     assert.deepEqual(task.covers, ["k1-p1", "k1-p2", "k1-p3"]);
     assert.equal(task.whenText, "Before session 1, if you can");
     const page = await w.weekPage("chloe", 1);
-    // This week lists the sections the task covers, under the task's own count.
-    assert.match(page.text, /This week 0 of 1 done 1 Not done yet: Start with what you think/);
+    // CHANGED ON PURPOSE: This week is the task as its author wrote it, under its own count.
+    assert.match(page.text, /This week 0 of 1 done Not done yet: Work through the three parts below/);
     // A task whose words name nothing pastes with nothing covered, and is not counted.
     const blocks = weekOneBlocks("k3");
     blocks[0].rows[0].what = "Read and reflect before the session";
@@ -686,30 +671,30 @@ describe("4. counts by This week's tasks", () => {
     w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w03`, pasted);
     const week3 = await w.weekPage("chloe", 3, sources("k3"));
     assert.doesNotMatch(week3.text, /\d of \d done/);
-    // This week still lists the week's sections, with no count.
-    assert.match(week3.text, /This week 1 Not done yet: Start with what you think/);
+    // CHANGED ON PURPOSE: This week is the task as written, with no count.
+    assert.match(week3.text, /This week Read and reflect before the session/);
   });
 
   test("work due the day before is due by the course's own time, on the reader's own day", async () => {
     // By the end of the day before, as the course says when it sets no time.
     let page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes · send your answer By the end of Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes By the end of Mon 9 Nov /);
     assert.equal((await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek.dayBeforeTime, null);
     // The course sets noon: the same task, the same day, by its time.
     w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes · send your answer By noon on Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes By noon on Mon 9 Nov /);
     const week2 = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek;
     assert.equal(week2.dayBeforeTime, "12:00");
     assert.deepEqual(week2.rows[1].due, { dateKey: "2026-11-09", moved: false });
     // On the day itself.
     at("2026-11-09T08:00:00Z");
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes · send your answer By noon today, Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes By noon today, Mon 9 Nov /);
     // Any other time is said as the house says a time.
     w.world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
     page = await w.weekPage("chloe", 2);
-    assert.match(page.text, /About 30 minutes · send your answer By 5:30pm today, Mon 9 Nov /);
+    assert.match(page.text, /About 30 minutes By 5:30pm today, Mon 9 Nov /);
     // The offered row and the row with nothing to do travel as they are, and count for nothing.
     const rows = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 2).thisWeek.rows;
     assert.deepEqual(rows.map((row) => row.type), ["task", "task", "task", "none", "optional"]);
