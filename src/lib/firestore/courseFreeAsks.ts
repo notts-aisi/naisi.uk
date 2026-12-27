@@ -85,9 +85,18 @@ export function normalizeFreeAsk(data: Record<string, unknown>): FreeAskDoc {
   };
 }
 
-/** Whether one more ask would pass a cap: as many as the day allows already today, or as many as there may ever be. */
+/**
+ * Which cap one more ask would pass, the day's first: `today` (as many as the
+ * day allows already today), `in-all` (as many as there may ever be), or null.
+ */
+export function freeAskCapOf(record: Pick<FreeAskDoc, "count" | "day" | "dayCount"> | null, todayKey: string): "today" | "in-all" | null {
+  if (!record) return null;
+  if (record.day === todayKey && record.dayCount >= FREE_ASKS_PER_DAY) return "today";
+  if (record.count >= FREE_ASKS_IN_ALL) return "in-all";
+  return null;
+}
+
+/** Whether one more ask would pass a cap (`freeAskCapOf`). */
 export function freeAskAtCap(record: Pick<FreeAskDoc, "count" | "day" | "dayCount"> | null, todayKey: string): boolean {
-  if (!record) return false;
-  if (record.count >= FREE_ASKS_IN_ALL) return true;
-  return record.day === todayKey && record.dayCount >= FREE_ASKS_PER_DAY;
+  return freeAskCapOf(record, todayKey) !== null;
 }

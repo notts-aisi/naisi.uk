@@ -7,10 +7,11 @@ import type { FreeReminderEmail } from "@/lib/courses/getReady/words";
  * the page that asks it (`/applications/<term>/<course>/free`).
  *
  * The words are the approved email's, exactly, with the person's first name,
- * the course and the day groups go out filled in. The day is the run's, and
- * the email is never drawn without one: a press with no day, or a day that
- * has passed, is refused before anybody is emailed (`./ask.ts`). It is signed
- * NAISI.
+ * the course and the day filled in. The day is the one the person's own
+ * confirm page names (their offer's promised day, else the run's day its
+ * groups go out), and the email is never drawn without one: a press while the
+ * run has no day, or one that has passed, is refused before anybody is
+ * emailed (`./ask.ts`). It is signed NAISI.
  *
  * The template (`src/emails/WhenFreeReminderEmail.tsx`) draws what this hands
  * it and adds no words, so the test a decider sends themselves first
@@ -28,7 +29,7 @@ export type FreeAskValues = {
   firstName: string;
   /** "AGI Strategy". */
   courseName: string;
-  /** The day groups go out, as the site says a day: "Wed 28 Oct". */
+  /** The day they will be placed by, as their own page names it, as the site says a day: "Tue 9 Mar". */
   day: string;
   /** The absolute address of the person's confirm page. */
   link: string;

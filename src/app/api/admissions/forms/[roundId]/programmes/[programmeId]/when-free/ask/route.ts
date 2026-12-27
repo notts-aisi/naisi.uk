@@ -31,13 +31,17 @@ import { rateLimit } from "@/lib/rateLimit";
  *     still to come, because the email says "We’ll place you by [day]" (409,
  *     in the words that say which).
  *  5. The email has been tested as it is worded now, for this intake (409).
- *  6. Who it emails is worked out again (`readAskAudience`) and must be the
- *     number the button showed (409 otherwise).
+ *  6. Who it emails is worked out again (`readAskAudience`: never anybody
+ *     told their group, at a cap, with no address we can email, or with an
+ *     offer not yet answered) and must be the number the button showed (409
+ *     otherwise). Each email names the day the person's own page names.
  *  7. Each person is claimed before their email goes, so two presses at once
  *     email nobody twice, and the caps hold (`src/lib/firestore/courseFreeAsks.ts`).
  *
  * The answer is counts: how many went, were held by this copy of the site,
- * were on the do-not-email list, or failed. Never an address.
+ * were found on the do-not-email list on the way, or failed. Never an
+ * address. The page says it back (`askedWords`): only what went is said to
+ * be sent.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string }> };
@@ -81,10 +85,10 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if (!freeConfirmUrl(reading.termId, reading.intakeId)) return NextResponse.json({ error: ASK_REFUSAL.noAddress }, { status: 503 });
 
-  const audience = await readAskAudience(db, reading, now);
+  const audience = await readAskAudience(db, reading, now, day.day);
   if (audience.sendable.length !== emails) return NextResponse.json({ error: ASK_REFUSAL.countMoved }, { status: 409 });
 
-  const tally = await sendFreeAsks(db, { reading, people: audience.sendable, day: day.day, actor, now });
+  const tally = await sendFreeAsks(db, { reading, people: audience.sendable, actor, now });
   if (tally.justAsked === audience.sendable.length) return NextResponse.json({ error: ASK_REFUSAL.justAsked }, { status: 409 });
   if (tally.sent + tally.held + tally.suppressed === 0) return NextResponse.json({ error: ASK_REFUSAL.notSent }, { status: 502 });
   return NextResponse.json({ sent: tally.sent, held: tally.held, suppressed: tally.suppressed, failed: tally.failed, justAsked: tally.justAsked });

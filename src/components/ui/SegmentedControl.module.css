@@ -86,7 +86,7 @@
 }
 
 /* `touch`: every option at least 44px tall on a phone, for a member-facing
-   page or one the brief holds to the touch floor (docs/touch-targets.md). */
+   page or one held to the touch floor (docs/touch-targets.md). */
 @media (max-width: 48rem) { /* --bp-md */
   .touch .option {
     min-height: 44px;

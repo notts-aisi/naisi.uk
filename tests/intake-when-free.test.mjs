@@ -19,8 +19,11 @@
  * 4. THE COUNTS, as tables: hours, groups, the best time, "Can make", where
  *    else, "Worth knowing" and "No group possible at their campus" each way.
  * 5. THE PAGE AND THE VIEWS ROW, for an intake and for a combined form.
- * 6. "ASK N PEOPLE": the day, the test, the count, two presses at once, the
- *    caps, the email's words, the link that records nothing, the deletion.
+ * 6. "ASK N PEOPLE": the day (the person's own page's, else the run's), the
+ *    test, the count, who is left out and why (told, capped, no address we
+ *    can email, an offer not answered), the screen after a press, two
+ *    presses at once, the caps, the email's words, the link that records
+ *    nothing, the deletion.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -76,6 +79,8 @@ const weeks = await loadTs(join("lib", "applications", "handover", "paintedWeekO
 const accountDeletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const placing = await loadTs(join("lib", "applications", "intakes", "apply", "placing.ts"));
 const sessionLength = await loadTs(join("lib", "courses", "sessionLength.ts"));
+const freePageLib = await loadTs(join("lib", "applications", "intakes", "apply", "freePage.ts"));
+const { AskedLine } = await loadTs(join("features", "applications", "groups", "WhenPeopleFree.tsx"));
 const TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
 const { default: FreePage } = await loadTs(join(TABS, "groups", "free", "page.tsx"));
 const { default: GroupsViews } = await loadTs(join("features", "applications", "groups", "GroupsViews.tsx"));
@@ -153,7 +158,8 @@ const WEEK = {
  * Sundays 2pm at Jubilee, Fridays at noon online), all two hours. Seven people hold a place: Pia and Wes have
  * confirmed (Wes is in the Monday group); Rui, Sol, Tam, Uma and Vic have not (Uma's mark is older than her place,
  * Vic's week has no time marked, Tam has no saved week and is read from what he sent, Sol has not said where else
- * he can get to). Xia was offered a place and has not answered.
+ * he can get to), so five are Not yet and every one of them can be asked. Xia was offered a place and has not
+ * answered.
  */
 function seed({ groupsOut = GROUPS_OUT, over = {} } = {}) {
   const base = applySeed({ intake: { week1: "2027-02-15" } });
@@ -163,7 +169,6 @@ function seed({ groupsOut = GROUPS_OUT, over = {} } = {}) {
   base[`courseGroups/${G.sun}`] = groupDoc({ runId: RUN.agiSpring, name: "Group Sun", session: slot(0, "14:00"), campus: "jubilee", facilitatorUids: [] });
   base[`courseGroups/${G.online}`] = groupDoc({ runId: RUN.agiSpring, name: "Group Online", session: slot(5, "12:00"), campus: "online", facilitatorUids: [] });
   for (const uid of Object.keys(PEOPLE)) base[`users/${uid}`] = userDoc(CAST[uid]);
-  base["users/sol"] = { ...base["users/sol"], email: "" };
   // The flag the admissions tree reads for somebody named on a form, as the roles writer keeps it.
   for (const uid of ["tess", "lloyd", "nadia"]) base[`users/${uid}`] = { ...base[`users/${uid}`], admissionsReviewer: true };
   for (const uid of ["pia", "rui", "sol", "tam", "uma", "vic", "wes"]) base[appPath(uid)] = sentApp(uid);
@@ -184,7 +189,7 @@ function seed({ groupsOut = GROUPS_OUT, over = {} } = {}) {
   base["availability/rui"] = saved({ usual: WEEK.rui, main: "sutton-bonington", weekday: ["jubilee"], weekend: [] });
   base["availability/sol"] = saved({ usual: WEEK.sol, main: "university-park" });
   base["availability/uma"] = saved({ usual: WEEK.uma, main: "jubilee", weekday: [], weekend: ["jubilee"], mark: t(0) });
-  base["availability/vic"] = saved({ usual: week({}), main: "university-park", weekday: [], weekend: [], mark: t(3) });
+  base["availability/vic"] = saved({ usual: week({}), main: "sutton-bonington", weekday: [], weekend: [], mark: t(3) });
   base["availability/wes"] = saved({ usual: WEEK.wes, main: "jubilee", weekday: ["sutton-bonington"], weekend: ["jubilee", "university-park"], mark: t(3) });
   base["availability/claudia"] = saved({ usual: week({ 1: [["09:00", "21:00"]] }), main: "jubilee", weekday: [], weekend: [] });
   base[`courseEnrolments/${RUN.agiSpring}__wes`] = { runId: RUN.agiSpring, uid: "wes", courseId: "c", groupId: G.mon, status: "active", role: "learner" };
@@ -284,6 +289,17 @@ describe("2. what the reader reads", () => {
     assert.deepEqual(reading.groups.map((group) => group.id), [G.mon, G.wed, G.online, G.sun], "Monday first");
     assert.deepEqual(reading.facilitators.map((each) => [each.uid, each.groupIds, each.standing, each.week.kind]), [["claudia", [G.mon], "holds", "given"]]);
     assert.deepEqual(reading.run, { id: RUN.agiSpring, groupsGoOutOn: GROUPS_OUT });
+    // The day each one's own page names, and whether an offer is still to answer.
+    assert.equal(byUid.get("rui").placeBy, "Wed 28 Jan", "the day his offer promised");
+    assert.equal(byUid.get("vic").placeBy, "Wed 28 Jan", "an invitation: the run's day");
+    assert.ok([...byUid.values()].every((person) => person.offerUnanswered === false), "everybody read here has answered");
+  });
+
+  test("somebody seated by staff before answering their offer is read as placed, and marked as not having answered", async () => {
+    reset(seed());
+    world.db.seed(`courseEnrolments/${RUN.agiSpring}__xia`, { runId: RUN.agiSpring, uid: "xia", courseId: "c", groupId: G.sun, status: "active", role: "learner" });
+    const xia = (await read("tess")).reading.people.find((person) => person.uid === "xia");
+    assert.deepEqual([xia.status, xia.group.id, xia.offerUnanswered], ["placed", G.sun, true]);
   });
 
   test("a week changed for one week is not read: placing reads the usual week", async () => {
@@ -325,7 +341,7 @@ const VIEW_FIELDS = new Set([
   "rows", "rows.*.uid", "rows.*.name", "rows.*.mainCampus", "rows.*.campusLine", "rows.*.campusNotSaid", "rows.*.confirmed", "rows.*.canMake", "rows.*.canMakeCount", "rows.*.group", "rows.*.placed", "rows.*.worth", "rows.*.worthTone", "rows.*.few",
   "filters", "filters.*.key", "filters.*.label", "filters.*.count",
   "length",
-  "ask", "ask.state", "ask.count", "ask.names", "ask.names.*", "ask.notEmailed", "ask.refusal",
+  "ask", "ask.state", "ask.count", "ask.names", "ask.names.*", "ask.notEmailed", "ask.refusal", "ask.reasons", "ask.reasons.*",
 ]);
 
 function keysOf(value, path = "", out = new Set()) {
@@ -370,7 +386,7 @@ describe("4. the counts, for the seeded intake", () => {
     const { view } = await viewAs("tess");
     const rows = view.rows.map((row) => [row.name, row.mainCampus, row.campusLine, row.confirmed, row.canMake, row.group, row.worth, row.worthTone]);
     assert.deepEqual(rows, [
-      ["Vic Hart", "University Park", "Nowhere at weekends", null, "", "Not placed", "", null],
+      ["Vic Hart", "Sutton Bonington", "Nowhere at weekends", null, "No availability given", "Not placed", "No availability given", "quiet"],
       ["Tam Reed", "Sutton Bonington", "also: University Park (weekdays and weekends). Not Sutton Bonington at weekends", null, "1 of 77", "Not placed", "Only Wednesdays after 7pm", "quiet"],
       ["Sol Marsh", "University Park", "Other campuses: not said yet", null, "3 of 77", "Not placed", "Only Sundays after 1pm. No group fits", "warn"],
       ["Rui Lane", "Sutton Bonington", "also: Jubilee (weekdays). Nowhere at weekends", null, "4 of 77", "Not placed", "Only Mondays and Wednesdays", "quiet"],
@@ -388,7 +404,7 @@ describe("4. the counts, for the seeded intake", () => {
   test("the grid, the groups and the best time, for every campus and for one", async () => {
     reset(seed());
     const { view } = await viewAs("tess");
-    assert.deepEqual(view.choices.map((each) => [each.label, each.count]), [["All", 7], ["Jubilee", 3], ["University Park", 2], ["Sutton Bonington", 2]]);
+    assert.deepEqual(view.choices.map((each) => [each.label, each.count]), [["All", 7], ["Jubilee", 3], ["University Park", 1], ["Sutton Bonington", 3]]);
     assert.deepEqual(view.days.map((day) => day.label), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
     assert.equal(view.hours[0].label, "9am");
     assert.equal(view.hours.length, 12);
@@ -424,7 +440,7 @@ const grp = (id, weekday, start, campus, minutes = 120) => ({ id, name: id, sess
 describe("4. the counts, as tables", () => {
   test("a weekday group, a weekend group and an online group, split by campus", () => {
     const people = [
-      person("a", { 2: [["10:00", "14:00"]], 6: [["10:00", "14:00"]] }, { mainCampus: "university-park", weekdayCampuses: ["jubilee"], weekendCampuses: ["jubilee"] }),
+      person("a", { 2: [["10:00", "14:00"]], 6: [["10:00", "14:00"]] }, { mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: ["jubilee"] }),
       person("b", { 2: [["10:00", "14:00"]], 6: [["10:00", "14:00"]] }, { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }),
       person("c", { 2: [["10:00", "14:00"]], 6: [["10:00", "14:00"]] }),
     ];
@@ -453,20 +469,22 @@ describe("4. the counts, as tables", () => {
   });
 
   test("a week with under four hours marked is read from its first mark on, and does not choose the best time", () => {
-    const little = person("l", { 4: [["16:00", "17:00"]] });
-    assert.equal(counts.canMakeCount(little, GRID, 120), 4, "Thursday 4pm to 9pm: starts at 4, 5, 6 and 7pm");
-    assert.equal(counts.weekSummary(little, GRID), "Only Thursdays after 4pm");
+    const little = person("l", { 6: [["15:00", "16:00"]] });
+    assert.equal(counts.canMakeCount(little, GRID, 120), 5, "Saturday 3pm to 9pm: starts at 3, 4, 5, 6 and 7pm");
+    assert.equal(counts.weekSummary(little, GRID), "Only Saturdays after 3pm");
     const plenty = person("p", { 2: [["09:00", "13:00"]] });
     const best = counts.choiceCounts([little, plenty], [], GRID, 120, "all").best;
     assert.deepEqual([best.weekday, best.start, best.main], [2, 540, 1], "Tuesday morning, chosen by the week that is not little");
-    assert.equal(counts.choiceCounts([little], [], GRID, 120, "all").best.weekday, 4, "with nobody else, the little week's count still finds a time");
+    assert.equal(counts.choiceCounts([little], [], GRID, 120, "all").best.weekday, 6, "with nobody else, the little week's count still finds a time");
   });
 
   test("Can make counts start times by time alone, and is nothing with no week to read", () => {
     const none = { ...person("x", {}), week: { kind: "none-given" } };
     assert.equal(counts.canMakeCount(none, GRID, 120), null);
     assert.equal(counts.canMakeCount({ ...none, week: { kind: "not-on-file" } }, GRID, 120), null);
-    assert.equal(counts.worthKnowing(none, [none], [grp("g", 1, "10:00", "jubilee")], GRID, 120), null, "never said is not free at no time");
+    const said = { text: "No availability given", tone: "quiet" };
+    assert.deepEqual(counts.worthKnowing(none, [none], [grp("g", 1, "10:00", "jubilee")], GRID, 120), said, "never said is not free at no time: it says so, and nothing else");
+    assert.deepEqual(counts.worthKnowing({ ...none, week: { kind: "not-on-file" } }, [none], [], GRID, 120), said);
     assert.equal(counts.startTimesInWeek(GRID, 120), 77);
     assert.equal(counts.startTimesInWeek(GRID, 90), 77, "a 90-minute session starts on the hour up to 7pm");
     assert.equal(counts.fewTimes(5), true);
@@ -485,13 +503,32 @@ describe("4. the counts, as tables", () => {
     assert.notEqual(at({ 2: [["09:00", "21:00"]] })?.tone, "warn", "all of it: nothing about the group");
   });
 
+  test("an hour of the group counts as made only when every quarter of it is free; minutes free and no whole hour say nothing about the group", () => {
+    const placedIn = (id, spans) => ({ ...person("q", spans, { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }), status: "placed", group: { id, name: id } });
+    // A two-hour group, and a second group they can make, so "No group fits" does not answer instead. Friday morning
+    // takes each week past four hours, so none of them is read as a little week (from its first mark on).
+    const friday = ["09:00", "13:00"];
+    const two = [grp("g", 2, "10:00", "jubilee", 120), grp("h", 2, "15:00", "jubilee", 120)];
+    const half = counts.worthKnowing(placedIn("g", { 2: [["10:30", "11:30"], ["15:00", "17:00"]], 5: [friday] }), [], two, GRID, 120);
+    assert.ok(!/^Can make 0 of|^None of g/.test(half?.text ?? ""), JSON.stringify(half));
+    assert.deepEqual(half, { text: "Only Tuesdays and Fridays", tone: "quiet" }, "free for an hour across two of the group's: the next rule answers");
+    const quarters = counts.worthKnowing(placedIn("g", { 2: [["10:15", "11:00"], ["11:15", "12:00"], ["15:00", "17:00"]], 5: [friday] }), [], two, GRID, 120);
+    assert.deepEqual(quarters, { text: "Only Tuesdays and Fridays", tone: "quiet" }, "every hour missing a quarter: no hour made");
+    // A one-hour group.
+    const one = [grp("o", 4, "15:00", "jubilee", 60), grp("h", 4, "18:00", "jubilee", 120)];
+    const oneAt = (spans) => counts.worthKnowing(placedIn("o", { ...spans, 5: [friday] }), [], one, GRID, 60);
+    assert.deepEqual(oneAt({ 4: [["15:15", "16:00"], ["18:00", "20:00"]] }), { text: "Only Thursdays and Fridays", tone: "quiet" }, "part of its one hour: nothing about the group");
+    assert.deepEqual(oneAt({ 4: [["18:00", "20:00"]] }), { text: "None of o falls in their time", tone: "warn" });
+    assert.deepEqual(oneAt({ 4: [["15:00", "16:00"], ["18:00", "20:00"]] }), { text: "Only Thursdays and Fridays", tone: "quiet" }, "all of it: nothing about the group");
+  });
+
   test("the summary of a week: one day, two days, before noon, every weekday but one or two", () => {
     const say = (spans) => counts.weekSummary(person("s", spans), GRID);
     assert.equal(say({ 3: [["09:00", "21:00"]] }), "Only Wednesdays");
     assert.equal(say({ 3: [["15:00", "21:00"]] }), "Only Wednesdays after 3pm");
     assert.equal(say({ 2: [["09:00", "21:00"]], 5: [["09:00", "21:00"]] }), "Only Tuesdays and Fridays");
     assert.equal(say({ 1: [["09:00", "11:00"]], 3: [["09:00", "12:00"]], 5: [["10:00", "12:00"]] }), "Only before noon");
-    assert.equal(say({ 2: [["09:00", "21:00"]], 3: [["09:00", "21:00"]], 4: [["09:00", "21:00"]], 6: [["09:00", "21:00"]] }), "No Mondays or Fridays");
+    assert.equal(say({ 1: [["09:00", "21:00"]], 4: [["09:00", "21:00"]], 5: [["09:00", "21:00"]], 6: [["09:00", "21:00"]] }), "No Tuesdays or Wednesdays");
     assert.equal(say({ 1: [["09:00", "21:00"]], 2: [["09:00", "21:00"]], 3: [["09:00", "21:00"]], 4: [["09:00", "21:00"]], 5: [["09:00", "21:00"]] }), null, "every weekday");
     assert.equal(say({}), null);
   });
@@ -521,10 +558,30 @@ describe("4. the counts, as tables", () => {
     assert.equal(counts.choiceCounts([a, b], [], GRID, 120, "all").best.notOneCampus, true);
     const c = person("c", { 2: [["09:00", "13:00"]] }, { mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: [] });
     assert.equal(counts.choiceCounts([a, c], [], GRID, 120, "all").best.notOneCampus, false);
+    // Somebody with no main campus on file is left out of the test: nothing they said says they cannot get there.
+    const unknown = person("u", { 2: [["09:00", "13:00"]] });
+    assert.equal(counts.choiceCounts([a, unknown], [], GRID, 120, "all").best.notOneCampus, false);
+    assert.equal(counts.choiceCounts([a, b, unknown], [], GRID, 120, "all").best.notOneCampus, true, "the two who said still cannot");
+    assert.equal(counts.choiceCounts([unknown], [], GRID, 120, "all").best.notOneCampus, false, "nobody said: nothing to say");
     const sentence = words.bestTimeParts("Tuesdays, 9am to 11am", 2, 9, true);
     assert.equal(`${sentence.before}${sentence.slot}${sentence.after}`, "The best time without a group is Tuesdays, 9am to 11am: 2 of the 9 can make all of it, but not all of them can get to the same campus.");
     assert.equal(sessionLength.lengthBeforeNoun(90), "90-minute");
     assert.equal(sessionLength.lengthBeforeNoun(180), "three-hour");
+  });
+
+  test("a campus's best time is chosen and counted by the people whose main campus it is, alone", () => {
+    // Two who can also get to Jubilee on weekdays, free on Tuesday morning; one whose main campus it is, free on Wednesday afternoon.
+    const alsoOne = person("a1", { 2: [["09:00", "11:00"]] }, { mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: ["sutton-bonington"] });
+    const alsoTwo = person("a2", { 2: [["09:00", "11:00"]] }, { mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: [] });
+    const own = person("j", { 3: [["14:00", "16:00"]] }, { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] });
+    const best = counts.choiceCounts([alsoOne, alsoTwo, own], [], GRID, 120, "jubilee").best;
+    assert.deepEqual([best.weekday, best.start, best.main], [3, 14 * 60, 1], "Wednesday 2pm, made by Jubilee's own person, not Tuesday's two who can also get there");
+    // Drawn as the view draws it: one of the campus's own, out of the campus's count.
+    const shown = words.bestTimeParts(words.weeklySlotWords(best.weekday, best.start, best.minutes), best.main, 1, best.notOneCampus);
+    assert.equal(`${shown.before}${shown.slot}${shown.after}`, "The best time without a group is Wednesdays, 2pm to 4pm: 1 of the 1 can make all of it.");
+    // A slot none of the campus's own people can make is never the best time: with only the "+n", there is none.
+    assert.equal(counts.choiceCounts([alsoOne, alsoTwo], [], GRID, 120, "jubilee").best, null);
+    assert.equal(counts.choiceCounts([alsoOne, alsoTwo], [], GRID, 120, "all").best.main, 2, "with every campus counted, they count");
   });
 });
 
@@ -546,7 +603,7 @@ describe("5. When people are free, drawn", () => {
         "Who has confirmed, and where they can get to",
         "2 of 7 have. 5 haven’t yet said which campuses they can get to, or that their week is still right.",
         "Emails them a link to the form",
-        "Ask 4 people",
+        "Ask 5 people",
         "Find a person",
         "Group Mon 2 of 7",
         "Showing 7 of 7. “Can make” counts the times in the week a two-hour session could start.",
@@ -559,11 +616,28 @@ describe("5. When people are free, drawn", () => {
     }
   });
 
-  test("before the email is tested, Send a test to me stands where Ask N people would", async () => {
+  test("before the email is tested, Send a test to me stands where Ask N people would, saying the test comes first and how many could then be asked", async () => {
     reset(seed());
     const shown = text((await draw(FreePage, "tess")).html);
     assert.ok(shown.includes("Send a test to me"));
-    assert.ok(!shown.includes("Ask 4 people"));
+    assert.ok(
+      shown.includes(
+        "Send yourself the “Two quick things before we place you in a group” test first. Each kind of email needs one test to yourself per intake. Then you can ask 5 people.",
+      ),
+      shown,
+    );
+    assert.ok(!shown.includes("Ask 5 people"));
+    assert.equal(words.askAfterTestWords("First.", 1), "First. Then you can ask 1 person.");
+  });
+
+  test("a person with no week on file and no main campus says so in their cells", async () => {
+    reset(seed());
+    world.db.seed("availability/vic", { ...world.db.read("availability/vic"), mainCampus: null });
+    const { view } = await viewAs("tess");
+    const vic = view.rows.find((row) => row.uid === "vic");
+    assert.deepEqual([vic.mainCampus, vic.canMake, vic.worth], ["Not said", "No availability given", "No availability given"]);
+    const shown = text((await draw(FreePage, "tess")).html);
+    assert.ok(shown.includes("Vic Hart Not said Nowhere at weekends Not yet No availability given Not placed No availability given"), shown);
   });
 
   test("the intake's reviewer is told the tab is the lead's and an admin's; a combined form has no such view", async () => {
@@ -589,7 +663,12 @@ describe("5. When people are free, drawn", () => {
 // 6. Ask N people
 // ---------------------------------------------------------------------------
 
-const ask = (who, body = { emails: 4 }, options = {}) => call(who, askRoute.POST, PARAMS, { body, ...options });
+const ask = (who, body = { emails: 5 }, options = {}) => call(who, askRoute.POST, PARAMS, { body, ...options });
+/** Rui on the do-not-email list, and Sol with no address on his account. */
+const unreachable = () => {
+  world.db.seed("suppressedEmails/rui@example.com", { email: "rui@example.com", reason: "bounce", source: "manual", addedAt: t(0) });
+  world.db.seed("users/sol", { ...world.db.read("users/sol"), email: "" });
+};
 const claimOf = (uid) => world.db.read(`courseNudges/${freeAsks.freeAskId(RUN.agiSpring, uid)}`);
 
 describe("6. Ask N people", () => {
@@ -598,7 +677,7 @@ describe("6. Ask N people", () => {
     markTested();
     const before = everything();
     assert.equal((await ask(null)).status, 401);
-    assert.equal((await ask("tess", { emails: 4 }, { viewAs: true })).status, 403);
+    assert.equal((await ask("tess", { emails: 5 }, { viewAs: true })).status, 403);
     assert.equal((await ask("lloyd")).status, 403, "the reviewer");
     for (const who of ["nadia", "claudia", "yusuf", "nobody", "pia"]) assert.equal((await ask(who)).status, 404, who);
     assert.equal((await ask("tess", {})).status, 400, "no count");
@@ -635,10 +714,13 @@ describe("6. Ask N people", () => {
     markTested();
     assert.deepEqual((await viewAs("tess")).view.ask, { state: "refused", refusal: words.ASK_NEEDS_A_DAY });
     reset(seed());
-    assert.deepEqual((await viewAs("tess")).view.ask, { state: "test-first", count: 4 });
+    assert.deepEqual((await viewAs("tess")).view.ask, { state: "test-first", count: 5 });
     markTested();
     const ready = (await viewAs("tess")).view.ask;
-    assert.deepEqual({ ...ready, names: [...ready.names].sort() }, { state: "ready", count: 4, names: ["Rui Lane", "Tam Reed", "Uma Cole", "Vic Hart"], notEmailed: 1 });
+    assert.deepEqual(
+      { ...ready, names: [...ready.names].sort() },
+      { state: "ready", count: 5, names: ["Rui Lane", "Sol Marsh", "Tam Reed", "Uma Cole", "Vic Hart"], notEmailed: 0, reasons: [] },
+    );
   });
 
   test("emails everybody Not yet who can be emailed, once each, in the approved words, with the link to their own page", async () => {
@@ -646,8 +728,12 @@ describe("6. Ask N people", () => {
     markTested();
     const answer = await ask("tess");
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    assert.deepEqual(answer.body, { sent: 4, held: 0, suppressed: 0, failed: 0, justAsked: 0 });
-    assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["rui@example.com", "tam@example.com", "uma@example.com", "vic@example.com"], "never the confirmed, never somebody with no address, never an offer not answered");
+    assert.deepEqual(answer.body, { sent: 5, held: 0, suppressed: 0, failed: 0, justAsked: 0 });
+    assert.deepEqual(
+      world.mail.map((mail) => mail.to).sort(),
+      ["rui@example.com", "sol@example.com", "tam@example.com", "uma@example.com", "vic@example.com"],
+      "never the confirmed, never an offer not answered",
+    );
     const rui = world.mail.find((mail) => mail.to === "rui@example.com");
     assert.equal(rui.subject, "Two quick things before we place you in a group");
     assert.equal(rui.kind, "application");
@@ -688,26 +774,34 @@ describe("6. Ask N people", () => {
     markTested();
     const [first, second] = await Promise.all([ask("tess"), ask("zach")]);
     assert.ok([first.status, second.status].includes(200));
-    assert.equal(world.mail.length, 4, "one email each");
-    for (const uid of ["rui", "tam", "uma", "vic"]) assert.equal(claimOf(uid).count, 1, uid);
+    assert.equal(world.mail.length, 5, "one email each");
+    for (const uid of ["rui", "sol", "tam", "uma", "vic"]) assert.equal(claimOf(uid).count, 1, uid);
   });
 
-  test("the caps: one a day, three in all, to one person for one course; the count leaves them out and the dialog says how many", async () => {
+  test("the caps: one a day, three in all, to one person for one course; the count leaves them out and the page says why", async () => {
     reset(seed());
     markTested();
     await ask("tess");
     const again = await ask("tess");
     assert.deepEqual([again.status, again.body.error], [409, words.ASK_REFUSAL.countMoved], "asked today: nobody is left to ask");
-    assert.equal(world.mail.length, 4);
+    assert.equal(world.mail.length, 5);
     world.user = made.sessionOf("tess");
-    assert.deepEqual((await viewLib.loadWhenFreeView(world.db, world.user, TERM, INTAKE, new Date())).view.ask, { state: "none" }, "the view, today");
+    assert.deepEqual(
+      (await viewLib.loadWhenFreeView(world.db, world.user, TERM, INTAKE, new Date())).view.ask,
+      { state: "nobody", reasons: ["5 asked already today."] },
+      "the view, today: nobody can be asked, and why",
+    );
+    const nobody = text((await draw(FreePage, "tess")).html);
+    assert.ok(nobody.includes("Nobody can be asked just now. 5 asked already today."), nobody);
+    assert.ok(!nobody.includes("Ask 5 people"));
     // Three in all, on other days.
     world.db.seed(`courseNudges/${freeAsks.freeAskId(RUN.agiSpring, "rui")}`, { kind: "free-confirm-reminder", runId: RUN.agiSpring, uid: "rui", count: 3, day: "2027-01-01", dayCount: 1 });
     world.db.seed(`courseNudges/${freeAsks.freeAskId(RUN.agiSpring, "tam")}`, { kind: "free-confirm-reminder", runId: RUN.agiSpring, uid: "tam", count: 2, day: "2027-01-01", dayCount: 1 });
     const { reading } = await read("tess");
-    const audience = await askLib.readAskAudience(world.db, reading, new Date("2027-01-20T12:00:00Z"));
-    assert.deepEqual(audience.sendable.map((each) => each.uid).sort(), ["tam", "uma", "vic"], "Rui has had three; Tam has had two");
-    assert.equal(audience.notEmailed, 2, "Rui at the cap, and Sol with no address");
+    const audience = await askLib.readAskAudience(world.db, reading, new Date("2027-01-20T12:00:00Z"), "Wed 28 Jan");
+    assert.deepEqual(audience.sendable.map((each) => each.uid).sort(), ["sol", "tam", "uma", "vic"], "Rui has had three; Tam has had two");
+    assert.equal(audience.notEmailed, 1, "Rui at the cap");
+    assert.deepEqual(words.leftOutLines(audience.leftOut), ["1 asked three times already, the most for one course."]);
     assert.equal(freeAsks.FREE_ASKS_PER_DAY, 1);
     assert.equal(freeAsks.FREE_ASKS_IN_ALL, 3);
     assert.equal(freeAsks.freeAskAtCap({ count: 1, day: "2027-01-20", dayCount: 1 }, "2027-01-20"), true);
@@ -720,7 +814,7 @@ describe("6. Ask N people", () => {
     markTested();
     world.mailFate = (args) => (args.to === "rui@example.com" ? "suppressed" : "sent");
     const answer = await ask("tess");
-    assert.deepEqual(answer.body, { sent: 3, held: 0, suppressed: 1, failed: 0, justAsked: 0 });
+    assert.deepEqual(answer.body, { sent: 4, held: 0, suppressed: 1, failed: 0, justAsked: 0 });
     assert.equal(claimOf("rui").count, 0);
     assert.equal(claimOf("rui").claimedAt, null);
   });
@@ -728,9 +822,84 @@ describe("6. Ask N people", () => {
   test("somebody told their group by Publish is not asked: the email's day is no promise to them", async () => {
     reset(seed());
     markTested();
-    world.db.seed(`courseEnrolments/${RUN.agiSpring}__rui`, { runId: RUN.agiSpring, uid: "rui", courseId: "c", groupId: G.wed, status: "active", role: "learner", allocatedEmailAt: t(4) });
+    for (const uid of ["rui", "tam"]) {
+      world.db.seed(`courseEnrolments/${RUN.agiSpring}__${uid}`, { runId: RUN.agiSpring, uid, courseId: "c", groupId: G.wed, status: "active", role: "learner", allocatedEmailAt: t(4) });
+    }
     const { view } = await viewAs("tess");
-    assert.deepEqual([view.ask.state, view.ask.count, view.ask.notEmailed], ["ready", 3, 2]);
+    assert.deepEqual([view.ask.state, view.ask.count, view.ask.notEmailed, view.ask.reasons], ["ready", 3, 2, ["2 already told their group."]]);
+  });
+
+  test("left out and why, each counted once under the first reason: told, no address we can email (none, or the do-not-email list), an offer not answered", async () => {
+    reset(seed());
+    markTested();
+    unreachable();
+    // Sol is also told his group: he is counted there, not again under no address.
+    world.db.seed(`courseEnrolments/${RUN.agiSpring}__sol`, { runId: RUN.agiSpring, uid: "sol", courseId: "c", groupId: G.sun, status: "active", role: "learner", allocatedEmailAt: t(4) });
+    // Xia was offered a place and has not answered; staff put her in a group all the same.
+    world.db.seed(`courseEnrolments/${RUN.agiSpring}__xia`, { runId: RUN.agiSpring, uid: "xia", courseId: "c", groupId: G.sun, status: "active", role: "learner" });
+    const { view } = await viewAs("tess");
+    assert.deepEqual({ ...view.ask, names: [...view.ask.names].sort() }, {
+      state: "ready",
+      count: 3,
+      names: ["Tam Reed", "Uma Cole", "Vic Hart"],
+      notEmailed: 3,
+      reasons: ["1 already told their group.", "1 with no address we can email.", "1 who haven’t answered their offer yet."],
+    });
+    const answer = await ask("zach", { emails: 3 });
+    assert.equal(answer.status, 200);
+    assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["tam@example.com", "uma@example.com", "vic@example.com"], "never the suppressed address, never Xia");
+    assert.deepEqual(
+      words.leftOutLines({ told: 2, today: 3, inAll: 1, noAddress: 4, unanswered: 5 }),
+      [
+        "2 already told their group.",
+        "3 asked already today.",
+        "1 asked three times already, the most for one course.",
+        "4 with no address we can email.",
+        "5 who haven’t answered their offer yet.",
+      ],
+      "in this order, the count first",
+    );
+  });
+
+  test("the screen after a press where one address is on the do-not-email list and one send throws: only what went is said to be sent", async () => {
+    reset(seed());
+    markTested();
+    unreachable();
+    const before = (await viewAs("tess")).view.ask;
+    assert.deepEqual([before.state, before.count, before.reasons], ["ready", 3, ["2 with no address we can email."]], "the suppressed address is never counted");
+    world.mailFate = (args) => (args.to === "tam@example.com" ? "fail" : "sent");
+    const answer = await ask("zach", { emails: 3 });
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body, { sent: 2, held: 0, suppressed: 0, failed: 1, justAsked: 0 });
+    assert.deepEqual(world.mail.map((mail) => mail.to).sort(), ["uma@example.com", "vic@example.com"]);
+    // What the page says, from the route's answer, as it draws it.
+    const said = renderToStaticMarkup(createElement(AskedLine, { answer: answer.body }));
+    assert.match(said, /role="status"/);
+    assert.equal(text(said), "Emailed 2 people. 1 couldn’t be sent just now. Try again in a few minutes.");
+    // And the page read again, as the press reads it: Tam can be asked again; the rest say why not.
+    world.user = made.sessionOf("tess");
+    const after = (await viewLib.loadWhenFreeView(world.db, world.user, TERM, INTAKE, new Date())).view.ask;
+    assert.deepEqual(after, { state: "ready", count: 1, names: ["Tam Reed"], notEmailed: 4, reasons: ["2 asked already today.", "2 with no address we can email."] });
+    assert.equal(words.askedWords({ sent: 1, failed: 0, held: 0, suppressed: 0 }), "Emailed 1 person.");
+    assert.equal(words.askedWords({ sent: 0, failed: 0, held: 1, suppressed: 1 }), "Emailed 0 people. 2 couldn’t be sent just now. Try again in a few minutes.");
+  });
+
+  test("each email names the day the person's own page names: their offer's promised day, else the run's", async () => {
+    // The run's day moved later than the day the offers promised; Tam's own offer promised a day already gone.
+    reset(seed({ groupsOut: "2099-02-06" }));
+    world.db.seed(appPath("tam"), { ...world.db.read(appPath("tam")), result: { ...accepted(), groupsBy: "2020-03-04" } });
+    const { reading } = await read("tess");
+    const audience = await askLib.readAskAudience(world.db, reading, NOW, "Fri 6 Feb");
+    const days = Object.fromEntries(audience.sendable.map((person) => [person.uid, person.day]));
+    assert.deepEqual(days, { rui: "Wed 28 Jan", sol: "Wed 28 Jan", tam: "Fri 6 Feb", uma: "Wed 28 Jan", vic: "Fri 6 Feb" });
+    for (const uid of ["rui", "sol", "uma", "vic"]) {
+      assert.equal((await freePageLib.loadFreeConfirmPage(world.db, uid, TERM, INTAKE, NOW)).placeBy, days[uid], `${uid}: the email and the page name one day`);
+    }
+    assert.equal((await freePageLib.loadFreeConfirmPage(world.db, "tam", TERM, INTAKE, NOW)).placeBy, null, "Tam's page names none: his email names the run's");
+    await askLib.sendFreeAsks(world.db, { reading, people: audience.sendable, actor: made.sessionOf("tess"), now: NOW });
+    const said = (to) => text(renderToStaticMarkup(world.mail.find((mail) => mail.to === to).react));
+    assert.ok(said("rui@example.com").includes("We’ll place you by Wed 28 Jan."));
+    assert.ok(said("vic@example.com").includes("We’ll place you by Fri 6 Feb."));
   });
 
   test("somebody whose week has no time marked is Not yet, and is asked", async () => {
@@ -767,7 +936,8 @@ describe("6. Ask N people", () => {
   test("the claims go with the person's account, and nobody else's do", async () => {
     reset(seed());
     markTested();
-    await ask("tess");
+    // An admin presses here: the route's rate limit is per presser, and the lead has pressed often in this suite.
+    assert.equal((await ask("zach")).status, 200);
     await accountDeletion.deleteCourseHandReminders(world.db, "rui");
     assert.equal(claimOf("rui"), undefined);
     assert.equal(claimOf("tam").count, 1);

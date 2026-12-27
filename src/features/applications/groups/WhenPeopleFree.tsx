@@ -6,16 +6,17 @@ import Badge from "@/components/ui/Badge";
 import ConfirmDialog, { EMAILS_LABEL } from "@/components/ui/ConfirmDialog";
 import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import InitialsChip from "@/components/ui/InitialsChip";
-import SegmentedControl from "@/components/ui/SegmentedControl";
+import { testFirst } from "@/lib/applications/intakes/decide/model";
+import { FREE_ASK_SUBJECT } from "@/lib/applications/intakes/whenFree/askEmail";
 import type { CampusChoice } from "@/lib/applications/intakes/whenFree/counts";
 import type { WhenFreeFilter, WhenFreeView } from "@/lib/applications/intakes/whenFree/view";
 import {
-  CAMPUS_SWITCH_LABEL,
   CHOOSE_A_CAMPUS,
   COLUMN_WORDS,
   EMAILS_THEM_A_LINK,
   FIND_A_PERSON,
   HOW_MANY_EACH_HOUR,
+  NOBODY_CAN_BE_ASKED,
   NOT_EMAILED,
   NOT_YET,
   SEND_A_TEST,
@@ -23,12 +24,15 @@ import {
   SENDING_THE_TEST,
   SHOW_EVERYBODY,
   WHO_HAS_CONFIRMED,
+  askAfterTestWords,
   askLabel,
   askTitle,
+  askedWords,
   showingLine,
   testSentWords,
 } from "@/lib/applications/intakes/whenFree/words";
 import { emailsFact } from "@/lib/words/emails";
+import CampusSwitch from "./CampusSwitch";
 import WeekHours from "./WeekHours";
 import styles from "./WhenPeopleFree.module.css";
 
@@ -44,10 +48,47 @@ import styles from "./WhenPeopleFree.module.css";
  * browser.
  *
  * "Ask N people" emails each person a link to the page that asks them, after
- * the kit's confirm dialog names who is emailed; it is offered only once the
- * email has been tested as it is worded now ("Send a test to me"), and its
- * route works out who again and refuses a count that has moved.
+ * the kit's confirm dialog names who is emailed and why the others are not;
+ * it is offered only once the email has been tested as it is worded now
+ * ("Send a test to me", with the sentence that says the test comes first and
+ * how many could then be asked), and its route works out who again and
+ * refuses a count that has moved. After a press the page says how it went,
+ * from the route's own answer (`AskedLine`): only what went is said to be
+ * sent. With people "Not yet" and none of them able to be asked now, the
+ * place of the button says so, with the reasons.
  */
+
+/** The route's answer to a press, counted: what the page says back. */
+const tallyOf = (body: Record<string, unknown>) => {
+  const n = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? Math.max(0, Math.floor(body[key] as number)) : 0);
+  return { sent: n("sent"), failed: n("failed"), held: n("held"), suppressed: n("suppressed") };
+};
+
+/**
+ * What the page says after a press, from what the route answered (its body):
+ * "Emailed 3 people.", and after it the sends that did not go. Staff only.
+ */
+export function AskedLine({ answer, className }: { answer: Record<string, unknown>; className?: string }) {
+  return (
+    <p className={className} role="status">
+      {askedWords(tallyOf(answer))}
+    </p>
+  );
+}
+
+/** The reasons the people "Not yet" are left out, a line each. */
+function Reasons({ lines, className }: { lines: readonly string[]; className?: string }) {
+  if (lines.length === 0) return null;
+  return (
+    <span className={className}>
+      {lines.map((line) => (
+        <span key={line} className={styles.reason}>
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** How many rows the table shows until "Show everybody". */
 const FIRST_SHOWN = 20;
@@ -78,6 +119,7 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
   const [busy, setBusy] = useState<"test" | "ask" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Record<string, unknown> | null>(null);
 
   const shown = view.choices.find((each) => each.choice === choice) ?? view.choices[0];
   const api = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/when-free/ask`;
@@ -92,6 +134,7 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
     setBusy("test");
     setProblem(null);
     setTestNote(null);
+    setAsked(null);
     const answer = await post(`${api}/test`, {});
     setBusy(null);
     if (!answer.ok) return setProblem(problemOf(answer.body));
@@ -104,22 +147,32 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
     if (ask.state !== "ready") return;
     setBusy("ask");
     setProblem(null);
+    setAsked(null);
     const answer = await post(api, { emails: ask.count });
     setBusy(null);
     if (!answer.ok) return setProblem(problemOf(answer.body));
     close();
+    setAsked(answer.body);
     router.refresh();
   };
 
   let askPart: ReactNode = null;
   if (ask.state === "refused") askPart = <p className={styles.refusal}>{ask.refusal}</p>;
-  else if (ask.state === "test-first") {
+  else if (ask.state === "nobody") {
+    askPart = (
+      <p className={styles.refusal}>
+        <span className={styles.reason}>{NOBODY_CAN_BE_ASKED}</span>
+        <Reasons lines={ask.reasons} />
+      </p>
+    );
+  } else if (ask.state === "test-first") {
     askPart = (
       <>
         <span className={styles.askLine}>{EMAILS_THEM_A_LINK}</span>
         <HydratedUiButton variant="secondary" disabled={busy !== null} onClick={() => void sendTest()}>
           {busy === "test" ? SENDING_THE_TEST : SEND_A_TEST}
         </HydratedUiButton>
+        <p className={styles.refusal}>{askAfterTestWords(testFirst(`“${FREE_ASK_SUBJECT}”`), ask.count)}</p>
       </>
     );
   } else if (ask.state === "ready") {
@@ -152,20 +205,7 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
           </p>
         </div>
         <div className={styles.switchRow}>
-          <SegmentedControl
-            ariaLabel={CAMPUS_SWITCH_LABEL}
-            touch
-            value={choice}
-            onChange={setChoice}
-            options={view.choices.map((each) => ({
-              value: each.choice,
-              label: (
-                <span className={styles.option}>
-                  {each.label} <span className={styles.optionCount}>{each.count}</span>
-                </span>
-              ),
-            }))}
-          />
+          <CampusSwitch value={choice} onChange={setChoice} options={view.choices.map((each) => ({ value: each.choice, label: each.label, count: each.count }))} />
           <p className={styles.note}>{CHOOSE_A_CAMPUS}</p>
         </div>
         <WeekHours
@@ -201,6 +241,7 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
             {testNote}
           </p>
         ) : null}
+        {asked ? <AskedLine answer={asked} className={styles.lede} /> : null}
         {problem && !asking ? (
           <p className={styles.problem} role="alert">
             {problem}
@@ -309,7 +350,19 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
           title={askTitle(ask.count)}
           facts={[
             { label: EMAILS_LABEL, value: emailsFact(ask.count, ask.names) },
-            ...(ask.notEmailed > 0 ? [{ label: NOT_EMAILED, value: emailsFact(ask.notEmailed) }] : []),
+            ...(ask.notEmailed > 0
+              ? [
+                  {
+                    label: NOT_EMAILED,
+                    value: (
+                      <>
+                        <span className={styles.reason}>{emailsFact(ask.notEmailed)}</span>
+                        <Reasons lines={ask.reasons} />
+                      </>
+                    ),
+                  },
+                ]
+              : []),
           ]}
           confirmLabel={askLabel(ask.count)}
           closeOnConfirm={false}

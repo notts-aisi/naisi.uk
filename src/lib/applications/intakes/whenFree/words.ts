@@ -2,6 +2,7 @@ import { minuteLabel } from "@/lib/admissions/availability";
 import type { MainCampus } from "@/lib/courses/campus";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { clockWords } from "@/lib/courses/sessionChange/words";
+import { FREE_ASKS_IN_ALL } from "@/lib/firestore/courseFreeAsks";
 import { peopleWords } from "@/lib/words/emails";
 
 /**
@@ -91,6 +92,53 @@ export function askTitle(count: number): string {
 /** The dialog's line for the people "Not yet" whom the press does not email. Existing words. */
 export const NOT_EMAILED = "Not emailed";
 
+/**
+ * Why the people "Not yet" whom a press does not email are left out, each
+ * counted once, under the first reason that holds in this order: Publish has
+ * told them their group; asked today already; asked as many times as there
+ * may be; no address the site can email (none on their account, or it is on
+ * the do-not-email list); an offer they have not answered yet.
+ */
+export type LeftOutCounts = { told: number; today: number; inAll: number; noAddress: number; unanswered: number };
+
+export const NOBODY_LEFT_OUT: LeftOutCounts = { told: 0, today: 0, inAll: 0, noAddress: 0, unanswered: 0 };
+
+/** One line for each reason that has anybody, in the order above, the count first. */
+export function leftOutLines(left: LeftOutCounts): string[] {
+  const lines: string[] = [];
+  if (left.told > 0) lines.push(`${left.told} already told their group.`);
+  if (left.today > 0) lines.push(`${left.today} asked already today.`);
+  if (left.inAll > 0) lines.push(`${left.inAll} asked ${numberWords(FREE_ASKS_IN_ALL)} times already, the most for one course.`);
+  if (left.noAddress > 0) lines.push(`${left.noAddress} with no address we can email.`);
+  if (left.unanswered > 0) lines.push(`${left.unanswered} who haven’t answered their offer yet.`);
+  return lines;
+}
+
+/** Where the button would be, when people are "Not yet" and none of them can be asked now; the reasons follow it. */
+export const NOBODY_CAN_BE_ASKED = "Nobody can be asked just now.";
+
+/**
+ * By "Send a test to me" before the first test: the sentence the intake's
+ * other emails say where a test to yourself comes before a send
+ * (`testFirst`, with the email's subject as its label), then how many a press
+ * would ask: "Then you can ask 3 people."
+ */
+export function askAfterTestWords(testFirstSentence: string, count: number): string {
+  return `${testFirstSentence} Then you can ask ${peopleWords(count)}.`;
+}
+
+/**
+ * After a press, from what the route answered: "Emailed 3 people.", and when
+ * any send did not go (failed, held by this copy of the site, or found on the
+ * do-not-email list on the way), "1 couldn’t be sent just now. Try again in a
+ * few minutes." after it. Only what went is said to be sent.
+ */
+export function askedWords(tally: { sent: number; failed: number; held: number; suppressed: number }): string {
+  const notGone = tally.failed + tally.held + tally.suppressed;
+  const first = `Emailed ${peopleWords(tally.sent)}.`;
+  return notGone > 0 ? `${first} ${notGone} couldn’t be sent just now. Try again in a few minutes.` : first;
+}
+
 /** "Ask N people" with no day groups go out set. */
 export const ASK_NEEDS_A_DAY =
   "Set when groups go out, in Settings under Dates, before you ask people: the email tells them when they’ll be placed.";
@@ -111,7 +159,7 @@ export const ASK_REFUSAL = {
   countMoved: "The number of people this reminder emails has changed. Reload the page to see who it reaches now.",
   justAsked: "They’ve just been reminded. Reload the page to see who is left.",
   notSent: "The reminder couldn’t be sent just now. Try again in a few minutes.",
-  noAddress: "This copy of the site doesn’t know its own address, so the reminder can’t link to the application.",
+  noAddress: "This copy of the site doesn’t know its own address, so the email can’t link to the page.",
   noOwnAddress: "Your account has no email address to send a test to.",
   tooMany: "Too many attempts. Please wait a few minutes and try again.",
   notTestSent: "Could not send the test. Try again.",
@@ -158,12 +206,22 @@ export const COLUMN_WORDS = {
 
 export const NOT_YET = "Not yet";
 
-/** "Yes, Fri 29 Jan". */
+/** "Yes, Tue 9 Mar". */
 export function confirmedOnWords(day: string): string {
   return `Yes, ${day}`;
 }
 
 export const NOT_PLACED = "Not placed";
+
+/** The main campus cell of somebody who has not said one. */
+export const MAIN_CAMPUS_NOT_SAID = "Not said";
+
+/**
+ * "Can make" and "Worth knowing" for somebody with no week to read (none on
+ * file, or one with no time marked): the words the allocation board and the
+ * freed places board say for the same thing.
+ */
+export const NO_WEEK_ON_FILE = "No availability given";
 
 /** "6 of 77". */
 export function canMakeWords(count: number, of: number): string {
@@ -190,7 +248,7 @@ export function campusesWords(campuses: readonly MainCampus[]): string {
   return listWords(campuses.map((campus) => CAMPUS_LABEL[campus]));
 }
 
-/** "also: Jubilee (weekdays and weekends)". Each part is campuses with the days they can be reached on. */
+/** "also: Sutton Bonington (weekends)". Each part is campuses with the days they can be reached on. */
 export function alsoWords(parts: readonly { campuses: readonly MainCampus[]; days: "weekdays" | "weekends" | "weekdays and weekends" }[]): string {
   return `also: ${parts.map((part) => `${campusesWords(part.campuses)} (${part.days})`).join(", ")}`;
 }
@@ -225,27 +283,27 @@ export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"
 /** The grid's day labels. */
 export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** "Mondays and Thursdays". */
+/** "Tuesdays and Saturdays". */
 export function daysWords(weekdays: readonly number[], join: "and" | "or" = "and"): string {
   return listWords(weekdays.map((day) => `${DAY_NAMES[day]}s`), join);
 }
 
-/** "Only Mondays and Thursdays". */
+/** "Only Tuesdays and Saturdays". */
 export function onlyDays(weekdays: readonly number[]): string {
   return `Only ${daysWords(weekdays)}`;
 }
 
-/** "Only Thursdays after 4pm". */
+/** "Only Saturdays after 2pm". */
 export function onlyDayAfter(weekday: number, minute: number): string {
   return `Only ${DAY_NAMES[weekday]}s after ${clockWords(minuteLabel(minute))}`;
 }
 
-/** "No Mondays or Fridays". */
+/** "No Tuesdays or Wednesdays". */
 export function noDays(weekdays: readonly number[]): string {
   return `No ${daysWords(weekdays, "or")}`;
 }
 
-/** Two of Worth knowing's lines said together: "Only before noon. No group fits". */
+/** Two of Worth knowing's lines said together: "Only Saturdays. No group fits". */
 export function bothLines(first: string, second: string): string {
   return `${first}. ${second}`;
 }

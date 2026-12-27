@@ -57,16 +57,6 @@
   gap: var(--space-3) var(--space-6);
 }
 
-.option {
-  white-space: nowrap;
-}
-
-.optionCount {
-  margin-left: 4px;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .best {
   margin: 0;
   font-size: 15px;
@@ -98,6 +88,12 @@
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-body);
+}
+
+/* A sentence of its own on its own line: "Nobody can be asked just now.", a
+   reason a person is left out, the count above them in the dialog. */
+.reason {
+  display: block;
 }
 
 .problem {

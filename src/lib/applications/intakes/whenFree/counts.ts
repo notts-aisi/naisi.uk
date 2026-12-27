@@ -10,6 +10,7 @@ import {
   NOWHERE_ELSE,
   NO_GROUP_FITS,
   NO_GROUP_POSSIBLE,
+  NO_WEEK_ON_FILE,
   ONLY_BEFORE_NOON,
   OTHER_CAMPUSES_NOT_SAID,
   alsoWords,
@@ -47,10 +48,15 @@ import {
  *  - THE BEST TIME WITHOUT A GROUP: of the start times of a session of the
  *    counted length (`startRows`, seven days), those no group overlaps (with a
  *    campus chosen, no group at that campus), the one most people can make
- *    all of; with "All", whether there is one campus every one of them can
- *    get to that day. Somebody who marked under four hours in the week is
- *    counted but does not choose the time, as on the times picture: the time
- *    is chosen by everybody else's count first.
+ *    all of. With a campus chosen, "people" are those whose main campus it is
+ *    and who can get there that day, ALONE: the "+n" who can also get there
+ *    neither choose the time nor are counted in it (they are the placing
+ *    board's own line), and a slot none of the main campus's people can make
+ *    is never the best time. With "All", whether there is one campus every
+ *    one of them can get to that day, asked only of those who have said a
+ *    main campus (nothing says the others cannot). Somebody who marked under
+ *    four hours in the week is counted but does not choose the time, as on
+ *    the times picture: the time is chosen by everybody else's count first.
  *
  * ## About each person
  *
@@ -160,10 +166,15 @@ function countAt(people: readonly FreePerson[], session: SessionSlot, choice: Ca
   return { main, also };
 }
 
-/** Whether every one of `people` can get to one campus on the slot's day. */
+/**
+ * Whether every one of `people` who has said a main campus can get to one
+ * campus on the slot's day. Somebody with no main campus on file is left out:
+ * nothing they said says they cannot get there.
+ */
 function oneCampusFor(people: readonly FreePerson[], session: SessionSlot): boolean {
+  const said = people.filter((person) => person.campuses.mainCampus !== null);
   return MAIN_CAMPUSES.some((campus) =>
-    people.every((person) => {
+    said.every((person) => {
       const fit = fitAt(person, session, campus);
       return fit === "main-campus" || fit === "can-also-get-to";
     }),
@@ -180,13 +191,12 @@ function bestTime(people: readonly FreePerson[], groups: readonly FreeGroup[], g
       const taken = blocking.some((group) => group.session.weekday === weekday && startOf(group) < end && start < startOf(group) + group.session.durationMinutes);
       if (taken) continue;
       const session = slot(weekday, start, minutes);
+      // Chosen and counted by `main` alone: with "All" that is everybody free, with a campus its own people. The "+n" never choose.
       const count = countAt(people, session, choice);
-      const total = count.main + count.also;
-      if (total === 0) continue;
-      const byChoosing = countAt(choosing, session, choice);
-      const chosenBy = byChoosing.main + byChoosing.also;
+      if (count.main === 0) continue;
+      const chosenBy = countAt(choosing, session, choice).main;
       // Days are walked Monday first and times earliest first, so on a tie the earlier slot stays.
-      if (best === null || chosenBy > best.chosenBy || (chosenBy === best.chosenBy && total > best.main + best.also)) {
+      if (best === null || chosenBy > best.chosenBy || (chosenBy === best.chosenBy && count.main > best.main)) {
         best = { ...count, weekday, start, minutes, notOneCampus: false, chosenBy };
       }
     }
@@ -310,7 +320,14 @@ export function noGroupPossible(person: FreePerson, everyone: readonly FreePerso
   return true;
 }
 
-/** What their own group's time says of them, or null when they can make all of it. */
+/**
+ * What their own group's time says of them, or null when they can make all of
+ * it, or when nothing this rule says would be true. An hour of the group
+ * counts as made when every quarter of it is free (`covers` of that hour, the
+ * last hour possibly short). With some minutes free and not one hour made,
+ * neither "None of" nor "Can make 0 of" is true, so the rule says nothing and
+ * Worth knowing goes on to its next rule.
+ */
 function groupLine(person: FreePerson, group: FreeGroup): Worth | null {
   if (covers(person, group.session)) return null;
   const start = startOf(group);
@@ -320,21 +337,24 @@ function groupLine(person: FreePerson, group: FreeGroup): Worth | null {
   if (free === 0) return { text: noneOfGroup(group.name), tone: "warn" };
   const blocks: boolean[] = [];
   for (let at = start; at < end; at += 60) blocks.push(covers(person, slot(group.session.weekday, at, Math.min(60, end - at))));
+  const made = blocks.filter(Boolean).length;
+  if (made === 0) return null;
   const last = blocks.length - 1;
   if (blocks.length >= 2 && !blocks[0] && blocks.slice(1).every(Boolean)) return { text: cantMakeFirstHour(group.name), tone: "caution" };
   if (blocks.length >= 2 && !blocks[last] && blocks.slice(0, last).every(Boolean)) return { text: cantMakeLastHour(group.name), tone: "caution" };
-  return { text: canMakeHoursOf(blocks.filter(Boolean).length, blocks.length, group.name), tone: "caution" };
+  return { text: canMakeHoursOf(made, blocks.length, group.name), tone: "caution" };
 }
 
 /**
  * A SUMMARY OF THEIR WEEK, from the whole hours they are free (the hours the
  * grid counts), or null when none of these holds:
- *  1. free on one or two days only: "Only Mondays and Thursdays"; on one day
- *     whose first free hour is after the grid opens, "Only Thursdays after
- *     4pm";
+ *  1. free on one or two days only: "Only {Day}s" or "Only {Day}s and
+ *     {Day}s"; on one day whose first free hour is after the grid opens,
+ *     "Only {Day}s after {time}";
  *  2. every free hour ends by noon: "Only before noon";
- *  3. free on every weekday but one or two: "No Mondays or Fridays" (a
- *     weekend day is never named, as most people say nothing of weekends).
+ *  3. free on every weekday but one or two: "No {Day}s" or "No {Day}s or
+ *     {Day}s" (a weekend day is never named, as most people say nothing of
+ *     weekends).
  */
 export function weekSummary(person: FreePerson, grid: AvailabilityGrid): string | null {
   if (person.week.kind !== "given") return null;
@@ -356,19 +376,21 @@ export function weekSummary(person: FreePerson, grid: AvailabilityGrid): string 
 /**
  * WORTH KNOWING, the first that holds:
  *  1. placed in a group with a time they cannot make all of: "None of
- *     {group} falls in their time", "Can’t make {group}’s first hour",
- *     "Can’t make {group}’s last hour", or "Can make {n} of {m} hours of
- *     {group}";
+ *     {group} falls in their time" (not a minute of it free), "Can’t make
+ *     {group}’s first hour", "Can’t make {group}’s last hour", or "Can make
+ *     {n} of {m} hours of {group}" (n at least one); with minutes free and
+ *     no whole hour made, nothing from this rule (`groupLine`);
  *  2. "No group possible at their campus";
  *  3. groups with a time exist and they can be placed in none: "No group
- *     fits", led by the summary of their week when there is one ("Only
- *     before noon. No group fits");
+ *     fits", led by the summary of their week when there is one ("{summary}.
+ *     No group fits");
  *  4. the summary of their week.
- * Nothing for somebody with no week to read: never said is not "free at no
- * time".
+ * Somebody with no week to read is told so, in the words the allocation
+ * board says it ("No availability given"), and nothing else: never said is
+ * not "free at no time".
  */
 export function worthKnowing(person: FreePerson, everyone: readonly FreePerson[], groups: readonly FreeGroup[], grid: AvailabilityGrid, minutes: number): Worth | null {
-  if (person.week.kind !== "given") return null;
+  if (person.week.kind !== "given") return { text: NO_WEEK_ON_FILE, tone: "quiet" };
   const own = person.status === "placed" && person.group ? groups.find((group) => group.id === person.group?.id) : undefined;
   if (own && hasSessionTime(own.session)) {
     const line = groupLine(person, own);

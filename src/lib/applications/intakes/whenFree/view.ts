@@ -27,6 +27,8 @@ import {
   ALL_CAMPUSES,
   DAY_SHORT,
   FILTER_WORDS,
+  MAIN_CAMPUS_NOT_SAID,
+  NO_WEEK_ON_FILE,
   NOT_PLACED,
   bestTimeParts,
   canMakeWords,
@@ -34,6 +36,7 @@ import {
   confirmedOnWords,
   freeTitle,
   hourWords,
+  leftOutLines,
   outlinesLine,
   weeklySlotWords,
 } from "./words";
@@ -67,14 +70,14 @@ export type WhenFreeChoice = {
 export type WhenFreeRow = {
   uid: string;
   name: string;
-  /** "Jubilee", or "" while they have not said. */
+  /** "Jubilee", or "Not said". */
   mainCampus: string;
   /** Where else they can get to, in words. */
   campusLine: string;
   campusNotSaid: boolean;
-  /** "Yes, Fri 29 Jan", or null for "Not yet". */
+  /** "Yes, Tue 9 Mar", or null for "Not yet". */
   confirmed: string | null;
-  /** "6 of 77", or "" with no week to read. */
+  /** "6 of 77", or "No availability given" with no week to read. */
   canMake: string;
   canMakeCount: number | null;
   /** Their group's name, or "Not placed". */
@@ -89,13 +92,16 @@ export type WhenFreeRow = {
 export type WhenFreeFilter = "everybody" | "not-yet" | "confirmed" | "few";
 
 export type WhenFreeAsk =
-  /** Nobody "Not yet" the press could email. */
+  /** Nobody is "Not yet": nothing is drawn where the button would be. */
   | { state: "none" }
+  /** People are "Not yet" and none of them can be asked now: one line for each reason (`leftOutLines`). */
+  | { state: "nobody"; reasons: string[] }
   /** No day groups go out set, or it has passed: the sentence that says which. */
   | { state: "refused"; refusal: string }
   /** The email has not been tested as it is worded now. */
   | { state: "test-first"; count: number }
-  | { state: "ready"; count: number; names: string[]; notEmailed: number };
+  /** `reasons`: one line for each reason the other `notEmailed` people "Not yet" are left out. */
+  | { state: "ready"; count: number; names: string[]; notEmailed: number; reasons: string[] };
 
 export type WhenFreeView = {
   roundId: string;
@@ -166,11 +172,11 @@ export async function loadWhenFreeView(
       return {
         uid: person.uid,
         name: person.name,
-        mainCampus: person.campuses.mainCampus ? CAMPUS_LABEL[person.campuses.mainCampus] : "",
+        mainCampus: person.campuses.mainCampus ? CAMPUS_LABEL[person.campuses.mainCampus] : MAIN_CAMPUS_NOT_SAID,
         campusLine: counted?.campusLine.text ?? "",
         campusNotSaid: counted?.campusLine.notSaid ?? true,
         confirmed: person.confirmedAt ? confirmedOnWords(londonDayLabel(new Date(person.confirmedAt))) : null,
-        canMake: canMake === null ? "" : canMakeWords(canMake, of),
+        canMake: canMake === null ? NO_WEEK_ON_FILE : canMakeWords(canMake, of),
         canMakeCount: canMake,
         group: person.group?.name ?? NOT_PLACED,
         placed: person.group !== null,
@@ -201,11 +207,13 @@ export async function loadWhenFreeView(
     const day = askDayOf(reading.run.groupsGoOutOn, now);
     if (!day.ok) ask = { state: "refused", refusal: day.refusal };
     else {
-      const [audience, tested] = await Promise.all([readAskAudience(db, reading, now), freeAskTested(db, reading.termId, reading.intakeId)]);
+      const [audience, tested] = await Promise.all([readAskAudience(db, reading, now, day.day), freeAskTested(db, reading.termId, reading.intakeId)]);
       const count = audience.sendable.length;
-      if (count > 0) {
+      const reasons = leftOutLines(audience.leftOut);
+      if (count === 0) ask = { state: "nobody", reasons };
+      else {
         ask = tested
-          ? { state: "ready", count, names: audience.sendable.map((person) => person.name), notEmailed: audience.notEmailed }
+          ? { state: "ready", count, names: audience.sendable.map((person) => person.name), notEmailed: audience.notEmailed, reasons }
           : { state: "test-first", count };
       }
     }

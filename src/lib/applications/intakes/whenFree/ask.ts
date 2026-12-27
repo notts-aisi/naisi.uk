@@ -9,13 +9,14 @@ import { dispatchSends } from "@/lib/email/dispatch";
 import { sendEmail } from "@/lib/email/send";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
-import { FREE_ASKS_COLLECTION, FREE_ASK_KIND, freeAskAtCap, freeAskId, normalizeFreeAsk } from "@/lib/firestore/courseFreeAsks";
+import { FREE_ASKS_COLLECTION, FREE_ASK_KIND, freeAskAtCap, freeAskCapOf, freeAskId, normalizeFreeAsk } from "@/lib/firestore/courseFreeAsks";
+import { filterSuppressed } from "@/lib/firestore/suppression";
 import { goByNameOf } from "@/lib/names/staffName";
 import { freeConfirmPath } from "../apply/placing";
 import { isIdPart } from "../collections";
 import { FREE_ASK_SAMPLE, freeAskEmail } from "./askEmail";
 import type { PlacingReading } from "./read";
-import { ASK_NEEDS_A_DAY, askDayPassed } from "./words";
+import { ASK_NEEDS_A_DAY, NOBODY_LEFT_OUT, askDayPassed, type LeftOutCounts } from "./words";
 
 /**
  * "ASK N PEOPLE" ON AN INTAKE'S "WHEN PEOPLE ARE FREE": who it emails, the
@@ -26,19 +27,27 @@ import { ASK_NEEDS_A_DAY, askDayPassed } from "./words";
  * Of the people holding a place for placing (the placing reader's), everybody
  * "Not yet": their week is not confirmed for this place (no mark that holds,
  * a mark made before the place was given, a list not said, or no time
- * marked at all). Less anybody Publish has told their group (the email says
- * they will be placed by a day), anybody with no address on their account,
- * and anybody at a cap (`FREE_ASKS_PER_DAY` a London day, `FREE_ASKS_IN_ALL`
- * in all, to one person for one course run: `src/lib/firestore/courseFreeAsks.ts`).
- * The page shows the count this works out, and the route works it out again
- * and refuses a press whose count is no longer the one shown.
+ * marked at all). Less, each counted under the first that holds, in the
+ * order the page says them (`LeftOutCounts`): anybody Publish has told their
+ * group (the email says they will be placed by a day); anybody at a cap
+ * (`FREE_ASKS_PER_DAY` a London day, `FREE_ASKS_IN_ALL` in all, to one person
+ * for one course run: `src/lib/firestore/courseFreeAsks.ts`), today's first;
+ * anybody with no address the site can email (none on their account, or it
+ * is on the do-not-email list, read before the count is shown so a press
+ * never counts somebody it will not email); and anybody sent an offer they
+ * have not answered (staff can seat somebody before they answer: the email
+ * is for people who have said yes). The page shows the count this works out,
+ * and the route works it out again and refuses a press whose count is no
+ * longer the one shown.
  *
  * ## The day
  *
- * The email says "We’ll place you by [day]": the run's day its groups go out.
- * With none set, or once it has passed, nothing is sent, and the refusal says
- * which (`askDayOf`). The day a person's own offer promised is not this one
- * when the two differ: that is theirs, on their own page.
+ * The email says "We’ll place you by [day]". The run must have a day its
+ * groups go out, still to come, or nothing is sent and the refusal says
+ * which (`askDayOf`). Each person's own email then names the day their own
+ * confirm page names (`placeByDay`: the day their offer promised, else the
+ * run's), so the email and the page it opens never name two days; for a
+ * person whose page names none (their offer's day has gone), the run's.
  *
  * ## Twice
  *
@@ -69,43 +78,76 @@ export function askDayOf(groupsGoOutOn: string | null, now: Date): AskDay {
 // Who
 // ---------------------------------------------------------------------------
 
-/** Somebody a press emails. `to` never leaves the server. */
-export type AskPerson = { uid: string; name: string; firstName: string; to: string };
+/** Somebody a press emails, with the day their own email names. `to` never leaves the server. */
+export type AskPerson = { uid: string; name: string; firstName: string; to: string; day: string };
 
 export type AskAudience = {
   /** Who a press emails now, in the table's order. */
   sendable: AskPerson[];
   /** Of the people "Not yet", how many a press does not email. */
   notEmailed: number;
+  /** Why, each of them counted once (`notEmailed` is their sum). */
+  leftOut: LeftOutCounts;
 };
 
 const addressOf = (data: Record<string, unknown> | undefined): string => (typeof data?.email === "string" ? data.email.trim() : "");
 
-/** Who a press of "Ask N people" emails now, and how many of those "Not yet" it leaves out. */
-export async function readAskAudience(db: Firestore, reading: PlacingReading, now: Date): Promise<AskAudience> {
+/**
+ * Who a press of "Ask N people" emails now, and why the others "Not yet" are
+ * left out. `day` is the run's day its groups go out, as the site says it,
+ * already found to be set and still to come (`askDayOf`): the day an email
+ * names when the person's own page names none.
+ */
+export async function readAskAudience(db: Firestore, reading: PlacingReading, now: Date, day: string): Promise<AskAudience> {
   const notYet = reading.people.filter((person) => person.confirmedAt === null);
+  const leftOut: LeftOutCounts = { ...NOBODY_LEFT_OUT };
   const run = reading.run;
-  if (!run || notYet.length === 0) return { sendable: [], notEmailed: notYet.length };
-  // Told their group by Publish: the email's day is no promise to them.
-  const open = notYet.filter((person) => !(person.group?.told === true) && isIdPart(person.uid));
-  if (open.length === 0) return { sendable: [], notEmailed: notYet.length };
+  if (!run || notYet.length === 0) return { sendable: [], notEmailed: notYet.length, leftOut };
   const today = londonDateKey(now);
-  const [accounts, claims]: DocumentSnapshot[][] = await Promise.all([
-    db.getAll(...open.map((person) => db.collection("users").doc(person.uid))),
-    db.getAll(...open.map((person) => db.collection(FREE_ASKS_COLLECTION).doc(freeAskId(run.id, person.uid)))),
-  ]);
+  const readable = notYet.filter((person) => isIdPart(person.uid));
+  const [accounts, claims]: DocumentSnapshot[][] =
+    readable.length === 0
+      ? [[], []]
+      : await Promise.all([
+          db.getAll(...readable.map((person) => db.collection("users").doc(person.uid))),
+          db.getAll(...readable.map((person) => db.collection(FREE_ASKS_COLLECTION).doc(freeAskId(run.id, person.uid)))),
+        ]);
   // Each read back by its own document id, never by its place in the answer.
   const accountOf = new Map(accounts.filter((snap) => snap.exists).map((snap) => [snap.id, (snap.data() ?? {}) as Record<string, unknown>] as const));
   const claimOf = new Map(claims.filter((snap) => snap.exists).map((snap) => [snap.id, normalizeFreeAsk((snap.data() ?? {}) as Record<string, unknown>)] as const));
+  const addressFor = (uid: string) => (isIdPart(uid) ? addressOf(accountOf.get(uid)) : "");
+  // The do-not-email list, read once for every address there is: an address on it is no address we can email.
+  const addresses = notYet.map((person) => addressFor(person.uid)).filter(Boolean);
+  const blocked = new Set(addresses.length === 0 ? [] : (await filterSuppressed(db, addresses)).suppressed);
+
   const sendable: AskPerson[] = [];
-  for (const person of open) {
-    if (freeAskAtCap(claimOf.get(freeAskId(run.id, person.uid)) ?? null, today)) continue;
-    const account = accountOf.get(person.uid);
-    const to = addressOf(account);
-    if (!to) continue;
-    sendable.push({ uid: person.uid, name: person.name, firstName: firstWord(goByNameOf(account) ?? ""), to });
+  for (const person of notYet) {
+    // Told their group by Publish: the email's day is no promise to them.
+    if (person.group?.told === true) {
+      leftOut.told += 1;
+      continue;
+    }
+    const cap = isIdPart(person.uid) ? freeAskCapOf(claimOf.get(freeAskId(run.id, person.uid)) ?? null, today) : null;
+    if (cap === "today") {
+      leftOut.today += 1;
+      continue;
+    }
+    if (cap === "in-all") {
+      leftOut.inAll += 1;
+      continue;
+    }
+    const to = addressFor(person.uid);
+    if (!to || blocked.has(to)) {
+      leftOut.noAddress += 1;
+      continue;
+    }
+    if (person.offerUnanswered) {
+      leftOut.unanswered += 1;
+      continue;
+    }
+    sendable.push({ uid: person.uid, name: person.name, firstName: firstWord(goByNameOf(accountOf.get(person.uid)) ?? ""), to, day: person.placeBy ?? day });
   }
-  return { sendable, notEmailed: notYet.length - sendable.length };
+  return { sendable, notEmailed: notYet.length - sendable.length, leftOut };
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +203,7 @@ async function claimAsk(
  */
 export async function sendFreeAsks(
   db: Firestore,
-  input: { reading: PlacingReading; people: readonly AskPerson[]; day: string; actor: SessionUser; now: Date },
+  input: { reading: PlacingReading; people: readonly AskPerson[]; actor: SessionUser; now: Date },
 ): Promise<AskTally> {
   const { reading, actor, now } = input;
   const run = reading.run;
@@ -187,7 +229,7 @@ export async function sendFreeAsks(
       ref.update({ count: FieldValue.increment(-1), dayCount: FieldValue.increment(-1), claimedAt: null }).catch(() => {});
     let result: Awaited<ReturnType<typeof sendEmail>>;
     try {
-      const email = freeAskEmail({ firstName: person.firstName, courseName: reading.courseName, day: input.day, link });
+      const email = freeAskEmail({ firstName: person.firstName, courseName: reading.courseName, day: person.day, link });
       // ONE address. One message. Never an array, never a Cc.
       result = await sendEmail({
         to: person.to,

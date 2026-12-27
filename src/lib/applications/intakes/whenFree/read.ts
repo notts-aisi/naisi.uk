@@ -11,10 +11,12 @@ import type { ProgrammeKind } from "@/lib/applications/model";
 import { isId } from "@/lib/applications/normalise";
 import { loadTermForHub } from "@/lib/applications/repo";
 import { campusAnswerOf, type CampusAnswer, type GroupCampus } from "@/lib/courses/campus";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normaliseIntakeApplication } from "../apply/normalise";
+import { placeByDay } from "../apply/offerDays";
 import {
   AVAILABILITY_COLLECTION,
   INTAKE_APPLICATIONS_COLLECTION,
@@ -25,6 +27,7 @@ import {
   isIdPart,
 } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
+import { intakeSentPlace } from "../everybody/model";
 import type { SessionsMode } from "../model";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
 
@@ -64,9 +67,11 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  *    own change (`placingWeekOf`), their three campus answers, and the mark
  *    that the usual week is right;
  *  - for a person holding a place, their own application on this intake: when
- *    their place was sent (the offer's or the invitation's send), and, only
- *    when they have no saved week at all, the week and campuses they sent
- *    with it.
+ *    their place was sent (the offer's or the invitation's send), the day
+ *    their own page names as the day they will be placed by, whether an offer
+ *    they were sent is still unanswered (staff can seat somebody before they
+ *    answer), and, only when they have no saved week at all, the week and
+ *    campuses they sent with it.
  *
  * Both reads are by id in one read each (`getAll`), bounded by how many
  * people there are; the run's groups are one equality on `runId`. No query
@@ -106,9 +111,18 @@ export type PlacingPersonRead = {
   /**
    * When they said their usual week is right, while that counts for this place
    * (`usualConfirmedSince`: the mark holds, was made after their place was
-   * given, and both lists are said), as an instant; null otherwise.
+   * given, both lists are said, and the week has time marked), as an instant;
+   * null otherwise.
    */
   confirmedAt: string | null;
+  /**
+   * The day their own confirm page names as the day they will be placed in a
+   * group by (`placeByDay`: their offer's promised day, else the run's), while
+   * it is to come; null otherwise. Said as the site says a day ("Tue 9 Mar").
+   */
+  placeBy: string | null;
+  /** They were sent an offer of a place and have not answered it (staff may still have seated them). */
+  offerUnanswered: boolean;
 };
 
 /** Somebody who facilitates one of the run's groups that still meet, for a later screen's line about them. */
@@ -250,6 +264,7 @@ export async function readPlacingWeeks(
     ),
   ]);
 
+  const today = londonDateKey(now);
   const people: PlacingPersonRead[] = holding.map((person) => {
     const record = isIdPart(person.uid) ? recordOf(weeks.get(availabilityId(person.uid))) : null;
     const snap = isIdPart(person.uid) ? applications.get(intakeApplicationId(termId, intakeId, person.uid)) : undefined;
@@ -257,8 +272,9 @@ export async function readPlacingWeeks(
     const application = stored && stored.uid === person.uid && stored.termId === termId && stored.intakeId === intakeId ? stored : null;
     const sentCopy = application?.sharedSnapshot ?? null;
     const result = application?.result ?? null;
+    const sentPlace = result && (result.outcome === "accept" || result.outcome === "invitation") ? result : null;
     // When their place was given: the offer's or the invitation's send, where one is on record.
-    const givenAt = result && (result.outcome === "accept" || result.outcome === "invitation") ? result.sentAt : null;
+    const givenAt = sentPlace ? sentPlace.sentAt : null;
     const week = placingWeekOf(record, sentCopy?.availability ?? null);
     return {
       uid: person.uid,
@@ -267,8 +283,9 @@ export async function readPlacingWeeks(
       group: person.group,
       week,
       campuses: record ? campusesOf(record) : sentCopy ? campusAnswerOf(sentCopy) : { ...NO_CAMPUSES },
-      // A week with no time marked is never confirmed, whatever mark is stored: there is nothing to place them by.
-      confirmedAt: record && week.kind === "given" ? usualConfirmedSince(record, givenAt) : null,
+      confirmedAt: record ? usualConfirmedSince(record, givenAt) : null,
+      placeBy: placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today),
+      offerUnanswered: application !== null && intakeSentPlace(application)?.status === "offered",
     };
   });
 
