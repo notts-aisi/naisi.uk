@@ -6,23 +6,36 @@
  * The lead is seeded SU-recognised committee, named lead of the Foundations
  * Fellowship's intake and not an admin. Five people have sent applications to
  * it (through the site's own routes, by the seed); this spec decides on them.
+ *
+ * Two rules of a send are shown here as well. A place promises the day its
+ * course's groups go out, so it is refused on the one intake the seed leaves
+ * without that day (the late intake, to which this spec has one more person
+ * apply). And an invitation to the invitation-only course is sent only
+ * by an admin or that course's own lead, once its own course's test is sent:
+ * this lead's row for it says so, and an admin's waits for that test.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getMessage, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
 import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
-import { addDays, londonDay } from "../../scripts/e2e/emulators/seed.mjs";
+import { addDays, londonDay, seedDb } from "../../scripts/e2e/emulators/seed.mjs";
+import { sendAsSeededLate } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, decideModel } from "../../scripts/e2e/emulators/words.mjs";
+import { applyWords, decideModel, offerDaysWords } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
 const W = await applyWords();
 const D = await decideModel();
+const O = await offerDaysWords();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
 const READY = `${BASE}/ready`;
+/** The intake the seed leaves with no day for its groups to go out. */
+const LATE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.late}`;
+/** The invitation-only course, whose own Ready to send tab tests its Invitation email. */
+const INCUBATOR = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.incubator}`;
 /** The sentence a person put on the waiting list reads, exactly, in the email and on their page. */
 const WAITING_LIST = "We can’t offer you a place yet and have put you on the waiting list.";
 const CARLS_LINE = "We will know more after the first week.";
@@ -36,6 +49,16 @@ async function decide(page, who, outcome, fill) {
 }
 
 const addToReady = (page) => page.getByRole("button", { name: "Add to Ready to send" });
+const sendButton = (page, who) => page.getByRole("button", { name: `Send ${who.displayName}’s decision` });
+/** A row's Send once the page is live (it is disabled until then) and the row can go. */
+const liveSend = (page, who) => page.locator(`button:not([disabled])[aria-label="Send ${who.displayName}’s decision"]`);
+/** One row of Ready to send: the row that holds this person's Open link. */
+const readyRow = (page, who) => page.getByRole("link", { name: `Open ${who.displayName}’s application` }).first().locator("..");
+/**
+ * What a row of another course's invitation says while that course's own test is not sent. The screen writes this
+ * sentence itself (no words file holds it), so it is read by the same part of it this step has always read.
+ */
+const NEEDS_ITS_OWN_TEST = /has to be tested on Research Incubator/;
 
 test("lead: decisions, the test before a send, the send, and the person on hold", async (t) => {
   const { browser, page } = await openSiteBrowser();
@@ -115,18 +138,70 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
     });
 
     await step(STEPS.lead[5], async () => {
+      // The late intake's course has no day for its groups to go out (the seed leaves it unset), and a place's email
+      // promises that day. Lark applies to it now, through the site's own routes, so the step needs no earlier spec.
+      const lark = PEOPLE.lateApplicant;
+      await sendAsSeededLate(lark, "Lark writes:");
+      const stored = async () => (await seedDb().doc(`intakeApplications/${TERM}__${INTAKE.late}__${lark.uid}`).get()).data();
+      const before = await stored();
+      assert.ok(before?.sentAt, "the application to the late intake was not sent");
+      // Its receipt is there before anything is counted, so a count taken now is the whole of what Lark was sent.
+      const mailBefore = (await waitForMessagesTo(lark.email, { count: 1, timeoutMs: WAIT })).length;
+      // On the decision itself: the site's sentence, and no way to send the place now.
+      await page.goto(`${origin}${LATE}/review/applications/${lark.uid}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: lark.displayName }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: "Accept", exact: true }).click();
+      await page.getByText(O.SET_GROUPS_DAY_FIRST).waitFor({ timeout: WAIT });
+      assert.equal(await page.getByRole("button", { name: D.OFFER_PLACE.sendNow }).isDisabled(), true, "a place can be sent now with no day for the groups");
+      await addToReady(page).click();
+      await page.getByText(/Waiting in Ready to send/).waitFor({ timeout: WAIT });
+      // On Ready to send: the list says the same sentence, and once the place's email is tested the day alone holds it.
+      await page.goto(`${origin}${LATE}/ready`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: /Ready to send · 1/ }).waitFor({ timeout: WAIT });
+      await page.getByText(O.SET_GROUPS_DAY_FIRST).waitFor({ timeout: WAIT });
+      // Live first: the buttons are disabled until then. The kinds nothing waits for sit in a closed list and are not counted.
+      await page.locator("button:not([disabled])").filter({ hasText: /^Send me the .+ test$/ }).first().waitFor({ timeout: WAIT });
+      const tests = page.getByRole("button", { name: /^Send me the .+ test$/ });
+      assert.equal(await tests.count(), 1, "the late intake offers a test of something other than the one place waiting");
+      const leadBefore = (await messagesTo(PEOPLE.lead.email)).length;
+      await tests.click();
+      await page.getByText(/test went to/).waitFor({ timeout: WAIT });
+      await waitForMessagesTo(PEOPLE.lead.email, { count: leadBefore + 1, timeoutMs: WAIT });
+      await page.getByText(/Tested: /).waitFor({ timeout: WAIT });
+      assert.equal(await page.getByRole("button", { name: /^Send me the .+ test$/ }).count(), 0, "the place's email is still untested");
+      await page.getByText(O.SET_GROUPS_DAY_FIRST).waitFor({ timeout: WAIT });
+      assert.equal(await sendButton(page, lark).isDisabled(), true, "a place with no day for the groups can be sent from its row");
+      assert.equal(await page.getByRole("checkbox", { name: `Send ${lark.displayName} now` }).isDisabled(), true, "a place with no day for the groups is ticked for Send n now");
+      // A direct request is refused in the same words. The route answers after its own send, so nothing can follow a refusal.
+      const refused = await requestAs(page, "POST", `/api/admissions/forms/${TERM}/programmes/${INTAKE.late}/decide/send`, { uid: lark.uid, message: "" });
+      assert.equal(refused.status, 409, `a place with no day for the groups answered ${refused.status}`);
+      assert.equal(refused.json?.error, O.SET_GROUPS_DAY_FIRST, "the refusal is not the site's sentence for a course with no day for its groups");
+      assert.equal(before.result ?? null, null);
+      assert.equal((await stored()).result ?? null, null, "a refused place wrote a result");
+      assert.equal((await messagesTo(lark.email)).length, mailBefore, "a refused place was emailed");
+    });
+
+    await step(STEPS.lead[6], async () => {
       await page.goto(`${origin}${READY}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: /Ready to send · 4/ }).waitFor({ timeout: WAIT });
       await page.getByRole("heading", { name: /On hold · 1/ }).waitFor({ timeout: WAIT });
-      // Before any test: no row can be sent, and the bulk button names none.
-      for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.elio, PEOPLE.finn]) {
-        assert.equal(await page.getByRole("button", { name: `Send ${who.displayName}’s decision` }).isDisabled(), true, `${who.displayName} can be sent before a test`);
-      }
-      const before = (await messagesTo(PEOPLE.lead.email)).length;
       const testButtons = page.getByRole("button", { name: /^Send me the .+ test$/ });
+      // Live first (the buttons are disabled until then), so a shut row is shut by the rule and not by the page loading.
+      await page.locator("button:not([disabled])").filter({ hasText: /^Send me the .+ test$/ }).first().waitFor({ timeout: WAIT });
+      // Before any test: no row this lead may send can be sent, and the bulk button names none.
+      for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) {
+        assert.equal(await sendButton(page, who).isDisabled(), true, `${who.displayName} can be sent before a test`);
+      }
+      // Elio's decision is an invitation to the invitation-only course, which only an admin or that course's own lead
+      // may send: this lead's row has no Send at all, and says why beside the test it waits for.
+      const elioRow = readyRow(page, PEOPLE.elio);
+      await elioRow.getByText(D.ONLY_THE_INVITED_COURSES_DECIDERS).waitFor({ timeout: WAIT });
+      await elioRow.getByText(NEEDS_ITS_OWN_TEST).waitFor({ timeout: WAIT });
+      assert.equal(await sendButton(page, PEOPLE.elio).count(), 0, "the lead of the first course has a Send for another course's invitation");
+      assert.equal(await page.getByRole("checkbox", { name: `Send ${PEOPLE.elio.displayName} now` }).isDisabled(), true, "another course's invitation is ticked for this lead's Send n now");
+      const before = (await messagesTo(PEOPLE.lead.email)).length;
       const wanted = await testButtons.count();
       assert.equal(wanted, 3, `${wanted} kinds of email were offered a test, not the three this lead may send`);
-      await page.getByText(/has to be tested on Research Incubator/).waitFor({ timeout: WAIT });
       for (let at = 0; at < wanted; at += 1) {
         await page.getByRole("button", { name: /^Send me the .+ test$/ }).first().click();
         await page.getByText(/test went to/).last().waitFor({ timeout: WAIT });
@@ -137,11 +212,45 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.elio, PEOPLE.finn]) {
         assert.equal((await messagesTo(who.email)).length, 0, `${who.displayName} was sent something by a test`);
       }
-      // Elio's row stays shut: its email is another course's invitation, tested on that course's own tab.
-      assert.equal(await page.getByRole("button", { name: `Send ${PEOPLE.elio.displayName}’s decision` }).isDisabled(), true);
+      // Tested: the three this lead may send open, and Elio's row still has no Send and still says why.
+      for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) await liveSend(page, who).waitFor({ timeout: WAIT });
+      assert.equal(await sendButton(page, PEOPLE.elio).count(), 0, "a test of this course's emails gave the lead a Send for another course's invitation");
+      await elioRow.getByText(D.ONLY_THE_INVITED_COURSES_DECIDERS).waitFor({ timeout: WAIT });
+
+      // An admin may send it, and it waits for its own course's test: shut while every kind of this course is tested,
+      // open once the Invitation is tested on the invited course's own Ready to send tab. Nobody presses it here.
+      const { context, page: admin } = await newSitePage(browser);
+      try {
+        await stubRecaptchaOnLoopback(admin, origin);
+        await signInAs(admin, PEOPLE.admin);
+        await admin.goto(`${origin}${READY}`, { waitUntil: "domcontentloaded" });
+        await liveSend(admin, PEOPLE.bea).waitFor({ timeout: WAIT });
+        const elioForAdmin = readyRow(admin, PEOPLE.elio);
+        await elioForAdmin.getByText(NEEDS_ITS_OWN_TEST).waitFor({ timeout: WAIT });
+        assert.equal(await elioForAdmin.getByText(D.ONLY_THE_INVITED_COURSES_DECIDERS).count(), 0, "an admin is told only the invited course's deciders may send it");
+        assert.equal(await sendButton(admin, PEOPLE.elio).isDisabled(), true, "an invitation can be sent before its own course's test");
+        await admin.goto(`${origin}${INCUBATOR}/ready`, { waitUntil: "domcontentloaded" });
+        // Nothing waits on the invited course's own tab, so its Invitation test sits in the closed list of other emails:
+        // opened once the page is live (the button is enabled only then).
+        const invitationTest = admin.locator("button:not([disabled])").filter({ hasText: /^Send me the Invitation test$/ });
+        await invitationTest.waitFor({ state: "attached", timeout: WAIT });
+        await admin.getByText("Other emails to test").click();
+        await invitationTest.waitFor({ timeout: WAIT });
+        const adminBefore = (await messagesTo(PEOPLE.admin.email)).length;
+        await invitationTest.click();
+        await admin.getByText(/test went to/).waitFor({ timeout: WAIT });
+        const [invitation] = await waitForMessagesTo(PEOPLE.admin.email, { count: adminBefore + 1, timeoutMs: WAIT });
+        assert.ok(invitation.Subject.startsWith("[Test]"), "the Invitation test is not marked as one");
+        await admin.goto(`${origin}${READY}`, { waitUntil: "domcontentloaded" });
+        await liveSend(admin, PEOPLE.elio).waitFor({ timeout: WAIT });
+        assert.equal(await readyRow(admin, PEOPLE.elio).getByText(NEEDS_ITS_OWN_TEST).count(), 0, "the row still asks for its own course's test");
+      } finally {
+        await context.close();
+      }
+      assert.equal((await messagesTo(PEOPLE.elio.email)).length, 0, "Elio was sent something while nobody pressed Send");
     });
 
-    await step(STEPS.lead[6], async () => {
+    await step(STEPS.lead[7], async () => {
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.getByRole("button", { name: /^Send 3 now$/ }).click();
       for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) {
@@ -156,10 +265,10 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) {
         assert.equal((await messagesTo(who.email)).length, 1, `${who.displayName} was sent more than one email`);
       }
-      assert.equal((await settleMessagesTo(PEOPLE.elio.email, { settleMs: 500 })).length, 0, "Elio was sent an email whose test is another course's to send");
+      assert.equal((await settleMessagesTo(PEOPLE.elio.email, { settleMs: 500 })).length, 0, "Elio was sent another course's invitation, which this lead may not send");
     });
 
-    await step(STEPS.lead[7], async () => {
+    await step(STEPS.lead[8], async () => {
       assert.equal((await settleMessagesTo(PEOPLE.dara.email, { settleMs: 3000 })).length, 0, "the person on hold was sent an email");
       const { context, page: dara } = await newSitePage(browser);
       try {
@@ -176,7 +285,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       }
     });
 
-    await step(STEPS.lead[8], async () => {
+    await step(STEPS.lead[9], async () => {
       const { context, page: carl } = await newSitePage(browser);
       try {
         await stubRecaptchaOnLoopback(carl, origin);
@@ -191,7 +300,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
     });
 
     // A reopened view shows what the server holds now, and a reviewer is added or removed on its own.
-    await step(STEPS.lead[9], async () => {
+    await step(STEPS.lead[10], async () => {
       const review = `${origin}/admin/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review`;
       const setupApi = `/api/admissions/forms/${TERM}/programmes/${INTAKE.draft}/review/setup`;
       const named = async () => (await requestAs(page, "GET", setupApi)).json.setup.reviewers.map((person) => person.uid);

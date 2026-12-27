@@ -60,6 +60,8 @@ export const PEOPLE = {
   hal: person("spec-hal", "Hal Pennington", "member"),
   /** A member who has applied to nothing and holds no role. */
   nobody: person("spec-nobody", "Nell Cartwright", "member"),
+  /** Sends to the late intake in the lead spec, whose course has no day for its groups to go out: a place for them is refused. */
+  lateApplicant: person("spec-late-applicant", "Lark Merriweather", "member"),
   /** Applied on Autumn's combined form, one sent application, as the older form stores it. */
   autumn: person("spec-autumn", "Aubrey Cobbleford", "member"),
   /** An account still waiting, with NO university address at all: it can send, is kept back, and has no button. */

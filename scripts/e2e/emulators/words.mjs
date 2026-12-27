@@ -14,6 +14,8 @@ export const confirmationWords = () => loadTs("lib/applications/intakes/confirma
 export const applyModel = () => loadTs("lib/applications/intakes/apply/model.ts");
 /** The deciders' own sentences (src/lib/applications/intakes/decide/model.ts). */
 export const decideModel = () => loadTs("lib/applications/intakes/decide/model.ts");
+/** Why a place is not sent while its course has no day for its groups to go out (src/lib/applications/intakes/apply/offerDays.ts). */
+export const offerDaysWords = () => loadTs("lib/applications/intakes/apply/offerDays.ts");
 /** The apply answers' own sentences (src/lib/applications/intakes/apply/answers.ts). */
 export const applyAnswers = () => loadTs("lib/applications/intakes/apply/answers.ts");
 /** What a waiting account is told and asked when it adds an address (src/lib/applications/applicant/uniEmailWords.ts). */
