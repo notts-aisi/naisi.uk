@@ -34,3 +34,14 @@ export function lengthWords(minutes: number): string {
   }
   return `${minutes} minutes`;
 }
+
+const HOURS_IN_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/**
+ * The same length before a noun: "a two-hour session", "a 90-minute session".
+ * Whole hours up to twelve in words, anything else in minutes.
+ */
+export function lengthBeforeNoun(minutes: number): string {
+  if (minutes % 60 === 0 && minutes / 60 >= 1 && minutes / 60 < HOURS_IN_WORDS.length) return `${HOURS_IN_WORDS[minutes / 60]}-hour`;
+  return `${minutes}-minute`;
+}
