@@ -69,12 +69,12 @@ export type FreeConfirmPage =
       /** The week sent with their application on this intake, as seven days, or null when none was sent. */
       applicationWeek: string[] | null;
       /**
-       * The day they will be placed in a group by, as the site says a day, while it is to come and they are in no group they
-       * have been told about. The day their own offer promised when it named one; the run's day only for a place no
-       * offer email gave. Null otherwise.
+       * The day they will be placed in a group by, as the site says a day (`placeByDay`, the function the email that links
+       * here asks too): their own offer's promised day while it is to come, else the run's day while that is. Null once
+       * they are in a group they have been told about, or with neither day to come.
        */
       placeBy: string | null;
-      /** "Tue 2 Feb": when they said their week is right, while that counts for this place (`usualConfirmedSince`). */
+      /** "Thu 17 Jun": when they said their week is right, while that counts for this place (`usualConfirmedSince`). */
       confirmedOn: string | null;
     };
 

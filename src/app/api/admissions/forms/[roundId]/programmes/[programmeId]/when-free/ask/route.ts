@@ -34,7 +34,9 @@ import { rateLimit } from "@/lib/rateLimit";
  *  6. Who it emails is worked out again (`readAskAudience`: never anybody
  *     told their group, at a cap, with no address we can email, or with an
  *     offer not yet answered) and must be the number the button showed (409
- *     otherwise). Each email names the day the person's own page names.
+ *     otherwise). Each email names the day from the one function the person's
+ *     own confirm page asks (`placeByDay`: their offer's promised day while it
+ *     is to come, else the run's day), so the two cannot differ.
  *  7. Each person is claimed before their email goes, so two presses at once
  *     email nobody twice, and the caps hold (`src/lib/firestore/courseFreeAsks.ts`).
  *

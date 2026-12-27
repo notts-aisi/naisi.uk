@@ -258,8 +258,10 @@ as Publish's group email is, so it consults no row and carries no notice
 marker. An admin or the intake's lead presses it, after a test to themselves
 of the email as it is worded now (`intakeSettings.emailTests["free-confirm"]`);
 it is refused while the run has no day for its groups to go out, or once that
-day has passed, because the email names a day (each person's email names the
-day their own confirm page names). Nobody is counted or emailed whose address
+day has passed, because the email names a day: each person's email asks the
+one function their own confirm page asks (`placeByDay`: their offer's promised
+day while it is to come, else the run's day), so the two cannot differ. Nobody
+is counted or emailed whose address
 is on the do-not-email list, or whose offer is not yet answered. Each person's
 claim in
 `courseNudges` (`src/lib/firestore/courseFreeAsks.ts`) holds it to one a day and

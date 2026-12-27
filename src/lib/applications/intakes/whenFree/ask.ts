@@ -44,10 +44,12 @@ import { ASK_NEEDS_A_DAY, NOBODY_LEFT_OUT, askDayPassed, type LeftOutCounts } fr
  *
  * The email says "We’ll place you by [day]". The run must have a day its
  * groups go out, still to come, or nothing is sent and the refusal says
- * which (`askDayOf`). Each person's own email then names the day their own
- * confirm page names (`placeByDay`: the day their offer promised, else the
- * run's), so the email and the page it opens never name two days; for a
- * person whose page names none (their offer's day has gone), the run's.
+ * which (`askDayOf`). Each person's own email then names the day from the
+ * one function their own confirm page asks (`placeByDay`: their offer's
+ * promised day while it is to come, else the run's day), so the email and
+ * the page it opens cannot name two days. With the run's day to come that
+ * function always names one, for everybody a press can email (nobody told
+ * their group is asked, and only they see no day on their page).
  *
  * ## Twice
  *
@@ -145,6 +147,7 @@ export async function readAskAudience(db: Firestore, reading: PlacingReading, no
       leftOut.unanswered += 1;
       continue;
     }
+    // `placeBy` names a day for everybody here, since the run's day (`day`) is to come; the fallback is for the type alone.
     sendable.push({ uid: person.uid, name: person.name, firstName: firstWord(goByNameOf(accountOf.get(person.uid)) ?? ""), to, day: person.placeBy ?? day });
   }
   return { sendable, notEmailed: notYet.length - sendable.length, leftOut };

@@ -116,9 +116,10 @@ export type PlacingPersonRead = {
    */
   confirmedAt: string | null;
   /**
-   * The day their own confirm page names as the day they will be placed in a
-   * group by (`placeByDay`: their offer's promised day, else the run's), while
-   * it is to come; null otherwise. Said as the site says a day ("Tue 9 Mar").
+   * The day they will be placed in a group by, from the one function their own
+   * confirm page asks (`placeByDay`: their offer's promised day while it is to
+   * come, else the run's day while that is); null with neither to come. Said
+   * as the site says a day ("Tue 13 Jul").
    */
   placeBy: string | null;
   /** They were sent an offer of a place and have not answered it (staff may still have seated them). */

@@ -16,8 +16,9 @@
  *    The rule agrees with the Everybody list's across every case.
  * 2. WHAT IT SAYS: the title, the course line, the session line's variants,
  *    the three campus questions, the week read only with its key and lines,
- *    the day line (the person's own promised day; the run's day only for a
- *    place no offer email gave; none in a group, none once gone), the two
+ *    the day line (the person's own promised day while it is to come, else
+ *    the run's; none in a group they were told about, none with neither to
+ *    come), the two
  *    buttons, and "You confirmed this on" only while the mark counts for the
  *    place. Drawing it writes nothing.
  * 3. THE PRESS: what "Yes, this is right" sends, built one way.
@@ -398,17 +399,19 @@ describe("2. what the page says", () => {
     assert.ok(!text(html).includes("A session is"));
   });
 
-  test("the day line: their own offer's promised day, whatever the run's day becomes; none with no day promised, in a group, or once gone", async () => {
+  test("the day line: their own offer's promised day while it is to come, else the run's; none in a group they were told about, or with neither to come", async () => {
     reset(seed());
     assert.equal((await load("bea")).placeBy, "Wed 28 Jan");
     world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
-    assert.equal((await load("bea")).placeBy, "Wed 28 Jan", "the promise is the person's own");
-    // An offer sent before the promised day was kept promised none, so the page names none.
+    assert.equal((await load("bea")).placeBy, "Wed 28 Jan", "the promise is the person's own while it is to come");
+    // Their own day gone, the run's later day still to come: the run's.
+    assert.equal((await load("bea", new Date("2099-01-29T12:00:00Z"))).placeBy, "Wed 4 Feb");
+    // An offer that promised no day: the run's.
     world.db.poke(appPath("bea"), { result: accepted(null) });
-    assert.equal((await load("bea")).placeBy, null);
-    // A day that has passed is no promise any more.
+    assert.equal((await load("bea")).placeBy, "Wed 4 Feb");
+    // Neither to come: none.
     reset(seed());
-    assert.equal((await load("bea", new Date("2099-01-29T12:00:00Z"))).placeBy, null);
+    assert.equal((await load("bea", new Date("2099-01-29T12:00:00Z"))).placeBy, null, "their own day and the run's both gone");
     assert.equal((await load("bea", new Date("2099-01-28T12:00:00Z"))).placeBy, "Wed 28 Jan", "on the day itself");
     // In a group Publish told them about: no day. An untold seat is as no seat.
     const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: `${SPRING_GROUP}0`, status: "active", role: "learner" };
