@@ -2561,7 +2561,12 @@ Neither puts a reason on the seat. In the same transaction the person's own
 application, when it gave the place, gains `placeEnded` (how, when, who, no
 words), so `holdsAPlace` stops counting it, their page says the first
 sentence of their email in place of its choices, and a reply is refused;
-putting them back on the run (the allocate route) clears it. One History row
+putting them back on the run (the allocate route) clears it. Putting back
+never makes a second place without an admin: when the person meanwhile
+holds a place on another intake of the term, a put-back by anybody else is
+refused in the second place's own sentence with nothing written, and an
+admin's is marked as a second place (`secondPlaceByUid`), as an invitation
+an admin makes one is. One History row
 is written whether or not they had a group (`member-taken-off`, or
 `member-left-recorded`), with the reason, the leaving survey's fate
 (`leavingSurvey`: sent, not-sent or none-open) and `byAdmin`; the reason is

@@ -147,8 +147,10 @@ export type IntakeApplicationDoc = {
    */
   replyWasGiven: boolean;
   /**
-   * An invitation only: the admin whose account made it a second place in the term, the one mark that lets it be
-   * accepted beside a place already held. Null for everything else, and for a value that cannot be read as an id.
+   * The admin whose account made this a second place in the term: on an invitation, the one mark that lets it be
+   * accepted beside a place already held; on a place staff ended and an admin put back beside another
+   * (`src/lib/courses/takeOff/placeEnded.ts`), that it is one. (A place sent as a second place is marked on its send.)
+   * Null for everything else, and for a value that cannot be read as an id.
    */
   secondPlaceByUid: string | null;
   /** Null for an application that is not kept back. See {@link KeptBack}. */

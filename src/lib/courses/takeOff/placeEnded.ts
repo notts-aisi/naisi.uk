@@ -3,6 +3,7 @@ import { FieldValue, type DocumentReference, type Firestore, type Transaction } 
 import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
 import { holdsAPlace } from "@/lib/applications/intakes/apply/replyRules";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "@/lib/applications/intakes/collections";
+import { isSecondPlaceBeside } from "@/lib/applications/intakes/heldAlongside";
 import { isId } from "@/lib/applications/keys";
 
 /**
@@ -19,13 +20,30 @@ import { isId } from "@/lib/applications/keys";
  *  - Putting them back on the run (the allocate route) CLEARS IT, in the
  *    transaction that puts their seat back, so the place counts again.
  *
+ * PUTTING BACK NEVER MAKES A SECOND PLACE WITHOUT AN ADMIN. While the place
+ * stood ended, the person may have been given one on another intake of the
+ * term. So before the mark is cleared the put-back asks the tree's one
+ * second-place question (`isSecondPlaceBeside`, as the invitation, the send
+ * and the person's own yes ask it) of the places they hold on the term as
+ * the transaction reads them: somebody who is not an admin is refused with
+ * those paths' sentence and nothing is written; an admin's put-back goes
+ * through and the place is marked as a second place the way an invitation
+ * marks one (`secondPlaceByUid`, the admin who made it so). A place already
+ * marked as an admin's second place is asked nothing more.
+ *
  * Both are staff writes to an application the rules shut to every browser.
  * A person's own routes never write it, and refuse to answer a place that
  * has ended (`recordIntakeReply`).
  */
 
+/** The refusal of a put-back that would make a second place, to somebody who is not an admin: the send's and the invitation's own sentence. */
+export { SECOND_PLACE_ADMIN_ONLY } from "@/lib/applications/intakes/decide/model";
+
 /** Where the person's application to an intake is: the term and the intake, as the term names the run. */
 export type IntakeOfRun = { termId: string; intakeId: string };
+
+/** A place staff ended, being put back: the application to clear, and whether giving it back makes a second place this term. */
+export type EndedPlace = { ref: DocumentReference; secondPlace: boolean };
 
 function applicationRef(db: Firestore, at: IntakeOfRun, uid: string): DocumentReference | null {
   if (!isId(at.termId) || !isIdPart(at.intakeId) || !isIdPart(uid)) return null;
@@ -58,15 +76,35 @@ export function endPlace(tx: Transaction, ref: DocumentReference, how: "left" | 
   tx.update(ref, { placeEnded: { how, at: FieldValue.serverTimestamp(), byUid } });
 }
 
-/** The person's own application, when its place was ended and they are being put back: the reference to clear, or null. */
-export async function readEndedPlace(tx: Transaction, db: Firestore, at: IntakeOfRun, uid: string): Promise<DocumentReference | null> {
+/**
+ * The person's own application, when its place was ended and they are being
+ * put back: the reference to clear and whether giving the place back makes a
+ * second place this term (see the note at the top), or null. Every read is
+ * the caller's transaction's, made before any write.
+ */
+export async function readEndedPlace(tx: Transaction, db: Firestore, at: IntakeOfRun, uid: string): Promise<EndedPlace | null> {
   const ref = applicationRef(db, at, uid);
   if (!ref) return null;
   const application = await readOwn(tx, ref, at, uid);
-  return application && application.placeEnded !== null ? ref : null;
+  if (!application || application.placeEnded === null) return null;
+  // Already a second place an admin made: giving it back makes nothing new.
+  if (application.secondPlaceByUid !== null) return { ref, secondPlace: false };
+  const { termId, intakeId } = at;
+  const mine = await tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid));
+  let secondPlace = false;
+  for (const doc of mine.docs) {
+    const other = normaliseIntakeApplication(doc.id, doc.data());
+    if (other && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other)) secondPlace = true;
+  }
+  return { ref, secondPlace };
 }
 
-/** Gives the place back to them, in the caller's transaction: the mark goes, so the place counts again. */
-export function clearEndedPlace(tx: Transaction, ref: DocumentReference): void {
-  tx.update(ref, { placeEnded: FieldValue.delete() });
+/**
+ * Gives the place back to them, in the caller's transaction: the mark goes,
+ * so the place counts again. A place that is a second place this term is
+ * marked as one, by `byUid` (the admin putting them back: anybody else was
+ * refused before this was reached).
+ */
+export function clearEndedPlace(tx: Transaction, ended: EndedPlace, byUid: string): void {
+  tx.update(ended.ref, { placeEnded: FieldValue.delete(), ...(ended.secondPlace ? { secondPlaceByUid: byUid } : {}) });
 }

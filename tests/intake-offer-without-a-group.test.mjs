@@ -401,6 +401,8 @@ describe("3. held alongside: one question, asked by every place that decides a s
       "src/lib/applications/intakes/decide/read.ts",
       "src/lib/applications/intakes/decide/sendOne.ts",
       "src/lib/applications/intakes/apply/replyStore.ts",
+      // Putting somebody back after staff ended their place: giving it back must not make a second place without an admin.
+      "src/lib/courses/takeOff/placeEnded.ts",
     ];
     for (const file of callers) {
       const code = stripSource(readFileSync(join(ROOT, file), "utf8"));

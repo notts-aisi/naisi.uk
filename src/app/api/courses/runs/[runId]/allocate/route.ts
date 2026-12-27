@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
 import { readPlaceToRestore, restorePlaces, type PlaceToRestore } from "@/lib/applications/status/restore";
-import { clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
+import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { joinedWeekFor } from "@/lib/courses/groupResolve";
@@ -66,7 +66,10 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
  * back on that programme, or the round is not a form any more), the seat
  * records when it was put back instead (`putBackAt`), as it always has. On
  * an intake's run the place staff ended on the person's own application
- * (`placeEnded`) is cleared in the same transaction, so it counts again.
+ * (`placeEnded`) is cleared in the same transaction, so it counts again,
+ * unless that would make a second place this term: then only an admin puts
+ * them back, and the place is marked as a second place
+ * (`src/lib/courses/takeOff/placeEnded.ts`).
  *
  * ── WHY THERE IS NO UNIQUENESS SEARCH ───────────────────────────────────────
  * Double-placement is structurally impossible, so nothing here queries for
@@ -739,6 +742,12 @@ export async function POST(req: Request, ctx: Ctx) {
           // means there can never be a second row), so re-admission is a
           // status flip, not a new doc. Its old seat was already released
           // when it left "active", so only the +1 side applies.
+          // An intake's place that staff ended, given back: a second place this term is an admin's alone (see the note at the top).
+          const ended = !facilitatorRow && enrolmentHasLeft(enrolment.status) ? endedPlaceByUid.get(uid) : null;
+          if (ended?.secondPlace && !staffing.isAdmin) {
+            chunkRejected.push({ uid, reason: "second-place", words: SECOND_PLACE_ADMIN_ONLY });
+            continue;
+          }
           const patch: Record<string, unknown> = {
             groupId,
             status: "active",
@@ -819,8 +828,7 @@ export async function POST(req: Request, ctx: Ctx) {
             }
           }
           write(() => tx.update(enrolmentRef, patch));
-          const ended = !facilitatorRow && enrolmentHasLeft(enrolment.status) ? endedPlaceByUid.get(uid) : null;
-          if (ended) write(() => clearEndedPlace(tx, ended));
+          if (ended) write(() => clearEndedPlace(tx, ended, actor.uid));
           if (wasCounted && enrolment.groupId) bumpDelta(enrolment.groupId, -1);
           if (groupId) bumpDelta(groupId, 1);
           chunkPlaced += 1;

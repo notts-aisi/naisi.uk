@@ -81,6 +81,7 @@ const sendLib = await w.lib("applications", "intakes", "decide", "sendOne.ts");
 const inviteLib = await w.lib("applications", "intakes", "decide", "invite.ts");
 const testLib = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
 const history = await w.lib("courses", "groupHistory", "load.ts");
+const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.ts");
 const deletion = await w.lib("firestore", "accountDeletion.ts");
 const templates = await w.lib("surveys", "templates.ts");
 const items = await w.lib("surveys", "items.ts");
@@ -677,7 +678,58 @@ describe("4. the places count, putting somebody back, and a second place", () =>
     assert.equal(back.status, 200, JSON.stringify(back.body));
     assert.equal(read(seatPath("amara")).status, "active");
     assert.equal(read(appPath("amara", INTAKE)).placeEnded, undefined);
+    // Holding no other place this term, they are put back as the place they had: no second place.
+    assert.equal("secondPlaceByUid" in read(appPath("amara", INTAKE)), false);
     assert.equal(await held(), before);
+  });
+
+  /** Amara taken off AGI Strategy, then invited to Alignment Research by its lead and saying yes, meanwhile. */
+  async function placedElsewhere() {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    must(await inviteLib.inviteToIntake(world.db, sessionOf("nadia"), TERM, INTAKE_TWO, "amara", INVITED_ON, { message: "" }), "Nadia invites Amara");
+    await replies.recordIntakeReply(world.db, { uid: "amara", displayName: nameOf("amara") }, TERM, INTAKE_TWO, "accepted", "", NOW);
+    assert.equal(replyRules.holdsAPlace(read(appPath("amara", INTAKE_TWO))), true, "Amara holds the other course's place");
+  }
+  const putBack = (who) => w.call(who, R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "amara", groupId: SPRING_A }] }, course: true });
+
+  test("putting them back beside a place on the other intake is a second place: the lead is refused in the second place's own words, nothing written", async () => {
+    await placedElsewhere();
+    const before = everything();
+    const refused = await putBack("tess");
+    assert.equal(refused.status, 200, JSON.stringify(refused.body));
+    assert.deepEqual(refused.body, {
+      ok: true,
+      placed: 0,
+      rejected: [{ uid: "amara", reason: "second-place", words: "This is a second place this term, which only an admin can send. An admin will send it." }],
+    });
+    assert.equal(everything(), before);
+    assert.equal(read(seatPath("amara")).status, "removed");
+    assert.equal(read(appPath("amara", INTAKE)).placeEnded.how, "taken-off");
+    assert.equal(world.mail.length, 2, "only the take-off's own emails");
+  });
+
+  test("an admin's put-back beside a place on the other intake goes through, and is marked as a second place as an invitation marks one", async () => {
+    await placedElsewhere();
+    const back = await putBack("zach");
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual([back.body.placed, back.body.rejected], [1, []]);
+    assert.deepEqual([read(seatPath("amara")).status, read(seatPath("amara")).groupId], ["active", SPRING_A]);
+    const application = read(appPath("amara", INTAKE));
+    assert.equal(application.placeEnded, undefined);
+    assert.equal(application.secondPlaceByUid, "zach");
+    // The course's list says so, on this place and not on the other.
+    const markOn = async (intakeId) => {
+      const listed = await everybodyLib.loadEverybodyOnIntake(world.db, sessionOf("zach"), TERM, intakeId, NOW);
+      const person = listed.view.people.find((each) => each.uid === "amara");
+      return person.roles.find((role) => role.kind === "participant").place.marks.secondPlace;
+    };
+    assert.deepEqual([await markOn(INTAKE), await markOn(INTAKE_TWO)], [true, false]);
+    // A place already marked as an admin's second place is asked nothing more: taken off again, the lead may put it back.
+    must((await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off again");
+    const again = await putBack("tess");
+    assert.deepEqual([again.body.placed, again.body.rejected], [1, []]);
+    assert.equal(read(appPath("amara", INTAKE)).secondPlaceByUid, "zach");
   });
 
   test("a place on this intake that ended is no longer one beside a place on the other: inviting them is a first place", async () => {
