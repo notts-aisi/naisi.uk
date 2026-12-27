@@ -282,6 +282,11 @@ export async function PUT(req: Request, ctx: Params) {
         throw new SaveRefusal("This group’s week has just changed. Read it again, then save.", 409);
       }
       const content = { blocks: read.blocks, ...(read.title ? { title: read.title } : {}) };
+      // A first copy carries the run's week whole: one whose guide holds a part
+      // longer than the week page draws is not copied, and the line names the
+      // week and the part.
+      const tooLong = copySnap.exists || !loaded.canonical ? null : weekGuidesRefusal([loaded.canonical]);
+      if (tooLong) throw new SaveRefusal(tooLong, 400);
       if (copySnap.exists) {
         tx.update(copyRef, { ...content, updatedAt: FieldValue.serverTimestamp(), updatedByUid: actor.uid });
         return false;
@@ -294,10 +299,6 @@ export async function PUT(req: Request, ctx: Params) {
           409,
         );
       }
-      // A run's week whose guide holds a part longer than the week page draws
-      // is not copied: the line names the week and the part.
-      const tooLong = weekGuidesRefusal([canonical]);
-      if (tooLong) throw new SaveRefusal(tooLong, 400);
       // The one copy function, then the paste's blocks and title in place of the run's.
       tx.create(copyRef, {
         ...templateWeekFields(canonical),
