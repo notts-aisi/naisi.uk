@@ -63,6 +63,12 @@ const STUBS = new Map([
     "@/lib/firebase/admin",
     "export function getAdminDb() { return globalThis.__TEST_ADMIN_DB__ ?? null; }",
   ],
+  // The block view's line for staff reads who is signed in from the site's
+  // provider; on the server, which this suite draws as, nobody is known yet.
+  [
+    "@/auth/AuthProvider",
+    "export function useAuth() { return { user: null, role: null, permissions: {}, loading: true }; }",
+  ],
 ]);
 
 /**
