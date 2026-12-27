@@ -1307,14 +1307,13 @@ export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<numb
     db.collection(HAND_REMINDERS_COLLECTION).where("byUid", "==", uid).get(),
   ]);
   const patches = new Map<string, { ref: DocumentReference; patch: Record<string, null> }>();
-  for (const [snap, field] of [[claimed, "claimedByUid"], [pressed, "byUid"]] as const) {
-    for (const doc of snap.docs) {
-      const data = doc.data() ?? {};
-      if (!kinds.includes(data.kind) || data[field] !== uid) continue;
-      const entry = patches.get(doc.ref.path) ?? { ref: doc.ref, patch: {} };
-      entry.patch[field] = null;
-      patches.set(doc.ref.path, entry);
-    }
+  for (const doc of [...claimed.docs, ...pressed.docs]) {
+    const data = doc.data() ?? {};
+    if (!kinds.includes(data.kind)) continue;
+    const entry = patches.get(doc.ref.path) ?? { ref: doc.ref, patch: {} };
+    if (data.claimedByUid === uid) entry.patch.claimedByUid = null;
+    if (data.byUid === uid) entry.patch.byUid = null;
+    if (Object.keys(entry.patch).length > 0) patches.set(doc.ref.path, entry);
   }
   const all = [...patches.values()];
   for (let at = 0; at < all.length; at += 400) {
