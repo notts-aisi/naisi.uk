@@ -50,6 +50,7 @@ import { COURSE_PACKS_AND_CASES_COLLECTION } from "./coursePacksAndCases";
 import { COURSE_WEEK_WORK_COLLECTION } from "./courseWeekWork";
 import { COURSE_WORK_LOG_COLLECTION } from "./courseWorkLog";
 import { HAND_REMINDERS_COLLECTION, HAND_REMINDER_KIND } from "./courseHandReminders";
+import { FREE_ASK_KIND } from "./courseFreeAsks";
 import { COURSE_FEEDBACK_COLLECTION, COURSE_FEEDBACK_SENDS_COLLECTION } from "./courseFeedback";
 import { COURSE_WORK_RATINGS_COLLECTION } from "./courseWorkRatings";
 import { COURSE_PREDICTIONS_COLLECTION } from "./coursePredictions";
@@ -237,9 +238,10 @@ export type AccountDeletionSummary = {
   courseWorkLogDeleted: number;
   /**
    * When this account was last reminded by hand about each of its weeks, and
-   * who pressed (`courseNudges`, kind `week-remind-by-hand`). Deleted: each
-   * record is about this account's week alone, as the automatic reminders'
-   * markers are.
+   * who pressed (`courseNudges`, kind `week-remind-by-hand`); and how often it
+   * was asked to check its week and campuses before groups went out (kind
+   * `free-confirm-reminder`). Deleted: each record is about this account
+   * alone, as the automatic reminders' markers are.
    */
   courseHandRemindersDeleted: number;
   /**
@@ -1245,15 +1247,18 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
 
 /**
  * Delete the records of this account's reminders by hand (`courseNudges`,
- * kind `week-remind-by-hand`, described in `courseHandReminders.ts`), on
- * every run. Found by the one equality on `uid` and told apart by their kind:
- * the other records in the collection that carry a `uid` are not this
- * sweep's. A reminder this account pressed for somebody else keeps its record,
- * which is about that person's week; the name it shows was never stored.
+ * kind `week-remind-by-hand`, described in `courseHandReminders.ts`), and of
+ * the asks to check their week and campuses before groups go out (kind
+ * `free-confirm-reminder`, described in `courseFreeAsks.ts`), on every run.
+ * Found by the one equality on `uid` and told apart by their kinds: the other
+ * records in the collection that carry a `uid` are not this sweep's. A
+ * reminder or an ask this account pressed for somebody else keeps its record,
+ * which is about that person; the name it shows was never stored.
  */
 export async function deleteCourseHandReminders(db: Firestore, uid: string): Promise<number> {
   const snap = await db.collection(HAND_REMINDERS_COLLECTION).where("uid", "==", uid).get();
-  const mine = snap.docs.filter((doc) => (doc.data() ?? {}).kind === HAND_REMINDER_KIND);
+  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND];
+  const mine = snap.docs.filter((doc) => kinds.includes((doc.data() ?? {}).kind));
   for (let at = 0; at < mine.length; at += 400) {
     const batch = db.batch();
     for (const doc of mine.slice(at, at + 400)) batch.delete(doc.ref);
@@ -2820,7 +2825,8 @@ export async function deleteAccountCascade(
 
   // 5c. REMINDERS BY HAND. When this account was last reminded about each of
   //      its weeks is about its weeks alone, and goes with it (see
-  //      courseHandReminders.ts), as the automatic reminders' markers do.
+  //      courseHandReminders.ts), as the automatic reminders' markers do; so
+  //      do the asks to check its week and campuses (courseFreeAsks.ts).
   try {
     summary.courseHandRemindersDeleted = await deleteCourseHandReminders(db, uid);
   } catch (err) {

@@ -11,6 +11,12 @@ import type { FreeReminderEmail } from "@/lib/courses/getReady/words";
  * add their week. Drawn by the body every email signed by a programme's lead
  * uses, with the words exactly as composed (`composeFreeReminder`). No
  * unsubscribe footer: it is about the person's own place.
+ *
+ * It also draws "Two quick things before we place you in a group", the email
+ * "Ask N people" on an intake's "When people are free" sends somebody holding
+ * a place who has not yet said their week and campuses are right
+ * (`src/lib/applications/intakes/whenFree/askEmail.ts`): the same shape, one
+ * paragraph and one button to the page that asks them, signed NAISI.
  */
 export default function WhenFreeReminderEmail({ email }: { email: FreeReminderEmail }) {
   return (
