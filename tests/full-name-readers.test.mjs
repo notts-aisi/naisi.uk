@@ -127,6 +127,7 @@ const READERS = new Map([
     mountedBy: [
       "src/features/admin/MembersTable.tsx",
       "src/features/admin/MemberItem.tsx",
+      "src/features/admin/flags/FlagsList.tsx",
       "src/features/events/AttendeeDashboard.tsx",
       "src/features/events/SignupRequests.tsx",
       "src/features/events/checkIn/DoorList.tsx",
@@ -376,6 +377,16 @@ const READERS = new Map([
       "src/features/admin/MemberItem.tsx",
     ],
     why: "the admin People list's rows, named by the staff rule, and the same name for one person's page",
+  }],
+  ["src/app/api/admin/flags/open/route.ts", {
+    who: "committee",
+    proof: ['if (actor.role !== "admin") {'],
+    why: "the Flags page's rows, each person named by the staff rule, sent to an admin alone after the list's opening is recorded",
+  }],
+  ["src/features/admin/flags/FlagsList.tsx", {
+    who: "committee",
+    mountedBy: ["src/app/(app)/admin/(admin-only)/flags/page.tsx"],
+    why: "the Flags page, which draws each flagged person's staff name as its route sent it, for an admin",
   }],
   ["src/features/admin/MemberPage.tsx", {
     who: "committee",

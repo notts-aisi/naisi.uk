@@ -176,6 +176,8 @@ export const APP_NAV: NavGroup[] = [
       // membership: the one page of People they can open.
       { label: "SU membership", href: "/admin/membership", rule: "membership", section: "people" },
       { label: "Mailing list", href: "/admin/subscriptions", rule: "adminOnly", section: "people" },
+      // Every flag on every record, never a reason: admins only, as a flag is.
+      { label: "Flags", href: "/admin/flags", rule: "adminOnly", section: "people" },
     ],
   },
   {
@@ -793,6 +795,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { label: "Collaborators", href: "/admin/collaborators", match: under("/admin/collaborators"), visible: ADMIN_ONLY, count: "collaborators", ownHead: true },
       { label: "SU membership", href: "/admin/membership", match: under("/admin/membership"), visible: (a) => a.isAdmin || a.canManageMembership, ownHead: true },
       { label: "Mailing list", href: "/admin/subscriptions", match: under("/admin/subscriptions"), visible: ADMIN_ONLY, ownHead: true },
+      { label: "Flags", href: "/admin/flags", match: under("/admin/flags"), visible: ADMIN_ONLY, ownHead: true },
     ],
   },
   {

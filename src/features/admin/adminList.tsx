@@ -300,6 +300,7 @@ export function AdminListFooter({
   onRefresh,
   refreshing = false,
   noun = "items",
+  moreLabel = "Load more",
 }: {
   shownCount: number;
   total: number;
@@ -308,6 +309,8 @@ export function AdminListFooter({
   onRefresh: () => void;
   refreshing?: boolean;
   noun?: string;
+  /** The words on the button that shows more rows of what was already read. */
+  moreLabel?: string;
 }) {
   return (
     <div className={styles.footer}>
@@ -316,7 +319,7 @@ export function AdminListFooter({
       </span>
       {hasMore && (
         <button type="button" className={styles.button} onClick={onLoadMore}>
-          Load more
+          {moreLabel}
         </button>
       )}
       <button

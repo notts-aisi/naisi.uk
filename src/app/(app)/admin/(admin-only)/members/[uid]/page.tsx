@@ -14,13 +14,18 @@ export const dynamic = "force-dynamic";
  * It never calls `notFound()`: an id that is on no account is answered on the
  * page, in a sentence, by the component that looked for it.
  *
- * `params` is a Promise in this version of Next and has to be awaited.
+ * `params` is a Promise in this version of Next and has to be awaited, and so
+ * is `searchParams`: `?from=flags` (a row of the Flags page) makes the crumb
+ * lead back to Flags rather than to Accounts. It changes nothing else.
  */
 export default async function MemberAdminPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ uid: string }>;
+  searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const { uid } = await params;
-  return <MemberPage uid={uid} />;
+  const { from } = await searchParams;
+  return <MemberPage uid={uid} from={from === "flags" ? "flags" : "accounts"} />;
 }

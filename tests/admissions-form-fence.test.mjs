@@ -5444,6 +5444,16 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/app/api/admin/flags/choices/route.ts",
+    {
+      doors: [],
+      why:
+        "what a new flag can be about, for an admin's form: every term of either kind through readEveryTerm, each " +
+        "intake read by listTermIntakes for its name, its term's name and its ids, and the per-course terms' first " +
+        "and last days for the day to look again; it hands on names, ids and a day, and writes nothing",
+    },
+  ],
+  [
     "src/app/api/admissions/programmes/menu/route.ts",
     {
       doors: [],

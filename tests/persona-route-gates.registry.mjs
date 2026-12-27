@@ -572,6 +572,27 @@ export const ROUTES = {
         "admin would not. Removing a suppression that does not exist is reported as done.",
     },
   },
+  "/api/admin/flags/choices": {
+    GET: {
+      expect: adminOnly(200),
+      fields: ["courses", "events", "lookAgainOn"],
+      why:
+        "What a new flag can be about and its day to look again: an admin's alone, decided on the session before " +
+        "anything is read, because only an admin adds a flag. It names nobody and reads no flag, so the admin's " +
+        "answer carries the courses, the events and a day, and writes nothing.",
+    },
+  },
+  "/api/admin/flags/open": {
+    POST: {
+      expect: adminOnly(200),
+      fields: ["rows"],
+      why:
+        "The Flags page, every flag by kind and never a reason: an admin's alone, view-as first, then the session " +
+        "and the admin bar before the collection is read. The admin's list is recorded as one opening naming " +
+        "everybody on it before it is answered (none when nobody is on it); what each row carries, and that it " +
+        "stays shut when the opening cannot be recorded, is held in tests/member-conduct-flag.test.mjs.",
+    },
+  },
   "/api/admin/impersonate": {
     POST: {
       expect: everyone(403, { admin: 400 }),
@@ -593,9 +614,9 @@ export const ROUTES = {
     POST: {
       expect: adminOnly(400),
       why:
-        "Admin only through requireAdmin; the admin then meets the body validation before any " +
-        "member is read. There is no GET: reading a flag is an opening, recorded first, through " +
-        "the open route below (privacy v17).",
+        "Adding a flag is an admin's alone, through requireAdmin; the admin then meets the body validation before any " +
+        "member is read. There is no GET: reading a flag is an opening, recorded first, through the open route below " +
+        "(privacy v17). A write answers { ok, id } and nothing of a flag.",
     },
   },
   "/api/admin/members/[uid]/conduct-flag/open": {
@@ -607,6 +628,21 @@ export const ROUTES = {
         "database; the admin is told there is no member with the made-up id, and no opening is " +
         "recorded, because an opening is recorded only against a member who is there. What an " +
         "admin's opening answers is held key by key in tests/member-conduct-flag.test.mjs.",
+    },
+  },
+  "/api/admin/members/[uid]/conduct-flag/[entryId]": {
+    PATCH: {
+      expect: adminOnly(404),
+      why:
+        "Changing one flag is an admin's alone: view-as first, then the session and the admin bar before anything is " +
+        "read; the admin is then told the made-up flag is not on the record, before the body or the member is read. " +
+        "A write answers { ok, id } and nothing of a flag, held in tests/member-conduct-flag.test.mjs.",
+    },
+    DELETE: {
+      expect: adminOnly(404),
+      why:
+        "Removing one flag is an admin's alone, decided the same way as changing one; the admin is told the made-up " +
+        "flag is not on the record, and nothing is read or written.",
     },
   },
   "/api/admin/members/[uid]/events": {
@@ -767,7 +803,7 @@ export const ROUTES = {
   "/api/admin/registrations/[uid]": {
     DELETE: {
       expect: everyone(403, { admin: 200 }),
-      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "conductFlagDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
+      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
       why:
         "Admin only through the tree's own requireAdmin helper, which answers a missing " +
         "session with the same 403 an outsider gets, so an anonymous probe learns nothing an " +
@@ -859,7 +895,7 @@ export const ROUTES = {
   "/api/admin/users/[uid]": {
     DELETE: {
       expect: everyone(403, { admin: 200 }),
-      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "conductFlagDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
+      fields: ["admissionApplicationPrivateDeleted", "admissionApplicationsDeleted", "admissionAssessmentsDeleted", "admissionDecisionsDeleted", "admissionReviewsAuthoredDeleted", "admissionReviewsDeleted", "admissionRoundRolesCleared", "authDeleted", "availabilityDeleted", "calendarLinkDeleted", "collaboratorDeleted", "courseApplicationsDeleted", "courseAttendanceMarksCleared", "courseBestAnswersCleared", "courseCertificatesDeleted", "courseCertificatesKept", "courseEnrolmentsDeleted", "courseExerciseResponsesDeleted", "courseExplainersCleared", "courseFacilitatingCleared", "courseFeedbackCleared", "courseFeedbackDeleted", "courseFinishingCleared", "courseGroupNotesDeleted", "courseGroupSharedNotesDeleted", "courseHandRemindersDeleted", "courseMoveReasonsCleared", "courseNoteDraftsDeleted", "coursePacksAndCasesDeleted", "coursePairsDeleted", "coursePangramChecksDeleted", "coursePitchesCleared", "coursePlacementNotesDeleted", "coursePredictionsDeleted", "courseProgressDeleted", "courseRequestsDeleted", "courseSessionReportsCleared", "courseTeamEntriesCleared", "courseTeamsCleared", "courseWeekEmailClaimsDeleted", "courseWeekReviewsCleared", "courseWeekWorkDeleted", "courseWorkLogDeleted", "courseWorkRatingsDeleted", "emailVerificationsDeleted", "eventCheckInsNamesTakenOff", "eventInvitationsDeleted", "intakeApplicationsDeleted", "intakeBatchNamesCleared", "intakeDecisionsDeleted", "intakeEmailTestsCleared", "intakeSetUpNamesCleared", "intakeStageEmailNamesCleared", "intakeReviewsAuthoredDeleted", "intakeReviewsDeleted", "kairosChoiceDeleted", "memberNotesDeleted", "memberRecordApplicationsRetained", "membershipImportRowsDeleted", "membershipsDeleted", "noteSourcesCleared", "ok", "programmeRatingsDeleted", "pushSubscriptionsDeleted", "registrationDeleted", "reviewFollowUpsDeleted", "savedAnswersDeleted", "schedulerMarkersDeleted", "subscriptionsDeleted", "surveyAnswersNamesTakenOff", "surveyPeopleDeleted", "termRankingsDeleted", "userDocDeleted", "warning", "worksheetResponsesRetained"],
       why:
         "Admin only through the tree's own requireAdmin helper, which answers a missing " +
         "session with the same 403 an outsider gets, so an anonymous probe learns nothing an " +
@@ -5312,6 +5348,13 @@ export const PAGES = {
       "The (admin-only) tree: requireAdminPage sends every non-admin to the dashboard, the " +
       "course and membership permission holders included, because the admin front door " +
       "admits them and this inner gate is what keeps them out of the rest.",
+  },
+  "/(app)/admin/(admin-only)/flags": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200 }),
+    why:
+      "The (admin-only) tree: requireAdminPage sends every non-admin to the dashboard, the " +
+      "course and membership permission holders included. The page reads nothing on the server: " +
+      "its list comes from POST /api/admin/flags/open, which records the opening before it answers.",
   },
   "/(app)/admin/(admin-only)/members": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200 }),

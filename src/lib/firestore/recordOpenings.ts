@@ -17,10 +17,17 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    (`kind: "survey-bar"`, "See who"), whose one comment is
  *    (`"survey-comment"`, "Whose is this?"), and its Answers tab, every answer
  *    in one table (`"survey-table"`). Keyed to the survey, never to a run.
- *  - one person's conduct record, its reason with who set it and when
+ *  - one person's flags, with their reasons, who set them and when
  *    (`kind: "conduct-flag"`, `src/lib/firestore/memberConductFlags.ts`),
- *    written by `openConductFlagRecorded`, keyed to the person alone. Privacy
- *    policy version 17 says "we record each time one is opened".
+ *    written by `openConductFlagRecorded`, keyed to the person alone, with
+ *    where it was opened from (`where`). Privacy policy version 17 says "we
+ *    record each time one is opened".
+ *  - a list that shows several people's flags by kind, never a reason
+ *    (`kind: "conduct-flags-list"`), written by `recordConductFlagsListOpened`
+ *    each time one is drawn, naming everybody on it by account id
+ *    (`subjectUids`, at most `MAX_LIST_SUBJECTS` a row) and where it was drawn
+ *    (`where`). An answer that shows that a named person has a flag, or its
+ *    kind, is an opening of their record; a count with no names is not.
  *
  * Another kind of record joins by adding its kind below, and its ids.
  *
@@ -64,10 +71,10 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    has no run at all, and an event's deletion leaves its survey. Names
  *    coming off a survey (`src/lib/surveys/namesOff.ts`) leave its openings
  *    too: they say whose answers were opened, never what they said.
- *  - NOTHING TAKES AWAY AN OPENING OF A CONDUCT RECORD. Clearing the flag
- *    deletes the flag and leaves its openings, and deleting the account
- *    leaves them as it leaves the others: they are the record of who read it
- *    while it stood, and say nothing it said.
+ *  - NOTHING TAKES AWAY AN OPENING OF A CONDUCT RECORD, of either kind.
+ *    Removing a flag deletes its words and leaves the openings, and deleting
+ *    the account leaves them as it leaves the others: they are the record of
+ *    who read it while it stood, and say nothing it said.
  */
 
 export const RECORD_OPENINGS_COLLECTION = "recordOpenings";
@@ -84,10 +91,12 @@ export type RecordOpeningKind =
   | "survey-comment"
   /** A survey's Answers tab: every answer, with names, in one table. */
   | "survey-table"
-  /** One person's conduct record, with its reason, on their page in the admin area. */
-  | "conduct-flag";
+  /** One person's flags, with their reasons, on their record in the admin area. */
+  | "conduct-flag"
+  /** A list that shows several people's flags by kind (the Flags page), never a reason. */
+  | "conduct-flags-list";
 
-export const RECORD_OPENING_KINDS: readonly RecordOpeningKind[] = ["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag"];
+export const RECORD_OPENING_KINDS: readonly RecordOpeningKind[] = ["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list"];
 
 /** The longest name a row keeps. */
 const MAX_ACTOR_NAME = 120;
@@ -261,7 +270,10 @@ export async function openSurveyNamesRecorded<T>(
 // One person's conduct record
 // ---------------------------------------------------------------------------
 
-/** An opening of one person's conduct record, from their page in the admin area. */
+/** Where one person's record was opened: their record in the admin area, or beside their application. */
+export type ConductFlagWhere = "record" | "application";
+
+/** An opening of one person's conduct record. */
 export type ConductFlagOpening = {
   /** The admin who opened it. */
   actorUid: string;
@@ -269,6 +281,8 @@ export type ConductFlagOpening = {
   actorName: string;
   /** Whose record it is, by account id. */
   subjectUid: string;
+  /** Where it was opened from. */
+  where: ConductFlagWhere;
 };
 
 /**
@@ -279,7 +293,7 @@ export type ConductFlagOpening = {
  *
  * The row holds no `runId` and no survey, so no run's destroy takes it, and
  * nothing that reads survey openings finds it: those readers keep only their
- * own kinds. Clearing the flag, or deleting the account, leaves it too (see
+ * own kinds. Removing a flag, or deleting the account, leaves it too (see
  * the head of this file).
  */
 export async function openConductFlagRecorded<T>(
@@ -296,6 +310,7 @@ export async function openConductFlagRecorded<T>(
         actorUid: opening.actorUid,
         actorName: opening.actorName.replace(/\s+/g, " ").trim().slice(0, MAX_ACTOR_NAME),
         subjectUid: opening.subjectUid,
+        where: opening.where,
         openedAt: FieldValue.serverTimestamp(),
       });
   } catch (err) {
@@ -303,6 +318,99 @@ export async function openConductFlagRecorded<T>(
     return { ok: false };
   }
   return { ok: true, value: await read() };
+}
+
+/** Where a list that shows several people's flags by kind was drawn. */
+export type ConductFlagsListWhere = "flags-page" | "applications" | "people" | "certificates" | "archive";
+
+/** The most people one row of a list's opening names. A longer list is written as several rows in one batch. */
+export const MAX_LIST_SUBJECTS = 300;
+
+/** An opening of a list that shows several people's flags by kind. */
+export type ConductFlagsListOpening = {
+  /** The admin it is drawn for. */
+  actorUid: string;
+  /** Their name when it was drawn. */
+  actorName: string;
+  /** Everybody the list names, by account id. */
+  subjectUids: readonly string[];
+  where: ConductFlagsListWhere;
+};
+
+/**
+ * Record that a list showing `opening.subjectUids`' flags by kind was drawn
+ * for `opening.actorUid`. Unlike the other writers here it is called AFTER the
+ * flags are read and BEFORE anything is answered, because who the list names
+ * is known only from what it reads: the caller answers nothing of the list
+ * unless this says `true`. A list that names nobody is not an opening, and
+ * writes nothing.
+ *
+ * Every row goes in one batch, so either every person on the list is named
+ * in the log or none is and the list stays shut.
+ */
+export async function recordConductFlagsListOpened(db: Firestore, opening: ConductFlagsListOpening): Promise<boolean> {
+  const subjects = [...new Set(opening.subjectUids)];
+  if (subjects.length === 0) return true;
+  try {
+    const batch = db.batch();
+    for (let at = 0; at < subjects.length; at += MAX_LIST_SUBJECTS) {
+      batch.create(db.collection(RECORD_OPENINGS_COLLECTION).doc(), {
+        kind: "conduct-flags-list",
+        actorUid: opening.actorUid,
+        actorName: opening.actorName.replace(/\s+/g, " ").trim().slice(0, MAX_ACTOR_NAME),
+        subjectUids: subjects.slice(at, at + MAX_LIST_SUBJECTS),
+        where: opening.where,
+        openedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return true;
+  } catch (err) {
+    console.error("[record openings] could not record an opening of a list of flags, so nobody was named", opening.where, err);
+    return false;
+  }
+}
+
+/** One opening of a person's conduct record, as "Opened by" reads it back: who, when and where. */
+export type ConductFlagOpeningRow = {
+  actorUid: string;
+  actorName: string;
+  at: Date | null;
+  where: "record" | "application" | "list";
+};
+
+/**
+ * Every opening of one person's conduct record, of both kinds: their record
+ * opened alone (one equality on `subjectUid`) and every list of flags that
+ * named them (one `array-contains` on `subjectUids`), the kind and the person
+ * checked in memory. Read by the route that opens the record, for its "Opened
+ * by", after the opening it answers is recorded. Says who, when and where,
+ * never anything a flag says.
+ */
+export async function conductFlagOpeningsOf(db: Firestore, uid: string): Promise<ConductFlagOpeningRow[]> {
+  const openings = db.collection(RECORD_OPENINGS_COLLECTION);
+  const [alone, named] = await Promise.all([
+    openings.where("subjectUid", "==", uid).get(),
+    openings.where("subjectUids", "array-contains", uid).get(),
+  ]);
+  const rows: ConductFlagOpeningRow[] = [];
+  const row = (data: Record<string, unknown>, where: ConductFlagOpeningRow["where"]): ConductFlagOpeningRow => ({
+    actorUid: typeof data.actorUid === "string" ? data.actorUid : "",
+    actorName: typeof data.actorName === "string" ? data.actorName.slice(0, MAX_ACTOR_NAME) : "",
+    at: toDate(data.openedAt),
+    where,
+  });
+  for (const doc of alone.docs) {
+    const data = (doc.data() ?? {}) as Record<string, unknown>;
+    if (data.kind !== "conduct-flag" || data.subjectUid !== uid) continue;
+    rows.push(row(data, data.where === "application" ? "application" : "record"));
+  }
+  for (const doc of named.docs) {
+    const data = (doc.data() ?? {}) as Record<string, unknown>;
+    if (data.kind !== "conduct-flags-list" || !ids(data.subjectUids).includes(uid)) continue;
+    rows.push(row(data, "list"));
+  }
+  return rows;
 }
 
 // ---------------------------------------------------------------------------

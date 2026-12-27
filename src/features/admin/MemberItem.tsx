@@ -30,7 +30,7 @@ import {
 } from "@/lib/firestore/users";
 import { startImpersonation } from "@/auth/impersonation";
 import { degreeOf } from "@/features/profile/studyChange";
-import ConductFlagControl from "./ConductFlagControl";
+import FlagsCard from "./flags/FlagsCard";
 import PersonNotes from "./memberNotes/PersonNotes";
 import MemberApplicationHistory from "./MemberApplicationHistory";
 import MemberEditForm from "./MemberEditForm";
@@ -54,6 +54,8 @@ type Props = {
   currentAdminUid: string;
   /** Names for the uids an account document points at: who approved it, who turned it down. */
   nameByUid: ReadonlyMap<string, string>;
+  /** The page the admin came from, for the crumb's way back. */
+  from?: PersonCrumbFrom;
 };
 
 const ACTIVE_ROLES: Role[] = ["member", "committee", "admin"];
@@ -106,12 +108,12 @@ function shortDay(date: Date | null | undefined): string {
  *
  * Everything here is drawn from the account document the Accounts list
  * already reads, plus the same three things the list's rows used to open: the
- * membership control, the conduct flag and the application record, and the
+ * membership control, the flags and the application record, and the
  * person's events this academic year, through their own route. Every
  * permission an admin can grant has its control in this file, which is what
  * `tests/admin-permissions-keys.test.mjs` reads.
  */
-export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) {
+export default function MemberItem({ user, currentAdminUid, nameByUid, from = "accounts" }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -294,7 +296,7 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
   // and say nothing to a screen reader.
   const head = (
     <PageHead
-      crumb={<PersonCrumb />}
+      crumb={<PersonCrumb from={from} />}
       title={
         <span className={styles.nameWithInitials}>
           <InitialsChip name={displayName} uid={user.uid} size="lg" />
@@ -436,7 +438,7 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
               <li>Their mailing list choices</li>
               <li>Their applications, with the reviews and decisions on them</li>
               <li>Their place on any course, with progress and register marks</li>
-              <li>Their SU membership rows here, and any conduct flag</li>
+              <li>Their SU membership rows here, and their flags</li>
             </ul>
           </div>
           <div>
@@ -784,14 +786,16 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
         </section>
       )}
 
-      {/* Not on your own page. A conduct flag is a record one admin keeps
-          about another person, so a self-set one has nobody outside it who
-          agreed to it; another admin can still flag this one. The route
-          refuses a self-flag as well, so a hand-made request meets the same
-          rule. */}
+      {/* Not on your own page. A flag is a note one admin keeps about
+          another person, so a self-set one has nobody outside it who agreed
+          to it, and the person a flag describes never reads it, an admin
+          included; another admin can still flag this one. The routes refuse
+          the admin's own record as well, so a hand-made request meets the
+          same rule. Closed until Open is pressed: drawing the page opens
+          nothing. */}
       {!isSelf && (
         <section className={styles.card}>
-          <ConductFlagControl uid={user.uid} displayName={displayName} />
+          <FlagsCard uid={user.uid} name={displayName} firstName={firstName} />
         </section>
       )}
 
@@ -801,13 +805,16 @@ export default function MemberItem({ user, currentAdminUid, nameByUid }: Props) 
   );
 }
 
-/** The section, then the way back to the list: "People / Accounts". */
-export function PersonCrumb() {
+/** Where an admin came to a person's record from: the Accounts list, or the Flags page. */
+export type PersonCrumbFrom = "accounts" | "flags";
+
+/** The section, then the way back to the list: "People / Accounts", or "People / Flags" from a row of the Flags page. */
+export function PersonCrumb({ from = "accounts" }: { from?: PersonCrumbFrom }) {
   return (
     <>
       <span>People</span>
       <span aria-hidden="true">/</span>
-      <Link href="/admin/members">Accounts</Link>
+      {from === "flags" ? <Link href="/admin/flags">Flags</Link> : <Link href="/admin/members">Accounts</Link>}
     </>
   );
 }

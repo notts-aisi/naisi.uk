@@ -190,9 +190,8 @@ const { normalizeAdmissionApplicationPrivate } = await loadTs(
   "lib/firestore/admissionApplicationPrivate.ts",
 );
 
-const { conductChip, normalizeMemberConductFlag } = await loadTs(
-  "lib/firestore/memberConductFlags.ts",
-);
+const flagModule = await loadTs("lib/firestore/memberConductFlags.ts");
+const { normalizeMemberConductFlag } = flagModule;
 
 // ---------------------------------------------------------------------------
 // Source handles for the parts that cannot be imported (`server-only`).
@@ -940,18 +939,22 @@ test("the private row carries the access answer and NOTHING else", () => {
   assert.equal(p.accessRequirements, "I use a wheelchair.");
 });
 
-test("a reviewer's conduct chip is a boolean and can never carry the reason", () => {
-  const flag = normalizeMemberConductFlag("u1", {
-    flagged: true,
-    reason: "the allegation",
-    byUid: "admin1",
-    byName: "Admin One",
-  });
-  assert.equal(flag.reason, "the allegation");
-  // What a reviewer payload may include. A `...flag` spread would leak the
-  // reason by default, which is why this is a function and not a convention.
-  assert.deepEqual(conductChip(flag), { flagged: true });
-  assert.deepEqual(conductChip(null), { flagged: false });
+test("a reviewer is handed nothing of a flag: the module has no projection for anybody but an admin", () => {
+  // CHANGED ON PURPOSE: the boolean chip a reviewer payload could once carry
+  // is gone. A flag is a note for admins and nothing more, so no projection
+  // exists that a reviewer's, a lead's or the person's payload could carry,
+  // not even whether one exists. The two that are left are named for admins.
+  const flag = normalizeMemberConductFlag(
+    "u1",
+    { flagged: true, reason: "the allegation", byUid: "admin1", byName: "Admin One" },
+    "2027-01-04",
+  );
+  assert.equal(flag.entries.length, 1);
+  assert.equal(flag.entries[0].reason, "the allegation");
+  assert.equal("conductChip" in flagModule, false);
+  assert.equal("conductFlagForQueue" in flagModule, false);
+  const projections = Object.keys(flagModule).filter((name) => /^project/.test(name)).sort();
+  assert.deepEqual(projections, ["projectFlagListForAdmin", "projectFlagRecordForAdmin"]);
 });
 
 // ===========================================================================
@@ -983,10 +986,13 @@ test("MODEL: the summary counts every admissions collection the sweep touches", 
     "admissionAssessmentsDeleted",
     "admissionReviewsDeleted",
     "admissionReviewsAuthoredDeleted",
-    "conductFlagDeleted",
   ]) {
     assert.ok(names.includes(key), `the summary does not report ${key}`);
   }
+  // CHANGED ON PURPOSE: whether an account had a flag is learnt only by
+  // opening its record, which is recorded, so the summary an admin's deletion
+  // answers with no longer says whether a flag went with the account.
+  assert.ok(!names.some((name) => /conduct|flag/i.test(name)), "the summary says whether the account had a flag");
   // And every REQUIRED key is initialised, so a collection the sweep failed
   // on reports 0 rather than `undefined` in a 207 body. `warning` is the one
   // optional member and is absent on a clean teardown by design.

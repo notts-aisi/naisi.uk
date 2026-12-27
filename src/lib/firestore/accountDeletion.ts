@@ -405,7 +405,6 @@ export type AccountDeletionSummary = {
    * that the cascade KEPT: one per round they applied to. Also a retention.
    */
   memberRecordApplicationsRetained: number;
-  conductFlagDeleted: boolean;
   /**
    * The notes admins kept about this account (`memberNotes`, privacy v13).
    * Deleted: each is about this account alone. A note this account WROTE
@@ -496,7 +495,7 @@ export type AccountDeletionSummary = {
  * the reviews or decisions about a person tells them what the committee wrote
  * about them. The same holds for the counts of what staff wrote about a person
  * on the combined form and on a course (reviews, decisions, assessments,
- * placement notes, member notes, a conduct flag, a checking service's readings, weekly reviews, ratings, feedback, follow-ups, finishing decisions, session reports, attendance marks and the reasons staff gave for moves). The server logs the whole
+ * placement notes, member notes, a checking service's readings, weekly reviews, ratings, feedback, follow-ups, finishing decisions, session reports, attendance marks and the reasons staff gave for moves). The server logs the whole
  * summary, and tests read it.
  *
  * A field added to the summary is sent to nobody until it is added here, and
@@ -2346,7 +2345,6 @@ export async function deleteAccountCascade(
     membershipImportRowsDeleted: 0,
     worksheetResponsesRetained: 0,
     memberRecordApplicationsRetained: 0,
-    conductFlagDeleted: false,
     memberNotesDeleted: 0,
     coursePangramChecksDeleted: 0,
     courseBestAnswersCleared: 0,
@@ -3165,18 +3163,21 @@ export async function deleteAccountCascade(
     partialFailure = true;
   }
 
-  // The conduct flag. Addressed at the uid, so no query and no index. It
-  // carries a free-text allegation about a named person, which has no reason
-  // to outlive the account it describes. The record of each time an admin
-  // opened it (`recordOpenings`, kind `conduct-flag`) stays, as the other
-  // openings do: it names the account by an id that no longer resolves, and
-  // nothing the flag said.
+  // The flags on the account. Addressed at the uid, so no query and no index.
+  // They carry free text about a named person, which has no reason to
+  // outlive the account it describes. The record of each time an admin
+  // opened them (`recordOpenings`, both kinds) stays, as the other openings
+  // do: it names the account by an id that no longer resolves, and nothing a
+  // flag said. A flag this account set on somebody else is that person's
+  // record and stays, with the name it was set under.
+  //
+  // DELETED WITHOUT BEING READ, AND NOT IN THE SUMMARY. Whether somebody had
+  // a flag is something an admin learns only by opening their record, which
+  // is recorded; a summary that said "a flag was deleted" would tell the
+  // admin deleting the account without an opening. A delete of a document
+  // that is not there does nothing, so nothing here asks.
   try {
-    const flagRef = db.collection("memberConductFlags").doc(uid);
-    if ((await flagRef.get()).exists) {
-      await flagRef.delete();
-      summary.conductFlagDeleted = true;
-    }
+    await db.collection("memberConductFlags").doc(uid).delete();
   } catch (err) {
     console.error("[deleteAccount] memberConductFlags delete failed:", uid, err);
     partialFailure = true;

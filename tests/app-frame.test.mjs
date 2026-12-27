@@ -985,6 +985,7 @@ const ENTRY_RULES = {
   // its pages, each the (admin-only) group's or the membership tree's.
   "/admin": ["adminOnly", "Join requests is the (admin-only) group's own first page, which admits admins."],
   "/admin/subscriptions": ["adminOnly", "The mailing list is in the (admin-only) group, which admits admins."],
+  "/admin/flags": ["adminOnly", "The Flags page is in the (admin-only) group, which admits admins, and a flag is read by admins alone."],
   "/admin/membership": [
     "membership",
     "The membership tree admits an admin and the manageMembership grant, as the admin strip's own gate for the page says.",

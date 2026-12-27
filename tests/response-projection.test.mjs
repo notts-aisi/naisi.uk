@@ -135,10 +135,21 @@ const PROJECTIONS = {
     serves: "admins",
     why: "the signup tracker row as the admin console renders it",
   },
-  conductFlagForQueue: {
+  projectFlagRecordForAdmin: {
     from: "@/lib/firestore/memberConductFlags",
-    serves: "admins",
-    why: "the conduct flag as the approvals queue shows it, with the reviewer's uid resolved to a name",
+    serves: "admins, after the opening of that person's record is recorded",
+    why:
+      "every flag on one person's record with its reason, who set it and who wrote its words (as the names kept " +
+      "then), its last change, its day and whether it is due, and the openings of the record by admin and day. " +
+      "Withholds every account id: the setter's, the rewording admin's, the changer's and each opener's",
+  },
+  projectFlagListForAdmin: {
+    from: "@/lib/firestore/memberConductFlags",
+    serves: "admins, after the list's own opening naming everybody on it is recorded",
+    why:
+      "one row a flag: whose it is (account id and name, or no name and that the account has been deleted), its " +
+      "kind, what it is about in words, who set it and when, its day and whether it is due. Withholds the reason, " +
+      "who wrote the words, the last change and every id inside what a flag is about",
   },
   projectFormForApplicant: {
     from: "@/lib/applications/applicant/project",
