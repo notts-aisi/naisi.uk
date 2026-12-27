@@ -8,6 +8,11 @@ type Props = {
   blocks: Block[];
   preheader?: string;
   /**
+   * Only the preview routes pass it: a part too long to draw is drawn as a
+   * line saying so (`BlockRenderer`). A real send never does.
+   */
+  staffPreview?: boolean;
+  /**
    * The notice lane's marker, built by `sendNotice` and rendered above the
    * blocks. The template chooses where it sits and never what it says; see
    * `src/emails/NoticeMarker.tsx`. Absent everywhere but the two course notice
@@ -26,12 +31,13 @@ export default function ApplicationEmail({
   blocks,
   preheader,
   notice,
+  staffPreview,
 }: Props) {
   return (
     <EmailChrome subject={subject} preheader={preheader}>
       {notice}
       {blocks.map((block) => (
-        <BlockRenderer key={block.id} block={block} />
+        <BlockRenderer key={block.id} block={block} staffPreview={staffPreview} />
       ))}
     </EmailChrome>
   );

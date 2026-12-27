@@ -118,7 +118,7 @@ const SINKS = [
     kind: "cleaned",
     draws: "a rich text block on a page (events, course pages, week pages, worksheets)",
     safe: "stored rich text, through cleanRichText with the page list, once per string",
-    proof: ['cleanRichText(html, "web")', 'import { cleanRichText } from "@/lib/html/cleanRichText";'],
+    proof: ['cleanRichText(html, "web")', 'import { cleanRichText, richTextProblem } from "@/lib/html/cleanRichText";'],
   },
   {
     file: "src/emails/blocks/BlockRenderer.tsx",
@@ -126,7 +126,7 @@ const SINKS = [
     kind: "cleaned",
     draws: "a rich text block in an email",
     safe: "stored and composed rich text, through cleanRichText with the email list",
-    proof: ['cleanRichText(block.html, "email")', 'import { cleanRichText } from "@/lib/html/cleanRichText";'],
+    proof: ['cleanRichText(block.html, "email")', 'import { cleanRichText, richTextProblem } from "@/lib/html/cleanRichText";'],
   },
   {
     file: "src/features/pwa/StandaloneFlag.tsx",
@@ -1994,5 +1994,246 @@ describe("a preview request longer than one stored document is refused before it
 
   test("the limit is one stored document", () => {
     assert.equal(EMAIL_PREVIEW_BODY_MOST_BYTES, 1024 * 1024);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. A part too long to draw
+// ---------------------------------------------------------------------------
+
+const { richTextProblem } = await loadTs(join("lib", "html", "cleanRichText.ts"));
+const { PART_TOO_LONG_TO_SHOW } = await loadTs(join("lib", "html", "richTextSave.ts"));
+const { sanitizeCoursePageBlocks } = await loadTs(join("lib", "firestore", "coursePages.ts"));
+const { default: ApplicationEmail } = await loadTs(join("emails", "ApplicationEmail.tsx"));
+
+/**
+ * `BlockView` again, with who is signed in set by the suite: the provider the
+ * root layout mounts, as the browser has it once it knows. The loader above
+ * has the real provider, which knows nobody, as a page's server does.
+ */
+const { loadTs: loadSignedIn } = createLoader({
+  stubs: new Map([
+    ["@/auth/AuthProvider", `export function useAuth() { return ${handle}.auth; }`],
+    ...stylesheets().map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const { default: SignedInBlockView } = await loadSignedIn(join("features", "events", "BlockView.tsx"));
+
+/** A word no other copy here holds, to find a block's text by. */
+const MARK = "Kestrel";
+const CAP = RICH_TEXT_BOUNDS.characters;
+/** Paragraphs of the marked word, `length` characters in all. */
+const markedOfLength = (length) => {
+  const open = "<p>";
+  const close = "</p>";
+  const words = `${MARK} `.repeat(Math.ceil(length / (MARK.length + 1)));
+  return `${open}${words.slice(0, length - open.length - close.length)}${close}`;
+};
+/** Each way a block can be too much to draw. */
+const TOO_MUCH = {
+  "too long": markedOfLength(CAP + 1),
+  "nested too deeply": `${"<blockquote>".repeat(RICH_TEXT_BOUNDS.open + 1)}${MARK}${"</blockquote>".repeat(RICH_TEXT_BOUNDS.open + 1)}`,
+  "holding too many pictures": `<p>${MARK}</p>${'<img src="https://example.org/a.png" alt="">'.repeat(RICH_TEXT_BOUNDS.images + 1)}`,
+};
+
+/** Who might be reading, and whether they are staff. */
+const READERS = [
+  ["somebody signed out", { role: null, permissions: {} }, false],
+  ["a member", { role: "member", permissions: {} }, false],
+  ["a member waiting to be approved", { role: "pending", permissions: {} }, false],
+  ["a member who may circulate worksheets", { role: "member", permissions: { circulateWorksheet: true } }, false],
+  ["a member who may draft events", { role: "member", permissions: { draftEvent: true } }, true],
+  ["a member who may approve events", { role: "member", permissions: { approveEvent: true } }, true],
+  ["a member who may draft newsletters", { role: "member", permissions: { draftNewsletter: true } }, true],
+  ["a member who may approve newsletters", { role: "member", permissions: { approveNewsletter: true } }, true],
+  ["a member who may draft courses", { role: "member", permissions: { draftCourse: true } }, true],
+  ["a member who may approve courses", { role: "member", permissions: { approveCourse: true } }, true],
+  ["a committee member", { role: "committee", permissions: {} }, true],
+  ["an admin", { role: "admin", permissions: {} }, true],
+];
+
+const drawnFor = (reader, blocks) => {
+  globalThis.__rawHtml.auth = reader;
+  return renderToStaticMarkup(createElement(SignedInBlockView, { blocks }));
+};
+
+describe("a stored part too long to draw is a quiet line for staff and nothing for anybody else", () => {
+  for (const [why, html] of Object.entries(TOO_MUCH)) {
+    test(`a block ${why}: the cleaner draws nothing, and says why`, () => {
+      assert.equal(cleanRichText(html, "web"), "");
+      assert.notEqual(richTextProblem(html, "web"), null);
+    });
+
+    for (const [who, reader, staff] of READERS) {
+      test(`a block ${why}, drawn for ${who}: ${staff ? "the line" : "nothing"}, and none of the block`, () => {
+        const drawn = drawnFor(reader, [
+          { id: "a", type: "richText", html: "<p>Before it.</p>" },
+          { id: "b", type: "richText", html },
+          { id: "c", type: "richText", html: "<p>After it.</p>" },
+        ]);
+        assert.equal(drawn.includes(MARK), false, "the block's own words were drawn");
+        assert.equal(drawn.includes(PART_TOO_LONG_TO_SHOW), staff);
+        assert.ok(drawn.includes("<p>Before it.</p>") && drawn.includes("<p>After it.</p>"), "the other blocks are drawn as before");
+      });
+    }
+  }
+
+  test("the line is the owner's words, exactly, and is the same for every such block", () => {
+    assert.equal(PART_TOO_LONG_TO_SHOW, "This part is too long to show. Edit it to split it up.");
+    const admin = READERS.find(([who]) => who === "an admin")[1];
+    const lines = Object.values(TOO_MUCH).map((html) => drawnFor(admin, [{ id: "b", type: "richText", html }]));
+    assert.equal(new Set(lines).size, 1);
+    assert.equal(lines[0], `<div class="wrap"><p class="note">${PART_TOO_LONG_TO_SHOW}</p></div>`);
+  });
+
+  test("a block exactly as long as the site draws is drawn for everybody, and staff see no line", () => {
+    const html = markedOfLength(CAP);
+    assert.equal(html.length, CAP);
+    for (const [who, reader] of READERS) {
+      const drawn = drawnFor(reader, [{ id: "b", type: "richText", html }]);
+      assert.ok(drawn.includes(MARK), who);
+      assert.equal(drawn.includes(PART_TOO_LONG_TO_SHOW), false, who);
+    }
+  });
+
+  test("a block the cleaner draws nothing of for another reason is not called too long", () => {
+    for (const html of ["", "<script>x</script>", "<p></p>"]) {
+      const drawn = drawnFor({ role: "admin", permissions: {} }, [{ id: "b", type: "richText", html }]);
+      assert.equal(drawn.includes(PART_TOO_LONG_TO_SHOW), false, html);
+    }
+  });
+
+  test("the line is drawn by a component handed nothing of the block", () => {
+    const code = stripSource(readFileSync(join(SRC, "features", "events", "BlockView.tsx"), "utf8"), { keepStrings: true });
+    assert.match(code, /if \(tooLong\) return <PartTooLongNote \/>;/);
+    assert.equal([...code.matchAll(/<PartTooLongNote\b/g)].length, 1);
+    const note = stripSource(readFileSync(join(SRC, "components", "blocks", "PartTooLongNote.tsx"), "utf8"), { keepStrings: true });
+    assert.match(note, /^\s*"use client";/);
+    assert.match(note, /export default function PartTooLongNote\(\) \{/);
+  });
+
+  test("the provider the line reads who is signed in from wraps every page", () => {
+    const layout = stripSource(readFileSync(join(SRC, "app", "layout.tsx"), "utf8"));
+    assert.match(layout, /<AuthProvider>[\s\S]*\{children\}[\s\S]*<\/AuthProvider>/);
+  });
+});
+
+describe("the public course page holds none of a part too long to draw, and none of the line", () => {
+  beforeEach(() => {
+    globalThis.__rawHtml.db = makeDb({});
+    globalThis.__rawHtml.term = { stage: "none", label: "", programmes: [] };
+  });
+
+  for (const [why, html] of Object.entries(TOO_MUCH)) {
+    test(`a pitch block ${why}`, async () => {
+      const page = await drawCoursePage({
+        introduction: [],
+        pitch: [
+          { id: "p1", type: "richText", html: "<p>The pitch.</p>" },
+          { id: "p2", type: "richText", html },
+        ],
+      });
+      assert.ok(page.includes("<p>The pitch.</p>"));
+      assert.equal(page.includes(MARK), false);
+      assert.equal(page.includes(PART_TOO_LONG_TO_SHOW), false);
+    });
+
+    test(`an Introduction block ${why}, drawn in place of a pitch`, async () => {
+      const page = await drawCoursePage({
+        introduction: [
+          { id: "b1", type: "richText", html: "<p>The introduction.</p>" },
+          { id: "b2", type: "richText", html },
+        ],
+      });
+      assert.ok(page.includes("<p>The introduction.</p>"));
+      assert.equal(page.includes(MARK), false);
+      assert.equal(page.includes(PART_TOO_LONG_TO_SHOW), false);
+    });
+  }
+
+  test("the page's blocks keep such a part as stored, so the draw can tell staff, and clean every other", () => {
+    const tooLong = TOO_MUCH["too long"];
+    const kept = sanitizeCoursePageBlocks([
+      { id: "a", type: "richText", html: "<p>Kept<script>x</script></p>" },
+      { id: "b", type: "richText", html: tooLong },
+    ]);
+    assert.deepEqual(kept, [
+      { id: "a", type: "richText", html: "<p>Kept</p>" },
+      { id: "b", type: "richText", html: tooLong },
+    ]);
+    const admin = { role: "admin", permissions: {} };
+    assert.equal(drawnFor(admin, kept), `<div class="wrap"><div class="richText"><p>Kept</p></div><p class="note">${PART_TOO_LONG_TO_SHOW}</p></div>`);
+  });
+});
+
+/** A preview route's answer for one body, as `actor`. */
+async function previewOf(route, body) {
+  globalThis.__rawHtml.actor = route.actor;
+  const response = await route.POST(
+    new Request(`http://localhost${route.path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+  return { status: response.status, text: await response.text() };
+}
+
+describe("an email preview says a part is too long to show, and a real send draws nothing of it", () => {
+  for (const route of PREVIEW_ROUTES) {
+    for (const [why, html] of Object.entries(TOO_MUCH)) {
+      test(`${route.name}: a block ${why} is the line, and the blocks around it are drawn`, async () => {
+        const { status, text } = await previewOf(route, {
+          subject: "October news",
+          blocks: [
+            { id: "a", type: "richText", html: "<p>Before it.</p>" },
+            { id: "b", type: "richText", html },
+            { id: "c", type: "richText", html: "<p>After it.</p>" },
+          ],
+        });
+        assert.equal(status, 200);
+        assert.equal(text.includes(MARK), false);
+        assert.equal(text.split(PART_TOO_LONG_TO_SHOW).length - 1, 1);
+        assert.ok(text.includes("<p>Before it.</p>") && text.includes("<p>After it.</p>"));
+      });
+    }
+
+    test(`${route.name}: a block inside every bound is drawn as before, with no line`, async () => {
+      const { text } = await previewOf(route, { subject: "S", blocks: [{ id: "b", type: "richText", html: markedOfLength(CAP) }] });
+      assert.ok(text.includes(MARK));
+      assert.equal(text.includes(PART_TOO_LONG_TO_SHOW), false);
+    });
+  }
+
+  test("the course email preview says so through each email's own composer too", async () => {
+    const route = PREVIEW_ROUTES.find((r) => r.path.includes("course-emails"));
+    for (const templateId of ["course-allocated", "course-facilitating", "course-allocated-incubator"]) {
+      const { status, text } = await previewOf(route, {
+        templateId,
+        subject: "Your place",
+        blocks: [
+          { id: "a", type: "richText", html: "<p>Hi {firstName},</p>" },
+          { id: "b", type: "richText", html: TOO_MUCH["too long"] },
+        ],
+      });
+      assert.equal(status, 200, templateId);
+      assert.equal(text.includes(MARK), false, templateId);
+      assert.ok(text.includes(PART_TOO_LONG_TO_SHOW), templateId);
+    }
+  });
+
+  test("a real send's email holds neither the part nor the line", async () => {
+    const blocks = [
+      { id: "a", type: "richText", html: "<p>Before it.</p>" },
+      ...Object.values(TOO_MUCH).map((html, i) => ({ id: `b${i}`, type: "richText", html })),
+    ];
+    for (const html of [
+      await render(NewsletterEmail({ subject: "S", blocks, recipientName: "Ann", unsubscribeUrl: "https://example.org/u", preheader: "S" })),
+      await render(ApplicationEmail({ subject: "S", blocks, preheader: "S" })),
+    ]) {
+      assert.ok(html.includes("<p>Before it.</p>"));
+      assert.equal(html.includes(MARK), false);
+      assert.equal(html.includes(PART_TOO_LONG_TO_SHOW), false);
+    }
   });
 });

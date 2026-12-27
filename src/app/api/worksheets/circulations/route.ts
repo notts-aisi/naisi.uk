@@ -24,6 +24,7 @@ import {
   WORKSHEET_LIMITS,
   WORKSHEETS_COLLECTION,
 } from "@/lib/firestore/worksheets";
+import { worksheetBodiesRefusal } from "@/lib/worksheets/bodiesRefusal";
 import {
   canCirculate,
   isAddressableId,
@@ -291,6 +292,10 @@ export async function POST(req: Request) {
   // did it on the way in: this array is the copy people will answer for weeks,
   // and its provenance being visible here is worth one idempotent pass.
   const items = sanitizeItems(worksheet.items);
+  // A worksheet holding a part longer than the page draws is not sent: its
+  // author shortens or splits that part first.
+  const tooLong = worksheetBodiesRefusal(items);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
   const staffUids = circulationStaffUids({
     senderUid: actor.uid,
     authorUid: worksheet.authorUid,

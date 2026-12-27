@@ -1169,3 +1169,65 @@ test("the recipient roster needs the key, names nobody's email, and sorts by nam
     "a plain member is not offered, matching the v1 policy the routes enforce",
   );
 });
+
+// ---------------------------------------------------------------------------
+// A worksheet holding a part longer than the page draws is not sent
+// ---------------------------------------------------------------------------
+
+const { RICH_TEXT_BOUNDS } = await loadTs(join("lib", "html", "cleanRichText.ts"));
+
+/** `ws1` with a body on its second question: a short paragraph, then `html`. */
+function withBody(html) {
+  return seedWorld({
+    "worksheets/ws1": {
+      title: "Term plan",
+      description: "What we are doing this term.",
+      authorUid: "author1",
+      private: false,
+      items: [
+        ITEMS[0],
+        {
+          ...ITEMS[1],
+          body: [
+            { id: "b1", type: "richText", html: "<p>Read the plan first.</p>" },
+            { id: "b2", type: "richText", html },
+          ],
+        },
+        ITEMS[2],
+      ],
+    },
+  });
+}
+
+/** A paragraph `length` characters long, as written. */
+const paragraphOf = (length) => `<p>${"a".repeat(length - 7)}</p>`;
+
+test("a worksheet with a part one character longer than the page draws is not sent, and nothing is written", async () => {
+  const db = withBody(paragraphOf(RICH_TEXT_BOUNDS.characters + 1));
+  globalThis.__fakeDb = db;
+  const res = await circulate(jsonRequest({ worksheetId: "ws1", recipientUids: ["recip1"] }));
+  assert.deepEqual(
+    [res.status, res.body],
+    [400, { error: "Text block 2 of Why is too long by 1 character. Shorten it, or split it into two parts." }],
+  );
+  assert.deepEqual(pathsUnder(db, "circulations/"), []);
+  assert.deepEqual(pathsUnder(db, "tasks/"), []);
+  assert.deepEqual(globalThis.__sent, []);
+});
+
+test("a worksheet with a part nested one too deep is not sent; one with a part exactly at the cap is", async () => {
+  const depth = RICH_TEXT_BOUNDS.open + 1;
+  const deep = withBody(`${"<blockquote>".repeat(depth)}word${"</blockquote>".repeat(depth)}`);
+  globalThis.__fakeDb = deep;
+  const refused = await circulate(jsonRequest({ worksheetId: "ws1", recipientUids: ["recip1"] }));
+  assert.deepEqual(
+    [refused.status, refused.body],
+    [400, { error: "Text block 2 of Why has lists or quotes nested too deeply to save. Flatten it." }],
+  );
+  assert.deepEqual(pathsUnder(deep, "circulations/"), []);
+
+  const atCap = withBody(paragraphOf(RICH_TEXT_BOUNDS.characters));
+  const { circulationId } = await sendWorksheet(atCap);
+  const copied = atCap.docs.get(`circulations/${circulationId}`).items[1].body[1].html;
+  assert.equal(copied, paragraphOf(RICH_TEXT_BOUNDS.characters));
+});

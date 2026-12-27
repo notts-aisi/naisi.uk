@@ -50,6 +50,8 @@ import sanitizeHtml from "sanitize-html";
  * once. What the editor writes is far inside all of them. In an email, a
  * `style` attribute longer than `MOST_STYLE_CHARACTERS` is taken off its
  * element before the library reads it, and the element is drawn without it.
+ * `richTextProblem` asks the same reading which bound a block is over, so a
+ * save can be refused with a reason before the draw would leave it out.
  *
  * ## What holds for every input
  *
@@ -751,11 +753,29 @@ export function imagesIn(html: string): number {
   return countBlock(html, Infinity, Infinity).images;
 }
 
-/** Is a block short and shallow enough, with few enough images, for the cleaner to read? */
-function withinBounds(html: string): boolean {
-  if (html.length > MOST_CHARACTERS) return false;
+/**
+ * Why the cleaner will not read a block, or will not draw what it reads:
+ * longer than a block may be (as written, or once cleaned), by `over`
+ * characters; more elements open at once than a block may hold; or more
+ * images than a block may hold.
+ */
+export type RichTextProblem =
+  | { kind: "too-long"; over: number }
+  | { kind: "too-deep" }
+  | { kind: "too-many-images" };
+
+/** Is a block short and shallow enough, with few enough images, for the cleaner to read? Null when it is. */
+function outOfBounds(html: string): RichTextProblem | null {
+  if (html.length > MOST_CHARACTERS) return { kind: "too-long", over: html.length - MOST_CHARACTERS };
   const counts = countBlock(html, MOST_OPEN, MOST_IMAGES);
-  return counts.open <= MOST_OPEN && counts.images <= MOST_IMAGES;
+  if (counts.open > MOST_OPEN) return { kind: "too-deep" };
+  if (counts.images > MOST_IMAGES) return { kind: "too-many-images" };
+  return null;
+}
+
+/** A cleaned form longer than a block may be. */
+function writtenTooLong(out: string): RichTextProblem {
+  return { kind: "too-long", over: out.length - MOST_CHARACTERS };
 }
 
 /**
@@ -763,6 +783,31 @@ function withinBounds(html: string): boolean {
  * writes takes one, and anything else seen so far at most two.
  */
 const MOST_PASSES = 4;
+
+/**
+ * One block read as `cleanRichText` reads it: what it draws, or why it draws
+ * nothing because of a bound. The only reading there is: `cleanRichText`
+ * returns its `drawn` and `richTextProblem` its `refused`, so the two can
+ * never disagree about a block.
+ */
+function readBlock(html: string, rules: RichTextRules): { drawn: string } | { refused: RichTextProblem } {
+  if (typeof html !== "string" || html === "") return { drawn: "" };
+  const bound = outOfBounds(html);
+  if (bound) return { refused: bound };
+  let out = sanitizeHtml(html, OPTIONS[rules]);
+  if (out.length > MOST_CHARACTERS) return { refused: writtenTooLong(out) };
+  // At rest already: a pass that changed nothing will change nothing again,
+  // and text with no tag left in it is written the way a pass writes text.
+  if (out === html || !out.includes("<")) return { drawn: out };
+  for (let pass = 1; pass < MOST_PASSES; pass += 1) {
+    const again = sanitizeHtml(out, OPTIONS[rules]);
+    if (again === out) return { drawn: out };
+    if (again.length > MOST_CHARACTERS) return { refused: writtenTooLong(again) };
+    out = again;
+  }
+  const text = sanitizeHtml(out, TEXT_ONLY);
+  return text.length > MOST_CHARACTERS ? { refused: writtenTooLong(text) } : { drawn: text };
+}
 
 /**
  * A rich text block's HTML, cleaned for a page (`"web"`) or an email
@@ -781,24 +826,38 @@ const MOST_PASSES = 4;
  * A block over any of the bounds at the head of this file draws nothing, and
  * so does one whose cleaned form would be longer than the bound: what is
  * drawn is always inside every bound, so cleaning it again reads it and
- * changes nothing.
+ * changes nothing. `richTextProblem` says which bound.
  */
 export function cleanRichText(html: string, rules: RichTextRules): string {
-  if (typeof html !== "string" || html === "") return "";
-  if (!withinBounds(html)) return "";
-  let out = sanitizeHtml(html, OPTIONS[rules]);
-  if (out.length > MOST_CHARACTERS) return "";
-  // At rest already: a pass that changed nothing will change nothing again,
-  // and text with no tag left in it is written the way a pass writes text.
-  if (out === html || !out.includes("<")) return out;
-  for (let pass = 1; pass < MOST_PASSES; pass += 1) {
-    const again = sanitizeHtml(out, OPTIONS[rules]);
-    if (again === out) return out;
-    if (again.length > MOST_CHARACTERS) return "";
-    out = again;
+  const read = readBlock(html, rules);
+  return "drawn" in read ? read.drawn : "";
+}
+
+/**
+ * Would `cleanRichText` refuse this block, and why? Null when it draws it
+ * (an empty block, or one that cleans to nothing, is drawn: as nothing).
+ *
+ * It is asked of the block as the cleaner will meet it, by the cleaner's own
+ * reading: the same bounds, the same scan, the same passes. So a block under
+ * the length as written but over it once cleaned (an `&` is written back as
+ * `&amp;`) is too long, by as many characters as its cleaned form is over,
+ * and a save this answers null for is never one the draw then refuses.
+ *
+ * A block drawn by both a page and an email is asked with both lists, and
+ * the answer is the one that is further over: the length of the cleaned form
+ * is the only answer that differs between the two lists, because the other
+ * bounds are read from the block as written.
+ */
+export function richTextProblem(html: string, rules: RichTextRules | readonly RichTextRules[]): RichTextProblem | null {
+  let worst: RichTextProblem | null = null;
+  for (const list of typeof rules === "string" ? [rules] : rules) {
+    const read = readBlock(html, list);
+    if ("drawn" in read) continue;
+    const found = read.refused;
+    if (found.kind !== "too-long") return found;
+    if (worst === null || (worst.kind === "too-long" && found.over > worst.over)) worst = found;
   }
-  const text = sanitizeHtml(out, TEXT_ONLY);
-  return text.length > MOST_CHARACTERS ? "" : text;
+  return worst;
 }
 
 /**

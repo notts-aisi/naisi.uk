@@ -18,6 +18,7 @@ import { cohortError, type RunCohort } from "@/lib/courses/cohortLabel";
 import { normalizeTeamsFrom, type TeamsFrom } from "@/lib/courses/teams/model";
 import { isClockTime } from "@/lib/courses/weekBlocks/model";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import type { FormQuestion } from "@/lib/firestore/events";
 import {
   COURSE_FIELD_LIMITS,
@@ -174,10 +175,15 @@ export async function updateCourse(courseId: string, patch: CoursePatch): Promis
     out.tagline = capped(patch.tagline, COURSE_FIELD_LIMITS.tagline);
   }
   if (patch.summaryBlocks !== undefined) {
-    out.summaryBlocks = patch.summaryBlocks.slice(
+    const summaryBlocks = patch.summaryBlocks.slice(
       0,
       COURSE_FIELD_LIMITS.maxSummaryBlocks,
     );
+    // A part longer than the course page draws is refused before anything is
+    // written, with the line that says which and by how much.
+    const refused = richTextSaveRefusal(summaryBlocks, "web");
+    if (refused) throw new Error(refused);
+    out.summaryBlocks = summaryBlocks;
   }
   if (patch.track !== undefined) out.track = patch.track;
   if (patch.level !== undefined) {
@@ -364,10 +370,15 @@ export async function updateRun(runId: string, patch: CourseRunPatch): Promise<v
     }
   }
   if (patch.startHereBlocks !== undefined) {
-    out.startHereBlocks = patch.startHereBlocks.slice(
+    const startHereBlocks = patch.startHereBlocks.slice(
       0,
       COURSE_FIELD_LIMITS.maxStartHereBlocks,
     );
+    // A part longer than a page draws is refused before anything is written,
+    // with the line that says which and by how much, as for the Introduction.
+    const refused = richTextSaveRefusal(startHereBlocks, "web");
+    if (refused) throw new Error(refused);
+    out.startHereBlocks = startHereBlocks;
   }
   if (patch.pitchSettings !== undefined) {
     const error = pitchSettingsError(patch.pitchSettings);
@@ -895,7 +906,12 @@ export async function saveWeek(
     out.summary = capped(patch.summary, COURSE_FIELD_LIMITS.weekSummary);
   }
   if (patch.guideBlocks !== undefined) {
-    out.guideBlocks = patch.guideBlocks.slice(0, COURSE_FIELD_LIMITS.maxGuideBlocks);
+    const guideBlocks = patch.guideBlocks.slice(0, COURSE_FIELD_LIMITS.maxGuideBlocks);
+    // A part longer than the week page draws is refused before anything is
+    // written, with the line that says which and by how much.
+    const refused = richTextSaveRefusal(guideBlocks, "web");
+    if (refused) throw new Error(refused);
+    out.guideBlocks = guideBlocks;
   }
   if (patch.materials !== undefined) {
     out.materials = patch.materials.slice(0, COURSE_FIELD_LIMITS.maxMaterials);

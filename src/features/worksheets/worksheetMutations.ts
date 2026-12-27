@@ -21,6 +21,7 @@ import {
   type WorksheetDoc,
   type WorksheetItem,
 } from "@/lib/firestore/worksheets";
+import { worksheetBodiesRefusal } from "@/lib/worksheets/bodiesRefusal";
 
 /**
  * The library's client-direct writes: worksheets and the folders they sit in.
@@ -137,7 +138,12 @@ export async function updateWorksheet(id: string, patch: WorksheetPatch): Promis
     // out-of-range number is stored as typed and reported by
     // `validateWorksheetItems`, rather than silently changed under them.
     // Clamping here would make the validator's range branches unreachable.
-    fields.items = sanitizeItems(patch.items, { clampLimits: false });
+    const items = sanitizeItems(patch.items, { clampLimits: false });
+    // A part of a body longer than the page draws is refused before anything
+    // is written; the autosave says so where it reports a change not stored.
+    const refused = worksheetBodiesRefusal(items);
+    if (refused) throw new Error(refused);
+    fields.items = items;
   }
   if (patch.defaultReviewConfig !== undefined) {
     fields.defaultReviewConfig = { ...patch.defaultReviewConfig };
@@ -237,6 +243,10 @@ export async function duplicateWorksheet(worksheet: WorksheetDoc): Promise<strin
   const db = getClientDb();
   const uid = actingUid();
   const title = capped(`Copy of ${worksheet.title || "Untitled worksheet"}`, WORKSHEET_LIMITS.title);
+  const items = sanitizeItems(copyItems(worksheet.items), { clampLimits: false });
+  // A copy holding a part longer than the page draws is not made.
+  const refused = worksheetBodiesRefusal(items);
+  if (refused) throw new Error(refused);
   const id = slugId(title);
   await setDoc(doc(db, "worksheets", id), {
     title,
@@ -247,7 +257,7 @@ export async function duplicateWorksheet(worksheet: WorksheetDoc): Promise<strin
     folderId: worksheet.folderId ?? null,
     authorUid: uid,
     private: worksheet.private,
-    items: sanitizeItems(copyItems(worksheet.items), { clampLimits: false }),
+    items,
     defaultReviewConfig: { ...(worksheet.defaultReviewConfig ?? DEFAULT_REVIEW_CONFIG) },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

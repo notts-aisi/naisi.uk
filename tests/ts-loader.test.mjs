@@ -1402,6 +1402,13 @@ const USERS = new Map([
       "page's lookups, the session and `next/server` are stubbed",
   ],
   [
+    "rich-text-save-bounds.test.mjs",
+    "it executes the question the cleaner answers, the browser's writers of rich text with the browser SDK " +
+      "recorded, and the routes that write or copy rich text against a store, because the claim is that a " +
+      "save with a part longer than the site draws is refused with its line and writes nothing; only the " +
+      "browser SDK, the session, the Admin SDK handle, the view-as guard and `next/server` are stubbed",
+  ],
+  [
     "html-neuter-reader.test.mjs",
     "it executes `neuterRichTextHtml` over several thousand generated documents and times it on " +
       "two hundred thousand characters, because the claim is about what the shipping reader writes " +

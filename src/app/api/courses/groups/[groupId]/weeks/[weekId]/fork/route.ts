@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseWeek } from "@/lib/firestore/courses";
 import { templateWeekFields } from "@/lib/firestore/courseTemplates";
+import { weekGuidesRefusal } from "@/lib/courses/weekGuideRefusal";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 
 /**
@@ -128,6 +129,10 @@ export async function POST(
   }
   const canonicalRaw = canonicalSnap.data() ?? {};
   const canonical = normalizeCourseWeek(canonicalSnap.id, canonicalRaw);
+  // A week whose guide holds a part longer than the week page draws is not
+  // copied: the line names the week and the part.
+  const tooLong = weekGuidesRefusal([canonical]);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   try {
     // The SNAPSHOT's doc id, the snapshot's item ids — `templateWeekFields`

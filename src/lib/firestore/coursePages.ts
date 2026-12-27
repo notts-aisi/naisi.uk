@@ -1,4 +1,4 @@
-import { cleanRichText } from "../html/cleanRichText";
+import { cleanRichText, richTextProblem } from "../html/cleanRichText";
 import { sanitizeBlocks, type Block } from "./newsletterBlocks";
 import { isValidDateKey } from "../courses/weekPlan";
 
@@ -282,15 +282,23 @@ export function neuterRichTextHtml(raw: string): string {
  * Both halves are needed and neither substitutes for the other: the shape
  * filter drops a block whose `type` is nonsense, and the neutering is the only
  * thing standing between a stored `<script>` and `dangerouslySetInnerHTML`.
+ *
+ * A block the cleaner will not draw at all (`richTextProblem`: too long, too
+ * deep, too many images) is passed on as stored rather than as the empty
+ * string the cleaner gives it, so that `BlockView`, which cleans it again at
+ * the draw and draws nothing of it, can tell staff a part is missing, and the
+ * page's editor holds the part to split. The route refuses such a block
+ * before it writes, so only a block stored before that refusal reads this way.
  */
 export function sanitizeCoursePageBlocks(raw: unknown): Block[] {
   return sanitizeBlocks(raw)
     .slice(0, COURSE_PAGE_LIMITS.maxPitchBlocks)
-    .map((block) =>
-      block.type === "richText"
-        ? { ...block, html: neuterRichTextHtml(block.html) }
-        : block,
-    );
+    .map((block) => {
+      if (block.type !== "richText") return block;
+      const html = neuterRichTextHtml(block.html);
+      if (html === "" && richTextProblem(block.html, "web") !== null) return block;
+      return { ...block, html };
+    });
 }
 
 // ---------------------------------------------------------------------------

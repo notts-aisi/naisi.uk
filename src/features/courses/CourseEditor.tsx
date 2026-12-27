@@ -37,6 +37,7 @@ import { runRowView } from "@/lib/courses/coursePage/runRows";
 import type { CourseTab } from "@/lib/courses/coursePage/adminTabs";
 import { facilitatorGuideAdminPath } from "@/lib/courses/facilitatorGuide/model";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   COURSE_FIELD_LIMITS,
   COURSE_RUN_STATUS_LABEL,
@@ -293,6 +294,12 @@ export default function CourseEditor({
       return;
     }
     const credit = meta.credit.trim();
+    // A part of the Introduction longer than the course page draws.
+    const tooLong = richTextSaveRefusal(meta.summaryBlocks, "web");
+    if (tooLong) {
+      setMetaError(tooLong);
+      return;
+    }
     setMetaError(null);
     await runAction(
       async () => {

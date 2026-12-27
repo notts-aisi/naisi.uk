@@ -10,6 +10,7 @@ import PageHead from "@/components/ui/PageHead";
 import { useAuth } from "@/auth/AuthProvider";
 import { getClientDb } from "@/lib/firebase/client";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   COURSE_DEFAULT_LABELS,
   COURSE_SUBJECT_MAX,
@@ -325,6 +326,13 @@ export default function CourseEmailDesignEditor({ templateId }: Props) {
     if (!user) return;
     const trimmed = subject.trim();
     if (!trimmed) return;
+    // A part longer than the email draws is refused before anything is
+    // written, with the line that says which and by how much.
+    const tooLong = richTextSaveRefusal(blocks, "email");
+    if (tooLong) {
+      setError(tooLong);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

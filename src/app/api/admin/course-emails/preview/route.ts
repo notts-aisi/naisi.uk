@@ -95,6 +95,8 @@ function renderCourseTemplatePreview(
       subject,
       blocks: personaliseBlocks(blocks, tokens),
       preheader: subject,
+      // A preview, for staff: a part too long to draw says so.
+      staffPreview: true,
     }),
   );
 }
@@ -119,6 +121,8 @@ function renderPlacementPreview(
       subject,
       blocks: proof.ok ? proof.blocks : [],
       preheader: subject,
+      // A preview, for staff: a part too long to draw says so.
+      staffPreview: true,
     }),
   );
 }
@@ -142,6 +146,8 @@ function renderFacilitatingPreview(
       subject,
       blocks: proof.ok ? proof.blocks : [],
       preheader: subject,
+      // A preview, for staff: a part too long to draw says so.
+      staffPreview: true,
     }),
   );
 }
@@ -165,6 +171,8 @@ function renderIncubatorPreview(
       subject,
       blocks: proof.ok ? proof.blocks : [],
       preheader: subject,
+      // A preview, for staff: a part too long to draw says so.
+      staffPreview: true,
     }),
   );
 }

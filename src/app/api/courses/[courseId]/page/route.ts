@@ -19,6 +19,8 @@ import {
   sanitizeWeeklyThemes,
 } from "@/lib/firestore/coursePages";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
+import { sanitizeBlocks } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 
 /**
  * `PUT /api/courses/[courseId]/page`: the ONLY writer of `coursePages`.
@@ -252,6 +254,11 @@ export async function PUT(
       }
     }
   }
+
+  // A part of the pitch longer than the page draws is refused with the
+  // editor's own line, rather than stored cleaned to nothing.
+  const tooLong = richTextSaveRefusal(sanitizeBlocks(body.pitchBlocks), "web");
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   const pitchBlocks = sanitizeCoursePageBlocks(body.pitchBlocks);
   const weeklyThemes = sanitizeWeeklyThemes(body.weeklyThemes);

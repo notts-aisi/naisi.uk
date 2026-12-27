@@ -18,6 +18,7 @@ import { READY_OPENS, weekIsReady } from "@/lib/courses/weekReady";
 import { AdminLoadingBar } from "@/features/admin/adminList";
 import BlockEditor from "@/components/blocks/BlockEditor";
 import type { Block } from "@/lib/firestore/newsletterBlocks";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   COURSE_FIELD_LIMITS,
   emptyChecklistItem,
@@ -354,6 +355,12 @@ export default function WeekEditor({ courseId, runId, weekId, weeksHref, staysPu
       setGuideError(
         `The guide is capped at ${COURSE_FIELD_LIMITS.maxGuideBlocks} blocks — remove ${guide.length - COURSE_FIELD_LIMITS.maxGuideBlocks}.`,
       );
+      return;
+    }
+    // A part of the guide longer than the week page draws.
+    const tooLong = richTextSaveRefusal(guide, "web");
+    if (tooLong) {
+      setGuideError(tooLong);
       return;
     }
     setGuideError(null);

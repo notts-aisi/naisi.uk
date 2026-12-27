@@ -6,6 +6,7 @@ import {
   templateDefaults,
   type TemplateId,
 } from "@/lib/firestore/applicationEmails";
+import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 
 const COLLECTION = "applicationEmailTemplates";
 
@@ -25,6 +26,10 @@ export async function ensureTemplatesSeeded(db: Firestore): Promise<void> {
   const batch = db.batch();
   for (const id of missing) {
     const defaults = templateDefaults[id];
+    // A design is drawn in email: one holding a part longer than an email
+    // draws is not seeded, nor is any other, and the line says which.
+    const refused = richTextSaveRefusal(defaults.blocks, "email");
+    if (refused) throw new Error(`${defaults.label}: ${refused}`);
     batch.set(col.doc(id), {
       templateId: id,
       trigger: TEMPLATE_TRIGGER[id],

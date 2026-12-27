@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { cleanRichText } from "@/lib/html/cleanRichText";
+import PartTooLongNote from "@/components/blocks/PartTooLongNote";
+import { cleanRichText, richTextProblem } from "@/lib/html/cleanRichText";
 import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks";
 import styles from "./BlockView.module.css";
 
@@ -67,8 +68,16 @@ function BlockItem({ block }: { block: Block }) {
  * A rich text block's HTML, drawn after `cleanRichText` has kept only what the
  * site's editor writes (the page list). Cleaned once per string, not on every
  * render.
+ *
+ * A block too long to draw (`richTextProblem`: its length, its depth or its
+ * images) draws nothing for the public, as the cleaner leaves it, and for
+ * staff one quiet line saying a part is missing (`PartTooLongNote`, handed
+ * nothing of the block). Only a block the cleaner drew nothing for is asked:
+ * one it drew something for is inside every bound.
  */
 function RichTextBlock({ html }: { html: string }) {
   const clean = useMemo(() => cleanRichText(html, "web"), [html]);
+  const tooLong = useMemo(() => clean === "" && richTextProblem(html, "web") !== null, [clean, html]);
+  if (tooLong) return <PartTooLongNote />;
   return <div className={styles.richText} dangerouslySetInnerHTML={{ __html: clean }} />;
 }
