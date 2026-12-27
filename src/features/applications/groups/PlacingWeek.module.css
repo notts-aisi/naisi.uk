@@ -1,0 +1,249 @@
+/* The placing board's Week view (PlacingWeek.tsx): Not placed beside a calendar of the week, the days across and the
+   hours down. The calendar scrolls sideways inside its own box, never the page. Every colour is a theme token. */
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Seven days across, a quarter of an hour a row (an hour is 3rem, a finger's height). */
+.calendar {
+  display: grid;
+  grid-template-columns: 3.5rem repeat(7, minmax(5.5rem, 1fr));
+  column-gap: 3px;
+  min-width: 44rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.corner {
+  display: block;
+}
+
+.day {
+  padding-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-meta);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.hourLabel {
+  padding: 2px var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1;
+  text-align: right;
+}
+
+.hour {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 1.5px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hour:hover:not(:disabled) {
+  border-color: var(--color-accent-line);
+}
+
+.hour:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 1px;
+}
+
+/* Deeper the more people are free that hour. The number in the cell says it as well. */
+.shade0 {
+  background: var(--color-bg);
+}
+.shade1 {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade2 {
+  background: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade3 {
+  background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade4 {
+  background: color-mix(in srgb, var(--color-accent) 56%, var(--color-surface));
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Only people who can also get here: the cell is dashed, as its "+n" is. */
+.dashed {
+  border: 1px dashed var(--color-accent-line);
+}
+
+.counted {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* "+2": people who said they can also get here, drawn lighter and dashed. */
+.also {
+  padding: 0 4px;
+  border: 1px dashed var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* A group at its time. */
+.block {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 1.5px 0;
+  padding: 4px var(--space-2);
+  border: 1.5px solid var(--color-live);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-body);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+
+.blockGroup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.blockName {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.blockCount,
+.blockLine {
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.danger {
+  color: var(--color-danger-text);
+}
+
+/* The slot pointed at: "Start a group here" over the hours a group would take. Presses go to the hour beneath. */
+.start {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 1.5px 0;
+  padding: 4px;
+  border: 2px solid var(--color-text);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
+.startTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 60rem) { /* --bp-lg */
+  /* Not placed above the calendar, the calendar the whole width. */
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .week {
+    padding: var(--space-4);
+  }
+  .calendar {
+    min-width: 40rem;
+  }
+}

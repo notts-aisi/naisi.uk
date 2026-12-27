@@ -29,3 +29,20 @@ export function withShow(href: string, show: BoardShow | undefined): string {
   if (show !== "rings") return href;
   return `${href}${href.includes("?") ? "&" : "?"}${SHOW_PARAM}=rings`;
 }
+
+/**
+ * HOW AN INTAKE'S PLACING BOARD IS SHOWN: as the Board (a link with no choice
+ * in it) or as the Week (the groups on a calendar of the week). The same rule
+ * as Columns and Rings: the choice lives in the address and nowhere else,
+ * `?show=week`, and anything but the one word, a list of words included,
+ * opens the Board.
+ */
+export type PlacingShow = "board" | "week";
+
+/** The address's own name for the choice: the same `show` the combined form's board reads. */
+export const PLACING_SHOW_PARAM = SHOW_PARAM;
+
+/** What an address's `?show=` asks the placing board for: the Week only for the one word. */
+export function placingShowOf(value: unknown): PlacingShow {
+  return value === "week" ? "week" : "board";
+}

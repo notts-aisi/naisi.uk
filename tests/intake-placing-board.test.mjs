@@ -345,6 +345,11 @@ const VIEW_FIELDS = new Set([
   "choices.*.cells", "choices.*.cells.*", "choices.*.cells.*.*.main", "choices.*.cells.*.*.also",
   "choices.*.outlines", "choices.*.outlines.*.id", "choices.*.outlines.*.name", "choices.*.outlines.*.weekday", "choices.*.outlines.*.start", "choices.*.outlines.*.end", "choices.*.outlines.*.main", "choices.*.outlines.*.also",
   "choices.*.of", "choices.*.split", "choices.*.best", "choices.*.best.slot", "choices.*.best.rest",
+  // Starting a group: the best time's slot for its link, who could come at each start, a group's clashes, and what the dialog starts from.
+  "choices.*.best.weekday", "choices.*.best.from", "choices.*.best.minutes",
+  "choices.*.slots", "choices.*.slots.*", "choices.*.slots.*.*.main", "choices.*.slots.*.*.also", "groups.*.clashes",
+  "start", "start.nextName", "start.places", "start.lengths", "start.lengths.*", "start.minutes", "start.starts", "start.starts.*.value", "start.starts.*.label",
+  "start.facilitators", "start.facilitators.*.uid", "start.facilitators.*.name",
   "choices.*.notPlacedCount", "choices.*.notPlacedLine", "choices.*.noMainCampus", "choices.*.sections", "choices.*.sections.*.heading", "choices.*.sections.*.uids", "choices.*.sections.*.uids.*",
   "choices.*.elsewhere", "choices.*.elsewhere.*",
   ...LINE("choices.*.cards.*.status"), "choices.*.cards.*.groups", "choices.*.cards.*.campus",
@@ -406,13 +411,13 @@ describe("3. the board, as the seeded intake draws it", () => {
     assert.equal(all.of, 5);
     assert.equal(all.split, false);
     assert.deepEqual(all.outlines.map((group) => [group.name, group.main]), [["Group Mon", 2], ["Group Thu", 1], ["Group Fri", 0], ["Group Sun", 1]]);
-    assert.deepEqual(all.best, { slot: "Wednesdays, 5pm to 7pm", rest: " has no group yet, and 1 of the 5 can make all of it." });
+    assert.deepEqual(all.best, { slot: "Wednesdays, 5pm to 7pm", rest: " has no group yet, and 1 of the 5 can make all of it.", weekday: 3, from: 17 * 60, minutes: 120 });
     const jubilee = choiceOf(view, "jubilee");
     assert.equal(jubilee.of, null);
     assert.equal(jubilee.split, true);
     assert.deepEqual(jubilee.outlines.map((group) => [group.name, group.main, group.also]), [["Group Mon", 1, 1], ["Group Sun", 0, 0]], "only this campus's groups are outlined");
     const sb = choiceOf(view, "sutton-bonington");
-    assert.deepEqual(sb.best, { slot: "Mondays, 9am to 11am", rest: " has no group here yet. 1 can make all of it." });
+    assert.deepEqual(sb.best, { slot: "Mondays, 9am to 11am", rest: " has no group here yet. 1 can make all of it.", weekday: 1, from: 9 * 60, minutes: 120 });
     assert.equal(words.bestHereParts("Fridays, 3pm to 5pm", 2, 3).rest, " has no group here yet. 2 can make all of it, and 3 more who can get here.");
   });
 
@@ -571,7 +576,7 @@ describe("3. the board, as the seeded intake draws it", () => {
     assert.match(drawn.html, /href="[^"]*\/groups\/sessions"[^>]*>Go to All groups/);
   });
 
-  test("drawn for the lead: the views row, the switch, Not placed, the columns, the foot; Week not offered yet", async () => {
+  test("drawn for the lead: the views row, the switch, Not placed, the columns, the foot; Board chosen and Week offered", async () => {
     reset(seed());
     const drawn = await draw("tess", { search: { campus: "jubilee" } });
     for (const words of [
@@ -585,8 +590,8 @@ describe("3. the board, as the seeded intake draws it", () => {
     }
     const elsewhere = await draw("tess", { search: { campus: "sutton-bonington" } });
     for (const words of ["1 clash: Fay Wren", "⚠ Eli Shaw can’t get there"]) assert.ok(elsewhere.text.includes(words), `missing "${words}"`);
-    assert.match(drawn.html, /<button type="button" class="showAsChoice" disabled="">Week<\/button>/, "Week is drawn and not offered yet");
-    assert.ok(!drawn.text.includes("Start a group"), "starting a group is another step's");
+    assert.match(drawn.html, /<button type="button" class="showAsChoice" aria-pressed="false"[^>]*>Week<\/button>/, "Week is offered, and not the one shown");
+    assert.ok(drawn.text.includes("Press a free hour to start a group there."), "starting a group is offered from the week");
     assert.ok(!drawn.text.includes("Suggest groups") && !drawn.text.includes("Send groups"), "Suggest and Send are other steps'");
     assert.ok(!drawn.text.includes("First choice"), "a ranking is never drawn here");
     const all = await draw("tess", { search: { campus: "anything" } });

@@ -110,6 +110,9 @@ const STYLESHEETS = [
   "./SegmentedControl.module.css",
   "./WeekHours.module.css",
   "./Notice.module.css",
+  // The placing board starts a group in a dialog and has a Week view: their own sheets.
+  "./StartGroupDialog.module.css",
+  "./PlacingWeek.module.css",
 ];
 const { loadTs } = createLoader({
   stubs: new Map([

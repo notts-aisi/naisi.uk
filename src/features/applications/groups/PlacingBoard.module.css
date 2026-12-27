@@ -136,6 +136,27 @@
   color: var(--color-text);
 }
 
+/* "Press a free hour to start a group there.", beside the week's title. */
+.pressLine {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+/* The best time line and "Start a group on {day}" at its end. */
+.bestRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+}
+
+/* What starting a group came to, once the dialog has closed. */
+.said {
+  color: var(--color-text-body);
+}
+
 /* ── The board ──────────────────────────────────────────────────────── */
 
 /* The board's row, and the panel beside it: only the board scrolls sideways, so the panel stays in view. */
@@ -593,7 +614,9 @@
   }
   .weekTable,
   .legend,
-  .best {
+  .best,
+  .bestRow,
+  .pressLine {
     display: none;
   }
   .boardRow,

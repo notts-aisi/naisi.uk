@@ -1,3 +1,4 @@
+import { HydratedButton } from "@/components/ui/Hydrated";
 import styles from "./WeekHours.module.css";
 
 /**
@@ -15,8 +16,9 @@ import styles from "./WeekHours.module.css";
  * groups that meet at once share one outline, each named in it.
  *
  * What it is handed is counts and names: no week reaches it, and it reads
- * nothing. Nothing in it can be pressed; a page that wants an hour to start a
- * group from draws its own control for it.
+ * nothing. Nothing in it can be pressed unless the page hands it `onHour`:
+ * then every hour not under an outline is a button with its count in it (the
+ * placing board starts a group from one), at least 44px tall on a phone.
  *
  * A table, so a screen reader hears each count with its day and hour. Wider
  * than a phone: it scrolls sideways inside its own box, never the page.
@@ -40,6 +42,15 @@ type Props = {
   of: number | null;
   /** A campus is chosen: each count is split into the main campus's and "+n" more. */
   split: boolean;
+  /**
+   * Makes every hour not under a group's outline a button: pressed, it is
+   * handed the day and the hour's start. The page that passes it routes the
+   * press through its own gated action. The count stays in the button, so
+   * shade is still not the only signal.
+   */
+  onHour?: (weekday: number, start: number) => void;
+  /** What a screen reader hears after a pressable hour's count ("Start a group here: Thursdays, 6pm to 8pm."). */
+  hourHint?: (weekday: number, start: number) => string;
 };
 
 type Block = { from: number; to: number; groups: HourOutline[] };
@@ -81,7 +92,7 @@ function Counted({ count, split }: { count: HourCount; split: boolean }) {
   );
 }
 
-export default function WeekHours({ caption, hours, days, cells, groups, of, split }: Props) {
+export default function WeekHours({ caption, hours, days, cells, groups, of, split, onHour, hourHint }: Props) {
   const most = Math.max(0, ...cells.flatMap((row) => row.map((cell) => cell.main + cell.also)));
   return (
     <div className={styles.scroll}>
@@ -128,12 +139,20 @@ export default function WeekHours({ caption, hours, days, cells, groups, of, spl
               }
               const count = cells[row]?.[at] ?? { main: 0, also: 0 };
               const onlyAlso = split && count.main === 0 && count.also > 0;
+              const start = hours[at].start;
               cellsOut.push(
                 <td
                   key={at}
-                  className={[styles.cell, styles[`shade${shadeOf(count.main + count.also, most)}`], onlyAlso ? styles.dashed : ""].filter(Boolean).join(" ")}
+                  className={[styles.cell, onHour ? styles.pressable : "", styles[`shade${shadeOf(count.main + count.also, most)}`], onlyAlso ? styles.dashed : ""].filter(Boolean).join(" ")}
                 >
-                  <Counted count={count} split={split} />
+                  {onHour ? (
+                    <HydratedButton type="button" className={styles.hourButton} onClick={() => onHour(day.weekday, start)}>
+                      <Counted count={count} split={split} />
+                      {hourHint ? <span className={styles.caption}>{` ${hourHint(day.weekday, start)}`}</span> : null}
+                    </HydratedButton>
+                  ) : (
+                    <Counted count={count} split={split} />
+                  )}
                 </td>,
               );
             }

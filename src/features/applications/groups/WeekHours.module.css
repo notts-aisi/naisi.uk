@@ -86,6 +86,37 @@
   font-weight: 600;
 }
 
+/* An hour a group can be started from: the cell's own button fills it, the count inside it. */
+.pressable {
+  padding: 0;
+}
+
+.hourButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 2.25rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hourButton:hover:not(:disabled) {
+  outline: 1px solid var(--color-accent-line);
+}
+
+.hourButton:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 1px;
+}
+
 /* Only people who can also get here: the cell is dashed, as its "+n" is. */
 .dashed {
   border: 1px dashed var(--color-accent-line);
@@ -140,5 +171,12 @@
   .groupCell {
     height: 2rem;
     font-size: 12px;
+  }
+  /* A pressable hour is a target a finger can hit. */
+  .pressable {
+    height: 44px;
+  }
+  .hourButton {
+    min-height: 44px;
   }
 }
