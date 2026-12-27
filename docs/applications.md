@@ -2339,6 +2339,26 @@ may not read the same way, whatever the reason.
 `tests/intakes-who-sees-what.test.mjs` runs every row as every kind of
 account, each of them as the applicant too.
 
+**Some applications an admin decides alone.** When the person an
+application is from holds a Deprioritise flag (admins' flags,
+`memberConductFlags`), the intake's lead and its reviewers who are not admins
+are shown "Talk to an admin first" with the admins to ask, and nothing else of
+the flag: not its kind, its words, how many there are, who set one or when.
+Prioritise and For the record show nothing. The marker reaches a screen only
+through two POSTs (one application, and which of a lead's own Ready to send
+rows), each recording the showing in `recordOpenings` (kind
+`conduct-flag-marker`, who it was shown to, whom, where) before it answers;
+when that cannot be recorded, nothing of the marker is answered. No GET and
+no page drawn on the server differs for such a person. A decision by anybody
+who is not an admin (an outcome, on hold, clear, met, an interview, a send,
+Offer and send now) is refused inside its own transaction, after who may
+decide and by reading the flags through that transaction, with the marker's
+words; the refusal records its showing first and writes nothing else. An
+admin is never refused and never shown the marker: beside the decision an
+admin has the person's Flags card, closed until Open, on every application.
+The combined form's review never asks. `decide/adminFirst.ts`,
+`decide/adminFirstMarkers.ts`; `tests/intake-admin-first.test.mjs`.
+
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`
 (`intakes/writable.ts`) inside the transaction that writes, of the term that
