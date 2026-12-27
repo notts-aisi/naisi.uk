@@ -661,8 +661,13 @@ describe("the tree: every reader of a week's group says which group it means", (
  * (`lib/courses/groupsByWeek.ts`), which the module is built on.
  */
 const RULE_HOME = /^lib\/courses\/dueAt\/|^lib\/firestore\/courseEnrolments\.ts$|^lib\/courses\/groupsByWeek\.ts$/;
-/** A read of a place's record: a `visits` or `groupsByWeek` property. */
-const READS_RECORD = /\??\.\s*(?:visits|groupsByWeek)\b/;
+/**
+ * A read of a place's record: a `visits` or `groupsByWeek` property, read
+ * with a dot, destructured (`const { visits } = place`), or with brackets
+ * (`place["visits"]`, matched on the code with its strings kept).
+ */
+const READS_RECORD = /\??\.\s*(?:visits|groupsByWeek)\b|\{[^{}]*\b(?:visits|groupsByWeek)\b[^{}]*\}\s*=(?![=>])/;
+const READS_RECORD_BRACKETED = /\[\s*["'](?:visits|groupsByWeek)["']\s*\]/;
 
 /**
  * Every file outside the rule's home whose code reads a property named
@@ -718,12 +723,110 @@ const RECORD_READERS = {
   "lib/courses/groupPage/load.ts": { kind: "later", why: "a group's page finds its visitors in, and the groups their names come from, off each place's visits itself, which decides a session's people on the page; it moves in a later step, when the page reads a session's roster (rosterOf)" },
 };
 
+/**
+ * THE RECORD'S OWN HELPERS: the three readers of the record in
+ * `lib/firestore/courseEnrolments.ts` and every function
+ * `lib/courses/groupsByWeek.ts` exports but one (`isMoveWeek`, which checks a
+ * number and reads no record). A file outside the rule's home that calls one
+ * of them gives its own answer to who is due where, whatever the module says.
+ */
+const RECORD_HELPERS = [
+  "groupForWeek",
+  "ownGroupForWeek",
+  "visitInWeek",
+  "hasGroupsByWeek",
+  "hasVisits",
+  "differsByWeek",
+  "belonging",
+  "groupStretchesOf",
+  "stretchesIn",
+  "isRowForWeek",
+  "inGroupForWeek",
+  "everInGroup",
+  "groupsOfWeeks",
+  "sessionsByWeekGroup",
+  "sessionsWithGroup",
+  "recordAfterMove",
+  "visitsAfterGroupChange",
+];
+const NOT_A_RECORD_HELPER = { isMoveWeek: "whether a value is a week a move can be made from: a number, not the record" };
+/** A call of one of the helpers (a definition is not a call). */
+const CALLS_RECORD_HELPER = new RegExp(`(?<!\\bfunction\\s+)\\b(?:${RECORD_HELPERS.join("|")})\\s*\\(`);
+
+/**
+ * Every file outside the rule's home that calls one of the record's helpers,
+ * and what for:
+ *
+ *  - `later`: it decides a register, a count or places through them, and
+ *    moves to the module in a later step (every one says so);
+ *  - `elsewhere`: it asks them for something that is not a register, a count
+ *    or places (who is told, what is due when, a card's words, the copy of a
+ *    week, whether a request stands, a calendar);
+ *  - `writes`: a writer of a visit or a move, or its plan.
+ *
+ * A new file that calls one of them fails until it is listed; an entry that
+ * no longer calls one fails too.
+ */
+const HELPER_READERS = {
+  // ── Decides a register, a count or places: moves in a later step ─────────
+  "app/api/courses/groups/[groupId]/attendance/route.ts": { kind: "later", why: "a mark lands only on a row of that week's register (isRowForWeek over the row's weeks in the group); moves in a later step, with the register's new answers" },
+  "features/courses/AttendanceGrid.tsx": { kind: "later", why: "the register grid draws a row's cells, and counts them in its tallies, only in the weeks it is a row of that register (isRowForWeek); moves in a later step, with the register's new answers" },
+  "lib/courses/registerAccess.ts": { kind: "later", why: "the whole register's rows (everInGroup, a line a privacy suite pins), each row's weeks in the group (stretchesIn, differsByWeek) and the rows of some weeks (isRowForWeek); a week's rows already ask the rule; the rest moves in a later step" },
+  "lib/courses/attendanceMirror.ts": { kind: "later", why: "which other groups' registers the rollup's transaction reads is picked by differsByWeek and groupsOfWeeks before the rule chooses among them (dueSessionsOf); moves in a later step, when the module names the groups a place's weeks need" },
+  "lib/courses/programmeAttendance.ts": { kind: "later", why: "the Attendance tab, the Overview and Who finished: whose weeks differ (differsByWeek) and every group a place's weeks name (groupsOfWeeks) decide which registers each row's cells and counts read; the tab counts a saved mark on an unfinished register, unlike the line; moves in a later step, with the certificate step's lasting record" },
+  "lib/courses/programmeOverview.ts": { kind: "later", why: "the Overview counts a session's people from that session's register, a visitor once on the host's (visitInWeek), and the week's work under the group a place belongs to (ownGroupForWeek); moves in a later step, with the certificate step's lasting record" },
+  "lib/courses/finishing/whoFinished.ts": { kind: "later", why: "Who finished counts written answers over the copies of every group a place's record names (hasGroupsByWeek, groupsOfWeeks of belonging(place)) beside the tab's attendance row; moves in a later step, with the certificate step" },
+  "lib/courses/finishing/needs.ts": { kind: "later", why: "what a certificate needs counts the sessions somebody was due at (sessionsByWeekGroup, differsByWeek); moves in a later step, with the certificate rule" },
+  "lib/courses/finishing/record.ts": { kind: "later", why: "a member's own finished record reads the registers of every group their weeks name (groupsOfWeeks) to count what they came to; moves in a later step, with the certificate step" },
+  "app/api/courses/runs/[runId]/overview/route.ts": { kind: "later", why: "their own attendance off the registers of the sessions they were due at (sessionsWithGroup), what a certificate needs, and the cards of their next sessions (differsByWeek, hasVisits, hasGroupsByWeek, inGroupForWeek, sessionsByWeekGroup, groupsOfWeeks); moves in a later step, with the certificate step and a participant's own choices" },
+  "lib/courses/personPage/load.ts": { kind: "later", why: "a person's page: which weeks' lines a facilitator's cut keeps (ownGroupForWeek), a visit's week named and counted among visits (visitInWeek), and whose copy of a week is read (hasGroupsByWeek); the register a week reads already asks the rule; moves in a later step, with the person's panel" },
+  "lib/courses/groupPage/load.ts": { kind: "later", why: "a group's page names its visitors in and their own groups (visitInWeek, ownGroupForWeek) beside the session's people, who already ask the rule; moves in a later step, when the page reads a session's roster" },
+  "lib/courses/facilitatorGroup.ts": { kind: "later", why: "the facilitator's page counts the visitors at each week's session (visitInWeek) and names a visitor's own group (ownGroupForWeek); who is expected already asks the rule; moves in a later step, when the page reads a session's roster" },
+  "lib/courses/excused/own.ts": { kind: "later", why: "somebody's own excused weeks read each week's mark off the register of that week's session's group (sessionsWithGroup, differsByWeek, groupsOfWeeks, visitInWeek), what each week counts as to them; moves in a later step, with a participant's own choices" },
+  "lib/courses/cantMakeIt/seat.ts": { kind: "later", why: "with no week, whether somebody takes part in the group at all (everInGroup), and the ticket's next session (sessionsWithGroup, differsByWeek), which decide the register a word lands on; a week's register already asks the rule; moves in a later step, with a participant's own choices" },
+  "lib/courses/joiningOnline/seat.ts": { kind: "later", why: "with no week, whether somebody takes part in the group at all (everInGroup), which decides the register their word lands on; a week's register already asks the rule; moves in a later step, with a participant's own choices" },
+  "lib/courses/weekWork/readers.ts": { kind: "later", why: "the session somebody was due at each week (sessionSourceFor: groupForWeek, sessionsByWeekGroup, differsByWeek), which Late and on time count from, and the group a place belongs to (ownGroupForWeek); moves in a later step, with the lasting record's work on time and late" },
+  // ── Something else ────────────────────────────────────────────────────────
+  "app/api/courses/runs/[runId]/packs-and-cases/[blockId]/route.ts": { kind: "elsewhere", why: "a pick stays open until the session they were due at that week starts (sessionsByWeekGroup): when something closes, not a register, a count or places" },
+  "lib/courses/predictions/taker.ts": { kind: "elsewhere", why: "a sealed prediction opens after the session they were due at the week before (sessionsByWeekGroup): when something opens, not a register, a count or places" },
+  "lib/courses/calendarFeed.ts": { kind: "elsewhere", why: "the calendar somebody subscribes to holds each week's session of the group their weeks were spent in (groupStretchesOf): a calendar" },
+  "lib/courses/allocationPublish.ts": { kind: "elsewhere", why: "\"You've moved\" names the next session of the new group they are due at (groupForWeek): an email's words" },
+  "lib/courses/meetingLink/audience.ts": { kind: "elsewhere", why: "who sees a session's meeting link: a visitor sees the host's for that week alone (groupForWeek)" },
+  "lib/courses/termRoomsEmail/model.ts": { kind: "elsewhere", why: "a group's rooms for the rest of term list the sessions of the weeks somebody is due at the group's session (groupForWeek): an email's lines" },
+  "lib/email/courseFacilitatorEmails.ts": { kind: "elsewhere", why: "who a group's notice about one session reaches (groupForWeek, ownGroupForWeek): who is told" },
+  "lib/scheduler/jobs/weekReminders.ts": { kind: "elsewhere", why: "who the reminders before a session reach and what they say (visitInWeek, groupForWeek, ownGroupForWeek, differsByWeek, sessionsWithGroup, groupsOfWeeks): who is reminded" },
+  "lib/courses/nextWeekEmail.ts": { kind: "elsewhere", why: "who the group's Week N is open email reaches, a visitor in and a member visiting elsewhere (differsByWeek, visitInWeek): who is told" },
+  "lib/courses/regularTime/apply.ts": { kind: "elsewhere", why: "a new regular time takes back ticks only for the weeks whose session is the group's for them (inGroupForWeek): a person's own answers, not a register" },
+  "lib/courses/excused/ask.ts": { kind: "elsewhere", why: "whether a week asked to be excused from is a visit's (visitInWeek), which the request records" },
+  "lib/courses/excused/standing.ts": { kind: "elsewhere", why: "whether a request to be excused about a visit's week still stands (visitInWeek)" },
+  "lib/courses/groupArchive/plan.ts": { kind: "elsewhere", why: "whether a group may be archived: a week still to come that a place belongs to it, or visits it (ownGroupForWeek, visitInWeek)" },
+  "lib/courses/coursework/gather.ts": { kind: "elsewhere", why: "the copies of a week somebody's written work is on (hasGroupsByWeek)" },
+  "lib/courses/weekCopy.ts": { kind: "elsewhere", why: "the copy of a week somebody works in, the group they belonged to that week (ownGroupForWeek)" },
+  "lib/courses/leftView.ts": { kind: "elsewhere", why: "the weeks a person who left reads, off the copies of the groups their record names (hasGroupsByWeek)" },
+  "lib/courses/staffMove/joins.ts": { kind: "elsewhere", why: "who is joining a group from a later week, for the facilitator's page (groupStretchesOf of belonging(place)): a line of words" },
+  "lib/courses/visit/card.ts": { kind: "elsewhere", why: "the visitor's own cards: the group they stay in that week and their next session back (ownGroupForWeek, sessionsWithGroup)" },
+  "lib/courses/visit/reading.ts": { kind: "elsewhere", why: "the weeks somebody visited a group, so the host reads their work for those weeks alone (visitInWeek)" },
+  "lib/courses/visitRequest/own.ts": { kind: "elsewhere", why: "the week a person may ask to go to another session in, none while a visit stands (visitInWeek)" },
+  "lib/courses/visitRequest/standing.ts": { kind: "elsewhere", why: "whether a person's own request to go to another session still waits (ownGroupForWeek)" },
+  // ── Writers of a visit or a move, and their plans ────────────────────────
+  "app/api/courses/runs/[runId]/allocate/route.ts": { kind: "writes", why: "a move on the allocation board keeps the visits that still stand (visitsAfterGroupChange) in the write that moves the place" },
+  "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "writes", why: "placing somebody on an open run keeps the visits that still stand (visitsAfterGroupChange) in the write that places them" },
+  "lib/courses/moveFromWeek.ts": { kind: "writes", why: "the one writer of a move from a week: the record it leaves (recordAfterMove) and the visits that still stand (visitsAfterGroupChange)" },
+  "lib/courses/staffMove/plan.ts": { kind: "writes", why: "the plan of a staff move: the week it is from and the weeks that stay (sessionsWithGroup, sessionsByWeekGroup of belonging(place), groupForWeek)" },
+  "lib/courses/staffMove/board.ts": { kind: "writes", why: "whether a move on the board is made mid-term, and the record it leaves (hasGroupsByWeek, sessionsByWeekGroup of belonging(place))" },
+  "lib/courses/visit/plan.ts": { kind: "writes", why: "the plan of a visit to be written or called off: the weeks offered, the host, the next session back (sessionsWithGroup, belonging, ownGroupForWeek, visitInWeek); places left already ask the rule" },
+  "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
+  "lib/courses/visit/hostOff.ts": { kind: "writes", why: "a host's session called off ends the visits to it whose own session is still to come (visitInWeek, ownGroupForWeek)" },
+};
+
 describe("who is due where: one rule in one place", () => {
   const files = [...walkSource(SRC)].map((file) => [inSrc(file), stripSource(readFileSync(file, "utf8"), { keepStrings: false })]);
+  const kept = new Map([...walkSource(SRC)].map((file) => [inSrc(file), stripSource(readFileSync(file, "utf8"), { keepStrings: true })]));
+  const readsRecord = (file, code) => READS_RECORD.test(code) || READS_RECORD_BRACKETED.test(kept.get(file) ?? "");
 
   test("no file outside the rule's home reads a place's visits or record of groups by week unlisted, and every entry still reads one", () => {
     const found = files
-      .filter(([file, code]) => !RULE_HOME.test(file) && READS_RECORD.test(code))
+      .filter(([file, code]) => !RULE_HOME.test(file) && readsRecord(file, code))
       .map(([file]) => file)
       .sort();
     const listed = Object.keys(RECORD_READERS).sort();
@@ -732,6 +835,50 @@ describe("who is due where: one rule in one place", () => {
       { missing: [], extra: [] },
       "A file reads a place's visits or groupsByWeek itself (missing): ask the one rule in lib/courses/dueAt/ instead, or say what it reads them for; or an entry no longer reads them (extra): take it off.",
     );
+  });
+
+  test("no file outside the rule's home calls the record's own helpers unlisted, and every entry still calls one", () => {
+    const found = files
+      .filter(([file, code]) => !RULE_HOME.test(file) && CALLS_RECORD_HELPER.test(code))
+      .map(([file]) => file)
+      .sort();
+    const listed = Object.keys(HELPER_READERS).sort();
+    assert.deepEqual(
+      { missing: found.filter((file) => !listed.includes(file)), extra: listed.filter((file) => !found.includes(file)) },
+      { missing: [], extra: [] },
+      "A file gives its own answer to who is due where through the record's helpers (missing): ask the one rule in lib/courses/dueAt/ instead, or say what it asks them for; or an entry no longer calls one (extra): take it off.",
+    );
+    for (const [file, entry] of Object.entries(HELPER_READERS)) {
+      assert.ok(["later", "elsewhere", "writes"].includes(entry.kind), `${file}: unknown kind ${entry.kind}`);
+      assert.ok(entry.why.length >= 40, `${file} needs its reason written down`);
+      assert.equal(/moves in a later step/.test(entry.why), entry.kind === "later", `${file}: a reader that decides a register, a count or places says it moves in a later step, and nothing else says so`);
+    }
+  });
+
+  test("the record's helpers are every function its home exports that reads the record", () => {
+    const exported = (file) => [...readFileSync(join(SRC, file), "utf8").matchAll(/export function (\w+)\(/g)].map((match) => match[1]);
+    const byWeek = exported("lib/courses/groupsByWeek.ts");
+    assert.deepEqual([...byWeek].sort(), [...RECORD_HELPERS.filter((name) => byWeek.includes(name)), ...Object.keys(NOT_A_RECORD_HELPER)].sort());
+    assert.deepEqual(
+      RECORD_HELPERS.filter((name) => !byWeek.includes(name)),
+      ["groupForWeek", "ownGroupForWeek", "visitInWeek"],
+    );
+    for (const name of ["groupForWeek", "ownGroupForWeek", "visitInWeek"]) assert.ok(exported("lib/firestore/courseEnrolments.ts").includes(name), name);
+  });
+
+  test("the patterns: a record read by a dot, destructured or with brackets, and a helper's call but not its definition", () => {
+    assert.equal(READS_RECORD.test("const hosts = place.visits ?? [];"), true);
+    assert.equal(READS_RECORD.test("seat?.groupsByWeek"), true);
+    assert.equal(READS_RECORD.test("const { visits } = place;"), true);
+    assert.equal(READS_RECORD.test("const { groupId, groupsByWeek } = seat;"), true);
+    assert.equal(READS_RECORD.test("({ visits }) => visits.length"), false);
+    assert.equal(READS_RECORD.test("const visits = [];"), false);
+    assert.equal(READS_RECORD_BRACKETED.test('const hosts = place["visits"];'), true);
+    assert.equal(READS_RECORD_BRACKETED.test("seat['groupsByWeek']"), true);
+    assert.equal(CALLS_RECORD_HELPER.test("if (groupForWeek(seat, week) === groupId) count += 1;"), true);
+    assert.equal(CALLS_RECORD_HELPER.test("export function groupForWeek(place, weekNumber) {"), false);
+    assert.equal(CALLS_RECORD_HELPER.test("ownGroupForWeek(place, 3)"), true);
+    assert.equal(CALLS_RECORD_HELPER.test("import { groupForWeek } from 'x';"), false);
   });
 
   test("every entry says what it reads them for, and one that still decides a register, a count or places moves in a later step", () => {
@@ -743,7 +890,7 @@ describe("who is due where: one rule in one place", () => {
   });
 
   test("the rule's home is where the record is read: the module reads a place's visits itself", () => {
-    const home = files.filter(([file, code]) => RULE_HOME.test(file) && READS_RECORD.test(code)).map(([file]) => file).sort();
+    const home = files.filter(([file, code]) => RULE_HOME.test(file) && readsRecord(file, code)).map(([file]) => file).sort();
     assert.deepEqual(home, ["lib/courses/dueAt/rule.ts", "lib/courses/groupsByWeek.ts", "lib/firestore/courseEnrolments.ts"]);
   });
 
