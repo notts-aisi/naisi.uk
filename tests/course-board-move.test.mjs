@@ -62,10 +62,12 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@react-email/render";
+import { walkSource } from "./lib/functionScan.mjs";
 import { A, AGI, B, C, D, NOW, ROUND, RUN, makeLeavingWorld, registerPath } from "./lib/leavingWorld.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
@@ -759,11 +761,55 @@ describe("10. a told person whose group has met is never taken out of every grou
 // 11. Every board asks the one question
 // ---------------------------------------------------------------------------
 
-describe("11. the run's own board, People in groups and Circles ask the same question before a move made mid-term", () => {
+describe("11. every board that places or moves through the allocate route asks the same question before a move made mid-term", () => {
   const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
-  test("one shared piece of code, called by each of the three boards, and no board asks it its own way", () => {
-    for (const file of ["features/courses/AllocationBoard.tsx", "features/applications/groups/PeopleInGroups.tsx", "features/applications/circles/Circles.tsx"]) {
+  /**
+   * EVERY CLIENT FILE THAT ASKS THE ALLOCATE ROUTE TO PLACE OR MOVE, each
+   * with why. Found two ways, outside the route handlers themselves
+   * (`src/app/api`): a string or template ending `/allocate` (a file that
+   * posts to the route), and `place` or `placeTogether` taken from
+   * `useAllocation(` (a file that places through the hook). Both ways round:
+   * a file found and listed nowhere fails, and so does a listed file not found.
+   */
+  const ASKERS = {
+    "features/courses/AllocationBoard.tsx": "the run's own board: places and moves through useAllocation's place",
+    "features/applications/groups/PeopleInGroups.tsx": "People in groups, a combined form's Groups tab: places and moves through useAllocation's place",
+    "features/applications/circles/Circles.tsx": "Circles: posts its placements and its preview to the route itself",
+    "features/applications/groups/PlacingBoard.tsx": "an intake's placing board: posts its placements and its preview to the route itself",
+  };
+  /** Files that post to the route for a caller and decide nothing: the question is their callers', found by their use of `place`. */
+  const TRANSPORTS = {
+    "features/courses/useAllocation.ts": "the hook the run's own board and People in groups place through: it sends what its caller pressed, after its caller asked",
+  };
+
+  /** What each file under `src` does with the route, found from its code alone (comments never count). */
+  function callersOfAllocate() {
+    const posts = [];
+    const places = [];
+    for (const full of walkSource(SRC)) {
+      const file = relative(SRC, full).split("\\").join("/");
+      if (file.startsWith("app/api/")) continue;
+      const literals = [];
+      const code = stripSource(readFileSync(full, "utf8"), { literals });
+      if (literals.some((body) => /\/allocate$/.test(body))) posts.push(file);
+      if (/\{[^{}]*\b(?:place|placeTogether)\b[^{}]*\}\s*=\s*useAllocation\(/.test(code)) places.push(file);
+    }
+    return { posts, places };
+  }
+
+  test("every file that asks the route to place or move is listed with why, both ways round", () => {
+    const { posts, places } = callersOfAllocate();
+    const found = [...new Set([...posts, ...places])].sort();
+    const listed = [...Object.keys(ASKERS), ...Object.keys(TRANSPORTS)].sort();
+    for (const file of found) assert.ok(file in ASKERS || file in TRANSPORTS, `${file} asks the allocate route to place or move: list it in ASKERS (and have it ask askMidTermMoves) or in TRANSPORTS, with why`);
+    for (const file of listed) assert.ok(found.includes(file), `${file} is listed but no longer asks the allocate route anything: take it off`);
+    for (const file of Object.keys(TRANSPORTS)) assert.ok(posts.includes(file) && !places.includes(file), `${file} is a transport: it posts, and places through nobody`);
+    for (const [file, why] of [...Object.entries(ASKERS), ...Object.entries(TRANSPORTS)]) assert.ok(why.length > 20, `${file} says why`);
+  });
+
+  test("one shared piece of code, called by every board that asks, and no board asks it its own way", () => {
+    for (const file of Object.keys(ASKERS)) {
       const code = readFileSync(join(SRC, file), "utf8");
       assert.match(code, /\baskMidTermMoves\(/, `${file} asks through askMidTermMoves`);
       assert.doesNotMatch(code, /fromWeek\s*!==?\s*null\s*&&/, `${file} reads no preview's week itself`);

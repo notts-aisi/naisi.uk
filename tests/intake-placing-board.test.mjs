@@ -23,15 +23,23 @@
  *    weekend), a group at its size, two groups at once; "Leave unplaced"
  *    writes nothing, "Place anyway" places; a campus they can also get to
  *    is never a bar.
- * 6. THE ALLOCATE ROUTE: size never refuses on an intake's run; a combined
- *    form's run still refuses at its capacity.
- * 7. HOLDING BACK: written, read, ended by placing, ended by "Stop holding
- *    back", refused for others, taken out with an account.
+ * 6. THE ALLOCATE ROUTE: size never refuses on an intake's run, a move made
+ *    once a group has met included; a combined form's run still refuses at
+ *    its capacity, on every path.
+ * 7. HOLDING BACK: written, read, ended by placing in the same write as the
+ *    seat (so it never comes back), ended by "Stop holding back", refused
+ *    for others, taken out with an account.
  * 8. "ASK IF THEY CAN GET ELSEWHERE": the approved words, test first, one
  *    email to the one person, two presses at once, refused where it does
- *    not hold, the claims deleted with the account.
+ *    not hold, the claims deleted with the account and the presser taken
+ *    off them.
+ * 9. THE WARNINGS ASKED AGAIN AT THE PRESS: two staff into the last place
+ *    at once, campuses changed since the board was drawn, a second group at
+ *    the same time made meanwhile, a change found inside the write's own
+ *    transaction, a warning named that no longer applies, a press with no
+ *    list, and every refusal of who may place unchanged.
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -169,7 +177,7 @@ const row = (uid, runId = SPRING, programmeId = INTAKE) => ({
  *    Jubilee on weekdays; free Monday mornings and Thursday afternoons; in a
  *    Monday morning group on the term's other course) are not placed;
  *  - Cai (University Park, nowhere else, free Wednesday evenings) is not
- *    placed and no group is possible at his campus;
+ *    placed and no group is possible at Cai's campus;
  *  - Dee (Jubilee, nowhere at weekends, free Sunday afternoons) is not placed;
  *  - Eli (Sutton Bonington, nowhere else) sits in the Monday group;
  *  - Fay (Jubilee, free only on Tuesdays) sits in the Monday group;
@@ -337,7 +345,7 @@ const VIEW_FIELDS = new Set([
   "choices.*.cells", "choices.*.cells.*", "choices.*.cells.*.*.main", "choices.*.cells.*.*.also",
   "choices.*.outlines", "choices.*.outlines.*.id", "choices.*.outlines.*.name", "choices.*.outlines.*.weekday", "choices.*.outlines.*.start", "choices.*.outlines.*.end", "choices.*.outlines.*.main", "choices.*.outlines.*.also",
   "choices.*.of", "choices.*.split", "choices.*.best", "choices.*.best.slot", "choices.*.best.rest",
-  "choices.*.notPlacedCount", "choices.*.notPlacedLine", "choices.*.sections", "choices.*.sections.*.heading", "choices.*.sections.*.uids", "choices.*.sections.*.uids.*",
+  "choices.*.notPlacedCount", "choices.*.notPlacedLine", "choices.*.noMainCampus", "choices.*.sections", "choices.*.sections.*.heading", "choices.*.sections.*.uids", "choices.*.sections.*.uids.*",
   "choices.*.elsewhere", "choices.*.elsewhere.*",
   ...LINE("choices.*.cards.*.status"), "choices.*.cards.*.groups", "choices.*.cards.*.campus",
   "choices.*.columns", "choices.*.columns.*", "choices.*.quiet", "choices.*.quiet.*",
@@ -346,7 +354,7 @@ const VIEW_FIELDS = new Set([
   "groups.*.members", "groups.*.members.*.uid", "groups.*.members.*.name", "groups.*.members.*.facilitator", "groups.*.members.*.movable", ...LINE("groups.*.members.*.time"), ...LINE("groups.*.members.*.campus"),
   "groups.*.note", "groups.*.note.heading", "groups.*.note.lines", "groups.*.note.lines.*",
   "groups.*.problems", "groups.*.problems.*.text", "groups.*.problems.*.tone", ...BAR("groups.*.sizeBar"),
-  "people.*.uid", "people.*.name", "people.*.firstName", "people.*.where", "people.*.groupId", "people.*.heldBack", "people.*.confirmed", ...LINE("people.*.worth"),
+  "people.*.uid", "people.*.name", "people.*.firstName", "people.*.where", "people.*.groupId", "people.*.told", "people.*.heldBack", "people.*.confirmed", ...LINE("people.*.worth"),
   ...LINE("people.*.fits.*.time"), "people.*.fits.*.lit", "people.*.fits.*.placeable", ...BAR("people.*.fits.*.campusBar"), "people.*.fits.*.twoGroups",
   "people.*.best", ...BAR("people.*.twoGroupsBar"), "people.*.noGroupPossible",
   "offers", "heldBackLine", "foot", "foot.pills", "foot.pills.*.text", "foot.pills.*.tone", "foot.sentence", "askElsewhereTested",
@@ -466,11 +474,54 @@ describe("3. the board, as the seeded intake draws it", () => {
     // A campus they can also get to is the column's quiet note.
     assert.equal(modelLib.campusFitOf({ mainCampus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: [] }, { session: { weekday: 1, startTimeLocal: "10:00", durationMinutes: 120 }, campus: "jubilee" }), "can-also-get-to");
     assert.equal(words.canAlsoGetHereWords("jubilee"), "Jubilee, can also get here");
+    // Placed where they said they cannot get to: on a weekday, their campus and the group's; at a weekend, the group's campus, not at weekends.
+    const line = (said, session, campus) => modelLib.memberCampusLine(said, { session, campus })?.text;
+    const sunday = { weekday: 0, startTimeLocal: "13:00", durationMinutes: 120 };
+    const saturday = { weekday: 6, startTimeLocal: "11:00", durationMinutes: 120 };
+    const thursday = { weekday: 4, startTimeLocal: "14:00", durationMinutes: 120 };
+    assert.equal(line({ mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, sunday, "jubilee"), "⚠ Jubilee, not at weekends", "their own campus, which they left out of their weekends");
+    assert.equal(line({ mainCampus: "university-park", weekdayCampuses: [], weekendCampuses: ["university-park"] }, saturday, "jubilee"), "⚠ Jubilee, not at weekends", "the group's campus, never theirs");
+    assert.equal(line({ mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, thursday, "sutton-bonington"), "⚠ Jubilee, group at Sutton Bonington");
+    assert.equal(line({ mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: ["jubilee"] }, sunday, "jubilee"), "Jubilee", "ticked for weekends: no mark");
     // Over the size.
     assert.equal(words.placesLeftWords(17, 15), "2 over");
     assert.equal(words.placesLeftWords(14, 15), "1 place left");
     assert.equal(words.partWords(60, 120), "1 hour of 2");
     assert.equal(words.partWords(30, 90), "30 minutes of 90 minutes");
+  });
+
+  test("somebody placed in a weekend group they cannot get to: the column's mark is the group's campus, not at weekends", async () => {
+    reset(seed());
+    assert.equal((await allocate("tess", [{ uid: "dee", groupId: G.sun }])).status, 200);
+    const view = await boardOf("tess");
+    assert.deepEqual(view.groups[G.sun].members.map((member) => [member.name, member.campus.text, member.campus.tone]), [["Dee Park", "⚠ Jubilee, not at weekends", "warn"]]);
+    assert.ok(!JSON.stringify(view.groups[G.sun]).includes("group at"), "never their campus and the group's");
+    assert.deepEqual(view.groups[G.sun].problems.map((problem) => problem.text), ["⚠ Dee Park can’t get there"]);
+    assert.ok(view.foot.pills.some((pill) => pill.text === "2 can’t get to their group"));
+    // A card in Not placed keeps the same words where they are true: their weekends leave out their main campus.
+    assert.equal(choiceOf(view, "jubilee").cards.ada.campus, "Jubilee", "Ada ticked Jubilee for weekends");
+  });
+
+  test("with a campus chosen, a line names the people with no main campus on file, who are under All", async () => {
+    reset(seed());
+    world.db.poke("availability/hal", { mainCampus: null });
+    world.db.poke("availability/cai", { mainCampus: null });
+    const view = await boardOf("tess");
+    for (const campus of ["jubilee", "university-park", "sutton-bonington"]) {
+      const choice = choiceOf(view, campus);
+      assert.equal(choice.noMainCampus, 2, campus);
+      assert.ok(!choice.sections.some((section) => section.uids.includes("hal") || section.uids.includes("cai")), `${campus}: on no campus's list`);
+    }
+    assert.equal(choiceOf(view, "all").noMainCampus, 0);
+    assert.ok(choiceOf(view, "all").sections[0].uids.includes("hal"), "under All");
+    const say = (n) => Object.values(words.noMainCampusParts(n)).join("");
+    assert.equal(say(2), "2 people haven’t said a main campus. They are under All.");
+    assert.equal(say(1), "1 person hasn’t said a main campus. They are under All.");
+    assert.equal(words.noMainCampusParts(1).all, "All");
+    const drawn = await draw("tess", { search: { campus: "jubilee" } });
+    assert.ok(drawn.text.includes("2 people haven’t said a main campus. They are under All ."), drawn.text);
+    assert.match(drawn.html, /<button type="button" class="inlineLink"[^>]*>All<\/button>/, "All is the switch's own way there");
+    assert.ok(!(await draw("tess")).text.includes("haven’t said a main campus"), "not under All");
   });
 
   test("the short cards at another campus, each with its problems, and Show all campuses' choice", async () => {
@@ -555,7 +606,7 @@ describe("4. picking somebody", () => {
     assert.deepEqual(lit("ben"), [G.mon, G.thu]);
     assert.deepEqual(lit("hal"), [G.thu], "part of a group lights it");
     assert.deepEqual(lit("dee"), [], "free at the time, and cannot get to the campus that day: folded");
-    assert.equal(view.people.ben.best, G.thu, "his main campus first");
+    assert.equal(view.people.ben.best, G.thu, "Ben's main campus first");
     assert.equal(view.people.ada.best, G.mon);
     assert.equal(view.people.cai.best, null);
     assert.equal(view.people.ada.where, "Not placed");
@@ -583,7 +634,7 @@ describe("4. picking somebody", () => {
     const before = everything();
     const { body } = await call("tess", R.weeks.GET, PARAMS);
     const chart = body.charts.ada;
-    assert.ok(chart.days.find((day) => day.name === "Mon").free.length > 0, "Ada's usual week, not the week she sent");
+    assert.ok(chart.days.find((day) => day.name === "Mon").free.length > 0, "Ada's usual week, not the week Ada sent");
     assert.equal(chart.days.find((day) => day.name === "Tue").free.length, 0);
     assert.deepEqual(chart.days.find((day) => day.name === "Mon").bars.map((bar) => [bar.letter, bar.fits]), [["Mon", true]]);
     assert.equal(body.charts.gus, undefined, "an offer not answered is not on the board");
@@ -616,7 +667,7 @@ describe("5. the bars that ask before somebody is placed, and nothing written un
       "Group Mon already has 3, the group size for this course. Nobody is emailed.",
       "Ben Holt also has a place on Alignment Research, and that group meets at the same time. Nobody is emailed.",
     ]);
-    assert.deepEqual(barsOf(view, "ben", G.thu), [], "his main campus, room in the group, no other group at that time");
+    assert.deepEqual(barsOf(view, "ben", G.thu), [], "Ben's main campus, room in the group, no other group at that time");
     assert.deepEqual(barsOf(view, "eli", G.mon), [], "already there");
     // A Saturday group is a weekend's too: the London day the group is stored with.
     const saturday = modelLib.campusBarOf("Dee Park", { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, { name: "Group Sat", session: { weekday: 6, startTimeLocal: "11:00", durationMinutes: 120 }, campus: "jubilee" });
@@ -683,6 +734,9 @@ describe("6. a group's places are never a wall on an intake's run, and still one
     const view = await boardOf("tess");
     assert.deepEqual([view.groups[G.mon].countLine, view.groups[G.mon].left, view.groups[G.mon].over], ["5 of 2", "3 over", true]);
     assert.ok(view.foot.pills.some((pill) => pill.text === "Group Mon is over 2"));
+    // Over its size, the bar names both true numbers.
+    assert.equal(words.barSentence(view.groups[G.mon].sizeBar), "Group Mon already has 5, over its size of 2. Nobody is emailed.");
+    assert.equal(words.barSentence(words.sizeBar("Group X", 15, 15)), "Group X already has 15, the group size for this course. Nobody is emailed.", "at the size exactly, the approved sentence");
   });
 
   test("so does a move together, and the intake's lead may do it", async () => {
@@ -704,6 +758,51 @@ describe("6. a group's places are never a wall on an intake's run, and still one
     assert.equal(await intakeRun.runNamedByIntake(world.db, RUN.agi), false);
     assert.equal(await intakeRun.runNamedByIntake(world.db, SPRING), true);
     assert.equal(await intakeRun.runNamedByIntake(world.db, RUN.other), false, "a run nobody names");
+  });
+
+  /** Wed 17 Feb 2027 at noon: Group Mon met on Monday 15 February, week 1. */
+  const AFTER_WEEK_ONE = new Date("2027-02-17T12:00:00Z");
+  /** Tue 27 Oct 2026 at noon: Autumn's Monday group met the evening before, week 1. */
+  const AFTER_AUTUMN_WEEK_ONE = new Date("2026-10-27T12:00:00Z");
+  const AUTUMN = { monday: "agi-autumn-2026-monday__grp00001", thursday: "agi-autumn-2026-thursday__grp00002" };
+
+  test("a told seat moved once its group has met, into a group at its places, is placed on an intake's run", async () => {
+    mock.timers.enable({ apis: ["Date"], now: AFTER_WEEK_ONE });
+    try {
+      reset(seed());
+      // Eli was told Group Mon, which has met; Group Thu has Hal in its one place.
+      world.db.poke(`courseEnrolments/${SPRING}__eli`, { allocatedEmailAt: new Date("2027-02-03T10:00:00Z") });
+      world.db.seed(`courseEnrolments/${SPRING}__hal`, seat("hal", G.thu));
+      world.db.poke(`courseGroups/${G.thu}`, { capacity: 1, memberCount: 1 });
+      assert.equal((await boardOf("tess")).people.eli.told, true, "the board knows Eli was told, so a move asks the mid-term question first");
+      const shown = await call("tess", R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "eli", groupId: G.thu }], preview: true }, course: true });
+      assert.equal(shown.body.preview[0].fromWeek, 2, "a move made mid-term, from week 2");
+      const moved = await allocate("tess", [{ uid: "eli", groupId: G.thu, fromWeek: 2 }]);
+      assert.deepEqual([moved.status, moved.body.placed, moved.body.rejected], [200, 1, []], JSON.stringify(moved.body));
+      const eli = world.db.read(`courseEnrolments/${SPRING}__eli`);
+      assert.equal(eli.groupId, G.thu);
+      assert.deepEqual(eli.groupsByWeek, [{ groupId: G.mon, fromWeek: 1 }, { groupId: G.thu, fromWeek: 2 }], "the week met stays with Group Mon");
+      assert.equal(world.db.read(`courseGroups/${G.thu}`).memberCount, 2, "over its places, as the board warns and never blocks");
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  test("the same move on a combined form's run is refused at its capacity, as it always has been", async () => {
+    mock.timers.enable({ apis: ["Date"], now: AFTER_AUTUMN_WEEK_ONE });
+    try {
+      reset(seed());
+      world.db.seed(`courseApplications/${RUN.agi}__amara`, { ...row("amara", RUN.agi), fromForm: { roundId: ROUND, programmeId: AGI } });
+      world.db.seed(`courseEnrolments/${RUN.agi}__amara`, { ...seat("amara", AUTUMN.monday, RUN.agi), allocatedEmailAt: new Date("2026-10-20T10:00:00Z") });
+      world.db.poke(`courseGroups/${AUTUMN.monday}`, { memberCount: 1 });
+      world.db.poke(`courseGroups/${AUTUMN.thursday}`, { capacity: 1, memberCount: 1 });
+      const before = everything();
+      const refused = await allocate("zach", [{ uid: "amara", groupId: AUTUMN.thursday }], { runId: RUN.agi });
+      assert.deepEqual([refused.status, refused.body.placed, refused.body.rejected], [200, 0, [{ uid: "amara", reason: "group-full" }]], JSON.stringify(refused.body));
+      assert.equal(everything(), before, "nothing written");
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   test("the group size: the group's own places, else the intake's, else 15", () => {
@@ -744,15 +843,23 @@ describe("7. holding somebody back", () => {
     assert.deepEqual((await hold("tess", { uid: "ada", held: false })).body, { ok: true, held: false });
     assert.deepEqual(heldOf(), {});
     assert.equal((await hold("tess", { uid: "ada", held: true })).status, 200);
-    // The board places them through the run's route, then ends the hold.
+    assert.equal((await hold("zach", { uid: "ben", held: true })).status, 200);
+    // Placing them through the run's own route ends the hold, in the same write as the seat; anybody else's hold stays.
+    world.db.beforeCommit = () => assert.ok(heldOf().ada, "not before the seat's own write");
     assert.equal((await allocate("tess", [{ uid: "ada", groupId: G.mon }])).status, 200);
+    assert.deepEqual(Object.keys(heldOf()), ["ben"]);
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ada`).groupId, G.mon);
     let view = await boardOf("tess");
     assert.equal(view.people.ada.heldBack, false, "a hold on somebody in a group counts for nothing");
-    assert.equal(view.heldBackLine, null);
-    assert.equal((await hold("tess", { uid: "ada", held: false })).status, 200);
-    assert.deepEqual(heldOf(), {});
-    view = await boardOf("tess");
     assert.equal(view.people.ada.where, "Group Mon");
+    // So it can never come back: out of the group again, they are not held back.
+    assert.equal((await allocate("tess", [{ uid: "ada", groupId: null }])).status, 200);
+    view = await boardOf("tess");
+    assert.deepEqual([view.people.ada.heldBack, view.people.ada.where], [false, "Not placed"]);
+    // On a combined form's run, nothing is read or written of any intake's holds.
+    world.db.seed(`courseApplications/${RUN.agi}__amara`, { ...row("amara", RUN.agi), fromForm: { roundId: ROUND, programmeId: AGI } });
+    assert.equal((await allocate("zach", [{ uid: "amara", groupId: "agi-autumn-2026-monday__grp00001" }], { runId: RUN.agi })).status, 200);
+    assert.deepEqual(Object.keys(heldOf()), ["ben"]);
   });
 
   test("refused for somebody in a group, somebody not holding a place, a body that does not say, and past fifty", async () => {
@@ -874,5 +981,158 @@ describe("8. Ask if they can get elsewhere", () => {
     assert.ok(world.db.read(claimPath("cai")));
     await accountDeletion.deleteCourseHandReminders(world.db, "cai");
     assert.equal(world.db.read(claimPath("cai")), undefined);
+  });
+
+  test("the staff account that pressed is taken off the claim, which stays with the person asked", async () => {
+    reset(seed());
+    markTested();
+    // An admin presses here: the route's rate limit is per presser, and the lead has pressed often in this suite.
+    assert.equal((await ask("zach", "cai")).status, 200);
+    assert.deepEqual([world.db.read(claimPath("cai")).claimedByUid, world.db.read(claimPath("cai")).byUid], ["zach", "zach"]);
+    assert.equal(await accountDeletion.unnameIntakeAsks(world.db, "zach"), 1);
+    const kept = world.db.read(claimPath("cai"));
+    assert.deepEqual([kept.claimedByUid, kept.byUid, kept.uid, kept.count], [null, null, "cai", 1], "nobody named; the caps still hold");
+    assert.equal(await accountDeletion.unnameIntakeAsks(world.db, "zach"), 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The warnings, asked again at the press
+// ---------------------------------------------------------------------------
+
+describe("9. the route asks the warnings again at the press, from what is stored then", () => {
+  const press = (who, placement, seen, options = {}) =>
+    call(who, R.allocate.POST, { runId: SPRING }, { body: { placements: [placement], warningsSeen: seen }, course: true, ...options });
+  const kindsOf = (answer) => (answer.body.warnings ?? []).map((warning) => warning.kind);
+
+  test("two staff placing into the last place of a group at once: one is placed, the other asked, then placed on yes", async () => {
+    reset(seed());
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 1 });
+    const [a, b] = await Promise.all([press("tess", { uid: "ben", groupId: G.thu }, []), press("zach", { uid: "hal", groupId: G.thu }, [])]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409], JSON.stringify([a.body, b.body]));
+    const asked = a.status === 409 ? { answer: a, who: "tess", uid: "ben" } : { answer: b, who: "zach", uid: "hal" };
+    assert.deepEqual(kindsOf(asked.answer), ["size"]);
+    assert.equal(asked.answer.body.error, "Group Thu already has 1, the group size for this course. Nobody is emailed.");
+    assert.deepEqual(asked.answer.body.warnings, [{ kind: "size", words: { lead: "Group Thu already has 1, the group size for this course.", rest: "Nobody is emailed." } }]);
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__${asked.uid}`), undefined, "nothing written for the one asked");
+    const yes = await press(asked.who, { uid: asked.uid, groupId: G.thu }, ["size"]);
+    assert.deepEqual([yes.status, yes.body.placed, yes.body.rejected], [200, 1, []]);
+    assert.equal(world.db.read(`courseGroups/${G.thu}`).memberCount, 2);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a change between the asking and the write is found inside the write's own transaction, and asked about", async () => {
+    reset(seed());
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 1 });
+    // Somebody else seats Hal in the last place just as Ben's press is written.
+    world.db.beforeCommit = () => {
+      world.db.seed(`courseEnrolments/${SPRING}__hal`, seat("hal", G.thu));
+      world.db.poke(`courseGroups/${G.thu}`, { memberCount: 1 });
+    };
+    const asked = await press("tess", { uid: "ben", groupId: G.thu }, []);
+    assert.deepEqual([asked.status, kindsOf(asked)], [409, ["size"]], JSON.stringify(asked.body));
+    assert.equal(world.db.read(`courseEnrolments/${SPRING}__ben`), undefined, "nothing written");
+    assert.equal(world.db.read(`courseGroups/${G.thu}`).memberCount, 1);
+  });
+
+  test("a change before a move made mid-term is written is found inside that move's own transaction, and asked about", async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-17T12:00:00Z") });
+    try {
+      reset(seed());
+      world.db.poke(`courseEnrolments/${SPRING}__eli`, { allocatedEmailAt: new Date("2027-02-03T10:00:00Z") });
+      world.db.poke(`courseGroups/${G.thu}`, { capacity: 1 });
+      // The chunk's transaction commits first and writes nothing for a move made mid-term; Hal is seated just before the move's own.
+      world.db.beforeCommit = () => {
+        world.db.beforeCommit = () => {
+          world.db.seed(`courseEnrolments/${SPRING}__hal`, seat("hal", G.thu));
+          world.db.poke(`courseGroups/${G.thu}`, { memberCount: 1 });
+        };
+      };
+      const asked = await press("tess", { uid: "eli", groupId: G.thu, fromWeek: 2 }, []);
+      assert.deepEqual([asked.status, kindsOf(asked)], [409, ["size"]], JSON.stringify(asked.body));
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__eli`).groupId, G.mon, "nothing written");
+      const yes = await press("tess", { uid: "eli", groupId: G.thu, fromWeek: 2 }, ["size"]);
+      assert.deepEqual([yes.status, yes.body.placed, yes.body.rejected], [200, 1, []], JSON.stringify(yes.body));
+      assert.equal(world.db.read(`courseEnrolments/${SPRING}__eli`).groupId, G.thu);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  test("a person who changed their campuses after the board was drawn is asked about, and placed on yes", async () => {
+    reset(seed());
+    const drawn = await boardOf("tess");
+    assert.deepEqual(modelLib.warningsOfPlacing(drawn, "ben", G.thu), [], "the board as drawn asks nothing");
+    world.db.poke("availability/ben", { mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] });
+    const before = everything();
+    const asked = await press("tess", { uid: "ben", groupId: G.thu }, []);
+    assert.deepEqual([asked.status, kindsOf(asked)], [409, ["campus"]]);
+    assert.equal(asked.body.error, "Ben Holt’s main campus is Jubilee. Group Thu is at Sutton Bonington. Nobody is emailed.");
+    assert.equal(everything(), before, "nothing written");
+    const yes = await press("tess", { uid: "ben", groupId: G.thu }, ["campus"]);
+    assert.deepEqual([yes.status, yes.body.placed], [200, 1]);
+  });
+
+  test("a second group at the same time, made on the term's other course since the board was drawn, is asked about", async () => {
+    reset(seed());
+    assert.equal((await boardOf("tess")).people.hal.twoGroupsBar, null, "the board as drawn: no other place");
+    const other = "alignment-spring-thu__grp00062";
+    world.db.seed(`courseGroups/${other}`, groupDoc({ runId: RUN_TWO, courseId: "alignment-research__c0urse04", name: "Other Thu", session: slot(4, "15:00", "Room 8"), campus: "sutton-bonington", facilitatorUids: [] }));
+    world.db.seed(`courseEnrolments/${RUN_TWO}__hal`, seat("hal", other, RUN_TWO));
+    const asked = await press("zach", { uid: "hal", groupId: G.thu }, []);
+    assert.deepEqual([asked.status, kindsOf(asked)], [409, ["two-groups"]]);
+    assert.equal(asked.body.error, "Hal Rook also has a place on Alignment Research, and that group meets at the same time. Nobody is emailed.");
+    assert.ok(!JSON.stringify(asked.body).includes("Other Thu"), "nothing of the other group but that it meets at the same time");
+    const yes = await press("zach", { uid: "hal", groupId: G.thu }, ["two-groups"]);
+    assert.deepEqual([yes.status, yes.body.placed], [200, 1]);
+  });
+
+  test("every warning that applies, named, places; a warning named that no longer applies places too", async () => {
+    reset(seed());
+    // Fay into Group Thu: a campus Fay cannot get to on a weekday. Ben into Group Mon: at its size, and at the time of Ben's other group.
+    assert.deepEqual(kindsOf(await press("tess", { uid: "ben", groupId: G.mon }, [])), ["size", "two-groups"]);
+    assert.deepEqual(kindsOf(await press("tess", { uid: "ben", groupId: G.mon }, ["size"])), ["two-groups"], "only the warning not yet seen is asked");
+    const ben = await press("tess", { uid: "ben", groupId: G.mon }, ["two-groups", "size"]);
+    assert.deepEqual([ben.status, ben.body.placed], [200, 1]);
+    world.db.poke(`courseGroups/${G.thu}`, { capacity: 10 });
+    const fay = await press("tess", { uid: "fay", groupId: G.thu }, ["campus", "size", "two-groups"]);
+    assert.deepEqual([fay.status, fay.body.placed, fay.body.rejected], [200, 1, []], "size and two groups no longer apply: placed");
+  });
+
+  test("a press with no list is answered exactly as always: placed, with nothing asked", async () => {
+    reset(seed());
+    assert.deepEqual((await allocate("tess", [{ uid: "fay", groupId: G.thu }])).body, { ok: true, placed: 1, rejected: [] }, "a campus Fay cannot get to");
+    assert.deepEqual((await allocate("tess", [{ uid: "ada", groupId: G.mon }])).body, { ok: true, placed: 1, rejected: [] }, "a group at its size");
+  });
+
+  test("a list that is not one, with more than one placement, or with a preview is refused before anything is read", async () => {
+    reset(seed());
+    const before = everything();
+    for (const body of [
+      { placements: [{ uid: "ben", groupId: G.thu }], warningsSeen: ["nope"] },
+      { placements: [{ uid: "ben", groupId: G.thu }], warningsSeen: "size" },
+      { placements: [{ uid: "ben", groupId: G.thu }, { uid: "hal", groupId: G.thu }], warningsSeen: [] },
+      { placements: [{ uid: "ben", groupId: G.thu }], warningsSeen: [], preview: true },
+    ]) {
+      const answer = await call("tess", R.allocate.POST, { runId: SPRING }, { body, course: true });
+      assert.equal(answer.status, 400, JSON.stringify(body));
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("every refusal of who may place is as it was, with a list or without; the track lead is asked nothing", async () => {
+    reset(seed());
+    const before = everything();
+    for (const who of ["lloyd", "nadia", "claudia", "ada", "nobody", null]) {
+      const without = await call(who, R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "ben", groupId: G.thu }] }, course: true });
+      const withList = await press(who, { uid: "ben", groupId: G.thu }, []);
+      assert.deepEqual([withList.status, withList.body], [without.status, without.body], String(who));
+      assert.ok(withList.status === 401 || withList.status === 403, `${who}: ${withList.status}`);
+    }
+    assert.equal((await press("tess", { uid: "ben", groupId: G.thu }, [], { viewAs: true })).status, 403, "a view-as session");
+    // The run's track lead may place on the run, but not a row the intake's form wrote, and reads nobody's week: answered as always.
+    const yusuf = await press("yusuf", { uid: "ada", groupId: G.mon }, []);
+    assert.deepEqual([yusuf.status, yusuf.body], [200, { ok: true, placed: 0, rejected: [{ uid: "ada", reason: "not-accepted" }] }]);
+    assert.equal(everything(), before);
   });
 });

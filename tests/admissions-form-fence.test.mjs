@@ -5954,7 +5954,25 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
-    { doors: [], why: "whether a run is the one an intake names, from every term (listTermsForHub); hands on a yes or no, nothing of the term" },
+    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/warningsAgain.ts",
+    {
+      doors: ["askWarningsAgain"],
+      why:
+        "the placing board's warnings asked again at a press on the allocate route, through loadPlacingBoard and its gate; " +
+        "hands on the warnings' kinds and words, or what they were worked out from, nothing else of the term",
+    },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/allocate/route.ts",
+    {
+      doors: [],
+      why:
+        "a press on an intake's run that says which warnings it was shown: asks them again through askWarningsAgain and the " +
+        "placing reader's gate, with the intake's ids from intakeNamingRun; a press with no list reaches no term",
+    },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold/route.ts",
