@@ -17,18 +17,32 @@
  *     read, comments set aside, for two things together: a store write, and
  *     something that carries rich text blocks or names where they are held.
  *     A write is the browser SDK's `setDoc`, `updateDoc`, `addDoc` or
- *     `writeBatch`, or `set`, `update`, `create` or `add` on a reference, a
- *     batch or a transaction, where a transaction is also whatever the file
- *     calls a `runTransaction` callback's parameter, or a parameter typed as
- *     one. What carries rich text is the blocks module, a `richText` block,
- *     the name of a rich text field or of a helper that copies one, or the
- *     name of a collection that holds one (so a copy of a stored document,
- *     spread or field by field, is found by where it is written). Each such
- *     file is in `WRITERS`, both ways: it writes no rich text, and says what
- *     it writes instead (naming a rich text field only to write it empty); or
- *     it only moves stored pages to new addresses, deleting the old, and says
- *     so; or every function at the top of it that writes is named, as one
- *     that asks or as one that writes no rich text.
+ *     `writeBatch`, or `set`, `update` or `create` called on:
+ *       - a name ending in `Ref`, a `.doc(...)`, or a call of a function
+ *         whose name ends in `Ref`;
+ *       - a transaction or a batch: `tx`, `txn`, `transaction`, `batch` or a
+ *         name ending in `Batch`; the parameter of a callback handed to
+ *         `runTransaction`, whatever it is called; a name typed as a
+ *         `Transaction` or a `WriteBatch`; a variable a batch is made into
+ *         from any expression (`const w = getAdminDb().batch()`);
+ *       - a variable the file makes a reference into (a value ending in
+ *         `.doc(...)` or `.collection(...)`, a browser `doc(`/`collection(`
+ *         call, or a call of one of the tree's reference functions below),
+ *         on which `add` counts too; and `add` on a `.collection(...)`.
+ *     What carries rich text is the blocks module, a `richText` block, the
+ *     name of a rich text field or of a helper that copies one, or the name
+ *     of a collection that holds one: in a `collection(`/`doc(` call (alone
+ *     or as a segment of a path), in a `*COLLECTION*` constant, by an
+ *     exported constant's name, or by a call of one of the tree's own
+ *     reference functions (every exported function that names such a
+ *     collection, or another such function, and returns a reference:
+ *     `runWeekRef`, `groupWeekRef`, `weekDocRef` and those built on them).
+ *     So a copy of a stored document, spread or field by field, is found by
+ *     where it is written. Each such file is in `WRITERS`, both ways: it
+ *     writes no rich text, and says what it writes instead; or it only moves
+ *     stored pages to new addresses, deleting the old, and says so; or every
+ *     function at the top of it that writes is named, as one that asks or as
+ *     one that writes no rich text.
  *  3. A WRITER THAT ASKS, ASKS OF EVERY RICH TEXT FIELD IT WRITES, FIRST. A
  *     function named as asking lists the rich text fields it writes; every
  *     rich text field its code names (by the field's own name or through a
@@ -36,9 +50,14 @@
  *     (`richTextSaveRefusal`, `firstRichTextProblem` or `richTextProblem`
  *     handed the field, or `weekGuidesRefusal` for guides and
  *     `worksheetBodiesRefusal` for a worksheet's items) is called, imported
- *     from its own module, before the function's first write. A function
- *     named as writing no rich text names a rich text field only to write it
- *     empty.
+ *     from its own module, before the function's first write. A file or a
+ *     function named as writing no rich text names a rich text field only to
+ *     write it empty, and, where its file names a rich text collection, no
+ *     write it makes spreads a document it read (`...snap.data()`, `...snap`)
+ *     or gives `blocks` or `items` anything but an empty list, unless its
+ *     entry says what that field holds instead (`notAsked`). A file named as
+ *     only moving pages names a rich text field only as the stored page's
+ *     (`guideBlocks: doc.guideBlocks`), and its writes spread only that page.
  *  4. EVERY EDITOR SAVES THROUGH A WRITER THAT ASKS. Every file that draws
  *     `<BlockEditor` is in `EDITORS`, both ways, with the writers it saves
  *     through, where its refusal shows and how it names a part to its author.
@@ -49,13 +68,22 @@
  *     named in the email renderer, the two templates that hand it on, and the
  *     three preview routes, which pass `true`; nowhere else.
  *
- * What the scan cannot see: a write through a helper whose name it does not
- * know (a reference made in another module, say), in a file that names no
- * rich text field, helper or collection; and a rich text field written under
- * a name as common as `blocks` or `items`, which a function asking of
- * another field would have to list for itself. What each writer DOES when a
- * part is too long, and when it is not, is held by
- * `tests/rich-text-save-bounds.test.mjs`.
+ * What this test does not see, each held by a line of its self-test that
+ * fails the day the scan learns it (so this list is corrected then):
+ *  - a write made by a function in another module that is handed a reference
+ *    and the data (`put(ref, data)`);
+ *  - a write to a reference the code is handed by its caller (a parameter),
+ *    in a file that names no rich text field, helper or collection;
+ *  - a write to a reference under a name the scan has no way to know: one
+ *    held in an object or a list (`refs.target.set(...)`), or made by a local
+ *    function whose name does not end in `Ref` (`target(id).set(...)`);
+ *  - in a file or a function named as writing no rich text, a copy whose data
+ *    is made by a function call (`create(ref, duplicateOf(snap))`) rather
+ *    than written at the write or in a variable it hands the write;
+ *  - a rich text field written under a name as common as `blocks` or `items`
+ *    by a function that asks of another field and does not list it.
+ * What each writer DOES when a part is too long, and when it is not, is held
+ * by `tests/rich-text-save-bounds.test.mjs`.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -184,12 +212,81 @@ const COLLECTION_CONSTANTS = (() => {
   return [...names].sort();
 })();
 
-/** A rich text collection named: in a `collection(`/`doc(` call, held by a constant, or by an exported constant's name. */
-const NAMES_A_COLLECTION = new RegExp(
+/** A rich text collection named in a `collection(`/`doc(` call, or by an exported constant's name. */
+const CALL_NAMES_A_COLLECTION = new RegExp(
   [
     String.raw`\b(?:collection|doc|collectionGroup)\s*\((?:[^()]|\([^()]*\))*?${COLLECTION_LITERAL}`,
-    String.raw`\b[A-Z0-9_]*COLLECTION[A-Z0-9_]*\s*=\s*${COLLECTION_LITERAL}`,
     ...(COLLECTION_CONSTANTS.length > 0 ? [String.raw`\b(?:${COLLECTION_CONSTANTS.join("|")})\b`] : []),
+  ].join("|"),
+);
+
+/** Does this returned expression make a reference: a `.doc(...)` or `.collection(...)` last, or a browser `doc(`/`collection(` call? */
+const MAKES_A_REFERENCE = /(?:\.(?:doc|collection)\s*\((?:[^()]|\([^()]*\))*\)\s*$)|(?:^(?:doc|collection)\s*\()/;
+
+/**
+ * The tree's own functions for reaching a stored document: every function
+ * exported under `src` that names a rich text collection (or another such
+ * function) and returns a reference, by its declared type or by what it
+ * returns. `runWeekRef`, `groupWeekRef` and `weekDocRef` are the week's. A
+ * file that calls one names that collection, as a file that names an
+ * exported constant does.
+ */
+const REFERENCE_HELPERS = (() => {
+  const candidates = [];
+  for (const file of walkSource(SRC)) {
+    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const exported = (node) => (node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+    const functions = [];
+    for (const statement of source.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name && exported(statement)) functions.push([statement.name.text, statement]);
+      else if (ts.isVariableStatement(statement) && exported(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          const value = declaration.initializer;
+          if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) functions.push([declaration.name.getText(source), value]);
+        }
+      }
+    }
+    for (const [name, fn] of functions) {
+      if (!fn.body) continue;
+      const returned = [];
+      if (!ts.isBlock(fn.body)) returned.push(fn.body.getText(source));
+      const visit = (node) => {
+        if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression.getText(source));
+        if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
+      };
+      ts.forEachChild(fn.body, visit);
+      const typed = fn.type ? /\b(?:Document|Collection)Reference\b/.test(fn.type.getText(source)) : false;
+      candidates.push({ name, body: stripSource(fn.body.getText(source), { keepStrings: true }), returned, typed });
+    }
+  }
+  // A function reaching a collection through another such function counts too: settle it.
+  const helpers = new Set();
+  for (let grew = true; grew; ) {
+    grew = false;
+    const named = helpers.size > 0 ? new RegExp(String.raw`(?<![\w$.])(?:${[...helpers].join("|")})\s*\(`) : null;
+    for (const { name, body, returned, typed } of candidates) {
+      if (helpers.has(name)) continue;
+      if (!CALL_NAMES_A_COLLECTION.test(body) && !named?.test(body)) continue;
+      const makes = returned.some((expression) => MAKES_A_REFERENCE.test(expression.trim()) || (named?.test(expression) ?? false));
+      if (typed || makes) {
+        helpers.add(name);
+        grew = true;
+      }
+    }
+  }
+  return [...helpers].sort();
+})();
+
+/**
+ * A rich text collection named: in a `collection(`/`doc(` call, held by a
+ * constant, by an exported constant's name, or by a call of one of the
+ * tree's functions that reach it.
+ */
+const NAMES_A_COLLECTION = new RegExp(
+  [
+    CALL_NAMES_A_COLLECTION.source,
+    String.raw`\b[A-Z0-9_]*COLLECTION[A-Z0-9_]*\s*=\s*${COLLECTION_LITERAL}`,
+    ...(REFERENCE_HELPERS.length > 0 ? [String.raw`(?<![\w$.])(?:${REFERENCE_HELPERS.join("|")})\s*\(`] : []),
   ].join("|"),
 );
 
@@ -228,7 +325,8 @@ function bracketed(code, open) {
  * The names a file gives a transaction or a batch beyond the fixed ones: the
  * parameter of every callback handed to `runTransaction`, whatever it is
  * called; every parameter or variable typed as a `Transaction` or a
- * `WriteBatch`; every variable a batch is made into.
+ * `WriteBatch`; every variable a batch is made into, from whatever
+ * expression (`getAdminDb().batch()`).
  */
 function handlesIn(code) {
   const names = new Set();
@@ -238,16 +336,39 @@ function handlesIn(code) {
     if (callback) names.add(callback[1] ?? callback[2] ?? callback[3]);
   }
   for (const [, name] of code.matchAll(/\b([A-Za-z_$][\w$]*)\s*\??:\s*(?:FirebaseFirestore\.|firestore\.)?(?:Transaction|WriteBatch)\b/g)) names.add(name);
-  for (const [, name] of code.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:writeBatch\s*\(|[\w$.]+\.batch\s*\(\s*\))/g)) names.add(name);
+  for (const [, name] of code.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:writeBatch\s*\(|[^;=\n]*\.batch\s*\(\s*\))/g)) names.add(name);
   names.delete("async");
   return names;
 }
 
-/** A store write, as this file's code names its handles. */
+/**
+ * The names a file gives a reference it makes: every variable declared with a
+ * value that ends in `.doc(...)` or `.collection(...)`, is a browser
+ * `doc(`/`collection(` call, or calls one of the tree's functions that reach
+ * a rich text collection (`const target = db.collection("events").doc(id)`,
+ * `const col = getAdminDb().collection("newsletterDrafts")`).
+ */
+function referencesIn(code) {
+  const names = new Set();
+  const helper = REFERENCE_HELPERS.length > 0 ? new RegExp(String.raw`^(?:${REFERENCE_HELPERS.join("|")})\s*\(`) : null;
+  for (const [, name, value] of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*([^;]+);/g)) {
+    const made = value.trim().replace(/^await\s+/, "");
+    if (MAKES_A_REFERENCE.test(made) || helper?.test(made)) names.add(name);
+  }
+  return names;
+}
+
+/** A store write, as this file's code names its handles and its references. */
 function writesIn(code) {
-  const handles = [...handlesIn(code)];
+  const escaped = (names) => [...names].map((name) => name.replace(/\$/g, "\\$")).join("|");
+  const handles = handlesIn(code);
+  const references = referencesIn(code);
   const parts = [...FIXED_WRITES];
-  if (handles.length > 0) parts.push(String.raw`(?<![\w$.])(?:${handles.map((name) => name.replace(/\$/g, "\\$")).join("|")})\s*\.\s*(?:set|update|create)\s*\(`);
+  if (handles.size > 0) parts.push(String.raw`(?<![\w$.])(?:${escaped(handles)})\s*\.\s*(?:set|update|create)\s*\(`);
+  if (references.size > 0) parts.push(String.raw`(?<![\w$.])(?:${escaped(references)})\s*\.\s*(?:set|update|create|add)\s*\(`);
+  if (REFERENCE_HELPERS.length > 0) {
+    parts.push(String.raw`(?<![\w$.])(?:${REFERENCE_HELPERS.join("|")})\s*\((?:[^()]|\([^()]*\))*\)\s*\.\s*(?:set|update|create)\s*\(`);
+  }
   return new RegExp(parts.join("|"));
 }
 
@@ -334,8 +455,76 @@ function askingProblems(code, fields, writes = writesIn(code)) {
   return problems;
 }
 
-/** What is wrong with a function named as writing no rich text: it names a rich text field other than to write it empty. */
-function writingNoneProblems(code) {
+/** The expression that starts at `from`, up to the comma or closing bracket that ends it. */
+function expressionAt(code, from) {
+  let depth = 0;
+  let quote = "";
+  for (let i = from; i < code.length; i += 1) {
+    const c = code[i];
+    if (quote) {
+      if (c === "\\") i += 1;
+      else if (c === quote) quote = "";
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    else if ("([{".includes(c)) depth += 1;
+    else if (")]}".includes(c)) {
+      if (depth === 0) return code.slice(from, i).trim();
+      depth -= 1;
+    } else if ((c === "," || c === ";") && depth === 0) return code.slice(from, i).trim();
+  }
+  return code.slice(from).trim();
+}
+
+/**
+ * What each write in this code is handed: its arguments as written, and for
+ * each name handed whole (`tx.set(ref, data)`), what this code gives that
+ * name (`const data = { ... }`, `data.blocks = ...`).
+ */
+function payloadsOf(code, writes = writesIn(code)) {
+  const payloads = [];
+  for (const match of code.matchAll(new RegExp(writes.source, "g"))) {
+    const args = bracketed(code, match.index + match[0].length - 1);
+    let payload = args;
+    for (const [, name] of args.matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?=,|$)/g)) {
+      const given = new RegExp(String.raw`\b(?:const|let|var)\s+${name}\b[^=;]*=\s*|(?<![\w$.])${name}\s*(?:\.\s*([\w$]+)|\[[^\]]*\])\s*=(?!=)\s*`, "g");
+      for (const assigned of code.matchAll(given)) {
+        const value = expressionAt(code, assigned.index + assigned[0].length);
+        payload += assigned[1] ? `\n{ ${assigned[1]}: ${value} }` : `\n${value}`;
+      }
+    }
+    payloads.push(payload);
+  }
+  return payloads;
+}
+
+/** An empty list, as written or typed (`[] as WorksheetItem[]`). */
+const EMPTY_LIST = /^\[\s*\](?:\s+(?:as|satisfies)\s+[\w$.<>[\]\s|]+)?$/;
+
+/** Every spread in some code: the expression after each `...`. */
+const spreadsIn = (code) => [...code.matchAll(/\.\.\.\s*/g)].map((match) => expressionAt(code, match.index + match[0].length));
+
+/** Is this spread a document read from the store: something's `.data()`, or a snapshot? */
+const readDocument = (spread) => /\.data\s*\(\s*\)/.test(spread) || /^\(?\s*(?:await\s+)?[\w$]*[Ss]nap(?:shot)?\s*\)?$/.test(spread);
+
+/** Each value a payload gives `blocks` or `items` (a shorthand gives the variable of that name). */
+function commonValuesIn(payload) {
+  const values = [];
+  for (const match of payload.matchAll(/(?<![\w$.])(blocks|items)\s*:\s*/g)) values.push([match[1], expressionAt(payload, match.index + match[0].length)]);
+  for (const match of payload.matchAll(/(?<=[{,]\s*)(blocks|items)(?=\s*[,}])/g)) values.push([match[1], match[1]]);
+  return values;
+}
+
+/**
+ * What is wrong with code named as writing no rich text (a function, or a
+ * whole file): it names a rich text field other than to write it empty, or
+ * calls a helper that carries one; and, where it names a rich text
+ * collection, a write it makes spreads a document it read, or gives `blocks`
+ * or `items` anything but an empty list. `notAsked` names a field of those
+ * common names that this code writes without asking, with what it holds and
+ * why nothing draws it as rich text.
+ */
+function writingNoneProblems(code, { notAsked = {}, keyed = NAMES_A_COLLECTION.test(code), writes = writesIn(code) } = {}) {
   const problems = [];
   for (const name of OWN_NAMES) {
     const named = [...code.matchAll(new RegExp(String.raw`\b${name}\b`, "g"))].length;
@@ -345,7 +534,37 @@ function writingNoneProblems(code) {
   for (const [helper, name] of Object.entries(CARRIED_BY)) {
     if (new RegExp(String.raw`(?<![\w$.])${helper}\s*\(`).test(code)) problems.push(`it calls ${helper}, which carries ${name}`);
   }
-  return problems;
+  if (keyed) {
+    for (const payload of payloadsOf(code, writes)) {
+      for (const spread of spreadsIn(payload)) if (readDocument(spread)) problems.push(`a write spreads a document it read: ...${spread}`);
+      for (const [name, value] of commonValuesIn(payload)) {
+        if (!EMPTY_LIST.test(value) && !Object.hasOwn(notAsked, name)) problems.push(`a write gives ${name} ${value}`);
+      }
+    }
+  }
+  return [...new Set(problems)];
+}
+
+/**
+ * What is wrong with a file named as only moving stored pages, `stored` being
+ * the name its code gives the stored page: it names a rich text field other
+ * than as that page's (`guideBlocks: doc.guideBlocks`), or a write spreads
+ * anything but that page or what a function makes of it alone.
+ */
+function movingProblems(code, stored) {
+  const problems = [];
+  for (const name of OWN_NAMES) {
+    const rest = code
+      .replace(new RegExp(String.raw`\b${name}\s*:\s*${stored}\.${name}\s*(?=[,}\n])`, "g"), "")
+      .replace(new RegExp(String.raw`(?<![\w$.])${stored}\.${name}\b`, "g"), "");
+    if (new RegExp(String.raw`\b${name}\b`).test(rest)) problems.push(`it names ${name} other than as ${stored}.${name}`);
+  }
+  for (const payload of payloadsOf(code)) {
+    for (const spread of spreadsIn(payload)) {
+      if (!new RegExp(String.raw`^(?:${stored}|[\w$.]+\(\s*${stored}\s*\))$`).test(spread)) problems.push(`a write spreads ${spread}, not the stored page`);
+    }
+  }
+  return [...new Set(problems)];
 }
 
 describe("what holds rich text in the store", () => {
@@ -510,11 +729,13 @@ const WRITERS = {
   },
   // ---- files that only move stored rich text: the same week pages at new addresses ----
   "src/app/api/courses/runs/[runId]/normalise-weeks/route.ts": {
+    stored: "doc",
     moves:
       "moves a draft run's week pages to the addresses its plan names, each page's fields as they are stored, " +
       "and deletes each old address no page moved to",
   },
   "src/lib/courses/weekPlanEdit/write.ts": {
+    stored: "doc",
     moves:
       "moves a run's week pages to the addresses a changed week plan gives them, each page as it is stored " +
       "with its new number, and deletes an address left empty",
@@ -554,6 +775,18 @@ const WRITERS = {
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/owner/route.ts": { none: "writes who owns a run's week" },
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/published/route.ts": { none: "writes that a run's week is no longer published" },
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/ready/route.ts": { none: "writes whether a run's week is ready, and published with it" },
+  "src/app/api/courses/runs/[runId]/weeks/[weekId]/lock/route.ts": {
+    none: "writes who holds a run's week open for editing, and when they last kept it, in the week's own lock document",
+  },
+  "src/app/api/courses/runs/[runId]/weeks/[weekId]/tell/route.ts": {
+    none: "writes, on one saved version of a run's week, who its change was told to and how that email went",
+  },
+  "src/lib/courses/weekEdit/save.ts": {
+    none: "writes a run's week's own Markdown blocks and title, and each saved version of them; never the week's guide",
+    notAsked: {
+      blocks: "a week's own Markdown blocks (`weekBlocks`), where HTML is refused and nothing is drawn through the rich text cleaner",
+    },
+  },
   "src/app/api/courses/runs/[runId]/weeks/[weekId]/settings/route.ts": {
     none:
       "writes a run's week's title, summary, pitching and questions, and a saved version of its Markdown blocks " +
@@ -583,6 +816,7 @@ const WRITERS = {
   "src/lib/scheduler/jobs/eventAnnouncements.ts": { none: "writes the state of an event's queued announcement and what became of it" },
   "src/lib/surveys/events/create.ts": {
     none: "writes the survey after an event; a survey question's body is never drawn by any page or email",
+    notAsked: { items: "the survey's questions, shaped as a worksheet's, whose bodies no page or email draws" },
   },
   // Worksheets and circulations, other than their items.
   "src/app/api/worksheets/circulations/[circulationId]/close/route.ts": { none: "writes a circulation closed and its recipients' tasks archived" },
@@ -623,17 +857,21 @@ const WRITERS = {
   },
   "src/lib/surveys/events/setUp.ts": {
     none: "writes the survey after an event and the event's setting for it; a question's body is never drawn by any page or email",
+    notAsked: { items: "the survey's questions, shaped as a worksheet's, whose bodies no page or email draws" },
   },
 };
 
 describe("every place that writes a rich text block asks first whether the site can draw it", () => {
   test("the scan and the list name the same files", () => {
+    const scanned = scannedWriters();
+    const listed = Object.keys(WRITERS).sort();
     assert.deepEqual(
-      scannedWriters(),
-      Object.keys(WRITERS).sort(),
+      scanned.filter((file) => !listed.includes(file)),
+      [],
       "a file writes to the store and carries rich text blocks or names where they are held: add it to WRITERS, " +
         "saying which of its functions ask or what it writes instead",
     );
+    assert.deepEqual(listed.filter((file) => !scanned.includes(file)), [], "these listed files are no longer writers the scan finds: take them off");
   });
 
   test("each file that writes no rich text says what it writes, and names a rich text field only to write it empty", () => {
@@ -641,15 +879,19 @@ describe("every place that writes a rich text block asks first whether the site 
       if (!("none" in entry)) continue;
       assert.ok(entry.none.length > 25, `${file}: say what it writes`);
       assert.equal(entry.asks, undefined, `${file}: a file that writes no rich text asks nothing`);
-      assert.deepEqual(writingNoneProblems(codeOf(file)), [], file);
+      assert.deepEqual(writingNoneProblems(codeOf(file), { notAsked: entry.notAsked }), [], file);
+      for (const [name, what] of Object.entries(entry.notAsked ?? {})) {
+        assert.ok(COMMON_WORDS.has(name) && what.length > 30, `${file}: ${name} is a common name, and say what it holds`);
+      }
     }
   });
 
-  test("each file that moves stored rich text says how, and asks nothing", () => {
+  test("each file that moves stored rich text says how, names the guide only as the stored page's, and asks nothing", () => {
     for (const [file, entry] of Object.entries(WRITERS)) {
       if (!("moves" in entry)) continue;
       assert.match(entry.moves, /^moves .{40,}\bdeletes\b/, `${file}: say what it moves, and that the old address goes`);
       assert.equal(entry.asks, undefined, file);
+      assert.deepEqual(movingProblems(codeOf(file), entry.stored), [], file);
     }
   });
 
@@ -684,8 +926,11 @@ describe("every place that writes a rich text block asks first whether the site 
   test("each function that writes no rich text names a rich text field only to write it empty", () => {
     for (const [file, entry] of Object.entries(WRITERS)) {
       if ("none" in entry || "moves" in entry) continue;
-      const { functions } = writingFunctions(file);
-      for (const name of Object.keys(entry.writesNone)) assert.deepEqual(writingNoneProblems(functions.get(name)), [], `${file} ${name}`);
+      const { functions, writes } = writingFunctions(file);
+      const keyed = NAMES_A_COLLECTION.test(codeOf(file));
+      for (const name of Object.keys(entry.writesNone)) {
+        assert.deepEqual(writingNoneProblems(functions.get(name), { keyed, writes }), [], `${file} ${name}`);
+      }
     }
   });
 
@@ -940,5 +1185,66 @@ describe("the scan reads what it claims to", () => {
       "it writes guideBlocks and does not list it",
       "no question asks of blocks before its first write",
     ]);
+  });
+
+  test("the tree's own ways of reaching a stored document are handles too, and each copy through one fails the guard", () => {
+    // The week's reference functions, found by what they name and return.
+    for (const name of ["runWeekRef", "groupWeekRef", "weekDocRef"]) assert.ok(REFERENCE_HELPERS.includes(name), name);
+    // A week copied through them, in a file that names no field and no collection by itself.
+    const helperCopies = [
+      'const snap = await runWeekRef(db, runId, weekId).get();\nawait groupWeekRef(db, groupId, weekId).create(duplicateOf(snap));',
+      'const { weekNumber, ...content } = (await runWeekRef(db, fromRunId, weekId).get()).data() ?? {};\nawait runWeekRef(db, runId, weekId).set({ ...content, weekNumber }, { merge: true });',
+      'const snap = await weekDocRef(db, runId, weekId).get();\nawait db.runTransaction(async (txn) => { txn.create(weekDocRef(db, toRunId, weekId), snap.data() ?? {}); });',
+    ];
+    for (const code of helperCopies) assert.ok(writesRichText(code), code);
+    // A batch made straight from the database handle.
+    const batchCopy = 'const snap = await getAdminDb().collection("events").doc(id).get();\nconst w = getAdminDb().batch();\nw.set(getAdminDb().collection("events").doc(), { ...snap.data(), title: "Copy" });';
+    assert.ok(writesRichText(batchCopy));
+    // A reference held in a variable of any name, and `add` on a collection held in one.
+    const target = 'const snap = await db.collection("events").doc(id).get();\nconst target = db.collection("events").doc(`${id}-copy`);\nawait target.set({ ...snap.data() }, { merge: true });';
+    assert.ok(writesRichText(target));
+    const added = 'const col = getAdminDb().collection("newsletterDrafts");\nconst snap = await col.doc(id).get();\nconst made = await col.add({ ...snap.data(), status: "draft" });';
+    assert.ok(writesRichText(added));
+  });
+
+  test("a copy in a file or function named as writing none, or in a file named as moving pages, fails the guard", () => {
+    // A spread copy of an event added to a file named as writing none.
+    const archive =
+      'const ref = db.collection("events").doc(eventId);\nconst copy = await ref.get();\n' +
+      'await db.collection("events").doc(`${eventId}-kept`).set({ ...copy.data(), archived: false });\nawait ref.update({ archived: body.archived });';
+    assert.deepEqual(writingNoneProblems(archive), ["a write spreads a document it read: ...copy.data()"]);
+    assert.deepEqual(writingNoneProblems('const snap = await ref.get();\nawait db.collection("events").doc(id).set({ ...snap, title });'), ["a write spreads a document it read: ...snap"]);
+    // Blocks copied into a function named as writing none, inline or through the object it hands the write.
+    const createEvent = 'const ref = await addDoc(collection(db, "events"), { title, blocks: params.from?.blocks ?? [], location: "" });';
+    assert.deepEqual(writingNoneProblems(createEvent), ["a write gives blocks params.from?.blocks ?? []"]);
+    const built = 'const data = { title, items: source.items };\nawait setDoc(doc(db, "worksheets", id), data);';
+    assert.deepEqual(writingNoneProblems(built), ["a write gives items source.items"]);
+    const assigned = 'const out = { title };\nout.blocks = from.blocks;\nawait updateDoc(doc(db, "events", id), out);';
+    assert.deepEqual(writingNoneProblems(assigned), ["a write gives blocks from.blocks"]);
+    // Empty lists, typed or not, and a field the entry says is something else, pass.
+    assert.deepEqual(writingNoneProblems('await addDoc(collection(db, "worksheets"), { title, items: [] as WorksheetItem[] });'), []);
+    assert.deepEqual(writingNoneProblems('await weekDocRef(db, runId, weekId).update({ blocks: built.blocks });', { notAsked: { blocks: "Markdown" } }), []);
+    // A file named as moving pages that takes the guide from the request.
+    const moved = "batch.set(weeksCol.doc(move.to), {\n  weekNumber: move.weekNumber,\n  guideBlocks: body.guideBlocks ?? doc.guideBlocks,\n});";
+    assert.deepEqual(movingProblems(moved, "doc"), ["it names guideBlocks other than as doc.guideBlocks"]);
+    assert.deepEqual(movingProblems("batch.set(weeksCol.doc(move.to), {\n  guideBlocks: doc.guideBlocks,\n  ...weekBlocksField(doc),\n});", "doc"), []);
+    assert.deepEqual(movingProblems("if (doc) tx.set(ref(weekId), { ...source, weekNumber });", "doc"), ["a write spreads source, not the stored page"]);
+  });
+
+  test("what the head says this test does not see, it does not see", () => {
+    // A write made by a function in another module, handed a reference and the data.
+    assert.equal(writesRichText('const snap = await db.collection("newsletterDrafts").doc(id).get();\nawait put(db.collection("newsletterDrafts").doc(), { ...snap.data() });'), false);
+    // A write to references handed in by the caller, in a file that names no rich text field, helper or collection.
+    assert.equal(writesRichText("const data = (await getDoc(from)).data() ?? {};\nawait setDoc(to, { title: data.title, items: data.items });"), false);
+    // A reference held in an object, or made by a local function whose name does not end in `Ref`.
+    assert.equal(writesRichText('const refs = { target: db.collection("events").doc(copyId) };\nawait refs.target.set({ ...snap.data() });'), false);
+    assert.equal(writesRichText('const target = (id) => db.collection("events").doc(id);\nawait target(copyId).set({ ...snap.data() });'), false);
+    // In code named as writing none, a copy whose data a function makes.
+    assert.deepEqual(writingNoneProblems("await groupWeekRef(db, groupId, weekId).create(duplicateOf(snap));", { keyed: true }), []);
+    // A rich text field under a common name, written by a function that asks of another and does not list it.
+    const common =
+      'export async function save(patch) {\n  const refused = richTextSaveRefusal(patch.summaryBlocks, "web");\n  if (refused) throw new Error(refused);\n' +
+      '  await updateDoc(doc(db, "courses", id), { summaryBlocks: patch.summaryBlocks, blocks: patch.blocks });\n}';
+    assert.deepEqual(askingProblems(common, ["summaryBlocks"]), []);
   });
 });
