@@ -822,6 +822,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/placing/elsewhereEmail.ts",
+    {
+      built: ["values.link"],
+      from: "the button of the email Ask if they can get elsewhere sends: the person's own confirm page, built on the server from the site's own address and the term and course ids (freeConfirmUrl, freeConfirmPath, encoded), never from stored text",
+    },
+  ],
+  [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     {
       built: ["page.applyHref", "page.carryOnHref"],
@@ -948,6 +955,13 @@ const BUILT = new Map([
     {
       built: ["person.applicationHref", "person.personHref"],
       from: "the person's page on the programme and their application, as the panel's read hands them over: the People tab's own `personHref` and `applicationHref`, built on the server from the programme's own path and the person's uid, encoded, for the rows of the reader's People tab alone. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/groups/PlacingBoard.tsx",
+    {
+      built: ["`${boardHref}/sessions`"],
+      from: "All groups, the Groups tab's own view, for an intake whose run has no groups yet: built from the tab's own path (groupsPath, the term's and the intake's ids, encoded) and a fixed segment, never from stored text",
     },
   ],
   [

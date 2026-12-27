@@ -182,6 +182,22 @@ const WRITERS = {
     asks: false,
     why: "claims one person's ask in courseNudges before their email goes, so a press emails nobody twice and the caps hold; it writes no term, intake, setting or application, only the press's own claim, as an email's marker is written",
   },
+  "src/lib/applications/intakes/placing/holdBack.ts#setHeldBack": {
+    asks: "in-transaction",
+    why: "holds somebody back from placing, or stops, on the intake's settings: the transaction reads the term and the settings and asks termRefusesWrites of that term before it writes",
+  },
+  "src/lib/applications/intakes/placing/elsewhereTestRecord.ts#recordElsewhereTest": {
+    asks: false,
+    why: "records a decider's test of the ask about another campus: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
+  "src/lib/applications/intakes/placing/elsewhere.ts#askElsewhere": {
+    asks: false,
+    why: "gives back the person's claim when their email did not go, and stamps who pressed and when on one that went; it writes no term, intake, setting or application, only the press's own claim in courseNudges",
+  },
+  "src/lib/applications/intakes/placing/elsewhere.ts#claim": {
+    asks: false,
+    why: "claims the person's ask about another campus in courseNudges before their email goes, so two presses email them once and the caps hold; it writes no term, intake, setting or application, only the press's own claim, as an email's marker is written",
+  },
   "src/lib/applications/intakes/decide/outcomeRecord.ts#recordOutcomeTest": {
     asks: false,
     why: "records a decider's test of one of an intake's outcome emails: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",

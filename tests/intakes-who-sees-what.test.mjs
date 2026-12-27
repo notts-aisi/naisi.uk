@@ -488,6 +488,10 @@ const USES_THE_ROLE = new Map([
     "asks isDecider whether the caller may send Ask N people's email to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with made-up values for a person, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],
   [
+    "src/lib/applications/intakes/placing/elsewhereTestRecord.ts",
+    "asks isDecider whether the caller may send the ask about another campus to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with made-up values for a person, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
+  [
     "src/lib/applications/intakes/confirmationRecord.ts",
     "asks isDecider whether the caller may send an intake's confirmation email to themselves as a test (a decider of that intake, asked before the send and again inside the transaction that records it); the email is a made-up receipt addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
   ],

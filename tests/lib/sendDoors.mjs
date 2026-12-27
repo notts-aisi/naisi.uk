@@ -66,6 +66,7 @@ export const SEND_DOOR_NAMES = [
   "sendIntakeStageTest",
   "sendFreeAsks",
   "sendFreeAskTest",
+  "sendElsewhereTest",
 ];
 
 /** Any of the doors, as a call. */

@@ -229,6 +229,8 @@ const WEEK_READERS = {
     "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, whose usual-week reading only the placing reader asks",
   "src/lib/applications/intakes/whenFree/read.ts":
     "the placing reader, the one staff reader of the weeks and campuses of the people holding a place on an intake (and of its groups' facilitators): an admin or the intake's lead (roleOnProgramme, opensProgrammeGroups), asked before anybody is read, never a track lead, reviewer, facilitator or member, and never a view-as session; placingWeekOf hands it a predicate, and its screens hand a browser counts and words only",
+  "src/lib/applications/intakes/placing/charts.ts":
+    "the week in an intake's placing board's panel: the usual week placing reads (else the week sent with the application) of each person holding a place, drawn as the panel's chart, behind the placing reader's own gate (an admin or the intake's lead, never a view-as session), read once a panel first opens and never with the board itself",
   "src/features/applications/applyIntake/IntakeApply.tsx":
     "the apply screen's time step: the signed-in person's own usual week, painted and saved on their own record, drawn back to them only",
   "src/features/applications/applyIntake/ConfirmFree.tsx":

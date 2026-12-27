@@ -618,6 +618,13 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts#sendFreeAskTest": T(
     "\"Send a test to me\" before Ask N people: the email a person would get, marked as a test, to the address on the caller's own session and nobody else.",
   ),
+  "src/lib/applications/intakes/placing/elsewhere.ts#sendEmail": T(
+    "Ask if they can get elsewhere on an intake's placing board, pressed by its lead or an admin for one person with no group possible at their main campus: one email to that person (\"Can you get to another campus?\"), about their own place, with a button to the page where they tick where they can get to, as Ask N people's is owed to its person by the press; at most once a day and three times in all to one person for one course run, by a claim. And the same email marked as a test to the address on the presser's own session, before the first press. Two calls.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test/route.ts#sendElsewhereTest": T(
+    "\"Send a test to me\" before Ask if they can get elsewhere: the email a person would get, marked as a test, to the address on the caller's own session and nobody else.",
+  ),
   "src/lib/courses/getReady/remind.ts#sendEmail": T(
     "Remind on a programme's Overview before its groups have met: one email to each person holding a place who sent the form with no week painted, about their own place (\"Tell us when you’re free for AGI Strategy\"), while that is still theirs to add, pressed by the programme's lead or an admin. Once a person a day, by a marker.",
   ),

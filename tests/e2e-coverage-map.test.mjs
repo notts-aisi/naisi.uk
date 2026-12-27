@@ -1054,6 +1054,30 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an intake with people holding a place, with its lead signed in and the suite's mail catcher reading the test.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/hold": {
+    reason:
+      "Hold back for now and Stop holding back on an intake's placing board, an admin's or the intake's lead's press; tests/intake-placing-board.test.mjs executes it as every kind of caller, with the card and the foot it changes, a hold ended by placing, the refusals and the limit of fifty.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with people holding a place and a run with groups, so a browser spec can open the placing board as its lead, press a name and hold them back.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/weeks": {
+    reason:
+      "The week in the placing board's panel, read when a panel first opens, for an admin or the intake's lead; tests/intake-placing-board.test.mjs executes it as every kind of caller, the usual week first and the week sent after it.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks, so a browser spec can open the placing board as its lead and press a name.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere": {
+    reason:
+      "Ask if they can get elsewhere in the placing board's panel, an admin's or the intake's lead's press for one person with no group possible at their campus; tests/intake-placing-board.test.mjs executes it as every kind of caller, with the test first, two presses at once, the caps, the refusal where it does not hold and the email's words.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with somebody alone at their campus, with its lead signed in and the suite's mail catcher reading the email.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/ask-elsewhere/test": {
+    reason:
+      "Send a test to me before Ask if they can get elsewhere, an admin's or the intake's lead's press; tests/intake-placing-board.test.mjs executes it, to the caller's own address only, and the record it leaves.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with somebody alone at their campus, with its lead signed in and the suite's mail catcher reading the test.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     reason:
       "Course hub: Remind on the Overview's card of who has not said when they are free; tests/course-hub-get-ready.test.mjs executes it as every kind of caller, with the count it must match, once a person a day, and a failed send given back.",

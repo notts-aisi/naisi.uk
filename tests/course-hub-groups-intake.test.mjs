@@ -495,20 +495,23 @@ describe("2. Add a group", () => {
     assert.equal(everything(), before);
   });
 
-  test("the board says when an intake's people hold a place, and points an empty run to All groups; Autumn's words as before", async () => {
+  test("an intake draws its own placing board, and points an empty run to All groups; Autumn's words as before", async () => {
+    // The older board's line for an intake ("People hold a place once their offer is sent, or once they accept
+    // an invitation.") went with the older board: an intake's Groups tab is its placing board now
+    // (`tests/intake-placing-board.test.mjs` holds the board itself).
     const HOLD_FROM_OFFER = "People hold a place once their offer is sent, or once they accept an invitation.";
     const boardOf = async (who, runId) => {
       const answer = await course(who, C.allocation.GET, { runId });
       assert.equal(answer.status, 200, JSON.stringify(answer.body));
       world.board = answer.body;
     };
-    await boardOf("tess", SPRING);
     const intake = await draw("tess", PeopleInGroupsPage, HUB_PARAMS);
-    assert.ok(intake.text.includes(HOLD_FROM_OFFER), intake.text);
+    assert.ok(intake.text.includes("When people not placed are free"), intake.text);
+    assert.ok(intake.text.includes("Ines Carvalho") && intake.text.includes("Spring Tuesdays"), intake.text);
+    assert.ok(!intake.text.includes(HOLD_FROM_OFFER), "the older board's line");
     assert.ok(!intake.text.includes("Nobody holds a place until decisions go out."));
     // With no live group, the way to add one is All groups.
     world.db.poke(`courseGroups/${SPRING_GROUP}`, { archived: true });
-    await boardOf("tess", SPRING);
     const empty = await draw("tess", PeopleInGroupsPage, HUB_PARAMS);
     assert.ok(empty.text.includes("This run has no groups yet. Add them on All groups."), empty.text);
     assert.match(empty.html, new RegExp(`href="${INTAKE_PATH}/groups/sessions"[^>]*>Go to All groups`));
