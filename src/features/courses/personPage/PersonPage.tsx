@@ -446,7 +446,7 @@ export default function PersonPage({ view }: { view: TeamPersonView }) {
                   </Link>
                 ) : null}
                 {view.takeOff ? (
-                  <TakeOffDoor runId={view.takeOff.runId} uid={view.uid} label={view.takeOff.label} className={`${styles.button} ${styles.takeOff}`} saidClassName={styles.line} />
+                  <TakeOffDoor runId={view.takeOff.runId} uid={view.uid} label={view.takeOff.label} className={`${styles.button} ${styles.takeOff}`} />
                 ) : null}
               </div>
             ) : null}

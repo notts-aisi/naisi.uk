@@ -39,6 +39,11 @@ import styles from "./TakeOffSheet.module.css";
  * the flag. The press stays shut until a choice and a reason are given. On
  * every other run it is the question it always was, word for word.
  *
+ * THE DONE STATE, for a door that keeps the sheet open after the press
+ * (`said`, which only the person page's door hands it): the route's sentence
+ * and one Close, and nothing else, until it is closed. Every other door
+ * closes the sheet itself when the press goes, as it always has.
+ *
  * It draws with what it always drew with (the kit's Modal, Button and
  * fields, and its own stylesheet): its choices are real radios in rows of
  * its own, and the quiet line and "Admins only" are the route's words, so
@@ -51,6 +56,9 @@ type Preview = { emails: number; sheet: SheetWords; limit: string | null; closes
 /** What a press that did not go through says, when the route said nothing. */
 const UNKNOWN = "That didn’t go through. Reload the page and try again.";
 
+/** The quiet button before anything is shown, and the one button of the done state. */
+const CLOSE = "Close";
+
 /** The flag's three cards, "No flag" among them. */
 type FlagChoice = TakeOffFlagKind | "none";
 
@@ -60,6 +68,7 @@ export default function TakeOffSheet({
   onClose,
   onDone,
   closeRow = false,
+  said = null,
 }: {
   runId: string;
   uid: string;
@@ -68,6 +77,8 @@ export default function TakeOffSheet({
   onClose: () => void;
   /** The press went: what it came to, in the route's sentence. */
   onDone: (said: string) => void;
+  /** What the press came to, from a door that keeps the sheet open on it until it is closed: the done state. */
+  said?: string | null;
 }) {
   const hydrated = useHydrated();
   const boxId = useId();
@@ -185,6 +196,9 @@ export default function TakeOffSheet({
   }
 
   const sheet = preview?.sheet ?? null;
+  // The done state (see the note at the top): the route's sentence and Close, in place of the question's parts.
+  const finished = said !== null;
+  const asked = finished ? null : sheet;
   // An intake's press waits for which it is and the team's reason, and a different flag reason once asked for.
   const unanswered = intake !== null && (how === null || !reason.trim() || (flagSet && (!flagDay || (different && !flagReason.trim()))));
   const off = !hydrated || pressing || !preview || preview.limit !== null || unanswered;
@@ -196,13 +210,18 @@ export default function TakeOffSheet({
           <h2 id={`${boxId}-title`} className={styles.title}>
             {sheet?.title ?? ASKING}
           </h2>
-          {sheet && !intake && (
+          {finished && (
+            <p className={styles.line} role="status">
+              {said}
+            </p>
+          )}
+          {asked && !intake && (
             <>
-              <p className={styles.line}>{sheet.seat}</p>
+              <p className={styles.line}>{asked.seat}</p>
               {preview?.closesRow && <p className={styles.line}>{preview.closesRow}</p>}
-              <p className={styles.line}>{sheet.emailed}</p>
-              {sheet.box && (
-                <Field id={`${boxId}-line`} label={sheet.box.label} hint={sheet.box.hint}>
+              <p className={styles.line}>{asked.emailed}</p>
+              {asked.box && (
+                <Field id={`${boxId}-line`} label={asked.box.label} hint={asked.box.hint}>
                   <Input
                     id={`${boxId}-line`}
                     value={line}
@@ -214,11 +233,11 @@ export default function TakeOffSheet({
               )}
             </>
           )}
-          {sheet && intake && (
+          {asked && intake && (
             <IntakeQuestion
               intake={intake}
               boxId={boxId}
-              title={sheet.title}
+              title={asked.title}
               disabled={pressing}
               how={how}
               onHow={setHow}
@@ -238,23 +257,23 @@ export default function TakeOffSheet({
               onFlagReason={setFlagReason}
             />
           )}
-          {preview?.limit && (
+          {!finished && preview?.limit && (
             <p className={styles.problem} role="status">
               {preview.limit}
             </p>
           )}
-          {shownProblem && (
+          {!finished && shownProblem && (
             <p className={styles.problem} role="status">
               {shownProblem}
             </p>
           )}
           <div className={styles.actions}>
             <Button type="button" variant="secondary" onClick={dismiss} disabled={pressing}>
-              {intake?.keep ?? sheet?.keep ?? "Close"}
+              {finished ? CLOSE : (intake?.keep ?? sheet?.keep ?? CLOSE)}
             </Button>
-            {sheet && (
+            {asked && (
               <Button type="button" variant="danger" onClick={() => void press()} disabled={off}>
-                {pressing ? TAKING_OFF : sheet.go}
+                {pressing ? TAKING_OFF : asked.go}
               </Button>
             )}
           </div>

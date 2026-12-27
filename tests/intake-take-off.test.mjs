@@ -43,7 +43,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createElement } from "react";
+import { createElement, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "@react-email/render";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -53,6 +53,7 @@ import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { COURSE, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { textOf } from "./lib/facilitatorPagesWorld.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 
 /** Tue 16 Feb 2027, noon in London: week 3 of Spring's AGI Strategy run. */
 const NOW = new Date("2027-02-16T12:00:00Z");
@@ -86,6 +87,43 @@ const items = await w.lib("surveys", "items.ts");
 const board = await w.loadTs(join("features", "applications", "groups", "peopleInGroupsBoard.ts"));
 const { IntakeQuestion } = await w.loadTs(join("features", "courses", "takeOff", "TakeOffSheet.tsx"));
 const { WRITE_AS_IF_READ } = await w.loadTs(join("components", "ui", "MayReadLine.tsx"));
+
+/**
+ * The sheet and the person page's door on their own, the dialog standing in
+ * as its content (a server render draws no dialog), so the sheet's states
+ * and the door's handlers are read without a browser. Every stylesheet in
+ * `src` is its class names.
+ */
+const SHEET = "__intakeTakeOffSheet";
+globalThis[SHEET] = { modal: null };
+function stylesheetSpecifiers() {
+  const found = new Set();
+  for (const file of walkSource(join(fileURLToPath(new URL("..", import.meta.url)), "src"))) {
+    for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) found.add(specifier);
+  }
+  return [...found];
+}
+const sheetLoader = createLoader({
+  stubs: new Map([
+    ...stylesheetSpecifiers().map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    // The dialog keeps what it was handed; a test draws its content with the dismiss it chooses.
+    ["@/components/ui/Modal", `export default function Modal(props) { globalThis["${SHEET}"].modal = props; return null; }`],
+    ["next/navigation", "export function useRouter() { return { refresh() {}, push() {}, replace() {} }; }"],
+  ]),
+});
+const sheetLib = await sheetLoader.loadTs("features/courses/takeOff/TakeOffSheet.tsx");
+const doorLib = await sheetLoader.loadTs("features/courses/takeOff/TakeOffDoor.tsx");
+
+/** Every element in a React element tree, depth first. */
+function* elementsIn(node) {
+  if (Array.isArray(node)) {
+    for (const each of node) yield* elementsIn(each);
+    return;
+  }
+  if (!isValidElement(node)) return;
+  yield node;
+  yield* elementsIn(node.props.children);
+}
 
 // ---------------------------------------------------------------------------
 // The world
@@ -964,6 +1002,48 @@ describe("9. the doors, and the lines by each reason box", () => {
     assert.doesNotMatch(door, /closeRow|window\.confirm/);
     const page = readFileSync(join(SRC, "features", "courses", "personPage", "PersonPage.tsx"), "utf8");
     assert.match(page, /\{view\.takeOff \? \(\s*<TakeOffDoor runId=\{view\.takeOff\.runId\} uid=\{view\.uid\}/);
+  });
+
+  test("the person page's door keeps what the press came to on the sheet until it is closed, and closing reads the page again", async () => {
+    fresh();
+    openSurvey();
+    // The door's state, held here as React holds it for the door; the handlers are the door's own.
+    const door = { open: true, said: null, refreshed: 0 };
+    const handlers = () =>
+      doorLib.doorHandlers({ said: door.said, setOpen: (open) => (door.open = open), setSaid: (said) => (door.said = said), refresh: () => (door.refreshed += 1) });
+    /** The sheet as the door draws it now: its content, and the buttons a person can press on it. */
+    const sheetNow = () => {
+      const { close, done } = handlers();
+      renderToStaticMarkup(createElement(sheetLib.default, { runId: SPRING, uid: "amara", onClose: close, onDone: done, said: door.said }));
+      const { modal } = globalThis[SHEET];
+      const content = modal.children(() => modal.onClose());
+      return { html: renderToStaticMarkup(content), buttons: [...elementsIn(content)].filter((el) => typeof el.props.variant === "string") };
+    };
+
+    // The route answers the press, here with the sentence that matters most: the survey did not go with their email.
+    const address = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    let answered;
+    try {
+      answered = await takeOff("tess", "amara", { how: "left", reason: REASON, survey: true });
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = address;
+    }
+    const said = answered.body.said;
+    assert.equal(said, "Amara is off AGI Strategy. 2 people were emailed. The leaving survey couldn’t be added, so Amara’s email went without it.");
+    handlers().done(said);
+    assert.deepEqual([door.open, door.said, door.refreshed], [true, said, 0], "the sheet stays open on what it came to, and the page is not read again yet");
+    const shown = sheetNow();
+    assert.equal(/<p class="line" role="status">([^<]+)<\/p>/.exec(shown.html)?.[1], said, shown.html);
+    assert.deepEqual(shown.buttons.map((el) => el.props.children), ["Close"], "nothing to press but Close");
+
+    // Closing it, through the sheet's own Close as a person presses it, is what reads the page again.
+    shown.buttons[0].props.onClick();
+    assert.deepEqual([door.open, door.said, door.refreshed], [false, null, 1]);
+    // Closed before any press, nothing happened, so nothing is read again.
+    door.open = true;
+    sheetNow().buttons[0].props.onClick();
+    assert.deepEqual([door.open, door.refreshed], [false, 1]);
   });
 
   test("the mark that a place ended is written in one file, and only the take-off and putting back reach its writers", () => {
