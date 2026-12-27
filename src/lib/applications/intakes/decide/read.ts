@@ -693,7 +693,7 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       {
         termId,
         intakeId,
-        course: entry.name,
+        courseName: entry.name,
         term: world.context.term.round.label,
         week1: entry.week1,
         settings: world.settings,
@@ -763,7 +763,7 @@ function sentPlaceEmail(
   input: {
     termId: string;
     intakeId: string;
-    course: string;
+    courseName: string;
     term: string;
     week1: string | null;
     settings: Pick<IntakeSettingsDoc, "outcomeWording"> | null;
@@ -785,7 +785,7 @@ function sentPlaceEmail(
       to: "",
       termId: input.termId,
       intakeId: input.intakeId,
-      course: input.course,
+      course: input.courseName,
       term: input.term,
       message: input.result.message,
       bookingLink: "",
@@ -835,7 +835,7 @@ export async function readSentOffer(db: Firestore, user: SessionUser, termId: st
     {
       termId,
       intakeId,
-      course: entry.name,
+      courseName: entry.name,
       term: world.context.term.round.label,
       week1: entry.week1,
       settings: world.settings,

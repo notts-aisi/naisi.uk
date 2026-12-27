@@ -173,12 +173,13 @@ export async function resendDecisionEmail(
         if (!message) return refuse(409, NOTHING_TO_SEND_AGAIN);
       }
     }
+    const courseName = invites && other ? other.name : entry.name;
     const value: SentDecision = {
       outcome,
       kind,
       secondPlace: kind === "second-place",
       to: app.email,
-      course: invites && other ? other.name : entry.name,
+      course: courseName,
       term: facts.term.round.label,
       message,
       bookingLink: app.result.bookingLink ?? "",
@@ -200,8 +201,8 @@ export async function resendDecisionEmail(
         to: "",
         termId,
         intakeId,
-        course: value.course,
-        term: value.term,
+        course: courseName,
+        term: facts.term.round.label,
         message,
         bookingLink: value.bookingLink,
         otherCourse: value.otherCourse,
