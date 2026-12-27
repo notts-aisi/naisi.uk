@@ -2263,7 +2263,7 @@ builds one of their ids by hand:
 | `savedAnswers` | `{uid}` | a person's answers to shared questions |
 | `termRankings` | `{termId}__{uid}` | a person's order of preference for a term |
 | `courseTestimonials` | generated | one testimonial of a course |
-| `availability` | `{uid}` | a person's usual week, week-by-week changes, main campus and where else they can get to |
+| `availability` | `{uid}` | a person's usual week, week-by-week changes, main campus, where else they can get to, and when they said the usual week is right |
 
 Six are named in `intakes/collections.ts`, which also builds and reads back
 every id. The three that hold what the committee thinks and does about
@@ -2817,6 +2817,56 @@ transaction, `apply/replyStore.ts`; the rules are pure in `apply/replyRules.ts`)
 Guards: `tests/intake-outcome-reply.test.mjs` (the route as every kind of caller, the place,
 finality), `tests/intake-outcome-cards.test.mjs` (the page, list and dashboard for a member and a
 pending account), `tests/intake-apply-words.test.mjs` (the words applicants never see).
+
+### "Is this still when you're free?": a place's week and campuses
+
+`/applications/<term>/<course>/free` asks somebody holding a place on an intake whether their week
+and the campuses they can get to are still right, before they are placed in a group. It is theirs
+alone, and theirs only while they hold the place FOR PLACING (`apply/placing.ts`,
+`placingHoldOf`): they said yes to a place, accepted an invitation, are in one of the run's groups,
+or the run alone holds a place for them (their learner's seat, or an accepted row). An offer not
+yet answered, a place given back, a seat they left, were taken off or finished, and everybody else
+get the application pages' "nothing here"; signed out is sent to sign in and back; a view-as session
+sees the notice. This is the Everybody list's own rule (`everybody/model.ts`) asked of one person,
+written apart because the person's pages may not reach that module, and the suite holds the two to
+one answer across every case.
+
+The loader (`apply/freePage.ts`, `loadFreeConfirmPage`) reads by the session's uid: the person's
+application on the intake, their seat and their row on the run, their saved week, and of the course
+its name, crest, how its sessions are held (`intakeSettings.sessionsMode`), the length its live
+groups last (`lengthFromGroups`, said only when every group with a time lasts the same) and the day
+groups go out. It hands the page fields, never a record.
+
+- The session line says the one length and where the course meets ("on campus" for in person or
+  either, "online" for online alone); with no length known it says "on campus" without one, and an
+  online course with no length known has no line.
+- The week is the person's USUAL week, read only (`WeekShown`: an hour a cell, each filled for the
+  part of the hour they are free, the times as a list for a screen reader). "The times are from
+  your application." is drawn only while the week on the page reads exactly as the copy sent with
+  their application. "Change my week" turns it into the application's own painting grid in place.
+- "We'll place you in a group by {day}." is the day THEIR OWN offer promised (`result.groupsBy`), or
+  the run's `groupsGoOutOn` only for a place no offer email gave (an invitation, or the run alone);
+  never once that day has gone, and never once they are in a group Publish has told them about.
+- "Yes, this is right" (`POST /api/availability/usual/right`, `requireIntakeApplicant` first)
+  sends the usual week the page was drawn from, the week only if they changed it, and the three
+  campus answers as ticked (`applyIntake/freeSave.ts`). `confirmUsualWeek` (`availability/store.ts`)
+  does it in one transaction and one write: refused with the fresh view (409) when the stored usual
+  week moved since the page was drawn; else the changed week as the usual week, the campuses as
+  said, and the mark.
+- THE MARK is `usualConfirmedAt` and `usualConfirmedReading` on `availability/{uid}`: when, and the
+  usual week as it read then. It counts only while the usual week still reads that way
+  (`usualMarkOf`), so a later change by any writer lapses it with no write to the mark; a record
+  from before it existed reads as not confirmed, and is stored exactly as before. Whether it counts
+  for a place is `usualConfirmedSince(record, givenAt)`: it holds, it was made after the place was
+  given (the offer's or the invitation's send; any mark for a place with no send on record), and
+  both campus lists are said. The page says "You confirmed this on {day}." only then.
+- THE WAY IN: once a place is accepted, its card's first step ("Accept, then check when you're
+  free.") becomes the link "Check when you're free"; an accepted invitation's card carries the same
+  link. Both only while the place holds, the run's groups have not gone out
+  (`allocationPublishedAt`) and the person is in no group they were told about (`offersTheWayIn`).
+
+Nothing here emails anybody, and nobody but the person reads their week or campuses through it.
+Guards: `tests/availability-usual-right.test.mjs`, `tests/intake-free-confirm.test.mjs`.
 
 ### Reviewing an intake's applications
 
