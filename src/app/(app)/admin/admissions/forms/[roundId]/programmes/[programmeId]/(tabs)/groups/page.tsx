@@ -3,7 +3,10 @@ import { boardShowOf } from "@/features/applications/groups/boardShow";
 import GroupsViews, { GroupsFrame } from "@/features/applications/groups/GroupsViews";
 import NotYours from "@/features/applications/groups/NotYours";
 import PeopleInGroups from "@/features/applications/groups/PeopleInGroups";
+import PlacingBoard from "@/features/applications/groups/PlacingBoard";
 import RunBlank from "@/features/applications/groups/RunBlank";
+import { loadPlacingBoard } from "@/lib/applications/intakes/placing/load";
+import { choiceOf } from "@/lib/applications/intakes/placing/model";
 import { loadPeopleInGroups } from "@/lib/applications/handover/peopleInGroups";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
@@ -34,13 +37,19 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * Rings shows of when each person is free comes to the browser through the
  * person's panel's one gated read, never through this page: the page hands
  * the board the same facts for both, and no week.
+ *
+ * AN INTAKE OF A PER-COURSE TERM is drawn its own placing board instead
+ * (`PlacingBoard`, from `loadPlacingBoard`, whose gate is the same two
+ * people): placing one campus at a time, the campus chosen in the address
+ * (`?campus=`, every campus when absent) and nowhere else. It has no Rings.
+ * A combined form's programme is drawn People in groups exactly as before.
  */
 export default async function ProgrammeGroupsPage({
   params,
   searchParams,
 }: {
   params: Promise<{ roundId: string; programmeId: string }>;
-  searchParams: Promise<{ show?: string | string[] }>;
+  searchParams: Promise<{ show?: string | string[]; campus?: string | string[] }>;
 }) {
   const [{ roundId, programmeId }, query, user] = await Promise.all([params, searchParams, requireAdmissionsPage()]);
   const show = boardShowOf(query?.show);
@@ -49,13 +58,14 @@ export default async function ProgrammeGroupsPage({
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
+  const intake = view.perCourse === true;
   const views = (
     <GroupsViews
       roundId={view.roundId}
       programmeId={view.programmeId}
       current="people"
       pitches={view.pitchingWeek !== null || view.hasTeams}
-      show={show}
+      show={intake ? undefined : show}
       perCourse={view.perCourse}
     />
   );
@@ -65,6 +75,12 @@ export default async function ProgrammeGroupsPage({
         <RunBlank view={view} />
       </GroupsFrame>
     );
+  }
+  if (intake && db) {
+    const board = await loadPlacingBoard(db, user, roundId, programmeId, choiceOf(query?.campus));
+    if (board.status === "none") return <NoProgrammeHere roundId={roundId} />;
+    if (board.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse />;
+    return <PlacingBoard view={board.view} views={views} />;
   }
   return <PeopleInGroups view={{ ...view, run: view.run }} views={views} show={show} />;
 }

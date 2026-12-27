@@ -1,0 +1,671 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import Badge from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import { HydratedUiButton } from "@/components/ui/Hydrated";
+import Notice from "@/components/ui/Notice";
+import type { CampusChoice } from "@/lib/applications/intakes/whenFree/counts";
+import type { BarWords } from "@/lib/applications/intakes/placing/words";
+import { barsOfPlacing, type BoardGroupView, type ChoiceView, type Line, type PersonView, type PlacingBoardView } from "@/lib/applications/intakes/placing/model";
+import {
+  ASK_ELSEWHERE,
+  AT_ANOTHER_CAMPUS,
+  BOARD,
+  CLOSE,
+  ELSEWHERE_REFUSAL,
+  FACILITATOR,
+  FILLED_IS_FREE,
+  HOLD_BACK,
+  MAIN_CAMPUS_IS_HERE,
+  MORE_WHO_CAN_ALSO_GET_HERE,
+  MOVE_TO,
+  NOBODY_EMAILED_UNTIL_SENT,
+  NOBODY_IS_EMAILED,
+  NOT_PLACED_FREE,
+  NOT_PLACED_HEADING,
+  NOT_PLACED_YET,
+  NO_ROOM_YET,
+  PLACE_ANYWAY,
+  PLACE_HERE,
+  SHOW_ALL_CAMPUSES,
+  SHOW_AS_LABEL,
+  STOP_HOLDING_BACK,
+  WEEK,
+  WHEN_THEYRE_FREE,
+  emailsLinkWords,
+  leaveUnplacedWords,
+  panelLabel,
+  placeInWords,
+} from "@/lib/applications/intakes/placing/words";
+import { SEND_A_TEST, SENDING, SENDING_THE_TEST, testSentWords } from "@/lib/applications/intakes/whenFree/words";
+import type { WeekChartView } from "@/lib/courses/personPage/model";
+import { Chart } from "./BoardPersonPanel";
+import CampusSwitch from "./CampusSwitch";
+import { GroupsFrame, groupsPath } from "./GroupsViews";
+import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, notMovedWords } from "./peopleInGroupsWords";
+import { AskedLine } from "./WhenPeopleFree";
+import WeekHours from "./WeekHours";
+import styles from "./PlacingBoard.module.css";
+
+/**
+ * AN INTAKE'S PLACING BOARD, one campus at a time: the week of the people not
+ * placed (with the campus switch), Not placed with a card for each, a column
+ * for each group at the chosen campus and a short card for each group
+ * elsewhere, and the foot, which counts every campus and stays in view.
+ *
+ * Everything drawn was worked out on the server for an admin or the intake's
+ * lead (`loadPlacingBoard`) and arrives as counts and words: the switch only
+ * chooses which of the four precomputed choices to show, and writes it to the
+ * address (`?campus=`) and nowhere else. The one week that reaches the
+ * browser is the panel's chart, read through its own gated route when a
+ * panel first opens.
+ *
+ * PLACING: drag somebody to a group, or press their name and use "Place in"
+ * or "Move to" in the panel (the way with no dragging, by press and by
+ * keyboard). A placement goes through the run's own allocate route, and the
+ * board is read again after it. Before it goes, a bar asks when a warning
+ * holds (somebody placed where they said they cannot get to, a group already
+ * at its size, two groups of theirs at the same time); nothing is written
+ * until "Place anyway", and "Leave … unplaced" writes nothing. Nobody is
+ * emailed by anything here except "Ask if they can get elsewhere", which says
+ * whom it emails.
+ */
+
+type Pending = { uid: string; groupId: string; bars: BarWords[] };
+
+const TONE_CLASS: Record<Line["tone"], string> = {
+  quiet: styles.quiet,
+  caution: styles.caution,
+  warn: styles.warn,
+  danger: styles.danger,
+};
+
+const PILL_TONE = { quiet: "neutral", caution: "warning", warn: "warning", danger: "danger" } as const;
+
+async function call(path: string, method: "POST" | "GET", body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
+  try {
+    const response = await fetch(path, {
+      method,
+      cache: "no-store",
+      ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ok: response.ok, body: answer };
+  } catch {
+    return { ok: false, body: {} };
+  }
+}
+
+/** The route's own sentence, or the site's plain one when it gave none. */
+const problemOf = (body: Record<string, unknown>) => (typeof body.error === "string" && body.error ? body.error : "That didn’t go. Try again in a minute.");
+
+function LineText({ line, className }: { line: Line | null; className?: string }) {
+  if (!line) return null;
+  return <span className={[styles.line, TONE_CLASS[line.tone], className ?? ""].filter(Boolean).join(" ")}>{line.text}</span>;
+}
+
+// ---------------------------------------------------------------------------
+// Not placed
+// ---------------------------------------------------------------------------
+
+function PersonCard({ person, card, picked, onPick }: { person: PersonView; card: ChoiceView["cards"][string]; picked: boolean; onPick: () => void }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: `person:${person.uid}` });
+  return (
+    <li ref={setNodeRef} {...listeners} className={[styles.card, picked ? styles.cardPicked : "", isDragging ? styles.dragging : ""].filter(Boolean).join(" ")}>
+      <button type="button" className={styles.name} onClick={onPick} aria-pressed={picked}>
+        {person.name}
+      </button>
+      <LineText line={card.status} />
+      {card.groups ? <span className={styles.line}>{card.groups}</span> : null}
+      <LineText line={person.worth} />
+      {card.campus ? <span className={`${styles.line} ${styles.quiet}`}>{card.campus}</span> : null}
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A group
+// ---------------------------------------------------------------------------
+
+function MemberRow({ member, onPick, picked }: { member: BoardGroupView["members"][number]; onPick: (uid: string) => void; picked: boolean }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: `person:${member.uid}`, disabled: !member.movable });
+  return (
+    <li ref={member.movable ? setNodeRef : undefined} {...(member.movable ? listeners : {})} className={[styles.member, isDragging ? styles.dragging : ""].filter(Boolean).join(" ")}>
+      {member.movable ? (
+        <button type="button" className={styles.name} onClick={() => onPick(member.uid)} aria-pressed={picked}>
+          {member.name}
+        </button>
+      ) : (
+        <span className={styles.memberName}>{member.name}</span>
+      )}
+      {member.facilitator ? (
+        <Badge tone="live" className={styles.pill}>
+          {FACILITATOR}
+        </Badge>
+      ) : null}
+      <span className={styles.twoLine}>
+        <LineText line={member.time} />
+        <LineText line={member.campus} />
+      </span>
+    </li>
+  );
+}
+
+function GroupHead({ group }: { group: BoardGroupView }) {
+  return (
+    <div className={styles.groupHead}>
+      <h3 className={styles.groupName}>{group.name}</h3>
+      {group.day ? <span className={styles.strong}>{group.day}</span> : null}
+      {group.time ? <span className={styles.strong}>{group.time}</span> : null}
+      {group.room ? <span className={styles.line}>{group.room}</span> : <span className={`${styles.line} ${styles.warn}`}>{NO_ROOM_YET}</span>}
+      {group.campus ? <span className={styles.line}>{group.campus}</span> : null}
+      <span className={styles.line}>{group.countLine}</span>
+    </div>
+  );
+}
+
+function GroupColumn({
+  group,
+  pickedPerson,
+  pending,
+  pendingName,
+  onPick,
+  onPlaceHere,
+  busy,
+}: {
+  group: BoardGroupView;
+  pickedPerson: PersonView | null;
+  pending: boolean;
+  pendingName: string;
+  onPick: (uid: string) => void;
+  onPlaceHere: () => void;
+  busy: boolean;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
+  const fit = pickedPerson ? pickedPerson.fits[group.id] : null;
+  const folded = pickedPerson !== null && fit !== null && !fit.lit && pickedPerson.groupId !== group.id;
+  if (folded && fit) {
+    return (
+      <section ref={setNodeRef} className={[styles.column, styles.folded, isOver ? styles.over : ""].filter(Boolean).join(" ")} aria-label={group.name}>
+        <h3 className={styles.groupName}>{group.name}</h3>
+        {group.day ? <span className={styles.line}>{group.day}</span> : null}
+        {group.time ? <span className={styles.line}>{group.time}</span> : null}
+        <span className={styles.line}>{group.countLine}</span>
+        <LineText line={fit.time} />
+      </section>
+    );
+  }
+  const lit = pickedPerson !== null && fit !== null && fit.lit && pickedPerson.groupId !== group.id;
+  return (
+    <section ref={setNodeRef} className={[styles.column, lit ? styles.lit : "", isOver ? styles.over : ""].filter(Boolean).join(" ")} aria-label={group.name}>
+      <GroupHead group={group} />
+      {lit && fit ? (
+        <button type="button" className={styles.placeHere} onClick={onPlaceHere} disabled={busy}>
+          <span className={styles.strong}>{PLACE_HERE}</span>
+          <LineText line={fit.time} />
+        </button>
+      ) : null}
+      {group.note ? (
+        <div className={styles.note}>
+          {group.note.heading ? <span className={`${styles.strong} ${styles.warn}`}>{group.note.heading}</span> : null}
+          {group.note.lines.map((line) => (
+            <span key={line} className={styles.line}>
+              {line}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <ul className={styles.members}>
+        {group.members.map((member) => (
+          <MemberRow key={member.uid} member={member} onPick={onPick} picked={pickedPerson?.uid === member.uid} />
+        ))}
+        {pending ? (
+          <li className={`${styles.member} ${styles.dashed}`}>
+            <span className={styles.memberName}>{pendingName}</span>
+            <span className={`${styles.line} ${styles.quiet}`}>{NOT_PLACED_YET}</span>
+          </li>
+        ) : null}
+      </ul>
+      <p className={[styles.drop, group.over ? styles.warn : ""].filter(Boolean).join(" ")}>{group.left}</p>
+    </section>
+  );
+}
+
+function QuietCard({ group }: { group: BoardGroupView }) {
+  return (
+    <li className={styles.quietCard}>
+      <span className={styles.groupName}>{group.name}</span>
+      {group.day ? <span className={styles.line}>{group.day}</span> : null}
+      {group.time ? <span className={styles.strong}>{group.time}</span> : null}
+      {group.room ? <span className={styles.line}>{group.room}</span> : null}
+      {group.campus ? <span className={styles.line}>{group.campus}</span> : null}
+      <span className={styles.line}>{group.countLine}</span>
+      {group.problems.map((problem) => (
+        <LineText key={problem.text} line={problem} />
+      ))}
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The panel
+// ---------------------------------------------------------------------------
+
+function Panel({
+  view,
+  person,
+  chart,
+  busy,
+  onClose,
+  onPlace,
+  onHold,
+  roundApi,
+}: {
+  view: PlacingBoardView;
+  person: PersonView;
+  chart: WeekChartView | null | undefined;
+  busy: boolean;
+  onClose: () => void;
+  onPlace: (groupId: string) => void;
+  onHold: (held: boolean) => void;
+  roundApi: string;
+}) {
+  const router = useRouter();
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [sending, setSending] = useState<"test" | "ask" | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Record<string, unknown> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const best = person.best && person.best !== person.groupId ? view.groups[person.best] : null;
+  const sendTest = async () => {
+    setSending("test");
+    setProblem(null);
+    setNote(null);
+    const answer = await call(`${roundApi}/placing/ask-elsewhere/test`, "POST", {});
+    setSending(null);
+    if (!answer.ok) return setProblem(problemOf(answer.body));
+    setNote(testSentWords(String(answer.body.sentTo ?? "")));
+    router.refresh();
+  };
+  const ask = async () => {
+    setSending("ask");
+    setProblem(null);
+    setAsked(null);
+    const answer = await call(`${roundApi}/placing/ask-elsewhere`, "POST", { uid: person.uid });
+    setSending(null);
+    if (!answer.ok) return setProblem(problemOf(answer.body));
+    setAsked(answer.body);
+  };
+
+  return (
+    <aside className={styles.panel} aria-label={panelLabel(person.name)}>
+      <div className={styles.panelHead}>
+        <div className={styles.panelTitle}>
+          <h3 className={styles.panelName}>{person.name}</h3>
+          <span className={`${styles.line} ${styles.quiet}`}>{person.where}</span>
+        </div>
+        <button type="button" className={styles.close} onClick={onClose} aria-label={CLOSE}>
+          ×
+        </button>
+      </div>
+      <div className={styles.panelBody}>
+        <h4 className={styles.panelHeading}>{WHEN_THEYRE_FREE}</h4>
+        {chart ? <Chart chart={chart} current={person.groupId} name={person.name} onPick={null} disabled /> : null}
+        <p className={`${styles.line} ${styles.quiet}`}>
+          {chart ? `${FILLED_IS_FREE} ` : ""}
+          {person.confirmed}
+        </p>
+        {best ? (
+          <HydratedUiButton fullWidth disabled={busy} onClick={() => onPlace(best.id)}>
+            {placeInWords(best.name)}
+          </HydratedUiButton>
+        ) : null}
+        <HydratedUiButton variant="secondary" fullWidth aria-expanded={moveOpen} onClick={() => setMoveOpen((open) => !open)}>
+          {MOVE_TO}
+        </HydratedUiButton>
+        {moveOpen ? (
+          <ul className={styles.moveList}>
+            {view.groupOrder.map((id) => {
+              const group = view.groups[id];
+              const fit = person.fits[id];
+              if (!group || !fit) return null;
+              return (
+                <li key={id}>
+                  <button type="button" className={styles.moveRow} disabled={busy || person.groupId === id} onClick={() => onPlace(id)}>
+                    <span>{group.name}</span>
+                    <LineText line={fit.time} />
+                  </button>
+                </li>
+              );
+            })}
+            {person.groupId === null ? (
+              <li>
+                <button type="button" className={styles.moveRow} disabled={busy} onClick={() => onHold(!person.heldBack)}>
+                  <span>{person.heldBack ? STOP_HOLDING_BACK : HOLD_BACK}</span>
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+        <p className={`${styles.line} ${styles.quiet}`}>{NOBODY_EMAILED_UNTIL_SENT}</p>
+        {person.noGroupPossible ? (
+          <div className={styles.ask}>
+            {view.askElsewhereTested ? (
+              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null || asked !== null} onClick={() => void ask()}>
+                {sending === "ask" ? SENDING : ASK_ELSEWHERE}
+              </HydratedUiButton>
+            ) : (
+              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null} onClick={() => void sendTest()}>
+                {sending === "test" ? SENDING_THE_TEST : SEND_A_TEST}
+              </HydratedUiButton>
+            )}
+            <span className={`${styles.line} ${styles.quiet}`}>{emailsLinkWords(person.name)}</span>
+            {view.askElsewhereTested ? null : <span className={`${styles.line} ${styles.quiet}`}>{ELSEWHERE_REFUSAL.testFirst}</span>}
+            {note ? <p className={styles.line} role="status">{note}</p> : null}
+            {asked ? <AskedLine answer={asked} className={styles.line} /> : null}
+          </div>
+        ) : null}
+        {problem ? (
+          <p className={`${styles.line} ${styles.danger}`} role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The board
+// ---------------------------------------------------------------------------
+
+export default function PlacingBoard({ view, views }: { view: PlacingBoardView; views: ReactNode }) {
+  const router = useRouter();
+  const [choice, setChoice] = useState<CampusChoice>(view.choice);
+  const [pickedUid, setPickedUid] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [charts, setCharts] = useState<Record<string, WeekChartView | null> | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  const shown = view.choices.find((each) => each.choice === choice) ?? view.choices[0];
+  const picked = pickedUid ? (view.people[pickedUid] ?? null) : null;
+  const roundApi = `/api/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
+  const boardHref = groupsPath(view.roundId, view.programmeId);
+
+  // The panel's chart: read once, when a panel first opens.
+  useEffect(() => {
+    if (!picked || charts !== null) return;
+    let cancelled = false;
+    void call(`${roundApi}/placing/weeks`, "GET").then((answer) => {
+      if (cancelled) return;
+      const read = answer.ok && answer.body.charts && typeof answer.body.charts === "object" ? (answer.body.charts as Record<string, WeekChartView | null>) : {};
+      setCharts(read);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [picked, charts, roundApi]);
+
+  const choose = (next: CampusChoice) => {
+    setChoice(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === "all") url.searchParams.delete("campus");
+      else url.searchParams.set("campus", next);
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // The address keeps its old choice; the board shows the new one.
+    }
+  };
+
+  const place = async (uid: string, groupId: string) => {
+    const person = view.people[uid];
+    const group = view.groups[groupId];
+    setPending(null);
+    setBusy(true);
+    setProblem(null);
+    const answer = await call(`/api/courses/runs/${encodeURIComponent(view.runId)}/allocate`, "POST", { placements: [{ uid, groupId }] });
+    if (!answer.ok) {
+      setBusy(false);
+      return setProblem(problemOf(answer.body));
+    }
+    const rejected = Array.isArray(answer.body.rejected) ? (answer.body.rejected as { uid: string; reason: string; words?: string }[]) : [];
+    const refusal = rejected.find((each) => each.uid === uid);
+    if (refusal) {
+      setBusy(false);
+      return setProblem(notMovedWords(person?.name ?? "", group?.name ?? "", refusal.reason, refusal.words));
+    }
+    // Placing somebody held back ends the hold.
+    if (person?.heldBack) await call(`${roundApi}/placing/hold`, "POST", { uid, held: false });
+    setBusy(false);
+    setPickedUid(null);
+    router.refresh();
+  };
+
+  const attempt = (uid: string, groupId: string) => {
+    const person = view.people[uid];
+    const group = view.groups[groupId];
+    if (!person || !group || person.groupId === groupId) return;
+    const bars = barsOfPlacing(view, uid, groupId);
+    setProblem(null);
+    if (bars.length > 0) setPending({ uid, groupId, bars });
+    else void place(uid, groupId);
+  };
+
+  const hold = async (uid: string, held: boolean) => {
+    setBusy(true);
+    setProblem(null);
+    const answer = await call(`${roundApi}/placing/hold`, "POST", { uid, held });
+    setBusy(false);
+    if (!answer.ok) return setProblem(problemOf(answer.body));
+    router.refresh();
+  };
+
+  const onDragStart = (event: DragStartEvent) => setDragging(String(event.active.id).replace(/^person:/, ""));
+  const onDragEnd = (event: DragEndEvent) => {
+    setDragging(null);
+    const uid = String(event.active.id).replace(/^person:/, "");
+    const over = event.over ? String(event.over.id) : "";
+    if (over.startsWith("group:")) attempt(uid, over.slice("group:".length));
+  };
+
+  const pendingPerson = pending ? view.people[pending.uid] : null;
+  const quiet = shown.quiet.map((id) => view.groups[id]).filter((group): group is BoardGroupView => Boolean(group));
+  const columns = shown.columns.map((id) => view.groups[id]).filter((group): group is BoardGroupView => Boolean(group));
+  const options = view.choices.map((each) => ({ value: each.choice, label: each.label, count: each.count }));
+
+  const beside = (
+    <div className={styles.beside}>
+      <span className={styles.placed}>{view.placedLine}</span>
+      <span className={styles.showAs} role="group" aria-label={SHOW_AS_LABEL}>
+        <span className={`${styles.showAsChoice} ${styles.showAsChosen}`} aria-current="true">
+          {BOARD}
+        </span>
+        <button type="button" className={styles.showAsChoice} disabled>
+          {WEEK}
+        </button>
+      </span>
+    </div>
+  );
+
+  return (
+    <GroupsFrame views={views} beside={beside}>
+      <div className={styles.page}>
+        <section className={styles.weekCard} aria-labelledby="placing-week-title">
+          <div className={styles.weekHead}>
+            <h2 id="placing-week-title" className={styles.title}>
+              {NOT_PLACED_FREE}
+            </h2>
+          </div>
+          <div className={styles.switchRow}>
+            <CampusSwitch options={options} value={choice} onChange={choose} />
+            {shown.split ? (
+              <span className={styles.legend}>
+                <span className={styles.legendItem}>
+                  <span className={styles.keyMain} aria-hidden="true" />
+                  {MAIN_CAMPUS_IS_HERE}
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={styles.keyAlso} aria-hidden="true" />
+                  {MORE_WHO_CAN_ALSO_GET_HERE}
+                </span>
+              </span>
+            ) : null}
+          </div>
+          <div className={styles.weekTable}>
+            <WeekHours caption={NOT_PLACED_FREE} hours={view.hours} days={view.days} cells={shown.cells} groups={shown.outlines} of={shown.of} split={shown.split} />
+          </div>
+          {shown.best ? (
+            <p className={styles.best}>
+              <strong>{shown.best.slot}</strong>
+              {shown.best.rest}
+            </p>
+          ) : null}
+        </section>
+
+        {pending && pendingPerson ? (
+          <Notice
+            tone="warning"
+            role="alert"
+            title={pending.bars.map((bar) => bar.lead).join(" ")}
+            actions={
+              <>
+                <Button variant="secondary" disabled={busy} onClick={() => setPending(null)}>
+                  {leaveUnplacedWords(pendingPerson.firstName)}
+                </Button>
+                <Button disabled={busy} onClick={() => void place(pending.uid, pending.groupId)}>
+                  {PLACE_ANYWAY}
+                </Button>
+              </>
+            }
+          >
+            {NOBODY_IS_EMAILED}
+          </Notice>
+        ) : null}
+        {problem ? (
+          <p className={`${styles.line} ${styles.danger}`} role="alert">
+            {problem}
+          </p>
+        ) : null}
+
+        <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+          <div className={[styles.board, picked ? styles.boardWithPanel : ""].filter(Boolean).join(" ")}>
+            <section className={styles.notPlaced} aria-labelledby="placing-not-placed">
+              <div className={styles.notPlacedHead}>
+                <h3 id="placing-not-placed" className={styles.groupName}>
+                  {NOT_PLACED_HEADING}
+                </h3>
+                <Badge tone="warning">{shown.notPlacedCount}</Badge>
+              </div>
+              <p className={`${styles.line} ${styles.quiet}`}>{shown.notPlacedLine}</p>
+              {view.heldBackLine ? <p className={`${styles.line} ${styles.quiet}`}>{view.heldBackLine}</p> : null}
+              {shown.sections.map((section) => (
+                <div key={section.heading ?? "everybody"} className={styles.section}>
+                  {section.heading ? <h4 className={styles.sectionHeading}>{section.heading}</h4> : null}
+                  <ul className={styles.cards}>
+                    {section.uids.map((uid) => {
+                      const person = view.people[uid];
+                      const card = shown.cards[uid];
+                      if (!person || !card) return null;
+                      return <PersonCard key={uid} person={person} card={card} picked={pickedUid === uid} onPick={() => setPickedUid(pickedUid === uid ? null : uid)} />;
+                    })}
+                  </ul>
+                </div>
+              ))}
+              {shown.elsewhere.map((line) => (
+                <p key={line} className={`${styles.line} ${styles.quiet}`}>
+                  {line}
+                </p>
+              ))}
+              {view.offers ? <p className={`${styles.line} ${styles.quiet}`}>{view.offers}</p> : null}
+            </section>
+
+            {view.noGroups ? (
+              <section className={styles.noGroups}>
+                <p className={styles.line}>{NO_GROUPS_INTAKE}</p>
+                <Link href={`${boardHref}/sessions`} className={styles.link}>
+                  {GO_TO_ALL_GROUPS}
+                </Link>
+              </section>
+            ) : (
+              <div className={styles.columns}>
+                {columns.map((group) => (
+                  <GroupColumn
+                    key={group.id}
+                    group={group}
+                    pickedPerson={picked}
+                    pending={pending?.groupId === group.id}
+                    pendingName={pendingPerson?.name ?? ""}
+                    onPick={(uid) => setPickedUid(pickedUid === uid ? null : uid)}
+                    onPlaceHere={() => picked && attempt(picked.uid, group.id)}
+                    busy={busy}
+                  />
+                ))}
+              </div>
+            )}
+
+            {quiet.length > 0 ? (
+              <aside className={styles.elsewhere} aria-labelledby="placing-elsewhere">
+                <h3 id="placing-elsewhere" className={styles.sectionHeading}>
+                  {AT_ANOTHER_CAMPUS}
+                </h3>
+                <ul className={styles.quietList}>
+                  {quiet.map((group) => (
+                    <QuietCard key={group.id} group={group} />
+                  ))}
+                </ul>
+                <button type="button" className={styles.link} onClick={() => choose("all")}>
+                  {SHOW_ALL_CAMPUSES}
+                </button>
+              </aside>
+            ) : null}
+
+            {picked ? (
+              <Panel
+                key={picked.uid}
+                view={view}
+                person={picked}
+                chart={charts === null ? undefined : (charts[picked.uid] ?? null)}
+                busy={busy}
+                onClose={() => setPickedUid(null)}
+                onPlace={(groupId) => attempt(picked.uid, groupId)}
+                onHold={(held) => void hold(picked.uid, held)}
+                roundApi={roundApi}
+              />
+            ) : null}
+          </div>
+          <DragOverlay>{dragging && view.people[dragging] ? <span className={styles.ghost}>{view.people[dragging].name}</span> : null}</DragOverlay>
+        </DndContext>
+
+        {view.foot.pills.length > 0 ? (
+          <footer className={styles.foot}>
+            <ul className={styles.pills}>
+              {view.foot.pills.map((pill) => (
+                <li key={pill.text}>
+                  <Badge tone={PILL_TONE[pill.tone]}>{pill.text}</Badge>
+                </li>
+              ))}
+            </ul>
+            {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
+          </footer>
+        ) : null}
+      </div>
+    </GroupsFrame>
+  );
+}
