@@ -33,7 +33,8 @@ import styles from "./IntakeFrame.module.css";
  *
  * Drawn for whoever the head's own gate let in (an admin, the intake's lead,
  * or its reviewer, `loadHubProgrammeForStaff`). A reviewer's line says where
- * the applications stand and nothing of the run, and their bar is Review.
+ * the applications stand and nothing of the run, and their bar is Review
+ * (none at all on a course people join by invitation, which has no Review).
  */
 export async function intakeFrame({
   db,

@@ -116,13 +116,16 @@ async function perCourseTerms(db: Firestore): Promise<TermRead[]> {
 /**
  * The weeks a new intake of the course starts with (its page's weekly themes,
  * as adding the course to a term writes them), read as an intake's settings
- * read them: a timeline that is still exactly this is no plan of the intake's
- * own.
+ * read them: a timeline that is still exactly one of these is no plan of the
+ * intake's own. Two, because the part they make is named from the course's
+ * title: cut at a whole word now, and at the limit wherever that fell for an
+ * intake made before.
  */
-export async function courseWeeksOf(db: Firestore, courseId: string): Promise<Timeline> {
+export async function courseWeeksOf(db: Firestore, courseId: string): Promise<Timeline[]> {
   const [courseSnap, pageSnap] = await Promise.all([db.collection("courses").doc(courseId).get(), db.collection("coursePages").doc(courseId).get()]);
   const title = courseSnap.exists ? normalizeCourse(courseSnap.id, courseSnap.data() ?? {}).title : "";
-  return normaliseIntakeSettings("course-weeks", { timeline: timelineFromThemes(title, pageSnap.exists ? pageSnap.data() : undefined) }).timeline;
+  const page = pageSnap.exists ? pageSnap.data() : undefined;
+  return (["whole-word", "at-limit"] as const).map((cut) => normaliseIntakeSettings("course-weeks", { timeline: timelineFromThemes(title, page, cut) }).timeline);
 }
 
 /** Whether two timelines say the same, as their normaliser reads them. */
@@ -139,14 +142,14 @@ export type StartFromRead = {
 };
 
 /** Whether the intake has anything set that Start from would fill. */
-function somethingSet(read: StartFromRead, courseWeeks: Timeline): boolean {
+function somethingSet(read: StartFromRead, courseWeeks: readonly Timeline[]): boolean {
   const { entry, settings, settingsData, run } = read;
   const dates = [entry.opensAt, entry.applyBy, entry.rollingEndsAt, entry.resultsBy, entry.week1, run?.groupsGoOutOn ?? null].some((value) => value !== null);
   const places = entry.places !== null || settings.peoplePerGroup !== null || settingsData?.sessionsMode !== undefined;
   // A new intake joins by its form: any other way was set by somebody.
   const joining = entry.joinMode !== "form";
   const timeline = settings.timeline;
-  const ownTimeline = (timeline.phases.length > 0 || timeline.weeks.length > 0) && !sameTimeline(timeline, courseWeeks);
+  const ownTimeline = (timeline.phases.length > 0 || timeline.weeks.length > 0) && !courseWeeks.some((weeks) => sameTimeline(timeline, weeks));
   const ownPlan = (run?.weekPlan ?? []).some((slot) => slot.kind === "week");
   return dates || entry.datesUnreadable || places || joining || ownTimeline || ownPlan;
 }
@@ -157,7 +160,7 @@ function somethingSet(read: StartFromRead, courseWeeks: Timeline): boolean {
  * Start from only when this is null; the writer asks it again of what its own
  * transaction read.
  */
-export function startRefusal(read: StartFromRead, courseWeeks: Timeline): string | null {
+export function startRefusal(read: StartFromRead, courseWeeks: readonly Timeline[]): string | null {
   if (read.entry.applications !== "draft") return ALREADY_OPENED;
   if (read.settings.startedFrom) return ALREADY_STARTED;
   if (somethingSet(read, courseWeeks)) return ALREADY_SET;

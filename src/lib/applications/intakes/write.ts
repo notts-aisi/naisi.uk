@@ -244,19 +244,26 @@ const FIRST_PHASE_ID = "course-weeks";
  * title, blurb becoming number, title, summary), all in one phase named for
  * the course, in the course's own colour. A course page with no themes gives
  * a timeline with nothing on it.
+ *
+ * The phase's name is the course's title cut at the last whole word that fits
+ * (`shortNameFrom`). An intake made before was given the title cut at the
+ * limit wherever that fell (`cut: "at-limit"`), which Start from still reads
+ * as the course's own weeks (`courseWeeksOf`).
  */
 export function timelineFromThemes(
   courseTitle: string,
   page: unknown,
+  cut: "whole-word" | "at-limit" = "whole-word",
 ): { phases: TimelinePhase[]; weeks: TimelineWeek[] } {
   const themes = sanitizeWeeklyThemes((page as { weeklyThemes?: unknown } | null | undefined)?.weeklyThemes)
     .slice(0, INTAKE_LIMITS.maxTimelineWeeks);
   if (themes.length === 0) return { phases: [], weeks: [] };
+  const name = cut === "whole-word" ? shortNameFrom(courseTitle, INTAKE_LIMITS.phaseName) : courseTitle.trim().slice(0, INTAKE_LIMITS.phaseName);
   return {
     phases: [
       {
         id: FIRST_PHASE_ID,
-        name: courseTitle.trim().slice(0, INTAKE_LIMITS.phaseName) || "The course",
+        name: name || "The course",
         colour: "programme",
       },
     ],

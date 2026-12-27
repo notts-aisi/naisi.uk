@@ -54,6 +54,8 @@ export default function IntakeTabs({
     );
   }, [active]);
 
+  // No tab to draw (a reviewer on a course people join by invitation): no bar.
+  if (tabs.length === 0) return null;
   return (
     <div ref={box} className={styles.tabs}>
       <SectionTabs

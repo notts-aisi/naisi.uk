@@ -497,16 +497,12 @@ export function headLineOf(facts: StandsFacts, places: number | null, now: Date,
 /**
  * THE HEAD'S LINE FOR A REVIEWER, who opens the applications alone: where
  * the applications stand, from the intake's switch and dates, and nothing the
- * run's records say. While applications roll in it says what the staff head
- * says: the day early decisions are due by, unless nobody applied by the
- * deadline (`earlyRound` 0, a count, nothing read of any application).
+ * run's records say. Nor anything of applications they may not read: while
+ * applications roll in it says the day early decisions are due by whether or
+ * not anybody applied by the deadline, which a reviewer given a batch has no
+ * way to know (the staff head leaves the day out when nobody did).
  */
-export function reviewerHeadLineOf(
-  facts: Pick<StandsFacts, "status" | "applyBy" | "resultsBy">,
-  places: number | null,
-  now: Date,
-  earlyRound: number | null = null,
-): string[] {
+export function reviewerHeadLineOf(facts: Pick<StandsFacts, "status" | "applyBy" | "resultsBy">, places: number | null, now: Date): string[] {
   const parts: (string | null)[] = [];
   const { stand, words } = applicationsStandOf(facts);
   switch (stand) {
@@ -520,9 +516,7 @@ export function reviewerHeadLineOf(
     case "rolling":
       parts.push(
         words,
-        facts.resultsBy && isValidDateKey(facts.resultsBy) && londonDateKey(now) <= facts.resultsBy && earlyRound !== 0
-          ? `Early decisions by ${day(facts.resultsBy)}`
-          : null,
+        facts.resultsBy && isValidDateKey(facts.resultsBy) && londonDateKey(now) <= facts.resultsBy ? `Early decisions by ${day(facts.resultsBy)}` : null,
       );
       break;
   }

@@ -113,6 +113,17 @@ export function bodyOfForm(state: IntakeFormState, from: IntakeFormState | null)
   return { ok: true, body };
 }
 
+/**
+ * A refusal from the intake's route in the labels of these fields. The route
+ * names a field by the label the intake's own pages (its guided page and
+ * Settings) give it, and these fields give one of them another: "Decisions
+ * by" there is "Results by" here. Every other field the route names has the
+ * same label on both.
+ */
+export function inTheseFieldsWords(text: string): string {
+  return text.replace(/^Decisions by\b/, "Results by");
+}
+
 /** The fields of the form a server sentence can be about. */
 export type FieldKey = "lead" | "joinMode" | "opens" | "applyBy" | "results" | "week1" | "places";
 

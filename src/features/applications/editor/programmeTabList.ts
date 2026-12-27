@@ -79,7 +79,7 @@ export function programmeTabs(input: TabInput): Tab[] {
 
 /** What an intake's bar is drawn from: who is reading, and what the intake's records say it has. */
 export type IntakeTabInput = {
-  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone. */
+  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone (nothing on a course joined by invitation). */
   groupsOpen: boolean;
   /** A place or an invitation has been sent on the intake. */
   offerSent: boolean;
@@ -137,11 +137,12 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *    its own page (`settings`); a combined form's (`setup`) is unchanged.
  *
  * No Overview (Home is the intake's first page). A reviewer is shown Review
- * alone, as today.
+ * alone, as today, and nothing on a course people join by invitation, which
+ * has no Review.
  */
 export function intakeTabs(input: IntakeTabInput): Tab[] {
   const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null, invitation = false } = input;
-  if (!groupsOpen) return [{ segment: "review", label: "Review" }];
+  if (!groupsOpen) return invitation ? [] : [{ segment: "review", label: "Review" }];
   const tabs: Tab[] = [
     { segment: "home", label: "Home" },
     { segment: "review", label: "Review" },

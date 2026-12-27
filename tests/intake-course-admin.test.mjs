@@ -978,4 +978,38 @@ describe("the screens", () => {
     assert.equal(formState.fieldOfError("Places is a whole number, or empty for no limit."), "places");
     assert.equal(formState.fieldOfError("That did not save. Try again."), null);
   });
+
+  test("a refusal of the route that opens with a field's name names it as the page it is shown on does: Decisions by there, Results by here", () => {
+    /** Every label a file gives a field, "Results by (shown on the page)" read as "Results by". */
+    const labelsIn = (...parts) => {
+      const source = readFileSync(join(import.meta.dirname, "..", "src", "features", ...parts), "utf8");
+      const out = new Set();
+      for (const m of source.matchAll(/\blabel=(?:"([^"]+)"|\{([^}]*)\})/g)) {
+        for (const text of m[1] ? [m[1]] : [...m[2].matchAll(/"([^"]+)"/g)].map((q) => q[1])) out.add(text.replace(/ \(shown on the page\)$/, ""));
+      }
+      return out;
+    };
+    const intakePages = new Set([...labelsIn("applications", "intakeSetUp", "DatesFields.tsx"), ...labelsIn("applications", "intakeSetUp", "PlacesFields.tsx")]);
+    const thisTab = labelsIn("courses", "IntakeFields.tsx");
+    assert.ok(intakePages.has("Decisions by") && thisTab.has("Results by"), "the two labels of one field");
+    const opening = (sentence, labels) => [...labels].find((label) => sentence.startsWith(`${label} `)) ?? null;
+    const either = new Set([...intakePages, ...thisTab]);
+    let checked = 0;
+    // Every sentence the route refuses with that opens with a field's name, and is about a field this tab has.
+    for (const sentence of [...Object.values(write), ...Object.values(parse)].filter((value) => typeof value === "string")) {
+      if (!opening(sentence, either) || formState.fieldOfError(sentence) === null) continue;
+      checked += 1;
+      assert.ok(opening(sentence, intakePages), `the intake's own pages have no field called as "${sentence}" says`);
+      const here = formState.inTheseFieldsWords(sentence);
+      assert.ok(opening(here, thisTab), `this tab has no field called as "${here}" says`);
+    }
+    assert.ok(checked >= 2, `${checked} sentences checked`);
+    assert.equal(formState.inTheseFieldsWords(write.RESULTS_BEFORE_DEADLINE), "Results by cannot be before the apply-by day.");
+    assert.equal(formState.fieldOfError(formState.inTheseFieldsWords(write.RESULTS_BEFORE_DEADLINE)), "results");
+    assert.equal(formState.inTheseFieldsWords(write.CLOSE_AFTER_OPEN), write.CLOSE_AFTER_OPEN);
+    // The tab shows every sentence the route answers with, and the one the add flow left for it, in its own labels.
+    const tab = src("IntakeTab.tsx");
+    assert.match(tab, /text: err instanceof Error \? inTheseFieldsWords\(err\.message\)/);
+    assert.match(tab, /return reason === null \? null : inTheseFieldsWords\(reason\);/);
+  });
 });
