@@ -313,6 +313,8 @@ export const REDIRECTS = {
   programmeQuestion: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/question",
   /** A programme's Overview: where its own address forwards an admin and its lead (second pass). */
   programmeOverview: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/overview",
+  /** A programme's own address: where an intake's home sends a programme on a combined form, which has no home (second pass). */
+  programmeAddress: "/admin/admissions/forms/[roundId]/programmes/[programmeId]",
   /**
    * A programme's People in groups, where Circles' old address forwards an admin and its lead
    * (second pass), shown as Rings: the battery reads a redirect's path alone, `?show=rings` is held
@@ -893,11 +895,12 @@ export const ROUTES = {
       expect: adminOnly(200, { lead: 200 }),
       fields: ["terms"],
       why:
-        "The programmes the menu lists under Programmes, asked once by the shell: answered to an admin and to an " +
+        "The courses the menu lists under Courses, asked once by the shell: answered to an admin and to an " +
         "account named on a form that still stands (readsProgrammesFor, the flag the admissions tree reads, which " +
         "appointing the lead persona sets), and refused to everybody else before anything is read, an approveCourse " +
-        "holder on no form included. The answer is names, Overview addresses, term headings and Review counts: an " +
-        "admin every programme of a term that is not over, a lead the ones they lead, a reviewer none. It writes nothing.",
+        "holder on no form included. The answer is names, addresses, term headings and Review counts: on a combined " +
+        "form an admin every programme of a term that is not over, a lead the ones they lead, a reviewer none; on a " +
+        "per-course term an admin every intake, a lead and a reviewer their own (roleOnIntake). It writes nothing.",
     },
   },
   "/api/admissions/forms": {
@@ -5873,6 +5876,15 @@ export const PAGES = {
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's home is its lead's and an " +
+      "admin's, through the list of everybody's gate, so a reviewer is sent to Review before anything of the intake's people " +
+      "is read, and a programme the caller has no role on, or one that does not exist, renders 'there is no programme here' " +
+      "with a 200. The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree " +
+      "reads), and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -9403,6 +9415,20 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": programmePage("the Times view."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": programmePage("the Facilitators view."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": programmePage("everybody who holds a place, by name, with their replies."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("programmeAddress", "An admin, on a programme of a combined form, which has no home: sent to the programme's own address, which forwards to its Overview."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("programmeAddress", "The programme's own lead, on a combined form, which has no home: sent to the programme's own address, which forwards to its Overview."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": programmePage("the Overview of the run it names."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview/certificates": programmePage("the preview of its certificates."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance": programmePage("every register of the run."),

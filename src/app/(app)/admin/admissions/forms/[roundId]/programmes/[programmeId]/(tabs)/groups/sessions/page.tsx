@@ -10,6 +10,7 @@ import { publishLinkWords } from "@/features/applications/groups/peopleInGroupsW
 import { ADD_A_GROUP } from "@/lib/courses/groupTimes/words";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { addGroupOffer } from "@/lib/courses/groupTimes/offer";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import { loadAllGroups } from "@/lib/courses/allGroups/load";
@@ -73,7 +74,7 @@ export default async function ProgrammeAllGroupsPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
   // How People in groups was shown when this view was opened from it, carried on by every way back to it.
   const show = boardShowOf(query?.show);
@@ -83,6 +84,7 @@ export default async function ProgrammeAllGroupsPage({
       programmeId={view.programmeId}
       current="sessions"
       pitches={view.pitchingWeek !== null || view.hasTeams}
+      perCourse={isPerCourseReading(outcome.form)}
       show={show}
     />
   );
@@ -114,9 +116,12 @@ export default async function ProgrammeAllGroupsPage({
     <GroupsFrame
       views={views}
       beside={
-        <Link href={withShow(`${groupsPath(view.roundId, view.programmeId)}/publish`, show)} className={shared.btn}>
-          {publishLinkWords(view.viewer)}
-        </Link>
+        // What Publish sends, drawn only where Publish opens: not yet for an intake.
+        hubPageOpens(perCourse, "groups/publish") ? (
+          <Link href={withShow(`${groupsPath(view.roundId, view.programmeId)}/publish`, show)} className={shared.btn}>
+            {publishLinkWords(view.viewer)}
+          </Link>
+        ) : null
       }
     >
       <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} perCourse={perCourse} />
@@ -126,8 +131,9 @@ export default async function ProgrammeAllGroupsPage({
         view={groups}
         said={said}
         links={{
-          weekRooms: { href: weekRoomsPath(view.roundId, { programme: view.programmeId }), label: TO_WEEK_ROOMS },
-          termRooms: { href: termRoomsPath(view.roundId, view.programmeId), label: TO_TERM_ROOMS },
+          // The term's room pages read the combined form alone and say there is no programme here for an intake: not drawn for one.
+          weekRooms: perCourse ? null : { href: weekRoomsPath(view.roundId, { programme: view.programmeId }), label: TO_WEEK_ROOMS },
+          termRooms: perCourse ? null : { href: termRoomsPath(view.roundId, view.programmeId), label: TO_TERM_ROOMS },
           // Times' own Add a group, which Times draws only once decisions have gone out: before then, none.
           addGroup:
             !perCourse && view.decisionsSent ? { href: `${groupsViewPath(view.roundId, view.programmeId, "times")}?add=1`, label: ADD_A_GROUP } : null,

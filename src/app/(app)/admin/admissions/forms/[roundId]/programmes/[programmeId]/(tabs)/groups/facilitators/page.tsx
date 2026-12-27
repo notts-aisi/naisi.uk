@@ -5,6 +5,7 @@ import GroupsViews, { GroupsFrame } from "@/features/applications/groups/GroupsV
 import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -35,7 +36,7 @@ export default async function ProgrammeFacilitatorsPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
   const views = (
     <GroupsViews
@@ -43,6 +44,7 @@ export default async function ProgrammeFacilitatorsPage({
       programmeId={view.programmeId}
       current="facilitators"
       pitches={view.pitchingWeek !== null || view.hasTeams}
+      perCourse={isPerCourseReading(outcome.form)}
       show={boardShowOf(query?.show)}
     />
   );

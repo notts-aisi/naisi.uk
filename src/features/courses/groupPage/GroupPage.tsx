@@ -95,7 +95,8 @@ export type GroupPageLinks = {
   /** Today's way of writing to the group, where there is one for this viewer. */
   write: string | null;
   facilitators: string;
-  times: string;
+  /** The Groups tab's Times view, for "Set the time"; null where Times does not open (an intake's), and nothing is drawn. */
+  times: string | null;
   people: string;
   /** The programme's room route for this group. */
   roomPath: string;
@@ -558,11 +559,11 @@ export default function GroupPage({
                 >
                   {W.CHANGE}
                 </button>
-              ) : (
+              ) : links.times ? (
                 <Link href={links.times} className={styles.button}>
                   {W.SET_THE_TIME}
                 </Link>
-              )}
+              ) : null}
             </dd>
             )}
           </div>

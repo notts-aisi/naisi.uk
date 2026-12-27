@@ -1,4 +1,4 @@
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import RatingsBoard from "@/features/ratings/RatingsBoard";
 import styles from "@/features/ratings/ratings.module.css";
@@ -40,14 +40,15 @@ export default async function ProgrammeRatingsPage({
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
-      <Refusal
+      <ReviewerRefusal
+        roundId={roundId}
+        programmeId={programmeId}
+        perCourse={outcome.perCourse === true}
         title="Only the programme’s lead and admins can open Ratings"
-        href={`/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`}
-        action="Go to applications"
       >
         Ratings shows what each group’s facilitators said about their fellows, by name, so only the programme’s lead or an
         admin can open it.
-      </Refusal>
+      </ReviewerRefusal>
     );
   }
   const { view: run } = outcome;

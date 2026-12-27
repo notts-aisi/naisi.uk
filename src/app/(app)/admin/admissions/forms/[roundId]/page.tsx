@@ -39,7 +39,7 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * programme with who leads it and where its applications stand.
  *
  * Titled by the term's one name, the form's label ("Autumn 2026"), under the
- * crumb back to Programmes. For an admin and a programme's lead the card's
+ * crumb back to Courses. For an admin and a programme's lead the card's
  * first button opens the programme itself, on its Overview ("Open AGI
  * Strategy"): the two who open its groups (`opensProgrammeGroups`). A
  * reviewer's card keeps the applications as its first button.
@@ -111,7 +111,7 @@ export default async function TermPage({ params }: { params: Promise<{ roundId: 
   return (
     <ApplicationsRoot className={shared.page}>
       <nav className={shared.crumb} aria-label="Breadcrumb">
-        <Link href={PROGRAMMES_PATH}>Programmes</Link>
+        <Link href={PROGRAMMES_PATH}>Courses</Link>
       </nav>
       <header className={shared.head}>
         <div className={shared.headMain}>

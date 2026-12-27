@@ -889,8 +889,10 @@ describe("every email that says where a session is asks the week's campus", () =
       for (const match of code.matchAll(/courseNudgeSessionWhere\(([^;]*?)\)(?=[,;)\s]*$|,\s*$|\)\s*:|;)/gm)) calls.push([rel(src, file), match[0]]);
     }
     const outside = calls.filter(([file]) => file !== "lib/email/courseNudgeEmail.ts");
-    // The five readers that print a session's place: the reminders, Week N is open, the register's end, the programme overview and the explainers.
+    // The six readers that print a session's place: the reminders, Week N is open, the register's end, the programme
+    // overview, the explainers, and an intake's home's This week (each asks the same week's campus as its mode).
     assert.deepEqual(outside.map(([file]) => file).sort(), [
+      "lib/applications/intakes/home/load.ts",
       "lib/courses/explainers/schedule.ts",
       "lib/courses/nextWeekEmail.ts",
       "lib/courses/programmeOverview.ts",

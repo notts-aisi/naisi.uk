@@ -285,7 +285,12 @@ export async function makePitchingWorld(key = "__pitching") {
           "export function Refusal({ title, children, href, action }) {\n" +
           "  return h('section', { 'data-refusal': '' }, h('h1', null, title), h('p', null, children), h('a', { href }, action));\n" +
           "}\n" +
-          "export function NoProgrammeHere() { return h('section', { 'data-refusal': '' }, 'There is no programme here'); }",
+          "export function NoProgrammeHere() { return h('section', { 'data-refusal': '' }, 'There is no programme here'); }\n" +
+          // A reviewer's refusal, with the way back the real one draws.
+          "export function ReviewerRefusal({ roundId, programmeId, perCourse = false, title, action = 'Go to applications', children }) {\n" +
+          "  const href = '/admin/admissions/forms/' + encodeURIComponent(roundId) + '/programmes/' + encodeURIComponent(programmeId) + (perCourse ? '/review' : '/applications');\n" +
+          "  return Refusal({ title, children, href, action: perCourse ? 'Go to Review' : action });\n" +
+          "}",
       ],
     ]),
   });

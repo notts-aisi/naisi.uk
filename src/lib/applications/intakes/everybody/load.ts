@@ -78,11 +78,13 @@ import {
  *    account);
  *  - the accounts named, by id, in one read: the lead, the reviewers, the
  *    facilitators, anybody covering, and the people offered a place;
- *  - for an intake: the intake's applications (one equality on its two ids),
- *    and which of its places were sent as a second place in the term, off its
- *    own decisions, through the deciders' own reader (`readSecondPlacesSent`,
- *    which asks the reader's role on THIS intake again); never another
- *    intake's record;
+ *  - for an intake: the intake's applications sent a place or an invitation
+ *    (equalities on its two ids, and the result's outcome among the two),
+ *    and which of the places sent were sent as a second place, off those
+ *    people's own decisions read by their ids, through the deciders' own
+ *    reader (`readSecondPlacesSent`, which asks the reader's role on THIS
+ *    intake again); never another intake's record, and nothing that grows
+ *    with the applications nobody has sent anything;
  *  - for a programme on a combined form, once decisions have gone out: the
  *    form's sent applications and its decisions, as the People tab reads them.
  *
@@ -175,9 +177,22 @@ async function coversOf(db: Firestore, runId: string, now: Date): Promise<CoverF
 // The people offered a place
 // ---------------------------------------------------------------------------
 
-/** An intake's applications, by uid: those sent a place or an invitation. One equality on each of two fields. */
+/** The results that are a place or an invitation sent: the only applications the list has anybody from. */
+const SENT_OUTCOMES = ["accept", "invitation"];
+
+/**
+ * An intake's applications sent a place or an invitation, by uid: one
+ * equality on each of two fields and the result's outcome among the two, so
+ * the read is the people sent something and never grows with the
+ * applications nobody has sent anything.
+ */
 async function intakeApplicationsOf(db: Firestore, termId: string, intakeId: string): Promise<IntakeApplicationDoc[]> {
-  const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("intakeId", "==", intakeId).get();
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("result.outcome", "in", SENT_OUTCOMES)
+    .get();
   const out: IntakeApplicationDoc[] = [];
   for (const doc of snap.docs) {
     const application = normaliseIntakeApplication(doc.id, doc.data());
@@ -208,10 +223,13 @@ async function intakeParticipants(
   intakeId: string,
   seats: ReadonlyMap<string, SeatFact>,
   groups: ReadonlyMap<string, GroupRef>,
-  secondSent: ReadonlySet<string>,
+  secondSentOf: (acceptedUids: string[]) => Promise<ReadonlySet<string>>,
 ): Promise<ParticipantFact[]> {
   const out: ParticipantFact[] = [];
-  for (const application of await intakeApplicationsOf(db, termId, intakeId)) {
+  const applications = await intakeApplicationsOf(db, termId, intakeId);
+  // Which accepts went as a second place: off those people's own decisions alone.
+  const secondSent = await secondSentOf(applications.filter((application) => application.result?.outcome === "accept").map((application) => application.uid));
+  for (const application of applications) {
     const sent = intakeSentPlace(application);
     if (!sent) continue;
     out.push({
@@ -367,9 +385,7 @@ export async function loadEverybodyOnIntake(
   const groups = new Map(groupDocs.map((group) => [group.id, { id: group.id, name: groupNameOf(group) }] as const));
   const [participants, runLead] = await Promise.all([
     perCourse
-      ? readSecondPlacesSent(db, actor, form.round.id, programme.id).then((secondSent) =>
-          intakeParticipants(db, form.round.id, programme.id, seats, groups, secondSent),
-        )
+      ? intakeParticipants(db, form.round.id, programme.id, seats, groups, (uids) => readSecondPlacesSent(db, actor, form.round.id, programme.id, uids))
       : formParticipants(db, actor, form, programme, groupDocs, run?.id ?? null, seats, groups, now),
     // Who leads the programme naming the run, by the one door, only when a session was given to somebody.
     run && covers.length > 0 ? readRunLead(db, run.id) : Promise.resolve(null),
@@ -454,7 +470,7 @@ export async function hubPlacesOn(
   const run = await runOf(db, programme.runId);
   const seats = run ? await seatsOf(db, run.id) : new Map<string, SeatFact>();
   const holders = isPerCourseReading(form)
-    ? holdersOf(await intakeParticipants(db, form.round.id, programme.id, seats, new Map(), new Set()))
+    ? holdersOf(await intakeParticipants(db, form.round.id, programme.id, seats, new Map(), async () => new Set()))
     : await listPlaceHolders(db, form, programme.id);
   const out = new Map<string, HubSeat>();
   for (const holder of holders) {

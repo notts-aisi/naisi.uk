@@ -61,7 +61,7 @@ export default async function LeadGroupWeekPage({
   const db = getAdminDb();
   const door = db ? await openLeadDoor(db, user, roundId, programmeId, query.group) : null;
   if (!db || !door || door.kind === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (door.kind === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" />;
+  if (door.kind === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" perCourse={door.perCourse} />;
   if (door.kind === "blank") return <RunBlank view={door.view} />;
 
   // Every address here is a page of this site written out from ids, never from stored text.

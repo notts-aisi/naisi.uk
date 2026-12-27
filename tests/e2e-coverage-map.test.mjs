@@ -575,9 +575,9 @@ const NOT_COVERED = {
   },
   "/api/admissions/programmes/menu": {
     reason:
-      "The programmes the menu lists under Programmes: a read the shell asks once, whose failure leaves today's menu; tests/programmes-menu-home.test.mjs runs the route and the loader behind it as every kind of reader, with its reads counted, and the menu with no answer, a failed one and a slow one.",
+      "The courses the menu lists under Courses: a read the shell asks once, whose failure leaves today's menu; tests/programmes-menu-home.test.mjs runs the route and the combined form's loader as every kind of reader, with its reads counted, and the menu with no answer, a failed one and a slow one; tests/menu-courses.test.mjs runs the per-course term's intakes through the same route as an admin, a lead, a reviewer, somebody whose standing has lapsed and somebody on nothing.",
     coverWhen:
-      "When a browser spec walks a lead from the menu into their programme, which is the journey these entries start.",
+      "When a browser spec walks a lead or a reviewer from the menu into their course, which is the journey these entries start.",
   },
   "/api/admissions/forms": {
     reason:
@@ -2197,6 +2197,12 @@ const NOT_COVERED = {
       "Course hub: Publish's own page under a programme's Groups tab, reached from the Overview and from People in groups: its readiness check, the two emails and Publish's own buttons, for a programme's lead and admins. Its every caller, what it blocks and what it only warns, each against a real press, are executed by tests/course-hub-get-ready.test.mjs, the way there by tests/course-hub-people-in-groups.test.mjs, and it was checked by hand at 1440 and 390.",
     coverWhen:
       "When the groups-go-out spec presses Publish from a programme's Groups tab rather than from the run editor's board.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
+    reason:
+      "Course hub: an intake's home (the milestone line, Needs you, This week or the groups, and People) for an intake of a per-course term, its lead and admins. Who it opens for, every stage's line, the tabs beside it and what the server sends a lead are executed by tests/intake-home.test.mjs against the in-memory store, with the real page and loaders. No browser spec seeds an intake whose run is under way.",
+    coverWhen:
+      "When the emulator seed holds an intake with a sent offer and a run in its taught weeks, and a spec opens its home as the lead.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/copy": {
     reason:

@@ -7,6 +7,8 @@ import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import GroupPage from "@/features/courses/groupPage/GroupPage";
 import { isAddressableId } from "@/lib/addressableId";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import { loadGroupAttendance } from "@/lib/courses/groupAttendance/load";
 import { loadGroupPage } from "@/lib/courses/groupPage/load";
@@ -93,8 +95,10 @@ export default async function ProgrammeGroupPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
   const { view } = outcome;
+  // An intake of a per-course term: its first page is its home, and Times does not open for it.
+  const perCourse = isPerCourseReading(outcome.form);
   const tabPath = groupsPath(view.roundId, view.programmeId);
   if (!view.run) {
     return (
@@ -192,14 +196,15 @@ export default async function ProgrammeGroupPage({
         take={group.archived ? null : take}
         attendance={attendance.status === "ok" && attendance.view.viewer !== "facilitator" ? attendance.view : null}
         links={{
-          programme: `${base}/overview`,
+          programme: `${base}/${perCourse ? "home" : "overview"}`,
           groups: tabPath,
           // The register under this page: an admin and the programme's lead
           // take any session's register, in a facilitator's place or helping.
           register: `${base}/groups/${encodeURIComponent(group.id)}/register`,
           write: messages ? (own(messages.groups, group.id) ?? null) : null,
           facilitators: groupsViewPath(view.roundId, view.programmeId, "facilitators"),
-          times: groupsViewPath(view.roundId, view.programmeId, "times"),
+          // "Set the time" leads to Times, drawn only where Times opens.
+          times: hubPageOpens(perCourse, "groups/times") ? groupsViewPath(view.roundId, view.programmeId, "times") : null,
           people: tabPath,
           requests: REQUESTS_PATH,
           // Each name in the week's people opens that person's week in the reading view.

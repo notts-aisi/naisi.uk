@@ -508,7 +508,7 @@ const ROUND_SURFACES = {
     perCourseWhy:
       "one person's coursework for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
       "term of either kind; the person holds a place sent on the intake or a seat on its run, and the intake's lead " +
-      "is drawn no column of notes, whose route reads a combined form alone",
+      "is drawn the column of notes, as a programme's lead is, through the notes route that serves either kind",
     why:
       "one person's coursework on the programme, for its lead and admins. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
@@ -606,13 +606,24 @@ const ROUND_SURFACES = {
     perCourse: "serves",
     perCourseWhy:
       "a programme's own address for an intake of a per-course term too, through loadHubFormForStaff, which " +
-      "reads a term of either kind; it forwards an intake's admin and lead to Overview and its reviewer to " +
+      "reads a term of either kind; it forwards an intake's admin and lead to its home and its reviewer to " +
       "Review",
     why:
       "a programme's own address with no tab, which forwards to its Overview or its applications. It " +
       "reaches the round only through loadHubFormForStaff, which reads a combined form as the form's own " +
       "loader does and answers null for a round of the older kind, and the page then says there is no " +
       "programme here",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's home, for an admin and the intake's lead, through loadIntakeHome, which reads the term through the list of " +
+      "everybody's gate and then reads the intake as a term of its own kind (loadIntakeStanding); a reviewer is sent to Review",
+    why:
+      "an intake's home, which a programme on a combined form does not have: loadIntakeHome answers one as combined and the page " +
+      "forwards it to the programme's own address; a round of the older kind is no term to the hub's loader, and the page says " +
+      "there is no programme here",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview": {
     kind: "form",
@@ -3112,6 +3123,36 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/home/courses.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "lists the per-course terms (one equality on formVersion) and reads each through hubTermOf for the Courses page's cards " +
+        "of this term's intakes, each card's standing through loadIntakeStanding",
+      asks: 0,
+      proof: ["const form = hubTermOf(doc.id, doc.data());", "if (!form || form.formVersion !== PER_COURSE_FORM_VERSION) continue;"],
+      why:
+        "queries the per-course terms alone and reads each through hubTermOf, which asks the contract's questions; a combined form " +
+        "is left to its own cards (loadProgrammesList), and a round of the older kind is no term to it",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/home/standing.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads one intake of a per-course term, its dates and its switch, through readTerm, with the run it names, to work out " +
+        "where it stands for its head, its home and the Courses page",
+      asks: 0,
+      proof: ["const read = snap.exists ? readTerm(snap.id, snap.data()) : null;", 'if (!read || read.kind !== "per-course") return null;'],
+      why:
+        "reads a round by its id and asks it what it is through readTerm, which asks the contract's two questions; a combined form " +
+        "and a round of the older kind are answered as no intake before anything else is read",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/places.ts",
     {
       kind: "form",
@@ -5308,8 +5349,41 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/load.ts",
     {
-      doors: ["loadTermIntakes", "listCourseIntakes"],
-      why: "a term's intakes and a course's intakes across both kinds of term, for staff; nothing calls them yet",
+      // readEveryTerm added (December 2026): it hands every term of either
+      // kind on, so whoever calls it is a reader of a per-course term too.
+      doors: ["loadTermIntakes", "listCourseIntakes", "readEveryTerm"],
+      why:
+        "a term's intakes and a course's intakes across both kinds of term, for staff (nothing calls those two yet), " +
+        "and every term of either kind read (readEveryTerm), for the admin screens and the menu",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/menu.ts",
+    {
+      doors: ["loadIntakesMenu"],
+      why:
+        "the intakes the menu lists under Courses: every per-course term through readEveryTerm, each intake the " +
+        "caller has a role on (roleOnIntake, held to the bar of the role), by short name with the address its role " +
+        "opens, and its Review N through keptIntakeWaiting while it takes applications; it hands on names, " +
+        "addresses and counts, nothing else of the term",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/menuCounts.ts",
+    {
+      doors: ["keptIntakeWaiting"],
+      why:
+        "one reader's Review N on one intake, readIntakeWaiting's number kept for a minute per reader and intake; " +
+        "it hands on a whole number and nothing else of the term",
+    },
+  ],
+  [
+    "src/app/api/admissions/programmes/menu/route.ts",
+    {
+      doors: [],
+      why:
+        "the menu's courses for the caller: the combined form's programmes and, through loadIntakesMenu, the " +
+        "per-course terms' intakes the caller has a role on, after the same gate (readsProgrammesFor)",
     },
   ],
   [
@@ -5329,7 +5403,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/programmes/page.tsx",
-    { doors: [], why: "the list of per-course terms beside the programmes, for an admin, through listPerCourseTerms" },
+    { doors: [], why: "the Courses page: this term's intakes as cards through loadIntakeCards, and the list of per-course terms beside the programmes, for an admin, through listPerCourseTerms" },
   ],
   [
     "src/app/(app)/admin/courses/[courseId]/page.tsx",
@@ -5460,8 +5534,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/review/read.ts",
     {
-      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor"],
-      why: "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld",
+      doors: ["readIntakeList", "readIntakeApplication", "readReviewSetup", "readApplicantUids", "intakeRoleFor", "readIntakeWaiting"],
+      why:
+        "an intake's applications, one application and the review settings, each for the caller's role, read through loadWorld; " +
+        "and how many wait for the caller (readIntakeWaiting), by the same lists, for the menu",
     },
   ],
   [
@@ -5582,6 +5658,42 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/decide/places.ts",
     { doors: [], why: "one intake's number of places, places held and places answered coming; it hands on three numbers and nothing of the term" },
+  ],
+  // Where an intake stands, worked out for its head, its home and the Courses page.
+  [
+    "src/lib/applications/intakes/home/standing.ts",
+    {
+      doors: ["loadIntakeStanding"],
+      why:
+        "reads a per-course term as a term of its own kind (readTerm) for one intake's dates and switch, with its run, and hands " +
+        "on the intake's view and where it stands; for an admin, the intake's lead or its reviewer, whom the caller has gated",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/home/courses.ts",
+    {
+      doors: ["loadIntakeCards"],
+      why:
+        "the Courses page's cards for this term's intakes: the per-course terms through hubTermOf, each intake the reader has a role on " +
+        "asked at the point of use, and its standing; it hands on cards, one an intake",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/home/load.ts",
+    {
+      doors: ["loadIntakeHome"],
+      why:
+        "an intake's home: the list of everybody's gate first, then where the intake stands (loadIntakeStanding), and the run's records; " +
+        "it hands on the home's view of the intake, and answers a combined form's programme as combined",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx",
+    { doors: [], why: "an intake's home, through loadIntakeHome: an admin and the intake's lead, a reviewer to Review, a combined form to its own address" },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeFrame.tsx",
+    { doors: [], why: "the head and tabs over an intake's pages, from where the intake stands; it hands on a drawing and nothing of the term" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/route.ts",
@@ -6148,7 +6260,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx",
-    { doors: [], why: "the head of the hub's tabbed pages, drawn for an intake as for a programme" },
+    { doors: [], why: "the head of the hub's tabbed pages: a programme's as ever, and an intake's own head and tabs through intakeFrame" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/page.tsx",
@@ -6185,7 +6297,7 @@ const PER_COURSE_READERS = new Map([
   // asking somebody to facilitate (askContext) needs the people to ask.
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/page.tsx",
-    { doors: [], why: "a programme's own address, for an intake as for a programme: an admin and the lead to Overview, a reviewer to Review on an intake and to Applications on a combined form" },
+    { doors: [], why: "a programme's own address, for an intake as for a programme: an admin and the lead to an intake's home or a programme's Overview, a reviewer to Review on an intake and to Applications on a combined form" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions/page.tsx",
@@ -6317,7 +6429,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
-    { doors: [], why: "one person's coursework, for an intake as for a programme; an intake's lead is drawn no column of notes, whose route reads a combined form alone" },
+    { doors: [], why: "one person's coursework, for an intake as for a programme; an intake's lead is drawn the column of notes, through the notes route that serves either kind" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/page.tsx",

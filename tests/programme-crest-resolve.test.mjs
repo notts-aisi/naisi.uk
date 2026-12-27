@@ -80,6 +80,10 @@ const CREST_READERS = new Map([
     "src/features/courses/perCourse/IntakeCard.tsx",
     "hands ProgrammeMark the resolved crest the public reader projected, never a stored one",
   ],
+  [
+    "src/lib/applications/intakes/home/courses.ts",
+    "hands the Courses page's card the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
+  ],
 ]);
 
 /**

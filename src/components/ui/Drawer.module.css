@@ -46,6 +46,14 @@
   overscroll-behavior: contain;
 }
 
+/* A drawer whose contents space themselves (`flush`): only the notch and the
+   home indicator are kept clear. After `.panel`, so it wins at the same
+   specificity. */
+.panelFlush {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
 .panelOpen {
   transform: translateX(0);
 }

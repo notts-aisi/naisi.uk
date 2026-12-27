@@ -5,10 +5,12 @@ import home from "@/features/applications/editor/FormHome.module.css";
 import styles from "@/features/applications/editor/ProgrammesList.module.css";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import kit from "@/features/applications/kit/kit.module.css";
+import IntakeCards from "@/features/applications/intakeHome/IntakeCards";
 import MakeTermButton from "@/features/courses/MakeTermButton";
 import termStyles from "@/features/courses/courseAdmin.module.css";
 import { canRunTerm } from "@/lib/applications/access";
 import { listPerCourseTerms, type TermListing } from "@/lib/applications/intakes/adminLoad";
+import { loadIntakeCards, type IntakeCardsTerm } from "@/lib/applications/intakes/home/courses";
 import {
   loadProgrammesList,
   type ProgrammeCard,
@@ -19,8 +21,12 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 /**
- * PROGRAMMES: every programme of a term that is not over that this reader
- * may open, a section a term, then the terms that are over.
+ * COURSES: this term's intakes as cards, for a term whose courses each take
+ * their own applications (`loadIntakeCards`: an admin every intake, a lead
+ * the ones they lead, a reviewer the ones they review, each card opening the
+ * intake's home or the reviewer's queue); then every programme of a combined
+ * form that is not over that this reader may open, a section a term, drawn as
+ * it always was; then the terms that are over.
  *
  * Behind the admissions tree's gate, and asked of it again here. What is
  * listed is decided on the server (`loadProgrammesList`): an admin every
@@ -45,15 +51,17 @@ export default async function ProgrammesPage() {
   // alone: they have no programmes of their own on this page, and a lead or a
   // reviewer reads nothing of them here.
   const courseTerms: TermListing[] = db && admin ? await listPerCourseTerms(db) : [];
-  // The area's empty state is for somebody who may see no form at all.
-  const nothing = !list.anyForm;
+  // This term's intakes, for whoever has a role on one, asked at the point of use.
+  const intakeTerms: IntakeCardsTerm[] = db ? await loadIntakeCards(db, user) : [];
+  // The area's empty state is for somebody who may see no form and no intake at all.
+  const nothing = !list.anyForm && intakeTerms.length === 0;
 
   return (
     <ApplicationsRoot className={shared.page}>
       <header className={shared.head}>
         <div className={shared.headMain}>
           <div className={shared.titleRow}>
-            <h1 className={shared.title}>Programmes</h1>
+            <h1 className={shared.title}>Courses</h1>
           </div>
           {list.reader !== "none" && <p className={shared.lede}>{LEDE[list.reader]}</p>}
         </div>
@@ -83,6 +91,8 @@ export default async function ProgrammesPage() {
         </section>
       )}
 
+      <IntakeCards terms={intakeTerms} />
+
       {nothing ? (
         <section className={`${shared.card} ${shared.empty}`}>
           <h2 className={shared.cardTitle}>
@@ -108,10 +118,10 @@ export default async function ProgrammesPage() {
 
 const LEDE: Record<ProgrammesList["reader"], string> = {
   admin:
-    "Every programme of a term that isn’t over. Open one to run it: its groups, weeks, people and settings are all inside.",
-  lead: "The programmes you lead. Open one to run it.",
-  reviewer: "The programmes you review. Open one to read its applications.",
-  both: "The programmes you lead or review.",
+    "Every course of a term that isn’t over. Open one to run it: its groups, weeks, people and settings are all inside.",
+  lead: "The courses you lead. Open one to run it.",
+  reviewer: "The courses you review. Open one to read its applications.",
+  both: "The courses you lead or review.",
   none: "",
 };
 

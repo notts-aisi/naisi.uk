@@ -1,5 +1,5 @@
 import AnonymousAnswers from "@/features/anonymousFeedback/AnonymousAnswers";
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { readAnonymousAnswers } from "@/lib/anonymousFeedback/readers";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -33,13 +33,14 @@ export default async function ProgrammeAnonymousFeedbackPage({
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
-      <Refusal
+      <ReviewerRefusal
+        roundId={roundId}
+        programmeId={programmeId}
+        perCourse={outcome.perCourse === true}
         title="Only the programme’s lead and admins can read the anonymous answers"
-        href={`/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`}
-        action="Go to applications"
       >
         The answers to the programme’s anonymous form are read by its lead and NAISI’s admins alone.
-      </Refusal>
+      </ReviewerRefusal>
     );
   }
   const { view } = outcome;

@@ -1095,6 +1095,13 @@ const USERS = new Map([
       "arithmetic under test has to be the shipping arithmetic and not a copy of it",
   ],
   [
+    "menu-courses.test.mjs",
+    "executes src/layout/appNav.ts and the participant's course reader with nothing stubbed, because " +
+      "which sections and entries each reader is drawn, and which starts open, are decided by those " +
+      "functions; the intakes under Courses run through the real menu route and the Review tab's own " +
+      "reader on the handover world, with only the session and the Admin SDK handle faked",
+  ],
+  [
     "admin-one-shot-list-latest-read.test.mjs",
     "it runs `latestOnly.ts`, the gate the admin one-shot list reads through, which is a `.ts` " +
       "module with no imports: the gate under test has to be the shipping one and not a copy of it",

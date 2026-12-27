@@ -65,6 +65,10 @@ const STYLESHEETS = [
   "./PageHead.module.css",
   "./courseAdmin.module.css",
   "@/features/courses/courseAdmin.module.css",
+  // This term's intakes as cards: the crest, the kit's card, and the cards' own sheet.
+  "./BrandMark.module.css",
+  "./Card.module.css",
+  "./IntakeCards.module.css",
 ];
 
 const made = makeWorld("__programmesPage", [
@@ -566,7 +570,8 @@ describe("5. the pages", () => {
   test("the Programmes page, as an admin: the term, its cards and Earlier terms", async () => {
     const drawn = await draw(ProgrammesPage, "zach");
     assert.equal(drawn.to, null);
-    assert.match(drawn.text, /^Programmes Every programme of a term that isn’t over\. Open one to run it: its groups, weeks, people and settings are all inside\./);
+    // CHANGED ON PURPOSE: the page is called Courses now; what it says under the title, and every card of a combined form, are as before.
+    assert.match(drawn.text, /^Courses Every course of a term that isn’t over\. Open one to run it: its groups, weeks, people and settings are all inside\./);
     assert.match(drawn.text, /Autumn 2026 Running Every decision went out on Fri 23 Oct\. Autumn 2026’s term page/);
     assert.match(drawn.html, new RegExp(`<a href="${at(AGI, "overview")}" class="primary">Open AGI Strategy</a>`));
     assert.match(drawn.text, /Earlier terms None yet A term moves here once its last session is over, and its programmes leave the menu then\. Everything in it stays\./);
@@ -574,7 +579,7 @@ describe("5. the pages", () => {
 
   test("the Programmes page, as a lead: their programme, and no Earlier terms while there are none", async () => {
     const drawn = await draw(ProgrammesPage, "claudia");
-    assert.match(drawn.text, /^Programmes The programmes you lead\. Open one to run it\./);
+    assert.match(drawn.text, /^Courses The courses you lead\. Open one to run it\./);
     assert.match(drawn.text, /Fellowship AGI Strategy Lead: you /);
     assert.ok(!drawn.text.includes("Technical AI Safety"), "a lead was shown somebody else's programme");
     assert.ok(!drawn.text.includes("Earlier terms"));
@@ -582,7 +587,7 @@ describe("5. the pages", () => {
 
   test("the Programmes page, as a reviewer: the applications they read", async () => {
     const drawn = await draw(ProgrammesPage, "lloyd");
-    assert.match(drawn.text, /^Programmes The programmes you review\. Open one to read its applications\./);
+    assert.match(drawn.text, /^Courses The courses you review\. Open one to read its applications\./);
     assert.ok(drawn.html.includes(`href="${at(AGI, "applications")}"`));
     assert.ok(!drawn.html.includes("/overview"), "a reviewer was offered the Overview");
   });
@@ -608,10 +613,10 @@ describe("5. the pages", () => {
     });
   }
 
-  test("the term's page: titled by the term, its crumb Programmes, and Open first for whoever opens the groups", async () => {
+  test("the term's page: titled by the term, its crumb Courses, and Open first for whoever opens the groups", async () => {
     const asLead = await draw(TermPage, "claudia");
-    assert.match(asLead.html, /<a href="\/admin\/admissions\/programmes">Programmes<\/a>/);
-    assert.match(asLead.text, /Programmes Term Autumn 2026 /);
+    assert.match(asLead.html, /<a href="\/admin\/admissions\/programmes">Courses<\/a>/);
+    assert.match(asLead.text, /Courses Term Autumn 2026 /);
     assert.match(asLead.text, / Each lead decides their own programme\. Everyone hears together on /);
     assert.ok(!asLead.text.includes("Autumn 2026. Each lead"), "the lede still repeats the term's name");
     assert.match(asLead.html, new RegExp(`<a href="${at(AGI, "overview")}" class="primary">Open AGI Strategy</a>`));
@@ -649,7 +654,7 @@ describe("5. the pages", () => {
     assert.ok(!closed.includes("{children}"), "the closed admin area draws its children");
   });
 
-  test("every crumb under a term that says Programmes leads to the Programmes page, with the term's own name beside it", () => {
+  test("every crumb under a term that says Courses leads to the Courses page, with the term's own name beside it", () => {
     const SRC = join(import.meta.dirname, "..", "src");
     const files = [
       "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/layout.tsx",
@@ -661,10 +666,10 @@ describe("5. the pages", () => {
     for (const file of files) {
       const code = readFileSync(join(SRC, file), "utf8");
       assert.match(code, /<TermCrumb\b/, file);
-      assert.doesNotMatch(code, />\s*Programmes\s*<\/Link>/, `${file} still draws a Programmes link of its own`);
+      assert.doesNotMatch(code, />\s*(?:Programmes|Courses)\s*<\/Link>/, `${file} draws a link to the Courses page of its own`);
     }
     const crumb = readFileSync(join(SRC, "features", "applications", "editor", "TermCrumb.tsx"), "utf8");
-    assert.match(crumb, /<Link href=\{PROGRAMMES_PATH\}[^>]*>\s*Programmes\s*<\/Link>/);
+    assert.match(crumb, /<Link href=\{PROGRAMMES_PATH\}[^>]*>\s*Courses\s*<\/Link>/);
     assert.match(crumb, /<Link href=\{applicationFormPath\(roundId\)\}[^>]*>\s*\{termLabel\}\s*<\/Link>/);
   });
 });

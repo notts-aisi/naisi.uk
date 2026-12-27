@@ -1,0 +1,68 @@
+/*
+  The head and tabs over an intake's pages. The head is the kit's PageHead,
+  the tabs the kit's SectionTabs; this file only places them.
+*/
+
+.head {
+  margin-bottom: var(--space-5);
+}
+
+.crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A crumb's link is a way back: tall enough to press. */
+.crumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.crumb [aria-current="page"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem var(--space-3);
+  min-width: 0;
+}
+
+/* The worked-out line: where the intake stands. */
+.stands {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dot {
+  color: var(--color-text-faint);
+}
+
+.tabs {
+  min-width: 0;
+  margin-bottom: var(--space-6);
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  .tabs { margin-bottom: var(--space-5); }
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  /* The dots would start lines of their own once the facts wrap. */
+  .dot { display: none; }
+  .facts { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+}

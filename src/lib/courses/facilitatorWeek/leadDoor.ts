@@ -27,7 +27,8 @@ import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
  */
 export type LeadDoor =
   | { kind: "none" }
-  | { kind: "not-yours" }
+  /** `perCourse` as `loadHubProgrammeRun` answers it: true only for an intake, whose reviewer is sent to its Review tab. */
+  | { kind: "not-yours"; perCourse?: true }
   | { kind: "blank"; view: ProgrammeRunView }
   /** The run has no live group yet. */
   | { kind: "no-groups"; view: ProgrammeRunView }
@@ -50,7 +51,7 @@ export async function openLeadDoor(
 ): Promise<LeadDoor> {
   const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);
   if (outcome.status === "none") return { kind: "none" };
-  if (outcome.status === "not-yours") return { kind: "not-yours" };
+  if (outcome.status === "not-yours") return outcome.perCourse ? { kind: "not-yours", perCourse: true } : { kind: "not-yours" };
   const { view } = outcome;
   if (!view.run) return { kind: "blank", view };
   const runSnap = await db.collection("courseRuns").doc(view.run.id).get();

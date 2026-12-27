@@ -234,6 +234,10 @@ const STYLESHEETS = [
   "./RunHome.module.css",
   // The run home's head draws the programme's crest, or the emblem in its place.
   "./BrandMark.module.css",
+  // The head and tabs an intake of a per-course term is drawn under, which the tabs' layout imports.
+  "./PageHead.module.css",
+  "./SectionTabs.module.css",
+  "./IntakeFrame.module.css",
   // The pages a member uses every week share one stylesheet
   // (the programme page and its kin), by the three paths it is imported by.
   "./weekly/weekly.module.css",

@@ -442,6 +442,13 @@ const READERS = {
     proof: ["RegisterFact"],
     why: "the rollup's arithmetic, handed its facts by the mirror, which says a cancelled session was not held",
   },
+  "lib/applications/intakes/home/load.ts": {
+    kind: "told",
+    from: ["lib/courses/programmeAttendance.ts"],
+    via: ["facts", "sessionFacts"],
+    proof: ["listGroups(records, viewer, now, weeksOf(records))"],
+    why: "an intake's home reads each session's held off the Attendance tab's own facts (listGroups), which say a session cancelled through Change a session was not held",
+  },
   "lib/surveys/checkIns/lateMark.ts": {
     kind: "told",
     from: ["lib/surveys/checkIns/sessionRead.ts"],

@@ -77,6 +77,9 @@ const {
   PROGRAMME_ADDRESSES,
   programmeEntriesOf,
   reviewWords,
+  COURSES_SECTION,
+  LEARNING_ADDRESSES,
+  learningSectionsOf,
 } = await loadTs("layout/appNav.ts");
 const { facilitatorGuidePath } = await loadTs("lib/courses/facilitatorGuide/model.ts");
 
@@ -149,6 +152,43 @@ const TERMS = [
 ];
 const PROGRAMME_ENTRIES = programmeEntriesOf(TERMS);
 
+/**
+ * THE INTAKES UNDER COURSES, as built for a per-course term: one opening the
+ * intake's own address (an admin's or its lead's), one its Review tab (a
+ * reviewer's). Held through the same shapes.
+ */
+const intakeOf = (roundId, programmeId) => fillAddress(PROGRAMME_ADDRESSES.programme, { roundId, programmeId });
+const INTAKE_TERMS = [
+  {
+    heading: "Spring 2027",
+    programmes: [
+      { name: "Technical AI Safety", href: intakeOf("spring-t3", "tais"), review: 0 },
+      { name: "AGI Strategy", href: fillAddress(PROGRAMME_ADDRESSES.review, { roundId: "spring-t3", programmeId: "agi" }), review: 4 },
+    ],
+  },
+];
+const INTAKE_ENTRIES = programmeEntriesOf(INTAKE_TERMS);
+
+/**
+ * A COURSE SOMEBODY IS ON NOW, as a participant: a section of its own, made
+ * per person from `GET /api/courses/me`'s answer, held through the shapes its
+ * entries fill (`LEARNING_ADDRESSES`).
+ */
+const LEARNING_PARTS = learningSectionsOf([
+  { runId: "r-tais", title: "Technical AI Safety", week: 3 },
+  { runId: "r-agi", title: "AGI Strategy", week: null },
+]);
+const LEARNING_ENTRIES = LEARNING_PARTS.flatMap((part) => part.entries);
+
+/** The shape of `LEARNING_ADDRESSES` an address fills, or null. */
+function learningShapeOf(href) {
+  for (const shape of Object.values(LEARNING_ADDRESSES)) {
+    const pattern = new RegExp(`^${shape.replace(/\[\w+\]/g, "[^/]+")}$`);
+    if (pattern.test(href)) return shape;
+  }
+  return null;
+}
+
 /** The shape of `PROGRAMME_ADDRESSES` an address fills, or null. */
 function programmeShapeOf(href) {
   for (const shape of Object.values(PROGRAMME_ADDRESSES)) {
@@ -204,6 +244,17 @@ describe("every address in the menu is a page", () => {
     assert.equal(fillAddress(FACILITATING_ADDRESSES.guide, { courseId: "c-agi" }), facilitatorGuidePath("c-agi"));
     // A segment is filled as one segment, whatever an id holds.
     assert.equal(fillAddress(FACILITATING_ADDRESSES.group, { runId: "r 1", groupId: "g/2" }), "/learn/r%201/group/g%2F2");
+  });
+
+  test("each address a participant's course section leads to is a page, and each entry fills one of its shapes", () => {
+    for (const [name, shape] of Object.entries(LEARNING_ADDRESSES)) {
+      assert.ok(ROUTES.includes(shape), `${name}: no page.tsx under src/app/(app) answers at ${shape}`);
+    }
+    assert.ok(LEARNING_ENTRIES.length === 3, "the course sections were not built");
+    for (const entry of LEARNING_ENTRIES) {
+      assert.ok(learningShapeOf(entry.href), `${entry.label} leads to ${entry.href}, which fills no shape`);
+      assert.ok(!ENTRIES.some((e) => e.href === entry.href), `${entry.href} is also a fixed entry`);
+    }
   });
 
   test("no two entries share an address, and no group is empty", () => {
@@ -297,8 +348,12 @@ describe("every admin page file belongs to exactly one page of one section", () 
  *
  * `rules` restates the predicates in `AppShell.tsx` for one kind of person,
  * and section 5 below holds those predicates to their text, so the two cannot
- * part quietly. `courseAdmin` and `membershipAdmin` are the rules that leave
- * admins OUT on purpose: an admin reaches the same pages through a section.
+ * part quietly.
+ *
+ * CHANGED ON PURPOSE (December 2026): the menu is in sections, and People is
+ * a section of its pages for an admin, SU membership among them, so the rule
+ * that left admins out of the membership entry (`membershipAdmin`) became
+ * the page's own gate (`membership`), which admits an admin as well.
  */
 const NO_ACCESS = {
   isAdmin: false,
@@ -311,7 +366,7 @@ const AUDIENCES = [
   {
     who: "an admin",
     access: { isAdmin: true, canAuthorCourses: true, canAuthorRounds: true, isAdmissionsReviewer: false, canManageMembership: true },
-    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "adminOnly", "newsletter", "events", "admissions", "courseAdmin"],
+    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "adminOnly", "newsletter", "events", "admissions", "courseAdmin", "membership"],
   },
   {
     who: "a member who drafts courses",
@@ -345,7 +400,7 @@ const AUDIENCES = [
   {
     who: "an SU-recognised committee member who looks after SU membership",
     access: { ...NO_ACCESS, canManageMembership: true },
-    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "events", "membershipAdmin"],
+    rules: ["memberAndUp", "committeeAndUp", "suCommitteeAndUp", "events", "membership"],
   },
 ];
 
@@ -366,23 +421,38 @@ describe("every admin page somebody can open is lit in their own menu", () => {
 
   test("the most particular entry wins, then the section's", () => {
     const all = ENTRIES;
-    assert.equal(currentEntry(all, "/learn/run-1/weeks/2").label, "My programmes");
-    assert.equal(currentEntry(all, "/committee/tasks").label, "Committee tasks");
+    // CHANGED ON PURPOSE (December 2026): the menu's words for the same
+    // entries, in sections. Nothing here is lit on another page than before
+    // but the four People pages, each now its own entry.
+    assert.equal(currentEntry(all, "/learn/run-1/weeks/2").label, "My courses");
+    assert.equal(currentEntry(all, "/committee/tasks").label, "Tasks");
     assert.equal(currentEntry(all, "/tasks").label, "My work");
-    // Somebody shown both: the course pages belong to Courses, the rounds to Programmes.
+    // Somebody shown both: the course pages belong to Edit courses, the rounds to All courses.
     assert.equal(currentEntry(all, "/admin/courses/c1/runs/r1").href, "/admin/courses");
     assert.equal(currentEntry(all, "/admin/admissions").href, "/admin/admissions/programmes");
     // CHANGED ON PURPOSE (November 2026): the course pages left the
     // Programmes strip for a section of their own, and an admin is shown
     // Courses in the menu, lit on them; Programmes is lit on a term's pages.
     const admin = ENTRIES.filter((e) => AUDIENCES[0].rules.includes(e.rule));
-    assert.equal(currentEntry(admin, "/admin/courses/c1").label, "Courses");
-    for (const path of ["/admin/admissions/programmes", "/admin/admissions/forms/x", "/admin/admissions/forms/x/programmes/p/overview", "/admin/admissions/forms", "/admin/admissions/forms/x/form"]) {
-      assert.equal(currentEntry(admin, path).label, "Programmes", path);
+    assert.equal(currentEntry(admin, "/admin/courses/c1").label, "Edit courses");
+    for (const path of ["/admin/admissions/programmes", "/admin/admissions/forms/x", "/admin/admissions/forms/x/programmes/p/overview", "/admin/admissions/forms", "/admin/admissions/forms/x/form", "/admin/admissions/requests"]) {
+      assert.equal(currentEntry(admin, path).label, "All courses", path);
     }
-    assert.equal(currentEntry(admin, "/admin").label, "People");
-    assert.equal(currentEntry(admin, "/admin/membership").href, "/admin/members");
+    // People's pages, each its own entry: Join requests on its own address
+    // and nowhere beneath it, Accounts for the page of People with no entry.
+    assert.equal(currentEntry(admin, "/admin").label, "Join requests");
+    assert.equal(currentEntry(admin, "/admin/members").label, "Accounts");
+    assert.equal(currentEntry(admin, "/admin/members/u1").label, "Accounts");
+    assert.equal(currentEntry(admin, "/admin/membership").label, "SU membership");
+    assert.equal(currentEntry(admin, "/admin/subscriptions").label, "Mailing list");
+    assert.equal(currentEntry(admin, "/admin/collaborators").label, "Accounts");
     assert.equal(currentEntry(admin, "/admin/deliverability").label, "Settings");
+    // A course listed under Courses is lit on its own pages and never on a
+    // page of the section it is not under; All courses on the rest.
+    const listed = [...admin, ...PROGRAMME_ENTRIES, ...INTAKE_ENTRIES];
+    assert.equal(currentEntry(listed, "/admin/admissions/requests").label, "All courses");
+    assert.equal(currentEntry(listed, "/admin/admissions/forms/spring-t3/programmes/tais/review").label, "Technical AI Safety");
+    assert.equal(currentEntry(listed, "/admin/admissions/forms/spring-t3/programmes/agi/weeks/w01").label, "AGI Strategy");
     assert.equal(currentEntry(admin, "/admin/sources/some-slug").label, "Publicity");
     // The three reports kept their addresses beneath Surveys' and belong to
     // Reports: an entry that leads into one section is never lit on another's
@@ -413,9 +483,9 @@ describe("every admin page somebody can open is lit in their own menu", () => {
     ]) {
       assert.equal(label(one, path), "Group C", path);
     }
-    // My programmes keeps the rest of the course area, another group's draw among it.
+    // My courses keeps the rest of the course area, another group's draw among it.
     for (const path of ["/learn", "/learn/r-agi", "/learn/r-agi/weeks/2", "/learn/draw/g-other", "/learn/r-agi/group/g-other"]) {
-      assert.equal(label(one, path), "My programmes", path);
+      assert.equal(label(one, path), "My courses", path);
     }
     // The guide, on every page of the course's guide.
     for (const path of ["/learn/facilitator-guide/c-agi", "/learn/facilitator-guide/c-agi/week-2"]) {
@@ -430,10 +500,26 @@ describe("every admin page somebody can open is lit in their own menu", () => {
     for (const path of ["/learn/facilitator-guide", "/learn/facilitator-guide/c-tais", "/learn/facilitator-guide/c-agi/week-1"]) {
       assert.equal(currentEntry(courses, path).href, "/learn/facilitator-guide", path);
     }
-    // Somebody who facilitates nothing: the course area is My programmes, as it always was.
+    // Somebody who facilitates nothing: the course area is My courses, as it always was.
     for (const path of ["/learn/r-agi/group/g-c", "/learn/draw/g-c", "/learn/facilitator-guide/c-agi"]) {
-      assert.equal(label(member, path), "My programmes", path);
+      assert.equal(label(member, path), "My courses", path);
     }
+  });
+
+  test("a participant's course is lit on its own pages: This week on the week their group is on, Course home on the rest", () => {
+    const member = ENTRIES.filter((e) => e.rule === "memberAndUp");
+    const on = [...member, ...LEARNING_ENTRIES];
+    const label = (path) => currentEntry(on, path)?.href ?? null;
+    assert.equal(label("/learn/r-tais/weeks/3"), "/learn/r-tais/weeks/3");
+    assert.equal(label("/learn/r-tais/weeks/3/feedback"), "/learn/r-tais/weeks/3");
+    for (const path of ["/learn/r-tais", "/learn/r-tais/weeks/2", "/learn/r-tais/glossary", "/learn/r-tais/progress"]) {
+      assert.equal(label(path), "/learn/r-tais", path);
+    }
+    // The other course, in a break: its home, and no This week.
+    assert.equal(label("/learn/r-agi/weeks/1"), "/learn/r-agi");
+    // A course they are not on, and the list of every course, are My courses'.
+    assert.equal(label("/learn/r-other"), "/learn");
+    assert.equal(label("/learn"), "/learn");
   });
 });
 
@@ -448,14 +534,16 @@ describe("the programmes under Programmes", () => {
     assert.equal(menuFor([]), APP_NAV, "the menu with the answer missing is not APP_NAV itself");
   });
 
-  test("straight after the Programmes entry: each term's heading on its first programme, each opening the Overview", () => {
+  // CHANGED ON PURPOSE (December 2026): the courses are listed first in the
+  // Courses section, above All courses (the Programmes page) and Edit courses
+  // (the course pages), as the menu in sections draws them.
+  test("first in Courses: each term's heading on its first course, each opening the address it was given", () => {
     const menu = menuFor([], TERMS);
     assert.equal(menu.length, APP_NAV.length);
-    const run = menu[1].entries;
-    const at = run.findIndex((entry) => entry.href === "/admin/admissions/programmes");
-    assert.ok(at >= 0, "the Programmes entry left its group");
+    const at = menu.findIndex((group) => group.id === COURSES_SECTION);
+    const courses = menu[at].entries;
     assert.deepEqual(
-      run.slice(at + 1, at + 5).map((entry) => [entry.label, entry.heading ?? null, entry.review ?? null, entry.nested, entry.rule, entry.section]),
+      courses.slice(0, 4).map((entry) => [entry.label, entry.heading ?? null, entry.review ?? null, entry.nested, entry.rule, entry.section]),
       [
         ["AGI Strategy", "Autumn 2026", null, true, "admissions", "programmes"],
         ["Alignment", null, null, true, "admissions", "programmes"],
@@ -464,12 +552,16 @@ describe("the programmes under Programmes", () => {
       ],
     );
     // Every other entry is where it was.
-    assert.deepEqual(run.filter((entry) => !entry.nested), APP_NAV[1].entries);
-    assert.deepEqual([menu[0], menu[2]], [APP_NAV[0], APP_NAV[2]]);
+    assert.deepEqual(courses.filter((entry) => !entry.nested), APP_NAV[at].entries);
+    assert.deepEqual(courses.slice(4).map((entry) => entry.label), ["All courses", "Edit courses"]);
+    assert.deepEqual(menu.filter((group) => group.id !== COURSES_SECTION), APP_NAV.filter((group) => group.id !== COURSES_SECTION));
     assert.equal(reviewWords(3), "Review 3");
     // With the Facilitating part too, both are drawn and nothing else moves.
     const both = menuFor([C_ROW], TERMS);
-    assert.deepEqual([both.length, both[1].label, both[2].entries.length], [APP_NAV.length + 1, FACILITATING_LABEL, APP_NAV[1].entries.length + 4]);
+    assert.deepEqual(
+      [both.length, both[1].label, both.find((group) => group.id === COURSES_SECTION).entries.length],
+      [APP_NAV.length + 1, FACILITATING_LABEL, APP_NAV[at].entries.length + 4],
+    );
   });
 
   test("each address is a page, and each entry is lit anywhere under its programme and nowhere else", () => {
@@ -480,6 +572,15 @@ describe("the programmes under Programmes", () => {
       assert.equal(programmeShapeOf(entry.href), PROGRAMME_ADDRESSES.overview, `${entry.label} leads to ${entry.href}`);
       for (const also of entry.also ?? []) assert.equal(programmeShapeOf(also), PROGRAMME_ADDRESSES.programme, also);
     }
+    // An intake: its own address for an admin and its lead, lit beneath it;
+    // its Review tab for a reviewer, lit anywhere under the intake's address.
+    assert.deepEqual(
+      INTAKE_ENTRIES.map((entry) => [programmeShapeOf(entry.href), (entry.also ?? []).map(programmeShapeOf)]),
+      [
+        [PROGRAMME_ADDRESSES.programme, []],
+        [PROGRAMME_ADDRESSES.review, [PROGRAMME_ADDRESSES.programme]],
+      ],
+    );
     const programmes = ENTRIES.find((e) => e.href === "/admin/admissions/programmes");
     const entries = [...ENTRIES.filter((e) => e.rule === "memberAndUp"), programmes, ...PROGRAMME_ENTRIES];
     const lit = (path) => currentEntry(entries, path);
@@ -495,14 +596,14 @@ describe("the programmes under Programmes", () => {
     assert.equal(lit("/admin/admissions/forms/spring/pool"), programmes);
     // The phone's top bar names the programme.
     assert.equal(barTitleFor(lit(`${base}/overview`)), "AGI Strategy");
-    // The bar's own words are unchanged; Menu holds a programme's page.
-    assert.deepEqual(bottomBarFor(entries, null).map((word) => word.label), ["Home", "Programme", "Profile"]);
+    // The bar's own words; Menu holds a programme's page.
+    assert.deepEqual(bottomBarFor(entries, null).map((word) => word.label), ["Home", "Course"]);
   });
 
   test("the shell draws a term's heading, the nested row and Review, and asks only for somebody Programmes is drawn for", () => {
     const shell = read("layout", "AppShell.tsx");
     assert.match(shell, /useProgrammesMenu\(role === "admin" \|\| admissionsReviewer\)/);
-    assert.match(shell, /menuFor\(facilitating, programmeTerms\)/);
+    assert.match(shell, /menuFor\(facilitating, programmeTerms, learningCourses\)/);
     assert.match(shell, /\{entry\.heading && \(\s*<div className=\{`meta \$\{styles\.navTermLabel\}`\}>\{entry\.heading\}<\/div>/);
     assert.match(shell, /entry\.nested \? styles\.navNested : ""/);
     assert.match(shell, /<span className=\{styles\.navReview\}>\{reviewWords\(entry\.review\)\}<\/span>/);
@@ -593,7 +694,10 @@ describe("the phone's bottom bar offers nothing the menu does not", () => {
     }
   });
 
-  test("for everybody who facilitates nothing, the bar is the one it was, word for word", () => {
+  // CHANGED ON PURPOSE (December 2026): a member's bar is Home, Course,
+  // then Menu, as the design draws it. Course is the word Programme was, to
+  // the same address; Profile moved into Menu, the menu's first group.
+  test("for everybody who facilitates nothing, the bar is Home, Course, then Menu", () => {
     for (const { who, rules } of [...AUDIENCES, { who: "a member", rules: ["memberAndUp"] }]) {
       const entries = ENTRIES.filter((e) => rules.includes(e.rule));
       assert.deepEqual(
@@ -603,19 +707,34 @@ describe("the phone's bottom bar offers nothing the menu does not", () => {
       );
     }
     assert.deepEqual(
-      bottomBarFor(ENTRIES.filter((e) => e.rule === "memberAndUp"), null).map((word) => word.label),
-      ["Home", "Programme", "Profile"],
+      bottomBarFor(ENTRIES.filter((e) => e.rule === "memberAndUp"), null).map((word) => [word.label, word.href]),
+      [
+        ["Home", HOME_HREF],
+        ["Course", "/learn"],
+      ],
     );
+    assert.ok(APP_NAV[0].entries.some((entry) => entry.href === "/profile"), "Profile is in nobody's menu");
   });
 
-  test("a facilitator's bar: Home, Programme, Group, Guide, then Menu, with Profile inside Menu", () => {
+  test("a participant's bar: Course is lit on the pages of their course sections too", () => {
+    const member = ENTRIES.filter((e) => e.rule === "memberAndUp");
+    const on = [...member, ...LEARNING_ENTRIES];
+    const bar = bottomBarFor(on, null, LEARNING_ENTRIES);
+    assert.deepEqual(bar.map((word) => word.label), ["Home", "Course"]);
+    const lit = (path) => bar.filter((word) => word.lights.includes(currentEntry(on, path)?.href)).map((word) => word.label);
+    for (const path of ["/learn", "/learn/r-tais", "/learn/r-tais/weeks/3", "/learn/r-agi/weeks/2"]) assert.deepEqual(lit(path), ["Course"], path);
+    assert.deepEqual(lit("/dashboard"), ["Home"]);
+    assert.deepEqual(lit("/profile"), [], "Profile is not in the bar: Menu holds it");
+  });
+
+  test("a facilitator's bar: Home, Course, Group, Guide, then Menu, with Profile inside Menu", () => {
     const member = ENTRIES.filter((e) => e.rule === "memberAndUp");
     const one = bottomBarFor([...member, ...PARTS.oneGroup.entries], PARTS.oneGroup);
     assert.deepEqual(
       one.map((word) => [word.label, word.href, word.lights]),
       [
         ["Home", HOME_HREF, [HOME_HREF]],
-        ["Programme", "/learn", ["/learn"]],
+        ["Course", "/learn", ["/learn"]],
         [BAR_GROUP_LABEL, "/learn/r-agi/group/g-c", ["/learn/r-agi/group/g-c"]],
         [BAR_GUIDE_LABEL, "/learn/facilitator-guide/c-agi", ["/learn/facilitator-guide/c-agi"]],
       ],
@@ -636,12 +755,12 @@ describe("the phone's bottom bar offers nothing the menu does not", () => {
     const oneEntries = [...member, ...PARTS.oneGroup.entries];
     assert.deepEqual(lit(one, oneEntries, "/learn/r-agi/group/g-c/register"), ["Group"]);
     assert.deepEqual(lit(one, oneEntries, "/learn/draw/g-c"), ["Group"]);
-    assert.deepEqual(lit(one, oneEntries, "/learn/r-agi/weeks/2"), ["Programme"]);
+    assert.deepEqual(lit(one, oneEntries, "/learn/r-agi/weeks/2"), ["Course"]);
     assert.deepEqual(lit(one, oneEntries, "/learn/facilitator-guide/c-agi/week-2"), ["Guide"]);
     assert.deepEqual(lit(one, oneEntries, "/profile"), [], "Profile is not in a facilitator's bar: Menu holds it");
     const twoEntries = [...member, ...PARTS.twoGroups.entries];
     assert.deepEqual(lit(two, twoEntries, "/learn/pairs/g-d"), ["Groups"]);
-    assert.deepEqual(lit(two, twoEntries, "/learn"), ["Programme"]);
+    assert.deepEqual(lit(two, twoEntries, "/learn"), ["Course"]);
   });
 
   test("it starts at Home and leaves room for Menu at 360px", () => {
@@ -687,7 +806,14 @@ const ENTRY_RULES = {
   "/admin/admissions/programmes": ["admissions", "The admissions tree admits admins and whoever is named on a form or a round."],
   "/admin/courses": ["courseAdmin", "The course tree admits admins and a course grant; the course pages are a section of their own."],
   "/admin/members": ["adminOnly", "The (admin-only) group admits admins."],
-  "/admin/membership": ["membershipAdmin", "The membership tree admits the grant; an admin reaches it through People."],
+  // Added with the menu in sections (December 2026): People is a section of
+  // its pages, each the (admin-only) group's or the membership tree's.
+  "/admin": ["adminOnly", "Join requests is the (admin-only) group's own first page, which admits admins."],
+  "/admin/subscriptions": ["adminOnly", "The mailing list is in the (admin-only) group, which admits admins."],
+  "/admin/membership": [
+    "membership",
+    "The membership tree admits an admin and the manageMembership grant, as the admin strip's own gate for the page says.",
+  ],
   "/events/manage": ["events", "The events area is open to the committee and to a draft or approve grant."],
   "/messages": [
     "messages",
@@ -713,10 +839,27 @@ const ENTRY_RULES = {
     "facilitating",
     "The list of guides is drawn for the same people the part is, and gives anybody else the guide's own sentence.",
   ],
-  // The programmes under Programmes, made per person: held by the shape their entries fill.
+  // The courses under Courses, made per person: held by the shape their entries fill.
   [PROGRAMME_ADDRESSES.overview]: [
     "admissions",
-    "The Overview admits an admin and the programme's lead; the entry is drawn only for programmes the server lists for the reader, under the Programmes entry's own rule.",
+    "The Overview admits an admin and the programme's lead; the entry is drawn only for programmes the server lists for the reader, under the All courses entry's own rule.",
+  ],
+  [PROGRAMME_ADDRESSES.programme]: [
+    "admissions",
+    "An intake's own address, for an admin and its lead, whom the server lists it for (roleOnIntake), under the All courses entry's own rule.",
+  ],
+  [PROGRAMME_ADDRESSES.review]: [
+    "admissions",
+    "An intake's Review tab, for a reviewer of it with standing, whom the server lists it for (roleOnIntake), under the All courses entry's own rule.",
+  ],
+  // A participant's course, made per person: held by the shapes its entries fill.
+  [LEARNING_ADDRESSES.home]: [
+    "learning",
+    "A course's home admits its learners; the section is drawn only for a course the caller's own rows say they are on now.",
+  ],
+  [LEARNING_ADDRESSES.week]: [
+    "learning",
+    "A week's page admits the course's learners; the entry is the week the caller's own group is on, from their own rows.",
   ],
 };
 
@@ -747,13 +890,18 @@ const RULE_BODIES = {
     "COURSE_ADMIN_ACCESS",
     '(v: Viewer) => v.role === "admin" || Boolean(v.permissions.draftCourse) || Boolean(v.permissions.approveCourse)',
   ],
-  membershipAdmin: ["MEMBERSHIP_ADMIN_ACCESS", '(v: Viewer) => v.role !== "admin" && Boolean(v.permissions.manageMembership)'],
+  // CHANGED ON PURPOSE (December 2026): SU membership is an entry of People,
+  // a section of its pages, for an admin too: the page's own gate.
+  membership: ["MEMBERSHIP_ACCESS", '(v: Viewer) => v.role === "admin" || Boolean(v.permissions.manageMembership)'],
   // Added with Messages (November 2026): who leads and who facilitates is in
   // the records, not on the session, so the shell asks once (`useWritesMessages`).
   messages: ["MESSAGES_ACCESS", '(v: Viewer) => v.role === "admin" || v.writesMessages'],
   // Added with the Facilitating part (November 2026): who facilitates a live
   // group is in the records, so the shell asks once, in the same request.
   facilitating: ["FACILITATING_ACCESS", "(v: Viewer) => v.facilitatesGroups > 0"],
+  // Added with the menu in sections (December 2026): the courses somebody is
+  // on now are in their own rows, so the shell asks once (`useLearningMenu`).
+  learning: ["LEARNING_ACCESS", "(v: Viewer) => v.learnsCourses > 0"],
 };
 
 describe("regrouping the menu did not change who is shown what", () => {
@@ -766,6 +914,8 @@ describe("regrouping the menu did not change who is shown what", () => {
         ...ENTRIES.map((e) => [e.href, e.rule]),
         ...FACILITATING_ENTRIES.map((e) => [shapeOf(e.href), e.rule]),
         ...PROGRAMME_ENTRIES.map((e) => [programmeShapeOf(e.href), e.rule]),
+        ...INTAKE_ENTRIES.map((e) => [programmeShapeOf(e.href), e.rule]),
+        ...LEARNING_ENTRIES.map((e) => [learningShapeOf(e.href), e.rule]),
       ]),
       Object.fromEntries(Object.entries(ENTRY_RULES).map(([href, [rule]]) => [href, rule])),
       "APP_NAV and ENTRY_RULES disagree: a new entry needs its rule and its reason here, and a removed one leaves a stale line",
@@ -776,7 +926,7 @@ describe("regrouping the menu did not change who is shown what", () => {
   });
 
   test("every rule is one constant in AppShell.tsx, and each constant reads as written", () => {
-    const used = new Set([...ENTRIES, ...FACILITATING_ENTRIES, ...PROGRAMME_ENTRIES].map((e) => e.rule));
+    const used = new Set([...ENTRIES, ...FACILITATING_ENTRIES, ...PROGRAMME_ENTRIES, ...INTAKE_ENTRIES, ...LEARNING_ENTRIES].map((e) => e.rule));
     assert.deepEqual([...used].sort(), Object.keys(RULE_BODIES).sort(), "a rule is used that is not written down here, or the other way round");
     for (const [rule, [constant, body]] of Object.entries(RULE_BODIES)) {
       assert.match(

@@ -1,0 +1,471 @@
+/**
+ * EVERY WAY BETWEEN AN INTAKE'S PAGES LEADS TO A PAGE THAT OPENS FOR IT.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * The course hub's pages opened to an intake of a per-course term a family at
+ * a time, and each family drew its links to the others while those were
+ * still shut. This walks the hub as an intake's staff read it: every page the
+ * one list says opens for an intake (`INTAKE_HUB_PAGES`,
+ * `src/lib/applications/intakes/hubPages.ts`), the head and tab bar over
+ * them, and every link each draws to another page of the hub, page after
+ * page, until nothing new is found. A redirect is followed like a link. A
+ * link to a page of the intake's term outside the intake is reported against
+ * a short written list (`TERM_PAGES`), never skipped.
+ *
+ * The world is `tests/lib/intakeHubWorld.mjs` (Spring 2027's AGI Strategy
+ * intake beside Autumn's programme: Tess leads it, Lloyd reviews it, its run
+ * has Spring Tuesdays and Spring Thursdays, people told their group) with,
+ * on top: the run's groups gone out and its first two weeks written as
+ * blocks, a place sent to each of the run's people, a group with no day or
+ * time yet, and the clock on Wed 17 Feb 2027, the run's second week. The walk
+ * is held at a second moment too: the same intake on Fri 29 Jan 2027, its run
+ * a draft, every seat placed and nobody told their group.
+ *
+ * Held:
+ *
+ *  1. AS THE INTAKE'S LEAD, AND AS AN ADMIN: every page the list names
+ *     answers something other than "There is no programme here"; every link
+ *     it draws into the hub leads to a page on the list (or to a forward
+ *     that lands on one), and that page answers them, never saying the
+ *     group or the person it was opened for is not there; and a link that
+ *     matches no page of the hub fails by name. A link to the term's own
+ *     pages is one `TERM_PAGES` says serves the reader.
+ *  2. AS THE INTAKE'S REVIEWER: each page that is not theirs sends them to
+ *     the intake's Review tab, in the same words on every page, and no page
+ *     offers them a way anywhere else in the hub; every page counted as
+ *     turning them away draws that way back. Review opens for them;
+ *     Ready to send, the deciders' alone, answers them as no programme, as it
+ *     always has, and nothing drawn for them leads there.
+ *  3. Link by link: the Weeks list's Review and Notes, a group's page's way
+ *     back and its Set the time, All groups' Publish and room pages, and the
+ *     tabs, each drawn for an intake exactly where its page opens, and a
+ *     combined form's as before.
+ */
+import { after, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { groupDoc } from "./lib/handoverWorld.mjs";
+import { AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, RUN, SPRING, SPRING_PEOPLE, TERM, TOLD_ON, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+
+/** Wed 17 Feb 2027, 10am in London: both groups met for week 1 and Spring Tuesdays for week 2. */
+const WHEN = new Date("2027-02-17T10:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: WHEN });
+after(() => mock.timers.reset());
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const HUB = ["app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]"];
+const HUB_DIR = join(REPO_ROOT, "src", ...HUB);
+
+/** The Admin SDK's sentinels, with the `FieldPath` a register's notes ask for. */
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp {" +
+    " static now() { return new Date(); }" +
+    " static fromDate(date) { return date; }" +
+    " static fromMillis(ms) { return new Date(ms); }" +
+    " }" +
+    " export class FieldPath { static documentId() { return '__name__'; } }",
+);
+const w = await makeWeeksTabWorld("__intakeHubLinks", [
+  ["firebase-admin/firestore", FIRESTORE],
+  // An explainer's page reaches the task emails' push mirror, which no drawing here may call.
+  ["@/lib/push/taskNotifications", "export async function mirrorTaskEmailToPush() { throw new Error('no push while a page is drawn'); }"],
+  // The placing board reads its data in the browser: nothing, before its script arrives.
+  ["@/features/courses/useAllocation", "export function useAllocation() { return { data: null, loading: true, error: null, reload() {}, place: async () => ({ ok: true }), previewPlace: async () => ({ ok: true }), placeTogether: async () => ({ ok: true }) }; }"],
+]);
+const { world, draw, loadTs } = w;
+const { INTAKE_HUB_PAGES } = await loadTs(join("lib", "applications", "intakes", "hubPages.ts"));
+
+/** A group of the Spring run with no day or time yet. */
+const NO_TIME = "agi-spring-2027-no-time__grp00012";
+/** A group of Autumn's run with no day or time, for the page Autumn draws it. */
+const AUTUMN_NO_TIME = "agi-strategy-autumn-no-time__grp00013";
+const NO_PROGRAMME = "There is no programme here";
+/** The calm answers of a page about one group or one person who is not there: no link may lead to one. */
+const NOT_THERE = ["That group isn’t here", "Nobody to show here", "There’s no coursework to show here", "This person doesn’t hold a place on this course."];
+
+/** One application to the intake with a place sent and taken up, as the send and the reply leave it. */
+function placeSent(uid, name) {
+  const sent = new Date("2027-01-20T10:00:00Z");
+  return {
+    termId: TERM,
+    intakeId: INTAKE,
+    courseId: null,
+    uid,
+    email: `${uid}@example.com`,
+    displayName: name,
+    via: "form",
+    stage: "sent",
+    answers: {},
+    sharedSnapshot: null,
+    sentAt: sent,
+    afterDeadline: false,
+    createdAt: sent,
+    updatedAt: sent,
+    result: { outcome: "accept", sentAt: new Date("2027-01-25T10:00:00Z"), message: "", bookingLink: null, suggestedIntake: null },
+    reply: { answer: "coming", at: new Date("2027-01-27T10:00:00Z"), reason: "" },
+  };
+}
+
+/** Fri 29 Jan 2027, 10am in London: places sent and taken up, the groups made and filled, nobody told yet. */
+const BEFORE = new Date("2027-01-29T10:00:00Z");
+
+function seed() {
+  const s = intakeHubSeed();
+  s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "running", allocationPublishedAt: TOLD_ON };
+  for (const [weekNumber, weekId] of [[1, "w01"], [2, "w02"]]) {
+    s[`courseRuns/${SPRING}/weeks/${weekId}`] = syntheticWeekDoc({ weekNumber, title: `Spring week ${weekNumber}` });
+  }
+  for (const [uid, [name]] of Object.entries(SPRING_PEOPLE)) s[`intakeApplications/${TERM}__${INTAKE}__${uid}`] = placeSent(uid, name);
+  s[`courseGroups/${NO_TIME}`] = { ...groupDoc({ runId: SPRING, name: "Spring Fridays", facilitatorUids: [] }), session: null };
+  return s;
+}
+
+/** The same intake before its groups have gone out: the run a draft, every seat placed and nobody told. */
+function beforeSeed() {
+  const s = seed();
+  s[`courseRuns/${SPRING}`] = { ...s[`courseRuns/${SPRING}`], status: "draft", allocationPublishedAt: null };
+  for (const uid of Object.keys(SPRING_PEOPLE)) {
+    const path = `courseEnrolments/${SPRING}__${uid}`;
+    s[path] = { ...s[path], allocatedEmailAt: null };
+  }
+  return s;
+}
+
+/** The two moments the walk is held at: each a seed and the clock it is read at. */
+const MOMENTS = [
+  ["in week 2, the groups gone out", seed, WHEN],
+  ["before the groups go out", beforeSeed, BEFORE],
+];
+
+// ---------------------------------------------------------------------------
+// The hub's pages, as the file system has them
+// ---------------------------------------------------------------------------
+
+function* pageFiles(dir) {
+  for (const entry of readdirSync(dir).sort()) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) yield* pageFiles(full);
+    else if (entry === "page.tsx") yield full;
+  }
+}
+
+/** Every page under an intake's address: its path with route groups left out ("" for the address itself), and its file. */
+const PAGES = [...pageFiles(HUB_DIR)].map((file) => {
+  const parts = relative(HUB_DIR, dirname(file)).split(sep).filter((part) => part !== "" && !/^\(.+\)$/.test(part));
+  return { path: parts.join("/"), segments: parts, file: relative(join(REPO_ROOT, "src"), file) };
+});
+const LAYOUT = join(...HUB, "(tabs)", "layout.tsx");
+
+const components = new Map();
+async function componentOf(page) {
+  if (!components.has(page.file)) {
+    try {
+      components.set(page.file, (await loadTs(page.file)).default);
+    } catch (err) {
+      throw new Error(`${page.file} could not be loaded: ${err.message}`);
+    }
+  }
+  return components.get(page.file);
+}
+
+/** The page of the hub an address under the intake's own leads to, with its params and query; null when it is not under it. */
+function resolve(href) {
+  if (!href.startsWith(INTAKE_PATH)) return null;
+  const rest = href.slice(INTAKE_PATH.length);
+  if (rest !== "" && !/^[/?#]/.test(rest)) return null;
+  const [pathPart, queryPart = ""] = rest.replace(/#.*$/, "").split("?");
+  const segments = pathPart.split("/").filter(Boolean).map(decodeURIComponent);
+  let best = null;
+  for (const page of PAGES) {
+    if (page.segments.length !== segments.length) continue;
+    let literal = 0;
+    const params = {};
+    const fits = page.segments.every((part, at) => {
+      const param = /^\[(.+)\]$/.exec(part);
+      if (param) {
+        params[param[1]] = segments[at];
+        return true;
+      }
+      if (part === segments[at]) literal += 1;
+      return part === segments[at];
+    });
+    if (fits && (!best || literal > best.literal)) best = { page, params, literal };
+  }
+  const query = Object.fromEntries(new URLSearchParams(queryPart));
+  return { href, matched: best?.page ?? null, params: best?.params ?? {}, query };
+}
+
+/**
+ * THE TERM'S OWN PAGES an intake's pages may link to, outside the intake's
+ * own address, by their path under the term's, with who is drawn the link and
+ * why that page serves them. Any other link under the term fails the walk.
+ */
+const TERM_PAGES = {
+  "": {
+    readers: ["zach"],
+    why:
+      "the term's own page, where an admin edits the sections every course of the term shares: the Application form tab " +
+      "links an admin there, and names it to anybody else with no link, because it tells them there is no form here",
+  },
+};
+
+/** The intake's term's own address: a link under it and outside the intake is reported, never skipped. */
+const TERM_PATH = `/admin/admissions/forms/${TERM}`;
+const underTerm = (href) => href.startsWith(TERM_PATH) && /^($|[/?#])/.test(href.slice(TERM_PATH.length)) && !resolve(href);
+
+/** Start again from `over` (the suite's seed by default). Nadia is named on the term, so the admissions pages' gate admits her. */
+function fresh(over = seed()) {
+  w.reset(over);
+  world.db.poke("users/nadia", { admissionsReviewer: true });
+}
+
+/** Every address a drawn page links to, in the order drawn. */
+const linksIn = (html) => [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href.replace(/&amp;/g, "&"));
+
+const PARAMS = { roundId: TERM, programmeId: INTAKE };
+/** Ids a page on the list is first drawn with, before any link names one. */
+const FIRST = { weekId: "w01", groupId: TUESDAYS, uid: "mo", surveyId: "no-such-survey" };
+
+/** The list's pages, each as an address with the first ids put in. */
+const startAddresses = () =>
+  [...INTAKE_HUB_PAGES].sort().map((path) => `${INTAKE_PATH}/${path.replace(/\[(\w+)\]/g, (_, name) => FIRST[name])}`);
+
+/** Draw the page an address leads to as `who`. */
+async function drawAt(who, resolved) {
+  const Component = await componentOf(resolved.matched);
+  return draw(who, Component, { ...PARAMS, ...resolved.params }, { searchParams: resolved.query });
+}
+
+/**
+ * Walk the hub as `who` from every page on the list and the head over them:
+ * every page reached, what it answered, and every link to a page of the hub.
+ */
+async function walk(who, over = seed()) {
+  fresh(over);
+  const seen = new Map();
+  const queue = [...startAddresses()];
+  const links = [];
+  const unmatched = [];
+  // Links and forwards to the term's own pages outside the intake, by the page that drew them.
+  const termLinks = [];
+  const head = await draw(who, (await loadTs(LAYOUT)).default, PARAMS, { segment: "home", children: null });
+  for (const href of linksIn(head.html)) {
+    if (underTerm(href)) termLinks.push({ from: "the head and tabs", href });
+    const resolved = resolve(href);
+    if (!resolved) continue;
+    links.push({ from: "the head and tabs", href });
+    queue.push(href);
+  }
+  while (queue.length > 0) {
+    const href = queue.shift();
+    const key = href.replace(/#.*$/, "");
+    if (seen.has(key)) continue;
+    const resolved = resolve(key);
+    if (!resolved.matched) {
+      unmatched.push(href);
+      seen.set(key, null);
+      continue;
+    }
+    const drawn = await drawAt(who, resolved);
+    seen.set(key, { resolved, drawn });
+    if (drawn.to) {
+      if (underTerm(drawn.to)) termLinks.push({ from: key, href: drawn.to });
+      const next = resolve(drawn.to);
+      if (next) {
+        links.push({ from: key, href: drawn.to, redirect: true });
+        queue.push(drawn.to);
+      }
+      continue;
+    }
+    for (const link of linksIn(drawn.html)) {
+      if (underTerm(link)) termLinks.push({ from: key, href: link });
+      if (!resolve(link)) continue;
+      links.push({ from: key, href: link });
+      queue.push(link);
+    }
+  }
+  return { seen, links, unmatched, head, termLinks };
+}
+
+const pathOf = (key) => resolve(key)?.matched?.path ?? null;
+
+// ---------------------------------------------------------------------------
+// 1. The intake's staff
+// ---------------------------------------------------------------------------
+
+describe("1. every page and every link, as the intake's staff", () => {
+  for (const [moment, seedOf, clock] of MOMENTS)
+  for (const [who, label] of [["tess", "the intake's lead"], ["zach", "an admin"]]) {
+    test(`${moment}, ${label}: every page on the list opens, and every link into the hub leads to one that does`, async (t) => {
+      mock.timers.setTime(clock.getTime());
+      t.after(() => mock.timers.setTime(WHEN.getTime()));
+      const { seen, links, unmatched, termLinks } = await walk(who, seedOf());
+      assert.deepEqual(unmatched, [], "a link matches no page of the hub");
+      // Every page on the list, and every page a link leads to, answers them; a failure names the link that led there.
+      const shut = [];
+      for (const [key, entry] of seen) {
+        if (!entry || entry.drawn.to || !entry.drawn.text.includes(NO_PROGRAMME)) continue;
+        const from = links.filter((link) => link.href.replace(/#.*$/, "") === key).map((link) => link.from);
+        shut.push(`${key.slice(INTAKE_PATH.length)} (from ${from.map((at) => at.slice(INTAKE_PATH.length) || at).join(", ") || "the list"})`);
+      }
+      assert.deepEqual(shut, [], `${label} is told there is no programme here`);
+      const offList = [];
+      for (const link of links) {
+        const entry = seen.get(link.href.replace(/#.*$/, ""));
+        if (!entry) continue;
+        // A forward is followed: what matters is where it lands.
+        if (entry.drawn.to) continue;
+        if (!INTAKE_HUB_PAGES.has(entry.resolved.matched.path)) offList.push(`${link.from} -> ${link.href}`);
+      }
+      assert.deepEqual(offList, [], "a link leads to a page that does not open for an intake");
+      // Nor does a link lead to somebody or a group the page it opens says is not there.
+      const notThere = [];
+      for (const link of links) {
+        const entry = seen.get(link.href.replace(/#.*$/, ""));
+        if (entry && !entry.drawn.to && NOT_THERE.some((words) => entry.drawn.text.includes(words))) notThere.push(`${link.from} -> ${link.href}`);
+      }
+      assert.deepEqual(notThere, [], "a link leads to a page that says what it names is not there");
+      // A link to the term's own pages is one the term's list says serves this reader.
+      const unlisted = termLinks
+        .filter((link) => !TERM_PAGES[link.href.slice(TERM_PATH.length).split(/[?#]/)[0].replace(/^\//, "")]?.readers.includes(who))
+        .map((link) => `${link.from} -> ${link.href}`);
+      assert.deepEqual(unlisted, [], "a link to a page of the term outside the intake that the walk does not know serves them");
+      // The walk reaches every page the list names, and the pages it was written for.
+      const reached = new Set([...seen.keys()].map(pathOf).filter((path) => path !== null));
+      for (const path of INTAKE_HUB_PAGES) assert.ok(reached.has(path), `${path} was not drawn`);
+      assert.ok(links.length > 50, `only ${links.length} links were found`);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 2. The intake's reviewer
+// ---------------------------------------------------------------------------
+
+describe("2. the intake's reviewer", () => {
+  for (const [moment, seedOf, clock] of MOMENTS)
+  test(`${moment}: every page that is not theirs sends them to Review, in the same words, and nothing else of the hub is offered`, async (t) => {
+    mock.timers.setTime(clock.getTime());
+    t.after(() => mock.timers.setTime(WHEN.getTime()));
+    const { seen, links, termLinks } = await walk("lloyd", seedOf());
+    const noProgramme = [];
+    const refused = [];
+    const elsewhere = [];
+    for (const [key, entry] of seen) {
+      if (!entry || entry.drawn.to) continue;
+      const path = entry.resolved.matched.path;
+      assert.ok(!entry.drawn.text.includes("Go to applications"), `${key}: the reviewer is sent to Applications, which shows an intake's reviewer nothing`);
+      if (entry.drawn.text.includes(NO_PROGRAMME)) {
+        noProgramme.push(path);
+        continue;
+      }
+      // Their own: the Review tab and an application on it.
+      if (path === "review" || path === "review/applications/[uid]") continue;
+      refused.push(path);
+      const hub = linksIn(entry.drawn.html).filter((href) => resolve(href));
+      for (const href of hub) if (href !== `${INTAKE_PATH}/review`) elsewhere.push(`${key} -> ${href}`);
+      // Each turns them away with the one way back, whatever else it draws.
+      assert.match(entry.drawn.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>Go to Review<`), `${key} does not send the reviewer to Review`);
+    }
+    // Ready to send is the deciders' alone, and answers a reviewer as no programme, as it always has; nothing drawn for a
+    // reviewer leads there.
+    assert.deepEqual([...new Set(noProgramme)], ["ready"]);
+    assert.deepEqual(links.filter((link) => pathOf(link.href) === "ready").map((link) => link.from), []);
+    // The one link under the term outside the intake drawn for them is that refusal's own fixed way on, to the term's
+    // page, which tells them there is no form here: on a page nothing drawn for them leads to.
+    assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], [`ready -> ${TERM_PATH}`]);
+    assert.deepEqual(elsewhere, [], "a reviewer is offered a way into the hub other than Review");
+    // Every other page on the list turns them away: Home by sending them to Review, the rest with the one refusal.
+    const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "ready", "review", "review/applications/[uid]"].includes(path)).sort();
+    assert.deepEqual([...new Set(refused)].sort(), turnedAway);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. The links this walk found shut, one by one
+// ---------------------------------------------------------------------------
+
+const page = async (...parts) => componentOf({ file: join(...HUB, ...parts) });
+const hrefsIn = (html) => linksIn(html);
+
+describe("3. each link a page draws to another of an intake's pages", () => {
+  test("the Weeks list: a week whose first session has started offers its Notes to the lead and its Review to an admin; the reviewer is turned away first", async () => {
+    fresh();
+    const WeeksTab = await page("(tabs)", "weeks", "page.tsx");
+    const lead = await draw("tess", WeeksTab, PARAMS);
+    assert.ok(hrefsIn(lead.html).includes(`${INTAKE_PATH}/weeks/w01/notes`), lead.text);
+    assert.ok(lead.text.includes("Review: admins only"), lead.text);
+    assert.ok(!hrefsIn(lead.html).includes(`${INTAKE_PATH}/weeks/w01/review`), "the lead is given an admin's review");
+    const admin = await draw("zach", WeeksTab, PARAMS);
+    for (const href of [`${INTAKE_PATH}/weeks/w01/review`, `${INTAKE_PATH}/weeks/w01/notes`]) assert.ok(hrefsIn(admin.html).includes(href), href);
+    for (const [who, words] of [["lloyd", "Go to Review"], ["nadia", NO_PROGRAMME]]) {
+      const drawn = await draw(who, WeeksTab, PARAMS);
+      assert.ok(drawn.text.includes(words), `${who}: ${drawn.text}`);
+      assert.ok(!hrefsIn(drawn.html).some((href) => href.includes("/weeks/w01")), who);
+    }
+  });
+
+  test("a group's page leads back to an intake's home, and draws no way to Times, which does not open for one; Autumn's as before", async () => {
+    fresh({ ...seed(), [`courseGroups/${AUTUMN_NO_TIME}`]: { ...groupDoc({ runId: RUN.agi, name: "Autumn Fridays", facilitatorUids: [] }), session: null } });
+    const GroupPage = await page("groups", "[groupId]", "page.tsx");
+    for (const who of ["tess", "zach"]) {
+      const timed = await draw(who, GroupPage, { ...PARAMS, groupId: TUESDAYS });
+      assert.equal(hrefsIn(timed.html)[0], `${INTAKE_PATH}/home`, `${who}: the crumb`);
+      assert.ok(!hrefsIn(timed.html).includes(`${INTAKE_PATH}/overview`), who);
+      const untimed = await draw(who, GroupPage, { ...PARAMS, groupId: NO_TIME });
+      assert.ok(!untimed.text.includes(NO_PROGRAMME), who);
+      assert.ok(!hrefsIn(untimed.html).some((href) => href.startsWith(`${INTAKE_PATH}/groups/times`)), `${who}: a way to Times`);
+      assert.ok(!untimed.text.includes("Set the time"), who);
+    }
+    const autumn = await draw("claudia", GroupPage, { roundId: ROUND, programmeId: AGI, groupId: AUTUMN_NO_TIME });
+    assert.equal(hrefsIn(autumn.html)[0], `${PROGRAMME_PATH}/overview`);
+    assert.ok(hrefsIn(autumn.html).includes(`${PROGRAMME_PATH}/groups/times`), "Autumn's Set the time");
+  });
+
+  test("All groups draws no way to Publish or to the term's room pages for an intake, none of which opens for one; Autumn's keeps all three", async () => {
+    fresh();
+    const AllGroups = await page("(tabs)", "groups", "sessions", "page.tsx");
+    const ROOMS = `/admin/admissions/forms/${TERM}/rooms`;
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(who, AllGroups, PARAMS);
+      assert.ok(!hrefsIn(drawn.html).some((href) => href.includes("/groups/publish")), who);
+      assert.ok(!hrefsIn(drawn.html).some((href) => href.startsWith(ROOMS)), `${who}: a way to the room pages`);
+      // Why: both room pages read the combined form alone.
+      for (const parts of [["rooms", "page.tsx"], ["rooms", "term", "page.tsx"]]) {
+        const Rooms = await componentOf({ file: join("app", "(app)", "admin", "admissions", "forms", "[roundId]", ...parts) });
+        const rooms = await draw(who, Rooms, { roundId: TERM }, { searchParams: { programme: INTAKE } });
+        assert.ok(rooms.text.includes(NO_PROGRAMME), `${who}: ${parts.join("/")} opens for an intake now: draw its link again`);
+      }
+    }
+    const autumn = await draw("claudia", AllGroups, { roundId: ROUND, programmeId: AGI });
+    assert.ok(hrefsIn(autumn.html).includes(`${PROGRAMME_PATH}/groups/publish`));
+    assert.equal(hrefsIn(autumn.html).filter((href) => href.startsWith(`/admin/admissions/forms/${ROUND}/rooms`)).length, 2, "Autumn's two room links");
+  });
+
+  test("the tabs: Attendance, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before", async () => {
+    const Layout = (await loadTs(LAYOUT)).default;
+    const tabs = async (who) =>
+      hrefsIn((await draw(who, Layout, PARAMS, { segment: "home", children: null })).html)
+        .filter((href) => href.startsWith(`${INTAKE_PATH}/`))
+        .map((href) => href.slice(INTAKE_PATH.length + 1));
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      assert.deepEqual(await tabs(who), ["home", "review", "ready", "people", "groups", "weeks", "form", "attendance", "coursework", "messages", "surveys"], who);
+      const surveys = await draw(who, await page("(tabs)", "surveys", "page.tsx"), PARAMS);
+      assert.equal(surveys.to, `${INTAKE_PATH}/surveys/before`, who);
+    }
+    assert.deepEqual(await tabs("lloyd"), ["review"], "the reviewer's bar");
+    // Before the groups go out.
+    const before = seed();
+    before[`courseRuns/${SPRING}`] = { ...before[`courseRuns/${SPRING}`], status: "draft", allocationPublishedAt: null };
+    fresh(before);
+    assert.deepEqual(await tabs("tess"), ["home", "review", "ready", "people", "groups", "weeks", "form"]);
+  });
+});

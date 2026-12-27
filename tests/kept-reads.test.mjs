@@ -421,6 +421,10 @@ describe("what the kept pages may read", () => {
       "src/app/(public)/page.tsx",
       "src/features/courses/perCourse/PastFellows.tsx",
       "src/features/courses/perCourse/keptReads.ts",
+      // The menu's Review N on an intake, kept per reader and intake: the reader
+      // is handed in as an argument and is part of the key, never read from the
+      // request (tests/kept-reads-walk.test.mjs walks what it runs).
+      "src/lib/applications/intakes/menuCounts.ts",
     ]);
   });
 

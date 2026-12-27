@@ -2428,8 +2428,10 @@ the term's own kind. On a combined form that is the
 People tab's set, nobody before decision day; an intake has no decision day,
 and its holders are the places it sent that are still held (`hubPlacesOn` in
 `src/lib/applications/intakes/everybody/`), never somebody who left the run or
-was taken off it. An intake's lead is drawn no column of notes beside a
-person's coursework yet.
+was taken off it. An intake's lead is drawn the column of notes beside a
+person's coursework, as a programme's lead is: it reads the notes route under
+the programme, which serves an intake by the one notes rule, so the lead is
+sent the notes kept for leads and never an admins' note.
 So do its Messages tab (the updates on the run, posted through the run's own
 updates route to the run's told places, one group or the facilitators, with
 the number on the button the number emailed) and these views under its Surveys
@@ -2455,6 +2457,28 @@ run (`src/lib/surveys/checkIns/open.ts` takes the programme's name from the
 combined form). No survey can be made for an intake either
 (`src/lib/surveys/create.ts`). The public pages read one through one reader
 (see "What the public sees" below), and `/apply/<termId>` is not found.
+
+**Which hub pages open for an intake, and the ways between them.** One list
+says which of the hub's pages open for an intake (`INTAKE_HUB_PAGES`,
+`src/lib/applications/intakes/hubPages.ts`), and it is held in both
+directions against what each page's entry in
+`tests/admissions-form-fence.test.mjs` says it does with an intake. A tab, a
+view or a link to a page that may still be shut asks that list first
+(`hubPageOpens`), so the step that opens a page adds it there and every way to
+it is drawn from then on. Times, Publish, Pitches, Teams, Check-ins, the
+Overview and Settings are among the pages not on it, and nothing on an
+intake's pages leads to them. `tests/intake-hub-links.test.mjs` walks every
+page on the list, the head and tabs over them and every link and forward
+between them, as the intake's lead and an admin, in the run's second week and
+before its groups go out, and fails on a link to a page that is not on the
+list or that answers "There is no programme here"; a link to one of the
+term's own pages outside the intake must be on the test's short list of the
+ones that serve that reader. The Application form tab names the term's page
+for its shared sections, and links it only for an admin, whose page it is.
+A reviewer turned away from any of
+them is sent to the intake's Review tab in the same words on every page
+(`ReviewerRefusal`, `src/features/applications/editor/Refusals.tsx`); on a
+combined form the way back is the programme's Applications tab, as before.
 
 **Who is on an intake, in the hub.** The People tab, a person's page, moving
 somebody to another group for good, a one-week visit to another group's

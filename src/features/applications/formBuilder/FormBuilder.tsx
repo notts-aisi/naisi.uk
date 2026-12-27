@@ -255,7 +255,9 @@ export default function FormBuilder({ screen, limits, termPage }: { screen: Form
         <p className={styles.note}>
           {onIntake ? (
             <>
-              Shared sections are edited on the <Link href={termPage}>term’s page</Link>, by admins, and change for every course that term.
+              {/* The term's page is an admin's: anybody else is told where, with no way there that would turn them away. */}
+              Shared sections are edited on the {screen.canEditShared ? <Link href={termPage}>term’s page</Link> : "term’s page"}, by admins, and
+              change for every course that term.
               Questions lock for a course once someone has sent an application.
             </>
           ) : (

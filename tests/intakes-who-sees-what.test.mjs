@@ -511,6 +511,10 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/formAccess.ts",
     "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
   ],
+  [
+    "src/lib/applications/intakes/menu.ts",
+    "asks roleOnIntake which intakes the menu lists for the caller and where each opens (an admin and the lead the intake's own address, a reviewer its Review tab); no application is read or shown here, and its one count, Review N, is readIntakeWaiting's, whose every row is asked of canReadIntakeApplication, which refuses the caller's own",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

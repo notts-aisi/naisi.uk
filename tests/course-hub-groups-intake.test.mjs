@@ -334,9 +334,11 @@ describe("1. the groups pages, for an intake", () => {
     });
   }
 
-  test("a programme's own address forwards an intake's admin and lead to Overview and its reviewer to Review; Autumn's as before", async () => {
+  // CHANGED ON PURPOSE: an intake's admin and lead now land on its home, which takes Overview's place for an intake
+  // (Overview says there is no programme here for one). Autumn's are forwarded exactly as before.
+  test("a programme's own address forwards an intake's admin and lead to its home and its reviewer to Review; Autumn's as before", async () => {
     for (const who of ["zach", "tess"]) {
-      assert.equal((await draw(who, AddressPage, HUB_PARAMS)).to, `${INTAKE_PATH}/overview`, who);
+      assert.equal((await draw(who, AddressPage, HUB_PARAMS)).to, `${INTAKE_PATH}/home`, who);
     }
     assert.equal((await draw("lloyd", AddressPage, HUB_PARAMS)).to, `${INTAKE_PATH}/review`, "the intake's reviewer");
     for (const who of ["nadia", "claudia"]) {

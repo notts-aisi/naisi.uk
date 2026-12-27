@@ -78,9 +78,12 @@ const DOORS = [
   },
   {
     file: "src/layout/appNav.ts",
-    line: '{ label: "Courses", href: "/admin/courses"',
+    // CHANGED ON PURPOSE (December 2026): the menu calls it "Edit courses",
+    // in its Courses section, so two things are not both called Courses; the
+    // admin strip's page keeps its name, so the two lines share the address.
+    line: 'href: "/admin/courses"',
     count: 3,
-    why: "the menu's Courses entry, in both menus, and the match that lights it",
+    why: "the menu's Edit courses entry, in both menus, and the admin strip's Courses page with the match that lights it",
     step: "step 8, when the older tree goes",
   },
   {
@@ -118,6 +121,18 @@ const DOORS = [
     file: "src/features/courses/AddToTermDialog.tsx",
     line: "const target = `/admin/courses/${encodeURIComponent(courseId)}?tab=",
     why: "after a course is added to a term, the way to the new intake's tab on the course's own page, the redrawn page at the address it always had",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/lib/applications/intakes/home/load.ts",
+    line: "? `/admin/courses/${encodeURIComponent(standing.view.courseId)}?tab=",
+    why: "an intake's home while it is setting up leads an admin to the intake's tab on its course's own page, where an intake is set up, the redrawn page at the address it always had",
+    step: "step 8, and it stays: the course's own page keeps this address",
+  },
+  {
+    file: "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx",
+    line: "await loadIntakeHome(db, user, roundId, programmeId)",
+    why: "the intake's home, whose loader builds the way to the intake's tab on its course's own page for an admin while it is setting up",
     step: "step 8, and it stays: the course's own page keeps this address",
   },
   {

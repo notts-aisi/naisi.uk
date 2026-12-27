@@ -42,6 +42,8 @@
  *     free, no address, no reason and nothing of an application.
  *  3. A person's page reads nothing only the combined form holds, shows an
  *     address to an admin alone, and refuses somebody who holds no place.
+ *     Each week the person reached links to its reading on the Coursework
+ *     tab, which opens for an intake, as on a programme.
  *  4. Every route those pages send, as every kind of reader: exactly the
  *     people the same route lets through on an Autumn programme, everybody
  *     else refused with the route's own status and nothing written or sent,
@@ -74,6 +76,8 @@ const pages = {
   person: (await w.loadTs(join(PROGRAMME, "people", "[uid]", "page.tsx"))).default,
   move: (await w.loadTs(join(PROGRAMME, "people", "[uid]", "move", "page.tsx"))).default,
   visit: (await w.loadTs(join(PROGRAMME, "people", "[uid]", "visit", "page.tsx"))).default,
+  /** One person's coursework, where a week's Read on a person's page leads. */
+  coursework: (await w.loadTs(join(PROGRAMME, "coursework", "[uid]", "page.tsx"))).default,
 };
 const R = {
   move: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "move"),
@@ -605,12 +609,20 @@ describe("3. a person's page on an intake", () => {
       assert.equal("free" in view, false, `${who}: when they're free is not read for staff on an intake`);
       assert.equal("claude" in view, false, `${who}: Claude and Pangram are not read on an intake`);
       assert.deepEqual(view.weeks.map((week) => week.weekNumber), [1, 2, 3], `${who}: the run's weeks`);
-      assert.ok(view.weeks.every((week) => week.readHref === null), `${who}: no week links to the Coursework tab, which an intake does not open yet`);
-      assert.ok(!drawn.html.includes("/coursework/"), who);
-      // And the section's hint offers no reading.
-      assert.equal(view.noReading, true, who);
-      assert.ok(drawn.text.includes("Each week as it was set for them."), who);
-      assert.ok(!drawn.text.includes("Read a week to see what they wrote"), who);
+      // Each week Amara reached links to its reading on the Coursework tab, which opens for an intake, as on a programme.
+      assert.deepEqual(
+        view.weeks.map((week) => [week.weekNumber, week.readHref]),
+        [1, 2, 3].map((n) => [n, `${INTAKE_PATH}/coursework/amara?week=${n}`]),
+        who,
+      );
+      for (const n of [1, 2, 3]) {
+        const reading = await draw(pages.coursework, who, about("amara"), { week: String(n) });
+        assert.equal(reading.to, null, `${who}: week ${n}`);
+        assert.ok(!reading.text.includes("There is no programme here"), `${who}: week ${n}'s reading says there is no programme here`);
+      }
+      // And the section's hint offers the reading, word for word as a programme's.
+      assert.equal("noReading" in view, false, who);
+      assert.ok(drawn.text.includes("Each week as it was set for them. Read a week to see what they wrote, with the question beside each answer."), who);
       assert.equal(view.notes.runId, SPRING);
       if (who === "tess") {
         assert.deepEqual(view.notes.lead, { roundId: TERM, programmeId: INTAKE }, "the lead's notes go through the intake's own route");

@@ -1214,13 +1214,6 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/features/applications/weeks/WeeksNotYours.tsx",
-    {
-      built: ["`${programmePath(roundId, programmeId)}/applications`"],
-      from: "the programme's own Applications tab, for a reviewer told Weeks is not theirs: made from the form's and the programme's ids in the address, encoded",
-    },
-  ],
-  [
     "src/features/applications/weeks/WeekPageView.tsx",
     {
       built: ["page.guide.href", "weekPreviewPath(roundId, programmeId, week.weekId)"],
@@ -1314,9 +1307,13 @@ const BUILT = new Map([
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`",
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}`",
         "`${FORMS_PATH}/${encodeURIComponent(roundId)}`",
+        // CHANGED (December 2026): a reviewer's way back, the one every page that turns a reviewer away now draws.
+        '`${FORMS_PATH}/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/${perCourse ? "review" : "applications"}`',
         "href",
       ],
-      from: "the list of forms, and pages under it built from ids taken from the address",
+      from:
+        "the list of forms, and pages under it built from ids taken from the address; and a reviewer's way back from a page that is the lead's, " +
+        "to the programme's Applications tab or an intake's Review tab, from the same ids, encoded, and one of two fixed words",
     },
   ],
   [
@@ -1490,21 +1487,14 @@ const BUILT = new Map([
     },
   ],
   [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports/page.tsx",
-    {
-      built: ["`${base}/applications`"],
-      from: "the programme's own Applications tab, for a reviewer told the session reports are not theirs: made from the form's and the programme's ids in the address, encoded. The way back to the Surveys tab is its row of views (SurveysViews). Nothing anybody typed",
-    },
-  ],
-  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     {
       built: [
-        'perCourse ? null : `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}`',
-        'perCourse ? null : firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", )',
+        'hubPageOpens(perCourse, "week") ? `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/week?group=${encodeURIComponent(group.id)}` : null',
+        'hubPageOpens(perCourse, "question") ? firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", ) : null',
       ],
       from:
-        "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Neither on an intake (null), whose two pages do not open yet. Nothing anybody typed",
+        "the programme's own page of one question across a group, at the written answer (its path from the form's and the programme's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Each drawn wherever its page opens (`hubPageOpens`), which both do for an intake too; null otherwise. Nothing anybody typed",
     },
   ],
   [
@@ -1514,13 +1504,6 @@ const BUILT = new Map([
         'firstQuestionHref(`/admin/admissions/forms/${round}/programmes/${programmeKey}/question?group=${encodeURIComponent(group.id)}`, week.weekNumber, "reflection")',
       ],
       from: "the programme's own page of one question across the group, at the week's first reflection: its path from the form's and the programme's ids in the address, encoded, a live group's id and the week's number. Nothing anybody typed",
-    },
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/page.tsx",
-    {
-      built: ["`${base}/applications`", "`${base}/review`"],
-      from: "the way on from a reviewer's refusal of People: the programme's Applications tab on a combined form, an intake's Review on a per-course term, each the programme's own path from the term's and the programme's ids in the address, encoded, and a fixed word. Nothing anybody typed",
     },
   ],
   [
@@ -1586,6 +1569,60 @@ const BUILT = new Map([
     { built: ["requestsForRunPath(programme.runId)"], from: "the Requests page narrowed to the run the programme names, from the run's stored id, encoded (`requestsForRunPath`)" },
   ],
   [
+    "src/features/applications/intakeHome/IntakeFrame.tsx",
+    // ADDED (December 2026): an intake's own head, over every page of it.
+    {
+      built: ["PROGRAMMES_PATH", "requestsForRunPath(runId)"],
+      from: "the Courses page, a fixed address, and the Requests page narrowed to the run the intake names, from the run's stored id, encoded (`requestsForRunPath`)",
+    },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeHome.tsx",
+    // ADDED (December 2026): an intake's home, drawing the addresses its loader built.
+    {
+      built: ["card.href", "card.href", "home.setUpHref", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
+      from:
+        "addresses `loadIntakeHome` built on the server from the intake's ids in the address and stored ids (a group's, a person's, the run's), " +
+        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, the Requests page, " +
+        "and an intake's tab on its course's page. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeCards.tsx",
+    // ADDED (December 2026): this term's intakes on the Courses page.
+    { built: ["card.open.href"], from: "an intake's home or its Review tab, built by `loadIntakeCards` from the term's and the intake's stored ids, encoded. Nothing anybody typed" },
+  ],
+  [
+    "src/lib/applications/intakes/home/courses.ts",
+    // ADDED (December 2026): where an intake's card on the Courses page opens.
+    { built: ["`${base}/home`", "`${base}/review`"], from: "an intake's home, or its Review tab for a reviewer, from the term's and the intake's stored ids, encoded" },
+  ],
+  [
+    "src/features/applications/intakeHome/IntakeTabs.tsx",
+    // ADDED (December 2026): an intake's own tabs.
+    { built: ["`${base}/${tab.segment}`"], from: "an intake's own pages: its path and one of the tabs `intakeTabs` lists" },
+  ],
+  [
+    "src/lib/applications/intakes/home/load.ts",
+    // ADDED (December 2026): the addresses an intake's home links to.
+    {
+      built: [
+        "`${base}/groups/${encodeURIComponent(entry.group.id)}?take=${facts.session.weekNumber}`",
+        "`${base}/groups`",
+        "`${base}/groups`",
+        "`${base}/people`",
+        "`${base}/weeks/${weekDocId(1)}`",
+        "`${base}/weeks/${weekDocId(weekNumber)}`",
+        "hasPlace(person) ? `${base}/people/${encodeURIComponent(person.uid)}` : null",
+        "requestsForRunPath(run.id)",
+      ],
+      from:
+        "the intake's own tabs and pages, from the term's and the intake's ids in the address, and a group's, a person's or a week's " +
+        "stored id, encoded (a person's page only for somebody with a place, the only people it shows); the Requests page narrowed " +
+        "to the run the intake names (`requestsForRunPath`). Nothing anybody typed",
+    },
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages/page.tsx",
     {
       built: ["messagesHrefFor(everyone)"],
@@ -1614,12 +1651,21 @@ const BUILT = new Map([
     },
   ],
   [
-    // The menu's programmes as the shell reads them from the route: only an
-    // address that is a programme's Overview on this site is kept.
+    // The menu's courses as the shell reads them from the route: only an
+    // address that is a programme's Overview, its own address or its Review
+    // tab on this site is kept.
     "src/lib/applications/programmes/menu.ts",
     {
       built: ["href"],
-      from: "the route's answer, made by loadProgrammesMenu from a form's and a programme's ids, and kept only when it is a programme's Overview on this site (parseProgrammesMenu)",
+      from: "the route's answer, made by loadProgrammesMenu and loadIntakesMenu from a term's and a programme's ids, and kept only when it is a programme's Overview, own address or Review tab on this site (parseProgrammesMenu)",
+    },
+  ],
+  [
+    // The intakes the menu lists under Courses, on the server.
+    "src/lib/applications/intakes/menu.ts",
+    {
+      built: ["intakeHrefFor(each)"],
+      from: "a per-course term's id and an intake's id, as stored on the term, with the Review tab's segment for a reviewer (intakeHrefFor)",
     },
   ],
   [
@@ -1645,13 +1691,6 @@ const BUILT = new Map([
     {
       built: ["action.href", "action.href"],
       from: "the Overview page's: a programme's Applications tab from the form's and the programme's ids (applicationsToReadOn), and the Requests page narrowed by the run's id (requestsForRunPath)",
-    },
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/form/page.tsx",
-    {
-      built: ["`${applicationFormPath(roundId)}/programmes/${encodeURIComponent(programmeId)}/applications`"],
-      from: "the programme's applications tab, from the address's own round and programme ids (applicationFormPath), for a reviewer who is told the form is not theirs",
     },
   ],
   [

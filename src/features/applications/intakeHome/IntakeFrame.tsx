@@ -1,0 +1,123 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { Firestore } from "firebase-admin/firestore";
+import Chip from "@/components/ui/Chip";
+import InitialsChip from "@/components/ui/InitialsChip";
+import PageHead from "@/components/ui/PageHead";
+import shared from "@/features/applications/editor/editor.module.css";
+import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
+import { opensProgrammeGroups } from "@/lib/applications/access";
+import type { LoadedProgramme } from "@/lib/applications/editor/load";
+import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
+import { loadIntakeStanding } from "@/lib/applications/intakes/home/standing";
+import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
+import { programmeRequestsWords } from "@/lib/courses/registerCorrection/pageWords";
+import { requestsWaitingOnRunOnce } from "@/lib/courses/requests/home";
+import { requestsForRunPath } from "@/lib/courses/requests/paths";
+import type { SessionUser } from "@/lib/firebase/session";
+import IntakeTabs from "./IntakeTabs";
+import styles from "./IntakeFrame.module.css";
+
+/**
+ * THE HEAD AND THE TABS OF AN INTAKE OF A PER-COURSE TERM, over every page
+ * of it in the course hub, in the place of the head a programme on a combined
+ * form has (which is drawn exactly as before).
+ *
+ * The head: the way back to Courses, the course's name, the term,
+ * and one line worked out from the intake's dates, its switch and its run's
+ * records (`loadIntakeStanding`, `../../../lib/applications/intakes/stands.ts`),
+ * never the term's stored status: "Applications open · Apply by {day} ·
+ * {n} places", "Week {n} of {m} · {n} people in {g} groups". Then who leads it, and
+ * the way to the requests waiting on its run, as a programme's head has.
+ *
+ * Drawn for whoever the head's own gate let in (an admin, the intake's lead,
+ * or its reviewer, `loadHubProgrammeForStaff`). A reviewer's line says where
+ * the applications stand and nothing of the run, and their bar is Review.
+ */
+export async function intakeFrame({
+  db,
+  user,
+  loaded,
+  children,
+  now = new Date(),
+}: {
+  db: Firestore;
+  user: SessionUser;
+  loaded: LoadedProgramme;
+  children: ReactNode;
+  now?: Date;
+}): Promise<ReactNode> {
+  const { form, programme, context, role } = loaded;
+  const staff = opensProgrammeGroups(role);
+  const standing = await loadIntakeStanding(db, form, programme.id, staff ? (role === "admin" ? "admin" : "lead") : "reviewer", now);
+  const name = programme.name.trim() || programme.shortName;
+  const base = `${applicationFormPath(form.round.id)}/programmes/${programme.id}`;
+  const leadName = programme.leadUid ? (context.names.get(programme.leadUid) ?? null) : null;
+
+  const facts: ReactNode[] = (standing?.head ?? []).map((words, at) => (
+    <span key={`line-${at}`} className={at === 0 ? styles.stands : undefined}>
+      {words}
+    </span>
+  ));
+  facts.push(
+    programme.leadUid && leadName ? (
+      <span className={styles.lead} key="lead">
+        <InitialsChip name={leadName} uid={programme.leadUid} size="sm" />
+        <span>Lead: {leadName}</span>
+      </span>
+    ) : (
+      <span key="lead">No lead yet</span>
+    ),
+  );
+  // Facilitators' asks waiting on the run, for the two who decide them, as a programme's head has them.
+  const runId = standing?.run?.id ?? null;
+  const waiting = staff && runId ? await requestsWaitingOnRunOnce(db, user, runId, { excused: role === "admin" }) : 0;
+  if (waiting > 0 && runId) {
+    facts.push(
+      <Link href={requestsForRunPath(runId)} key="requests">
+        {programmeRequestsWords(waiting)}
+      </Link>,
+    );
+  }
+
+  const run = standing?.run ?? null;
+  return (
+    <ApplicationsRoot className={shared.page}>
+      <PageHead
+        className={styles.head}
+        crumb={
+          <nav aria-label="Breadcrumb" className={styles.crumb}>
+            <Link href={PROGRAMMES_PATH}>Courses</Link>
+            <span aria-hidden="true">›</span>
+            <span aria-current="page">{name}</span>
+          </nav>
+        }
+        title={name}
+        badges={<Chip tone="accent">{`${form.round.label} intake`}</Chip>}
+        meta={
+          <span className={styles.facts}>
+            {facts.flatMap((fact, at) =>
+              at === 0
+                ? [fact]
+                : [
+                    <span className={styles.dot} aria-hidden="true" key={`dot-${at}`}>
+                      ·
+                    </span>,
+                    fact,
+                  ],
+            )}
+          </span>
+        }
+      />
+      <IntakeTabs
+        base={base}
+        groupsOpen={staff}
+        offerSent={standing?.facts.offerSent ?? false}
+        groupsOut={standing?.facts.run?.groupsOutAt != null}
+        groups={run ? (standing?.groups.length ?? 0) : null}
+        weeks={run ? run.weekPlan.filter((entry) => entry.kind === "week").length : null}
+      />
+      {children}
+    </ApplicationsRoot>
+  );
+}

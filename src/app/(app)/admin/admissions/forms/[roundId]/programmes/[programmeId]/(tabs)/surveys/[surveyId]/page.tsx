@@ -1,4 +1,4 @@
-import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { SurveysFrame, type SurveysView } from "@/features/applications/surveys/SurveysViews";
 import ResultsTab from "@/features/surveys/admin/ResultsTab";
 import styles from "@/features/surveys/admin/surveyAdmin.module.css";
@@ -9,7 +9,7 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { resultsView } from "@/lib/surveys/adminView";
 import { leadSurveyOf } from "@/lib/surveys/leadResults";
 import { stageOf, type LeadStage } from "@/lib/surveys/leadTab";
-import { LEAD_RESULTS_WORDS } from "@/lib/surveys/words";
+import { LEAD_RESULTS_WORDS, LEAD_TAB_WORDS } from "@/lib/surveys/words";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +58,14 @@ export default async function ProgrammeSurveyResultsPage({
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
+    // An intake's reviewer is sent to its Review tab, as every page that turns one away does; a combined form's sentence is as before.
+    if (outcome.perCourse) {
+      return (
+        <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title={LEAD_TAB_WORDS.refusalTitle}>
+          {LEAD_RESULTS_WORDS.notYours}
+        </ReviewerRefusal>
+      );
+    }
     return (
       <section className={styles.card}>
         <p className={styles.lead}>{LEAD_RESULTS_WORDS.notYours}</p>

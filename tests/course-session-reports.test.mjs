@@ -1139,6 +1139,10 @@ const READER_CALLERS = {
   // a report exists, with a count and nothing of what one says.
   "lib/courses/sessionChange/didNotHappen.ts":
     "the preview of calling off a session after it passed, behind the change route's own gate: how many reports the session has, a count, never what one says",
+  // An intake's home: which groups have a report on the week under way, after the list of everybody's gate (an admin
+  // or the intake's lead), as the Surveys tab's Overview counts them.
+  "lib/applications/intakes/home/load.ts":
+    "an intake's home, after its own gate (an admin or the intake's lead): which groups have a report on the week under way, the ids alone, never a word a report says or who wrote it",
   "lib/courses/weekReview/gather.ts":
     "the admins' week review, after its admin-only door: a week's reports by account, held to each version 15 moment and labelled before Claude, and their picks as the site's own facts; never a note",
 };

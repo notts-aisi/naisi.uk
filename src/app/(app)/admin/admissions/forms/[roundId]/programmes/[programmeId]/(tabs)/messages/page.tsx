@@ -53,7 +53,7 @@ export default async function ProgrammeMessagesPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <MessagesNotYours roundId={roundId} programmeId={programmeId} />;
+  if (outcome.status === "not-yours") return <MessagesNotYours roundId={roundId} programmeId={programmeId} perCourse={outcome.perCourse === true} />;
   const { view } = outcome;
   if (!view.run) return <RunBlank view={view} />;
 

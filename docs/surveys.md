@@ -218,7 +218,7 @@ alone.
 
 ## Question sets
 
-Run NAISI › Surveys › Question sets (`/admin/surveys?tab=question-sets`):
+Numbers › Surveys › Question sets (`/admin/surveys?tab=question-sets`):
 "The questions each kind starts with. Change them here, or per survey." One
 row a kind, in this order, each with its size and Edit, which leads to the
 kind's own page (`/admin/surveys/question-sets/<kind>`), and the day it was
@@ -357,7 +357,7 @@ and sponsors, and the person's profile has the same choice.
 - **Deleting an account** deletes its choice (step 1f).
 
 **The Kairos file** (`POST /api/kairos/export`, `src/lib/kairos/file.ts`), from
-Run NAISI › Reports › Kairos: admins only, once a programme's last session is
+Numbers › Reports › Kairos: admins only, once a programme's last session is
 over, one row per person on it at its end (the register's rows, leavers left
 out) who has not said no, with their name, the programme, the sessions they
 came to and of how many, whether they finished (`recordOf`, the lead's
@@ -368,7 +368,7 @@ download the site records before it hands the file over (`dataExports`, kind
 `kairos`, scope `roundId` and `runId`), and it is refused when that record
 cannot be written.
 
-**The Kairos report** (Run NAISI › Reports › Kairos › a programme,
+**The Kairos report** (Numbers › Reports › Kairos › a programme,
 `src/lib/surveys/kairosReport.ts`, read by `kairosReportLoad.ts`): the
 questionnaire's fourteen measures for one programme, in totals and never a
 name. Every figure has its n beside it, and that as a share of the people who
@@ -926,7 +926,7 @@ reminder the morning after).
   unclear with how many named each), below that "2 of 6 answered. Too few
   answers to show.", never a comment; and beside it the group's latest closed check-in before this
   session's, the same way. The short answers are never read for it.
-- **What admins see**: each programme's Weekly check-ins row on Run NAISI ›
+- **What admins see**: each programme's Weekly check-ins row on Numbers ›
   Surveys, opening on its check-ins and on Make a chart across them (below),
   each with a survey's own pages: Results, Make a chart, Answers, one
   person's answers (a check-in among them, week by week, the opening recorded
@@ -1039,7 +1039,7 @@ reminder the morning after).
 
 ## The admins' pages
 
-Run NAISI › Surveys (`/admin/surveys`) lists every survey by what it is for,
+Numbers › Surveys (`/admin/surveys`) lists every survey by what it is for,
 on three tabs of one page, and New survey. The page asks `canRunSurveys`
 before any tab reads anything; the code is `src/lib/surveys/hub/` and
 `src/features/surveys/admin/SurveyList.tsx`.
@@ -1073,7 +1073,7 @@ Every survey is the way in of exactly one row on exactly one tab, whatever
 its programme's term and whether or not its form is still there. A survey's
 own head leads back to the tab it is on.
 
-**Reports** (Run NAISI › Reports, `/admin/reports`, its own entry in the menu)
+**Reports** (Numbers › Reports, `/admin/reports`, its own entry in the menu)
 holds This term in numbers, Public numbers and Kairos, which were buttons on
 this page's head. Each kept its page and its address beneath
 `/admin/surveys` and leads back to Reports; the menu lights Reports on them
@@ -1137,7 +1137,7 @@ there is.
 figure by group): one question drawn as an admin chooses, on a survey's own
 tab (`/admin/surveys/<id>/chart`) and across a programme's check-ins
 (`/admin/surveys/check-ins/<form>/<programme>/chart`, from the programme's
-Weekly check-ins row on Run NAISI › Surveys, and from each check-in's own
+Weekly check-ins row on Numbers › Surveys, and from each check-in's own
 tab). The model is `src/lib/surveys/chart.ts`, pure; the reads are
 `chartLoad.ts`; the components `src/features/surveys/chart/`.
 
@@ -1348,7 +1348,7 @@ it is refused when that record cannot be written.
 
 ## Public numbers
 
-Run NAISI › Reports › Public numbers (`/admin/surveys/public-numbers`): an
+Numbers › Reports › Public numbers (`/admin/surveys/public-numbers`): an
 admin picks numbers and quotes from a programme's own surveys and publishes
 them as a "Last term" block on the public page of the course the programme is
 tied to, and can take them down at any time.
@@ -1913,7 +1913,7 @@ with `isEventSurvey` and hand it over.
 
 ## This term in numbers
 
-Run NAISI › Reports › This term in numbers (`/admin/surveys/term`): the term
+Numbers › Reports › This term in numbers (`/admin/surveys/term`): the term
 at a glance for admins, each event's check-ins and
 survey, how many different people came and how many came back, and each
 programme's before and after. Counts only, never a name; every count with its
@@ -2022,7 +2022,7 @@ survey has who came to send to. What it can rely on:
 both emails, totals), `tests/surveys-required.test.mjs` (required unless
 marked optional: the rule, every template and every question set walked both
 ways, what answered means for each type), `tests/surveys-routes.test.mjs` (every route and page as
-every kind of caller), `tests/surveys-hub.test.mjs` (Run NAISI › Surveys' three
+every kind of caller), `tests/surveys-hub.test.mjs` (Numbers › Surveys' three
 tabs and Reports as every kind of caller, and every survey the way in of one
 row on one tab), `tests/survey-question-sets.test.mjs` (the question sets:
 words only over every shape a template takes, the survey after an event's set

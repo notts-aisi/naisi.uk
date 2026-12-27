@@ -11,6 +11,7 @@ import { loadCourseDocuments } from "@/lib/courses/weeksTab/documents";
 import { loadWeekPlanView } from "@/lib/courses/weekPlanEdit/view";
 import { loadWeeksTab } from "@/lib/courses/weeksTab/load";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 /**
@@ -42,7 +43,7 @@ export default async function ProgrammeWeeksPage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} />;
+  if (outcome.status === "not-yours") return <WeeksNotYours roundId={roundId} programmeId={programmeId} perCourse={outcome.perCourse} />;
   const { view } = outcome;
   if (!view.run) return <RunBlank view={view} />;
   const tab = await loadWeeksTab(db, view.run.id, view.programmeName, user);
@@ -59,7 +60,14 @@ export default async function ProgrammeWeeksPage({
   return (
     <div className={styles.stack}>
       <CourseDocuments runId={tab.runId} courseId={tab.courseId} documents={documents} />
-      <WeeksList tab={tab} roundId={view.roundId} programmeId={view.programmeId} review={{ viewer: view.viewer, now }} plan={plan} />
+      <WeeksList
+        tab={tab}
+        roundId={view.roundId}
+        programmeId={view.programmeId}
+        review={{ viewer: view.viewer, now }}
+        plan={plan}
+        perCourse={isPerCourseReading(outcome.form)}
+      />
     </div>
   );
 }

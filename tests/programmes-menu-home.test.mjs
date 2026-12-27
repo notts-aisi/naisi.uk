@@ -50,6 +50,12 @@ const made = makeWorld("__programmesMenu", [
   ],
   ["./home.module.css", CLASS_NAMES],
   ["./ProgrammesHome.module.css", CLASS_NAMES],
+  // The route also lists a per-course term's intakes, whose counts are kept
+  // for a minute with Next's data cache (`@/lib/cache/askedForAMinute`). This
+  // world has no such term, so nothing is counted: a cache that keeps nothing
+  // stands in for Next's, which needs a request around it.
+  ["next/cache", "export function unstable_cache(cb) { return (...args) => cb(...args); }"],
+  ["next/navigation", "export function unstable_rethrow() {}"],
 ]);
 const { world, reset, loadTs } = made;
 
@@ -286,11 +292,16 @@ describe("1. the route gives each reader the programmes they open, and refuses e
     }
   });
 
-  test("somebody taken off every form whose flag is still set: answered no terms after one query", async () => {
+  // CHANGED ON PURPOSE (December 2026): the route lists a per-course term's
+  // intakes under Courses too, so it reads every term of either kind beside
+  // the combined forms: two queries more, one equality each, and nothing past
+  // them for somebody on no term (tests/menu-courses.test.mjs holds the rest).
+  test("somebody taken off every form whose flag is still set: answered no terms after the terms' own queries", async () => {
     world.db.poke("users/nadia", { admissionsReviewer: true });
     const { value, reads } = await counted(() => ask(sessionFor("nadia")));
     assert.deepEqual([value.status, value.body], [200, { terms: [] }]);
-    assert.deepEqual(reads.queries, ["admissionRounds formVersion"]);
+    assert.deepEqual(reads.queries, ["admissionRounds formVersion", "admissionRounds formVersion", "admissionRounds formVersion"]);
+    assert.deepEqual([reads.docs, reads.getAll, reads.counts], [0, 0, 0]);
   });
 
   test("a flag that outlived its standing is refused: a pending account still carrying it", async () => {
@@ -651,17 +662,17 @@ describe("5. Home's Programmes card and Applications to read", () => {
 
     const html = await drawCard(home);
     const words = text(html);
-    assert.match(words, /^Programmes All programmes All Autumn 2026 · running /);
+    assert.match(words, /^Programmes All courses All Autumn 2026 · running /);
     assert.match(words, /AGI Strategy Fellowship · Week 3 of 6 Week 3 of 6 Week 3 isn’t ready, and /);
     assert.ok(html.includes(`<a href="${overview(AGI)}" class="secondary">Open<span class="srOnly"> AGI Strategy</span></a>`));
-    assert.ok(html.includes(`<a href="/admin/admissions/programmes" class="headLink" aria-label="All programmes">`));
+    assert.ok(html.includes(`<a href="/admin/admissions/programmes" class="headLink" aria-label="All courses">`));
   });
 
   test("a lead: 'Your programmes', and only the ones they lead", async () => {
     const home = homeProgrammesOf(await loadProgrammesList(world.db, sessionFor(READERS.leadOfTwo), WEEK_THREE));
     assert.deepEqual(home.terms[0].rows.map((row) => row.href), [overview(TAIS), overview(INCUBATOR)]);
     const words = text(await drawCard(home, "Your programmes"));
-    assert.match(words, /^Your programmes All programmes All Autumn 2026 · running Technical AI Safety /);
+    assert.match(words, /^Your programmes All courses All Autumn 2026 · running Technical AI Safety /);
     assert.ok(!words.includes("AGI Strategy"), "a lead was shown somebody else's programme");
   });
 
@@ -728,14 +739,14 @@ describe("5. Home's Programmes card and Applications to read", () => {
     assert.ok(await cardOf(READERS.reviewer, AGI));
   });
 
-  test("a row with no detail draws its kind on a laptop and no line at all on a phone; All is All programmes to a screen reader", async () => {
+  test("a row with no detail draws its kind on a laptop and no line at all on a phone; All is All courses to a screen reader", async () => {
     const html = await drawCard({
       terms: [{ id: "t", heading: "Autumn 2026 · running", rows: [{ id: "i", name: "Alignment", kind: "Incubator", detail: null, needsYou: null, href: "/o" }] }],
       toRead: null,
     });
     assert.ok(html.includes('<p class="small wide">Incubator</p>'), html);
     assert.ok(!html.includes("narrow\"></span>") && !/<p class="small"><span class="wide">/.test(html), html);
-    assert.ok(html.includes('class="headLink" aria-label="All programmes"'), html);
+    assert.ok(html.includes('class="headLink" aria-label="All courses"'), html);
   });
 
   test("the page asks only for an admin or somebody named on a form, never in a view-as session, and never waits on it", () => {

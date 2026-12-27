@@ -5343,6 +5343,11 @@ describe("the course hub passage", () => {
           "src/lib/courses/coursework/readingLoad.ts",
           "the reading view of one person's week beside a written answer its readers may read, after its door's gate and the one gate on whose work: the person's own lines, every report's for the lead and admins (besideScopeOf), a facilitator's own report's for that facilitator, never on the reader's own page",
         ],
+        // An intake's home: which groups have a report in on the week under way, for its lead and admins.
+        [
+          "src/lib/applications/intakes/home/load.ts",
+          "an intake's home, for its lead and admins after the list of everybody's gate: which groups have a report on the week under way (the counts' group ids), never what a report says or who wrote it",
+        ],
       ]),
       "reading session reports",
       "The policy says the programme's lead and admins read session reports, and the people they name don't see them on " +
@@ -6715,6 +6720,11 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/attendance/route.ts", "the register's marking route: somebody marked at a session while its check-in is open gets their own row on it (reachLateMarks), with no email, and no answer is read"],
         // ADDED (November 2026), with It didn't happen.
         ["src/lib/courses/sessionChange/didNotHappen.ts", "the preview of calling off a session after it passed, behind the change route's own gate: whether its check-in was ever opened (checkInWasOpened), and no answer is read"],
+        // An intake's home: the Check-ins view's own table, for an admin alone.
+        [
+          "src/lib/applications/intakes/home/load.ts",
+          "an intake's home: for an admin alone (the list of everybody's gate said so), how many answered each group's check-in this week, the Check-ins view's own count, never an answer or a name; a lead is given no count",
+        ],
       ]),
       "reaching survey code from outside it",
       "The policy says only admins see who said what; the programme's lead " +
@@ -7115,6 +7125,14 @@ describe("the course hub passage", () => {
         [
           "the facilitator's report form: the words its questions are asked in, from the session report's question set (sessionReportWords); reads no survey and no answer, deciding nothing",
           ["@/lib/surveys/questionSetsStore"],
+        ],
+      ],
+      // An intake's home: for an admin alone, the Check-ins view's own table for how many answered each group's check-in this week.
+      [
+        "src/lib/applications/intakes/home/load.ts",
+        [
+          "an intake's home: for an admin alone, how many answered each group's check-in this week, the Check-ins view's own count, never a name or an answer, deciding nothing; a lead is given no count",
+          ["@/lib/surveys/checkIns/weekTable"],
         ],
       ],
     ]);

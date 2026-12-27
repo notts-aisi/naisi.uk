@@ -199,7 +199,7 @@ use is the picker's scope table, asked again of every tag on every count and
 every send. Somebody who may use some tag and runs nothing (an SU-recognised
 committee member with the term's events) is not a writer here.
 
-The menu draws Messages (Run NAISI) for an admin, and for anybody else when
+The menu draws Messages (under Writing to people) for an admin, and for anybody else when
 `GET /api/messages` says so: who leads and who facilitates is in the records,
 not on the session, so the shell asks once when it opens
 (`src/features/messages/useWritesMessages.ts`). The route spares a member who

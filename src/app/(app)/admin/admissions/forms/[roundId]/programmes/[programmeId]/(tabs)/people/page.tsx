@@ -1,8 +1,8 @@
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import ProgrammePeople from "@/features/applications/people/ProgrammePeople";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
-import { GO_TO_REVIEW, NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
+import { NOT_YOURS_TITLE, NOT_YOURS_WHY, NOT_YOURS_WHY_INTAKE, notSentWords } from "@/lib/applications/people/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -48,15 +48,10 @@ export default async function ProgrammePeoplePage({
   const outcome = db ? await loadHubProgrammePeople(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
-    const base = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
-    return outcome.perCourse ? (
-      <Refusal title={NOT_YOURS_TITLE} href={`${base}/review`} action={GO_TO_REVIEW}>
-        {NOT_YOURS_WHY_INTAKE}
-      </Refusal>
-    ) : (
-      <Refusal title={NOT_YOURS_TITLE} href={`${base}/applications`} action="Go to applications">
-        {NOT_YOURS_WHY}
-      </Refusal>
+    return (
+      <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse={outcome.perCourse === true} title={NOT_YOURS_TITLE}>
+        {outcome.perCourse ? NOT_YOURS_WHY_INTAKE : NOT_YOURS_WHY}
+      </ReviewerRefusal>
     );
   }
   const { view } = outcome;

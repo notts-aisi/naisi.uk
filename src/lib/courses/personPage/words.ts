@@ -12,7 +12,7 @@ import { formatSiteDate } from "@/lib/datetime/siteTime";
 
 export const COURSEWORK = "Coursework";
 export const COURSEWORK_HINT = "Each week as it was set for them. Read a week to see what they wrote, with the question beside each answer.";
-/** The hint where no week can be read yet (an intake's page, whose Coursework tab does not open yet): its first sentence alone. */
+/** The hint where no week can be read (the Coursework tab's reading does not open for the programme): its first sentence alone. */
 export const COURSEWORK_HINT_WEEKS_ONLY = "Each week as it was set for them.";
 export const ATTENDANCE = "Attendance";
 export const ATTENDANCE_HINT = "From the registers. Counts only.";

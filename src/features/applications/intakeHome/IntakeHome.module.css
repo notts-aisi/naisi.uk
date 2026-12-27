@@ -1,0 +1,408 @@
+/*
+  An intake's home: the milestone line, Needs you, This week or the groups,
+  and People. Cards are the kit's Card; pills the kit's Chip; empty cards the
+  kit's EmptyState. This file places them and draws the line.
+*/
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.card,
+.lineCard {
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.cardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cardSub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.cardAside {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.quiet {
+  color: var(--color-text-muted);
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.textLink:hover { color: var(--color-accent-text-hover); }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── The milestone line ─────────────────────────────────────────────── */
+
+.circle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  z-index: 1;
+}
+
+.circle-done {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.circle-now {
+  border: 2px solid var(--color-live);
+  background: var(--color-bg);
+  color: var(--color-live);
+  box-shadow: 0 0 0 4px var(--color-live-soft);
+}
+
+.circle-to-come {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+/* Across, on a laptop: one column a milestone, joined by a rule, scrolling inside the card where it does not fit. */
+.wide {
+  min-width: 0;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: repeat(var(--milestones), minmax(6.5rem, 1fr));
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  list-style: none;
+  overflow-x: auto;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  text-align: center;
+}
+
+/* The rule to the next milestone, from this circle's centre. */
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(0.875rem - 1px);
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--color-border);
+}
+.step-done:not(:last-child)::after {
+  background: var(--color-accent);
+}
+
+.stepLabel {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.step-to-come .stepLabel { color: var(--color-text-body); }
+
+.stepWhen {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.step-now .stepWhen { color: var(--color-live); }
+
+.sentence {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-body);
+  text-wrap: pretty;
+}
+.sentence strong { color: var(--color-text); }
+
+/* On a phone: the milestone that is now, then the whole line running down. */
+.narrow {
+  display: none;
+}
+
+.nowRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.nowLabel {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.nowRow .sentence { margin-top: var(--space-1); }
+
+.whole {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.wholeSummary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-accent-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.down {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.downStep {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.downStep > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.downStep .stepLabel { margin-top: 0; }
+
+.downWhen {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* ── Needs you ──────────────────────────────────────────────────────── */
+
+.needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.need {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.need:first-child { border-top: 0; padding-top: 0; }
+
+.needDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  align-self: start;
+  margin-top: 0.5rem;
+}
+.dot-danger { background: var(--color-danger); }
+.dot-warning { background: var(--color-warning); }
+.dot-accent { background: var(--color-accent); }
+
+.needText {
+  min-width: 0;
+}
+
+.needTitle {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.needDetail {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.needAction {
+  white-space: nowrap;
+}
+
+/* ── Tables: This week, the groups, People ─────────────────────────── */
+
+.tableBox {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  border-top: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.rowName {
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.rowName a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+.rowName a:hover { color: var(--color-accent-text); }
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pillNote {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  .home { gap: var(--space-4); }
+
+  .wide { display: none; }
+  .narrow { display: block; }
+
+  /* A row of the button under its words, the button full height to press. */
+  .need {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .needAction {
+    grid-column: 2;
+    justify-self: start;
+    min-height: 2.75rem;
+  }
+
+  /* Tables become rows of two lines: the name, then the rest, each cell saying what it is. */
+  .table thead { display: none; }
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .table tr {
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .table tr:first-child { border-top: 0; }
+  .table th,
+  .table td {
+    padding: 0;
+    border: 0;
+  }
+  .table td:empty { display: none; }
+  .table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-text-muted);
+  }
+}

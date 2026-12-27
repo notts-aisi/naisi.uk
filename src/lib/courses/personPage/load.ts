@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
 import { statusWords } from "@/lib/applications/people/words";
@@ -113,8 +114,8 @@ import {
  *    when they're free (their week is not read for staff on an intake), and
  *    Claude's and Pangram's reads (an intake keeps its own with its decisions,
  *    and the form's place for them would say Claude hasn't read it). A week's
- *    "Read" link waits for the Coursework tab, which does not open for an
- *    intake yet. Everything keyed by the run is as for a programme.
+ *    "Read" link leads to the Coursework tab's reading of it, as on a
+ *    programme. Everything keyed by the run is as for a programme.
  *  - HEADER, APPLICATION AND MOVE: the person's People tab row, as the tab
  *    works it out: where the place stands, the link to their application
  *    (`canReadApplication`, the review screens' rule) and the link to Move
@@ -181,7 +182,8 @@ import {
 /** Why there is nobody to show: one answer, whatever the reason. */
 export type TeamPersonOutcome =
   | { status: "none" }
-  | { status: "not-yours" }
+  /** `perCourse` as `loadHubProgrammeRun` answers it: true only for an intake, whose reviewer is sent to its Review tab. */
+  | { status: "not-yours"; perCourse?: true }
   | { status: "not-here"; back: string }
   | { status: "ok"; view: TeamPersonView };
 
@@ -492,6 +494,8 @@ export async function loadTeamPersonPage(
   const gate = await loadHubProgrammeRun(db, actor, roundId, programmeId);
   if (gate.status !== "ok") return gate;
   const perCourse = isPerCourseReading(gate.form);
+  // Whether a week of theirs links to its reading on the Coursework tab: wherever that page opens.
+  const reads = hubPageOpens(perCourse, "coursework/[uid]");
   const path = programmePath(gate.view.roundId, gate.view.programmeId);
   const notHere: TeamPersonOutcome = { status: "not-here", back: `${path}/people` };
   if (!isAddressableId(uid)) return notHere;
@@ -641,8 +645,8 @@ export async function loadTeamPersonPage(
       work,
       feedback,
       firstName,
-      // The Coursework tab's reading of one week, which does not open for an intake yet.
-      readHref: cells[at]?.reached && !perCourse ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
+      // The Coursework tab's reading of one week, wherever that page opens (for an intake, while it is on the one list).
+      readHref: cells[at]?.reached && reads ? `${path}/coursework/${encodeURIComponent(uid)}?week=${column.weekNumber}` : null,
       visitHost: attended?.visits.get(column.weekNumber) ?? null,
       now,
     }),
@@ -700,8 +704,8 @@ export async function loadTeamPersonPage(
     ),
     ...freeSection(shownGroup?.id ?? null),
     weeks,
-    // An intake's weeks link to no reading of them yet: the hint says so by offering none.
-    ...(perCourse ? { noReading: true as const } : {}),
+    // Where the reading of a week does not open, the weeks link to none: the hint says so by offering none.
+    ...(reads ? {} : { noReading: true as const }),
     ...(ratings ? { ratings } : {}),
     attendance,
     feedback: feedbackLinesOf(feedback, firstName),

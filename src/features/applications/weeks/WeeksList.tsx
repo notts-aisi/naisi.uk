@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import Chip, { type ChipTone } from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
+import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import type { WeeksTab, WeeksTabWeek } from "@/lib/courses/weeksTab/load";
 import type { WeekPlanView } from "@/lib/courses/weekPlanEdit/view";
 import { BREAK_WORD, NO_WEEKS_YET } from "@/lib/courses/weekPlanEdit/words";
@@ -97,7 +98,8 @@ export default function WeeksList({
             )}
           </span>
         </Link>
-        {review && week.firstStartsAt && week.firstStartsAt.getTime() <= review.now.getTime() && (
+        {/* A week's review and its notes are drawn only where their pages open (`hubPageOpens`), as both now do for an intake. */}
+        {review && week.firstStartsAt && week.firstStartsAt.getTime() <= review.now.getTime() && hubPageOpens(perCourse, "weeks/[weekId]/review") && (
           <>
             {review.viewer === "admin" ? (
               <Link href={weekReviewPath(roundId, programmeId, week.weekId)} className={styles.reviewLink}>
@@ -106,10 +108,12 @@ export default function WeeksList({
             ) : (
               <span className={styles.reviewNote}>{REVIEW_ADMINS_ONLY}</span>
             )}
-            <Link href={weekNotesPath(roundId, programmeId, week.weekId)} className={styles.reviewLink}>
-              {NOTES_LINK}
-            </Link>
           </>
+        )}
+        {review && week.firstStartsAt && week.firstStartsAt.getTime() <= review.now.getTime() && hubPageOpens(perCourse, "weeks/[weekId]/notes") && (
+          <Link href={weekNotesPath(roundId, programmeId, week.weekId)} className={styles.reviewLink}>
+            {NOTES_LINK}
+          </Link>
         )}
         {controls}
       </li>

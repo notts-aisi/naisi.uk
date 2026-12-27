@@ -54,7 +54,9 @@
  *     there. Autumn's door answers as before.
  *  2. THE COURSEWORK TAB and 3. ONE PERSON'S COURSEWORK open for the intake's
  *     lead and an admin, with the intake's people; everybody else is answered
- *     as on an Autumn programme.
+ *     as on an Autumn programme. The lead is drawn the column of notes beside
+ *     a person, as an Autumn programme's lead is, and its route sends them
+ *     the notes kept for leads and never an admins' note.
  *  4. A WEEK'S REVIEW, ITS NOTES AND SCHEDULE AN EXPLAINER open for an admin;
  *     the intake's lead reads the review's "admins only" and the notes kept
  *     for leads, as on Autumn.
@@ -79,10 +81,11 @@
  *     intake's run's register, as the register's own rule shows it to each,
  *     every participant's name opening their page, and the line under the
  *     facilitators' notes naming the intake's lead. The group's week and the
- *     written answers card draw no way into the two pages that do not open
- *     for an intake yet, a group nobody has been told about says so without
- *     naming Publish, and a reviewer is sent to the intake's Review tab.
- *     The week's notes never offer an intake's lead notes of their own.
+ *     written answers card lead into the intake's own two pages, which open
+ *     for its lead and an admin, a group nobody has been told about says so
+ *     without naming Publish, and a reviewer is sent to the intake's Review
+ *     tab. The week's notes tell an intake's lead they add notes of their
+ *     own on a person's page, as an Autumn programme's lead is told.
  *  9. ITS CSV AND THE REGISTER REMINDER'S ROUTE, as every kind of reader:
  *     the CSV logged against the intake's run and, for the lead, without
  *     anybody Publish has not told; the reminder emailing the group's one
@@ -139,6 +142,9 @@ const pages = {
   review: (await w.loadTs(join(TABS, "weeks", "[weekId]", "review", "page.tsx"))).default,
   explainer: (await w.loadTs(join(TABS, "weeks", "[weekId]", "review", "explainer", "page.tsx"))).default,
   notes: (await w.loadTs(join(TABS, "weeks", "[weekId]", "notes", "page.tsx"))).default,
+  // The lead's view of a group's week and the page of one question across a group: where the Attendance tab's cards lead.
+  groupWeek: (await w.loadTs(join(PROGRAMME, "week", "page.tsx"))).default,
+  question: (await w.loadTs(join(PROGRAMME, "question", "page.tsx"))).default,
 };
 const R = {
   best: await w.formRoute("programmes", "[programmeId]", "coursework", "best-answers"),
@@ -153,6 +159,7 @@ const R = {
   discard: await w.formRoute("programmes", "[programmeId]", "weeks", "[weekId]", "notes", "[uid]"),
   attendanceCsv: await w.formRoute("programmes", "[programmeId]", "attendance", "export"),
   remind: await w.formRoute("programmes", "[programmeId]", "registers", "remind"),
+  notesOf: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "notes"),
 };
 const { openCourseworkDoor } = await w.loadTs(join("lib", "courses", "coursework", "door.ts"));
 const { hubPlacesOn } = await w.loadTs(join("lib", "applications", "intakes", "everybody", "load.ts"));
@@ -674,17 +681,50 @@ describe("3. one person's coursework, for an intake", () => {
     assert.equal(everything(), before);
   });
 
-  test("the intake's lead reads Mo's words and the ratings, and is drawn no column beside: its notes route reads a combined form alone", async () => {
+  test("the intake's lead reads Mo's words and the ratings, and is drawn the column of notes beside, as an Autumn programme's lead is", async () => {
     reset();
     const drawn = await person("tess", "mo");
     assert.equal(drawn.to, null);
     assert.ok(drawn.text.includes(MO_ANSWER));
     for (const said of [LEAD_RATING, ADMIN_RATING]) assert.ok(drawn.text.includes(said), `the lead is not served the team's rating ${JSON.stringify(said)}`);
-    assert.equal(findProps(drawn.element, "PersonBeside").length, 0, "an intake's lead is drawn the notes column");
-    assert.ok(!drawn.html.includes("<aside"));
-    // Autumn's lead still has it.
+    // The lead's column: the notes through the intake's own route, and no Claude or Pangram.
+    assert.deepEqual(
+      findProps(drawn.element, "PersonBeside").map((props) => [props.roundId, props.programmeId, props.runId, props.uid, props.viewer, props.self]),
+      [[TERM, INTAKE, SPRING, "mo", "lead", false]],
+    );
+    assert.deepEqual(findProps(drawn.element, "PersonNotes").map((props) => props.lead), [{ roundId: TERM, programmeId: INTAKE }]);
+    assert.equal(findProps(drawn.element, "PangramPanel").length, 0, "the lead is drawn Pangram");
+    // Autumn's lead has it, as before.
     const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "chloe" });
     assert.equal(findProps(autumn.element, "PersonBeside").length, 1);
+  });
+
+  test("the column's route sends the intake's lead the notes kept for leads and never an admins' note; an admin both; nobody else either", async () => {
+    reset();
+    const before = everything();
+    const texts = (answer) => (answer.body?.notes ?? []).map((note) => note.text);
+    // Una has two notes saved from week 1: one kept for the course's lead, one for admins alone.
+    const lead = await w.call("tess", R.notesOf.GET, { ...INTAKE_PARAMS, uid: "una" });
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.deepEqual(texts(lead), [LEAD_NOTE]);
+    assert.ok(!JSON.stringify(lead.body).includes(ADMIN_ONLY.adminNote), "an admins' note reached the lead");
+    const admin = await w.call("zach", R.notesOf.GET, { ...INTAKE_PARAMS, uid: "una" });
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    assert.deepEqual(texts(admin).sort(), [ADMIN_ONLY.adminNote, LEAD_NOTE].sort());
+    // Nobody else is sent a note: the reviewer is told the notes are the lead's and admins', everybody else as no programme.
+    const refused = [
+      ["lloyd", 403, "Notes about the people on a programme are for its lead and admins."],
+      ["nadia", 404, "There’s no programme here."],
+      ["claudia", 404, "There’s no programme here."],
+      ["fern", 404, "There’s no programme here."],
+      ["mo", 404, "There’s no programme here."],
+      [null, 401, "Not signed in"],
+    ];
+    for (const [who, status, error] of refused) {
+      const answer = await w.call(who, R.notesOf.GET, { ...INTAKE_PARAMS, uid: "una" });
+      assert.deepEqual([answer.status, answer.body], [status, { error }], String(who));
+    }
+    assert.equal(everything(), before, "reading the notes wrote something");
   });
 
   test("everybody holding a place opens; somebody who left, was taken off, gave a place back or never had one is a calm not-here", async () => {
@@ -753,16 +793,17 @@ describe("4. a week's review, its notes and Schedule an explainer, for an intake
     for (const never of [ADMIN_ONLY.draft, ADMIN_ONLY.adminNote]) assert.ok(!lead.text.includes(never), `the lead is drawn ${JSON.stringify(never)}`);
   });
 
-  test("the notes never tell an intake's lead to add notes of their own, which nothing on an intake lets them do yet; Autumn's words are as before", async () => {
+  test("the notes tell an intake's lead they add notes of their own on a person's page, which both person pages now give them; Autumn's words are as before", async () => {
     reset();
-    const ADD_YOUR_OWN = /add notes of their own|add notes of your own/;
     const lead = await draw(pages.notes, "tess", at());
     assert.ok(lead.text.includes(WEEK_NOTES_WORDS.leadLineCourse), lead.text);
+    assert.ok(lead.text.includes("Admins choose which of these notes the course’s lead reads. You can add notes of your own on a person’s page."), lead.text);
     assert.ok(lead.text.includes(WEEK_NOTES_WORDS.footCourse(1)), lead.text);
-    assert.doesNotMatch(lead.text, ADD_YOUR_OWN);
+    assert.ok(lead.text.includes("Admins read it, and the course’s lead reads the notes kept for leads and can add notes of their own."), lead.text);
+    // The column those words point to is drawn for the lead beside a person's coursework.
+    assert.equal(findProps((await person("tess", "una")).element, "PersonBeside").length, 1);
     const admin = await draw(pages.notes, "zach", at());
     assert.ok(admin.text.includes(WEEK_NOTES_WORDS.footCourse(1)));
-    assert.doesNotMatch(admin.text, ADD_YOUR_OWN);
     // An Autumn programme's lead, word for word as before.
     const autumn = await draw(pages.notes, "claudia", { roundId: ROUND, programmeId: AGI, weekId: "w03" });
     assert.equal(autumn.to, null);
@@ -1144,7 +1185,7 @@ describe("8. the Attendance tab, for an intake", () => {
     assert.equal(everything(), before, "drawing the tab wrote something");
   });
 
-  test("the group's week and the written answers card are drawn with no way into a page that does not open for an intake; Autumn's keep theirs", async () => {
+  test("the group's week and the written answers card lead into the intake's own two pages, which open for its lead and an admin; Autumn's keep theirs", async () => {
     reset();
     for (const who of ["zach", "tess"]) {
       const drawn = await draw(w.pages.attendance, who, INTAKE_PARAMS);
@@ -1152,7 +1193,27 @@ describe("8. the Attendance tab, for an intake", () => {
       const written = findProps(drawn.element, "LeadWrittenAnswersCard");
       assert.equal(weeks.length, 1, `${who}: the group's week card is not drawn`);
       assert.equal(written.length, 1, `${who}: the written answers card is not drawn`);
-      assert.ok([...weeks[0].groups, ...written[0].groups].every((group) => group.href === null), who);
+      // A group's week, for each of the run's groups, as the cards draw them on a programme.
+      assert.deepEqual(
+        weeks[0].groups.map((group) => group.href).sort(),
+        [MONDAYS, SPRING_GROUP].map((id) => `${INTAKE_PATH}/week?group=${encodeURIComponent(id)}`).sort(),
+        who,
+      );
+      const questionHrefs = written[0].groups.map((group) => group.href);
+      assert.ok(questionHrefs.length === 2 && questionHrefs.every((href) => href.startsWith(`${INTAKE_PATH}/question?group=`)), `${who}: ${JSON.stringify(questionHrefs)}`);
+      // Each leads to a page that opens for the reader, on the intake's own run.
+      for (const href of [...weeks[0].groups.map((group) => group.href), ...questionHrefs]) {
+        const [path, query] = href.slice(INTAKE_PATH.length + 1).split("?");
+        const page = await draw(path === "week" ? pages.groupWeek : pages.question, who, INTAKE_PARAMS, Object.fromEntries(new URLSearchParams(query)));
+        assert.equal(page.to, null, `${who}: ${href}`);
+        assert.ok(!page.text.includes("There is no programme here"), `${who}: ${href} says there is no programme here`);
+        assert.ok(!page.text.includes("Only the programme’s lead and admins"), `${who}: ${href} refuses them`);
+      }
+    }
+    // Nobody the Attendance tab refuses is drawn either card: the reviewer is sent to Review, the lead of another course is shown no programme.
+    for (const who of ["lloyd", "nadia", "claudia"]) {
+      const drawn = await draw(w.pages.attendance, who, INTAKE_PARAMS);
+      assert.equal(findProps(drawn.element, "GroupWeeksCard").length + findProps(drawn.element, "LeadWrittenAnswersCard").length, 0, who);
       assert.doesNotMatch(drawn.html, /\/week\?group=|\/question\?group=/, who);
     }
     const autumn = await draw(w.pages.attendance, "claudia", { roundId: ROUND, programmeId: AGI });

@@ -839,7 +839,8 @@ const READERS = {
   },
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/page.tsx": {
     kind: "staff",
-    proof: ['if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;'],
+    // The refusal now carries whether the programme is an intake, so its reviewer is sent to Review.
+    proof: ['if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;'],
     why:
       "a group's page under the programme, for its lead and admins: it reads the group's active places only to say whose " +
       "names get the way to move them to another group for good, asking placeTakesMove (a seat Publish has told, of somebody " +

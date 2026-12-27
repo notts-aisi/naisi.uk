@@ -105,6 +105,11 @@ const { loadTs: loadPage } = createLoader({
     ["@/features/applications/editor/editor.module.css", CLASS_NAMES],
     ["./ProgrammeFrame.module.css", CLASS_NAMES],
     ["@/features/applications/editor/ProgrammeFrame.module.css", CLASS_NAMES],
+    // The head and tabs an intake of a per-course term is drawn under, which the tabs' layout imports.
+    ["./Chip.module.css", CLASS_NAMES],
+    ["./PageHead.module.css", CLASS_NAMES],
+    ["./SectionTabs.module.css", CLASS_NAMES],
+    ["./IntakeFrame.module.css", CLASS_NAMES],
   ]),
 });
 const TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
