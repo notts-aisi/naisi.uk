@@ -2575,6 +2575,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
+  "/(public)/applications/[roundId]/[intakeId]/free": {
+    reason:
+      "Is this still when you're free?: a person holding a place on an intake checks their week and the campuses they can get to before they are placed. Rendered by tests/intake-free-confirm.test.mjs for the person with a place, an offer not answered, a place given back, a seat left, another intake, a rejected account, signed out and in a view-as session, with the session line, the day line and the mark; the route behind its button is executed by tests/availability-usual-right.test.mjs. No browser spec drives it yet.",
+    coverWhen:
+      "When a browser spec signs in as somebody who accepted a place, opens Check when you're free from their application page, ticks their campuses, changes their week and presses Yes, this is right.",
+  },
   "/(public)/applications/[roundId]/free": {
     reason:
       "Changing when you're free: the form's own week editor on a page of its own, for somebody holding a place on a fellowship until Publish has told them their group. Rendered by tests/course-hub-when-free.test.mjs for a holder before and after placement, for somebody told, for somebody with no place, signed out and in a view-as session, with no browser spec yet.",

@@ -210,6 +210,14 @@ const READERS = {
       "seat in a group Publish has told them about stops the card promising their group by email; a seat nobody has told " +
       "is as no seat, so the card still promises the email Publish will send",
   },
+  "lib/applications/intakes/apply/freePage.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "the page that asks a person with a place whether their week is still right: their own seat only, read by their " +
+      "uid and never shown. A seat they left, were taken off or finished opens nothing; a seat in a group Publish has " +
+      "told them about stops the page naming a day they will be placed by; a seat nobody has told is as no seat",
+  },
   "lib/courses/weekOne/door.ts": {
     kind: "told",
     asks: 1,

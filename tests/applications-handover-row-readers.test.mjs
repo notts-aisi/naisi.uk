@@ -269,6 +269,14 @@ const READERS = {
       "theirs, at the id built from their own uid, only for whether it is closed, so the card says a place went back " +
       "only when one did; it shows nothing else of the row",
   },
+  "lib/applications/intakes/apply/freePage.ts": {
+    kind: "own",
+    proof: ['db.collection("courseApplications").doc(courseApplicationId(runId, uid))', "row.uid === uid"],
+    why:
+      "the page that asks a person with a place whether their week is still right: it reads the one row that is theirs, " +
+      "at the id built from the session's own uid, only for whether it is an accepted place on this intake's run, " +
+      "for somebody no offer or invitation gave one; it shows nothing of the row",
+  },
   "lib/applications/intakes/apply/replyStore.ts": {
     kind: "own",
     proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, user.uid))"],

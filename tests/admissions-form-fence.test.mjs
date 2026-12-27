@@ -955,6 +955,18 @@ const ROUND_SURFACES = {
       "only through loadApplyContext, which answers a combined form and a round of the older kind as no " +
       "form, and reads nothing the committee wrote",
   },
+  "/(public)/applications/[roundId]/[intakeId]/free": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "asks one person holding a place on one course of a per-course term whether their week and campuses are still " +
+      "right, through loadFreeConfirmPage, which reads the round through loadApplyContext and answers a combined form " +
+      "and a round of the older kind as no application form",
+    why:
+      "the per-course term's own page about a place's week, beside the application's page. It reaches the round only " +
+      "through loadApplyContext, which answers a combined form and a round of the older kind as no form, and reads " +
+      "nothing the committee wrote",
+  },
   "/(public)/apply/[roundId]/[intakeId]": {
     kind: "form",
     perCourse: "serves",
@@ -5693,6 +5705,10 @@ const PER_COURSE_READERS = new Map([
     { doors: ["loadApplyPage"], why: "what the apply page draws for a signed-in person: the intake's sections as fields, with their own answers" },
   ],
   [
+    "src/lib/applications/intakes/apply/freePage.ts",
+    { doors: ["loadFreeConfirmPage"], why: "the page that asks a person with a place on one intake whether their week and campuses are still right, read by the session's uid" },
+  ],
+  [
     "src/lib/applications/intakes/apply/mine.ts",
     { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
   ],
@@ -5932,6 +5948,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     { doors: [], why: "one application to a per-course term read back to its owner, through loadOwnApplicationPage" },
+  ],
+  [
+    "src/app/(public)/applications/[roundId]/[intakeId]/free/page.tsx",
+    { doors: [], why: "a person's own page about whether their week and campuses are still right, for a place on one course of a per-course term, through loadFreeConfirmPage" },
   ],
   [
     "src/app/(public)/applications/page.tsx",
