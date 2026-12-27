@@ -1,8 +1,15 @@
+import { SOCIETY_ADDRESS } from "@/lib/applications/intakes/apply/replyRules";
+
 /**
  * EVERY SENTENCE THE OUTCOME CARDS AND THE REPLIES SAY, in one place, so they
  * can be read together and held to the words applicants never see
  * (`tests/intake-apply-words.test.mjs`). Pure, and written for a person
  * reading about their own application.
+ *
+ * The waiting list's card and an interview with a day and a time say what
+ * their emails say (the sentences both share are written once, in
+ * `src/lib/applications/intakes/apply/outcome.ts`). Where the email says
+ * "reply to this email", the page gives the address a reply reaches.
  */
 
 export const CHIP = {
@@ -38,6 +45,13 @@ export const INVITE_HINT = "Accepting takes the place, and you can’t change yo
 // A meeting
 export const INTERVIEW_TITLE = "We’d like to meet you";
 export { bookATimeOn } from "@/lib/applications/intakes/apply/outcome";
+// A meeting with a day and a time
+export { INTERVIEW_FIRST, MEETING_HOW } from "@/lib/applications/intakes/apply/outcome";
+export const INTERVIEW_CANT_MAKE_IT = `If you can’t make it, email ${SOCIETY_ADDRESS} and we’ll find another time.`;
+
+// The waiting list
+export { WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL } from "@/lib/applications/intakes/apply/outcome";
+export const WAITING_LIST_NO_LONGER = `If you no longer want a place, email ${SOCIETY_ADDRESS} and tell us.`;
 
 // Another course
 export const suggestTitle = (course: string | null) =>

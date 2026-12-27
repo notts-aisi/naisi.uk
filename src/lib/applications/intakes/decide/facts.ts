@@ -86,4 +86,4 @@ export async function readDecisionFacts(
   };
 }
 
-export { finalWasSent, interviewIsOpen, lastSentOutcome, pendingOutcome } from "./state";
+export { finalWasSent, interviewIsOpen, lastSentOutcome, openAfterSend, pendingOutcome, waitingListIsOpen } from "./state";

@@ -74,11 +74,13 @@ describe("what each kind says", () => {
     }
   });
   test("every kind carries the link, and none holds a word applicants never see", () => {
+    // "waiting list" stands in its one sentence and nowhere else: that sentence, exactly, is taken out first.
+    const sentence = "We can’t offer you a place yet and have put you on the waiting list.".toLowerCase();
     for (const kind of words.OUTCOME_EMAIL_KINDS) {
       const lines = words.outcomeLines(kind, V, null);
       assert.ok(draw(kind).includes(`href="${V.applicationUrl}"`), kind);
-      const said = JSON.stringify(lines).toLowerCase().replace(JSON.stringify(V.message).toLowerCase(), "");
-      for (const banned of ["waitlist", "rejected", "pool", "on hold", "score", "lean"]) assert.ok(!said.includes(banned), `${kind}: ${banned}`);
+      const said = JSON.stringify(lines).toLowerCase().replace(JSON.stringify(V.message).toLowerCase(), "").split(sentence).join(" ");
+      for (const banned of ["waitlist", "waiting list", "waiting-list", "rejected", "pool", "on hold", "score", "lean"]) assert.ok(!said.includes(banned), `${kind}: ${banned}`);
     }
     for (const template of [words.reversalTemplate({ firstName: "A", course: "C", term: "T" }), words.secondPlaceTemplate({ firstName: "A", course: "C", term: "T" })]) {
       for (const banned of ["waitlist", "rejected", "pool", "on hold", "score", "lean"]) assert.ok(!template.toLowerCase().includes(banned));

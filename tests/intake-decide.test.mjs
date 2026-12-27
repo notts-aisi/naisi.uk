@@ -17,7 +17,9 @@
  *    the send emails each person once with `result` exactly what was decided.
  * 6. On hold and decline email nobody, counted over every send.
  * 7. A second place is an admin's send, with the admin's own message.
- * 8. An interview, "Met", and a final outcome through a second send.
+ * 8. An interview, sent at once from its own dialog with a day, a time and a
+ *    place, "Met", and a final outcome through a second send. An interview
+ *    is never chosen and left waiting the older way.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,6 +35,7 @@ const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 const reverseLib = await lib("applications", "intakes", "decide", "reverse.ts");
 const inviteLib = await lib("applications", "intakes", "decide", "invite.ts");
+const interviewLib = await lib("applications", "intakes", "decide", "interview.ts");
 const readLib = await lib("applications", "intakes", "decide", "read.ts");
 const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
 const sendAllLib = await lib("applications", "intakes", "decide", "sendAll.ts");
@@ -59,7 +62,7 @@ const sentApp = (uid, intakeId = INTAKE, extra = {}) => ({
 });
 
 /** Every kind tested to somebody's own address, as the wording stands. */
-function testedSettings(intakeId = INTAKE, kinds = ["accept", "lets-talk", "another-course", "invitation", "not-this-time", "reversal", "second-place"]) {
+function testedSettings(intakeId = INTAKE, kinds = ["accept", "lets-talk", "interview", "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place"]) {
   const emailTests = {};
   for (const kind of kinds) emailTests[kind] = { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) };
   return { termId: TERM, intakeId, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests, outcomeWording: {}, questionsLockedAt: null };
@@ -80,6 +83,10 @@ const decide = (actor, uid, change, intakeId = INTAKE) => storeLib.changeDecisio
 const send = (actor, uid, message = "") => sendLib.sendDecision(world.db, as(actor), TERM, INTAKE, uid, { message }, t(6));
 const accept = { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null };
 const talk = { kind: "decide", outcome: "interview", message: "Come and talk to us.", bookingLink: "https://cal.example.org/slot", suggestedIntakeId: null };
+const waitList = { kind: "decide", outcome: "waiting-list", message: "We will know more next week.", suggestedIntakeId: null };
+/** An interview a week after the decisions, in person: sent at once from its dialog. */
+const meet = (uid, over = {}) => ({ uid, message: "Come and talk to us.", meeting: { at: t(12), mode: "in-person", place: "A room on campus", link: "" }, ...over });
+const invite = (actor, uid, over = {}) => interviewLib.inviteToInterview(world.db, as(actor), TERM, INTAKE, meet(uid, over), t(6));
 const suggest = { kind: "decide", outcome: "suggest", message: "It is closer to your interests.", bookingLink: "", suggestedIntakeId: INTAKE_TWO };
 const notThis = { kind: "decide", outcome: "not-this-time", message: "", bookingLink: "", suggestedIntakeId: null };
 const decline = { kind: "decide", outcome: "decline", message: "", bookingLink: "", suggestedIntakeId: null };
@@ -93,15 +100,15 @@ describe("deciding", () => {
     reset(seed());
     const before = structuredClone(world.db.read(appPath("bea")));
     assert.equal((await decide("tess", "bea", accept)).ok, true);
-    assert.equal((await decide("zach", "ines", talk)).ok, true);
+    assert.equal((await decide("zach", "ines", waitList)).ok, true);
     assert.equal((await decide("tess", "cora", suggest)).ok, true);
     assert.equal((await decide("tess", "dina", notThis)).ok, true);
     assert.equal((await decide("tess", "eli", decline)).ok, true);
     assert.equal(world.mail.length, 0);
     assert.deepEqual(world.db.read(appPath("bea")), before);
     const row = world.db.read(decisionPath("ines"));
-    assert.equal(row.outcome, "interview");
-    assert.equal(row.bookingLink, "https://cal.example.org/slot");
+    assert.equal(row.outcome, "waiting-list");
+    assert.equal(row.message, "We will know more next week.", "the decider's own words to the person are kept");
     assert.equal(row.decidedByUid, "zach");
     assert.equal(row.sentAt, null);
     assert.deepEqual(world.db.read(decisionPath("cora")).suggestedIntake, { termId: TERM, intakeId: INTAKE_TWO });
@@ -205,7 +212,7 @@ describe("sending", () => {
   test("each person is emailed once, with their own result, and hold and decline email nobody", async () => {
     reset(seed());
     await decide("tess", "bea", accept);
-    await decide("tess", "ines", talk);
+    await decide("tess", "ines", waitList);
     await decide("tess", "cora", suggest);
     await decide("tess", "dina", notThis);
     await decide("tess", "eli", decline);
@@ -218,9 +225,10 @@ describe("sending", () => {
     assert.deepEqual(world.mail.map((m) => m.to).sort(), ["bea@example.com", "cora@example.com", "dina@example.com", "ines@example.com"]);
     const results = Object.fromEntries(people.map((uid) => [uid, world.db.read(appPath(uid)).result]));
     assert.deepEqual(Object.fromEntries(Object.entries(results).map(([uid, r]) => [uid, r.outcome])), {
-      bea: "accept", ines: "interview", cora: "suggest", dina: "not-this-time", eli: "decline",
+      bea: "accept", ines: "waiting-list", cora: "suggest", dina: "not-this-time", eli: "decline",
     });
-    assert.equal(results.ines.bookingLink, "https://cal.example.org/slot");
+    assert.equal(results.ines.message, "We will know more next week.");
+    assert.equal(results.ines.bookingLink, null);
     assert.deepEqual(results.cora.suggestedIntake, { termId: TERM, intakeId: INTAKE_TWO });
     assert.equal(results.eli.message, "");
   });
@@ -270,11 +278,13 @@ describe("a second place", () => {
 });
 
 describe("an interview", () => {
-  test("the Let’s talk email is the first send; Met opens a final outcome, sent as a second entry", async () => {
+  test("it is sent at once from its dialog as the first send; Met opens a final outcome, sent as a second entry", async () => {
     reset(seed());
-    await decide("tess", "ines", talk);
-    const first = await send("tess", "ines");
+    // The older way, chosen and left waiting with a booking link, is refused at the writer as well as at the door.
+    assert.deepEqual([(await decide("tess", "ines", talk)).status, world.db.read(decisionPath("ines"))], [400, undefined]);
+    const first = await invite("tess", "ines");
     assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal(first.value.kind, "interview");
     assert.equal(world.db.read(decisionPath("ines")).interview.invitedAt instanceof Date, true);
     // A final outcome before they have met is refused; nothing else can change.
     assert.equal((await decide("tess", "ines", accept)).status, 409);
@@ -653,10 +663,9 @@ describe("what Ready to send lists is what the one stage function says", () => {
     reset(seed());
     await decide("tess", "bea", accept);
     await decide("tess", "ines", { kind: "hold", reason: "later", lookAgainOn: null });
-    await decide("tess", "cora", talk);
-    await send("tess", "cora");
-    await decide("tess", "cora", { kind: "met", notes: "ok" });
-    await decide("tess", "cora", accept);
+    assert.equal((await invite("tess", "cora")).ok, true);
+    assert.equal((await decide("tess", "cora", { kind: "met", notes: "ok" })).ok, true);
+    assert.equal((await decide("tess", "cora", accept)).ok, true);
     await decide("tess", "dina", notThis);
     await send("tess", "dina");
     const list = await call("zach", listRoute.GET, { roundId: TERM, programmeId: INTAKE }, { query: "?view=all" });
@@ -677,11 +686,16 @@ describe("what Ready to send lists is what the one stage function says", () => {
 });
 
 describe("a booking link is https, and is refused when a decider saves anything else", () => {
-  test("http is refused at the door and again by the writer, and an https link is kept", async () => {
+  test("an interview chosen with a booking link is refused at the door and by the writer, and a Meet link must be https", async () => {
     const parse = await lib("applications", "intakes", "decide", "parse.ts");
+    // An interview is no longer chosen with a booking link at all: the door and the writer both refuse it.
     const talkWith = (bookingLink) => ({ kind: "decide", outcome: "interview", message: "Come and talk.", bookingLink });
     assert.equal(parse.parseDecideChange(talkWith("http://cal.example.org/slot")).ok, false);
-    assert.equal(parse.parseDecideChange(talkWith("https://cal.example.org/slot")).ok, true);
+    assert.equal(parse.parseDecideChange(talkWith("https://cal.example.org/slot")).ok, false);
+    // A remote interview's link is held to the same rule: https, and opened by the site's link rule.
+    const remote = (link) => ({ uid: "bea", mode: "remote", day: "2027-02-04", time: "14:00", link, message: "Come and talk." });
+    assert.equal(parse.parseInterviewInvite(remote("http://meet.example.org/abc")).ok, false);
+    assert.equal(parse.parseInterviewInvite(remote("https://meet.example.org/abc")).ok, true);
     reset(seed());
     const writer = await decide("tess", "bea", { ...talk, bookingLink: "http://cal.example.org/slot" });
     assert.deepEqual([writer.ok, writer.status], [false, 400]);

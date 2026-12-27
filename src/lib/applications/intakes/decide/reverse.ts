@@ -152,6 +152,7 @@ export async function reverseDecision(
       sentByUid: null,
       sent: [],
       interview: { invitedAt: null, metAt: null, notes: "" },
+      meeting: null,
       reversals: [
         ...decision.reversals.map((each) => ({ byUid: each.byUid, at: each.at, reason: each.reason, message: each.message })),
         // The message is kept on the entry (staff only) so an email that does not go can be sent again.

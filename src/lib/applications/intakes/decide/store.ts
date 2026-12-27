@@ -1,7 +1,6 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
-import { bookingLinkTarget } from "../apply/outcome";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
@@ -10,19 +9,19 @@ import { isIdPart } from "../collections";
 import { termRefusesWrites } from "../writable";
 import {
   ALREADY_SENT_NO_CHANGE,
-  BOOKING_LINK_NOT_OPENABLE,
   COULD_NOT_DECIDE,
   DECIDED_OFFLINE,
   FINAL_AFTER_MET,
-  INTERVIEW_AGAIN,
+  INTERVIEW_FROM_ITS_DIALOG,
   NOT_FOUND_ERROR,
   NOT_SENT_APPLICATION,
   NO_INTERVIEW_TO_TICK,
+  ON_THE_WAITING_LIST_ALREADY,
   SUGGESTED_COURSE_IS_THIS,
   SUGGESTED_COURSE_NOT_HERE,
   type DecideChange,
 } from "./model";
-import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
+import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen } from "./facts";
 
 /**
  * DECIDING ONE APPLICATION: the four things a decider does on its page before
@@ -41,8 +40,12 @@ import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
  * else.
  *
  * A decision can be changed or cleared until it is sent. After an interview
- * has been sent it is open for one more thing: once they have met, a final
- * outcome, which goes through Ready to send again.
+ * or the waiting list has been sent it stays open: what happens next is
+ * chosen here and goes through Ready to send (after an interview, once they
+ * have met). Neither is chosen twice in a row, and neither is followed by a
+ * decline or a hold: the person has been told something. An interview is never
+ * chosen here: it has its own dialog, which sends it at once
+ * (`./interview.ts`).
  *
  * STAFF ONLY: this names the decisions collection through `./facts.ts`.
  */
@@ -77,6 +80,7 @@ export async function changeDecision(
     if (decision?.unreadable) return refuse(409, DECIDED_OFFLINE);
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);
     const afterInterview = interviewIsOpen(decision);
+    const onWaitingList = waitingListIsOpen(decision);
 
     const base = {
       termId,
@@ -110,7 +114,7 @@ export async function changeDecision(
     }
 
     if (change.kind === "hold") {
-      if (afterInterview) return refuse(409, ALREADY_SENT_NO_CHANGE);
+      if (afterInterview || onWaitingList) return refuse(409, ALREADY_SENT_NO_CHANGE);
       tx.set(
         facts.decisionRef,
         { ...fresh, ...base, ...blank, hold: { reason: change.reason, lookAgainOn: change.lookAgainOn }, decidedByUid: actor.uid, decidedAt: now },
@@ -121,16 +125,22 @@ export async function changeDecision(
 
     if (change.kind === "clear") {
       if (!decision) return { ok: true, value: { outcome: null, onHold: false } };
-      // After an interview there is nothing to clear to but the interview itself, still waiting for a final outcome.
-      const cleared = afterInterview ? { ...blank, outcome: "interview" } : blank;
+      // After an interview or the waiting list there is nothing to clear to but what was sent, still waiting for what next.
+      const back = afterInterview ? "interview" : onWaitingList ? "waiting-list" : null;
+      const cleared = back ? { ...blank, outcome: back } : blank;
       tx.set(facts.decisionRef, { ...base, ...cleared }, { merge: true });
-      return { ok: true, value: { outcome: afterInterview ? "interview" : null, onHold: false } };
+      return { ok: true, value: { outcome: back, onHold: false } };
     }
 
-    // Choosing an outcome.
+    // Choosing an outcome. An interview is sent from its own dialog, never left waiting here.
+    if (change.outcome === "interview") return refuse(400, INTERVIEW_FROM_ITS_DIALOG);
     if (afterInterview) {
-      if (change.outcome === "interview" || change.outcome === "decline") return refuse(409, change.outcome === "interview" ? INTERVIEW_AGAIN : ALREADY_SENT_NO_CHANGE);
+      if (change.outcome === "decline") return refuse(409, ALREADY_SENT_NO_CHANGE);
       if (!decision?.interview.metAt) return refuse(409, FINAL_AFTER_MET);
+    }
+    if (onWaitingList) {
+      if (change.outcome === "waiting-list") return refuse(409, ON_THE_WAITING_LIST_ALREADY);
+      if (change.outcome === "decline") return refuse(409, ALREADY_SENT_NO_CHANGE);
     }
     let suggestedIntake: { termId: string; intakeId: string } | null = null;
     if (change.outcome === "suggest") {
@@ -138,8 +148,6 @@ export async function changeDecision(
       if (!change.suggestedIntakeId || !own(facts.term.programmes, change.suggestedIntakeId)) return refuse(400, SUGGESTED_COURSE_NOT_HERE);
       suggestedIntake = { termId, intakeId: change.suggestedIntakeId };
     }
-    // The booking link was held to the site's link rule when it was read, and is held again where it is stored.
-    if (change.bookingLink && !bookingLinkTarget(change.bookingLink)) return refuse(400, BOOKING_LINK_NOT_OPENABLE);
     tx.set(
       facts.decisionRef,
       {
@@ -148,7 +156,7 @@ export async function changeDecision(
         outcome: change.outcome,
         hold: null,
         message: change.message,
-        bookingLink: change.bookingLink,
+        bookingLink: "",
         suggestedIntake,
         decidedByUid: actor.uid,
         decidedAt: now,

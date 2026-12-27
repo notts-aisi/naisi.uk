@@ -1,6 +1,7 @@
 /**
  * A COURSE LEAD'S JOURNEY: decisions, Ready to send, the test that has to come
- * before a send, the send, and the person on hold, who is told nothing.
+ * before a send, the send, the person put on the waiting list, who is told so
+ * in its one sentence, and the person on hold, who is told nothing.
  *
  * The lead is seeded SU-recognised committee, named lead of the Foundations
  * Fellowship's intake and not an admin. Five people have sent applications to
@@ -22,7 +23,9 @@ const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
 const READY = `${BASE}/ready`;
-const BOOKING = "https://booking.example.com/book-a-time";
+/** The sentence a person put on the waiting list reads, exactly, in the email and on their page. */
+const WAITING_LIST = "We can’t offer you a place yet and have put you on the waiting list.";
+const CARLS_LINE = "We will know more after the first week.";
 
 /** Opens one application's page and presses the outcome, with the fields it asks. */
 async function decide(page, who, outcome, fill) {
@@ -68,9 +71,8 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       await addToReady(page).click();
       await page.getByText(/Waiting in Ready to send/).waitFor({ timeout: WAIT });
 
-      await decide(page, PEOPLE.carl, "Invite to interview", async () => {
-        await page.getByLabel("Your message to them").fill("We would like to talk with you about the course.");
-        await page.getByLabel("Booking link (optional)").fill(BOOKING);
+      await decide(page, PEOPLE.carl, "Waiting list", async () => {
+        await page.getByLabel("A line from you (optional)").fill(CARLS_LINE);
       });
       await addToReady(page).click();
       await page.getByText(/Waiting in Ready to send/).waitFor({ timeout: WAIT });
@@ -88,16 +90,17 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
     });
 
     await step(STEPS.lead[3], async () => {
-      await decide(page, PEOPLE.dara, "Invite to interview", async () => {
-        await page.getByLabel("Your message to them").fill("A message.");
-        await page.getByLabel("Booking link (optional)").fill("http://booking.example.com/plain");
-      });
-      await addToReady(page).click();
-      // (The page also carries an empty alert of its own, for route changes: pick the one with words.)
-      const refusal = page.getByRole("alert").filter({ hasText: /\S/ }).first();
-      await refusal.waitFor({ timeout: WAIT });
-      assert.equal(await refusal.innerText(), D.BOOKING_LINK_NOT_OPENABLE, "the refusal is not the site's sentence for a booking link that is not https");
-      assert.equal(await page.getByText(/Waiting in Ready to send/).count(), 0, "a plain http booking link was taken");
+      // An interview is sent at once from its own dialog, which waits for its email's test; the door it sends through
+      // refuses a link that is not https before anything is read, whoever asks.
+      const route = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/decide/interview`;
+      const day = addDays(londonDay(new Date()), 14);
+      const refused = await requestAs(page, "POST", route, { uid: PEOPLE.dara.uid, mode: "remote", day, time: "15:00", place: "", link: "http://meet.example.com/plain", message: "A message." });
+      assert.equal(refused.status, 400, `a Meet link that is not https answered ${refused.status}`);
+      assert.equal(refused.json?.error, D.MEET_LINK_NOT_OPENABLE, "the refusal is not the site's sentence for a Meet link that is not https");
+      await page.goto(`${origin}${applicationPage(PEOPLE.dara)}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: PEOPLE.dara.displayName }).waitFor({ timeout: WAIT });
+      // Still offered: no interview was taken.
+      await page.getByRole("button", { name: "Invite to interview", exact: true }).waitFor({ timeout: WAIT });
     });
 
     await step(STEPS.lead[4], async () => {
@@ -146,7 +149,10 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         assert.ok(summary, `${who.displayName} was sent nothing`);
       }
       const carl = await getMessage((await messagesTo(PEOPLE.carl.email))[0].ID);
-      assert.ok(carl.Text.includes("booking.example.com"), "the let's-talk email does not name the booking link's site");
+      const carlSaid = carl.Text.replace(/\s+/g, " ");
+      assert.ok(carlSaid.includes(WAITING_LIST), "the waiting list's email does not say its sentence");
+      assert.ok(carlSaid.includes(CARLS_LINE), "the waiting list's email does not carry the lead's own line");
+      assert.ok(!/capacity|places left|chances?/i.test(carlSaid), "the waiting list's email says something about places or chances");
       for (const who of [PEOPLE.bea, PEOPLE.carl, PEOPLE.finn]) {
         assert.equal((await messagesTo(who.email)).length, 1, `${who.displayName} was sent more than one email`);
       }
@@ -176,7 +182,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         await stubRecaptchaOnLoopback(carl, origin);
         await signInAs(carl, PEOPLE.carl);
         await carl.goto(`${origin}/applications/${TERM}/${INTAKE.foundations}`, { waitUntil: "domcontentloaded" });
-        await carl.getByText("booking.example.com").first().waitFor({ timeout: WAIT });
+        await carl.getByText(WAITING_LIST).first().waitFor({ timeout: WAIT });
         const text = await carl.locator("body").innerText();
         for (const word of ["Standout", "Worrying", "Your lean", "reviewer"]) assert.ok(!text.includes(word), `an applicant's page says ${JSON.stringify(word)}`);
       } finally {

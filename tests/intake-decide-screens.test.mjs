@@ -5,7 +5,9 @@
  * second place is an admin's to send, and an admin is offered the message to
  * write; the test gate shows which kinds are tested and offers the test for
  * one that is not; nothing in either screen names a word applicants never see,
- * and neither draws anything as markup.
+ * and neither draws anything as markup. The interview's dialog says its words,
+ * opens a change with what the interview says now, and posts the count of
+ * sends it was opened with; closing it reads the panel again.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +22,8 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    // The decide panel's "Invite to interview" dialog draws the kit's radio rows and time field too.
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;
@@ -198,5 +201,136 @@ describe("the decide panel", () => {
     const client = await loadTs("features/applications/intakeReview/decideClient.ts");
     assert.equal(client.decideApiOf("/api/admissions/forms/t/programmes/i/review"), "/api/admissions/forms/t/programmes/i/decide");
     assert.equal(client.decideApiOf("/api/admissions/forms/t/programmes/i/decide"), "/api/admissions/forms/t/programmes/i/decide");
+  });
+  test("closing the interview's dialog reads the panel again, so the dialog opened next carries what is true now", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "DecidePanel.tsx"), "utf8");
+    const flat = source.replace(/\s+/g, " ");
+    assert.match(flat, /<InterviewDialog open=\{inviting\} onClose=\{\(\) => \{ \/\/ [^\n]*? setInviting\(false\); void refresh\(\); \}\}/);
+    // The dialog is drawn afresh on each opening, from the panel as it was last read, with its count of sends.
+    assert.match(flat, /\{inviting \? \( <InterviewDialog /);
+    assert.match(flat, / seen=\{panel\.sends\} /);
+  });
+});
+
+describe("the interview's dialog", () => {
+  /**
+   * The dialog drawn open: the site's modal stood in by a frame that hands its content `dismiss` (which closes it,
+   * as the real one's does), and each button kept with its words, whether it can be pressed, and its press.
+   */
+  const pressed = { buttons: [], dismissed: 0 };
+  globalThis.__interviewDialog = pressed;
+  const { loadTs: loadDialog } = createLoader({
+    stubs: new Map([
+      ["server-only", "export {};"],
+      [
+        "@/components/ui/Modal",
+        "export default ({ ariaLabel, onClose, children }) => globalThis.__decideH('section', { 'data-dialog': ariaLabel }, typeof children === 'function' ? children(() => { globalThis.__interviewDialog.dismissed += 1; onClose(); }) : children);",
+      ],
+      [
+        "@/components/ui/Hydrated",
+        "export function HydratedButton({ children, ...rest }) { globalThis.__interviewDialog.buttons.push({ words: [].concat(children).join(''), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__decideH('button', { type: 'button', disabled: rest.disabled }, children); }",
+      ],
+      ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ]),
+  });
+  const LINK = "https://meet.example.org/abc-defg-hij";
+  const API = "/api/admissions/forms/t/programmes/i/review";
+
+  /** Draws the dialog with `over`, and says what it shows and what each of its buttons does. */
+  async function open(over = {}) {
+    const Dialog = (await loadDialog("features/applications/intakeReview/InterviewDialog.tsx")).default;
+    pressed.buttons = [];
+    pressed.dismissed = 0;
+    const told = { closed: 0, sent: [], tested: [] };
+    const props = {
+      open: true, api: API, uid: "bea", current: null, seen: 0, name: "Bea Lindqvist", firstName: "Bea", tested: true, sharedInbox: null,
+      onClose: () => { told.closed += 1; },
+      onSent: (words) => told.sent.push(words),
+      onTested: (words) => told.tested.push(words),
+      ...over,
+    };
+    const html = renderToStaticMarkup(createElement(Dialog, props));
+    const button = (words) => {
+      const found = pressed.buttons.find((each) => each.words === words);
+      assert.ok(found, `no button says ${words}`);
+      return found;
+    };
+    return { html, plain: text(html).replace(/&#x27;/g, "’").replace(/&quot;/g, '"'), button, told };
+  }
+
+  /** The route stood in: every request kept, each answered as `answer` says. */
+  async function pressing(press, answer) {
+    const calls = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: answer.status === 200, status: answer.status, json: async () => answer.body };
+    };
+    try {
+      press();
+      // The press is a promise the button does not return: let it run to its end.
+      for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      globalThis.fetch = real;
+    }
+    return calls;
+  }
+
+  test("a first invitation: its words, the test offered until the email is tested, and its press carries the count it was opened with", async () => {
+    const drawn = await open({ tested: false, seen: 2 });
+    for (const words of [
+      "Invite Bea Lindqvist to interview",
+      "In person", "You say where.", "Remote", "You paste a Meet link instead.",
+      "Day", "Time", "Place", "A line to Bea",
+      "The email gives the day, time and place, and asks them to reply if they can’t make it.",
+      "Their Decision pill reads “Interview” until you decide.",
+      "Send yourself the Interview test first. Each kind of email needs one test to yourself per intake.",
+      "Send me the Interview test", "Cancel", "Invite Bea by email",
+    ]) assert.ok(drawn.plain.includes(words), `the dialog lacks ${words}`);
+    assert.ok(!drawn.plain.includes("new time") && !drawn.plain.includes("Change"), "nothing of a change");
+    assert.equal(drawn.html.match(/data-dialog="([^"]*)"/)[1], "Invite Bea Lindqvist to interview");
+    assert.equal(drawn.button("Invite Bea by email").disabled, true, "nothing typed, and the email not tested");
+    // Pressed anyway, it carries the count of sends the panel saw, which the server holds it to.
+    const calls = await pressing(drawn.button("Invite Bea by email").press, { status: 409, body: { error: "This application changed since you opened it. Close this and open it again." } });
+    assert.deepEqual(calls, [
+      { url: "/api/admissions/forms/t/programmes/i/decide/interview", method: "POST", body: { uid: "bea", mode: "in-person", day: "", time: "", place: "", link: "", message: "", seen: 2 } },
+    ]);
+    // Refused: the dialog stays open, says nothing went, and closes only when Cancel is pressed, which tells the panel.
+    assert.deepEqual([pressed.dismissed, drawn.told.closed, drawn.told.sent], [0, 0, []]);
+    drawn.button("Cancel").press();
+    assert.deepEqual([pressed.dismissed, drawn.told.closed], [1, 1]);
+  });
+
+  test("with no name, each title still reads as a sentence", async () => {
+    assert.equal((await open({ name: "", firstName: "" })).html.match(/data-dialog="([^"]*)"/)[1], "Invite them to interview");
+    const change = await open({ name: "  ", firstName: "", current: { mode: "in-person", day: "2027-01-28", time: "10:30", place: "Room B12, the library", link: "", message: "Hello." } });
+    assert.equal(change.html.match(/data-dialog="([^"]*)"/)[1], "Change the interview");
+    assert.ok(change.plain.includes("Change it and email them"));
+  });
+
+  test("a change: opened with what the interview says now, and its press sends that, with the count it was opened with, and closes it", async () => {
+    const current = { mode: "remote", day: "2027-01-28", time: "10:30", place: "", link: LINK, message: "Come and talk to us." };
+    const drawn = await open({ current, seen: 1 });
+    for (const words of [
+      "Change Bea Lindqvist’s interview",
+      "The email gives the day, time and link, and asks them to reply if they can’t make it.",
+      "Their Decision pill reads “Interview” until you decide.",
+      "Their page then shows the new day, time and place only. If they were emailed about it, the email starts by saying it is a new time.",
+      "Meet link", "A line to Bea", "Come and talk to us.", "Cancel", "Change it and email Bea",
+    ]) assert.ok(drawn.plain.includes(words), `the dialog lacks ${words}`);
+    assert.ok(!drawn.plain.includes("Send me the Interview test"), "no test offered once it is tested");
+    // The day, the time, the link and the remote choice are filled in from the interview as it is.
+    assert.ok(drawn.html.includes('type="date" value="2027-01-28"'));
+    assert.ok(drawn.html.includes('value="10:30"'));
+    assert.ok(drawn.html.includes(`value="${LINK}"`));
+    const rowOf = (words) => drawn.html.split("<label").find((part) => part.includes(`>${words}<`));
+    assert.match(rowOf("Remote"), /type="radio"/);
+    assert.match(rowOf("Remote"), /checked=""/);
+    assert.doesNotMatch(rowOf("In person"), /checked=""/);
+    assert.equal(drawn.button("Change it and email Bea").disabled, false);
+    const calls = await pressing(drawn.button("Change it and email Bea").press, { status: 200, body: { ok: true, emailed: true, why: null } });
+    assert.deepEqual(calls.map((each) => each.body), [{ uid: "bea", mode: "remote", day: "2027-01-28", time: "10:30", place: "", link: LINK, message: "Come and talk to us.", seen: 1 }]);
+    // It went: the dialog closes itself (the panel then reads itself again) and the panel is told once.
+    assert.deepEqual([pressed.dismissed, drawn.told.closed, drawn.told.sent], [1, 1, ["Interview changed, and emailed."]]);
   });
 });

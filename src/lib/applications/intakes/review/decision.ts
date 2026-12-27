@@ -1,5 +1,6 @@
 import "server-only";
 import { isId } from "../../keys";
+import { readMeeting, type ResultMeeting } from "../apply/outcome";
 import { parseIntakeApplicationId } from "../collections";
 
 /**
@@ -23,9 +24,9 @@ import { parseIntakeApplicationId } from "../collections";
  *    for a document nobody can read.
  */
 
-export type DecisionOutcome = "accept" | "interview" | "suggest" | "not-this-time" | "decline";
+export type DecisionOutcome = "accept" | "interview" | "suggest" | "waiting-list" | "not-this-time" | "decline";
 
-export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "not-this-time", "decline"];
+export const DECISION_OUTCOMES: readonly DecisionOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"];
 
 export const DECISION_LIMITS = {
   holdReason: 200,
@@ -43,8 +44,20 @@ export type SuggestedIntake = { termId: string; intakeId: string };
 
 export type DecisionInterview = { invitedAt: Date | null; metAt: Date | null; notes: string };
 
-/** One send of the decision to the applicant: when, by whom, and what it was. */
-export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null };
+/**
+ * The day, time and place or link of the last interview sent with one, and
+ * who sent it. Null for an interview sent with a booking link, and for every
+ * decision that sent none. Read through the same door as the person's own
+ * copy (`readMeeting`), so the two say the same.
+ */
+export type DecisionMeeting = ResultMeeting & { byUid: string };
+
+/**
+ * One send of the decision to the applicant: when, by whom, and what it was. An interview's send also keeps its day,
+ * time and place or link (`meeting`), and `moved` when it changed the time of an interview still open, so the history
+ * says every time a person was given and who gave it.
+ */
+export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null; meeting: ResultMeeting | null; moved: boolean };
 
 /**
  * One reversal of a sent decision: when, by whom, and why, and the message to
@@ -69,6 +82,7 @@ export type IntakeDecisionDoc = {
   sentByUid: string | null;
   sentAt: Date | null;
   interview: DecisionInterview;
+  meeting: DecisionMeeting | null;
   sent: DecisionSend[];
   reversals: DecisionReversal[];
   /**
@@ -112,11 +126,16 @@ function readSuggested(v: unknown): SuggestedIntake | null {
   return { termId: v.termId, intakeId: v.intakeId };
 }
 
+function readDecisionMeeting(v: unknown): DecisionMeeting | null {
+  const meeting = readMeeting(v);
+  return meeting ? { ...meeting, byUid: isRecord(v) && isId(v.byUid) ? v.byUid : "" } : null;
+}
+
 function readSends(v: unknown): DecisionSend[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, DECISION_LIMITS.maxSent).map((entry) => {
     const raw = asRecord(entry);
-    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome) };
+    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome), meeting: readMeeting(raw.meeting), moved: raw.moved === true };
   });
 }
 
@@ -168,6 +187,7 @@ export function normaliseIntakeDecision(id: string, data: unknown): IntakeDecisi
       metAt: tsToDate(interview.metAt),
       notes: str(interview.notes, DECISION_LIMITS.interviewNotes),
     },
+    meeting: readDecisionMeeting(raw.meeting),
     sent: readSends(raw.sent),
     reversals: readReversals(raw.reversals),
     wasSent: !readable || saysSent,

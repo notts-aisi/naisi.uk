@@ -1,4 +1,4 @@
-import { Button, Link, Text } from "@react-email/components";
+import { Button, Link, Section, Text } from "@react-email/components";
 import type { OutcomeLines } from "@/lib/applications/intakes/decide/words";
 import EmailChrome, { emailFooterTextStyle, emailLinkStyle } from "./EmailChrome";
 
@@ -10,18 +10,19 @@ type Props = {
 
 /**
  * What a person is sent when a decision on their application to an intake of a
- * per-course term is sent: a place, an invitation to talk, another course's
- * name, an invitation to an invitation-only course, a kind no, a reversal and
- * a second place. One template for all seven, because they differ only in
- * their words.
+ * per-course term is sent: a place, an invitation to talk, an interview with a
+ * day and a time, another course's name, an invitation to an invitation-only
+ * course, the waiting list, a kind no, a reversal and a second place. One
+ * template for all nine, because they differ only in their words.
  *
  * EVERY SENTENCE COMES FROM `outcomeLines`
  * (`src/lib/applications/intakes/decide/words.ts`), and this file writes none
  * of its own: that is what makes the test an intake needs before each kind may
  * go stale when the words change. `tests/intake-decide-emails.test.mjs` fails a
- * sentence written here. Nothing an applicant typed is in any of them.
- * TRANSACTIONAL: no unsubscribe footer, because the recipient's own
- * application caused it.
+ * sentence written here. Nothing an applicant typed is in any of them. A
+ * greeting, an interview's card, a closing line and a sign-off are drawn only
+ * when the lines carry them. TRANSACTIONAL: no unsubscribe footer, because the
+ * recipient's own application caused it.
  */
 export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props) {
   if (!applicationUrl || !lines.linkLabel) throw new Error("no-application-address");
@@ -29,6 +30,7 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
     <EmailChrome
       subject={lines.subject}
       preheader={lines.preheader}
+      greeting={lines.greeting}
       footerSlot={
         <Text style={emailFooterTextStyle}>
           <Link href={applicationUrl} style={emailLinkStyle}>
@@ -38,16 +40,38 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
       }
     >
       <Text style={paragraph}>{lines.received}</Text>
+      {lines.card ? (
+        <Section style={card}>
+          <Text style={cardWhen}>{lines.card.when}</Text>
+          <Text style={cardLine}>{lines.card.how}</Text>
+          <Text style={cardLine}>
+            {lines.card.href ? (
+              <Link href={lines.card.href} style={emailLinkStyle}>
+                {lines.card.where}
+              </Link>
+            ) : (
+              lines.card.where
+            )}
+          </Text>
+        </Section>
+      ) : null}
       {lines.paragraphs.map((text, at) => (
         <Text key={at} style={paragraph}>
           {text}
         </Text>
       ))}
+      {lines.closing ? (
+        <Text style={paragraph}>
+          <strong>{lines.closing.strong}</strong>
+          {lines.closing.rest}
+        </Text>
+      ) : null}
       {lines.button ? (
         <Button href={lines.button.href} style={cta}>
           {lines.button.label}
         </Button>
       ) : null}
+      {lines.signOff ? <Text style={paragraph}>{lines.signOff}</Text> : null}
     </EmailChrome>
   );
 }
@@ -57,6 +81,30 @@ const paragraph: React.CSSProperties = {
   lineHeight: "1.6",
   color: "#27272a",
   margin: "0 0 12px",
+  whiteSpace: "pre-line",
+};
+
+const card: React.CSSProperties = {
+  borderWidth: "1px",
+  borderStyle: "solid",
+  borderColor: "#e4e4e7",
+  borderRadius: "8px",
+  padding: "12px 16px",
+  margin: "4px 0 16px",
+};
+
+const cardWhen: React.CSSProperties = {
+  fontSize: "16px",
+  fontWeight: 600,
+  color: "#09090b",
+  margin: "0 0 4px",
+};
+
+const cardLine: React.CSSProperties = {
+  fontSize: "16px",
+  lineHeight: "1.5",
+  color: "#27272a",
+  margin: "0",
   whiteSpace: "pre-line",
 };
 

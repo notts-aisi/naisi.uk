@@ -21,6 +21,7 @@ import {
   COULD_NOT_SEND_DECISION,
   DECIDED_OFFLINE,
   EMAIL_KIND_OF,
+  MAX_SENDS,
   NEEDS_THE_MESSAGE,
   NOTHING_DECIDED,
   NOTHING_TO_SEND,
@@ -28,6 +29,7 @@ import {
   NOT_SENT_APPLICATION,
   ONLY_THE_INVITED_COURSES_DECIDERS,
   SECOND_PLACE_ADMIN_ONLY,
+  SENT_TOO_OFTEN,
   overPlacesQuestion,
   testFirst,
   type DecideOutcome,
@@ -37,6 +39,8 @@ import { outcomeTestIsCurrent } from "./outcomeTest";
 import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
+import type { ResultMeeting } from "../apply/outcome";
+import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
 /**
@@ -52,6 +56,9 @@ import type { Done, Refusal } from "./store";
  *  - the term takes no writes;
  *  - nothing is waiting to be sent, because nothing was decided, it is on
  *    hold, or what is decided was sent already;
+ *  - the decision has had twelve things sent already (an interview and the
+ *    waiting list are not final, so the same person can be sent more than
+ *    one; the record keeps twelve);
  *  - the email that goes with this outcome has not been tested to somebody's
  *    own address for THIS intake as it is worded now (`outcomeTestIsCurrent`);
  *  - it is a SECOND PLACE (an accept for somebody who already holds a place
@@ -78,6 +85,8 @@ import type { Done, Refusal } from "./store";
  * THE EMAIL goes AFTER the commit, once, behind a claimed marker
  * (`./emailMarker.ts`). A person whose application is declined is sent
  * nothing, and "on hold" is never sent at all: neither has an email kind.
+ * The waiting list is sent like any outcome, and is not final: the person
+ * holds no place and is counted against none.
  * What an email cannot do is undo a send: a failure is logged and told, the
  * application stays sent, and the claim is let go so the email can be sent
  * again from the row (`./resend.ts`).
@@ -104,6 +113,14 @@ export type SentDecision = {
   accountStillWaiting?: true;
   /** The intake whose application page the email links to, when it is not this one (an invitation made by a suggestion). */
   linkIntakeId?: string;
+  /** The person's first name, for the greeting of the waiting list and the interview. */
+  firstName?: string;
+  /** An interview's day, time and place or link (`./interview.ts`). */
+  meeting?: ResultMeeting | null;
+  /** The first name of whoever sent an interview, as staff are named to applicants. */
+  senderName?: string;
+  /** The interview changes the day, time or place of one still open. */
+  moved?: true;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
   placeGivenBack?: boolean;
   /**
@@ -174,6 +191,8 @@ export async function sendDecision(
     const pending = pendingOutcome(decision);
     if (pending === null) return refuse(409, decision.wasSent ? NOTHING_TO_SEND : NOTHING_DECIDED);
     const outcome = pending as DecideOutcome;
+    // The record keeps twelve sends, and its email markers are numbered by them, so a thirteenth is refused.
+    if (sendsStored(facts.decisionRaw, decision.sent.length) >= MAX_SENDS) return refuse(409, SENT_TOO_OFTEN);
     // A result is only ever written by a send, so one with nothing sent behind it cannot be read as fresh.
     if (app.resultWasSent && decision.sent.length === 0) return refuse(409, NOTHING_TO_SEND);
 
@@ -236,7 +255,7 @@ export async function sendDecision(
     const words = secondPlace ? message : decision.message;
     const bookingLink = outcome === "interview" ? decision.bookingLink : "";
     const sentList = [
-      ...decision.sent.map((each) => ({ at: each.at, byUid: each.byUid, outcome: each.outcome })),
+      ...sendHistory(decision),
       { at: now, byUid: actor.uid, outcome, ...(secondPlace || invitation?.secondPlace ? { second: true } : {}) },
     ];
     tx.update(facts.decisionRef, {
@@ -288,9 +307,35 @@ export async function sendDecision(
         handedOver,
         ...(approval === "unconfirmed" ? { accountStillWaiting: true as const } : {}),
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
+        ...(kind === "waiting-list" ? { firstName: firstNameOf(app.displayName) } : {}),
       },
     };
   });
+}
+
+/**
+ * The decision's earlier sends, as each is written back beside a new one: when, by whom and what, and for an interview
+ * its own day, time and place and whether it changed one still open. So a later send keeps the whole history of times a
+ * person was given.
+ */
+export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): Record<string, unknown>[] {
+  return (decision?.sent ?? []).map((each) => ({
+    at: each.at,
+    byUid: each.byUid,
+    outcome: each.outcome,
+    ...(each.meeting ? { meeting: { at: each.meeting.at, mode: each.meeting.mode, place: each.meeting.place, link: each.meeting.link } } : {}),
+    ...(each.moved ? { moved: true } : {}),
+  }));
+}
+
+/** How many sends the stored record holds, readable or not: what refuses a thirteenth. */
+export function sendsStored(raw: Record<string, unknown>, read: number): number {
+  return Math.max(Array.isArray(raw.sent) ? raw.sent.length : 0, read);
+}
+
+/** The first word of the name on a person's application: what the waiting list and the interview greet them by. */
+export function firstNameOf(displayName: string): string {
+  return displayName.trim().split(/\s+/)[0] ?? "";
 }
 
 /**
@@ -330,6 +375,10 @@ export async function deliverSentDecision(
       otherCourse: sent.otherCourse,
       wording: sent.wording,
       actorUid: actor.uid,
+      firstName: sent.firstName,
+      meeting: sent.meeting,
+      senderName: sent.senderName,
+      moved: sent.moved === true,
     });
     if (result.delivered.length > 0) {
       // It went: from here the claim is never let go, whatever happens to the finish writes (an account id is logged, never an address).

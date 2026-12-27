@@ -6,7 +6,7 @@ import { loadApplyContext, readerOf } from "./context";
 import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
-import { bookingLinkTarget, readResult, type ReplyAnswer } from "./outcome";
+import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
 import { sentLabelOf } from "./view";
 
 /**
@@ -48,11 +48,24 @@ export type SuggestedCourse = {
   href: string | null;
 };
 
+/**
+ * An interview's day and time as the site says them in London ("Tue 26 Jan,
+ * 2pm"), how it is held, and where: the place as the decider typed it, or the
+ * link with where it goes.
+ */
+export type MeetingShown = {
+  when: string;
+  mode: "in-person" | "remote";
+  place: string;
+  link: { text: string; href: string; host: string } | null;
+};
+
 export type OutcomeCard =
   | { kind: "accept"; course: string; reply: ReplySaid | null }
-  | { kind: "interview"; message: string; link: { href: string; host: string } | null }
+  | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
   | { kind: "invitation"; course: string; reply: ReplySaid | null }
+  | { kind: "waiting-list"; message: string }
   | { kind: "not-this-time"; message: string }
   | { kind: "decline" };
 
@@ -114,8 +127,24 @@ export async function readOutcomeCard(
       return { kind: "invitation", course, reply: await said(db, application, runId) };
     case "interview": {
       const target = result.bookingLink ? bookingLinkTarget(result.bookingLink) : null;
-      return { kind: "interview", message: result.message, link: target ? { href: target.href, host: target.host } : null };
+      const meeting = result.meeting;
+      const where = meeting && meeting.mode === "remote" ? bookingLinkTarget(meeting.link) : null;
+      return {
+        kind: "interview",
+        message: result.message,
+        link: target ? { href: target.href, host: target.host } : null,
+        meeting: meeting
+          ? {
+              when: meetingWhen(meeting.at),
+              mode: meeting.mode,
+              place: meeting.mode === "in-person" ? meeting.place : "",
+              link: where ? { text: meeting.link, href: where.href, host: where.host } : null,
+            }
+          : null,
+      };
     }
+    case "waiting-list":
+      return { kind: "waiting-list", message: result.message };
     case "suggest": {
       const ref = result.suggestedIntake;
       let other: SuggestedCourse | null = null;

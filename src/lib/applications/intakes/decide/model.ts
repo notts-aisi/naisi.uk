@@ -1,3 +1,4 @@
+import type { MeetingMode } from "../apply/outcome";
 import type { OutcomeEmailKind } from "./words";
 
 /**
@@ -14,25 +15,43 @@ import type { OutcomeEmailKind } from "./words";
  *  - ON HOLD: `hold` is set and `outcome` is not. A decider's parking spot.
  *    Never emailed, whatever happens to it.
  *  - SENT: a send wrote the person's own `result` and put an entry in `sent`.
- *  - AFTER AN INTERVIEW: sending "Let’s talk" is the first entry in `sent`;
- *    when a decider ticks "Met" and chooses a final outcome, that outcome is
- *    PENDING (it is not the last thing sent) and goes through Ready to send
- *    again, as a second entry.
+ *  - AFTER AN INTERVIEW: inviting somebody to interview is an entry in
+ *    `sent`, written with the decision in one press from its own dialog, with
+ *    a day, a time and a place or a link (`./interview.ts`); it never waits
+ *    in Ready to send. When a decider ticks "Met" and chooses what happens
+ *    next, that outcome is PENDING (it is not the last thing sent) and goes
+ *    through Ready to send, as a further entry. An interview sent the older
+ *    way, with a booking link, reads as it always did.
+ *  - ON THE WAITING LIST: "Waiting list" is chosen like any outcome and SENT
+ *    through Ready to send, and the person is emailed. Like an interview it
+ *    is not final: the same person can then be offered a place, told there
+ *    is none, pointed to another course or invited to interview, by any
+ *    decider, with no reversal. Somebody on it holds no place.
  *  - REVERSED: an admin takes a sent decision back with a reason and a message
  *    to the person. The decision returns to unsent and blank, and the person's
  *    `result` is cleared.
  */
 
-export type DecideOutcome = "accept" | "interview" | "suggest" | "not-this-time" | "decline";
+export type DecideOutcome = "accept" | "interview" | "suggest" | "waiting-list" | "not-this-time" | "decline";
 
-/** What a decider may choose. "Decline" and "Not this time" are different: only the second is an email. */
-export const DECIDE_OUTCOMES: readonly DecideOutcome[] = ["accept", "interview", "suggest", "not-this-time", "decline"];
+/**
+ * Every outcome a decision can hold. "Decline" and "Not this time" are
+ * different: only the second is an email. "Invite to interview" is not chosen
+ * here: it has its own dialog, which sends at once (`./interview.ts`).
+ */
+export const DECIDE_OUTCOMES: readonly DecideOutcome[] = ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"];
+
+/** The outcomes a sent decision stays open after: the same person can be decided again with no reversal. */
+export const NOT_FINAL_OUTCOMES: readonly DecideOutcome[] = ["interview", "waiting-list"];
 
 /** The email kind each outcome sends, or null for the one that never emails. */
 export const EMAIL_KIND_OF: Record<DecideOutcome, OutcomeEmailKind | null> = {
   accept: "accept",
+  // An interview chosen the older way, with a booking link, and still waiting: the Let’s talk email. One sent from
+  // its dialog, with a day and a time, is the Interview email (`./interview.ts`).
   interview: "lets-talk",
   suggest: "another-course",
+  "waiting-list": "waiting-list",
   "not-this-time": "not-this-time",
   decline: null,
 };
@@ -41,6 +60,7 @@ export const OUTCOME_LABEL: Record<DecideOutcome, string> = {
   accept: "Accept",
   interview: "Invite to interview",
   suggest: "Suggest another course",
+  "waiting-list": "Waiting list",
   "not-this-time": "Not this time",
   decline: "Decline (spam or not eligible)",
 };
@@ -52,16 +72,35 @@ export const DECIDE_LIMITS = {
   holdReason: 200,
   reversalReason: 500,
   interviewNotes: 4_000,
+  /** Where an interview in person is held. */
+  meetingPlace: 200,
   /** Applications one "Send all" may carry. */
   maxSendAll: 600,
 } as const;
 
 /** What a decider sends to decide one application. Parsed in `./parse.ts`. */
 export type DecideChange =
-  | { kind: "decide"; outcome: DecideOutcome; message: string; bookingLink: string; suggestedIntakeId: string | null }
+  | { kind: "decide"; outcome: DecideOutcome; message: string; suggestedIntakeId: string | null }
   | { kind: "hold"; reason: string; lookAgainOn: string | null }
   | { kind: "clear" }
   | { kind: "met"; notes: string };
+
+/**
+ * What a decider sends to invite one person to interview, read in
+ * `./parse.ts`: the day and time as an instant (they typed it in London
+ * time), in person or remote, the place or the link, and their line to the
+ * person. Sent at once by `./interview.ts`.
+ */
+export type InterviewInvite = {
+  uid: string;
+  message: string;
+  meeting: { at: Date; mode: MeetingMode; place: string; link: string };
+  /**
+   * How many sends the caller's screen saw on the decision when the dialog opened, or null when it did not say.
+   * A press made from a screen that is out of date (a double press, or another decider's send since) is refused.
+   */
+  seen: number | null;
+};
 
 export const NOT_FOUND_ERROR = "Not found";
 export const BODY_NOT_READ = "That could not be read. Reload the page and try again.";
@@ -71,7 +110,6 @@ export const NEEDS_YOUR_MESSAGE = "Write your message to them first.";
 export const NEEDS_A_SUGGESTED_COURSE = "Choose which course to suggest.";
 export const SUGGESTED_COURSE_NOT_HERE = "That course is not one of this term’s.";
 export const SUGGESTED_COURSE_IS_THIS = "Suggest a different course from this one.";
-export const BOOKING_LINK_NOT_OPENABLE = "That booking link could not be opened from here. Paste a full address that starts with https://.";
 export const NEEDS_A_HOLD_REASON = "Say why you are putting this on hold.";
 export const LOOK_AGAIN_NOT_A_DATE = "Look-again date should be a day, like 2027-02-01.";
 export const ALREADY_SENT_NO_CHANGE = "That decision has been sent, so it can no longer be changed here.";
@@ -80,7 +118,19 @@ export const NOTHING_TO_SEND = "There is nothing waiting to be sent for this app
 export const NOT_SENT_APPLICATION = "That application has not been sent, so it cannot be decided.";
 export const NO_INTERVIEW_TO_TICK = "A Let’s talk email has to be sent before a person can be marked as met.";
 export const FINAL_AFTER_MET = "Mark them as met before choosing what happens next.";
-export const INTERVIEW_AGAIN = "An interview has already been sent. Choose what happens next.";
+export const ON_THE_WAITING_LIST_ALREADY = "They are on the waiting list already. Choose what happens next.";
+export const INTERVIEW_FROM_ITS_DIALOG = "Invite them to interview from its own dialog, which sends it straight away.";
+export const CHOOSE_THE_DAY = "Choose the day.";
+export const CHOOSE_THE_TIME = "Choose the time.";
+export const NOT_A_LONDON_TIME = "That time doesn’t happen in London on that day, because the clocks change. Choose another time.";
+export const SAY_WHERE = "Say where you’ll meet.";
+export const MEET_LINK_NOT_OPENABLE = "That link could not be opened from here. Paste the full Meet link, starting with https://.";
+export const INTERVIEW_HAS_PASSED = "That day and time have passed. Choose one still to come.";
+export const INTERVIEW_MET_ALREADY = "You have marked them as met. Choose what happens next.";
+export const INTERVIEW_SAME_AS_BEFORE = "They already have that day, time and place. Change one of them first.";
+export const INTERVIEW_CHANGED_SINCE = "This application changed since you opened it. Close this and open it again.";
+export const INTERVIEW_TIME_GONE_RESEND = "That interview’s time has passed, so its email is not sent again. Change the interview to a new time instead.";
+export const SENT_TOO_OFTEN = "This application has had twelve decisions sent. Ask an admin to look at the record.";
 export const DECIDED_OFFLINE = "This decision cannot be read, so it cannot be changed. Ask an admin.";
 export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which only an admin can send. An admin will send it.";
 export const NEEDS_THE_MESSAGE = "A second place goes with your message to them. Write it first.";
@@ -124,3 +174,28 @@ export function sendAnywayLabel(emailing: { name: string } | { count: number }):
   if ("name" in emailing) return `Send anyway and email ${emailing.name.trim() || "them"}`;
   return `Send anyway and email ${emailing.count} ${emailing.count === 1 ? "person" : "people"}`;
 }
+
+/** The words of "Invite to interview", the dialog a decider sends it from. */
+export const INTERVIEW_DIALOG = {
+  title: (name: string) => `Invite ${name.trim() || "them"} to interview`,
+  inPerson: "In person",
+  inPersonHint: "You say where.",
+  remote: "Remote",
+  remoteHint: "You paste a Meet link instead.",
+  day: "Day",
+  time: "Time",
+  place: "Place",
+  link: "Meet link",
+  line: (firstName: string) => `A line to ${firstName.trim() || "them"}`,
+  emailGives: "The email gives the day, time and place, and asks them to reply if they can’t make it.",
+  emailGivesRemote: "The email gives the day, time and link, and asks them to reply if they can’t make it.",
+  pill: "Their Decision pill reads “Interview” until you decide.",
+  cancel: "Cancel",
+  send: (firstName: string) => `Invite ${firstName.trim() || "them"} by email`,
+  /** Changing an interview that is still open: the same dialog, filled with what it says now. */
+  changeTitle: (name: string) => (name.trim() ? `Change ${name.trim()}’s interview` : "Change the interview"),
+  changeButton: "Change the interview",
+  changeSend: (firstName: string) => `Change it and email ${firstName.trim() || "them"}`,
+  changeNote: "Their page then shows the new day, time and place only. If they were emailed about it, the email starts by saying it is a new time.",
+  testSent: (to: string) => `The Interview test went to ${to}, as two emails: one in person, and one remote at a new time.`,
+} as const;

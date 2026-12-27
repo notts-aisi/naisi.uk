@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import { formatSiteDate } from "@/lib/datetime/siteTime";
+import { londonWallClockOf } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
 import { namesFor } from "../../editor/people";
 import { isId } from "../../keys";
@@ -19,18 +20,21 @@ import { loadWorld, readRoleOnIntake } from "../review/world";
 import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
-import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, pendingOutcome } from "./state";
+import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen } from "./state";
 import { EMAIL_KIND_OF, NOT_FOUND_ERROR, OUTCOME_LABEL, type DecideOutcome } from "./model";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { outcomeTestStanding } from "./outcomeTest";
-import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, type OutcomeEmailKind } from "./words";
+import { firstNameOf } from "./sendOne";
+import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind } from "./words";
 import { own } from "../../keys";
 
 /**
  * THE READS BEHIND READY TO SEND, ON HOLD AND INTERVIEWS: deciders only (an
  * admin, or this intake's lead), every field chosen here. A caller with no
  * role, a reviewer, the lead of another intake and the applicant are told
- * "Not found". Staff only.
+ * "Not found". Staff only. Somebody on the waiting list is in none of the
+ * three lists until something is decided for them again: then it waits in
+ * Ready to send like any decision.
  */
 
 const day = (at: Date | null) => (at ? formatSiteDate(at, { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -64,7 +68,7 @@ export type ReadyRow = {
   secondPlaceInvitation: boolean;
   /** After an interview: the notes of the meeting. */
   afterInterview: boolean;
-  /** The pill's words, as the board draws them: "Accepted", "Let’s talk", "Another course: [name]", "Not this time", "Declined". */
+  /** The pill's words, as the board draws them: "Accepted", "Let’s talk", "Another course: [name]", "Waiting list", "Not this time", "Declined". */
   pill: string;
   /** The row's second line: who decided it and when, or "Own message written" for a Let’s talk. */
   byLine: string;
@@ -87,7 +91,16 @@ export type HoldRow = {
 /** A decision that was sent and whose email did not go: it can be sent again from its row. */
 export type EmailNotSentRow = { uid: string; name: string; kindLabel: string };
 
-export type InterviewRow = { uid: string; name: string; invitedOn: string | null; metOn: string | null; notes: string; finalChosen: boolean };
+export type InterviewRow = {
+  uid: string;
+  name: string;
+  invitedOn: string | null;
+  /** The interview's own day and time in London ("Tue 26 Jan, 3pm"), or null for one sent with a booking link. */
+  when: string | null;
+  metOn: string | null;
+  notes: string;
+  finalChosen: boolean;
+};
 
 export type TestRow = { kind: OutcomeEmailKind; label: string; state: "none" | "stale" | "fresh"; waiting: number };
 
@@ -171,11 +184,13 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       });
       continue;
     }
-    if (interviewIsOpen(decision) || (decision.wasSent && !finalWasSent(decision))) {
+    // An interview still open: the waiting list, the other sent outcome that is not final, is not an interview.
+    if (interviewIsOpen(decision)) {
       interviews.push({
         uid: app.uid,
         name: app.displayName,
         invitedOn: day(decision.interview.invitedAt),
+        when: decision.meeting ? meetingWhen(decision.meeting.at) : null,
         metOn: day(decision.interview.metAt),
         notes: decision.interview.notes,
         finalChosen: pendingOutcome(decision) !== null,
@@ -189,7 +204,13 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       const marks = raw ? own(raw, "emails") : undefined;
       const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${at}`) : undefined;
       const lastOutcome = decision.sent[at].outcome;
-      const sentKind = lastOutcome ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null)) : null;
+      // An interview sent with a day and a time went as the Interview email; one sent with a booking link, the Let’s talk.
+      const sentKind =
+        lastOutcome === "interview" && app.result?.meeting
+          ? "interview"
+          : lastOutcome
+            ? kindFor(lastOutcome as DecideOutcome, entry?.second === true, inviteTarget(world.context.term.programmes, app.result?.suggestedIntake ?? null))
+            : null;
       if (sentKind && !(mark && typeof mark === "object" && ((mark as Record<string, unknown>).doneAt || (mark as Record<string, unknown>).outcome === "went"))) {
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind] });
       }
@@ -256,6 +277,7 @@ const PILL: Record<DecideOutcome, (other: string) => string> = {
   accept: () => "Accepted",
   interview: () => "Let’s talk",
   suggest: (other) => (other ? `Another course: ${other}` : "Another course"),
+  "waiting-list": () => "Waiting list",
   "not-this-time": () => "Not this time",
   decline: () => "Declined",
 };
@@ -348,7 +370,17 @@ async function rawDecisionDocs(db: Firestore, termId: string, intakeId: string):
   return out;
 }
 
-export type PreviewView = { subject: string; paragraphs: string[]; first: string; button: { label: string; href: string } | null; link: string };
+export type PreviewView = {
+  subject: string;
+  /** "Hi Bea,", for the kinds that greet; null for the rest. */
+  greeting: string | null;
+  first: string;
+  paragraphs: string[];
+  button: { label: string; href: string } | null;
+  /** The last line, for the kinds that are signed off; null for the rest. */
+  signOff: string | null;
+  link: string;
+};
 
 /** The email exactly as that person would get it, for a decider. No address is in it. */
 export async function readPreview(db: Firestore, user: SessionUser, termId: string, intakeId: string, uid: string): Promise<Answer<PreviewView>> {
@@ -361,6 +393,7 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
   const decision = world.decisions.get(uid);
   const pending = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   if (!decision || pending === null) return notFound();
+  const app = world.applications.find((each) => each.uid === uid) ?? null;
   const outcome = pending as DecideOutcome;
   const target = outcome === "suggest" ? inviteTarget(world.context.term.programmes, decision.suggestedIntake) : null;
   const held = outcome === "accept" || target ? await placeHolders(db, termId, intakeId) : new Set<string>();
@@ -381,10 +414,19 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
     bookingLink: outcome === "interview" ? decision.bookingLink : "",
     otherCourse: other?.name ?? "",
     wording: target && (kind === "invitation" || kind === "second-place") ? (invitedSettings?.outcomeWording[kind] ?? null) : (world.settings?.outcomeWording[kind] ?? null),
+    firstName: app ? firstNameOf(app.displayName) : "",
   });
   return {
     ok: true,
-    value: { subject: drawn.lines.subject, first: drawn.lines.received, paragraphs: drawn.lines.paragraphs, button: drawn.lines.button, link: drawn.lines.linkLabel },
+    value: {
+      subject: drawn.lines.subject,
+      greeting: drawn.lines.greeting ?? null,
+      first: drawn.lines.received,
+      paragraphs: drawn.lines.paragraphs,
+      button: drawn.lines.button,
+      signOff: drawn.lines.signOff ?? null,
+      link: drawn.lines.linkLabel,
+    },
   };
 }
 
@@ -395,7 +437,8 @@ export async function readPreview(db: Firestore, user: SessionUser, termId: stri
 export type PanelView = {
   /** Decide, hold, clear and send: an admin or this intake's lead. Reversal and a second place's send: admins alone. */
   role: "admin" | "lead";
-  state: "open" | "interview-sent" | "sent";
+  /** Nothing sent; an interview sent and open; on the waiting list and open; something final sent. */
+  state: "open" | "interview-sent" | "waiting-list" | "sent";
   /** What is chosen and waiting, or what was last sent when nothing waits. */
   outcome: DecideOutcome | null;
   waiting: boolean;
@@ -404,6 +447,26 @@ export type PanelView = {
   bookingLink: string;
   suggestedIntakeId: string | null;
   interview: { invitedOn: string | null; metOn: string | null; notes: string };
+  /**
+   * The open interview's day and time in London ("Tue 26 Jan, 3pm"), with the London day and clock the dialog changes
+   * them from, how and where; null for one sent with a booking link, and when none is open.
+   */
+  meeting: { when: string; day: string; time: string; mode: "in-person" | "remote"; place: string; link: string } | null;
+  /** The day they were put on the waiting list, while they are on it; null otherwise. */
+  waitingListOn: string | null;
+  /**
+   * Whether the last send's email went: true when the address took it, false when it did not (held, suppressed or
+   * refused, or not yet finished), null when nothing has been sent.
+   */
+  lastEmailWent: boolean | null;
+  /** "Invite to interview" may be pressed: nothing final has been sent, and no interview is open that they have met at. */
+  mayInvite: boolean;
+  /** How many sends the decision holds now: the dialog sends it back, so a press from an older screen is refused. */
+  sends: number;
+  /** The Interview email has been tested for this intake as it is worded now, so an invitation can go. */
+  interviewTested: boolean;
+  /** The society's shared inbox, which a test can be sent to, or null when none is set. */
+  sharedInbox: string | null;
   /** Accepting this person would be a second place this term. */
   secondPlace: boolean;
   /** The other intakes of the term, for "Suggest another course". */
@@ -411,6 +474,8 @@ export type PanelView = {
   /** What was last sent, as the reversal asks about it. */
   sentLine: string | null;
   reversals: number;
+  /** The name on their application, for the interview dialog's title. */
+  name: string;
   firstName: string;
   course: string;
   term: string;
@@ -433,11 +498,22 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
   const held = await placeHolders(db, termId, intakeId);
   const waiting = decision && !decision.unreadable ? pendingOutcome(decision) : null;
   const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
-  const state: PanelView["state"] = !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : "interview-sent";
+  const state: PanelView["state"] =
+    !decision || !decision.wasSent ? "open" : finalWasSent(decision) ? "sent" : waitingListIsOpen(decision) ? "waiting-list" : "interview-sent";
+  const meeting = decision && interviewIsOpen(decision) ? decision.meeting : null;
+  const since = onWaitingListSince(decision);
+  const raw = decision ? (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data() : undefined;
+  // Whether the last send's email went, read off its marker as Ready to send reads it.
+  let lastEmailWent: boolean | null = null;
+  if (decision && decision.sent.length > 0) {
+    const marks = raw ? own(raw as Record<string, unknown>, "emails") : undefined;
+    const mark = marks && typeof marks === "object" ? own(marks as Record<string, unknown>, `s${decision.reversals.length}_${decision.sent.length - 1}`) : undefined;
+    const record = mark && typeof mark === "object" ? (mark as Record<string, unknown>) : null;
+    lastEmailWent = Boolean(record && (record.doneAt || record.outcome === "went"));
+  }
   // The admin-only block is built only for an admin: for anybody else the key is never there.
   let assessment: AssessmentBlock | undefined;
   if (canReadAssessment(user, world.access, { termId, intakeId, uid })) {
-    const raw = (await db.collection(INTAKE_DECISIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get()).data();
     const current = currentFingerprint({ app, entry: world.context.entry, term: world.context.term }, world.context.sets, intakeId);
     assessment = await assessmentBlockOf(db, intakeId, (raw as Record<string, unknown> | undefined)?.assessment, current);
   }
@@ -454,6 +530,15 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       bookingLink: decision?.bookingLink ?? "",
       suggestedIntakeId: decision?.suggestedIntake?.intakeId ?? null,
       interview: { invitedOn: day(decision?.interview.invitedAt ?? null), metOn: day(decision?.interview.metAt ?? null), notes: decision?.interview.notes ?? "" },
+      meeting: meeting
+        ? { when: meetingWhen(meeting.at), day: londonWallClockOf(meeting.at).dateKey, time: londonWallClockOf(meeting.at).hhmm, mode: meeting.mode, place: meeting.place, link: meeting.link }
+        : null,
+      waitingListOn: since ? day(since) : null,
+      lastEmailWent,
+      mayInvite: state === "open" || state === "waiting-list" || (state === "interview-sent" && !decision?.interview.metAt),
+      sends: decision?.sent.length ?? 0,
+      interviewTested: world.settings !== null && outcomeTestStanding("interview", world.settings).state === "fresh",
+      sharedInbox: sharedInboxAddress(),
       secondPlace: held.has(uid),
       intakes: world.context.term.programmeIds
         .filter((id) => id !== intakeId)
@@ -463,7 +548,8 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
         }),
       sentLine: last && last.outcome ? `${OUTCOME_LABEL[last.outcome as DecideOutcome] ?? "Sent"}${last.at ? `, ${day(last.at)}` : ""}` : null,
       reversals: decision?.reversals.length ?? 0,
-      firstName: app.displayName.trim().split(/\s+/)[0] ?? "",
+      name: app.displayName,
+      firstName: firstNameOf(app.displayName),
       course: world.context.entry.name,
       term: world.context.term.round.label,
       ...(assessment ? { assessment } : {}),

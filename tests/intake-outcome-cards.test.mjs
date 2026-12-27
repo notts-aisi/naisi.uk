@@ -8,9 +8,12 @@
  *
  * 1. WHILE WE READ (no `result`): exactly the one sentence it always was, no
  *    card; and a `result` nobody can read draws the same, never a card.
- * 2. EACH OF THE SIX OUTCOMES draws its own card and nothing of any other;
+ * 2. EACH OF THE SEVEN OUTCOMES draws its own card and nothing of any other;
  *    a decider's message is plain text, a booking link is drawn by the link
- *    rule only (a look-alike or local address draws no button).
+ *    rule only (a look-alike or local address draws no button). The waiting
+ *    list says what its email says and nothing about places or chances; an
+ *    interview with a day and a time shows them in London time, with the
+ *    place or the link.
  * 3. A SUGGESTION'S BUTTON follows the other intake's state, read live.
  * 4. AN INVITATION at an intake joined by invitation is the card alone, on its
  *    own page and on the dashboard; one answered says what was chosen.
@@ -106,6 +109,7 @@ const TELLS = {
   suggest: "suits you better",
   invitation: "Accept the invitation",
   "not-this-time": "See upcoming events",
+  "waiting-list": "have put you on the waiting list",
   decline: "This application is closed.",
 };
 const decoded = (html) => html.replace(/&#x27;/g, "’").replace(/&#39;/g, "’").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
@@ -179,6 +183,58 @@ describe("2. each outcome draws its own card and nothing of another", () => {
     assert.ok(html.includes("Thank you for applying. We had far more than places."));
     assert.ok(html.includes("We’d love you at our events in the meantime, and we’ll tell you when the next intake opens."));
     assert.ok(html.includes('href="/events"'));
+  });
+
+  test("the waiting list's card is its sentences and the decider's words, and NOTHING else: no title, no chip, nothing about places or chances", async () => {
+    fresh();
+    // The whole of what the named place holds, as text: any sentence added to the card fails here, wherever it is.
+    const slotText = (html) => {
+      const at = html.indexOf('data-outcome-slot="waiting-list"');
+      assert.ok(at >= 0, "the card is drawn in its named place");
+      const open = html.lastIndexOf("<div", at);
+      let depth = 0;
+      let end = open;
+      for (const match of html.slice(open).matchAll(/<\/?div\b[^>]*>/g)) {
+        depth += match[0].startsWith("</") ? -1 : 1;
+        if (depth === 0) {
+          end = open + match.index + match[0].length;
+          break;
+        }
+      }
+      return html.slice(open, end).replace(/<[^>]*>/g, "\n").split("\n").map((line) => line.trim()).filter(Boolean);
+    };
+    const SITE = [
+      "Thank you for applying. We can’t offer you a place yet and have put you on the waiting list.",
+      "If we can offer you one, we’ll email you. You don’t need to do anything.",
+      "If you no longer want a place, email ai-safety@uonsu.com and tell us.",
+    ];
+    plant("bea", result("waiting-list", { message: "We will know more after the first week." }));
+    const html = decoded(await markup("bea"));
+    assert.deepEqual(slotText(html), [SITE[0], "We will know more after the first week.", SITE[1], SITE[2]]);
+    plant("bea", result("waiting-list"));
+    assert.deepEqual(slotText(decoded(await markup("bea"))), SITE, "with no words of the decider's, the site's three and nothing more");
+    for (const line of SITE) {
+      assert.doesNotMatch(line.replace("ai-safety@uonsu.com", ""), /capacit|\bfull\b|\bplaces\b|\bspaces?\b|\bnumbers?\b|\bchances?\b|\blikely\b|\bposition\b|\bqueue\b|\branked?\b|\d/i, line);
+    }
+    assert.ok(!html.includes("I’m coming"), "nothing to answer");
+  });
+
+  test("an interview with a day and a time shows them in London time, with the place, or with the link", async () => {
+    fresh();
+    const at = new Date("2027-06-08T13:00:00Z");
+    plant("bea", result("interview", { message: "Come and talk.", meeting: { at, mode: "in-person", place: "Room B12, the library", link: "" } }));
+    const html = decoded(await markup("bea"));
+    for (const words of ["We’d like to meet you", "Thank you for applying. We’d like to talk to you before we decide:", "Tue 8 Jun, 2pm", "In person", "Room B12, the library", "Come and talk.", "If you can’t make it, email ai-safety@uonsu.com and we’ll find another time."]) {
+      assert.ok(html.includes(words), words);
+    }
+    assert.ok(!html.includes("Book a time"));
+    plant("bea", result("interview", { message: "Come and talk.", meeting: { at, mode: "remote", place: "", link: "https://meet.example.org/abc" } }));
+    const remote = decoded(await markup("bea"));
+    assert.ok(remote.includes("Remote") && remote.includes('href="https://meet.example.org/abc"'));
+    assert.match(remote, /rel="noopener noreferrer nofollow"/);
+    plant("bea", result("interview", { message: "Come and talk.", meeting: { at, mode: "remote", place: "", link: "http://meet.example.org/abc" } }));
+    const refused = decoded(await markup("bea"));
+    assert.ok(!refused.includes("meet.example.org") && !refused.includes("Tue 8 Jun"), "a link the rule would not open is no meeting at all");
   });
 
   test("a closed application is one line and no card", async () => {
@@ -369,7 +425,7 @@ describe("7. another person's application", () => {
 describe("8. nothing here sends mail", () => {
   test("drawing every card sends nothing", async () => {
     fresh();
-    for (const o of ["accept", "interview", "suggest", "not-this-time", "decline"]) {
+    for (const o of ["accept", "interview", "suggest", "waiting-list", "not-this-time", "decline"]) {
       plant("bea", result(o));
       await markup("bea");
     }

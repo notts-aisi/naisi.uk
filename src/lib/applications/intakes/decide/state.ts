@@ -1,10 +1,18 @@
 import type { IntakeDecisionDoc } from "../review/decision";
+import { NOT_FINAL_OUTCOMES } from "./model";
 
 /**
  * WHAT A DECISION'S RECORD SAYS ABOUT WHERE IT STANDS, as pure functions of
  * the record: what is waiting to be sent, whether a final outcome has gone,
- * whether an interview is open. No server import and no read, so the stage
- * function's caller, the writers and the screens ask the same questions.
+ * whether an interview or the waiting list is open. No server import and no
+ * read, so the stage function's caller, the writers and the screens ask the
+ * same questions.
+ *
+ * Two sent outcomes are NOT FINAL: an interview, and the waiting list. After
+ * either, the same person can be decided again by any decider, with no
+ * reversal. {@link openAfterSend} is the one question "was something sent,
+ * and is it still open?", and {@link interviewIsOpen} and
+ * {@link waitingListIsOpen} say which.
  */
 
 /** The outcome of the last thing sent, or null when nothing has been. */
@@ -12,6 +20,9 @@ export function lastSentOutcome(decision: IntakeDecisionDoc | null): string | nu
   const last = decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1] : null;
   return last ? (last.outcome ?? "unreadable") : null;
 }
+
+/** The sent outcomes a decision stays open after: the one list, in `./model.ts`. */
+const NOT_FINAL: readonly string[] = NOT_FINAL_OUTCOMES;
 
 /**
  * What the decision says is waiting to be sent: the chosen outcome, when it is
@@ -24,16 +35,51 @@ export function pendingOutcome(decision: IntakeDecisionDoc | null): string | nul
   return lastSentOutcome(decision) === decision.outcome ? null : decision.outcome;
 }
 
-/** A final outcome has gone: something other than an interview was the last thing sent, or the record cannot say. */
+/** A final outcome has gone: something other than an interview or the waiting list was the last thing sent, or the record cannot say. */
 export function finalWasSent(decision: IntakeDecisionDoc | null): boolean {
   if (!decision || !decision.wasSent) return false;
   const last = lastSentOutcome(decision);
-  return last === null || last !== "interview";
+  return last === null || !NOT_FINAL.includes(last);
+}
+
+/** Something was sent and it is still open: an interview or the waiting list was the last thing sent. */
+export function openAfterSend(decision: IntakeDecisionDoc | null): boolean {
+  if (!decision || !decision.wasSent || decision.unreadable) return false;
+  const last = lastSentOutcome(decision);
+  return last !== null && NOT_FINAL.includes(last);
 }
 
 /** An interview was sent and nothing has followed it. */
 export function interviewIsOpen(decision: IntakeDecisionDoc | null): boolean {
-  return Boolean(decision && decision.wasSent && !decision.unreadable && lastSentOutcome(decision) === "interview");
+  return openAfterSend(decision) && lastSentOutcome(decision) === "interview";
+}
+
+/** The person was told they are on the waiting list and nothing has followed it. */
+export function waitingListIsOpen(decision: IntakeDecisionDoc | null): boolean {
+  return openAfterSend(decision) && lastSentOutcome(decision) === "waiting-list";
+}
+
+/**
+ * When the person was put on the waiting list, as it stands: the time of the
+ * send that told them. Null when they are not on it now, or the send carries
+ * no time.
+ */
+export function onWaitingListSince(decision: IntakeDecisionDoc | null): Date | null {
+  if (!decision || !waitingListIsOpen(decision)) return null;
+  return decision.sent[decision.sent.length - 1].at;
+}
+
+/**
+ * THE WAITING LIST, IN ITS ORDER: the rows whose decision says the person is
+ * on it now, earliest put on it first. Nothing is stored for the order: it is
+ * the time each was told. A row whose send carries no time goes last; two at
+ * the same moment go by account id, so the order never changes between reads.
+ * Pure; rows not on the list are left out.
+ */
+export function waitingListOrder<T extends { uid: string; decision: IntakeDecisionDoc | null }>(rows: readonly T[]): T[] {
+  const on = rows.flatMap((row) => (waitingListIsOpen(row.decision) ? [{ row, at: onWaitingListSince(row.decision)?.getTime() ?? Number.POSITIVE_INFINITY }] : []));
+  on.sort((a, b) => (a.at === b.at ? (a.row.uid < b.row.uid ? -1 : a.row.uid > b.row.uid ? 1 : 0) : a.at - b.at));
+  return on.map((each) => each.row);
 }
 
 /** Whether this application's `result` says the person holds a place. One predicate, asked by the applicant's reply as well. */
