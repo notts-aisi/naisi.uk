@@ -392,6 +392,11 @@ const READERS = new Map([
     proof: ['if (actor.role !== "admin") {'],
     why: "the Flags page's rows, each person named by the staff rule, sent to an admin alone after the list's opening is recorded",
   }],
+  ["src/app/api/admin/members/[uid]/conduct-flag/open/route.ts", {
+    who: "committee",
+    proof: ['if (actor.role !== "admin") {'],
+    why: "one person's flags for an admin, with each admin who set, wrote, changed or opened them named in full by the staff rule, sent to an admin alone after the opening is recorded",
+  }],
   ["src/features/admin/flags/FlagsList.tsx", {
     who: "committee",
     mountedBy: ["src/app/(app)/admin/(admin-only)/flags/page.tsx"],

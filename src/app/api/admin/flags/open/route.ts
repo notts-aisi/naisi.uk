@@ -32,8 +32,10 @@ import { accountNamesOf, staffNameOf } from "@/lib/names/staffName";
  * to them.
  *
  * Reads: the whole collection, one read (a few hundred documents at most,
- * one a person), and each flagged person's account by id for their name. No
- * query needs an index; "due a second look" is worked out in memory.
+ * one a person), each flagged person's account by id for their name, and the
+ * account of each admin who set a flag, for "Set by" in their whole name (a
+ * handful). No query needs an index; "due a second look" is worked out in
+ * memory.
  */
 
 const NOT_RECORDED = "We couldn’t record that you opened the list, so it stays closed. Try again.";
@@ -71,6 +73,14 @@ export async function POST() {
       return { uid: record.uid, name: name.name, goBy: name.goBy, accountGone: false, entries: record.entries };
     });
 
+    // Who set each flag, by their whole name as their account holds it now; a deleted admin keeps the name kept.
+    const setters = [...new Set(flagged.flatMap((record) => record.entries.map((entry) => entry.setByUid)).filter((uid) => uid !== ""))];
+    const setterAccounts = setters.length > 0 ? await db.getAll(...setters.map((uid) => db.collection("users").doc(uid))) : [];
+    const names = new Map<string, string>();
+    for (const account of setterAccounts) {
+      if (account.exists) names.set(account.id, staffNameOf(accountNamesOf(account.data()), "").name);
+    }
+
     // Recorded before anything of the list is answered.
     const recorded = await recordConductFlagsListOpened(db, {
       actorUid: actor.uid,
@@ -80,7 +90,7 @@ export async function POST() {
     });
     if (!recorded) return NextResponse.json({ error: NOT_RECORDED }, { status: 500 });
 
-    return NextResponse.json(projectFlagListForAdmin(people, today), { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(projectFlagListForAdmin(people, today, names), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("[flags] the list could not be drawn:", err);
     return NextResponse.json({ error: "Could not read the flags." }, { status: 500 });

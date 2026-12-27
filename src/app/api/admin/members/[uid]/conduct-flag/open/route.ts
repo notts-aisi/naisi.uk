@@ -5,10 +5,12 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import {
   flagActorName,
+  flagNamedUids,
   flagToday,
   normalizeMemberConductFlag,
   projectFlagRecordForAdmin,
 } from "@/lib/firestore/memberConductFlags";
+import { accountNamesOf, staffNameOf } from "@/lib/names/staffName";
 import { conductFlagOpeningsOf, openConductFlagRecorded } from "@/lib/firestore/recordOpenings";
 
 /**
@@ -81,7 +83,15 @@ export async function POST(_req: Request, ctx: Ctx) {
     const [snap, openings] = opened.value;
     const today = flagToday();
     const flags = normalizeMemberConductFlag(uid, snap.exists ? (snap.data() ?? {}) : {}, today);
-    return NextResponse.json(projectFlagRecordForAdmin(flags.entries, openings, today), {
+    // The admins it names (who set, wrote, changed and opened), by their whole names as their accounts hold
+    // them now; an admin whose account is gone keeps the name kept beside the flag.
+    const named = flagNamedUids(flags.entries, openings);
+    const accounts = named.length > 0 ? await db.getAll(...named.map((each) => db.collection("users").doc(each))) : [];
+    const names = new Map<string, string>();
+    for (const account of accounts) {
+      if (account.exists) names.set(account.id, staffNameOf(accountNamesOf(account.data()), "").name);
+    }
+    return NextResponse.json(projectFlagRecordForAdmin(flags.entries, openings, today, names), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {

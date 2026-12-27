@@ -151,4 +151,10 @@
   .gone > button {
     min-height: 2.75rem;
   }
+  /* A person's name is the way to their record: a touch target of its own. */
+  .name {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
 }
