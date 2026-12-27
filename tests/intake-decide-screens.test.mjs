@@ -137,10 +137,10 @@ describe("Ready to send", () => {
     assert.match(source, /<HydratedUiButton\s+type="button"\s+variant=\{ticked\.length === 0 \? "secondary" : "primary"\}\s+disabled=\{busy \|\| ticked\.length === 0\}/);
     // Its words are told how many rows could go, whether ticked or not: the rows a box can tick.
     // CHANGED ON PURPOSE: a row an admin decides alone is shown to a lead with the marker and has no tick, so the rows
-    // a box can tick are `sendable`: none until the marker's answer has come (and none while it failed), then
-    // `canSend` and not waiting for an admin.
-    assert.match(source, /const answered = adminFirst\.state === "clear" \|\| adminFirst\.state === "marked";/);
-    assert.match(source, /const sendable = \(row: ReadyRow\) => answered && canSend\(row\) && !waitsForAdmin\(row\);/);
+    // a box can tick are `sendable`: a row answered for as not waiting for an admin (none while the ask failed), and
+    // `canSend`. A row not yet answered for counts for nothing.
+    assert.match(source, /if \(failed !== null \|\| known === undefined\) return "waiting";/);
+    assert.match(source, /const sendable = \(row: ReadyRow\) => rowAnswer\(row\.uid\) === "clear" && canSend\(row\);/);
     assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(sendable\)\.length\)\}/);
     assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => sendable\(row\) && !off\.includes\(row\.uid\)\);/);
     // Rows nobody can send (a kind not yet tested): the same.
