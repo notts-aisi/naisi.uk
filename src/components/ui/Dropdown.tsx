@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { maxWidth, type BreakpointKey } from "@/theme/breakpoints";
 import { useHistoryDismiss } from "@/hooks/useHistoryDismiss";
 import styles from "./Dropdown.module.css";
+import { scrollMovesAnchor } from "./scrollMovesAnchor";
 
 /**
  * Custom Dropdown — replacement for native <select> on the task surfaces.
@@ -214,18 +215,24 @@ export default function Dropdown<T extends string = string>({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open, isSheet]);
 
-  // Close popover (not sheet) on scroll / resize — reposition is fiddly
-  // and closing is a fine UX trade for now.
+  // Close popover (not sheet) when its trigger moves under it (the page or a
+  // box holding the trigger scrolls) or the window is resized: reposition is
+  // fiddly and closing is a fine UX trade for now. A scroll in a box beside
+  // the trigger (the menu's own list, the site's navigation) moves nothing
+  // here, so the popover stays open.
   useEffect(() => {
     if (!open || isSheet) return;
-    function onClose() {
+    function onScroll(e: Event) {
+      if (scrollMovesAnchor(e.target, triggerRef.current)) setOpen(false);
+    }
+    function onResize() {
       setOpen(false);
     }
-    window.addEventListener("scroll", onClose, true);
-    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("scroll", onClose, true);
-      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
   }, [open, isSheet]);
 

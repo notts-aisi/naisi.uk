@@ -132,7 +132,8 @@ function NeedsYou({ lines }: { lines: NeedLine[] }) {
         )}
       </div>
       {lines.length === 0 ? (
-        <EmptyState size="card" title="Nothing needs you" body="Registers left unfinished, weeks not ready and requests to decide show here." />
+        // One quiet line: the card's heading already says what the list is.
+        <EmptyState size="line" title="Nothing needs you." body="Registers left unfinished, weeks not ready and requests to decide show here." />
       ) : (
         <ul className={styles.needs}>
           {lines.map((line) => (
@@ -325,9 +326,12 @@ function People({ card }: { card: PeopleCard }) {
       )}
       <div className={styles.cardFoot}>
         <span className={styles.quiet}>{`Showing ${card.rows.length} of ${card.total}`}</span>
-        <Link href={card.href} className={styles.textLink}>
-          See everybody
-        </Link>
+        {/* Only while there are more people than the card draws. */}
+        {card.href && (
+          <Link href={card.href} className={styles.textLink}>
+            See everybody
+          </Link>
+        )}
       </div>
     </Card>
   );

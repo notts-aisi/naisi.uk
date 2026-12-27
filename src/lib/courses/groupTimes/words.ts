@@ -78,6 +78,14 @@ export const EMAILS_NOBODY =
 export const ADDS_EMAILS_NOBODY =
   "This adds the group and emails nobody. Publish tells people their group and when it meets.";
 
+/** The same, where Publish does not open (an intake's groups): what adding does, and nothing about a page that is not there. */
+export const ADDS_EMAILS_NOBODY_ALONE = "This adds the group and emails nobody.";
+
+/** What a new group's dialog says under its fields: Publish named only where Publish opens. */
+export function addsEmailsNobodyWords(publishOpens: boolean): string {
+  return publishOpens ? ADDS_EMAILS_NOBODY : ADDS_EMAILS_NOBODY_ALONE;
+}
+
 /** Under a day and time the picture counts: "18 of 27 can make it". */
 export function canMakeHint(count: number, said: number): string {
   return `${count} of ${said} can make it`;

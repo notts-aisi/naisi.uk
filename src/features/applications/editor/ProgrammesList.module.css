@@ -10,6 +10,13 @@
   gap: var(--space-4);
   margin-bottom: var(--space-8);
 }
+
+/* The card of terms whose courses each take their own applications, at the
+   top of the page: the room under it every term's section leaves under
+   itself, so the heading that follows it never sits flush against it. */
+.termsByCourse {
+  margin-bottom: var(--space-8);
+}
 .termHead {
   display: flex;
   flex-wrap: wrap;

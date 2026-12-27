@@ -10,7 +10,7 @@ import MakeTermButton from "@/features/courses/MakeTermButton";
 import termStyles from "@/features/courses/courseAdmin.module.css";
 import { canRunTerm } from "@/lib/applications/access";
 import { listPerCourseTerms, type TermListing } from "@/lib/applications/intakes/adminLoad";
-import { loadIntakeCards, type IntakeCardsTerm } from "@/lib/applications/intakes/home/courses";
+import { coursesReaderOf, loadIntakeCards, type CoursesReader, type IntakeCardsTerm } from "@/lib/applications/intakes/home/courses";
 import {
   loadProgrammesList,
   type ProgrammeCard,
@@ -55,6 +55,8 @@ export default async function ProgrammesPage() {
   const intakeTerms: IntakeCardsTerm[] = db ? await loadIntakeCards(db, user) : [];
   // The area's empty state is for somebody who may see no form and no intake at all.
   const nothing = !list.anyForm && intakeTerms.length === 0;
+  // The opening line is for what the reader leads or reviews on a combined form and on this term's intakes alike.
+  const reader = coursesReaderOf(list.reader, intakeTerms, admin);
 
   return (
     <ApplicationsRoot className={shared.page}>
@@ -63,7 +65,7 @@ export default async function ProgrammesPage() {
           <div className={shared.titleRow}>
             <h1 className={shared.title}>Courses</h1>
           </div>
-          {list.reader !== "none" && <p className={shared.lede}>{LEDE[list.reader]}</p>}
+          {reader !== "none" && <p className={shared.lede}>{LEDE[reader]}</p>}
         </div>
         {admin && (
           <div className={shared.headActions}>
@@ -73,7 +75,7 @@ export default async function ProgrammesPage() {
       </header>
 
       {courseTerms.length > 0 && (
-        <section className={shared.card} aria-label="Terms by course">
+        <section className={`${shared.card} ${styles.termsByCourse}`} aria-label="Terms by course">
           <h2 className={shared.cardTitle}>Terms by course</h2>
           <p className={shared.cardNote}>Each course in these terms takes its own applications.</p>
           <ul className={termStyles.termList}>
@@ -116,7 +118,7 @@ export default async function ProgrammesPage() {
   );
 }
 
-const LEDE: Record<ProgrammesList["reader"], string> = {
+const LEDE: Record<CoursesReader, string> = {
   admin:
     "Every course of a term that isn’t over. Open one to run it: its groups, weeks, people and settings are all inside.",
   lead: "The courses you lead. Open one to run it.",

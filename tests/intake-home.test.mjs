@@ -59,6 +59,7 @@ const tabList = await w.loadTs(join("features", "applications", "editor", "progr
 const hubPages = await w.lib("applications", "intakes", "hubPages.ts");
 const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
 const HomePage = (await w.loadTs(join(HUB, "(tabs)", "home", "page.tsx"))).default;
+const IntakeHomeView = (await w.loadTs(join("features", "applications", "intakeHome", "IntakeHome.tsx"))).default;
 const Layout = (await w.loadTs(join(HUB, "(tabs)", "layout.tsx"))).default;
 const AddressPage = (await w.loadTs(join(HUB, "page.tsx"))).default;
 const CoursesPage = (await w.loadTs(join("app", "(app)", "admin", "admissions", "programmes", "page.tsx"))).default;
@@ -271,6 +272,79 @@ describe("1. where an intake stands", () => {
     }
     // Once a place is sent, it is placing people, as before.
     assert.equal(stands.stageOf(facts({ status: "closed", offerSent: true }), at("2027-02-02T12:00:00Z")), "placing");
+  });
+
+  test("past the deadline with nobody in the early round: it says so, with no day to decide them by", () => {
+    const when = at("2027-02-02T12:00:00Z");
+    const f = facts({ status: "past-deadline", offerSent: true });
+    const said = (early, later) => stands.lineSentenceOf(f, when, { rounds: { early, later } });
+    // None: nobody applied by the deadline, and there is nothing to decide by a day.
+    assert.deepEqual(said(0, 0), { lead: "Nobody applied in the early round.", rest: "" });
+    assert.deepEqual(said(0, 1), { lead: "Nobody applied in the early round.", rest: "1 application has come since the deadline, and is read as places allow." });
+    assert.deepEqual(said(0, 4), { lead: "Nobody applied in the early round.", rest: "4 applications have come since the deadline, and are read as places allow." });
+    for (const later of [0, 1, 4]) assert.ok(!/0 applications|Decide them by/.test(Object.values(said(0, later)).join(" ")), String(later));
+    // The head over every page of the intake agrees: no early round, no day for its decisions; one or more, the day.
+    const head = (earlyRound) => stands.headLineOf(f, 24, when, { held: 3, earlyRound });
+    assert.deepEqual(head(0), ["Rolling applications", "3 of 24 places offered"]);
+    assert.deepEqual(head(1), ["Rolling applications", "Early decisions by Fri 5 Feb", "3 of 24 places offered"]);
+    assert.deepEqual(head(23), ["Rolling applications", "Early decisions by Fri 5 Feb", "3 of 24 places offered"]);
+    assert.deepEqual(head(null), head(23), "not counted: said as before");
+    // One, and several: as before.
+    assert.deepEqual(said(1, 0), { lead: "The early round is 1 application.", rest: "Decide them by Fri 5 Feb." });
+    assert.deepEqual(said(23, 4), {
+      lead: "The early round is 23 applications.",
+      rest: "Decide them by Fri 5 Feb. 4 more have come since the deadline, and are read as places allow.",
+    });
+  });
+
+  test("applications switched closed: what is done comes before what is now, and the sentence counts what is still to decide", () => {
+    // Past the deadline (Sun 31 Jan) and the early decisions' day (Fri 5 Feb): both done by the clock, while closed is now.
+    const when = at("2027-02-09T12:00:00Z");
+    const f = facts({ status: "closed" });
+    const line = stands.milestonesOf(f, when);
+    assert.deepEqual(
+      line.map((milestone) => [milestone.label, milestone.state, milestone.ring]),
+      [
+        ["Set up", "done", 1],
+        ["Early deadline", "done", 2],
+        ["Early decisions", "done", 3],
+        ["Applications closed", "now", 4],
+        ["Groups out", "to-come", 5],
+        ["Weeks 1 to 6", "to-come", 6],
+        ["Certificates", "to-come", 7],
+      ],
+    );
+    const nowAt = line.findIndex((milestone) => milestone.state === "now");
+    assert.ok(line.slice(nowAt + 1).every((milestone) => milestone.state !== "done"), "a done milestone follows the one that is now");
+    // Before the deadline: nothing done comes after now, and the line is as it was.
+    assert.deepEqual(
+      stands.milestonesOf(f, at("2026-12-20T12:00:00Z")).map((milestone) => milestone.key),
+      ["set-up", "applications-open", "early-deadline", "early-decisions", "groups", "weeks", "certificates"],
+    );
+    // Every other stage's line keeps its order: nothing done after now anywhere else.
+    for (const [over, run, iso] of [
+      [{ status: "open", offerSent: true }, {}, "2027-01-20T12:00:00Z"],
+      [{ status: "past-deadline", offerSent: true }, {}, "2027-02-02T12:00:00Z"],
+      [{ status: "past-deadline", offerSent: true }, { groupCount: 3 }, "2027-02-08T12:00:00Z"],
+    ]) {
+      const each = stands.milestonesOf(facts(over, run), at(iso));
+      assert.deepEqual(each.map((milestone) => milestone.ring), each.map((_, i) => i + 1), iso);
+    }
+    // The sentence: how many still wait for a decision, with zero, one and several.
+    assert.deepEqual(stands.lineSentenceOf(f, when, { undecided: 0 }), { lead: "Applications are closed.", rest: "" });
+    assert.deepEqual(stands.lineSentenceOf(f, when, { undecided: 1 }), { lead: "Applications are closed.", rest: "1 application is still waiting for a decision." });
+    assert.deepEqual(stands.lineSentenceOf(f, when, { undecided: 3 }), { lead: "Applications are closed.", rest: "3 applications are still waiting for a decision." });
+    assert.deepEqual(stands.lineSentenceOf(f, when), { lead: "Applications are closed.", rest: "" }, "not read: nothing said");
+  });
+
+  test("a course joined by invitation, while it is set up, says how people join it, never that it is not open yet", () => {
+    const when = at("2027-01-20T12:00:00Z");
+    const f = facts({ joinMode: "invitation" }, { groupCount: 0 });
+    assert.equal(stands.stageOf(f, when), "setting-up");
+    assert.deepEqual(stands.headLineOf(f, 12, when), ["Setting up", "Joined by invitation", "12 places"]);
+    assert.ok(!stands.headLineOf(f, 12, when).includes("Not open yet"));
+    // A course people apply to keeps its words.
+    assert.deepEqual(stands.headLineOf(facts(), 12, at("2026-12-14T12:00:00Z")), ["Setting up", "Not open yet", "12 places"]);
   });
 
   test("a stored date nobody can read: closed for every reader, never Setting up now with a past opening day", () => {
@@ -752,10 +826,15 @@ describe("4. the home, the head and the intake's own address", () => {
       assert.ok(!/\bDraft\b/.test(head.text), `${segment}: ${head.text.slice(0, 200)}`);
       assert.match(head.text, /Week 3 of 8 · 2 people in 2 groups/, segment);
       assert.match(head.text, /^Courses › AGI Strategy Fellowship AGI Strategy Fellowship Spring 2027 intake/, segment);
-      assert.match(head.text, /Lead: Tess/, segment);
+      // CHANGED ON PURPOSE: the whole name, as the People card and every other page of the hub name the lead.
+      assert.match(head.text, /Lead: Tess Okoro\b/, segment);
       assert.match(head.html, new RegExp(`href="${INTAKE_PATH}/home"[^>]*>Home<`), segment);
     }
     ui.segment = "home";
+    // The head names the lead as the People card does, for every reader the head is drawn for.
+    const tessRow = homeOf(await drawHome("zach")).people.rows.find((row) => row.uid === "tess");
+    assert.equal(tessRow.name, "Tess Okoro");
+    for (const who of ["zach", "tess", "lloyd"]) assert.ok((await drawLayout(who)).text.includes(`Lead: ${tessRow.name}`), who);
     // The reviewer's head: where the applications stand, and their bar is Review.
     const reviewer = await drawLayout("lloyd");
     assert.ok(!/\bDraft\b/.test(reviewer.text));
@@ -763,6 +842,24 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.ok(!reviewer.text.includes("Week 3 of 8"), "the reviewer was told the run's week");
     assert.match(reviewer.html, new RegExp(`href="${INTAKE_PATH}/review"`));
     assert.ok(!reviewer.html.includes(`${INTAKE_PATH}/home`));
+  });
+
+  test("Needs you with nothing in it is one quiet line, the kit's own, never a block", async () => {
+    fresh();
+    // The term's other intake names no run, so nothing of a run needs anybody.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.runId`]: null });
+    const drawn = await drawHome("zach", on(INTAKE_TWO));
+    assert.deepEqual(homeOf(drawn).needsYou, []);
+    const needs = drawn.html.slice(drawn.html.indexOf('id="needs-you"'), drawn.html.indexOf('id="people"'));
+    assert.ok(
+      needs.includes('<div class="root line"><p class="lineText">Nothing needs you. Registers left unfinished, weeks not ready and requests to decide show here.</p></div>'),
+      needs,
+    );
+    assert.ok(!/class="root card"|class="root"/.test(needs), "an empty Needs you is drawn as a block");
+    // With something in it, the list as before.
+    const busy = await drawHome("tess");
+    assert.ok(homeOf(busy).needsYou.length > 0);
+    assert.ok(!busy.html.includes("Nothing needs you"));
   });
 
   test("Needs you puts the most pressing first: past due, then waiting, then a decision", () => {
@@ -789,6 +886,76 @@ describe("4. the home, the head and the intake's own address", () => {
       assert.doesNotMatch(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/tess"`), who);
       assert.match(drawn.html, new RegExp(`href="${INTAKE_PATH}/people/amara"`), who);
     }
+  });
+
+  test("People: the card's rows and its counts are one list, Everybody, with the site's admins among its rows", async () => {
+    // The world: Tess leads, Lloyd reviews, Rahul and Sofia facilitate, Amara, Dev and Bea are coming, and Zach is the
+    // site's admin, named on nothing of the course. Eight in all: the card draws seven, and the eighth is Zach.
+    fresh();
+    for (const who of ["zach", "tess"]) {
+      const drawn = await drawHome(who);
+      const card = homeOf(drawn).people;
+      const everybody = card.filters.find((filter) => filter.key === "everybody").count;
+      assert.equal(card.total, everybody, `${who}: the card's total is not its Everybody count`);
+      assert.equal(card.total, 8, who);
+      assert.equal(card.rows.length, 7, who);
+      assert.equal(card.href, `${INTAKE_PATH}/people`, `${who}: there are more people than the card draws, so See everybody is drawn`);
+      assert.match(drawn.text, /Showing 7 of 8 See everybody/, who);
+    }
+    // Whoever the card counts, it lists: every row of Everybody, the admin among them, with the word the card's count
+    // uses, and nobody it does not count.
+    const { view } = await w.lib("applications", "intakes", "everybody", "load.ts").then((lib) => lib.loadEverybodyOnIntake(world.db, w.sessionOf("zach"), TERM, INTAKE, NOW));
+    const rows = homeLib.everybodyRowsOf(view, INTAKE_PATH);
+    assert.equal(rows.length, view.counts.everybody);
+    const zach = rows.find((row) => row.uid === "zach");
+    assert.deepEqual([zach.pills, zach.group, zach.href], [[{ label: "Admin", tone: "accent" }], "None", null]);
+    assert.equal(rows.at(-1).uid, "zach", "an admin named on nothing of the course comes after everybody who is");
+  });
+
+  test("People: an admin with no role is a row, and See everybody is drawn only when there are more people than the card shows", async () => {
+    const role = (kind) => ({ kind, from: "term", standing: "holds" });
+    const person = (uid, name, kinds, filters, isAdmin = false) => ({ uid, name, email: null, isAdmin, roles: kinds.map(role), filters });
+    const counts = (over) => ({ everybody: 0, participants: 0, facilitators: 0, reviewers: 0, leads: 0, admins: 0, offered: 0, coming: 0, left: 0, "gave-back": 0, ...over });
+    const view = (people, admins, over) => ({ termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "AGI Strategy", reader: "admin", runId: null, people, admins, counts: counts(over) });
+    // A lead, two reviewers and the site's admin, one of the reviewers an admin too, who is listed once.
+    const lead = person("lena", "Lena Marsh", ["lead"], ["everybody", "leads"]);
+    const rowan = person("rowan", "Rowan Thorne", ["reviewer"], ["everybody", "reviewers"]);
+    const both = person("sabi", "Sabi Oaks", ["reviewer"], ["everybody", "reviewers", "admins"], true);
+    // Somebody who gave a place back is listed under their own filter, never Everybody, and a lapsed role under none.
+    const gone = { ...person("gus", "Gus Gone", [], ["gave-back"]), roles: [] };
+    const lapsed = { ...person("lou", "Lou Lapsed", [], []), roles: [{ kind: "reviewer", from: "term", standing: "lapsed" }] };
+    const card = homeLib.peopleCardOf(
+      view([lead, rowan, both, gone, lapsed], [{ uid: "ada", name: "Ada Quill", email: null }, { uid: "sabi", name: "Sabi Oaks", email: null }], {
+        everybody: 4,
+        reviewers: 2,
+        leads: 1,
+        admins: 2,
+        "gave-back": 1,
+      }),
+      INTAKE_PATH,
+    );
+    assert.deepEqual(card.rows.map((row) => [row.name, row.pills.map((pill) => pill.label).join(" ")]), [
+      ["Lena Marsh", "Lead"],
+      ["Rowan Thorne", "Reviewer"],
+      ["Sabi Oaks", "Admin Reviewer"],
+      ["Ada Quill", "Admin"],
+    ]);
+    assert.equal(card.total, 4);
+    assert.equal(card.filters.find((filter) => filter.key === "everybody").count, card.rows.length, "the card counts somebody it does not list");
+    assert.equal(card.filters.find((filter) => filter.key === "admins").count, 2);
+    assert.equal(card.href, null, "every person is shown: See everybody leads nowhere new");
+    // Drawn: "Showing 4 of 4", the admin's row, and no See everybody.
+    fresh();
+    const home = homeOf(await drawHome("zach"));
+    const drawn = await w.draw(() => IntakeHomeView({ home: { ...home, people: card } }), "zach", on());
+    assert.match(drawn.text, /Ada Quill Admin None/);
+    assert.match(drawn.text, /Showing 4 of 4/);
+    assert.ok(!drawn.text.includes("See everybody"), "See everybody is drawn with nobody more to see");
+    // One more person than the card draws: the eighth is not drawn, and See everybody is.
+    const many = Array.from({ length: 7 }, (_, at) => person(`p${at}`, `Person ${at}`, ["reviewer"], ["everybody", "reviewers"]));
+    const more = homeLib.peopleCardOf(view(many, [{ uid: "ada", name: "Ada Quill", email: null }], { everybody: 8, reviewers: 7, admins: 1 }), INTAKE_PATH);
+    assert.deepEqual([more.total, more.rows.length, more.href], [8, homeLib.PEOPLE_ROWS, `${INTAKE_PATH}/people`]);
+    assert.ok(!more.rows.some((row) => row.uid === "ada"));
   });
 
   test("a check-in with answers and a comment: an admin is sent each group's count, the lead no count, no answer and no comment", async () => {
@@ -896,6 +1063,51 @@ describe("4. the home, the head and the intake's own address", () => {
     }
   });
 
+  test("rolling with nobody in the early round: the head gives no day for early decisions, and gives it once one came", async () => {
+    fresh();
+    // The term's other intake: its deadline passed on Wed 10 Feb, its early decisions due Thu 25 Feb, no run.
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.runId`]: null,
+      [`programmes.${INTAKE_TWO}.applications`]: "open",
+      [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-02-10T23:59:00Z"),
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-25",
+    });
+    const headOf = async () => (await drawLayout("zach", on(INTAKE_TWO))).text;
+    assert.equal(homeOf(await drawHome("zach", on(INTAKE_TWO))).stage, "rolling");
+    let head = await headOf();
+    assert.match(head, /Rolling applications/);
+    assert.ok(!head.includes("Early decisions by"), head.slice(0, 300));
+    assert.equal(homeOf(await drawHome("zach", on(INTAKE_TWO))).sentence.lead, "Nobody applied in the early round.");
+    // One application sent by the deadline: the day is given again.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {} }));
+    head = await headOf();
+    assert.match(head, /Rolling applications · Early decisions by Thu 25 Feb/);
+    // One that came after it alone does not make an early round.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {}, afterDeadline: true }));
+    assert.ok(!(await headOf()).includes("Early decisions by"));
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("applications switched off with some still to decide: the sentence says how many, the Review tab's own number", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.applications`]: "closed", [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"], [`programmes.${INTAKE_TWO}.runId`]: null });
+    const closedHome = async () => homeOf(await drawHome("zach", on(INTAKE_TWO)));
+    assert.deepEqual((await closedHome()).sentence, { lead: "Applications are closed.", rest: "" }, "none sent, none to decide");
+    for (const [uid, rest] of [
+      ["amara", "1 application is still waiting for a decision."],
+      ["dev", "2 applications are still waiting for a decision."],
+    ]) {
+      world.db.seed(appPath(uid, INTAKE_TWO), sentApp(uid, { intakeId: INTAKE_TWO, answers: {} }));
+      const home = await closedHome();
+      assert.equal(home.stage, "closed");
+      assert.deepEqual(home.sentence, { lead: "Applications are closed.", rest }, uid);
+    }
+    // The number is the one the Review tab and the menu's "Review N" count for the same reader.
+    const review = await w.lib("applications", "intakes", "review", "read.ts");
+    assert.equal(await review.readIntakeWaiting(world.db, w.sessionOf("zach"), TERM, INTAKE_TWO), 2);
+    assert.equal(world.mail.length, 0);
+  });
+
   test("a cancelled run shows no week, no register and nothing from its registers, and says it is cancelled", async () => {
     fresh();
     world.db.poke(`courseRuns/${SPRING}`, { status: "cancelled" });
@@ -983,7 +1195,8 @@ describe("5. the Courses page", () => {
       { value: "5", label: "registers to finish" },
       { value: "2", label: "taking part" },
     ]);
-    assert.equal(card.lead, "Lead: Tess");
+    // CHANGED ON PURPOSE: the lead by the name staff see for them everywhere else on the hub, the whole name, as the head says it.
+    assert.equal(card.lead, "Lead: Tess Okoro");
     assert.deepEqual(card.open, { href: `${INTAKE_PATH}/home`, label: "Open" });
     // The other intake has not opened, and nothing has been sent on it.
     const other = cardsOf(await w.draw(CoursesPage, "zach", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
@@ -996,6 +1209,64 @@ describe("5. the Courses page", () => {
     assert.deepEqual(card.open, { href: `${INTAKE_PATH}/review`, label: "Open" });
     assert.deepEqual(card.numbers, []);
     assert.ok(!card.line.includes("Week"), card.line);
+  });
+
+  test("a course joined by invitation, while it is set up: its card says how people join it and counts no reviewers", async () => {
+    fresh();
+    const other = async () => cardsOf(await w.draw(CoursesPage, "zach", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
+    // The other intake, a course people apply to, while it is set up (its applications to open on a day to come): its
+    // places, weeks and reviewers.
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.runId`]: null,
+      [`programmes.${INTAKE_TWO}.applications`]: "draft",
+      [`programmes.${INTAKE_TWO}.opensAt`]: at("2027-03-01T09:00:00Z"),
+      [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-03-20T23:59:00Z"),
+    });
+    const applied = await other();
+    assert.match(applied.line, /^Setting up · Not open yet/);
+    assert.deepEqual(applied.numbers.map((number) => number.label.replace(/s$/, "")), ["place", "week", "reviewer"]);
+    // Made a course people join by invitation, with nobody invited: how people join it, and no count of reviewers.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    const card = await other();
+    assert.match(card.line, /^Setting up · Joined by invitation/);
+    assert.deepEqual(card.numbers.map((number) => number.label.replace(/s$/, "")), ["place", "week"]);
+    // Its home's head says the same.
+    assert.match((await drawLayout("zach", on(INTAKE_TWO))).text, /Setting up · Joined by invitation/);
+  });
+
+  test("the term's heading under the Terms by course card has the room every term's heading has, from a token", async () => {
+    fresh();
+    const drawn = await w.draw(CoursesPage, "zach", {});
+    assert.match(drawn.html, /<section class="card termsByCourse" aria-label="Terms by course">/);
+    const css = readFileSync(join(REPO_ROOT, "src", "features", "applications", "editor", "ProgrammesList.module.css"), "utf8");
+    const rule = (selector) => css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
+    // The same room a term's section leaves under itself, the token and no number of its own.
+    assert.match(rule(".termsByCourse"), /margin-bottom: var\(--space-8\);/);
+    assert.match(rule(".term"), /margin-bottom: var\(--space-8\);/);
+    // The intakes' own term section, which follows the card, leaves the same.
+    const cards = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeCards.module.css"), "utf8");
+    assert.match(cards.slice(cards.indexOf("\n.term {")).split("}")[0], /margin-bottom: var\(--space-8\);/);
+  });
+
+  test("the page's opening line is written for what the reader does there, an intake's reviewer included", async () => {
+    fresh();
+    const lede = async (who) => {
+      const drawn = await w.draw(CoursesPage, who, {});
+      const words = drawn.text.slice("Courses ".length);
+      return ["Every course of a term", "The courses you lead or review.", "The courses you lead.", "The courses you review."].find((start) => words.startsWith(start)) ?? null;
+    };
+    // Lloyd reviews Spring's intake (and AGI Strategy on Autumn's form): the reviewer's line.
+    assert.equal(await lede("lloyd"), "The courses you review.");
+    assert.ok((await w.draw(CoursesPage, "lloyd", {})).text.includes("The courses you review. Open one to read its applications."));
+    // Who reads the line, decided from both lists: a reviewer of an intake alone, with nothing on a combined form.
+    const { coursesReaderOf } = await w.lib("applications", "intakes", "home", "courses.ts");
+    const term = (...roles) => [{ id: TERM, label: "Spring 2027", cards: roles.map((role) => ({ role })) }];
+    assert.equal(coursesReaderOf("none", term("reviewer"), false), "reviewer");
+    assert.equal(coursesReaderOf("none", term("lead"), false), "lead");
+    assert.equal(coursesReaderOf("reviewer", term("lead"), false), "both");
+    assert.equal(coursesReaderOf("none", term("admin"), true), "admin");
+    assert.equal(coursesReaderOf("none", [], true), "none", "nothing listed, nothing said");
+    assert.equal(coursesReaderOf("lead", [], false), "lead", "a combined form's reader is told as before");
   });
 
   test("a view-as session is given no intake's card", async () => {

@@ -15,9 +15,11 @@ type Props = {
   /**
    * `page` (the default) stands in for a whole page or a page's main list,
    * with room round it. `card` is the same block, smaller, for an empty list
-   * inside a card or a table's place.
+   * inside a card or a table's place. `line` is one quiet line where a list
+   * would be, for a card whose heading already names the list: the sentence
+   * and its second line run on as one paragraph, muted, at the start.
    */
-  size?: "page" | "card";
+  size?: "page" | "card" | "line";
 };
 
 /**
@@ -35,6 +37,14 @@ type Props = {
  * their heading order, and a stray h2/h3 per empty list breaks it.
  */
 export default function EmptyState({ title, body, action, size = "page" }: Props) {
+  if (size === "line") {
+    return (
+      <div className={`${styles.root} ${styles.line}`}>
+        <p className={styles.lineText}>{body ? `${title} ${body}` : title}</p>
+        {action && <div className={styles.action}>{action}</div>}
+      </div>
+    );
+  }
   return (
     <div className={size === "card" ? `${styles.root} ${styles.card}` : styles.root}>
       <p className={styles.title}>{title}</p>

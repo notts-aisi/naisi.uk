@@ -25,6 +25,25 @@
   padding: var(--space-8) var(--space-6);
 }
 
+/* One quiet line where a list would be: no room round it, no centring, the
+   sentence and its second line as one paragraph in the muted colour, for a
+   card whose heading already says what the list is. Two classes, so the
+   room the other sizes take on a phone (below) never reaches it. */
+.root.line {
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+}
+
+.lineText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
 .title {
   margin: 0;
   font-size: var(--text-lg);

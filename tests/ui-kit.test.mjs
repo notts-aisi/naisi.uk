@@ -809,6 +809,20 @@ describe("the empty state", () => {
     assert.match(css, /@media \(max-width: 48rem\)[^@]*\.card \{/);
   });
 
+  test("the line size is one quiet paragraph, the sentence and its second line run on, with no room round it", () => {
+    assert.equal(
+      draw(EmptyState, { title: "Nothing needs you.", body: "Requests to decide show here.", size: "line" }),
+      '<div class="root line"><p class="lineText">Nothing needs you. Requests to decide show here.</p></div>',
+    );
+    assert.equal(draw(EmptyState, { title: "Nothing here yet.", size: "line" }), '<div class="root line"><p class="lineText">Nothing here yet.</p></div>');
+    const css = cssOf("components", "ui", "EmptyState.module.css");
+    const line = ruleOf(css, ".root.line");
+    for (const declaration of ["display: block;", "margin: 0;", "padding: 0;", "text-align: start;"]) assert.ok(line.includes(declaration), declaration);
+    assert.match(ruleOf(css, ".lineText"), /color: var\(--color-text-muted\);/);
+    // The phone block gives `.root` room of its own; the line's two classes outrank it.
+    assert.match(css, /@media \(max-width: 48rem\)[^@]*\.root \{/);
+  });
+
   test("the rule for what it says is written on the component", () => {
     assert.match(read("components", "ui", "EmptyState.tsx"), /offers a next step only if this\s+\* person can take it/);
   });
@@ -1011,5 +1025,39 @@ describe("the places moved onto the kit stay on it", () => {
     // Its action clears what hid the accounts, and is offered only when something did.
     assert.match(source, /query !== "" \|\| show !== "all" \|\| !includeUnapproved \? \(/);
     assert.doesNotMatch(source, /<p className=\{styles\.muted\}>No accounts match that\.<\/p>/);
+  });
+});
+
+describe("a menu that hangs from a control closes only when a scroll moves that control", () => {
+  const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+  const boxHolding = (...held) => ({ contains: (node) => held.includes(node) });
+
+  test("the page or the window scrolling moves everything; a box moves only what it holds", async () => {
+    const { scrollMovesAnchor } = await loadTs("components/ui/scrollMovesAnchor.ts");
+    const control = { nodeType: 1 };
+    const other = { nodeType: 1 };
+    assert.equal(scrollMovesAnchor({ contains: () => true }, control), true, "the document holds every control");
+    assert.equal(scrollMovesAnchor({}, control), true, "the window has no box of its own");
+    assert.equal(scrollMovesAnchor(null, control), true, "a scroll with no target closes, as before");
+    assert.equal(scrollMovesAnchor(boxHolding(control), control), true, "a box holding the control moves it");
+    assert.equal(scrollMovesAnchor(boxHolding(other), control), false, "a box beside the control leaves it where it was");
+    assert.equal(scrollMovesAnchor(boxHolding(), control), false, "the menu's own list does not hold the control");
+    assert.equal(scrollMovesAnchor(boxHolding(other), null), true, "with no control to ask about, close");
+  });
+
+  test("each of the three menus asks that question of a scroll, and none closes on every scroll", () => {
+    for (const [file, anchor] of [
+      ["components/ui/Dropdown.tsx", "triggerRef.current"],
+      ["components/ui/JoinMenu.tsx", "triggerRef.current"],
+      ["components/ui/ChoiceSheet.tsx", "anchorRef.current"],
+    ]) {
+      const source = stripSource(readFileSync(join(SRC, file), "utf8"), { keepStrings: true });
+      const listeners = [...source.matchAll(/addEventListener\(\s*"scroll"\s*,\s*(\w+)\s*,\s*true\s*\)/g)].map((m) => m[1]);
+      assert.deepEqual(listeners, ["onScroll"], `${file} listens for scroll once, through onScroll`);
+      assert.ok(
+        source.includes(`scrollMovesAnchor(e.target, ${anchor})`) || source.includes(`scrollMovesAnchor(event.target, ${anchor})`),
+        `${file} asks whether the scroll moved its own control`,
+      );
+    }
   });
 });

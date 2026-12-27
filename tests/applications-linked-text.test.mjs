@@ -1639,16 +1639,19 @@ const BUILT = new Map([
         "`${base}/groups/${encodeURIComponent(entry.group.id)}?take=${facts.session.weekNumber}`",
         "`${base}/groups`",
         "`${base}/groups`",
-        "`${base}/people`",
+        // CHANGED (December 2026): See everybody, only while Everybody holds more people than the People card draws.
+        "total > PEOPLE_ROWS ? `${base}/people` : null",
         "`${base}/weeks/${weekDocId(1)}`",
         "`${base}/weeks/${weekDocId(weekNumber)}`",
         "hasPlace(person) ? `${base}/people/${encodeURIComponent(person.uid)}` : null",
+        // ADDED (December 2026): a site admin's row on the People card, which links nowhere (an admin holds no place).
+        "null",
         "requestsForRunPath(run.id)",
       ],
       from:
         "the intake's own tabs and pages, from the term's and the intake's ids in the address, and a group's, a person's or a week's " +
-        "stored id, encoded (a person's page only for somebody with a place, the only people it shows); the Requests page narrowed " +
-        "to the run the intake names (`requestsForRunPath`). Nothing anybody typed",
+        "stored id, encoded (a person's page only for somebody with a place, the only people it shows; a site admin's row none); " +
+        "the Requests page narrowed to the run the intake names (`requestsForRunPath`). Nothing anybody typed",
     },
   ],
   [

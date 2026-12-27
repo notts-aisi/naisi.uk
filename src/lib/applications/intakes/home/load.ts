@@ -22,6 +22,7 @@ import { NOT_ASKED } from "../../people/words";
 import { isId } from "../../normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, isIdPart } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
+import { readIntakeWaiting } from "../review/read";
 import type { EverybodyView, FilterKey, PersonOnCourse } from "../everybody/model";
 import {
   lineSentenceOf,
@@ -77,7 +78,11 @@ import { afterOpeningWords, doneCount, stepsOf, waitingToOpen, type SetUpStep, t
  * name), the week docs the weeks' readiness asks, the run's reports
  * (counted, never read out) and the requests on the run; for an admin, the
  * check-ins of the week's sessions; while applications are taken, two
- * counts of the intake's applications, which read no application.
+ * counts of the intake's applications, which read no application; once
+ * applications are closed with nothing sent, how many still wait for a
+ * decision, read as the Review tab reads it for a decider
+ * (`readIntakeWaiting`, the number the menu's "Review N" says), and only
+ * the number leaves.
  */
 
 export type HomeReader = "admin" | "lead";
@@ -143,11 +148,13 @@ export type PeopleRow = {
 };
 
 export type PeopleCard = {
+  /** How many people Everybody holds: the number of rows the card could draw, every one of them counted once. */
   total: number;
   filters: { key: FilterKey; label: string; count: number }[];
+  /** The first of Everybody's rows, in its order. */
   rows: PeopleRow[];
-  /** The People tab. */
-  href: string;
+  /** "See everybody": the People tab, while Everybody holds more people than the card draws; null when it draws them all. */
+  href: string | null;
 };
 
 /** One group, while groups are being made. */
@@ -244,12 +251,15 @@ const CARD_FILTERS: { key: FilterKey; label: string }[] = [
 // People
 // ---------------------------------------------------------------------------
 
+/** A site admin's pill: the word the card's own Admins count uses, one of them. */
+const ADMIN_PILL: { label: string; tone: ChipTone } = { label: "Admin", tone: "accent" };
+
 /** The pills one person is drawn with: their roles in the rulings' tones, then where their place stands. */
 export function pillsOf(person: PersonOnCourse): { label: string; tone: ChipTone }[] {
   const pills: { label: string; tone: ChipTone }[] = [];
   const holds = (kind: string) => person.roles.some((role) => role.kind === kind && ("standing" in role ? role.standing === "holds" : true));
   if (holds("lead")) pills.push({ label: "Lead", tone: "accent" });
-  if (person.isAdmin) pills.push({ label: "Admin", tone: "accent" });
+  if (person.isAdmin) pills.push({ ...ADMIN_PILL });
   if (holds("reviewer")) pills.push({ label: "Reviewer", tone: "neutral" });
   if (holds("facilitator")) pills.push({ label: "Facilitator", tone: "live" });
   if (holds("cover")) pills.push({ label: "Cover", tone: "live" });
@@ -292,21 +302,42 @@ function noteOf(person: PersonOnCourse): string | null {
  */
 const hasPlace = (person: PersonOnCourse) => person.roles.some((role) => role.kind === "participant");
 
-/** The People card: counts by role, then the first rows, from the list of everybody, never an address. */
+/**
+ * EVERYBODY, as the People card draws and counts it, from the list of
+ * everybody: each person under its Everybody filter, in the list's order,
+ * then each site admin who holds no role on the course (whom the list keeps
+ * apart, `view.admins`), by name, with the Admin pill. The card's rows, its
+ * total, its Everybody count and "Showing N of M" all come from this one
+ * list, so the card never counts somebody it does not list.
+ */
+export function everybodyRowsOf(view: EverybodyView, base: string): PeopleRow[] {
+  const onCourse = new Set(view.people.map((person) => person.uid));
+  return [
+    ...view.people
+      .filter((person) => person.filters.includes("everybody"))
+      .map((person) => ({
+        uid: person.uid,
+        name: person.name,
+        pills: pillsOf(person),
+        group: groupOf(person),
+        note: noteOf(person),
+        href: hasPlace(person) ? `${base}/people/${encodeURIComponent(person.uid)}` : null,
+      })),
+    ...view.admins
+      .filter((admin) => !onCourse.has(admin.uid))
+      .map((admin) => ({ uid: admin.uid, name: admin.name, pills: [{ ...ADMIN_PILL }], group: "None", note: null, href: null })),
+  ];
+}
+
+/** The People card: counts by role, then the first rows of Everybody, never an address. */
 export function peopleCardOf(view: EverybodyView, base: string): PeopleCard {
-  const listed = view.people.filter((person) => person.filters.length > 0);
+  const everybody = everybodyRowsOf(view, base);
+  const total = everybody.length;
   return {
-    total: view.counts.everybody,
-    filters: CARD_FILTERS.map(({ key, label }) => ({ key, label, count: view.counts[key] })),
-    rows: listed.slice(0, PEOPLE_ROWS).map((person) => ({
-      uid: person.uid,
-      name: person.name,
-      pills: pillsOf(person),
-      group: groupOf(person),
-      note: noteOf(person),
-      href: hasPlace(person) ? `${base}/people/${encodeURIComponent(person.uid)}` : null,
-    })),
-    href: `${base}/people`,
+    total,
+    filters: CARD_FILTERS.map(({ key, label }) => ({ key, label, count: key === "everybody" ? total : view.counts[key] })),
+    rows: everybody.slice(0, PEOPLE_ROWS),
+    href: total > PEOPLE_ROWS ? `${base}/people` : null,
   };
 }
 
@@ -613,6 +644,9 @@ export async function loadIntakeHome(
       countSentBy(db, termId, intakeId, true),
     ]);
     said.rounds = { early, later };
+  } else if (stage === "closed") {
+    // How many still wait for a decision: the Review tab's own number for a decider, which the menu's "Review N" says.
+    said.undecided = await readIntakeWaiting(db, user, termId, intakeId);
   } else if (stage === "placing") {
     said.placing = placing;
   } else if (thisWeek && thisWeek.weekNumber !== null) {

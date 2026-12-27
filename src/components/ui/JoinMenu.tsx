@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { maxWidth } from "@/theme/breakpoints";
 import dd from "./Dropdown.module.css";
 import styles from "./JoinMenu.module.css";
+import { scrollMovesAnchor } from "./scrollMovesAnchor";
 
 /**
  * A chooser between the two ways to join: the University of Nottingham path
@@ -125,14 +126,19 @@ export default function JoinMenu({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open, isSheet]);
 
-  // Close the popover on scroll / resize (reposition is fiddly).
+  // Close the popover when its trigger moves under it (the page or a box
+  // holding the trigger scrolls) or on resize (reposition is fiddly). A
+  // scroll in a box beside the trigger leaves it open.
   useEffect(() => {
     if (!open || isSheet) return;
     const close = () => setOpen(false);
-    window.addEventListener("scroll", close, true);
+    const onScroll = (e: Event) => {
+      if (scrollMovesAnchor(e.target, triggerRef.current)) close();
+    };
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     };
   }, [open, isSheet]);

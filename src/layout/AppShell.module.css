@@ -292,18 +292,38 @@
   padding-left: calc(var(--space-3) + var(--space-4));
 }
 
+/* A ROW: the name, and a count beside it ("Review 3", the people waiting).
+   The rule the design gives: a long name wraps onto a second line, and a
+   count never shrinks and never covers it. The name comes first. So:
+
+   - The name wraps BETWEEN its words. A word is broken only when it is wider
+     than the whole row (`overflow-wrap: break-word`, which leaves the name's
+     narrowest at its longest word, `max-width` capping that at the row).
+   - The count sits beside the name's first line, at the row's end, whenever
+     the name's longest word fits beside it: the name takes what the count
+     leaves (`flex: 1 1 0%`) and wraps its words inside that, and the two line
+     up at the top of the line they share.
+   - When the longest word cannot fit beside the count, the count goes onto a
+     line of its own BENEATH the name, at the row's end (`flex-wrap`, and
+     `margin-inline-start: auto` on the count). Never above it.
+   - The current page's name is heavier, so wider. Each name carries an
+     invisible copy of itself at that weight (`.navNameWidth`), which takes
+     width and no height, so the name needs the same room current or not and
+     the row breaks the same way in both.
+
+   A row of one line is centred in its height (`align-content`). The markup
+   is the name, then the count, which is the order a screen reader reads. The
+   rule holds in the sidebar and the phone's Menu alike. */
 .navLink {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: center;
+  gap: 2px 10px;
   min-height: 2.5rem;
   /* The block padding is room for a name that wraps (a group's name can be
      80 characters); a one-line row is the min-height whatever it is. */
   padding: var(--space-1) var(--space-3);
-  /* A long name, or one long word, wraps inside the row rather than running
-     out of the sidebar or the phone's Menu. */
-  overflow-wrap: anywhere;
   border-radius: var(--radius-md);
   font-size: var(--text-ui);
   font-weight: 500;
@@ -311,7 +331,27 @@
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 .navLink > span:first-child {
-  min-width: 0;
+  flex: 1 1 0%;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.navLink > .navBadge,
+.navLink > .navReview {
+  margin-inline-start: auto;
+}
+
+/* The name's width at the current page's weight (`.active`'s, 600): a copy
+   of the name nobody sees or hears, as wide as the heavier name and no
+   height, so the room a name asks for does not change when it becomes the
+   current page. */
+.navNameWidth {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  user-select: none;
+  pointer-events: none;
 }
 .navLink:hover {
   background: var(--color-surface);
@@ -326,7 +366,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
   padding-block: 6px;
 }
 .navDetail {

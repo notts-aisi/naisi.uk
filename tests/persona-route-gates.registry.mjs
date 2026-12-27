@@ -6143,7 +6143,7 @@ export const PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
-      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Ready to send tab is drawn for an admin and its lead, and a programme the caller has no role on, one that does not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Ready to send tab is drawn for an admin and its lead, its reviewer is sent to its Review in the words every page of an intake uses, and a programme the caller has no role on, one that does not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {

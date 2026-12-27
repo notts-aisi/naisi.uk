@@ -213,6 +213,14 @@ const READERS = new Map([
       "its loader's gate gives the list to an admin or the course's own lead alone, both of whom are the committee or " +
       "admins, and to nobody else",
   }],
+  ["src/lib/applications/intakes/home/leadName.ts", {
+    who: "rule",
+    proof: ["return snap.exists ? nameForViewer({ role: viewer.role }, accountNamesOf(snap.data()), FALLBACK_NAME) : null;"],
+    why:
+      "an intake's lead, named in the head over its pages and on its card on the Courses page through `nameForViewer` " +
+      "with the session's own viewer, the rule the list of everybody on the course names them by; both are drawn only " +
+      "for an admin, the intake's lead and its reviewer, each held to the committee or an admin at the point of use",
+  }],
 
   // --- Shapes --------------------------------------------------------------
   ["src/lib/firestore/users.ts", {

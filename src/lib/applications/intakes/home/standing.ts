@@ -26,7 +26,8 @@ import { intakeViewOf, readTerm, type IntakeView } from "../view";
  *    settings (the day it was made), the run it names and the run's groups,
  *    whether any place or invitation has been sent (at most one document),
  *    and, only at the stage that says them, the places held (the intake's
- *    applications that can hold a place, never more than the places sent) or
+ *    applications that can hold a place, never more than the places sent)
+ *    and how many applications came by the deadline (a count, none read), or
  *    who is taking part (`readRunHeader`: the run, its groups and its seats).
  *  - `reviewer`: the term and the course alone. A reviewer's head says where
  *    the applications stand and nothing the run's records say.
@@ -121,6 +122,23 @@ async function anyOfferSent(db: Firestore, termId: string, intakeId: string): Pr
 }
 
 /**
+ * How many of the intake's applications were sent by its deadline, counted by
+ * the database: none is read. The early round the head's "Early decisions
+ * by" is about.
+ */
+async function countEarlyRound(db: Firestore, termId: string, intakeId: string): Promise<number> {
+  const snap = await db
+    .collection(INTAKE_APPLICATIONS_COLLECTION)
+    .where("termId", "==", termId)
+    .where("intakeId", "==", intakeId)
+    .where("stage", "==", "sent")
+    .where("afterDeadline", "==", false)
+    .count()
+    .get();
+  return snap.data().count;
+}
+
+/**
  * ONE INTAKE'S STANDING, or null when the round is not a per-course term or
  * holds no such intake. `form` is the term as the hub read it, for its id;
  * the term is read again here as a term of its own kind, for the intake's
@@ -190,9 +208,11 @@ export async function loadIntakeStanding(
   }
   // What the head says beside the stage, read only at the stage that says it.
   const held = stage === "rolling" ? countPlaces(view.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId }).held : null;
+  const earlyRound = stage === "rolling" ? await countEarlyRound(db, termId, intakeId) : null;
   const header = stage === "weeks" && run ? await readRunHeader(db, run.id, { isAdmin: reader === "admin" }, now) : null;
   const head = headLineOf(facts, view.places, now, {
     held,
+    earlyRound,
     takingPart: header ? { people: header.takingPart, groups: header.groups } : null,
   });
   return { view, facts, stage, head, run, groups, end, takingPart: header?.takingPart ?? null };

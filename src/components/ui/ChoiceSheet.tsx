@@ -15,6 +15,7 @@ import { maxWidth, type BreakpointKey } from "@/theme/breakpoints";
 import { Input } from "./Input";
 import Modal from "./Modal";
 import styles from "./ChoiceSheet.module.css";
+import { scrollMovesAnchor } from "./scrollMovesAnchor";
 
 export const CLOSE_WORDS = "Close";
 
@@ -245,8 +246,9 @@ export default function ChoiceSheet<T extends string = string>({
     (box ?? chosen ?? first ?? menu).focus();
   }, [menuOpen]);
 
-  // A press outside, a scroll of the page or a resize closes the laptop menu.
-  // A scroll inside the menu does not.
+  // A press outside, a scroll that moves the control the menu hangs from (the
+  // page, or a box holding the control) or a resize closes the laptop menu. A
+  // scroll inside the menu, or in a box beside the control, does not.
   useEffect(() => {
     if (!menuOpen) return;
     const outside = (target: EventTarget | null) => leavesMenu(target, menuRef.current, anchorRef.current);
@@ -254,7 +256,7 @@ export default function ChoiceSheet<T extends string = string>({
       if (outside(event.target)) onClose();
     };
     const onScroll = (event: Event) => {
-      if (event.target === document || outside(event.target)) onClose();
+      if (scrollMovesAnchor(event.target, anchorRef.current)) onClose();
     };
     const onResize = () => onClose();
     document.addEventListener("pointerdown", onPointerDown);
