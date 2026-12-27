@@ -37,6 +37,17 @@
  * 10. WHERE A PLACE AND A GROUP STAND, the two pure answers.
  * 11. READY TO SEND OFFERS ONLY WHAT ITS SEND ALLOWS: a suggestion that invites
  *    somebody to a course the caller does not lead has no Send.
+ * 12. SENDING A PLACE'S EMAIL AGAIN never tells somebody a day that has passed
+ *    or days they were not told: an email that may have reached them goes
+ *    with the days stored on its send, refused once one has passed; one that
+ *    told them nothing goes with a first send's days, which are then stored.
+ *    An invitation's email is sent again only by whoever may invite there.
+ * 13. A PLACE KEEPS ITS EMAIL AS IT WENT: the subject and plain-text part the
+ *    mail door was handed, small, and nothing else added; "Read the email"
+ *    shows that whatever the words become, and an older place today's words
+ *    under the line that says so.
+ * 14. THE DAY A PERSON WAS PROMISED: their own page says the day their place
+ *    promised; the refusal once that day has passed sends nobody to move it.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,8 +55,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "@react-email/render";
 import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { CAST, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
@@ -90,6 +102,9 @@ const alongsideLib = await lib("applications", "intakes", "heldAlongside.ts");
 const earlyLib = await lib("applications", "intakes", "review", "earlyRound.ts");
 const earlyWords = await lib("applications", "intakes", "review", "earlyRoundWords.ts");
 const everybodyLib = await lib("applications", "intakes", "everybody", "load.ts");
+const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const setUpLib = await lib("applications", "intakes", "setUp", "load.ts");
+const setUpWords = await lib("applications", "intakes", "setUp", "model.ts");
 const email = await lib("email", "intakeOutcome.ts");
 
 const intakeRoute = await formRoute("programmes", "[programmeId]", "intake");
@@ -99,6 +114,7 @@ const readyRoute = await formRoute("programmes", "[programmeId]", "decide", "rea
 const previewRoute = await formRoute("programmes", "[programmeId]", "decide", "preview");
 const panelRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
 const replyRoute = await formRoute("intakes", "[intakeId]", "application", "reply");
+const resendRoute = await formRoute("programmes", "[programmeId]", "decide", "resend");
 
 {
   // The route kit's own response class, for the view-as stub above.
@@ -109,8 +125,10 @@ const replyRoute = await formRoute("intakes", "[intakeId]", "application", "repl
 
 for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"]]) CAST[uid] = session(uid, "member", false, name);
 CAST.nadia ??= session("nadia", "committee", true, "Nadia Hassan");
-// Somebody who runs a group of the intake's run and decides nothing.
+// SU-recognised committee with no role on this term.
 CAST.yusuf = CAST.yusuf ?? session("yusuf", "committee", true, "Yusuf Demir");
+// Somebody who runs a group of the intake's own run and decides nothing.
+CAST.rahul ??= session("rahul", "member", false, "Rahul Mehta");
 
 const NAMES = { bea: "Bea Lindqvist", ines: "Ines Carvalho", cora: "Cora Hale", dina: "Dina Ward", wen: "Wen Zhao" };
 const DAY = 24 * 60 * 60 * 1000;
@@ -124,6 +142,7 @@ const REPLY_LATER = "2099-01-21";
 const P = () => ({ roundId: TERM, programmeId: INTAKE });
 const decisionPath = (uid, intakeId = INTAKE) => `intakeDecisions/${TERM}__${intakeId}__${uid}`;
 const runPath = (runId = RUN.agiSpring) => `courseRuns/${runId}`;
+const SPRING_GROUP = "agi-strategy-spring-2027__grp00021";
 const seatPath = (uid, runId = RUN.agiSpring) => `courseEnrolments/${runId}__${uid}`;
 const rowPath = (uid, runId = RUN.agiSpring) => `courseApplications/${runId}__${uid}`;
 const as = (uid) => CAST[uid];
@@ -147,8 +166,9 @@ function seed({ replyBy = null, groupsOut = GROUPS_OUT, apps = ["bea", "ines", "
   for (const uid of apps) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = { ...(tested ? testedSettings() : testedSettings(INTAKE, [])), ...(replyBy ? { offerReplyBy: replyBy } : {}) };
   base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO);
-  for (const uid of ["cora", "dina", "yusuf"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  for (const uid of ["cora", "dina", "yusuf", "rahul"]) base[`users/${uid}`] = userDoc(CAST[uid]);
   base[runPath()] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15", ...(groupsOut ? { groupsGoOutOn: groupsOut } : {}) });
+  base[`courseGroups/${SPRING_GROUP}`] = groupDoc({ runId: RUN.agiSpring, name: "Group A", facilitatorUids: ["rahul"] });
   base[runPath(RUN_TWO)] = { ...base[runPath(RUN_TWO)], status: "running", groupsGoOutOn: GROUPS_OUT };
   return { ...base, ...over };
 }
@@ -268,6 +288,35 @@ describe("2. offer and send now", () => {
     assert.deepEqual(world.db.read(decisionPath("cora")).sent.map((each) => each.outcome), ["waiting-list", "accept"]);
   });
 
+  test("pressed twice on the same place, the second press is refused and nothing more is sent or written", async () => {
+    for (const actor of ["tess", "zach"]) {
+      fresh({ replyBy: REPLY_BY });
+      const first = await offerNow(actor, "bea");
+      assert.equal(first.ok, true, JSON.stringify(first));
+      assert.equal((await deliver(actor, "bea", first)).emailed, true);
+      const before = everything();
+      const second = await offerNow(actor, "bea");
+      assert.deepEqual([second.ok, second.status], [false, 409], actor);
+      assert.equal(second.error, modelLib.ALREADY_SENT_NO_CHANGE);
+      assert.equal(everything(), before, `${actor}: the second press wrote nothing`);
+      assert.equal(world.mail.length, 1, "one email");
+      // Through the route as well.
+      const again = await call(actor, sendRoute.POST, P(), { body: { uid: "bea", message: "", offerNow: true } });
+      assert.equal(again.status, 409);
+      assert.equal(world.mail.length, 1);
+    }
+  });
+
+  test("a second place asks for no day to reply by, even with one set", async () => {
+    fresh({ replyBy: REPLY_BY, over: { [appPath("bea", INTAKE_TWO)]: sentApp("bea", INTAKE_TWO, { result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } }) } });
+    const sent = await offerNow("zach", "bea", { message: "Hello Bea, a second place." });
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal("replyBy" in world.db.read(appPath("bea")).result, false);
+    assert.equal("replyBy" in world.db.read(decisionPath("bea")).sent[0], false);
+    const panel = (await readLib.readDecisionPanel(world.db, as("zach"), TERM, INTAKE, "bea")).value;
+    assert.deepEqual(panel.sentOffer.replyBy, null, "the panel says no day was set");
+  });
+
   test("every check a send has refuses it, and a refused press decides nothing", async () => {
     const refusedWith = async (actor, uid, input, pattern, status = 409) => {
       const before = everything();
@@ -290,14 +339,19 @@ describe("2. offer and send now", () => {
     // Never on one's own application: the lead applied.
     fresh({ apps: ["bea", "tess"] });
     await refusedWith("tess", "tess", {}, /Not found/, 404);
-    // Somebody with no role, a reviewer and the lead of the other intake are told "Not found".
-    for (const who of ["lloyd", "nadia", "yusuf", "bea"]) await refusedWith(who, "ines", {}, /Not found/, 404);
+    // Somebody with no role, a reviewer, the lead of the other intake and a facilitator of this intake's own run are told "Not found".
+    for (const who of ["lloyd", "nadia", "yusuf", "rahul", "bea"]) await refusedWith(who, "ines", {}, /Not found/, 404);
     // A second place: refused for a lead, and for an admin with no message.
     fresh({ over: { [appPath("bea", INTAKE_TWO)]: sentApp("bea", INTAKE_TWO, { result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } }) } });
     await refusedWith("tess", "bea", {}, /only an admin can send/, 403);
     await refusedWith("zach", "bea", {}, /Write it first/, 400);
     assert.equal((await offerNow("zach", "bea", { message: "Hello Bea, a second place." })).ok, true);
     assert.equal(world.db.read(decisionPath("bea")).sent[0].second, true);
+    // A second place's email is the admin's own message and names no day: it keeps none, on its send or on the result.
+    for (const field of ["replyBy", "groupsBy", "week1"]) {
+      assert.equal(field in world.db.read(decisionPath("bea")).sent[0], false, `the send keeps no ${field}`);
+      assert.equal(field in world.db.read(appPath("bea")).result, false, `the result keeps no ${field}`);
+    }
     // Something final already sent, and an interview not yet met.
     fresh();
     await decide("tess", "bea", { kind: "decide", outcome: "not-this-time", message: "", suggestedIntakeId: null });
@@ -521,7 +575,7 @@ describe("6. the person's answer, on their own page", () => {
       assert.equal(world.db.read(seatPath(uid)), undefined, "and nobody is placed in a group");
     }
     const page = await mineLib.loadOwnApplicationPage(world.db, { uid: "bea", email: null, role: "member", displayName: NAMES.bea }, TERM, INTAKE, NOW);
-    assert.deepEqual(page.outcome.offer, { firstName: "Bea", week1: "Mon 15 Feb", groupsBy: "Wed 28 Jan", replyBy: "Fri 22 Jan" });
+    assert.deepEqual(page.outcome.offer, { firstName: "Bea", week1: "Mon 15 Feb", groupsBy: "Wed 28 Jan", replyBy: "Fri 22 Jan", inAGroup: false });
     assert.equal(page.outcome.reply.answer, "coming");
     assert.equal(world.mail.length, 0, "an answer emails nobody");
   });
@@ -598,33 +652,51 @@ describe("7. what staff read of one place", () => {
     for (const who of ["tess", "zach"]) {
       const read = await call(who, previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
       assert.equal(read.status, 200, who);
+      assert.deepEqual(Object.keys(read.body).sort(), ["kept", "subject", "text"]);
+      assert.equal(read.body.kept, true);
       assert.equal(read.body.subject, "You’re in: AGI Strategy Fellowship, Spring 2027");
-      assert.equal(read.body.offer.answerBy, "Please answer by Wed 21 Jan.");
-      assert.equal(read.body.offer.promise.day, "Wed 28 Jan");
+      assert.ok(read.body.text.includes("Please answer by Wed 21 Jan."));
+      assert.ok(read.body.text.includes("Wed 28 Jan"));
       assert.ok(!JSON.stringify(read.body).includes("@example.com"), "no address");
     }
     // The setting changes after the send: the email reads as it went.
     world.db.poke(settingsPath(INTAKE), { offerReplyBy: null });
     world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
     const again = await call("tess", previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
-    assert.deepEqual([again.body.offer.answerBy, again.body.offer.promise.day], ["Please answer by Wed 21 Jan.", "Wed 28 Jan"]);
-    // A reviewer, the other intake's lead, a facilitator, a member, the person themselves and nobody: not found.
-    for (const who of ["lloyd", "nadia", "yusuf", "ines", "bea", null]) {
+    assert.ok(again.body.text.includes("Please answer by Wed 21 Jan.") && again.body.text.includes("Wed 28 Jan"));
+    // A reviewer, the other intake's lead, committee with no role, a facilitator of this run, a member, the person
+    // themselves and nobody: not found.
+    for (const who of ["lloyd", "nadia", "yusuf", "rahul", "ines", "bea", null]) {
       const refused = await call(who, previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
       assert.ok([401, 404].includes(refused.status), `${who}: ${refused.status}`);
       assert.ok(!JSON.stringify(refused.body).includes("You’re in"), who);
     }
     assert.equal((await call("tess", previewRoute.GET, P(), { query: "?uid=bea&sent=1", viewAs: true })).status, 403);
-    // A place's panel is a decider's: a reviewer never reads the reply or the address.
-    assert.equal((await call("lloyd", panelRoute.GET, { ...P(), uid: "bea" })).status, 404);
+    // A place's panel is a decider's: a reviewer and a facilitator never read the reply or the address.
+    for (const who of ["lloyd", "rahul"]) assert.equal((await call(who, panelRoute.GET, { ...P(), uid: "bea" })).status, 404, who);
   });
 
-  test("a place sent before its email named a day cannot be read again, and says so by not offering it", async () => {
+  test("a place sent before the site kept a copy reads as today's words under the line that says so, or not at all with no day to draw", async () => {
     fresh();
     world.db.seed(appPath("bea"), sentApp("bea", INTAKE, { result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } }));
     world.db.seed(decisionPath("bea"), { termId: TERM, intakeId: INTAKE, uid: "bea", outcome: "accept", hold: null, message: "", bookingLink: "", suggestedIntake: null, decidedByUid: "tess", decidedAt: t(2), sentAt: t(2), sentByUid: "tess", sent: [{ at: t(2), byUid: "tess", outcome: "accept" }], reversals: [], interview: { invitedAt: null, metAt: null, notes: "" } });
     const panel = (await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value;
-    assert.deepEqual(panel.sentOffer, { replyBy: null, readable: false });
+    assert.deepEqual(panel.sentOffer, { replyBy: null, readable: true });
+    const read = await call("tess", previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.kept, false);
+    assert.equal(read.body.note, "Sent before the site kept a copy. This is how that email reads today.");
+    assert.equal(read.body.note, modelLib.SENT_BEFORE_A_COPY);
+    assert.equal(read.body.email.subject, "You’re in: AGI Strategy Fellowship, Spring 2027");
+    assert.equal(read.body.email.offer.promise.day, "Wed 28 Jan", "with no day kept, the intake's day as it is now");
+    // A send that kept its days and no copy is drawn with the days it kept.
+    world.db.poke(decisionPath("bea"), { sent: [{ at: t(2), byUid: "tess", outcome: "accept", groupsBy: "2099-02-10", week1: "2027-02-15" }] });
+    const kept = await call("tess", previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
+    assert.deepEqual([kept.body.kept, kept.body.email.offer.promise.day], [false, "Tue 10 Feb"]);
+    // With no day kept and none set now, there is nothing to draw: not offered, and not found.
+    world.db.poke(decisionPath("bea"), { sent: [{ at: t(2), byUid: "tess", outcome: "accept" }] });
+    world.db.poke(runPath(), { groupsGoOutOn: null });
+    assert.deepEqual((await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value.sentOffer, { replyBy: null, readable: false });
     assert.equal((await readLib.readSentOffer(world.db, as("tess"), TERM, INTAKE, "bea")).status, 404);
   });
 });
@@ -657,7 +729,37 @@ describe("8. the early round, named", () => {
       });
     }
     assert.equal(await earlyLib.readEarlyRound(world.db, as("tess"), TERM, INTAKE, new Date(Date.UTC(2027, 0, 17))), null, "before the deadline");
-    for (const who of ["lloyd", "nadia", "bea"]) assert.equal(await earlyLib.readEarlyRound(world.db, as(who), TERM, INTAKE, after), null, who);
+    for (const who of ["lloyd", "nadia", "rahul", "bea"]) assert.equal(await earlyLib.readEarlyRound(world.db, as(who), TERM, INTAKE, after), null, who);
+  });
+
+  test("Rolling: N since. only while the intake takes rolling applications, as the head says Rolling applications", async () => {
+    const deadline = new Date(Date.UTC(2027, 0, 21, 23, 59));
+    const after = new Date(Date.UTC(2027, 0, 22, 10));
+    const stage = async (over) => {
+      fresh();
+      world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applyBy`]: deadline, [`programmes.${INTAKE}.resultsBy`]: "2027-01-23", ...over });
+      world.db.poke(appPath("cora"), { afterDeadline: true });
+      return earlyLib.readEarlyRound(world.db, as("tess"), TERM, INTAKE, after);
+    };
+    const early = "Early round: 2 sent by Thu 21 Jan. Decisions by Sat 23 Jan.";
+    // Switched on and past the deadline: rolling.
+    assert.deepEqual(await stage({}), { early, rolling: "Rolling: 1 since." });
+    // Switched off at the deadline.
+    assert.deepEqual(await stage({ [`programmes.${INTAKE}.applications`]: "closed" }), { early, rolling: null });
+    // Closed by its own closing day, which has passed.
+    assert.deepEqual(await stage({ [`programmes.${INTAKE}.rollingEndsAt`]: new Date(Date.UTC(2027, 0, 22, 9)) }), { early, rolling: null });
+    // Never rolling: its applications closed at the deadline itself.
+    assert.deepEqual(await stage({ [`programmes.${INTAKE}.rollingEndsAt`]: deadline }), { early, rolling: null });
+    // Still rolling until a closing day ahead.
+    assert.deepEqual(await stage({ [`programmes.${INTAKE}.rollingEndsAt`]: new Date(Date.UTC(2027, 0, 29, 17)) }), { early, rolling: "Rolling: 1 since." });
+    assert.deepEqual(earlyWords.earlyRoundLines({ early: 2, since: null, applyBy: deadline, resultsBy: null }).rolling, null);
+  });
+
+  test("the rule is the one every head asks, and nobody writes a second", () => {
+    const raw = readFileSync(join(ROOT, "src/lib/applications/intakes/review/earlyRound.ts"), "utf8");
+    assert.match(stripSource(raw), /const rolling = applicationsStandOf\(view\)\.stand ===/);
+    assert.match(raw, /applicationsStandOf\(view\)\.stand === "rolling"/);
+    assert.doesNotMatch(stripSource(raw), /\.status\b/, "no second reading of the status");
   });
 });
 
@@ -750,5 +852,298 @@ describe("11. a suggestion that invites somebody elsewhere is sent by whoever ma
     await decide("tess", "bea", { kind: "decide", outcome: "suggest", message: "", suggestedIntakeId: INTAKE_TWO });
     assert.equal((await readLib.readReadyToSend(world.db, as("nadia"), TERM, INTAKE)).ok, false);
     assert.equal((await call("nadia", readyRoute.GET, P())).status, 404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. Sending a place's email again
+// ---------------------------------------------------------------------------
+
+describe("12. sending a place's email again never tells somebody a day that has passed or a day they were not told", () => {
+  const resend = (actor, uid, now) => resendLib.resendDecisionEmail(world.db, as(actor), TERM, INTAKE, uid, now);
+  /** A claim made and never let go: the press was cut off, perhaps after the email had gone. */
+  const cutOff = (uid) => world.db.poke(decisionPath(uid), { "emails.s0_0": { claimedAt: new Date(Date.now() - 10 * 60_000) } });
+  /** The first email of a place did not go: the person was told nothing. */
+  const failedFirst = async (uid) => {
+    world.mailFate = () => "fail";
+    const sent = await offerNow("tess", uid);
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal((await deliver("tess", uid, sent)).emailed, false);
+    world.mailFate = null;
+  };
+  const html = (at) => renderToStaticMarkup(world.mail[at].react).replace(/&#x27;/g, "’").replace(/&amp;/g, "&");
+  /** The intake's days, moved after the send. */
+  const moveTheDays = () => {
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-29" });
+    world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
+  };
+
+  test("an email that may have reached them goes with the days stored on its send, never today's settings, and stores nothing new", async () => {
+    for (const actor of ["tess", "zach"]) {
+      fresh({ replyBy: REPLY_BY });
+      assert.equal((await offerNow("tess", "bea")).ok, true);
+      cutOff("bea");
+      const entry = world.db.read(decisionPath("bea")).sent[0];
+      moveTheDays();
+      const again = await resend(actor, "bea", t(6));
+      assert.equal(again.ok, true, JSON.stringify(again));
+      assert.equal(again.value.emailed, true, actor);
+      const drawn = html(0);
+      assert.ok(drawn.includes("Please answer by Fri 22 Jan.") && drawn.includes("Wed 28 Jan") && drawn.includes("Week 1 starts on Mon 15 Feb."), actor);
+      assert.ok(!drawn.includes("29 Jan") && !drawn.includes("4 Feb"), "today's days are not the days they were told");
+      assert.deepEqual(world.db.read(decisionPath("bea")).sent[0], entry, "the send's entry is as it was");
+      assert.deepEqual([world.db.read(appPath("bea")).result.replyBy, world.db.read(appPath("bea")).result.groupsBy], [REPLY_BY, GROUPS_OUT]);
+      assert.equal(entry.text, await render(world.mail[0].react, { plainText: true }), "the kept copy is the email sent again");
+    }
+  });
+
+  test("an email that may have reached them is refused once its day to reply by, or the day it promised, has passed", async () => {
+    fresh({ replyBy: REPLY_BY });
+    assert.equal((await offerNow("tess", "bea")).ok, true);
+    cutOff("bea");
+    let before = everything();
+    const late = await resend("tess", "bea", t(11));
+    assert.deepEqual([late.ok, late.status, late.error], [false, 409, "That offer’s day to reply by, Fri 22 Jan, has passed, so its email is not sent again."]);
+    assert.equal(late.error, modelLib.replyByGoneResend("Fri 22 Jan"));
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.mail.length, 0, "and nobody emailed");
+    // The day it promised their group by has passed.
+    fresh({ groupsOut: "2027-01-25" });
+    assert.equal((await offerNow("tess", "bea")).ok, true);
+    cutOff("bea");
+    before = everything();
+    const gone = await resend("tess", "bea", t(14));
+    assert.deepEqual([gone.ok, gone.status, gone.error], [false, 409, "Groups were due to go out on Mon 25 Jan, so a place can’t be offered without a group now."]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("an email that told them nothing goes with the days a first send would use today, and those become the days stored", async () => {
+    fresh({ replyBy: REPLY_BY });
+    await failedFirst("bea");
+    moveTheDays();
+    const again = await resend("tess", "bea", t(8));
+    assert.equal(again.ok, true, JSON.stringify(again));
+    assert.equal(again.value.emailed, true);
+    const drawn = html(0);
+    assert.ok(drawn.includes("Please answer by Fri 29 Jan.") && drawn.includes("Wed 4 Feb"));
+    assert.ok(!drawn.includes("22 Jan") && !drawn.includes("28 Jan"), "never the days of an email they did not get");
+    const entry = world.db.read(decisionPath("bea")).sent[0];
+    assert.deepEqual([entry.replyBy, entry.groupsBy, entry.week1, entry.outcome, entry.byUid], ["2027-01-29", "2099-02-04", "2027-02-15", "accept", "tess"]);
+    assert.deepEqual([entry.subject, entry.text], [world.mail[0].subject, await render(world.mail[0].react, { plainText: true })]);
+    const result = world.db.read(appPath("bea")).result;
+    assert.deepEqual([result.replyBy, result.groupsBy], ["2027-01-29", "2099-02-04"]);
+    const page = await mineLib.loadOwnApplicationPage(world.db, { uid: "bea", email: null, role: "member", displayName: NAMES.bea }, TERM, INTAKE, t(8));
+    assert.deepEqual([page.outcome.offer.groupsBy, page.outcome.offer.replyBy], ["Wed 4 Feb", "Fri 29 Jan"], "their page says the days they were told");
+    // With no day to reply by set now, the email asks for none and the place keeps none.
+    fresh({ replyBy: REPLY_BY });
+    await failedFirst("bea");
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: null });
+    assert.equal((await resend("tess", "bea", t(8))).ok, true);
+    assert.ok(!html(0).includes("Please answer by"));
+    assert.equal("replyBy" in world.db.read(decisionPath("bea")).sent[0], false);
+    assert.equal("replyBy" in world.db.read(appPath("bea")).result, false);
+  });
+
+  test("an email that told them nothing is refused as a first send is", async () => {
+    for (const [poke, want] of [
+      [() => world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-18" }), modelLib.replyByGone("Mon 18 Jan")],
+      [() => world.db.poke(runPath(), { groupsGoOutOn: "2027-01-19" }), daysLib.groupsDayGone("Tue 19 Jan")],
+      [() => world.db.poke(runPath(), { groupsGoOutOn: null }), daysLib.SET_GROUPS_DAY_FIRST],
+    ]) {
+      fresh({ replyBy: REPLY_BY });
+      await failedFirst("bea");
+      poke();
+      const before = everything();
+      const refused = await resend("tess", "bea", t(8));
+      assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, want]);
+      assert.equal(everything(), before);
+      assert.equal(world.mail.length, 0);
+    }
+  });
+
+  test("an invitation a suggestion made is sent again only by whoever may invite to that course, as its send asks", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    await decide("tess", "bea", { kind: "decide", outcome: "suggest", message: "", suggestedIntakeId: INTAKE_TWO });
+    world.mailFate = () => "fail";
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal((await deliver("zach", "bea", sent)).emailed, false);
+    world.mailFate = null;
+    const post = (who) => call(who, resendRoute.POST, P(), { body: { uid: "bea" } });
+    // This course's lead, who does not lead the invited course: refused, and Ready to send offers no button.
+    let before = everything();
+    const lead = await post("tess");
+    assert.deepEqual([lead.status, lead.body.error], [403, modelLib.ONLY_THE_INVITED_COURSES_DECIDERS]);
+    assert.equal(everything(), before);
+    const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
+    assert.equal(row.notTheirs, modelLib.ONLY_THE_INVITED_COURSES_DECIDERS);
+    // The invited course's lead, who does not decide here: not found, as before.
+    before = everything();
+    assert.equal((await post("nadia")).status, 404);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0, "neither lead's press emailed anybody");
+    // An admin may.
+    assert.equal((await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea").notTheirs, null);
+    const admin = await post("zach");
+    assert.deepEqual([admin.status, admin.body.emailed], [200, true]);
+    assert.equal(world.mail.length, 1);
+    // A lead of both may too.
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation", [`programmes.${INTAKE_TWO}.leadUid`]: "tess" });
+    await decide("tess", "bea", { kind: "decide", outcome: "suggest", message: "", suggestedIntakeId: INTAKE_TWO });
+    world.mailFate = () => "fail";
+    const theirs = await send("tess", "bea");
+    assert.equal(theirs.ok, true, JSON.stringify(theirs));
+    await deliver("tess", "bea", theirs);
+    world.mailFate = null;
+    assert.equal((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea").notTheirs, null);
+    assert.deepEqual([(await post("tess")).status, world.mail.length], [200, 1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. A place keeps its email as it went
+// ---------------------------------------------------------------------------
+
+describe("13. a place keeps its email as it went", () => {
+  test("the subject and plain-text part the mail door was handed, a few kilobytes at most, and nothing else added", async () => {
+    fresh({ replyBy: REPLY_BY });
+    const sent = await offerNow("tess", "bea");
+    assert.equal((await deliver("tess", "bea", sent)).emailed, true);
+    const entry = world.db.read(decisionPath("bea")).sent[0];
+    assert.deepEqual(Object.keys(entry).sort(), ["at", "byUid", "groupsBy", "outcome", "replyBy", "subject", "text", "week1"]);
+    assert.equal(typeof entry.subject, "string");
+    assert.equal(typeof entry.text, "string");
+    assert.equal(entry.subject, world.mail[0].subject);
+    assert.equal(entry.text, await render(world.mail[0].react, { plainText: true }));
+    const size = Buffer.byteLength(JSON.stringify(entry), "utf8");
+    assert.ok(size < 4 * 1024, `a send's entry stays small: ${size} bytes`);
+    assert.ok(!entry.text.includes("@example.com"), "no address in it");
+    // The person's result gains the day it promised, and nothing else new.
+    assert.deepEqual(Object.keys(world.db.read(appPath("bea")).result).sort(), ["bookingLink", "groupsBy", "message", "outcome", "replyBy", "sentAt", "suggestedIntake"]);
+    // Any other outcome keeps no copy.
+    await decide("tess", "ines", { kind: "decide", outcome: "not-this-time", message: "", suggestedIntakeId: null });
+    assert.equal((await send("tess", "ines")).ok, true);
+    assert.deepEqual(Object.keys(world.db.read(decisionPath("ines")).sent[0]).sort(), ["at", "byUid", "outcome"]);
+  });
+
+  test("a second place keeps its email, the admin's own message, and no day", async () => {
+    fresh({ replyBy: REPLY_BY, over: { [appPath("bea", INTAKE_TWO)]: sentApp("bea", INTAKE_TWO, { result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } }) } });
+    const sent = await offerNow("zach", "bea", { message: "Hello Bea, a second place." });
+    assert.equal((await deliver("zach", "bea", sent)).emailed, true);
+    const entry = world.db.read(decisionPath("bea")).sent[0];
+    assert.deepEqual(Object.keys(entry).sort(), ["at", "byUid", "outcome", "second", "subject", "text"]);
+    assert.equal(entry.text, await render(world.mail[0].react, { plainText: true }));
+    assert.ok(entry.text.includes("Hello Bea, a second place."));
+    const read = await call("zach", previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
+    assert.deepEqual(read.body, { kept: true, subject: entry.subject, text: entry.text });
+  });
+
+  test("Read the email shows the email as it went whatever the course, the intake's own words or its days become", async () => {
+    fresh({ replyBy: REPLY_LATER });
+    assert.equal((await call("tess", sendRoute.POST, P(), { body: { uid: "bea", message: "", offerNow: true } })).status, 200);
+    const first = await call("tess", previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.text, await render(world.mail[0].react, { plainText: true }));
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.name`]: "A renamed course" });
+    world.db.poke(settingsPath(INTAKE), { "outcomeWording.accept": { subject: "Our own subject", body: "Our own paragraph." }, offerReplyBy: null });
+    world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
+    for (const who of ["tess", "zach"]) {
+      const later = await call(who, previewRoute.GET, P(), { query: "?uid=bea&sent=1" });
+      assert.deepEqual(later.body, first.body, who);
+    }
+    assert.ok(!first.body.text.includes("renamed") && !first.body.text.includes("Our own"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14. The day a person was promised
+// ---------------------------------------------------------------------------
+
+describe("14. the day a person was promised their group by", () => {
+  const pageOf = (now = NOW, uid = "bea") => mineLib.loadOwnApplicationPage(world.db, { uid, email: null, role: "member", displayName: NAMES[uid] }, TERM, INTAKE, now);
+
+  test("their own page says the day their place promised, whatever the intake's day becomes", async () => {
+    fresh({ replyBy: REPLY_BY });
+    assert.equal((await offerNow("tess", "bea")).ok, true);
+    assert.equal(world.db.read(appPath("bea")).result.groupsBy, GROUPS_OUT);
+    world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
+    assert.equal((await pageOf()).outcome.offer.groupsBy, "Wed 28 Jan");
+    // A place sent before the day was kept promised none, so the page names none.
+    const older = { ...world.db.read(appPath("bea")).result };
+    delete older.groupsBy;
+    world.db.poke(appPath("bea"), { result: older });
+    assert.equal((await pageOf()).outcome.offer.groupsBy, null);
+  });
+
+  test("once the day to reply by has passed, the page asks as it does with no day, and both choices stay", async () => {
+    fresh({ replyBy: REPLY_BY });
+    assert.equal((await offerNow("tess", "bea")).ok, true);
+    assert.equal((await pageOf(t(10))).outcome.offer.replyBy, "Fri 22 Jan", "on the day itself");
+    const late = await pageOf(t(11));
+    assert.equal(late.outcome.offer.replyBy, null);
+    assert.equal(late.outcome.reply, null, "nothing lapsed: still waiting for their answer");
+  });
+
+  test("somebody holding a seat in one of the run's groups is known to the page; nobody else is", async () => {
+    fresh();
+    assert.equal((await offerNow("tess", "bea")).ok, true);
+    assert.equal((await pageOf()).outcome.offer.inAGroup, false);
+    const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: SPRING_GROUP, status: "active", role: "learner" };
+    world.db.seed(seatPath("bea"), seat);
+    assert.equal((await pageOf()).outcome.offer.inAGroup, true);
+    world.db.seed(seatPath("bea"), { ...seat, groupId: null });
+    assert.equal((await pageOf()).outcome.offer.inAGroup, false, "a seat with no group is no group");
+    world.db.seed(seatPath("bea"), { ...seat, status: "withdrawn" });
+    assert.equal((await pageOf()).outcome.offer.inAGroup, false, "a seat given up is no group");
+  });
+
+  test("once the day groups go out has passed, every path that would offer a place says so, and sends nobody to move the day", async () => {
+    const want = "Groups were due to go out on Wed 15 Jan, so a place can’t be offered without a group now.";
+    assert.equal(daysLib.groupsDayGone("Wed 15 Jan"), want);
+    assert.doesNotMatch(want, /Settings|Change it/);
+    fresh({ groupsOut: "2020-01-15" });
+    await decide("tess", "ines");
+    const before = everything();
+    assert.equal((await send("tess", "ines")).error, want, "Send from Ready to send");
+    assert.equal((await offerNow("tess", "bea")).error, want, "Offer and send now");
+    const all = await call("tess", sendAllRoute.POST, P(), { body: { uids: ["ines"] } });
+    assert.equal(all.body.firstRefusal, want, "Send n now");
+    const ready = await call("tess", readyRoute.GET, P());
+    assert.equal(ready.body.placesBlocked, want, "Ready to send says why");
+    assert.equal(ready.body.ready.find((row) => row.uid === "ines").blocked, want);
+    const preview = await call("tess", previewRoute.GET, P(), { query: "?uid=ines" });
+    assert.deepEqual([preview.status, preview.body.error], [409, want], "the preview");
+    const panel = await call("tess", panelRoute.GET, { ...P(), uid: "bea" });
+    assert.equal(panel.body.panel.offer.blocked, want, "the decide panel");
+    assert.equal(everything(), before, "nothing written by any of them");
+    // Sending the email again of a place that told them nothing.
+    fresh({ groupsOut: GROUPS_OUT });
+    world.mailFate = () => "fail";
+    const sent = await offerNow("tess", "bea");
+    await deliver("tess", "bea", sent);
+    world.mailFate = null;
+    world.db.poke(runPath(), { groupsGoOutOn: "2020-01-15" });
+    const again = await call("tess", resendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.deepEqual([again.status, again.body.error], [409, want], "Send the email again");
+  });
+
+  test("Settings counts the places that promised the day stored now, answered or not, and not one withdrawn", async () => {
+    fresh({ apps: ["bea", "ines", "cora", "dina"] });
+    for (const uid of ["bea", "ines", "cora"]) assert.equal((await offerNow("tess", uid)).ok, true, uid);
+    assert.equal((await reply("ines", { answer: "cannot", reason: "" })).status, 200);
+    assert.equal((await reverseLib.reverseDecision(world.db, as("zach"), TERM, INTAKE, "cora", { reason: "Sent to the wrong person", message: "Sorry, that was a mistake." }, NOW)).ok, true);
+    // A place sent before the day was kept promised nothing.
+    world.db.seed(appPath("dina"), sentApp("dina", INTAKE, { result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } }));
+    const view = async (who = "tess") => (await setUpLib.loadIntakeSetUp(world.db, as(who), TERM, INTAKE, NOW)).view;
+    assert.equal((await view()).promisedGroupsBy, 2);
+    assert.equal((await view("zach")).promisedGroupsBy, 2);
+    assert.equal(setUpWords.promisedGroupsBySentence(2, "Wed 28 Jan"), "2 people were promised their group by Wed 28 Jan. Changing this does not tell them.");
+    assert.equal(setUpWords.promisedGroupsBySentence(1, "Wed 28 Jan"), "1 person was promised their group by Wed 28 Jan. Changing this does not tell them.");
+    // Once the day stored is another, nobody was promised it.
+    world.db.poke(runPath(), { groupsGoOutOn: "2099-02-04" });
+    assert.equal((await view()).promisedGroupsBy, null);
   });
 });
