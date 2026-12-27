@@ -51,6 +51,8 @@ import { COURSE_WEEK_WORK_COLLECTION } from "./courseWeekWork";
 import { COURSE_WORK_LOG_COLLECTION } from "./courseWorkLog";
 import { HAND_REMINDERS_COLLECTION, HAND_REMINDER_KIND } from "./courseHandReminders";
 import { FREE_ASK_KIND } from "./courseFreeAsks";
+import { ELSEWHERE_ASK_KIND } from "./courseElsewhereAsks";
+import { heldBackUnnamed, heldBackWithout } from "@/lib/applications/intakes/placing/heldBack";
 import { COURSE_FEEDBACK_COLLECTION, COURSE_FEEDBACK_SENDS_COLLECTION } from "./courseFeedback";
 import { COURSE_WORK_RATINGS_COLLECTION } from "./courseWorkRatings";
 import { COURSE_PREDICTIONS_COLLECTION } from "./coursePredictions";
@@ -355,6 +357,12 @@ export type AccountDeletionSummary = {
    * applicant, and were taken off them (`intakeSettings`).
    */
   intakeBatchNamesCleared: number;
+  /**
+   * Intakes whose placing board held this account back (`intakeSettings.heldBack`,
+   * its key taken out), or named it as who held somebody else back (the
+   * hold kept, nobody named).
+   */
+  intakeHeldBackCleared: number;
   /**
    * Tests of an intake's emails (`intakeSettings.emailTests.*`) whose `byUid`
    * named this account, an admin or the intake's lead, and were taken off it.
@@ -1249,9 +1257,11 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
 
 /**
  * Delete the records of this account's reminders by hand (`courseNudges`,
- * kind `week-remind-by-hand`, described in `courseHandReminders.ts`), and of
+ * kind `week-remind-by-hand`, described in `courseHandReminders.ts`), of
  * the asks to check their week and campuses before groups go out (kind
- * `free-confirm-reminder`, described in `courseFreeAsks.ts`), on every run.
+ * `free-confirm-reminder`, described in `courseFreeAsks.ts`), and of the
+ * asks whether they can get to another campus (kind `campus-elsewhere-ask`,
+ * described in `courseElsewhereAsks.ts`), on every run.
  * Found by the one equality on `uid` and told apart by their kinds: the other
  * records in the collection that carry a `uid` are not this sweep's. A
  * reminder or an ask this account pressed for somebody else keeps its record,
@@ -1259,7 +1269,7 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
  */
 export async function deleteCourseHandReminders(db: Firestore, uid: string): Promise<number> {
   const snap = await db.collection(HAND_REMINDERS_COLLECTION).where("uid", "==", uid).get();
-  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND];
+  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND];
   const mine = snap.docs.filter((doc) => kinds.includes((doc.data() ?? {}).kind));
   for (let at = 0; at < mine.length; at += 400) {
     const batch = db.batch();
@@ -1988,6 +1998,36 @@ export async function clearIntakeBatchNames(db: Firestore, uid: string): Promise
 }
 
 /**
+ * Take a deleted account off every intake's placing board: its key in
+ * `heldBack` (`src/lib/applications/intakes/placing/heldBack.ts`) goes, and
+ * a hold it made on somebody else keeps its time with nobody named. Each
+ * side document that names the account is rewritten in a transaction of its
+ * own from what that transaction read. Counts the side documents changed.
+ */
+export async function clearIntakeHeldBack(db: Firestore, uid: string): Promise<number> {
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("heldBack").get();
+  const nextOf = (stored: unknown): Record<string, unknown> | null => {
+    const without = heldBackWithout(stored, uid);
+    const unnamed = heldBackUnnamed(without ?? stored, uid);
+    return unnamed ?? without;
+  };
+  let cleared = 0;
+  for (const doc of snap.docs) {
+    if (!nextOf((doc.data() ?? {}).heldBack)) continue;
+    const changed = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists) return false;
+      const next = nextOf((fresh.data() ?? {}).heldBack);
+      if (!next) return false;
+      tx.update(doc.ref, { heldBack: next, updatedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (changed) cleared += 1;
+  }
+  return cleared;
+}
+
+/**
  * Take a deleted account's uid off every intake's email tests: a test records
  * who sent it (`emailTests.<kind>.byUid`), and that is an admin or the intake's
  * lead. The uid is set to null, which a reader reads as no test (a record with
@@ -2345,6 +2385,7 @@ export async function deleteAccountCascade(
     termRankingsDeleted: 0,
     availabilityDeleted: false,
     intakeBatchNamesCleared: 0,
+    intakeHeldBackCleared: 0,
     intakeEmailTestsCleared: 0,
     intakeSetUpNamesCleared: 0,
     intakeStageEmailNamesCleared: 0,
@@ -3146,6 +3187,13 @@ export async function deleteAccountCascade(
     summary.intakeBatchNamesCleared = await clearIntakeBatchNames(db, uid);
   } catch (err) {
     console.error("[deleteAccount] intake batch names clear failed:", uid, err);
+    partialFailure = true;
+  }
+  // Held back on an intake's placing board, or named as who held somebody back.
+  try {
+    summary.intakeHeldBackCleared = await clearIntakeHeldBack(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intake held back clear failed:", uid, err);
     partialFailure = true;
   }
   // Their uid on an intake's email tests, which an admin or the intake's lead sends.
