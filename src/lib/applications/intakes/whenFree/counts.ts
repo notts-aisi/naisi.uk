@@ -346,28 +346,32 @@ function groupLine(person: FreePerson, group: FreeGroup): Worth | null {
 }
 
 /**
- * A SUMMARY OF THEIR WEEK, from the whole hours they are free (the hours the
- * grid counts), or null when none of these holds:
+ * A SUMMARY OF THEIR WEEK, from the quarter hours they are free (the grid's
+ * own steps), or null when none of these holds. A day counts as one they are
+ * free on when ANY quarter of it is free, so somebody free for part of an
+ * hour on a day is never told they are not free that day:
  *  1. free on one or two days only: "Only {Day}s" or "Only {Day}s and
- *     {Day}s"; on one day whose first free hour is after the grid opens,
- *     "Only {Day}s after {time}";
- *  2. every free hour ends by noon: "Only before noon";
+ *     {Day}s"; on one day whose first free quarter is after the grid opens,
+ *     "Only {Day}s after {time}" (that quarter's own time);
+ *  2. every free quarter ends by noon: "Only before noon";
  *  3. free on every weekday but one or two: "No {Day}s" or "No {Day}s or
  *     {Day}s" (a weekend day is never named, as most people say nothing of
  *     weekends).
  */
 export function weekSummary(person: FreePerson, grid: AvailabilityGrid): string | null {
   if (person.week.kind !== "given") return null;
-  const hours = hoursOf(grid);
-  const free = WEEK_FROM_MONDAY.map((weekday) => ({ weekday, hours: hours.filter((hour) => covers(person, slot(weekday, hour, 60))) }));
-  const days = free.filter((day) => day.hours.length > 0);
+  const step = grid.slotMinutes > 0 ? grid.slotMinutes : 15;
+  const quarters: number[] = [];
+  for (let at = grid.startMinute; at + step <= grid.endMinute; at += step) quarters.push(at);
+  const free = WEEK_FROM_MONDAY.map((weekday) => ({ weekday, quarters: quarters.filter((at) => covers(person, slot(weekday, at, step))) }));
+  const days = free.filter((day) => day.quarters.length > 0);
   if (days.length === 0) return null;
   if (days.length === 1) {
-    const first = days[0].hours[0];
-    return first > hours[0] ? onlyDayAfter(days[0].weekday, first) : onlyDays([days[0].weekday]);
+    const first = days[0].quarters[0];
+    return first > grid.startMinute ? onlyDayAfter(days[0].weekday, first) : onlyDays([days[0].weekday]);
   }
   if (days.length === 2) return onlyDays(days.map((day) => day.weekday));
-  if (days.every((day) => day.hours.every((hour) => hour + 60 <= 12 * 60))) return ONLY_BEFORE_NOON;
+  if (days.every((day) => day.quarters.every((at) => at + step <= 12 * 60))) return ONLY_BEFORE_NOON;
   const missing = [1, 2, 3, 4, 5].filter((weekday) => !days.some((day) => day.weekday === weekday));
   if (missing.length >= 1 && missing.length <= 2) return noDays(missing);
   return null;
