@@ -818,6 +818,24 @@ describe("7. the leaving survey", () => {
     for (const sent of world.mail) assert.ok(!(await emailText(sent)).includes("/survey/"), sent.to);
   });
 
+  test("when their link cannot be made, the email goes without the line and what the press came to says so", async () => {
+    fresh();
+    openSurvey();
+    // A copy of the site that does not know its own address can make no link.
+    const address = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    try {
+      const done = await takeOff("tess", "amara", { how: "left", reason: REASON, survey: true });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.equal(done.body.said, "Amara is off AGI Strategy. 2 people were emailed. The leaving survey couldn’t be added, so Amara’s email went without it.");
+      assert.ok(!(await emailText(world.mail[0])).includes("If you have two minutes"));
+      // The row records what was chosen while it was open; whether the email carried it is the email log's.
+      assert.equal(rows()[0].leavingSurvey, "sent");
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = address;
+    }
+  });
+
   test("somebody who already has a row keeps it", async () => {
     fresh();
     openSurvey();

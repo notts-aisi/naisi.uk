@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { HydratedButton } from "@/components/ui/Hydrated";
 import TakeOffSheet from "./TakeOffSheet";
 
 /**
@@ -27,9 +28,9 @@ export default function TakeOffDoor({ runId, uid, label, className, saidClassNam
   };
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>
+      <HydratedButton type="button" className={className} onClick={() => setOpen(true)}>
         {label}
-      </button>
+      </HydratedButton>
       {said ? (
         <p className={saidClassName} role="status">
           {said}

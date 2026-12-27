@@ -2548,6 +2548,33 @@ admin alone, as their leave page told them); for somebody who
 gave the place back, the reason kept with that reply on their own application
 (`reply.reason`). Nobody else is handed it.
 
+**Taking somebody off an intake's course.** The take-off route
+(`POST /api/courses/runs/[runId]/enrolments/[uid]/remove`) asks the term that
+names the run whether it is an intake's; on any other run it answers exactly
+as before, and refuses an intake's fields as unknown ones. On an intake's run
+only an admin or the intake's lead may press, and the press says which it is
+(`how`: "left" when they asked to leave, "taken-off" when it is the team's
+choice) and the team's reason (needed, one line, at most 300). "Taken off" is
+the take-off it always was; "left" writes what leaving writes to the seat
+(`withdrawn`, the group kept) and who recorded it (`leaveRecordedByUid`).
+Neither puts a reason on the seat. In the same transaction the person's own
+application, when it gave the place, gains `placeEnded` (how, when, who, no
+words), so `holdsAPlace` stops counting it, their page says the first
+sentence of their email in place of its choices, and a reply is refused;
+putting them back on the run (the allocate route) clears it. One History row
+is written whether or not they had a group (`member-taken-off`, or
+`member-left-recorded`), with the reason, the leaving survey's fate
+(`leavingSurvey`: sent, not-sent or none-open) and `byAdmin`; the reason is
+read on the person's page by the intake's lead and admins alone, a History
+drawn for anybody else keeps the row without it, and deleting the account
+takes it off the rows. When the intake has a leaving survey open and whoever
+presses chooses to send it, the person's own row is made after the commit
+(`reachLeaver`) and their email gains one line with their link. An admin may
+set a flag in the same act (`memberConductFlags`), never on their own record;
+a flag from anybody else is refused before the person is read. The sheet,
+the person page's "Take off the course" and the Groups tab's card menu are
+its doors (`src/lib/courses/takeOff/intake.ts`, `intakeWords.ts`).
+
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
 and lists the per-course terms; a per-course term has its own page at

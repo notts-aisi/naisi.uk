@@ -879,7 +879,8 @@ export async function POST(req: Request, ctx: Ctx) {
   // cannot be made, their email goes without the line and what the press came to says so.
   let surveyLine: string | null = null;
   let surveyMissed = false;
-  if (intake && surveyChosen) {
+  // Set inside the transaction's callback, which the compiler does not follow.
+  if (intake && (surveyChosen as boolean)) {
     let reached: Reached | null = null;
     try {
       reached = await reachLeaver(db, { roundId: intake.termId, programmeId: intake.intakeId, uid, now });
