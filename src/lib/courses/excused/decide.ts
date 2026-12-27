@@ -1,4 +1,5 @@
 import "server-only";
+import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { writeExcusedInAdvance, type SessionLine } from "@/lib/courses/cantMakeIt/seat";
 import { firstNameOfUser, standingUserOf } from "@/lib/courses/programmeLead";
@@ -29,7 +30,6 @@ import {
 } from "@/lib/firestore/courseExcusedRequests";
 import {
   courseEnrolmentId,
-  groupForWeek,
   normalizeCourseEnrolment,
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
@@ -248,7 +248,7 @@ export function stillBelongs(
   weekNumber: number | null = null,
 ): boolean {
   if (!seat || seat.role !== "learner" || seat.status !== "active" || group.archived) return false;
-  const groupId = weekNumber === null ? seat.groupId : groupForWeek(seat, weekNumber);
+  const groupId = weekNumber === null ? seat.groupId : (dueSessionOf(seat, weekNumber)?.groupId ?? null);
   return Boolean(seat.groupId) && groupId === group.id;
 }
 

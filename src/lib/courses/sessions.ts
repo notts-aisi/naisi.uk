@@ -5,6 +5,7 @@ import {
   type WeekPlanEntry,
 } from "./weekPlan";
 import { resolveCalendar, type ResolvedCalendar } from "./groupResolve";
+import { weekHasSession } from "./dueAt/noSession";
 import {
   isCancelledOn,
   sessionForWeek,
@@ -130,13 +131,18 @@ export type ResolvedSession = {
 export { sessionKey };
 
 /**
- * The taught weeks of a plan, in PLAN ORDER, with the index of each entry in
- * the plan kept, the index is what dates the slot, and it counts breaks.
+ * The taught weeks of a plan that have a session, in PLAN ORDER, with the
+ * index of each entry in the plan kept, the index is what dates the slot, and
+ * it counts breaks and weeks with no session alike.
  *
  * Defended against a corrupt plan exactly as the register route is:
  * `sanitizeWeekPlan` checks types but neither the range nor the uniqueness of
  * `weekNumber`, and a week number out of range would build a doc id no
  * document can live at. Integers in range only; first entry wins a duplicate.
+ *
+ * A WEEK WITH NO SESSION (`weekHasSession`, the one reader of the mark) is
+ * left out: no session, so no register, no reminder and no line for anybody.
+ * Every week stored before the mark existed has its session.
  */
 function taughtWeeksOf(
   weekPlan: WeekPlanEntry[],
@@ -148,6 +154,7 @@ function taughtWeeksOf(
     const n = entry.weekNumber;
     if (!Number.isInteger(n) || n < 1 || n > MAX_WEEK_NUMBER || seen.has(n)) return;
     seen.add(n);
+    if (!weekHasSession(entry)) return;
     out.push({ weekNumber: n, index });
   });
   return out;

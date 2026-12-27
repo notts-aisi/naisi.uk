@@ -1,4 +1,5 @@
 import "server-only";
+import { isDueAt } from "@/lib/courses/dueAt/rule";
 import {
   FieldValue,
   type DocumentReference,
@@ -36,7 +37,7 @@ import {
   type RegisterLine,
 } from "./model";
 import { excuseHoldsIn } from "@/lib/courses/excused/standing";
-import { differsByWeek, everInGroup, inGroupForWeek, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
+import { differsByWeek, everInGroup, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
 import { CANT_MAKE_IT_REFUSAL } from "./words";
 
 /**
@@ -122,7 +123,7 @@ export function takesPartInWeek(
   if (seat.uid !== user.uid || seat.runId !== runId) return false;
   if (seat.role !== "learner" || seat.status !== "active") return false;
   if (!seat.groupId || group.runId !== runId || group.archived) return false;
-  if (weekNumber === null ? !everInGroup(seat, group.id) : !inGroupForWeek(seat, group.id, weekNumber)) return false;
+  if (weekNumber === null ? !everInGroup(seat, group.id) : !isDueAt(seat, { groupId: group.id, weekNumber })) return false;
   if (!placementIsTold(seat)) return false;
   return isNamedWithStanding(user, "courseEnrolments.uid", seat.uid);
 }

@@ -4,12 +4,11 @@ import { holdsStanding, isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import {
   ENROLMENT_STATUSES,
-  groupForWeek,
   normalizeCourseEnrolment,
-  ownGroupForWeek,
   placementIsShownTo,
   type CourseEnrolmentStatus,
 } from "@/lib/firestore/courseEnrolments";
+import { isDueAt, onRegisterOf, visitsAt } from "./dueAt/rule";
 import { differsByWeek, everInGroup, isRowForWeek, stretchesIn } from "./groupsByWeek";
 export { awayMarkRefusal } from "./visit/words";
 import {
@@ -595,8 +594,9 @@ export function rowsOfWeeks(members: readonly RegisterMember[], weeks: readonly 
  * rollup recompute. Not the register's rows: those are the ACTIVE members,
  * because they are who a facilitator can mark.
  *
- * ON THE GROUP means in it now, OR in it for any week their place records
- * (`everInGroup`): somebody moved from this group from week 3 still has
+ * ON THE GROUP means in it now, OR due at its session in any week their
+ * place records (`onRegisterOf`, the one rule in `./dueAt/`, asked of the
+ * register as a whole): somebody moved from this group from week 3 still has
  * weeks 1 and 2 on its registers, and a correction of one of those registers
  * has to rebuild their figures too. With no record of groups by week
  * anywhere, exactly the people in the group now.
@@ -632,7 +632,7 @@ export async function loadMirrorMembers(
     const data = d.data() ?? {};
     if (!ENROLMENT_STATUSES.includes(data.status as CourseEnrolmentStatus)) continue;
     const e = normalizeCourseEnrolment(d.id, data);
-    if (e.runId !== runId || (e.groupId !== groupId && !everInGroup(e, groupId))) continue;
+    if (e.runId !== runId || !onRegisterOf(e, groupId, null)) continue;
     if (e.uid && !byUid.has(e.uid) && byUid.size < MAX_REGISTER_MEMBERS) {
       byUid.set(e.uid, { uid: e.uid, joinedWeekNumber: e.joinedWeekNumber });
     }
@@ -674,10 +674,11 @@ export type RegisterViewer = { isAdmin: boolean; role?: string | null };
  *
  * THE ROWS ARE THE PEOPLE IN THE GROUP FOR A WEEK OF ITS REGISTERS: the
  * people in it now, and somebody whose place records weeks in it while they
- * are in another group now (`everInGroup`). A row of somebody whose place
- * records a move carries the weeks they were in this group
- * (`inGroupWeeks`), and its joined week is the first of them; `forWeek`
- * keeps only the rows of one week's session (`isRowForWeek`). The run's
+ * are in another group now (`everInGroup`); `forWeek` keeps only the people
+ * due at that week's session (`isDueAt`, the one rule in `./dueAt/`). A row of
+ * somebody whose place records a move carries the weeks they were in this
+ * group (`inGroupWeeks`), and its joined week is the first of them; the
+ * register's page keeps a row to those weeks (`isRowForWeek`). The run's
  * active places are read whole, one equality on `runId` and one on `status`
  * (no declared index), since a place in another group now can still hold
  * weeks here. With no record of groups by week anywhere, the rows are the
@@ -712,7 +713,7 @@ export async function loadRegisterMembers(
     const e = normalizeCourseEnrolment(d.id, d.data() ?? {});
     if (!e.uid || byUid.has(e.uid) || e.runId !== runId || e.status !== "active") continue;
     if (e.groupId !== groupId && !everInGroup(e, groupId)) continue;
-    if (forWeek !== null && differsByWeek(e) && groupForWeek(e, forWeek) !== groupId) continue;
+    if (forWeek !== null && !isDueAt(e, { groupId, weekNumber: forWeek })) continue;
     if (!placementIsShownTo(e, viewer)) {
       notYetTold = true;
       continue;
@@ -737,13 +738,11 @@ export async function loadRegisterMembers(
   // The names of the other groups a one-week visit here names: the group a
   // visitor belongs to that week, and the group a member of this one goes to.
   // Read only when somebody listed has a visit, by address.
+  const visitsByUid = new Map([...byUid.values()].map((e) => [e.uid, visitsAt(e, groupId)]));
   const visitGroupIds = new Set<string>();
-  for (const e of byUid.values()) {
-    for (const visit of e.visits ?? []) {
-      const home = ownGroupForWeek(e, visit.weekNumber);
-      if (visit.groupId === groupId && home) visitGroupIds.add(home);
-      if (home === groupId) visitGroupIds.add(visit.groupId);
-    }
+  for (const { into, away } of visitsByUid.values()) {
+    for (const visit of into) if (visit.fromGroupId) visitGroupIds.add(visit.fromGroupId);
+    for (const visit of away) visitGroupIds.add(visit.atGroupId);
   }
   const groupNames = new Map<string, string>();
   const wantedGroups = [...visitGroupIds].filter((id) => id && !id.includes("/"));
@@ -763,12 +762,9 @@ export async function loadRegisterMembers(
       };
       if (!differsByWeek(e)) return row;
       const inGroupWeeks = stretchesIn(e, groupId).map(({ fromWeek, untilWeek }) => ({ fromWeek, untilWeek }));
-      const visitingFrom = (e.visits ?? [])
-        .filter((visit) => visit.groupId === groupId)
-        .map((visit) => ({ weekNumber: visit.weekNumber, groupName: nameOfGroup(ownGroupForWeek(e, visit.weekNumber) ?? "") }));
-      const awayAt = (e.visits ?? [])
-        .filter((visit) => visit.groupId !== groupId && ownGroupForWeek(e, visit.weekNumber) === groupId)
-        .map((visit) => ({ weekNumber: visit.weekNumber, groupName: nameOfGroup(visit.groupId) }));
+      const visits = visitsByUid.get(e.uid) ?? { into: [], away: [] };
+      const visitingFrom = visits.into.map((visit) => ({ weekNumber: visit.weekNumber, groupName: nameOfGroup(visit.fromGroupId ?? "") }));
+      const awayAt = visits.away.map((visit) => ({ weekNumber: visit.weekNumber, groupName: nameOfGroup(visit.atGroupId) }));
       return {
         ...row,
         joinedWeekNumber: Math.max(e.joinedWeekNumber, inGroupWeeks[0]?.fromWeek ?? e.joinedWeekNumber),

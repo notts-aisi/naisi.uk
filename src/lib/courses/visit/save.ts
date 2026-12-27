@@ -100,6 +100,19 @@ class Stop extends Error {
   }
 }
 
+/**
+ * A place's visits once `visit` is arranged, IN WEEK ORDER: the stored ones,
+ * less the one in its week when it replaces one, and the new one in its
+ * week's place. The place the save builds from it is read before it is
+ * written (the two registers of the week, the figures rebuilt inside the
+ * save), and every reader of a place's visits reads them in week order, as
+ * the normaliser leaves a stored place; so each week is counted once, by
+ * every reader alike.
+ */
+export function visitsWithArranged(stored: readonly OneWeekVisit[], visit: OneWeekVisit, replaces: boolean): OneWeekVisit[] {
+  return [...stored.filter((each) => !(replaces && each.weekNumber === visit.weekNumber)), visit].sort((a, b) => a.weekNumber - b.weekNumber);
+}
+
 /** The stored form of a place's visits. */
 function storedVisits(visits: readonly OneWeekVisit[]): Array<Record<string, unknown>> {
   return [...visits]
@@ -254,8 +267,9 @@ export async function arrangeVisit(db: Firestore, input: ArrangeInput): Promise<
       const decision = input.approves ? await input.approves.inTransaction(tx) : null;
       if (decision && !decision.ok) throw new Stop(decision);
       const visit: OneWeekVisit = { weekNumber: input.weekNumber, groupId: planned.plan.hostGroupId, arrangedByUid: input.actor.uid, arrangedAt: input.now };
-      // A visit to a session not happening that this one replaces goes in the same write.
-      const visits = [...(facts.place.visits ?? []).filter((each) => !(planned.plan.replaces && each.weekNumber === input.weekNumber)), visit];
+      // A visit to a session not happening that this one replaces goes in the
+      // same write. In week order before anything counts from the place.
+      const visits = visitsWithArranged(facts.place.visits ?? [], visit, Boolean(planned.plan.replaces));
       const after: CourseEnrolmentDoc = { ...facts.place, visits };
       // The week's session's group as written (the host), and the group they
       // belong to that week (their own): the two registers of that week.

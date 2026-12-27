@@ -1,4 +1,5 @@
 import "server-only";
+import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import type { Firestore } from "firebase-admin/firestore";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
@@ -45,7 +46,6 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
-  groupForWeek,
   groupToldAbout,
   movedSinceTold,
   normalizeCourseEnrolment,
@@ -355,7 +355,7 @@ function attendanceFacts(
     ),
   );
   // The session they were due at that week: a one-week visit's host for its week.
-  const weekGroupOf = (weekNumber: number) => (differsByWeek(enrolment) ? groupForWeek(enrolment, weekNumber) : listed.id);
+  const weekGroupOf = (weekNumber: number) => (differsByWeek(enrolment) ? (dueSessionOf(enrolment, weekNumber)?.groupId ?? null) : listed.id);
   const names = new Map(
     [...records.groups, ...(records.archivedGroups ?? [])].map((group) => [group.id, group.name.trim() || "Untitled group"] as const),
   );

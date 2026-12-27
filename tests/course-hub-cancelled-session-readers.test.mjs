@@ -259,6 +259,11 @@ const READERS = {
     proof: ["held: !session.cancelled && (override?.held ?? stored?.held ?? true),"],
     why: "every member's stored rollup, rebuilt from the group's registers: a cancelled session counts for nobody",
   },
+  "lib/courses/dueAt/line.ts": {
+    kind: "asks",
+    proof: ["held: !session.cancelled && (stored?.held ?? true),", "if (!reading.held) return { ...base, kind: \"not-held\" };"],
+    why: "the one line a person has for a week: a register's held read with the session it is the register of, so a session cancelled through Change a session is not held, and a reading the rollup is handed (the mirror's, which asks) counts for nobody when it is not held",
+  },
   "lib/courses/ownAttendance.ts": {
     kind: "asks",
     proof: ["held: !session.cancelled && raw.held !== false,"],
@@ -434,13 +439,6 @@ const READERS = {
     via: ["session"],
     proof: ["ownAttendance?.sessions"],
     why: "the run home's marks are the member's own projection, as the overview route carries it",
-  },
-  "lib/courses/attendanceRollup.ts": {
-    kind: "told",
-    from: ["lib/courses/attendanceMirror.ts"],
-    via: ["r"],
-    proof: ["RegisterFact"],
-    why: "the rollup's arithmetic, handed its facts by the mirror, which says a cancelled session was not held",
   },
   "lib/applications/intakes/home/load.ts": {
     kind: "told",

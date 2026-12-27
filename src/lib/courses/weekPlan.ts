@@ -64,19 +64,14 @@ const WALL_CLOCK_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
  * Declared here rather than in `src/lib/firestore/courses.ts` because the week
  * maths is the thing that gives the shape meaning; the Firestore module
  * re-exports it so callsites can import either.
+ *
+ * `sessions: "none"` marks a taught week with no session (a project week,
+ * marked by an intake's dates); absent, the week has its session. It is read
+ * by one helper, `weekHasSession` (`./dueAt/noSession.ts`).
  */
 export type WeekPlanEntry =
   | { kind: "week"; weekNumber: number; weekId: string; sessions?: "none" }
   | { kind: "break"; label: string };
-
-/**
- * Whether a taught week of the plan has a session. A week marked `sessions:
- * "none"` (a project week, marked by an intake's dates) has none; every week
- * with no mark, which is every week stored before the mark existed, has one.
- */
-export function weekHasSessions(entry: { sessions?: unknown }): boolean {
-  return entry.sessions !== "none";
-}
 
 /**
  * The last taught week of a plan, or null for a plan with none: the week the

@@ -1,7 +1,8 @@
 import "server-only";
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
 import { recomputeRollup, type RegisterFact } from "./attendanceRollup";
-import { differsByWeek, groupsOfWeeks, sessionsWithGroup } from "./groupsByWeek";
+import { dueSessionsOf } from "./dueAt/rule";
+import { differsByWeek, groupsOfWeeks } from "./groupsByWeek";
 import { resolveSessions, type ResolvedSession } from "./sessions";
 import type { MirrorMember } from "./registerAccess";
 import {
@@ -55,7 +56,8 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  * ── EACH WEEK FROM THE GROUP THEY WERE IN THAT WEEK ─────────────────────────
  * A member whose place records a move (`groupsByWeek`) has weeks on more than
  * one group's registers: their rollup is rebuilt from each week's register of
- * the group they were in that week (`sessionsWithGroup`), read in the same
+ * the session they were due at that week (`dueSessionsOf`, the one rule in
+ * `./dueAt/`, a one-week visit's host for its week), read in the same
  * transaction, so a push of their new group never counts that group's
  * earlier sessions (before they were in it) as absences, and a correction of
  * their old group's register still reaches their figures. A week in a group
@@ -202,7 +204,7 @@ export async function readMirrorPlan(
   const sessionsOf = (id: string): readonly ResolvedSession[] | null =>
     id === groupId ? sessions : (otherSessions.get(id) ?? null);
   const weeksOf = new Map<string, Array<{ groupId: string; session: ResolvedSession }>>();
-  for (const m of movers) weeksOf.set(m.uid, sessionsWithGroup(placeByUid.get(m.uid) as CourseEnrolmentDoc, sessionsOf));
+  for (const m of movers) weeksOf.set(m.uid, dueSessionsOf(placeByUid.get(m.uid) as CourseEnrolmentDoc, sessionsOf));
   const otherRefs = new Map<string, DocumentReference>();
   for (const pairs of weeksOf.values()) {
     for (const pair of pairs) {
@@ -222,6 +224,9 @@ export async function readMirrorPlan(
     const ref = enrolmentByUid.get(member.uid);
     if (!ref) continue;
     const facts: RegisterFact[] = [];
+    // Somebody whose weeks are all this group's is due at its sessions, every
+    // week (`dueSessionsOf` answers the same); read off the sessions the caller
+    // handed, as the register being changed is this group's.
     const weeks = weeksOf.get(member.uid) ?? sessions.map((session) => ({ groupId, session }));
     for (const { groupId: weekGroup, session } of weeks) {
       const own = weekGroup === groupId;
@@ -253,6 +258,9 @@ export async function readMirrorPlan(
         online,
       });
     }
+    // Each fact is the register of a session they were due at, as this change
+    // leaves it; `recomputeRollup` reads each as the one line it holds for
+    // them (`lineOfRegister`) and adds the lines up.
     writes.push({
       ref,
       rollup: recomputeRollup(facts, {
