@@ -103,6 +103,16 @@ export function comingWords(coming: PersonComing): string {
   return coming.kind === "not-yet" ? "Not yet" : "No";
 }
 
+/**
+ * "Sam said: “Too much on this term.”": the reason somebody gave when their
+ * place ended, as a programme's Overview says it on their "left" card. An
+ * intake's person page says it in the same words beside where their place
+ * stands. Each is drawn for a course's lead and admins alone.
+ */
+export function leaverSaidWords(firstName: string, reason: string): string {
+  return `${firstName} said: “${reason}”`;
+}
+
 /** "Coming?" for somebody put on the course by hand, whom nobody asked. Staff alone read it. */
 export const NOT_ASKED = "Not asked";
 

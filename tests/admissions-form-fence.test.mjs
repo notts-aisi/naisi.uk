@@ -6035,6 +6035,15 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead the preview of a member's week names where it says who reads their work, as the member's own week does; nothing of the term is read" },
   ],
   [
+    "src/app/(app)/learn/[runId]/leave/page.tsx",
+    {
+      doors: [],
+      why:
+        "readRunLead for the first name of who reads a leaver's reason, where runProgrammeOf (combined forms alone) finds " +
+        "no programme: for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read",
+    },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
     { doors: [], why: "a group's room, for an intake as for a programme (loadHubProgrammeRun); whether the programme naming the run is an incubator; who is told is read from the run" },
   ],
@@ -6308,8 +6317,9 @@ const PER_COURSE_READERS = new Map([
       doors: ["loadTeamPersonPage"],
       why:
         "a person's page for the team, gated by loadHubProgrammeRun and the People tab's loadHubProgrammePeople; for an " +
-        "intake it reads nothing of the combined form (no application line, no week, no Claude or Pangram), and the run's " +
-        "records as for a programme; hands on the page's view",
+        "intake it reads nothing of the combined form (no application line, no week, no Claude or Pangram), the run's " +
+        "records as for a programme, and for its lead and an admin the reason somebody gave when their place ended " +
+        "(their seat, or their own application's reply); hands on the page's view",
     },
   ],
   [

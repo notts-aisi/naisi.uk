@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { freedPlaceWindow, lastDayLabel } from "@/lib/applications/freedPlaces/rules";
+import { leaverSaidWords } from "@/lib/applications/people/words";
 import { slipsWaitingLink, slipsWaitingWords } from "@/lib/courses/drawCard/overviewLine";
 import { readSlipsWaiting } from "@/lib/courses/drawCard/overviewReads";
 import { namesInWords } from "@/lib/courses/facilitatingEmail";
@@ -40,7 +41,7 @@ import { OPEN_WEEK_ONE, WEEK_ONE_NOT_READY, weekOneLine } from "@/lib/courses/we
 import { weekIsReady } from "@/lib/courses/weekReady";
 import { courseNudgeSessionWhere } from "@/lib/email/courseNudgeEmail";
 import { readCoursesConfig, type CoursesConfig } from "@/lib/firestore/config";
-import { ownGroupForWeek, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { leaverReasonFor, ownGroupForWeek, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseAttendance, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
 import { campusForWeek, sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -76,7 +77,9 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  *    starts). After the registers' lines, as it too follows a session that
  *    has ended, and before the leavers, which say what has happened;
  *  - somebody who left, whether or not a register marked them, with what
- *    they said when they gave a reason (it goes if they are put back).
+ *    they said when they gave a reason (it goes if they are put back); the
+ *    reason of somebody who enrolled themselves is an admin's alone, as
+ *    their leave page told them (`leaverReasonFor`).
  *
  * NOT BUILT, and so not drawn: the design's "Email Freya" (a lead writing to
  * one person through the site is new, and its email is not designed), the
@@ -389,8 +392,9 @@ type RunLeaver = {
  * every learner enrolment of the run that left (withdrawn by its owner or
  * removed by staff, `hasLeft`, the test People asks of each seat), whether
  * or not a register marked them. So somebody who leaves before their group
- * first meets is named, with the day and what they said, on the one page
- * that reads a leaver's reason.
+ * first meets is named, with the day and what they said, on the one page of
+ * a combined form's programme that reads a leaver's reason (an intake's
+ * person page reads it in the same words, `leaverSaidWords`).
  *
  * Somebody a register marked comes first, as the grid lists them (its
  * groups in order, names within), in the group whose register last marked
@@ -789,9 +793,9 @@ export async function buildProgrammeOverview(
   for (const { enrolment, name, leftDateKey, entry } of leavers) {
     const first = firstNameOfUser(records.accounts.get(enrolment.uid) ?? {}) || name;
     const sentences: string[] = [];
-    if (enrolment.status === "withdrawn" && enrolment.dropOutReason) {
-      sentences.push(`${first} said: “${enrolment.dropOutReason}”`);
-    }
+    // What they said, where this reader reads it (`leaverReasonFor`): never the lead's for a seat they enrolled on themselves.
+    const said = leaverReasonFor(enrolment, viewer);
+    if (said) sentences.push(leaverSaidWords(first, said));
     // The register they are off: the group of theirs a register last marked
     // them in, or the group their seat names. A removal clears the seat's group, so
     // somebody taken off before any register marked them is off none.

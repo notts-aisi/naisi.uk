@@ -1876,7 +1876,16 @@ and when.
 Somebody taking part leaves from their programme page: "Leave the
 programme" at its foot opens a confirmation page, which says what leaving
 does, asks why (optional: the programme's lead and admins read it, on the
-Overview) and asks for the course's title, typed exactly. It is the leave an
+Overview; for an intake's course, its lead and admins, on the person's page)
+and asks for the course's title, typed exactly. The line under the box names
+the lead by first name ("Only <first name>, who leads <course>, and admins
+read this.") for a programme on a combined form and an intake alike: the
+lead is read from the run for a term of either kind (`readRunLead`), and with
+no lead who stands it says the programme's lead. An open run's says only
+admins read it, and so it is: a seat somebody enrolled on themselves
+(`selfEnrolled`) has its reason read out to admins alone, on the Overview
+and on an intake's person page (`leaverReasonFor` in
+`src/lib/firestore/courseEnrolments.ts`, the one rule both ask). It is the leave an
 open run's session picker has always offered, for a run the form placed them
 on too. Somebody who applied to the run itself is still told to ask the
 team, and an admin uses Remove.
@@ -2914,6 +2923,18 @@ not read for them, and its key is absent from what the page is handed.
   reader with its weekly time and "told on Fri 30 Oct" (the day Publish's
   email went, never one held or stopped) or "Not told yet"; "Coming", for
   somebody holding a place: "Said they’re coming", or the People tab's words.
+  On an intake, for somebody who left the run by themselves or gave their
+  place back, "Place" says the reason they gave between the status and its
+  day, in the words the Overview's card for a leaver says it in (the first
+  word of the name they go by, as the Overview names them, "said:", then
+  their words in quotation marks): the reason kept on their seat when they
+  left, through the Overview's own rule (`leaverReasonFor`: only while the
+  seat is withdrawn, never for somebody staff took off, and for a seat they
+  enrolled on themselves an admin's alone), or kept with "I can’t make it"
+  on their own application (`reply.reason`). With none, nothing. Read
+  only for the intake's lead and an admin, the two the page opens for, as a
+  programme's Overview reads a leaver's reason for its lead and admins; the
+  People tab's list never carries it.
 - *When they're free*, beside it on a wide screen: the one gated read of the
   week they marked on their application (`personWeekFor` in
   `src/lib/applications/people/week.ts`), which answers the week only where
@@ -3756,7 +3777,9 @@ too; its button is on the Overview, which does not open for an intake.
   its record: somebody absent at two sessions in a row without saying, a
   week not published that a group has reached, a register not finished
   once its session has ended (with the reminder's and the task's times from
-  Course settings and their jobs' switches), and somebody who left. Once the
+  Course settings and their jobs' switches), and somebody who left, with
+  what they said (to the lead only for a place the form gave; the reason of
+  somebody who enrolled themselves is an admin's alone). Once the
   run's last session is over it chases nobody's absences, and the
   Attendance grid draws no "in a row": there is no session left to miss.
 - **Updates** shows the two newest updates on the run, each with the line the

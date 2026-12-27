@@ -90,6 +90,10 @@ const pages = {
   visit: (await w.loadTs(join(PROGRAMME, "people", "[uid]", "visit", "page.tsx"))).default,
   /** One person's coursework, where a week's Read on a person's page leads. */
   coursework: (await w.loadTs(join(PROGRAMME, "coursework", "[uid]", "page.tsx"))).default,
+  /** A facilitator's cut of a person's page, behind their group's door. */
+  cut: (await w.loadTs(join("app", "(app)", "learn", "[runId]", "group", "[groupId]", "people", "[uid]", "page.tsx"))).default,
+  /** The page where somebody leaves the course: what leaving does, and who reads the reason. */
+  leave: (await w.loadTs(join("app", "(app)", "learn", "[runId]", "leave", "page.tsx"))).default,
 };
 const R = {
   move: await w.formRoute("programmes", "[programmeId]", "people", "[uid]", "move"),
@@ -134,7 +138,11 @@ const TEAM = "alignment-spring-2027-team__grp00021";
 const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
 const TWO_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE_TWO}`;
 
-/** Words no page or answer here may carry, planted where each kind of thing is kept. */
+/**
+ * Words no page or answer here may carry, planted where each kind of thing is kept. One exception, held in 3b:
+ * `reason` is what Nina said on giving the place back, and Nina's own page reads it to the intake's lead and an
+ * admin, as a programme's Overview reads a leaver's reason to its lead and admins. No list carries it.
+ */
 const NEVER = {
   answer: "An answer only the committee reads about strategy.",
   reason: "Lectures clash with every session this term.",
@@ -780,7 +788,9 @@ describe("3. a person's page on an intake", () => {
   test("somebody who gave a place back, left or was taken off is shown as the tab shows them", async () => {
     fresh();
     const cases = [
-      ["nina", "Gave their place back · Tue 2 Feb"],
+      // CHANGED ON PURPOSE: Nina's page read "Gave their place back · Tue 2 Feb". The reason Nina gave is now read
+      // out to the intake's lead and an admin, in the words a programme's Overview reads a leaver's (see 3b).
+      ["nina", `Gave their place back · Nina said: “${NEVER.reason}” · Tue 2 Feb`],
       ["omar", "Left the programme · Fri 12 Feb"],
       ["ines", "Taken off the programme · Mon 15 Feb"],
     ];
@@ -827,6 +837,204 @@ describe("3. a person's page on an intake", () => {
       assert.equal(hana.place.find((line) => line.key === "place").value, "Holds a place on AGI Strategy", who);
       assert.match(hana.header.group, /^Group A/, who);
       assert.equal(hana.move.href, `${INTAKE_PATH}/people/hana/move`, who);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3b. What somebody said when their place ended
+// ---------------------------------------------------------------------------
+
+/** What Omar typed on leaving the run, kept on Omar's seat as leaving keeps it (planted where a test needs it). */
+const OMAR_SAID = "My timetable moved after the second week.";
+/** Words on Ines's seat, which staff took off: never a leaver's reason, whatever the seat carries. */
+const INES_SEAT_SAYS = "Words on a seat that staff took off.";
+/** Every reason planted for this section. */
+const SAID_WORDS = [OMAR_SAID, NEVER.reason, INES_SEAT_SAYS];
+/** Words left on Lena's seat from before Lena was put back: no reader takes them for a leaver's. */
+const LENA_SEAT_SAYS = "Words on a seat from before it was put back.";
+/** What Pia typed on leaving Alignment Research's run, planted where a test needs it. */
+const PIA_SAID = "The team meets when I have labs.";
+
+/** Where a person's page says their place stands. */
+const placeLine = (view) => view.place.find((line) => line.key === "place").value;
+
+/** Spring, with Omar's reason on Omar's seat and words on the seat Ines was taken off. */
+function withReasons() {
+  fresh();
+  world.db.poke(`courseEnrolments/${SPRING}__omar`, { dropOutReason: OMAR_SAID });
+  world.db.poke(`courseEnrolments/${SPRING}__ines`, { dropOutReason: INES_SEAT_SAYS });
+}
+
+/** None of `words` on a drawn page or in what it hands its components. */
+function carriesNone(drawn, what, words = SAID_WORDS) {
+  const payload = JSON.stringify(drawn.element ? stringsIn(drawn.element.props ?? {}) : []);
+  for (const said of words) {
+    assert.ok(!drawn.html.includes(said), `${what}: the page carries ${JSON.stringify(said)}`);
+    assert.ok(!payload.includes(said), `${what}: the payload carries ${JSON.stringify(said)}`);
+  }
+}
+
+describe("3b. what somebody said when their place on an intake ended, read by its lead and an admin alone", () => {
+  test("the intake's lead and an admin read it where the place stands, in the Overview's words, between the status and its day", async () => {
+    withReasons();
+    const before = everything();
+    for (const who of ["tess", "zach"]) {
+      const places = {};
+      for (const uid of ["omar", "nina", "ines"]) places[uid] = placeLine(personView(await draw(pages.person, who, about(uid))));
+      assert.deepEqual(
+        places,
+        {
+          // Left the run by themselves: the reason kept with the place on the run.
+          omar: `Left the programme · Omar said: “${OMAR_SAID}” · Fri 12 Feb`,
+          // Gave the place back before being in a group: the reason kept with that reply.
+          nina: `Gave their place back · Nina said: “${NEVER.reason}” · Tue 2 Feb`,
+          // Taken off by staff: no reason is a leaver's, whatever the seat carries, as on the Overview.
+          ines: "Taken off the programme · Mon 15 Feb",
+        },
+        who,
+      );
+      const drawn = await draw(pages.person, who, about("omar"));
+      assert.ok(drawn.text.includes(`Left the programme · Omar said: “${OMAR_SAID}” · Fri 12 Feb`), `${who}: ${drawn.text}`);
+      carriesNone(drawn, `${who} on Omar's page`, [NEVER.reason, INES_SEAT_SAYS]);
+      carriesNone(await draw(pages.person, who, about("nina")), `${who} on Nina's page`, [OMAR_SAID, INES_SEAT_SAYS]);
+      carriesNone(await draw(pages.person, who, about("ines")), `${who} on Ines's page`);
+      // Somebody holding a place, and somebody the intake gave none, carry nobody's.
+      carriesNone(await draw(pages.person, who, about("amara")), `${who} on Amara's page`);
+      const kofi = await draw(pages.person, who, about("kofi"));
+      assert.equal(personView(kofi), null, `${who}: Kofi holds no place`);
+      carriesNone(kofi, `${who} on Kofi's page`);
+    }
+    // Reading it writes nothing and sends nothing.
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("with no reason given, the status and its day, and nothing in between", async () => {
+    fresh();
+    // Omar's seat carries no reason as made; Nina's reply is made to say none.
+    world.db.poke(appPath("nina", INTAKE), { "reply.reason": "" });
+    for (const who of ["tess", "zach"]) {
+      assert.equal(placeLine(personView(await draw(pages.person, who, about("omar")))), "Left the programme · Fri 12 Feb", who);
+      assert.equal(placeLine(personView(await draw(pages.person, who, about("nina")))), "Gave their place back · Tue 2 Feb", who);
+    }
+  });
+
+  test("a list never carries it: the People tab, for the two who read the pages it opens", async () => {
+    withReasons();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.people, who, on());
+      const view = viewOf(drawn, "rows");
+      for (const uid of ["omar", "nina", "ines"]) {
+        const row = view.rows.find((each) => each.uid === uid);
+        assert.ok(row, `${who}: ${uid} is a row`);
+        assert.equal(row.status.kind === "gave-back" ? row.status.reason : null, null, `${who}: ${uid}'s row carries a reason`);
+      }
+      carriesNone(drawn, `${who} on the People tab`);
+    }
+  });
+
+  test("everybody else is handed none of it, on any person's page or in what the page hands on", async () => {
+    withReasons();
+    // Everybody the suite asks as but the two who read it: the intake's reviewer, the lead of the term's other
+    // intake, an Autumn lead, the facilitators of Omar's group (Sofia) and of the other (Rahul), somebody holding a
+    // place, committee of both kinds named on nothing, a member on nothing, and somebody signed out.
+    for (const [who, what] of PERSONAS) {
+      if (who === "tess" || who === "zach") continue;
+      for (const uid of ["omar", "nina", "ines"]) {
+        const drawn = await draw(pages.person, who, about(uid));
+        assert.equal(personView(drawn), null, `${what} on ${uid}'s page: handed a person's page`);
+        carriesNone(drawn, `${what} on ${uid}'s page`);
+      }
+    }
+    // A view-as session viewing the lead.
+    world.viewAs = true;
+    try {
+      for (const uid of ["omar", "nina"]) carriesNone(await draw(pages.person, "tess", about(uid)), `view-as the lead, on ${uid}'s page`);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("a facilitator's door opens on somebody in their group whose records hold a reason, and hands on none of it", async () => {
+    withReasons();
+    // Nina gave the place back with a reason, and a told seat in Rahul's Group A is planted for Nina all the same;
+    // Lena's seat in Sofia's Group B, put back after a take-off, still carries words from before.
+    world.db.seed(`courseEnrolments/${SPRING}__nina`, seat("nina", SPRING_A));
+    world.db.poke(`courseEnrolments/${SPRING}__lena`, { dropOutReason: LENA_SEAT_SAYS });
+    for (const [who, groupId, uid] of [["rahul", SPRING_A, "nina"], ["sofia", SPRING_B, "lena"]]) {
+      const drawn = await draw(pages.cut, who, { runId: SPRING, groupId, uid });
+      assert.ok(personView(drawn), `${who}'s group door is shut on ${uid}, so it shows nothing either way`);
+      carriesNone(drawn, `${who}'s group door, about ${uid}`, [...SAID_WORDS, LENA_SEAT_SAYS]);
+    }
+    // The intake's lead reads Nina's own reason still: the planted seat is not a place (the person's answer wins).
+    assert.equal(placeLine(personView(await draw(pages.person, "tess", about("nina")))), `Gave their place back · Nina said: “${NEVER.reason}” · Tue 2 Feb`);
+  });
+
+  test("the term's other intake: its own lead reads its leaver's reason; its list, and this intake's lead, carry none", async () => {
+    withReasons();
+    // Pia, who holds Alignment Research's place, left its run with a reason.
+    world.db.seed(`courseGroups/${TEAM}`, groupDoc({ runId: RUN_TWO, courseId: COURSE_TWO, name: "Team", facilitatorUids: [] }));
+    world.db.seed(`courseEnrolments/${RUN_TWO}__pia`, {
+      ...seat("pia", TEAM, { status: "withdrawn", droppedOutAt: at("2027-02-11T10:00:00Z"), dropOutReason: PIA_SAID }),
+      runId: RUN_TWO,
+      courseId: COURSE_TWO,
+    });
+    const own = personView(await draw(pages.person, "nadia", about("pia", INTAKE_TWO)));
+    assert.equal(placeLine(own), `Left the programme · Pia said: “${PIA_SAID}” · Thu 11 Feb`, "the other intake's lead reads its own leaver's reason");
+    carriesNone(await draw(pages.people, "nadia", on(INTAKE_TWO)), "the other intake's lead on that intake's People", [PIA_SAID]);
+    for (const uid of ["omar", "nina"]) carriesNone(await draw(pages.person, "nadia", about(uid)), `the other intake's lead on ${uid}'s page`);
+    const across = await draw(pages.person, "tess", about("pia", INTAKE_TWO));
+    assert.equal(personView(across), null, "this intake's lead is handed a page on the other intake");
+    carriesNone(across, "this intake's lead on the other intake's leaver", [PIA_SAID]);
+  });
+
+  test("a track lead of the run, a holder of a course permission with no role on the intake, a replaced lead and a lead below the bar are handed none of it", async () => {
+    // Yusuf is made a track lead of the Spring run, with the flag the admissions pages open on; Cara approves
+    // courses and has no role on Spring. Each gets past the admissions pages' gate to the page's own.
+    withReasons();
+    world.db.poke(`courseRuns/${SPRING}`, { trackLeadUids: ["yusuf"] });
+    world.db.poke("users/yusuf", { admissionsReviewer: true });
+    CAST.cara = CAST.cara ?? { ...session("cara", "member", false, "Cara Lowe"), permissions: { ...CAST.amara.permissions, approveCourse: true, draftCourse: true } };
+    world.db.seed("users/cara", { ...userDoc(CAST.cara), permissions: { approveCourse: true, draftCourse: true } });
+    const handedNone = async (who, what, answered = null) => {
+      for (const uid of ["omar", "nina"]) {
+        const drawn = await draw(pages.person, who, about(uid));
+        assert.equal(personView(drawn), null, `${what} on ${uid}'s page: handed a person's page`);
+        carriesNone(drawn, `${what} on ${uid}'s page`);
+        if (answered) assert.match(drawn.text, answered, `${what} on ${uid}'s page: ${drawn.to ?? drawn.text.slice(0, 200)}`);
+      }
+    };
+    // Both reach the page's own gate, which finds no role on the intake.
+    await handedNone("yusuf", "a track lead of the run", /There is no programme here/);
+    await handedNone("cara", "a holder of a course permission with no role on the intake", /There is no programme here/);
+    // Tess is replaced as the intake's lead by Yusuf, who then reads it, and Tess does not.
+    withReasons();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.leadUid`]: "yusuf" });
+    world.db.poke("users/yusuf", { admissionsReviewer: true });
+    await handedNone("tess", "a lead who was replaced");
+    assert.equal(placeLine(personView(await draw(pages.person, "yusuf", about("omar")))), `Left the programme · Omar said: “${OMAR_SAID}” · Fri 12 Feb`, "the new lead");
+    // Tess is the intake's lead still, and no longer committee: below the bar a lead is appointed behind.
+    withReasons();
+    world.db.poke("users/tess", { role: "member", suRecognised: false });
+    await handedNone("tess", "a lead whose account no longer meets the lead's bar");
+  });
+
+  test("somebody who enrolled themselves: their reason is an admin's alone, as their leave page told them", async () => {
+    withReasons();
+    world.db.poke(`courseEnrolments/${SPRING}__omar`, { selfEnrolled: true });
+    const lead = await draw(pages.person, "tess", about("omar"));
+    assert.equal(placeLine(personView(lead)), "Left the programme · Fri 12 Feb");
+    carriesNone(lead, "the lead on the page of somebody who enrolled themselves");
+    assert.equal(placeLine(personView(await draw(pages.person, "zach", about("omar")))), `Left the programme · Omar said: “${OMAR_SAID}” · Fri 12 Feb`);
+    // A place the intake gave is read by both, as before (the first test in this section).
+  });
+
+  test("they are named by the name they go by, as the Overview names a leaver", async () => {
+    withReasons();
+    world.db.poke("users/omar", { "profile.preferredName": "Omi Haddad" });
+    for (const who of ["tess", "zach"]) {
+      assert.equal(placeLine(personView(await draw(pages.person, who, about("omar")))), `Left the programme · Omi said: “${OMAR_SAID}” · Fri 12 Feb`, who);
     }
   });
 });
@@ -1180,5 +1388,43 @@ describe("6. a programme on Autumn's combined form is read exactly as before", (
     const hub = await w.lib("applications", "people", "hubLoad.ts");
     const form = await (await w.lib("applications", "repo.ts")).loadForm(world.db, ROUND);
     assert.equal(await hub.holdsPlaceOnIntake(world.db, sessionOf("claudia"), form, AGI, "amara"), false, "never asked of a combined form");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Leaving the intake's course: who reads the reason
+// ---------------------------------------------------------------------------
+
+describe("7. the page where somebody leaves the intake's course says who reads the reason, by name", () => {
+  /** The line under the reason's box, as Amara is drawn it. */
+  async function readersLine() {
+    const drawn = await draw(pages.leave, "amara", { runId: SPRING });
+    assert.equal(drawn.to, null, "Amara can leave the course");
+    assert.equal(drawn.wrote, false);
+    const line = /Why are you leaving\? \(optional\) (.*?) Type /.exec(drawn.text);
+    assert.ok(line, drawn.text);
+    return line[1];
+  }
+
+  test("the intake's lead by first name, with the course's name, in the sentence a programme's lead is named in", async () => {
+    fresh();
+    assert.equal(await readersLine(), "Only Tess, who leads AGI Strategy Fellowship, and admins read this.");
+    // And the rest of the page names the course as it did.
+    const drawn = await draw(pages.leave, "amara", { runId: SPRING });
+    assert.ok(drawn.text.includes("Leave AGI Strategy Fellowship?"), drawn.text);
+  });
+
+  test("with no lead, or a lead who no longer stands, the sentence it says with none", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.leadUid`]: null });
+    assert.equal(await readersLine(), "Only the programme’s lead and admins read this.");
+    fresh();
+    // Tess is no longer committee: named on the intake still, and nobody leads it by that name.
+    world.db.poke("users/tess", { role: "member", suRecognised: false });
+    assert.equal(await readersLine(), "Only the programme’s lead and admins read this.");
+    fresh();
+    // Tess stands, with no name on record to say: never "Only , who leads".
+    world.db.poke("users/tess", { displayName: "", "profile.preferredName": "" });
+    assert.equal(await readersLine(), "Only the programme’s lead and admins read this.");
   });
 });

@@ -34,7 +34,8 @@ import { placesSentence } from "./words";
  * WHAT IS LEFT OUT, because an intake does not keep it where staff read it:
  * when they are free (`free` is "not-on-file", and the table draws no column
  * for it), the degree line (empty), the reason somebody gave a place back
- * (never read), a day to answer an invitation by (an intake stores none), and
+ * (a list never shows what somebody wrote: their own page reads it for the
+ * lead and admins), a day to answer an invitation by (an intake stores none), and
  * the day to confirm a place by (a combined form's alone). Nothing of an
  * application's answers, no review, no score and no address is in the list,
  * so none can be here: every field below is copied from it by name.
@@ -98,7 +99,7 @@ function statusOfPlace(place: Place): PersonStatus {
       return { kind: "left", on: place.endedOn?.words ?? null, by: place.status === "taken-off" ? "staff" : "themselves" };
     case "gave-back":
     case "declined":
-      // No reason is read on an intake: somebody's own words stay theirs.
+      // No reason on an intake's list: their own page reads it, for the lead and admins alone.
       return { kind: "gave-back", reason: null, on: place.endedOn?.words ?? null };
   }
 }
