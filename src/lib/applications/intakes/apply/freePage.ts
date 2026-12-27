@@ -70,7 +70,7 @@ export type FreeConfirmPage =
       /** The week sent with their application on this intake, as seven days, or null when none was sent. */
       applicationWeek: string[] | null;
       /**
-       * "Wed 3 Feb": the day they will be placed in a group by, while it is to come and they are in no group they
+       * The day they will be placed in a group by, as the site says a day, while it is to come and they are in no group they
        * have been told about. The day their own offer promised when it named one; the run's day only for a place no
        * offer email gave. Null otherwise.
        */

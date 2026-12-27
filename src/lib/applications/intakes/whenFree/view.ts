@@ -58,7 +58,7 @@ export type WhenFreeChoice = {
   cells: Count[][];
   /** The groups outlined, with their counts. */
   groups: GroupOutline[];
-  /** "The outlines are the six groups.", or "". */
+  /** "The outlines are the five groups.", or "". */
   outlines: string;
   /** The best time line in parts, or null when no time without a group has anybody. */
   best: { before: string; slot: string; after: string } | null;
@@ -74,7 +74,7 @@ export type WhenFreeRow = {
   campusNotSaid: boolean;
   /** "Yes, Fri 29 Jan", or null for "Not yet". */
   confirmed: string | null;
-  /** "4 of 70", or "" with no week to read. */
+  /** "6 of 77", or "" with no week to read. */
   canMake: string;
   canMakeCount: number | null;
   /** Their group's name, or "Not placed". */
@@ -100,7 +100,7 @@ export type WhenFreeAsk =
 export type WhenFreeView = {
   roundId: string;
   programmeId: string;
-  /** "When the 37 people coming are free". */
+  /** "When the 24 people coming are free". */
   title: string;
   people: number;
   /** The hours across the grid: their start in minutes, and "9am". */
@@ -111,7 +111,7 @@ export type WhenFreeView = {
   confirmedLine: string;
   rows: WhenFreeRow[];
   filters: { key: WhenFreeFilter; label: string; count: number }[];
-  /** "two-hour": the length "Can make" counts, before a noun. */
+  /** "90-minute": the length "Can make" counts, before a noun. */
   length: string;
   ask: WhenFreeAsk;
 };

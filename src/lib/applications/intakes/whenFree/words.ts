@@ -25,19 +25,19 @@ export const PLACING = "Placing";
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-/** "six", or the figure from 11 up. */
+/** "five", or the figure from 11 up. */
 export function numberWords(n: number): string {
   return Number.isInteger(n) && n >= 0 && n < NUMBER_WORDS.length ? NUMBER_WORDS[n] : String(n);
 }
 
-/** "When the 37 people coming are free" (one: "When the 1 person coming is free"). */
+/** "When the 24 people coming are free" (one: "When the 1 person coming is free"). */
 export function freeTitle(people: number): string {
   return people === 1 ? "When the 1 person coming is free" : `When the ${people} people coming are free`;
 }
 
 export const HOW_MANY_EACH_HOUR = "How many can make each hour.";
 
-/** "The outlines are the six groups.", or nothing with no group outlined. */
+/** "The outlines are the five groups.", or nothing with no group outlined. */
 export function outlinesLine(groups: number): string {
   if (groups <= 0) return "";
   return groups === 1 ? "The outline is the one group." : `The outlines are the ${numberWords(groups)} groups.`;
@@ -51,13 +51,13 @@ export const ALL_CAMPUSES = "All";
 /** The switch's accessible name. */
 export const CAMPUS_SWITCH_LABEL = "Campus";
 
-/** "Thursdays, 6pm to 8pm": a weekly slot of the best time line. */
+/** "Tuesdays, 2pm to 4pm": a weekly slot of the best time line. */
 export function weeklySlotWords(weekday: number, start: number, minutes: number): string {
   const day = DAY_NAMES[weekday] ?? "";
   return `${day}s, ${clockWords(minuteLabel(start))} to ${clockWords(minuteLabel((start + minutes) % (24 * 60)))}`;
 }
 
-/** The best time line in parts, the slot set apart: "The best time without a group is ", "Thursdays, 6pm to 8pm", ": 17 of the 37 can make all of it." */
+/** The best time line in parts, the slot set apart: "The best time without a group is ", "Tuesdays, 2pm to 4pm", ": 9 of the 24 can make all of it." */
 export function bestTimeParts(slot: string, count: number, of: number, notOneCampus: boolean): { before: string; slot: string; after: string } {
   return {
     before: "The best time without a group is ",
@@ -68,7 +68,7 @@ export function bestTimeParts(slot: string, count: number, of: number, notOneCam
 
 export const WHO_HAS_CONFIRMED = "Who has confirmed, and where they can get to";
 
-/** "33 of 37 have. 4 haven’t yet said which campuses they can get to, or that their week is still right." */
+/** "21 of 24 have. 3 haven’t yet said which campuses they can get to, or that their week is still right." */
 export function confirmedLine(confirmed: number, of: number): string {
   const notYet = of - confirmed;
   const first = `${confirmed} of ${of} ${confirmed === 1 ? "has" : "have"}.`;
@@ -78,12 +78,12 @@ export function confirmedLine(confirmed: number, of: number): string {
 
 export const EMAILS_THEM_A_LINK = "Emails them a link to the form";
 
-/** "Ask 4 people", "Ask 1 person". */
+/** "Ask 3 people", "Ask 1 person". */
 export function askLabel(count: number): string {
   return `Ask ${peopleWords(count)}`;
 }
 
-/** The confirm dialog's title: "Ask 4 people to check their week and campuses?" */
+/** The confirm dialog's title: "Ask 3 people to check their week and campuses?" */
 export function askTitle(count: number): string {
   return `Ask ${peopleWords(count)} to check their week and campuses?`;
 }
@@ -165,12 +165,12 @@ export function confirmedOnWords(day: string): string {
 
 export const NOT_PLACED = "Not placed";
 
-/** "4 of 70". */
+/** "6 of 77". */
 export function canMakeWords(count: number, of: number): string {
   return `${count} of ${of}`;
 }
 
-/** "Showing 12 of 37. “Can make” counts the times in the week a two-hour session could start." */
+/** "Showing 20 of 24. “Can make” counts the times in the week a 90-minute session could start." */
 export function showingLine(shown: number, of: number, length: string): string {
   return `Showing ${shown} of ${of}. “Can make” counts the times in the week a ${length} session could start.`;
 }

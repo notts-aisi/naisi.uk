@@ -420,7 +420,6 @@ const person = (uid, spans, campuses = {}, extra = {}) => ({
   ...extra,
 });
 const grp = (id, weekday, start, campus, minutes = 120) => ({ id, name: id, session: { weekday, startTimeLocal: start, durationMinutes: minutes }, campus });
-const AT = { main: "sutton-bonington", weekdayCampuses: [], weekendCampuses: ["sutton-bonington"] };
 
 describe("4. the counts, as tables", () => {
   test("a weekday group, a weekend group and an online group, split by campus", () => {
@@ -626,8 +625,8 @@ describe("6. Ask N people", () => {
     assert.deepEqual([passed.status, passed.body.error], [409, "Groups were due to go out on Wed 4 Mar, so this email can’t promise a day."]);
     assert.equal(world.mail.length, 0);
     // The day on a pinned clock.
-    assert.deepEqual(askLib.askDayOf("2027-02-03", new Date("2027-02-03T23:30:00Z")), { ok: true, day: "Wed 3 Feb" }, "the day itself, still to come in London");
-    assert.equal(askLib.askDayOf("2027-02-03", new Date("2027-02-04T00:30:00Z")).ok, false, "the next London day");
+    assert.deepEqual(askLib.askDayOf("2027-02-17", new Date("2027-02-17T23:30:00Z")), { ok: true, day: "Wed 17 Feb" }, "the day itself, still to come in London");
+    assert.equal(askLib.askDayOf("2027-02-17", new Date("2027-02-18T00:30:00Z")).ok, false, "the next London day");
     assert.equal(askLib.askDayOf(null, NOW).state, "no-day");
   });
 

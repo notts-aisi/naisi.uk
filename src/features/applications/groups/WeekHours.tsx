@@ -8,8 +8,8 @@ import styles from "./WeekHours.module.css";
  *
  * EVERY CELL CARRIES ITS NUMBER, so the shade (deeper the more people) is
  * never the only signal. Each group with a weekly time is outlined across the
- * hours it meets, in place of their cells, with its name and count: "Group A
- * 18 of 37" with every campus counted (`of`), or, with a campus chosen
+ * hours it meets, in place of their cells, with its name and count: "Group 2
+ * 9 of 24" with every campus counted (`of`), or, with a campus chosen
  * (`split`), its count of people whose main campus it is and, lighter and
  * dashed, "+2" more who said they can also get there that kind of day. Two
  * groups that meet at once share one outline, each named in it.
@@ -36,7 +36,7 @@ type Props = {
   /** `cells[day][hour]`, in the order of `days` and `hours`. */
   cells: readonly (readonly HourCount[])[];
   groups: readonly HourOutline[];
-  /** "of 37" after a group's count with every campus counted; null with a campus chosen. */
+  /** "of 24" after a group's count with every campus counted; null with a campus chosen. */
   of: number | null;
   /** A campus is chosen: each count is split into the main campus's and "+n" more. */
   split: boolean;
