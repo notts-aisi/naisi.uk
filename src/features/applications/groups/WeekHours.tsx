@@ -49,7 +49,7 @@ type Props = {
    * shade is still not the only signal.
    */
   onHour?: (weekday: number, start: number) => void;
-  /** What a screen reader hears after a pressable hour's count ("Start a group here: Thursdays, 6pm to 8pm."). */
+  /** What a screen reader hears after a pressable hour's count ("Start a group here: {day}, {from} to {to}."). */
   hourHint?: (weekday: number, start: number) => string;
 };
 

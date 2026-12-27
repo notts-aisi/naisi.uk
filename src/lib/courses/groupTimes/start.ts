@@ -69,7 +69,7 @@ export type GroupStarted = {
   ok: true;
   groupId: string;
   groupName: string;
-  /** "Thursdays at 6pm". */
+  /** The day and start, as the group route says them ("{day} at {time}"). */
   meets: string;
   /** "{group} is added. It meets on {meets}." */
   message: string;

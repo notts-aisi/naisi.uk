@@ -10,7 +10,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * would put in, who is free and can't get there, and the line under each
  * facilitator.
  *
- *   GET ?day=4&from=18:00&minutes=120&campus=jubilee&with=<uid>
+ *   GET ?day=<0 to 6, 0 Sunday>&from=<HH:MM>&minutes=<length>&campus=<campus>&with=<uid>
  *     - read each time the dialog's day, times or campus change. `campus` is
  *       "" while none is chosen; `with` is the person the dialog was opened
  *       for from their panel, or "".

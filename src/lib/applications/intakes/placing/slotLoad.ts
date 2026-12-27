@@ -40,7 +40,7 @@ export type SlotOutcome =
   | { status: "none" }
   | { status: "not-yours" };
 
-/** The address's question: `day`, `from` ("18:00" or "6pm"), `minutes`, `campus` ("" for none) and `with` ("" for nobody). */
+/** The address's question: `day`, `from` ("HH:MM", or a time as typed), `minutes`, `campus` ("" for none) and `with` ("" for nobody). */
 export function parseSlotQuery(params: URLSearchParams): { ok: true; value: SlotQuery } | { ok: false; error: string } {
   const day = Number(params.get("day") ?? "");
   if (params.get("day") === "" || !isWeekday(day)) return { ok: false, error: REFUSAL.weekday };

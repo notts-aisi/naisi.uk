@@ -27,7 +27,7 @@ import { numberWords } from "../whenFree/words";
 /** Over the board's week, beside its title. */
 export const PRESS_A_FREE_HOUR = "Press a free hour to start a group there.";
 
-/** The best time's link: "Start a group on {Thursdays}". */
+/** The best time's link: "Start a group on {day}". */
 export function startOnWords(day: string): string {
   return `Start a group on ${day}`;
 }
@@ -38,7 +38,7 @@ export const START_AT_ANOTHER_TIME = "Start a group at another time";
 /** A free slot on the Week view, pointed at, with "{n} of {m} can make it" under it (`canMakeHint`, the times picture's own words). */
 export const START_A_GROUP_HERE = "Start a group here";
 
-/** What a free hour's button says to a screen reader after its count: "Start a group here: {Thursdays, 6pm to 8pm}." */
+/** What a free hour's button says to a screen reader after its count: "Start a group here: {day}, {from} to {to}." */
 export function hourHintWords(slot: string): string {
   return `${START_A_GROUP_HERE}: ${slot}.`;
 }
@@ -48,7 +48,7 @@ export function hourHintWords(slot: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * "The {five} groups, and when the {6} not placed are free": with no group
+ * "The {n in words} groups, and when the {m} not placed are free": with no group
  * drawn, the board's own title; with nobody not placed, the groups alone.
  */
 export function weekTitle(groups: number, notPlaced: number): string {
@@ -64,7 +64,7 @@ export const NUMBER_IS_FREE = "The number is how many are free that hour.";
 // The dialog
 // ---------------------------------------------------------------------------
 
-/** "Start a group at {University Park}"; online, "Start a group online"; no campus chosen yet, "Start a group". */
+/** "Start a group at {campus}"; online, "Start a group online"; no campus chosen yet, "Start a group". */
 export function startTitle(campus: GroupCampus | null): string {
   if (campus === null) return "Start a group";
   if (campus === "online") return "Start a group online";
@@ -95,7 +95,7 @@ export function slotCountParts(input: { campus: GroupCampus | null; weekend: boo
   return { strong: `${here} at ${label}`, rest: weekend ? " can make all of it. Nobody else can get here at weekends." : " can make all of it." };
 }
 
-/** Under somebody who could come from another campus: "From {Jubilee}". */
+/** Under somebody who could come from another campus: "From {their main campus}". */
 export function fromCampusWords(campus: GroupCampus): string {
   return `From ${CAMPUS_LABEL[campus]}`;
 }
@@ -117,11 +117,11 @@ export function putInWords(names: readonly string[]): string {
 
 /**
  * The line under the chosen facilitator, its parts each a sentence:
- * how much of the slot is in their time ("Free for all of it.", "Free for {1
- * hour} of it.", "Not free then.", "They haven’t said when they’re free."),
+ * how much of the slot is in their time ("Free for all of it.", "Free for
+ * {length} of it.", "Not free then.", "They haven’t said when they’re free."),
  * their main campus when they said one ("Main campus {campus}."), and the
- * groups they already run ("{first name} also runs {Group A}, on
- * {Mondays}.", each group with its day, two or more joined ", and").
+ * groups they already run ("{first name} also runs {group}, on
+ * {day}.", each group with its day, two or more joined ", and").
  */
 export type FacilitatorTime = { kind: "all" } | { kind: "part"; minutes: number } | { kind: "none" } | { kind: "unknown" };
 
