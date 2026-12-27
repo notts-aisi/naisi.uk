@@ -198,6 +198,11 @@ const WRITERS = {
     asks: false,
     why: "lets the claim on an email go when it did not go, so it can be sent again; it writes only the email's own marker, and a term closing after a send does not unsend anything",
   },
+  // ADDED (December 2026): an email whose mail call threw.
+  "src/lib/applications/intakes/decide/emailMarker.ts#releaseEmailMayHaveGone": {
+    asks: false,
+    why: "lets the claim on an email go when its mail call threw, and marks that it may have gone, so it can be sent again with the days it was sent with; it writes only the email's own marker, and a term closing after a send does not unsend anything",
+  },
   "src/lib/applications/intakes/decide/emailMarker.ts#finishEmail": {
     asks: false,
     why: "finishes that marker once the email has gone; it changes nothing else, and a term closing after a send does not unsend the email",

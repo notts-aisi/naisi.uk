@@ -42,8 +42,8 @@ import { AGI, CAST, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handov
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
 
-/** Mon 25 Jan 2027, noon in London: a week after the first places went, with one day to reply by gone. */
-const NOW = new Date("2027-01-25T12:00:00Z");
+/** Tue 19 Jan 2027, noon in London: a week after the first places went, with one day to reply by gone. */
+const NOW = new Date("2027-01-19T12:00:00Z");
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -74,12 +74,12 @@ const standsLib = await lib("applications", "intakes", "decide", "offerStands.ts
 const decisionLib = await lib("applications", "intakes", "review", "decision.ts");
 
 const DAY = 24 * 60 * 60 * 1000;
-const t = (days) => new Date(Date.UTC(2027, 0, 12, 10) + days * DAY);
+const t = (days) => new Date(Date.UTC(2027, 0, 5, 10) + days * DAY);
 
 /** A decision as its reader reads it, from the shape the writers store. */
 const read = (stored) => decisionLib.normaliseIntakeDecision(`${TERM}__${INTAKE}__bea`, stored);
 const sent = (outcome, at, extra = {}) => ({ at, byUid: "tess", outcome, ...extra });
-const MEETS = new Date("2027-02-04T14:00:00Z");
+const MEETS = new Date("2027-01-21T15:00:00Z");
 const MEETING = { at: MEETS, mode: "in-person", place: "Room B12, the library", link: "", byUid: "tess" };
 
 // ---------------------------------------------------------------------------
@@ -234,7 +234,7 @@ function testedSettings(replyBy) {
 
 const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00041";
 
-/** Everybody sent an application on Wed 13 Jan; Dev a day later. Bea, Cora, Ines and Eli were read twice. */
+/** Everybody sent an application on Wed 6 Jan; Dev a day later. Bea, Cora, Ines and Eli were read twice. */
 function baseSeed() {
   // Applications open on fixed days around the suite's clock, so nothing here reads the machine's own.
   const seed = applySeed({ intake: { opensAt: new Date("2027-01-04T09:00:00Z"), applyBy: new Date("2027-01-31T23:59:00Z") } });
@@ -252,8 +252,8 @@ function baseSeed() {
   seed[reviewPath("tariq", "tess")] = review("tariq", "tess", 3);
   // Saved for later and not submitted: Dev is still not read.
   seed[reviewPath("dev", "lloyd")] = { ...review("dev", "lloyd", 2), submittedAt: null };
-  seed[settingsPath(INTAKE)] = testedSettings("2027-02-03");
-  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-08", groupsGoOutOn: "2027-02-03" });
+  seed[settingsPath(INTAKE)] = testedSettings("2027-01-26");
+  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-08", groupsGoOutOn: "2027-02-06" });
   // A facilitator of the intake's run, with no role on the intake.
   seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({ runId: RUN.agiSpring, name: "Spring Tuesdays", facilitatorUids: ["rahul"] });
   seed["users/rahul"] = userDoc(CAST.rahul);
@@ -269,15 +269,15 @@ const outcome = (name) => ({ kind: "decide", outcome: name, message: "", suggest
 async function seeded() {
   made.reset(baseSeed());
   const ok = (answer, what) => assert.equal(answer.ok, true, `${what}: ${JSON.stringify(answer)}`);
-  // Places: Bea, Cora and Dina asked to answer by Wed 3 Feb; Ines by Wed 20 Jan, which has passed.
+  // Places: Bea, Cora and Dina asked to answer by Tue 26 Jan; Ines by Fri 15 Jan, which has passed.
   for (const uid of ["bea", "cora", "dina"]) {
     ok(await decide(uid, outcome("accept")), uid);
     ok(await send(uid, uid === "bea" ? t(6) : t(5)), uid);
   }
-  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-20" });
+  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-15" });
   ok(await decide("ines", outcome("accept")), "ines");
   ok(await send("ines", t(6)), "ines");
-  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-03" });
+  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-26" });
   // Cora said she is coming; Dina that she can't make it.
   world.db.poke(appPath("cora"), { reply: { answer: "coming", at: t(8), reason: "" } });
   world.db.poke(appPath("dina"), { reply: { answer: "cannot", at: t(9), reason: "" } });
@@ -288,9 +288,9 @@ async function seeded() {
     ok(await decide(uid, outcome("waiting-list")), uid);
     ok(await send(uid, at), uid);
   }
-  // Nina: invited to interview on Thu 4 Feb, 2pm.
+  // Nina: invited to interview on Thu 21 Jan, 3pm.
   ok(
-    await interviewLib.inviteToInterview(world.db, as("tess"), TERM, INTAKE, { uid: "nina", message: "Come and talk to us.", meeting: { at: new Date("2027-02-04T14:00:00Z"), mode: "in-person", place: "Room B12, the library", link: "" }, seen: null }, t(6)),
+    await interviewLib.inviteToInterview(world.db, as("tess"), TERM, INTAKE, { uid: "nina", message: "Come and talk to us.", meeting: { at: new Date("2027-01-21T15:00:00Z"), mode: "in-person", place: "Room B12, the library", link: "" }, seen: null }, t(6)),
     "nina",
   );
   // Amara: not this time, told. Hugo: declined, nobody emailed. Sofia: on hold.
@@ -368,14 +368,14 @@ describe("3. what the Offers view says", () => {
     await seeded();
     const { view } = await load("tess");
     const expect = {
-      bea: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Reply by Wed 3 Feb", "Timings by Wed 3 Feb"]],
-      ines: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Was due Wed 20 Jan", "Timings by Wed 3 Feb"]],
-      cora: [["Read", "Accepted", "Accepted", "Not emailed"], [null, null, null, "Timings by Wed 3 Feb"]],
-      dina: [["Read", "Accepted", "Declined", "Not emailed"], [null, null, "On Thu 21 Jan", null]],
+      bea: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Reply by Tue 26 Jan", "Timings by Sat 6 Feb"]],
+      ines: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Was due Fri 15 Jan", "Timings by Sat 6 Feb"]],
+      cora: [["Read", "Accepted", "Accepted", "Not emailed"], [null, null, null, "Timings by Sat 6 Feb"]],
+      dina: [["Read", "Accepted", "Declined", "Not emailed"], [null, null, "On Thu 14 Jan", null]],
       eli: [["Read", "Accepted", "Not emailed", "Not emailed"], [null, null, null, null]],
       omar: [["Read", "Waiting list", "Not emailed", "Not emailed"], [null, null, null, null]],
       tariq: [["Read", "Waiting list", "Not emailed", "Not emailed"], [null, null, null, null]],
-      nina: [["Read", "Interview", "Not emailed", "Not emailed"], [null, "Thu 4 Feb, 2pm", null, null]],
+      nina: [["Read", "Interview", "Not emailed", "Not emailed"], [null, "Thu 21 Jan, 3pm", null, null]],
       amara: [["Read", "Turned down", "Not emailed", "Not emailed"], [null, null, null, null]],
       dev: [["Not read", "None yet", "Not emailed", "Not emailed"], [null, null, null, null]],
       sofia: [["Read", "None yet", "Not emailed", "Not emailed"], [null, null, null, null]],
@@ -404,19 +404,19 @@ describe("3. what the Offers view says", () => {
     const { view } = await load("tess");
     const said = Object.fromEntries(view.rows.map((row) => [row.uid, row.line]));
     assert.deepEqual(said, {
-      bea: "Early decision, Mon 18 Jan",
-      ines: "Early decision, Mon 18 Jan",
-      cora: "Early decision, Sun 17 Jan",
-      dina: "Early decision, Sun 17 Jan",
+      bea: "Early decision, Mon 11 Jan",
+      ines: "Early decision, Mon 11 Jan",
+      cora: "Early decision, Sun 10 Jan",
+      dina: "Early decision, Sun 10 Jan",
       eli: "In Ready to send",
       omar: "First on the waiting list",
       tariq: "Second on the waiting list",
-      nina: "Invited Mon 18 Jan",
-      amara: "Told Mon 18 Jan",
-      dev: "Applied Thu 14 Jan",
-      sofia: "Applied Wed 13 Jan",
-      hugo: "Decided Mon 18 Jan, no email",
-      yusuf: "Applied Wed 13 Jan",
+      nina: "Invited Mon 11 Jan",
+      amara: "Told Mon 11 Jan",
+      dev: "Applied Thu 7 Jan",
+      sofia: "Applied Wed 6 Jan",
+      hugo: "Decided Mon 11 Jan, no email",
+      yusuf: "Applied Wed 6 Jan",
     });
     assert.deepEqual([1, 2, 3, 10, 11, 12, 21, 22, 23, 101].map(wordsLib.onTheWaitingList), [
       "First on the waiting list", "Second on the waiting list", "Third on the waiting list", "Tenth on the waiting list",
@@ -429,10 +429,10 @@ describe("3. what the Offers view says", () => {
     const { view } = await load("tess");
     assert.deepEqual(view.rows.map((row) => row.uid), ["ines", "bea", "eli", "nina", "omar", "tariq", "sofia", "yusuf", "dev", "cora", "amara", "hugo", "dina"]);
     // Two past the day: the earliest due first. Two waiting: the earliest day to reply by first.
-    world.db.poke(appPath("bea"), { "result.replyBy": "2027-01-18" });
+    world.db.poke(appPath("bea"), { "result.replyBy": "2027-01-13" });
     assert.deepEqual((await load("tess")).view.rows.slice(0, 2).map((row) => row.uid), ["bea", "ines"]);
-    world.db.poke(appPath("bea"), { "result.replyBy": "2027-02-01" });
-    world.db.poke(appPath("cora"), { reply: null, "result.replyBy": "2027-01-30" });
+    world.db.poke(appPath("bea"), { "result.replyBy": "2027-01-31" });
+    world.db.poke(appPath("cora"), { reply: null, "result.replyBy": "2027-01-24" });
     assert.deepEqual((await load("tess")).view.rows.slice(0, 3).map((row) => row.uid), ["ines", "cora", "bea"]);
   });
 
@@ -586,8 +586,8 @@ describe("4. the page, drawn", () => {
       "Place Any Not emailed Emailed, no answer Accepted Declined",
       "Group Any Not emailed",
       "Name Course review Decision Place Group",
-      "Ines Carvalho Early decision, Mon 18 Jan Course review Read Decision Accepted Place Emailed, no answer Was due Wed 20 Jan Group Not emailed Timings by Wed 3 Feb",
-      "Nina Petrova Invited Mon 18 Jan Course review Read Decision Interview Thu 4 Feb, 2pm Place Not emailed Group Not emailed",
+      "Ines Carvalho Early decision, Mon 11 Jan Course review Read Decision Accepted Place Emailed, no answer Was due Fri 15 Jan Group Not emailed Timings by Sat 6 Feb",
+      "Nina Petrova Invited Mon 11 Jan Course review Read Decision Interview Thu 21 Jan, 3pm Place Not emailed Group Not emailed",
       "Showing 13 of 13, what needs you first. Applicants never see this.",
       "Waiting list 2 Each has been emailed to say so. Offer a place from here by hand, when there’s one to give.",
       "Omar Haddad Read once, average 4.0. Invite to interview : Omar Haddad Offer a place : Omar Haddad",
@@ -647,7 +647,7 @@ describe("5. what the offer step's review left", () => {
   const decisionPath = (uid, intakeId = INTAKE) => `intakeDecisions/${TERM}__${intakeId}__${uid}`;
   const drawn = (at) => renderToStaticMarkup(world.mail[at].react).replace(/&#x27;/g, "’").replace(/&amp;/g, "&");
 
-  /** Bea's place, decided and sent asking for an answer by Wed 3 Feb, its email delivered as `fate` says. */
+  /** Bea's place, decided and sent asking for an answer by Tue 26 Jan, its email delivered as `fate` says. */
   async function placeSent(fate) {
     made.reset(baseSeed());
     assert.equal((await decide("bea", outcome("accept"))).ok, true);
@@ -670,15 +670,15 @@ describe("5. what the offer step's review left", () => {
     const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
     assert.deepEqual([row.kindLabel, row.notTheirs], ["Accepted", null]);
     // The intake's day to reply by moves; the email goes again asking for the day it was sent with.
-    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-05" });
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-23" });
     const entry = world.db.read(decisionPath("bea")).sent[0];
     const again = await resend("tess", "bea", t(8));
     assert.equal(again.ok, true, JSON.stringify(again));
     assert.equal(again.value.emailed, true);
-    assert.ok(drawn(0).includes("Please answer by Wed 3 Feb."), "the day it was sent with");
-    assert.ok(!drawn(0).includes("5 Feb"), "never today's day");
+    assert.ok(drawn(0).includes("Please answer by Tue 26 Jan."), "the day it was sent with");
+    assert.ok(!drawn(0).includes("23 Jan"), "never today's day");
     assert.deepEqual(world.db.read(decisionPath("bea")).sent[0], entry, "the send's entry is as it was");
-    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-02-03");
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-01-26");
   });
 
   test("an address the mail service answered for (suppressed) told them nothing: the email goes with today's day, and that day is kept", async () => {
@@ -686,10 +686,10 @@ describe("5. what the offer step's review left", () => {
     assert.equal(delivery.emailed, false);
     const marker = world.db.read(decisionPath("bea")).emails.s0_0;
     assert.equal(marker.threwAt, undefined, "nothing threw");
-    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-05" });
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-23" });
     assert.equal((await resend("tess", "bea", t(8))).ok, true);
-    assert.ok(drawn(0).includes("Please answer by Fri 5 Feb."));
-    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-02-05");
+    assert.ok(drawn(0).includes("Please answer by Sat 23 Jan."));
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-01-23");
   });
 
   test("a place answered on the person's page is not emailed again, readable answer or not, and Ready to send says so in place of its button", async () => {
@@ -740,7 +740,7 @@ describe("5. what the offer step's review left", () => {
     for (const [letter, ceiling] of [["a", 12 * 1024], ["é", 20 * 1024]]) {
       made.reset(baseSeed());
       const wording = { subject: `${letter.repeat(100)} [course]`.slice(0, 120), body: letter.repeat(4000) };
-      const settings = testedSettings("2027-02-03");
+      const settings = testedSettings("2027-01-26");
       settings.outcomeWording = { accept: wording };
       settings.emailTests.accept = { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint("accept", { outcomeWording: { accept: wording } }) };
       world.db.seed(settingsPath(INTAKE), settings);
@@ -763,11 +763,11 @@ describe("5. what the offer step's review left", () => {
 
   test("the Groups tab's day groups go out says who was promised it, as the intake's Settings does, from the same count", async () => {
     await seeded();
-    // Bea, Ines, Cora and Dina were each promised Wed 3 Feb; Dina gave hers back and is still counted, as Settings counts.
+    // Bea, Ines, Cora and Dina were each promised Sat 6 Feb; Dina gave hers back and is still counted, as Settings counts.
     const setUpLib = await lib("applications", "intakes", "setUp", "model.ts");
     const holders = Object.keys(PEOPLE).map((uid) => world.db.read(appPath(uid))).map((app) => ({ result: app.result ? { outcome: app.result.outcome, groupsBy: app.result.groupsBy ?? null } : null }));
-    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-03"), 4);
-    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-10"), 0);
+    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-06"), 4);
+    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-07"), 0);
     assert.equal(setUpLib.promisedTheDayCount(holders, null), 0);
     const Page = (await loadTs(join(HUB, "groups", "sessions", "page.tsx"))).default;
     const drawAs = async (who) => {
@@ -780,10 +780,10 @@ describe("5. what the offer step's review left", () => {
       }
     };
     for (const who of ["tess", "zach"]) {
-      assert.ok((await drawAs(who)).includes("4 people were promised their group by Wed 3 Feb. Changing this does not tell them."), who);
+      assert.ok((await drawAs(who)).includes("4 people were promised their group by Sat 6 Feb. Changing this does not tell them."), who);
     }
     // The day moved: nobody was promised the day stored now, and nothing is said.
-    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-10" });
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-07" });
     assert.ok(!(await drawAs("tess")).includes("were promised their group"));
   });
 });
