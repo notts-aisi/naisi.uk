@@ -49,6 +49,10 @@ import type { OutcomeEmailKind } from "./words";
  * with its sender's first name as their account reads now, and refused once
  * its time has passed; one sent the older way is the Let’s talk email.
  *
+ * A withdrawal's email goes again with the message it was sent with, kept on
+ * its entry (`./withdraw.ts`), to whoever may send one: a decider of this
+ * intake.
+ *
  * Two of a send's own checks are asked again: a second place's email goes
  * again only from an admin, as it went at first (the intake's lead is told
  * `SECOND_PLACE_ADMIN_ONLY`); and a place's email is not sent again once the
@@ -140,8 +144,17 @@ export async function resendDecisionEmail(
     }
     // An interview sent with a day and a time is the Interview email; one sent with a booking link, the Let’s talk.
     const meeting = outcome === "interview" ? app.result.meeting : null;
-    const kind: OutcomeEmailKind | null =
-      rawSent?.second === true ? "second-place" : invites ? "invitation" : meeting ? "interview" : EMAIL_KIND_OF[outcome];
+    // A withdrawal goes again as it went: its own kind, with the message it was sent with.
+    const withdrawn = last.outcome === "withdrawn";
+    const kind: OutcomeEmailKind | null = withdrawn
+      ? "withdrawn"
+      : rawSent?.second === true
+        ? "second-place"
+        : invites
+          ? "invitation"
+          : meeting
+            ? "interview"
+            : (EMAIL_KIND_OF[outcome] ?? null);
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // A second place is an admin's alone to send, again as at first.
     if (kind === "second-place" && roleOnIntake(actor, facts.access) !== "admin") return refuse(403, SECOND_PLACE_ADMIN_ONLY);
@@ -180,7 +193,8 @@ export async function resendDecisionEmail(
     }
     let wording = settings ? (settings.outcomeWording[kind] ?? null) : null;
     // An invitation a suggestion made, as a second place, carries the admin's own message on the invitation's record.
-    let message = invites ? "" : app.result.message;
+    let message = withdrawn ? (last.withdrawal?.message ?? "") : invites ? "" : app.result.message;
+    if (withdrawn && !message) return refuse(409, NOTHING_TO_SEND_AGAIN);
     if (invites && suggested) {
       const [there, invitationSnap] = await Promise.all([
         tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, suggested.intakeId))),

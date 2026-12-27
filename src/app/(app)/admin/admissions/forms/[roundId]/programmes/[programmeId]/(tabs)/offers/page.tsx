@@ -20,13 +20,17 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * session, a programme of Autumn's combined form and a course people join by
  * invitation are shown "there is no programme here".
  *
- * Nothing is written from this page. Each person's name and the waiting
- * list's two buttons open their application, where the decide panel and the
- * interview dialog are.
+ * Needs you sits above the table: each person past their day to reply by or
+ * after three reminders, with "Remind", "Give more time" and "Withdraw the
+ * offer", and "Remind everyone who hasn't answered". Its buttons press the
+ * deciding routes, which ask everything again; the page itself writes
+ * nothing. Each person's name and the waiting list's two buttons open their
+ * application, where the decide panel and the interview dialog are.
  *
  * THIS PAGE IS NOT UNDER THE "ONE ADMIN USES A PAGE AT A TIME" LEASE, as the
  * Applications tab's other pages are not (`src/features/admin/leaseExempt.ts`):
- * it writes nothing.
+ * every press on it is a route that asks everything again and claims before it
+ * emails.
  */
 export default async function IntakeOffersPage({ params }: { params: Promise<{ roundId: string; programmeId: string }> }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);

@@ -80,6 +80,8 @@ export function categoryOfPlace(place: Pick<Place, "status">): PersonCategory {
     case "declined":
     case "left":
     case "taken-off":
+    // Never drawn: a place withdrawn before it was answered is left off the tab (`intakePeopleView`).
+    case "withdrawn":
       return "gave-back";
   }
 }
@@ -99,6 +101,8 @@ function statusOfPlace(place: Place): PersonStatus {
       return { kind: "left", on: place.endedOn?.words ?? null, by: place.status === "taken-off" ? "staff" : "themselves" };
     case "gave-back":
     case "declined":
+    // Never drawn: see `categoryOfPlace`.
+    case "withdrawn":
       // No reason on an intake's list: their own page reads it, for the lead and admins alone.
       return { kind: "gave-back", reason: null, on: place.endedOn?.words ?? null };
   }
@@ -129,7 +133,8 @@ export function intakePeopleView(input: IntakePeopleInput): PeopleView {
   const rows: (PersonRow & { order: number })[] = [];
   for (const person of view.people) {
     const place = placeIn(person);
-    if (!place) continue;
+    // A place withdrawn before it was answered holds nothing and is in no filter, so it is no row of the tab.
+    if (!place || place.status === "withdrawn") continue;
     const category = categoryOfPlace(place);
     // Somebody who left the run or was taken off it is in no group now, as a combined form's tab draws them.
     const ended = place.status === "left" || place.status === "taken-off";

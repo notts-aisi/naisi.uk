@@ -226,14 +226,24 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
 
 /**
  * Every email an intake words and tests: each outcome's, the interview with a
- * day and a time, the confirmation an applicant is sent when they send an
+ * day and a time, the email that withdraws an offer nobody answered, the
+ * confirmation an applicant is sent when they send an
  * application, and the email that asks the people holding a place to check
  * their week and campuses before groups go out (`free-confirm`, tested only:
  * it has no wording of the intake's own), and the email that asks somebody
  * with no group possible at their campus whether they could get to another
  * (`free-elsewhere`, tested only, the same way).
  */
-export type IntakeEmailKind = IntakeOutcome | "interview" | "invitation" | "reversal" | "second-place" | "confirmation" | "free-confirm" | "free-elsewhere";
+export type IntakeEmailKind =
+  | IntakeOutcome
+  | "interview"
+  | "invitation"
+  | "reversal"
+  | "second-place"
+  | "withdrawn"
+  | "confirmation"
+  | "free-confirm"
+  | "free-elsewhere";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -241,6 +251,7 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "invitation",
   "reversal",
   "second-place",
+  "withdrawn",
   "confirmation",
   "free-confirm",
   "free-elsewhere",

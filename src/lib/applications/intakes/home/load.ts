@@ -13,6 +13,7 @@ import { addDaysToKey, daysBetween, londonDateKey } from "@/lib/courses/weekPlan
 import { OPEN_WEEK_ONE, WEEK_ONE_NOT_READY, weekOneLine } from "@/lib/courses/weekOneLine";
 import { courseNudgeSessionWhere } from "@/lib/email/courseNudgeEmail";
 import { namesInWords, weeklySlotWords } from "@/lib/courses/facilitatingEmail";
+import { offerLinesOf } from "./offerLines";
 import type { SessionUser } from "@/lib/firebase/session";
 import { campusForWeek, sessionModeForWeek } from "@/lib/firestore/courseGroups";
 import { weekDocId } from "@/lib/firestore/courses";
@@ -297,7 +298,7 @@ export function pillsOf(person: PersonOnCourse): { label: string; tone: ChipTone
   for (const role of person.roles) {
     if (role.kind !== "participant") continue;
     const status = role.place.status;
-    if (status === "gave-back" || status === "declined") continue;
+    if (status === "gave-back" || status === "declined" || status === "withdrawn") continue;
     pills.push({ label: "Participant", tone: "neutral" });
     if (status === "offered" || status === "invited") pills.push({ label: status === "offered" ? "Offered" : "Invited", tone: "warning" });
     // Somebody put on the course by hand was never asked whether they are coming: the People tab's own words,
@@ -666,6 +667,8 @@ export async function loadIntakeHome(
   if (waiting > 0 && run) {
     needsYou.push({ key: "requests", tone: "accent", title: programmeRequestsWords(waiting), detail: null, action: { href: requestsForRunPath(run.id), label: OPEN_REQUESTS } });
   }
+  // Offers nobody has answered, from the list already read: each goes to the Offers view.
+  needsYou.push(...offerLinesOf(view.people, user.uid, londonDateKey(now), `${base}/offers`));
   const placing = placingOf(view);
   const toPlace = placing.coming - placing.placed;
   if (run && toPlace > 0 && stage !== "finished" && stage !== "over" && stage !== "cancelled") {

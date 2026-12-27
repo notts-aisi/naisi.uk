@@ -210,8 +210,12 @@ async function coversOf(db: Firestore, runId: string, now: Date): Promise<CoverF
 // The people offered a place
 // ---------------------------------------------------------------------------
 
-/** The results that are a place or an invitation sent: the only applications the list has anybody from. */
-const SENT_OUTCOMES = ["accept", "invitation"];
+/**
+ * The results that are a place or an invitation sent, or a place withdrawn before it was answered: the only
+ * applications the list has anybody from. A withdrawn place is read so the list says so (`withdrawn`, in no filter),
+ * and never as a place.
+ */
+const SENT_OUTCOMES = ["accept", "invitation", "withdrawn"];
 
 /**
  * An intake's applications sent a place or an invitation, by uid: one

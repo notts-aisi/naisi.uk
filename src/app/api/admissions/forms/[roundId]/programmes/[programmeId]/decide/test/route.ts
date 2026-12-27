@@ -5,7 +5,14 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { parseTestKind, parseTestWhere } from "@/lib/applications/intakes/decide/parse";
 import { prepareOutcomeTest, recordOutcomeTest } from "@/lib/applications/intakes/decide/outcomeRecord";
-import { OUTCOME_EMAIL_KINDS, OUTCOME_SAMPLE, OUTCOME_SAMPLE_MOVED, type OutcomeEmailKind } from "@/lib/applications/intakes/decide/words";
+import {
+  OUTCOME_EMAIL_KINDS,
+  OUTCOME_SAMPLE,
+  OUTCOME_SAMPLE_MOVED,
+  WITHDRAWN_SAMPLE,
+  withdrawnMessageTemplate,
+  type OutcomeEmailKind,
+} from "@/lib/applications/intakes/decide/words";
 import { sendIntakeOutcomeTest } from "@/lib/email/intakeOutcome";
 import { NOT_DELIVERED_ME, NOT_DELIVERED_SHARED, testAddressFor } from "@/lib/applications/intakes/testDestination";
 import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";
@@ -17,7 +24,7 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * they did.
  *
  *   POST - `{ kind, to? }`: `to` is the word `me` (the default) or `shared`, never an address; one of "accept", "lets-talk", "interview",
- *          "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place". The body
+ *          "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place", "withdrawn". The body
  *          is checked before any document is read, so a request that says
  *          nothing is a 400 for every session and sends nothing.
  *
@@ -30,7 +37,8 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
  * the session (401); the body (400); who may, decided before anything is sent
  * (404, the one answer for no term, no intake and anybody who is not an admin or that intake's lead). The email goes to the address on the
  * CALLER'S session and nowhere else, its subject marked as a test, drawn with
- * made-up sentences where a person's own words would go. The Interview kind is
+ * made-up sentences where a person's own words would go (a withdrawal's, the
+ * approved words its message box starts from). The Interview kind is
  * two such emails, its two forms, and is recorded only when both went. Only when it was
  * delivered is it recorded, in a transaction that asks again who may and
  * whether the wording is still the one that was sent. Nobody but the caller is
@@ -78,7 +86,8 @@ export async function POST(req: Request, ctx: Ctx) {
         intakeId: programmeId,
         course: prepared.course,
         term: prepared.term,
-        message: sample.message,
+        // A withdrawal's test carries the approved words its message box starts from, with made-up days and name.
+        message: kind === "withdrawn" ? withdrawnMessageTemplate({ ...WITHDRAWN_SAMPLE, course: prepared.course }) : sample.message,
         bookingLink: sample.bookingLink,
         otherCourse: sample.otherCourse,
         firstName: sample.firstName,

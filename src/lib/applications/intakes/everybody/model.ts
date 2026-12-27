@@ -90,6 +90,9 @@ export type CoverSession = {
  *  - `declined`: they said "No thanks" to the invitation.
  *  - `left`: they left the run themselves.
  *  - `taken-off`: staff took them off the run.
+ *  - `withdrawn`: a decider withdrew a place they never answered. It holds no
+ *    place and is in no filter, not even Everybody: there is nothing of theirs
+ *    on the course.
  */
 export type PlaceStatus =
   | "offered"
@@ -100,7 +103,8 @@ export type PlaceStatus =
   | "gave-back"
   | "declined"
   | "left"
-  | "taken-off";
+  | "taken-off"
+  | "withdrawn";
 
 /** The statuses in which somebody holds a place now. */
 export const HOLDING_STATUSES: readonly PlaceStatus[] = ["offered", "coming", "placed", "finished"];
@@ -334,7 +338,7 @@ export type SeatFact = {
 
 /** Where a place stands before the run is asked: what was sent, and what they answered. */
 export type SentPlace = {
-  status: Extract<PlaceStatus, "offered" | "invited" | "coming" | "gave-back" | "declined">;
+  status: Extract<PlaceStatus, "offered" | "invited" | "coming" | "gave-back" | "declined" | "withdrawn">;
   offeredOn: Day | null;
   replyBy: Day | null;
   saidYesOn: Day | null;
@@ -453,6 +457,10 @@ export function intakeSentPlace(application: Pick<IntakeApplicationDoc, "result"
     if (answer === "accepted") return { ...sent, status: "coming", saidYesOn: answeredOn, byInvitation: true };
     if (answer === "declined") return { ...sent, status: "declined", endedOn: answeredOn };
     return { ...sent, status: "invited" };
+  }
+  // A place withdrawn before they answered: offered on the day the place went, ended on the day it was withdrawn.
+  if (result.outcome === "withdrawn") {
+    return { ...sent, status: "withdrawn", offeredOn: dayOfKey(result.offeredOn), replyBy: dayOfKey(result.replyBy), endedOn: offeredOn };
   }
   return null;
 }
@@ -598,8 +606,10 @@ export function filtersOf(roles: readonly HeldRole[], isAdmin: boolean): FilterK
   const status = place?.status ?? null;
   const staff = roles.some((role) => role.kind !== "participant" && role.standing === "holds");
   const gone = status === "gave-back" || status === "declined";
+  // A place withdrawn before it was answered is in no filter: not Everybody, and not the people who gave one back.
+  const ended = gone || status === "withdrawn";
   const out: FilterKey[] = [];
-  if (isAdmin || staff || (place !== null && !gone)) out.push("everybody");
+  if (isAdmin || staff || (place !== null && !ended)) out.push("everybody");
   if (status === "coming" || status === "placed" || status === "finished") out.push("participants");
   if (holds(roles, "facilitator")) out.push("facilitators");
   if (holds(roles, "reviewer")) out.push("reviewers");
@@ -623,6 +633,7 @@ const PLACE_RANK: Record<PlaceStatus, number> = {
   "taken-off": 500,
   "gave-back": 600,
   declined: 600,
+  withdrawn: 600,
 };
 
 /** Where a person comes in the list: who runs the course first, then the people taking it by where their place stands. */

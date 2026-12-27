@@ -2299,6 +2299,34 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake, its lead and sent applications, ahead of the first term whose decisions are sent from these screens.",
   },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind": {
+    reason:
+      "Reminding one person of the offer they have not answered: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with two presses at once and the cap of three, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time": {
+    reason:
+      "Giving one person more time to answer their offer: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with the day moved on the person's own page, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw": {
+    reason:
+      "Withdrawing an offer nobody answered: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with the run's row closed and never deleted, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
+  },
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone": {
+    reason:
+      "Reminding everybody whose offer waits for an answer: executed as the lead and an admin, and refused as a reviewer, a facilitator of the run, the lead of another intake, committee named on nothing, a member, the applicant, signed out and a view-as session, with the email log seeded and the count that changed refused, by tests/intake-offer-chase.test.mjs, with every email door recorded and none sent.",
+    coverWhen:
+      "When the emulator journeys of a lead's decisions send a place and a seeded day passes for it, so a spec can press it from the Offers view's Needs you.",
+  },
   "/api/admissions/forms/[roundId]/course-sets": {
     reason:
       "A per-course term's sections: made by an admin (shared) or an intake's lead (their own), executed by tests/intake-form-builder.test.mjs as every kind of caller, the locks included.",

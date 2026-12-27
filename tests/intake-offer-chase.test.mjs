@@ -1,0 +1,1069 @@
+/**
+ * CHASING AN OFFER NOBODY HAS ANSWERED (run via `npm test`).
+ *
+ * The deciding package, its routes, the Offers view's loader, the decide
+ * panel's reader and the person's own page run for real against a small
+ * in-memory Firestore holding Spring 2027's AGI Strategy intake, with the mail
+ * door recording what it is handed and sending nothing. Held here, as the
+ * intake's lead AND an admin, and refused as everybody else:
+ *
+ * 1. REMIND: once, two presses at once (one email), a fourth refused, a failed
+ *    email not counted, a day to reply by that has passed kept, a promised
+ *    group day that has passed refused, a later offer's own count; the
+ *    record's fields (no address, no words), the email's words exactly.
+ * 2. GIVE MORE TIME: the day moved on the person's own result and page, who
+ *    and when kept on the application and never handed to the person, the
+ *    email's words exactly, a place whose email never went, a passed group
+ *    day refused, two presses one email, not a reminder.
+ * 3. WITHDRAW THE OFFER: the lead and an admin; an answered offer, a seated
+ *    person and an offer with no day to reply by refused; the reason and its
+ *    quiet line; the email's own test; the run's row closed not deleted, the
+ *    counts moved; decided again with no reversal; the pills after; the
+ *    person's page; an email that did not go sent again from Ready to send.
+ * 4. WHO MAY: every press as a reviewer, a facilitator of the run, the other
+ *    intake's lead, a member, the applicant, signed out and in a view-as
+ *    session, each refused and writing nothing.
+ * 5. NEEDS YOU ON THE OFFERS VIEW: each line, singular and plural, after three
+ *    reminders, the count in the row of views, the dialogs' words.
+ * 6. REMIND EVERYONE: each window's count, each reason left out, nobody's own,
+ *    the count that changed, and only counts from the email log.
+ * 7. THE RECORD GOES with the person's account and with the run.
+ * 8. THE PEOPLE LIST: a withdrawn place holds nothing and is in no filter.
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "@react-email/render";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createLoader } from "./lib/tsLoader.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { CAST, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
+import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const KEY = "__intakeOfferChase";
+/** The Admin SDK's sentinels, with the `FieldPath` the account deletion's sweeps ask for. */
+const FIRESTORE = FIELD_VALUE_STUB.replace(
+  "export class Timestamp {}",
+  "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }" +
+    " export class FieldPath { static documentId() { return '__name__'; } }",
+);
+const made = makeWorld(KEY, [
+  ["firebase-admin/firestore", FIRESTORE],
+  // The Offers view's row of views asks the menu's kept count, through the minute cache Next keeps.
+  KEPT_STAND_IN,
+  [
+    "@/lib/firebase/impersonation",
+    "export async function assertNotImpersonating() {\n" +
+      `  return globalThis[${JSON.stringify(KEY)}].viewAs ? globalThis.__intakeOfferChaseNR.json({ error: "view-as" }, { status: 403 }) : null;\n` +
+      "}\n" +
+      `export async function getImpersonator() { return globalThis[${JSON.stringify(KEY)}].viewAs ? { actorUid: 'zach', actorName: 'Zach' } : null; }\n` +
+      "export function markerIsLive(marker, currentUid) { return marker !== null && marker.actorUid !== currentUid; }",
+  ],
+  [
+    "@/lib/rateLimit",
+    "const hits = (globalThis.__intakeOfferChaseHits ??= new Map());\n" +
+      "export function rateLimit(key, max) { const n = (hits.get(key) ?? 0) + 1; hits.set(key, n); return n > max ? { ok: false, retryAfterSeconds: 60 } : { ok: true, retryAfterSeconds: 0 }; }\n" +
+      "export function clientIp(req) { return req.headers.get('x-forwarded-for') ?? 'none'; }",
+  ],
+]);
+const { world, reset, call, everything, formRoute, lib } = made;
+
+const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
+const storeLib = await lib("applications", "intakes", "decide", "store.ts");
+const readLib = await lib("applications", "intakes", "decide", "read.ts");
+const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const wordsLib = await lib("applications", "intakes", "decide", "words.ts");
+const chaseWords = await lib("applications", "intakes", "decide", "chaseWords.ts");
+const chaseLib = await lib("applications", "intakes", "decide", "chase.ts");
+const remindLib = await lib("applications", "intakes", "decide", "remind.ts");
+const moreTimeLib = await lib("applications", "intakes", "decide", "moreTime.ts");
+const withdrawLib = await lib("applications", "intakes", "decide", "withdraw.ts");
+const offersLib = await lib("applications", "intakes", "decide", "offers.ts");
+const standsLib = await lib("applications", "intakes", "decide", "offerStands.ts");
+const outcomeLib = await lib("applications", "intakes", "apply", "outcome.ts");
+const mineLib = await lib("applications", "intakes", "apply", "mine.ts");
+const recordLib = await lib("firestore", "offerReminders.ts");
+const accountDeletion = await lib("firestore", "accountDeletion.ts");
+
+const remindRoute = await formRoute("programmes", "[programmeId]", "decide", "remind");
+const moreTimeRoute = await formRoute("programmes", "[programmeId]", "decide", "more-time");
+const withdrawRoute = await formRoute("programmes", "[programmeId]", "decide", "withdraw");
+const everyoneRoute = await formRoute("programmes", "[programmeId]", "decide", "remind-everyone");
+const resendRoute = await formRoute("programmes", "[programmeId]", "decide", "resend");
+const replyRoute = await formRoute("intakes", "[intakeId]", "application", "reply");
+
+{
+  world.user = null;
+  const probe = await replyRoute
+    .POST(new Request("https://naisi.invalid/api", { method: "POST", body: "{}" }), { params: Promise.resolve({ roundId: TERM, intakeId: INTAKE }) })
+    .catch(() => null);
+  globalThis.__intakeOfferChaseNR = probe?.constructor;
+}
+
+for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"]]) CAST[uid] = session(uid, "member", false, name);
+CAST.nadia ??= session("nadia", "committee", true, "Nadia Hassan");
+CAST.yusuf = CAST.yusuf ?? session("yusuf", "committee", true, "Yusuf Demir");
+CAST.rahul ??= session("rahul", "member", false, "Rahul Mehta");
+
+const NAMES = { bea: "Bea Lindqvist", ines: "Ines Carvalho", cora: "Cora Hale", dina: "Dina Ward", wen: "Wen Zhao" };
+const DAY = 24 * 60 * 60 * 1000;
+/** The suite's own days: places sent in mid January 2027, the course starting in February. */
+const t = (days) => new Date(Date.UTC(2027, 0, 12, 10) + days * DAY);
+const SENT_AT = t(5); // Sun 17 Jan
+const REPLY_BY = "2027-01-22"; // Fri 22 Jan
+const PAST = t(13); // Mon 25 Jan: three days past the day
+/** A day to answer by far ahead of the machine's clock, for the routes, which read it. */
+const LATER = "2099-01-10";
+const P = () => ({ roundId: TERM, programmeId: INTAKE });
+const decisionPath = (uid, intakeId = INTAKE) => `intakeDecisions/${TERM}__${intakeId}__${uid}`;
+const runPath = (runId = RUN.agiSpring) => `courseRuns/${runId}`;
+const SPRING_GROUP = "agi-strategy-spring-2027__grp00021";
+const seatPath = (uid, runId = RUN.agiSpring) => `courseEnrolments/${runId}__${uid}`;
+const rowPath = (uid, runId = RUN.agiSpring) => `courseApplications/${runId}__${uid}`;
+const chasePath = (uid, send = "s0_0") => `courseNudges/${recordLib.offerReminderId(RUN.agiSpring, uid, send)}`;
+const as = (uid) => CAST[uid];
+
+const sentApp = (uid, intakeId = INTAKE, extra = {}) => ({
+  termId: TERM, intakeId, uid, courseId: null, email: `${uid}-zq@example.com`, displayName: NAMES[uid], via: "form",
+  stage: "sent", answers: { [OWN_A]: { explain: "something" } },
+  sharedSnapshot: null, sentAt: t(1), afterDeadline: false, createdAt: t(0), updatedAt: t(1), ...extra,
+});
+
+function testedSettings(intakeId = INTAKE, kinds = wordsLib.OUTCOME_EMAIL_KINDS) {
+  const emailTests = {};
+  for (const kind of kinds) emailTests[kind] = { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) };
+  return { termId: TERM, intakeId, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests, outcomeWording: {}, questionsLockedAt: null };
+}
+
+function seed({ replyBy = REPLY_BY, groupsOut = GROUPS_OUT, apps = ["bea", "ines", "cora"], kinds = wordsLib.OUTCOME_EMAIL_KINDS, places = 24 } = {}) {
+  const base = applySeed({ intake: { places, week1: "2027-02-15" } });
+  for (const uid of apps) base[appPath(uid)] = sentApp(uid);
+  base[settingsPath(INTAKE)] = { ...testedSettings(INTAKE, kinds), ...(replyBy ? { offerReplyBy: replyBy } : {}) };
+  base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO);
+  for (const uid of ["cora", "dina", "yusuf", "rahul"]) base[`users/${uid}`] = userDoc(CAST[uid]);
+  base[runPath()] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15", ...(groupsOut ? { groupsGoOutOn: groupsOut } : {}) });
+  base[`courseGroups/${SPRING_GROUP}`] = groupDoc({ runId: RUN.agiSpring, name: "Group A", facilitatorUids: ["rahul"] });
+  base[runPath(RUN_TWO)] = { ...base[runPath(RUN_TWO)], status: "running", groupsGoOutOn: GROUPS_OUT };
+  return base;
+}
+const fresh = (options) => {
+  globalThis.__intakeOfferChaseHits?.clear();
+  return reset(seed(options));
+};
+
+const accept = { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null };
+const decide = (actor, uid, change = accept, now = t(4)) => storeLib.changeDecision(world.db, as(actor), TERM, INTAKE, uid, change, now);
+
+/** A place decided and sent to `uid`, its email delivered, as a lead would. */
+async function offer(uid, { by = "tess", now = SENT_AT } = {}) {
+  assert.equal((await decide(by, uid, accept, now)).ok, true);
+  const sent = await sendLib.sendDecision(world.db, as(by), TERM, INTAKE, uid, { message: "" }, now);
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  await sendLib.deliverSentDecision(world.db, as(by), TERM, INTAKE, uid, sent.value);
+}
+
+const remind = (who, uid, now = PAST) => remindLib.remindOffer(world.db, as(who), TERM, INTAKE, uid, now);
+const moreTime = (who, uid, day, now = PAST) => moreTimeLib.giveMoreTime(world.db, as(who), TERM, INTAKE, uid, day, now);
+const withdraw = (who, uid, input = { reason: "No answer after the day and three tries.", message: "Hi Bea, we withdrew it." }, now = PAST) =>
+  withdrawLib.withdrawOffer(world.db, as(who), TERM, INTAKE, uid, input, now);
+const plain = (mail) => render(mail.react, { plainText: true });
+const offers = (who, now = PAST) => offersLib.loadOffersView(world.db, as(who), TERM, INTAKE, now);
+
+// ---------------------------------------------------------------------------
+// 1. Remind
+// ---------------------------------------------------------------------------
+
+describe("1. Remind", () => {
+  test("sends the offer again with its days unchanged and the approved line above it, as the lead and as an admin", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      world.mail.length = 0;
+      const done = await remind(who, "bea");
+      assert.equal(done.ok, true, JSON.stringify(done));
+      assert.deepEqual(done.value, { emailed: true, why: null, reminders: 1 });
+      assert.equal(world.mail.length, 1);
+      const [mail] = world.mail;
+      assert.equal(mail.to, "bea-zq@example.com");
+      assert.equal(mail.kind, "offer-reminder");
+      assert.equal(mail.subject, "You’re in: AGI Strategy Fellowship, Spring 2027");
+      const text = await plain(mail);
+      assert.ok(text.includes("Hi Bea,"), text);
+      assert.ok(text.indexOf("A reminder: we haven’t had your answer yet.") < text.indexOf("We’d love you to join us."), "the line is above the offer");
+      // The day to reply by that has passed is kept, as drawn.
+      assert.ok(text.includes("Please answer by Fri 22 Jan."), text);
+      assert.ok(text.includes("Wed 28 Jan"), "the day their group was promised by");
+    }
+  });
+
+  test("the record: one per person and offer, the count, who and when, never an address or a word of the email", async () => {
+    fresh();
+    await offer("bea");
+    await remind("tess", "bea");
+    const stored = world.db.read(chasePath("bea"));
+    assert.equal(stored.kind, "offer-remind-by-hand");
+    assert.deepEqual([stored.termId, stored.intakeId, stored.runId, stored.uid, stored.send], [TERM, INTAKE, RUN.agiSpring, "bea", "s0_0"]);
+    assert.equal(stored.count, 1);
+    assert.equal(stored.byUid, "tess");
+    assert.equal(stored.at.getTime(), PAST.getTime());
+    assert.deepEqual(stored.reminders.map((each) => [each.byUid, each.at.getTime()]), [["tess", PAST.getTime()]]);
+    const flat = JSON.stringify(stored);
+    assert.doesNotMatch(flat, /@/, "no address");
+    assert.doesNotMatch(flat, /reminder: we|join us|Please answer/i, "no words of the email");
+  });
+
+  test("two presses at once send one email; a fourth reminder is refused; each press counts once", async () => {
+    fresh();
+    await offer("bea");
+    world.mail.length = 0;
+    const [one, two] = await Promise.all([remind("tess", "bea"), remind("zach", "bea")]);
+    assert.equal([one, two].filter((each) => each.ok).length, 1, "one went");
+    assert.equal([one, two].find((each) => !each.ok).error, chaseWords.JUST_REMINDED);
+    assert.equal(world.mail.length, 1);
+    // Later presses, past the claim's life: the second and third go, the fourth is refused.
+    assert.equal((await remind("tess", "bea", new Date(PAST.getTime() + DAY))).value.reminders, 2);
+    assert.equal((await remind("tess", "bea", new Date(PAST.getTime() + 2 * DAY))).value.reminders, 3);
+    const fourth = await remind("zach", "bea", new Date(PAST.getTime() + 3 * DAY));
+    assert.deepEqual([fourth.ok, fourth.status, fourth.error], [false, 409, chaseWords.REMINDED_THE_MOST]);
+    assert.equal(world.mail.length, 3);
+    assert.equal(world.db.read(chasePath("bea")).count, 3);
+  });
+
+  test("an email that did not go gives its claim back and is not counted", async () => {
+    for (const fate of ["fail", "suppressed", "held"]) {
+      fresh();
+      await offer("bea");
+      world.mailFate = () => fate;
+      const done = await remind("tess", "bea");
+      assert.equal(done.ok, true);
+      assert.equal(done.value.emailed, false, fate);
+      const stored = world.db.read(chasePath("bea"));
+      assert.equal(stored.count ?? 0, 0, fate);
+      assert.equal(stored.claimedAt, undefined, `${fate}: the claim is given back`);
+      world.mailFate = null;
+      assert.equal((await remind("tess", "bea")).value.reminders, 1, `${fate}: the next press goes at once`);
+    }
+  });
+
+  test("a promised group day that has passed refuses; a later offer to the same person starts its own count", async () => {
+    fresh({ groupsOut: "2027-01-28" });
+    await offer("bea");
+    const gone = await remind("tess", "bea", t(20));
+    assert.equal(gone.ok, false);
+    assert.match(gone.error, /^Groups were due to go out on Thu 28 Jan/);
+    // Withdrawn, then offered again: a new send, a new record, the count afresh.
+    fresh();
+    await offer("bea");
+    for (let n = 0; n < 3; n += 1) assert.equal((await remind("tess", "bea", new Date(PAST.getTime() + n * DAY))).ok, true);
+    assert.equal((await withdraw("tess", "bea")).ok, true);
+    // A new offer asks for a day still to come.
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: LATER });
+    await offer("bea", { now: new Date(PAST.getTime() + 4 * DAY) });
+    const again = await remind("tess", "bea", new Date(PAST.getTime() + 5 * DAY));
+    assert.equal(again.ok, true, JSON.stringify(again));
+    assert.equal(again.value.reminders, 1, "its own count");
+    assert.equal(world.db.read(chasePath("bea", "s0_2")).count, 1);
+    assert.equal(world.db.read(chasePath("bea", "s0_0")).count, 3, "the first offer's record is kept");
+  });
+
+  test("refused for an answered offer, a second place, and while the Accepted email's test is out of date", async () => {
+    fresh();
+    await offer("bea");
+    world.db.poke(appPath("bea"), { reply: { answer: "coming", at: t(6), reason: "" } });
+    assert.equal((await remind("tess", "bea")).error, chaseWords.NOT_WAITING_FOR_AN_ANSWER);
+    world.db.poke(appPath("bea"), { reply: { answer: "a-thing-this-build-cannot-read" } });
+    assert.equal((await remind("tess", "bea")).error, chaseWords.NOT_WAITING_FOR_AN_ANSWER, "an answer nobody can read is an answer");
+    fresh();
+    await offer("bea");
+    const raw = world.db.read(decisionPath("bea"));
+    world.db.poke(decisionPath("bea"), { sent: raw.sent.map((each) => ({ ...each, second: true })) });
+    assert.equal((await remind("tess", "bea")).error, chaseWords.NOT_WAITING_FOR_AN_ANSWER, "a second place keeps its own ways");
+    fresh({ kinds: [] });
+    world.db.poke(settingsPath(INTAKE), { emailTests: testedSettings(INTAKE, ["accept"]).emailTests });
+    await offer("bea");
+    world.db.poke(settingsPath(INTAKE), { emailTests: {} });
+    assert.equal((await remind("tess", "bea")).error, "Send yourself the Accepted test first. Each kind of email needs one test to yourself per intake.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Give more time
+// ---------------------------------------------------------------------------
+
+describe("2. Give more time", () => {
+  test("moves the person's own day, keeps who and when on their application, and sends the offer again with the approved line", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      world.mail.length = 0;
+      const done = await moreTime(who, "bea", "2027-02-02");
+      assert.equal(done.ok, true, JSON.stringify(done));
+      assert.deepEqual(done.value, { replyBy: "Tue 2 Feb", emailed: true, why: null });
+      const app = world.db.read(appPath("bea"));
+      assert.equal(app.result.replyBy, "2027-02-02");
+      assert.equal(app.moreTimeByUid, who);
+      assert.equal(app.moreTimeAt.getTime(), PAST.getTime());
+      // The send's entry keeps the day it went with: "Read the email" is the email as it went.
+      assert.equal(world.db.read(decisionPath("bea")).sent[0].replyBy, REPLY_BY);
+      // The history keeps each one.
+      assert.deepEqual(world.db.read(chasePath("bea")).moreTime.map((each) => [each.replyBy, each.byUid]), [["2027-02-02", who]]);
+      const [mail] = world.mail;
+      assert.equal(mail.kind, "offer-more-time");
+      const text = await plain(mail);
+      assert.ok(text.includes("We’ve given you a little longer: please answer by Tue 2 Feb."), text);
+      assert.ok(text.includes("Please answer by Tue 2 Feb."));
+      assert.ok(!text.includes("Fri 22 Jan"), "never the old day");
+    }
+  });
+
+  test("it is not a reminder; two presses with one day send one email; the same day again is refused", async () => {
+    fresh();
+    await offer("bea");
+    world.mail.length = 0;
+    const [one, two] = await Promise.all([moreTime("tess", "bea", "2027-02-02"), moreTime("zach", "bea", "2027-02-02")]);
+    assert.equal([one, two].filter((each) => each.ok).length, 1);
+    assert.equal([one, two].find((each) => !each.ok).error, chaseWords.SAME_REPLY_BY);
+    assert.equal(world.mail.length, 1);
+    assert.equal(world.db.read(chasePath("bea")).count ?? 0, 0, "no reminder counted");
+    // A day not to come, and one that is not a day.
+    assert.equal((await moreTime("tess", "bea", "2027-01-24")).error, chaseWords.MORE_TIME_NOT_TO_COME);
+    assert.equal((await moreTime("tess", "bea", "soon")).status, 400);
+  });
+
+  test("a place whose email never went, or whose mail call threw, is given more time like any other", async () => {
+    for (const fate of ["suppressed", "fail"]) {
+      fresh();
+      world.mailFate = () => fate;
+      await offer("bea");
+      world.mailFate = null;
+      world.mail.length = 0;
+      const done = await moreTime("tess", "bea", "2027-02-02");
+      assert.equal(done.ok, true, `${fate}: ${JSON.stringify(done)}`);
+      assert.equal(done.value.emailed, true, fate);
+      assert.equal(world.mail.length, 1);
+    }
+  });
+
+  test("a promised group day that has passed refuses, and writes nothing", async () => {
+    fresh({ groupsOut: "2027-01-28" });
+    await offer("bea");
+    const before = everything();
+    const gone = await moreTime("tess", "bea", "2027-02-02", t(20));
+    assert.equal(gone.ok, false);
+    assert.match(gone.error, /^Groups were due to go out on Thu 28 Jan/);
+    assert.equal(everything(), before);
+  });
+
+  test("the person's page says the new day, and nothing the person reads names who gave it", async () => {
+    fresh();
+    await offer("bea");
+    await moreTime("tess", "bea", LATER);
+    const lines = await mineLib.listOwnIntakeApplications(world.db, "bea", new Date());
+    const page = await mineLib.loadOwnApplicationPage(world.db, as("bea"), TERM, INTAKE, new Date());
+    for (const read of [lines, page]) {
+      const flat = JSON.stringify(read);
+      assert.doesNotMatch(flat, /tess/, "no staff id in the person's own payload");
+      assert.doesNotMatch(flat, /moreTime/);
+    }
+    assert.equal(page.state, "sent");
+    assert.equal(page.outcome.kind, "accept");
+    assert.equal(page.outcome.offer.replyBy, "Sat 10 Jan", "their own page says the new day");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Withdraw the offer
+// ---------------------------------------------------------------------------
+
+describe("3. Withdraw the offer", () => {
+  test("the lead and an admin: one further send, a withdrawn result, the row closed and never deleted, the counts moved", async () => {
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      const runBefore = world.db.read(runPath()).applicationCounts ?? {};
+      world.mail.length = 0;
+      const done = await withdraw(who, "bea", { reason: "  Nothing heard after the day.  ", message: "Hi Bea, we offered you a place." });
+      assert.equal(done.ok, true, JSON.stringify(done));
+      assert.deepEqual(done.value, { emailed: true, why: null, placeGivenBack: true });
+      const decision = world.db.read(decisionPath("bea"));
+      assert.equal(decision.outcome, "withdrawn");
+      assert.equal(decision.sent.length, 2, "nothing in sent is taken away");
+      assert.equal(decision.sent[0].outcome, "accept");
+      const entry = decision.sent[1];
+      assert.deepEqual([entry.outcome, entry.byUid, entry.reason, entry.message, entry.replyBy], ["withdrawn", who, "Nothing heard after the day.", "Hi Bea, we offered you a place.", REPLY_BY]);
+      assert.equal(entry.subject, "Your place on AGI Strategy Fellowship");
+      const result = world.db.read(appPath("bea")).result;
+      assert.deepEqual([result.outcome, result.replyBy, result.offeredOn], ["withdrawn", REPLY_BY, "2027-01-17"]);
+      assert.doesNotMatch(JSON.stringify(result), new RegExp(who), "never a staff id on the person's result");
+      assert.doesNotMatch(JSON.stringify(result), /Nothing heard/, "the reason never reaches the person's record");
+      const row = world.db.read(rowPath("bea"));
+      assert.ok(row, "the row is still there");
+      assert.equal(row.status, "withdrawn");
+      const runAfter = world.db.read(runPath()).applicationCounts;
+      assert.equal(runAfter.accepted, (runBefore.accepted ?? 0) - 1 + 0, "accepted moved down");
+      assert.equal(runAfter.withdrawn, (runBefore.withdrawn ?? 0) + 1);
+      const [mail] = world.mail;
+      assert.deepEqual([mail.kind, mail.subject, mail.to], ["offer-withdrawn", "Your place on AGI Strategy Fellowship", "bea-zq@example.com"]);
+      const text = await plain(mail);
+      assert.ok(text.includes("Hi Bea, we offered you a place."));
+      assert.doesNotMatch(text, /Nothing heard/, "the reason is never sent");
+    }
+  });
+
+  test("refused for an answered offer, a seated person, an offer with no day to reply by, a reason missing or too long, and the email untested", async () => {
+    fresh();
+    await offer("bea");
+    world.db.poke(appPath("bea"), { reply: { answer: "coming", at: t(6), reason: "" } });
+    assert.equal((await withdraw("tess", "bea")).error, chaseWords.NOT_WAITING_FOR_AN_ANSWER);
+    fresh();
+    await offer("bea");
+    world.db.seed(seatPath("bea"), { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: SPRING_GROUP, status: "active", role: "learner" });
+    assert.equal((await withdraw("tess", "bea")).error, chaseWords.SEATED_NO_WITHDRAW);
+    fresh({ replyBy: null });
+    await offer("bea");
+    assert.equal((await withdraw("tess", "bea")).error, chaseWords.NO_REPLY_BY_TO_WITHDRAW);
+    fresh();
+    await offer("bea");
+    assert.equal((await withdraw("tess", "bea", { reason: " ", message: "Hi" })).error, chaseWords.WITHDRAW_NEEDS_REASON);
+    assert.equal((await withdraw("tess", "bea", { reason: "x".repeat(501), message: "Hi" })).error, chaseWords.WITHDRAW_REASON_TOO_LONG);
+    assert.equal((await withdraw("tess", "bea", { reason: "Why", message: "" })).error, chaseWords.WITHDRAW_NEEDS_MESSAGE);
+    world.db.poke(settingsPath(INTAKE), { emailTests: testedSettings(INTAKE, ["accept"]).emailTests });
+    assert.equal((await withdraw("tess", "bea")).error, "Send yourself the Offer withdrawn test first. Each kind of email needs one test to yourself per intake.");
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept", "nothing was written");
+  });
+
+  test("not final: decided again with no reversal, and a new place reopens the row", async () => {
+    fresh();
+    await offer("bea");
+    await withdraw("tess", "bea");
+    const later = new Date(PAST.getTime() + DAY);
+    // A hold and a decline are refused: they were told something.
+    assert.equal((await decide("tess", "bea", { kind: "hold", reason: "Later", lookAgainOn: null }, later)).ok, false);
+    assert.equal((await decide("tess", "bea", { ...accept, outcome: "decline" }, later)).ok, false);
+    assert.equal((await decide("tess", "bea", accept, later)).ok, true);
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: LATER });
+    const sent = await sendLib.sendDecision(world.db, as("tess"), TERM, INTAKE, "bea", { message: "" }, later);
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept");
+    assert.equal(world.db.read(rowPath("bea")).status, "accepted", "the row is reopened");
+    assert.equal(world.db.read(decisionPath("bea")).sent.length, 3);
+  });
+
+  test("the pills after: Decision Accepted, Place red Withdrawn by whom and when, Group grey with no line; the person's page", async () => {
+    fresh();
+    await offer("bea");
+    await withdraw("tess", "bea");
+    for (const who of ["tess", "zach"]) {
+      const view = (await offers(who)).view;
+      const row = view.rows.find((each) => each.uid === "bea");
+      assert.deepEqual([row.pills.decision.label, row.pills.decision.tone], ["Accepted", "success"]);
+      assert.deepEqual([row.pills.place.label, row.pills.place.tone, row.pills.place.line], ["Withdrawn", "danger", "By Tess, Mon 25 Jan"]);
+      assert.deepEqual([row.pills.group.label, row.pills.group.tone, row.pills.group.line], ["Not emailed", "neutral", null]);
+      assert.equal(row.line, "Early decision, Sun 17 Jan");
+    }
+    const page = await mineLib.loadOwnApplicationPage(world.db, as("bea"), TERM, INTAKE, new Date());
+    assert.deepEqual(page.outcome, {
+      kind: "withdrawn",
+      said: "We offered you a place on AGI Strategy Fellowship on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer.",
+    });
+    // The person can answer nothing now.
+    const answered = await call("bea", replyRoute.POST, { roundId: TERM, intakeId: INTAKE }, { body: { answer: "coming" } });
+    assert.equal(answered.status, 409);
+  });
+
+  test("an email that did not go is on Ready to send, and goes again with the message it was sent with", async () => {
+    fresh();
+    await offer("bea");
+    world.mailFate = () => "suppressed";
+    const done = await withdraw("tess", "bea", { reason: "Why", message: "Hi Bea, the words as sent." });
+    assert.equal(done.value.emailed, false);
+    world.mailFate = null;
+    const ready = await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE);
+    assert.deepEqual(ready.value.emailNotSent.map((each) => [each.uid, each.kindLabel, each.notTheirs]), [["bea", "Offer withdrawn", null]]);
+    world.mail.length = 0;
+    const again = await call("tess", resendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.emailed, true);
+    assert.equal(world.mail[0].kind, "offer-withdrawn");
+    assert.ok((await plain(world.mail[0])).includes("Hi Bea, the words as sent."));
+  });
+
+  test("the decide panel: the history of the offer, each with who and when, and a withdrawn offer decided again from the panel", async () => {
+    fresh();
+    await offer("bea");
+    await remind("tess", "bea");
+    await moreTime("zach", "bea", "2027-02-02", new Date(PAST.getTime() + DAY));
+    let panel = (await readLib.readDecisionPanel(world.db, as("tess"), TERM, INTAKE, "bea")).value;
+    assert.equal(panel.state, "sent");
+    assert.deepEqual(panel.history, ["Reminded Mon 25 Jan by Tess.", "Given until Tue 2 Feb, on Tue 26 Jan by Zach."]);
+    await withdraw("tess", "bea", { reason: "Gone quiet.", message: "Hi Bea." }, new Date(PAST.getTime() + 2 * DAY));
+    panel = (await readLib.readDecisionPanel(world.db, as("zach"), TERM, INTAKE, "bea")).value;
+    assert.equal(panel.state, "withdrawn");
+    assert.equal(panel.mayInvite, true);
+    assert.ok(panel.offer, "a place can be offered again");
+    assert.deepEqual(panel.history.slice(-2), ["Offer withdrawn Wed 27 Jan by Tess.", "Why, for the team: Gone quiet."]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Who may
+// ---------------------------------------------------------------------------
+
+describe("4. who may press, through the routes", () => {
+  test("the lead and an admin may; a reviewer, a facilitator, the other intake's lead, a member, the applicant and nobody are refused, writing nothing; a view-as session first", async () => {
+    const presses = [
+      [remindRoute, { uid: "bea" }],
+      [moreTimeRoute, { uid: "bea", replyBy: LATER }],
+      [withdrawRoute, { uid: "bea", reason: "Why", message: "Hi Bea" }],
+      [everyoneRoute, { hours: 48, emails: 1 }],
+    ];
+    for (const [route, body] of presses) {
+      fresh();
+      await offer("bea");
+      for (const who of ["lloyd", "rahul", "nadia", "yusuf", "cora", "bea", null]) {
+        const before = everything();
+        world.mail.length = 0;
+        const refused = await call(who, route.POST, P(), { body });
+        assert.ok([401, 403, 404].includes(refused.status), `${who}: ${refused.status} ${JSON.stringify(refused.body)}`);
+        assert.equal(everything(), before, `${who} wrote nothing`);
+        assert.equal(world.mail.length, 0);
+      }
+      const viewAs = await call("tess", route.POST, P(), { body, viewAs: true });
+      assert.equal(viewAs.status, 403, "a view-as session");
+    }
+    for (const who of ["tess", "zach"]) {
+      fresh();
+      await offer("bea");
+      assert.equal((await call(who, remindRoute.POST, P(), { body: { uid: "bea" } })).status, 200, who);
+      assert.equal((await call(who, moreTimeRoute.POST, P(), { body: { uid: "bea", replyBy: LATER } })).status, 200, who);
+      assert.equal((await call(who, withdrawRoute.POST, P(), { body: { uid: "bea", reason: "Why", message: "Hi Bea" } })).status, 200, who);
+    }
+  });
+
+  test("never on their own application: the lead's own offer is not theirs to chase", async () => {
+    fresh({ apps: ["bea", "tess"] });
+    world.db.seed(appPath("tess"), { ...sentApp("bea"), uid: "tess", displayName: "Tess Okoro", email: "tess-zq@example.com" });
+    await offer("tess", { by: "zach" });
+    for (const press of [() => remind("tess", "tess"), () => moreTime("tess", "tess", LATER), () => withdraw("tess", "tess")]) {
+      assert.equal((await press()).status, 404);
+    }
+    assert.equal((await remind("zach", "tess")).ok, true, "an admin may");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Needs you on the Offers view
+// ---------------------------------------------------------------------------
+
+describe("5. Needs you on the Offers view", () => {
+  test("somebody past their day: the line, its three buttons and its dialog; the count in the row of views", async () => {
+    fresh();
+    await offer("bea");
+    const { view } = await offers("tess");
+    const person = view.chase.lines.find((each) => each.kind === "person");
+    assert.deepEqual(person, {
+      kind: "person",
+      uid: "bea",
+      title: "Bea Lindqvist hasn’t answered, 3 days past the date",
+      line: "Offered Sun 17 Jan. The reply was due Fri 22 Jan.",
+      choices: ["remind", "more-time", "withdraw"],
+    });
+    const dialog = view.chase.dialogs.bea;
+    assert.equal(dialog.title, "Bea Lindqvist hasn’t answered");
+    assert.equal(dialog.sent, "Sun 17 Jan, an offer with the group to follow");
+    assert.deepEqual([dialog.replyBy, dialog.replyByAgo], ["Fri 22 Jan", "3 days ago"]);
+    assert.deepEqual(dialog.reminders, []);
+    assert.equal(dialog.remind.line, "Sends the offer again. The date stays Fri 22 Jan.");
+    assert.equal(dialog.withdraw.subject, "Your place on AGI Strategy Fellowship");
+    assert.equal(
+      dialog.withdraw.message,
+      "Hi Bea, we offered you a place on AGI Strategy Fellowship on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer. If you’d still like a place, reply to this email and tell us.",
+    );
+    assert.equal(dialog.withdraw.line, "Tells Bea, and the place goes back: 24 left, not 23.");
+    // The head and the row of views.
+    assert.equal(view.chase.head, `${view.chase.lines.length} ${view.chase.lines.length === 1 ? "thing" : "things"}. Nothing moves or lapses by itself.`);
+    assert.equal(view.counts.offers, view.chase.lines.length);
+    // One day past: singular.
+    const oneDay = (await offers("tess", t(11))).view.chase.lines.find((each) => each.kind === "person");
+    assert.equal(oneDay.title, "Bea Lindqvist hasn’t answered, 1 day past the date");
+    // Not past: no line.
+    assert.equal((await offers("tess", t(9))).view.chase.lines.filter((each) => each.kind === "person").length, 0);
+  });
+
+  test("after three reminders: the line without Remind, whether or not the day has passed", async () => {
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    for (let n = 0; n < 3; n += 1) await remind("tess", "bea", new Date(PAST.getTime() + n * DAY));
+    const { view } = await offers("tess", new Date(PAST.getTime() + 4 * DAY));
+    const person = view.chase.lines.find((each) => each.kind === "person");
+    assert.equal(person.title, "Bea Lindqvist hasn’t answered after 3 reminders");
+    assert.equal(person.line, "Offered Sun 17 Jan. The reply is due Sat 10 Jan.");
+    assert.deepEqual(person.choices, ["more-time", "withdraw"]);
+    assert.equal(view.chase.dialogs.bea.remind, null);
+    assert.equal(view.chase.dialogs.bea.reminders.length, 3);
+    assert.match(view.chase.dialogs.bea.reminders[0], /^Mon 25 Jan, by Tess$/);
+  });
+
+  test("a waiting list and no number of places: the withdraw line's two variants", async () => {
+    fresh({ places: null });
+    await offer("bea");
+    let dialog = (await offers("tess")).view.chase.dialogs.bea;
+    assert.equal(dialog.withdraw.line, "Tells Bea, and the place goes back.");
+    await decide("tess", "ines", { ...accept, outcome: "waiting-list" });
+    await sendLib.sendDecision(world.db, as("tess"), TERM, INTAKE, "ines", { message: "" }, SENT_AT);
+    dialog = (await offers("tess")).view.chase.dialogs.bea;
+    assert.equal(dialog.withdraw.line, "Tells Bea, and the place goes back. Next, you can offer it by hand to Ines Carvalho, first on the waiting list.");
+  });
+
+  test("an offer with no day to reply by is never past it, and its dialog offers no withdrawal", async () => {
+    fresh({ replyBy: null });
+    await offer("bea");
+    for (let n = 0; n < 3; n += 1) await remind("tess", "bea", new Date(PAST.getTime() + n * DAY));
+    const dialog = (await offers("tess", new Date(PAST.getTime() + 4 * DAY))).view.chase.dialogs.bea;
+    assert.equal(dialog.withdraw, null);
+    assert.equal(dialog.withdrawRefusal, chaseWords.NO_REPLY_BY_TO_WITHDRAW);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Remind everyone who hasn't answered
+// ---------------------------------------------------------------------------
+
+/** One row of the email log, as the mail door writes it. */
+const logRow = (n, uid, at, status = "sent") =>
+  world.db.seed(`emailSends/row${n}`, { to: `${uid}-zq@example.com`, sentAt: at, status, kind: "newsletter", subject: "A newsletter", referenceId: "x" });
+
+describe("6. Remind everyone who hasn't answered", () => {
+  test("each window's count, each reason left out, and the line under Needs you at 48 hours", async () => {
+    fresh({ replyBy: LATER, apps: ["bea", "ines", "cora", "dina"] });
+    world.db.seed(appPath("dina"), sentApp("dina"));
+    for (const uid of ["bea", "ines", "cora", "dina"]) await offer(uid);
+    const NOW = PAST;
+    // Bea: last emailed 30 hours ago. Ines: 60 hours ago. Cora: three reminders. Dina: nothing in the log.
+    logRow(1, "bea", new Date(NOW.getTime() - 30 * 3_600_000));
+    logRow(2, "ines", new Date(NOW.getTime() - 60 * 3_600_000));
+    logRow(3, "dina", new Date(NOW.getTime() - 10 * 3_600_000), "suppressed");
+    for (let n = 0; n < 3; n += 1) await remind("tess", "cora", new Date(SENT_AT.getTime() + n * DAY));
+    const { view } = await offers("tess", NOW);
+    const windows = Object.fromEntries(view.chase.everyone.windows.map((each) => [each.hours, each]));
+    // Last emailed MORE than the hours ago: Bea (30 hours) is reached at 24 and left out at 48; Ines (60 hours) at 72.
+    assert.deepEqual(windows[24].rows.map((each) => each.uid).sort(), ["bea", "dina", "ines"]);
+    assert.deepEqual(windows[48].rows.map((each) => each.uid).sort(), ["dina", "ines"]);
+    assert.deepEqual(windows[72].rows.map((each) => each.uid).sort(), ["dina"]);
+    assert.deepEqual(windows[24].leftOut, { lead: "1 person is left out:", reasons: "1 has already had 3 reminders, the most anybody gets for one offer." });
+    assert.deepEqual(windows[48].leftOut, { lead: "2 people are left out:", reasons: "1 was emailed in the last 48 hours and 1 has already had 3 reminders, the most anybody gets for one offer." });
+    assert.deepEqual(windows[72].leftOut, { lead: "3 people are left out:", reasons: "2 were emailed in the last 72 hours and 1 has already had 3 reminders, the most anybody gets for one offer." });
+    const row = windows[48].rows.find((each) => each.uid === "ines");
+    assert.deepEqual(row, { uid: "ines", name: "Ines Carvalho", lastSent: "The offer", when: "Sun 17 Jan", nth: "1st reminder" });
+    const line = view.chase.lines.find((each) => each.kind === "everyone");
+    assert.deepEqual(line, { kind: "everyone", title: "2 people haven’t answered, and were last emailed over 48 hours ago", line: "2 about their place.", count: 2 });
+    assert.equal(view.chase.everyone.first, 48);
+  });
+
+  test("only counts leave the server: no address, no subject, no kind and no moment from the log in the view", async () => {
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    logRow(1, "bea", new Date(PAST.getTime() - 30 * 3_600_000));
+    world.db.poke("emailSends/row1", { subject: "A secret subject line" });
+    const flat = JSON.stringify((await offers("tess")).view);
+    assert.doesNotMatch(flat, /@/);
+    assert.doesNotMatch(flat, /secret subject|newsletter/);
+    assert.ok(!flat.includes(new Date(PAST.getTime() - 30 * 3_600_000).toISOString()));
+  });
+
+  test("the press reads everything again: the count it reaches must be the one shown; each person gets Remind's email through Remind's claim", async () => {
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    await offer("ines");
+    const press = (body, now = PAST) => remindLib.remindEveryone(world.db, as("tess"), TERM, INTAKE, body, now);
+    // Ines was emailed an hour ago since the dialog was opened on two.
+    logRow(1, "ines", new Date(PAST.getTime() - 3_600_000));
+    const changed = await press({ hours: 48, emails: 2 });
+    assert.deepEqual([changed.ok, changed.status, changed.error], [false, 409, remindLib.COUNT_CHANGED]);
+    world.mail.length = 0;
+    const done = await press({ hours: 48, emails: 1 });
+    assert.deepEqual(done.value, { emailed: 1, failed: 0, skipped: 0 });
+    assert.deepEqual(world.mail.map((each) => [each.to, each.kind]), [["bea-zq@example.com", "offer-reminder"]]);
+    assert.equal(world.db.read(chasePath("bea")).count, 1);
+  });
+
+  test("nobody's own: the lead's own offer is in no window for the lead", async () => {
+    fresh({ replyBy: LATER, apps: ["bea", "tess"] });
+    world.db.seed(appPath("tess"), { ...sentApp("bea"), uid: "tess", displayName: "Tess Okoro", email: "tess-zq@example.com" });
+    await offer("bea");
+    await offer("tess", { by: "zach" });
+    const lead = (await offers("tess")).view.chase.everyone.windows.find((each) => each.hours === 48);
+    assert.deepEqual(lead.rows.map((each) => each.uid), ["bea"]);
+    const admin = (await offers("zach")).view.chase.everyone.windows.find((each) => each.hours === 48);
+    assert.deepEqual(admin.rows.map((each) => each.uid).sort(), ["bea", "tess"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The record goes with the account and with the run
+// ---------------------------------------------------------------------------
+
+describe("7. the chase record goes with the person's account and with the run", () => {
+  test("the account's sweep takes theirs and nothing else; the run's destroy drains it by its run", async () => {
+    fresh();
+    await offer("bea");
+    await offer("ines");
+    await remind("tess", "bea");
+    await remind("tess", "ines");
+    const removed = await accountDeletion.deleteCourseHandReminders(world.db, "bea");
+    assert.equal(removed, 1);
+    assert.equal(world.db.read(chasePath("bea")), undefined);
+    assert.ok(world.db.read(chasePath("ines")), "another person's is kept");
+    const deletion = readFileSync(join(ROOT, "src", "lib", "firestore", "courseDeletion.ts"), "utf8");
+    assert.match(deletion, /drainQuery\(db, "courseNudges", byRunId\("courseNudges"\)/, "the run's destroy drains every record by its run");
+    assert.equal(world.db.read(chasePath("ines")).runId, RUN.agiSpring, "and the record carries its run");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The People list
+// ---------------------------------------------------------------------------
+
+describe("8. the People list", () => {
+  test("a withdrawn place holds nothing and is in no filter", async () => {
+    fresh();
+    await offer("bea");
+    await withdraw("tess", "bea");
+    const model = await lib("applications", "intakes", "everybody", "model.ts");
+    const sent = model.intakeSentPlace({ result: outcomeLib.readResult(world.db.read(appPath("bea")).result), reply: null, keptBack: null });
+    assert.equal(sent.status, "withdrawn");
+    assert.equal(model.placeHolds(sent), false);
+    assert.deepEqual(model.filtersOf([{ kind: "participant", from: "application", place: { ...sent, group: null, marks: { secondPlace: false, byInvitation: false } } }], false), []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The words, and what the source promises
+// ---------------------------------------------------------------------------
+
+describe("9. the words and the source", () => {
+  test("the three emails' approved lines, exactly", () => {
+    assert.equal(wordsLib.OFFER_REMINDER_LINE, "A reminder: we haven’t had your answer yet.");
+    assert.equal(wordsLib.moreTimeLine("Tue 2 Feb"), "We’ve given you a little longer: please answer by Tue 2 Feb.");
+    assert.equal(wordsLib.withdrawnSubject("AGI Strategy"), "Your place on AGI Strategy");
+    assert.equal(
+      wordsLib.withdrawnMessageTemplate({ firstName: "Bea", course: "AGI Strategy", offeredOn: "Sun 17 Jan", replyBy: "Fri 22 Jan" }),
+      "Hi Bea, we offered you a place on AGI Strategy on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer. If you’d still like a place, reply to this email and tell us.",
+    );
+  });
+
+  test("the Accepted email's fingerprint is what it was: a chase's line is never in the sample", () => {
+    const lines = wordsLib.outcomeLines("accept", wordsLib.OUTCOME_SAMPLE, null);
+    assert.equal("above" in lines, false);
+    const above = wordsLib.outcomeLines("accept", { ...wordsLib.OUTCOME_SAMPLE, above: wordsLib.OFFER_REMINDER_LINE }, null);
+    assert.equal(above.above, wordsLib.OFFER_REMINDER_LINE);
+    assert.equal(above.preheader, wordsLib.OFFER_REMINDER_LINE);
+  });
+
+  test("the withdrawal's reason box carries the quiet line, and every route asks the view-as guard first", () => {
+    const dialog = stripSource(readFileSync(join(ROOT, "src", "features", "applications", "intakeReview", "ChaseDialog.tsx"), "utf8"));
+    assert.match(dialog, /<MayReadLine id=/);
+    for (const name of ["remind", "more-time", "withdraw", "remind-everyone"]) {
+      const source = readFileSync(join(ROOT, "src", "app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "decide", name, "route.ts"), "utf8");
+      const body = source.slice(source.indexOf("export async function POST"));
+      assert.ok(body.indexOf("assertNotImpersonating()") < body.indexOf("getCurrentUser()"), name);
+    }
+  });
+
+  test("the pure answers: a withdrawn place's pill and a withdrawal's Decision", () => {
+    const withdrawn = standsLib.placeStandsOf({ result: { outcome: "withdrawn", sentAt: PAST, replyBy: REPLY_BY }, reply: null }, "2027-01-25");
+    assert.deepEqual(withdrawn, { state: "withdrawn", tone: "red", on: PAST });
+    assert.equal(standsLib.PLACE_PILL.withdrawn, "Withdrawn");
+    assert.equal(chaseLib.daysBetween("2027-01-22", "2027-01-25"), 3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. The screens, drawn
+// ---------------------------------------------------------------------------
+
+describe("10. Needs you and its dialogs, drawn", () => {
+  globalThis.__chaseH = createElement;
+  const pressed = { buttons: [] };
+  globalThis.__chaseScreens = pressed;
+  const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+  const { loadTs: loadScreen } = createLoader({
+    stubs: new Map([
+      ["server-only", "export {};"],
+      ["next/navigation", "export function useRouter() { return { refresh() {} }; }"],
+      [
+        "@/components/ui/Modal",
+        "export default ({ ariaLabel, onClose, children }) => globalThis.__chaseH('section', { 'data-dialog': ariaLabel }, typeof children === 'function' ? children(() => onClose()) : children);",
+      ],
+      [
+        "@/components/ui/Hydrated",
+        "const words = (children) => [].concat(children).filter((each) => typeof each === 'string').join('');\n" +
+          "export function HydratedButton({ children, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children); }\n" +
+          "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chaseScreens.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick, variant }); return globalThis.__chaseH('button', { type: 'button', disabled: rest.disabled }, children, trailing); }",
+      ],
+      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css"].map((path) => [path, CLASS_NAMES]),
+    ]),
+  });
+  const textOf = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "’").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const API = `/api/admissions/forms/${TERM}/programmes/${INTAKE}/decide`;
+
+  async function chaseView(now = PAST) {
+    fresh();
+    await offer("bea");
+    return (await offers("tess", now)).view;
+  }
+
+  test("the box: Needs you, how many things, each line with its dot and its buttons; nothing drawn with nothing to say", async () => {
+    const view = await chaseView();
+    const Box = (await loadScreen("features/applications/intakeReview/OffersNeedsYou.tsx")).default;
+    pressed.buttons = [];
+    const html = renderToStaticMarkup(createElement(Box, { chase: view.chase, api: view.api }));
+    const plain = textOf(html);
+    for (const words of ["Needs you", view.chase.head, "Bea Lindqvist hasn’t answered, 3 days past the date", "Offered Sun 17 Jan. The reply was due Fri 22 Jan."]) {
+      assert.ok(plain.includes(words), `the box lacks ${words}`);
+    }
+    assert.deepEqual(
+      pressed.buttons.map((each) => each.words).filter((words) => ["Remind", "Give more time", "Withdraw the offer"].includes(words)),
+      ["Remind", "Give more time", "Withdraw the offer"],
+    );
+    assert.match(html, /class="dot" aria-hidden="true"/, "the amber dot, beside the words that say the same");
+    const none = renderToStaticMarkup(createElement(Box, { chase: { ...view.chase, lines: [], head: null }, api: view.api }));
+    assert.equal(none, "");
+  });
+
+  test("the dialog: its box, the three cards with their lines, the stand line, and a main button that follows the choice", async () => {
+    const view = await chaseView();
+    const Dialog = (await loadScreen("features/applications/intakeReview/ChaseDialog.tsx")).default;
+    const draw = (first) => {
+      pressed.buttons = [];
+      const html = renderToStaticMarkup(
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first, untested: view.chase.untested, today: view.chase.today, onDone() {} }),
+      );
+      return { html, plain: textOf(html) };
+    };
+    const remind = draw("remind");
+    for (const words of [
+      "Bea Lindqvist hasn’t answered",
+      "Sent", "Sun 17 Jan, an offer with the group to follow", "Read the email",
+      "Reply by", "Fri 22 Jan", "3 days ago",
+      "Reminders", "None yet",
+      "Remind", "Sends the offer again. The date stays Fri 22 Jan.",
+      "Give more time", "Sends the offer again with the new date.",
+      "Withdraw the offer", "Tells Bea, and the place goes back: 24 left, not 23.",
+      "Until you choose, the offer stands.",
+      "Leave it for now", "Remind and email Bea",
+    ]) assert.ok(remind.plain.includes(words), `the dialog lacks ${words}`);
+    assert.match(remind.html, /data-dialog="Bea Lindqvist hasn’t answered"/);
+    assert.equal(pressed.buttons.find((each) => each.words === "Remind and email Bea").disabled, false);
+    // Give more time: the day to choose, from today, and nothing pressable until one is chosen.
+    const more = draw("more-time");
+    assert.ok(more.plain.includes("New date"));
+    assert.match(more.html, new RegExp(`type="date"[^>]*min="${view.chase.today}"|min="${view.chase.today}"[^>]*type="date"`));
+    assert.equal(pressed.buttons.find((each) => each.words === "Give more time and email Bea").disabled, true);
+    // Withdraw: the reason with the quiet line beside it, the email from the approved words, and its test first.
+    const withdrawn = draw("withdraw");
+    for (const words of [
+      "Why, for the team",
+      "Write this as if the person may read it.",
+      "Kept with the decision and read by this course’s lead and admins. It is never sent.",
+      "Subject", "Your place on AGI Strategy Fellowship",
+      "Your message to them",
+      "Withdraw the offer and email Bea",
+    ]) assert.ok(withdrawn.plain.includes(words), `the withdrawal lacks ${words}`);
+    assert.ok(withdrawn.html.includes("Hi Bea, we offered you a place on AGI Strategy Fellowship on Sun 17 Jan"), "the message box starts from the approved words");
+    assert.match(withdrawn.html, /aria-describedby="chase-reason-bea-quiet chase-reason-bea-hint"/);
+    assert.equal(pressed.buttons.find((each) => each.words === "Withdraw the offer and email Bea").disabled, true, "no reason yet");
+  });
+
+  test("the withdrawal's email untested: the dialog says so and offers the test, and the press waits for it", async () => {
+    fresh();
+    await offer("bea");
+    world.db.poke(settingsPath(INTAKE), { emailTests: testedSettings(INTAKE, ["accept"]).emailTests });
+    const view = (await offers("tess")).view;
+    const Dialog = (await loadScreen("features/applications/intakeReview/ChaseDialog.tsx")).default;
+    pressed.buttons = [];
+    const plain = textOf(
+      renderToStaticMarkup(
+        createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "withdraw", untested: view.chase.untested, today: view.chase.today, onDone() {} }),
+      ),
+    );
+    assert.ok(plain.includes("Send yourself the Offer withdrawn test first. Each kind of email needs one test to yourself per intake."));
+    assert.ok(pressed.buttons.some((each) => each.words === "Send me the Offer withdrawn test"));
+  });
+
+  test("Remind everyone, drawn: the three windows with their counts, 48 chosen, the table, who is left out and why, and the button's count", async () => {
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    await offer("ines");
+    logRow(1, "bea", new Date(PAST.getTime() - 30 * 3_600_000));
+    const view = (await offers("tess")).view;
+    const Dialog = (await loadScreen("features/applications/intakeReview/RemindEveryoneDialog.tsx")).default;
+    pressed.buttons = [];
+    const html = renderToStaticMarkup(createElement(Dialog, { open: true, onClose() {}, api: API, everyone: view.chase.everyone, untested: null, onDone() {} }));
+    const plain = textOf(html);
+    for (const words of [
+      "Remind everyone who hasn’t answered",
+      "Last emailed more than",
+      "24 hours ago", "2 people", "48 hours ago", "1 person", "72 hours ago",
+      "Who gets it", "Last sent", "When", "This will be",
+      "Ines Carvalho", "The offer", "Sun 17 Jan", "1st reminder",
+      "1 person is left out:", "1 was emailed in the last 48 hours.",
+      "Each person gets their own offer again, with one line above it: “A reminder: we haven’t had your answer yet.”",
+      "Each person’s button opens their own page.",
+      "Cancel", "Remind 1 person",
+    ]) assert.ok(plain.includes(words), `the dialog lacks ${words}`);
+    assert.ok(!plain.includes("Bea Lindqvist"), "Bea was emailed in the last 48 hours: not in the table at 48");
+    // It opens on 48 hours: that window's radio, and no other, is ticked.
+    assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+    assert.match(html, /name="remind-everyone-hours" checked=""\/>(?:(?!<label).)*48 hours ago/);
+  });
+});
+
+describe("10b. the dialogs' presses", () => {
+  const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+  const pressed = { buttons: [], dismissed: 0 };
+  globalThis.__chasePress = pressed;
+  globalThis.__chasePressH = createElement;
+  const { loadTs: loadScreen } = createLoader({
+    stubs: new Map([
+      ["server-only", "export {};"],
+      ["next/navigation", "export function useRouter() { return { refresh() {} }; }"],
+      [
+        "@/components/ui/Modal",
+        "export default ({ ariaLabel, onClose, children }) => globalThis.__chasePressH('section', { 'data-dialog': ariaLabel }, typeof children === 'function' ? children(() => { globalThis.__chasePress.dismissed += 1; onClose(); }) : children);",
+      ],
+      [
+        "@/components/ui/Hydrated",
+        "const words = (children) => [].concat(children).filter((each) => typeof each === 'string').join('');\n" +
+          "export function HydratedButton({ children, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children); }\n" +
+          "export function HydratedUiButton({ children, trailing, variant, size, ...rest }) { globalThis.__chasePress.buttons.push({ words: words(children), disabled: rest.disabled === true, press: rest.onClick }); return globalThis.__chasePressH('button', { type: 'button' }, children, trailing); }",
+      ],
+      ...["./decide.module.css", "./chase.module.css", "./ChoiceCards.module.css", "./OptionRow.module.css", "./Input.module.css", "./MayReadLine.module.css", "./Chip.module.css", "./Button.module.css"].map((path) => [path, CLASS_NAMES]),
+    ]),
+  });
+  const API = `/api/admissions/forms/${TERM}/programmes/${INTAKE}/decide`;
+
+  /** Presses `button`, with the route stood in answering `answer`, and says what was asked of it and what was told. */
+  async function press(button, answer) {
+    const calls = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: answer.status === 200, status: answer.status, json: async () => answer.body };
+    };
+    try {
+      button.press();
+      for (let tick = 0; tick < 6; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      globalThis.fetch = real;
+    }
+    return calls;
+  }
+
+  test("Remind presses its route with the person, and tells what happened; a refusal is said in the server's words", async () => {
+    fresh();
+    await offer("bea");
+    const view = (await offers("tess")).view;
+    const Dialog = (await loadScreen("features/applications/intakeReview/ChaseDialog.tsx")).default;
+    const told = [];
+    pressed.buttons = [];
+    pressed.dismissed = 0;
+    renderToStaticMarkup(
+      createElement(Dialog, { open: true, onClose() {}, api: API, dialog: view.chase.dialogs.bea, first: "remind", untested: view.chase.untested, today: view.chase.today, onDone: (words) => told.push(words) }),
+    );
+    const button = pressed.buttons.find((each) => each.words === "Remind and email Bea");
+    const calls = await press(button, { status: 200, body: { ok: true, emailed: true, why: null, reminders: 1 } });
+    assert.deepEqual(calls, [{ url: `${API}/remind`, method: "POST", body: { uid: "bea" } }]);
+    assert.deepEqual(told, ["Bea was reminded by email."]);
+    assert.equal(pressed.dismissed, 1);
+  });
+
+  test("Remind everyone presses its route with the hours and the count it showed, and says how many were reminded", async () => {
+    fresh({ replyBy: LATER });
+    await offer("bea");
+    const view = (await offers("tess")).view;
+    const Dialog = (await loadScreen("features/applications/intakeReview/RemindEveryoneDialog.tsx")).default;
+    const told = [];
+    pressed.buttons = [];
+    renderToStaticMarkup(createElement(Dialog, { open: true, onClose() {}, api: API, everyone: view.chase.everyone, untested: null, onDone: (words) => told.push(words) }));
+    const button = pressed.buttons.find((each) => each.words === "Remind 1 person");
+    const calls = await press(button, { status: 200, body: { ok: true, emailed: 1, failed: 0, skipped: 0 } });
+    assert.deepEqual(calls, [{ url: `${API}/remind-everyone`, method: "POST", body: { hours: 48, emails: 1 } }]);
+    assert.deepEqual(told, ["1 person was reminded by email."]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. The intake's home
+// ---------------------------------------------------------------------------
+
+describe("11. the home's Needs you lines about offers", () => {
+  const offerLines = async () => (await lib("applications", "intakes", "home", "offerLines.ts")).offerLinesOf;
+  const person = (uid, name, replyBy, offeredOn = { key: "2027-01-17", words: "Sun 17 Jan" }, status = "offered") => ({
+    uid,
+    name,
+    email: null,
+    isAdmin: false,
+    filters: [],
+    roles: [{ kind: "participant", from: "application", place: { status, offeredOn, replyBy, saidYesOn: null, group: null, endedOn: null, marks: { secondPlace: false, byInvitation: false }, placeWithoutOffer: false, noApplication: false, applicationKeptBack: false } }],
+  });
+  const day = (key, words) => ({ key, words });
+  const HREF = "/x/offers";
+
+  test("past the date as the Offers view says it; due tomorrow; and the rest in one line, singular and plural, each to the Offers view", async () => {
+    const lines = (await offerLines())(
+      [
+        person("bea", "Bea Lindqvist", day("2027-01-22", "Fri 22 Jan")),
+        person("ines", "Ines Carvalho", day("2027-01-26", "Tue 26 Jan")),
+        person("cora", "Cora Hale", day("2027-02-02", "Tue 2 Feb")),
+        person("dina", "Dina Ward", day("2027-02-02", "Tue 2 Feb")),
+        person("wen", "Wen Zhao", day("2027-02-02", "Tue 2 Feb"), undefined, "coming"),
+        person("tess", "Tess Okoro", day("2027-01-20", "Wed 20 Jan")),
+      ],
+      "tess",
+      "2027-01-25",
+      HREF,
+    );
+    assert.deepEqual(lines, [
+      { key: "offer-past:bea", tone: "warning", title: "Bea Lindqvist hasn’t answered, 3 days past the date", detail: "Offered Sun 17 Jan. The reply was due Fri 22 Jan.", action: { href: HREF, label: "See the offer" } },
+      { key: "offer-tomorrow:ines", tone: "warning", title: "Ines Carvalho’s reply is due tomorrow", detail: "Offered a place early on Sun 17 Jan. No answer yet.", action: { href: HREF, label: "See the offer" } },
+      { key: "offers-waiting", tone: "warning", title: "2 offers are waiting for a reply", detail: "Cora Hale and Dina Ward have until Tue 2 Feb.", action: { href: HREF, label: "See both" } },
+    ]);
+    const one = (await offerLines())([person("cora", "Cora Hale", day("2027-02-02", "Tue 2 Feb"))], "tess", "2027-01-25", HREF);
+    assert.deepEqual([one[0].title, one[0].detail, one[0].action.label], ["1 offer is waiting for a reply", "Cora Hale has until Tue 2 Feb.", "See the offer"]);
+    const many = (await offerLines())(
+      ["a", "b", "c", "d"].map((uid, at) => person(uid, `Person ${uid}`, at < 3 ? day("2027-02-02", "Tue 2 Feb") : day("2027-02-05", "Fri 5 Feb"))),
+      "tess",
+      "2027-01-25",
+      HREF,
+    );
+    assert.deepEqual([many[0].title, many[0].detail, many[0].action.label], ["4 offers are waiting for a reply", "The first reply is due Tue 2 Feb.", "See the 4"]);
+    const same = (await offerLines())(["a", "b", "c"].map((uid) => person(uid, `Person ${uid}`, day("2027-02-02", "Tue 2 Feb"))), "tess", "2027-01-25", HREF);
+    assert.equal(same[0].detail, "Person a, Person b and 1 more have until Tue 2 Feb.");
+    const none = (await offerLines())([person("a", "Person a", null)], "tess", "2027-01-25", HREF);
+    assert.equal(none[0].detail, "No day to reply by was set.");
+    assert.deepEqual((await offerLines())([], "tess", "2027-01-25", HREF), []);
+  });
+
+  test("on the home itself, for the lead and an admin, from the list it already reads", async () => {
+    fresh();
+    await offer("bea");
+    const home = await lib("applications", "intakes", "home", "load.ts");
+    for (const who of ["tess", "zach"]) {
+      const answer = await home.loadIntakeHome(world.db, as(who), TERM, INTAKE, PAST);
+      assert.equal(answer.status, "ok", `${who}: ${answer.status}`);
+      const line = answer.home.needsYou.find((each) => each.key === "offer-past:bea");
+      assert.ok(line, `${who}: ${JSON.stringify(answer.home.needsYou.map((each) => each.key))}`);
+      assert.equal(line.title, "Bea Lindqvist hasn’t answered, 3 days past the date");
+      assert.equal(line.action.href, `/admin/admissions/forms/${TERM}/programmes/${INTAKE}/offers`);
+    }
+  });
+});

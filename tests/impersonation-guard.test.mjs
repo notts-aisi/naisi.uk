@@ -356,6 +356,11 @@ const MUST_GUARD = [
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview/route.ts", "decides an interview with a day, a time and a place or a link, writes the person's own application and emails them, in the decider's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/applications/[uid]/assess/route.ts", "sends an application's answers to Pangram or Claude and keeps what comes back, in an admin's own name"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend/route.ts", "sends a sent decision's email to a person again"],
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind/route.ts", "emails a person their offer again as a reminder and counts it on the offer's record, in the presser's own name"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/more-time/route.ts", "moves the day a person's offer asks to be answered by, on their own result, and emails them, in the presser's own name"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/withdraw/route.ts", "withdraws an offer a person never answered, writes their own result, closes their place on the run and emails them, in the presser's own name"],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/remind-everyone/route.ts", "emails everybody whose offer waits for an answer a reminder, counted on each offer's record, in the presser's own name"],
   ["src/app/api/admissions/forms/[roundId]/question-preview/route.ts", "reads a question's text as segments for a decider; writes nothing, and is refused in a view-as session with the rest"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/route.ts", "changes what applicants are shown about a programme, the wording of its emails, and closes it"],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/roles/route.ts", "names a programme's lead and reviewers, which grants access to applications"],

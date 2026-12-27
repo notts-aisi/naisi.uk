@@ -1,0 +1,30 @@
+"use client";
+
+import { DecideError, decideApiOf } from "./decideClient";
+
+/**
+ * The Offers view's one door to the routes that chase an offer nobody has answered: Remind, Give more time, Withdraw
+ * the offer and Remind everyone who hasn't answered. A refusal is thrown carrying the server's own sentence
+ * (`DecideError`), as the deciding screens' own door does.
+ */
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* an empty body, or a proxy's error page */
+  }
+  if (!res.ok) throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+  return payload as T;
+}
+
+export type Chased = { ok: true; emailed: boolean; why: string | null };
+
+export const pressRemind = (api: string, uid: string) => post<Chased & { reminders: number }>(`${decideApiOf(api)}/remind`, { uid });
+export const pressMoreTime = (api: string, uid: string, replyBy: string) => post<Chased & { replyBy: string }>(`${decideApiOf(api)}/more-time`, { uid, replyBy });
+export const pressWithdraw = (api: string, uid: string, reason: string, message: string) =>
+  post<Chased & { placeGivenBack: boolean }>(`${decideApiOf(api)}/withdraw`, { uid, reason, message });
+export const pressRemindEveryone = (api: string, hours: number, emails: number) =>
+  post<{ ok: true; emailed: number; failed: number; skipped: number }>(`${decideApiOf(api)}/remind-everyone`, { hours, emails });

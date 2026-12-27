@@ -12,9 +12,11 @@ type Props = {
  * What a person is sent when a decision on their application to an intake of a
  * per-course term is sent: a place, an invitation to talk, an interview with a
  * day and a time, another course's name, an invitation to an invitation-only
- * course, the waiting list, a kind no, a reversal and a second place. One
- * template for all nine, because they differ only in their words. A place's
- * two choices are buttons that open the person's own page, and nothing more.
+ * course, the waiting list, a kind no, a reversal, a second place and an
+ * offer withdrawn. One template for all ten, because they differ only in their
+ * words. A place's two choices are buttons that open the person's own page,
+ * and nothing more; a place sent again to chase an answer has one line above
+ * it.
  *
  * EVERY SENTENCE COMES FROM `outcomeLines`
  * (`src/lib/applications/intakes/decide/words.ts`), and this file writes none
@@ -40,6 +42,7 @@ export default function ApplicationOutcomeEmail({ lines, applicationUrl }: Props
         </Text>
       }
     >
+      {lines.above ? <Text style={paragraph}>{lines.above}</Text> : null}
       <Text style={paragraph}>{lines.received}</Text>
       {lines.card ? (
         <Section style={card}>

@@ -10,7 +10,7 @@ import { admissionApplicationUrl } from "@/lib/email/admissionEmails";
 import { sendEmail } from "@/lib/email/send";
 
 /**
- * THE NINE EMAILS A DECISION SENDS, and the two ways each is sent: to the
+ * THE TEN EMAILS A DECISION SENDS, and the two ways each is sent: to the
  * person, when a send commits (`sendIntakeOutcome`), and as a test to a
  * decider's own address (`sendIntakeOutcomeTest`). Both draw the same email
  * from the same words (`outcomeLines`), so a test is exactly what a person
@@ -18,7 +18,10 @@ import { sendEmail } from "@/lib/email/send";
  *
  * TRANSACTIONAL: each answers a decision somebody pressed send on, and
  * consults no notification preference (`tests/notification-classification.test.mjs`).
- * None is sent for a hold or a decline. Every one goes with the site's own
+ * None is sent for a hold or a decline. A place sent again to chase an answer
+ * (a reminder, more time) is the Accepted email with one line above it, and is
+ * logged as what it is (`offer-reminder`, `offer-more-time`), as a withdrawn
+ * offer's email is (`offer-withdrawn`). Every one goes with the site's own
  * reply address (`sendEmail`'s default), never a person's: a reply to the
  * waiting list or to an interview reaches the society's inbox.
  */
@@ -45,6 +48,13 @@ type Args = {
   moved?: boolean;
   /** A place's days, as the site says them: the Accepted email is never drawn without the day its group is promised by. */
   offer?: { week1: string; groupsBy: string; replyBy: string } | null;
+  /** A place's email sent again to chase an answer: the one line above it (a reminder's, or more time's). */
+  above?: string;
+  /**
+   * What the log calls a place's email sent again to chase an answer: a reminder, or more time. Every other send of
+   * these emails is an `application` row, and an offer withdrawn an `offer-withdrawn` one.
+   */
+  chase?: "reminder" | "more-time";
 };
 
 /** Said when an Interview email is asked for with no day, time and place: it is never drawn half. */
@@ -69,8 +79,10 @@ function valuesOf(args: Args): OutcomeValues {
     senderName: args.senderName ?? "",
     moved: args.moved === true,
     offer: args.offer ?? null,
+    ...(args.above ? { above: args.above } : {}),
   };
 }
+
 
 /** The email as it is drawn for these values: the words, and the address they carry. */
 export function drawOutcome(args: Args) {
@@ -102,7 +114,16 @@ export async function sendIntakeOutcome(args: Args) {
     to: args.to,
     subject: lines.subject,
     react: ApplicationOutcomeEmail({ lines, applicationUrl: values.applicationUrl }),
-    kind: "application",
+    // The log says what each was without its subject: an offer withdrawn, a place sent again to chase an answer, or
+    // the rest of a decision's emails.
+    kind:
+      args.kind === "withdrawn"
+        ? "offer-withdrawn"
+        : args.kind === "accept" && args.chase === "reminder"
+          ? "offer-reminder"
+          : args.kind === "accept" && args.chase === "more-time"
+            ? "offer-more-time"
+            : "application",
     actorUid: args.actorUid,
     referenceId: `${args.termId}__${args.intakeId}`,
   });

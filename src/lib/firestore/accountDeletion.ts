@@ -54,6 +54,7 @@ import { HAND_REMINDERS_COLLECTION, HAND_REMINDER_KIND } from "./courseHandRemin
 import { FREE_ASK_KIND } from "./courseFreeAsks";
 import { ELSEWHERE_ASK_KIND } from "./courseElsewhereAsks";
 import { heldBackUnnamed, heldBackWithout } from "@/lib/applications/intakes/placing/heldBack";
+import { OFFER_REMINDER_KIND } from "./offerReminders";
 import { COURSE_FEEDBACK_COLLECTION, COURSE_FEEDBACK_SENDS_COLLECTION } from "./courseFeedback";
 import { COURSE_WORK_RATINGS_COLLECTION } from "./courseWorkRatings";
 import { COURSE_PREDICTIONS_COLLECTION } from "./coursePredictions";
@@ -244,8 +245,10 @@ export type AccountDeletionSummary = {
    * When this account was last reminded by hand about each of its weeks, and
    * who pressed (`courseNudges`, kind `week-remind-by-hand`); and how often it
    * was asked to check its week and campuses before groups went out (kind
-   * `free-confirm-reminder`). Deleted: each record is about this account
-   * alone, as the automatic reminders' markers are.
+   * `free-confirm-reminder`); and how an offer it never answered was chased,
+   * reminders and more time (kind `offer-remind-by-hand`). Deleted: each
+   * record is about this account alone, as the automatic reminders' markers
+   * are.
    */
   courseHandRemindersDeleted: number;
   /**
@@ -1271,7 +1274,9 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
  * the asks to check their week and campuses before groups go out (kind
  * `free-confirm-reminder`, described in `courseFreeAsks.ts`), and of the
  * asks whether they can get to another campus (kind `campus-elsewhere-ask`,
- * described in `courseElsewhereAsks.ts`), on every run.
+ * described in `courseElsewhereAsks.ts`), and of the chasing of an offer they
+ * never answered (kind `offer-remind-by-hand`, described in
+ * `offerReminders.ts`), on every run.
  * Found by the one equality on `uid` and told apart by their kinds: the other
  * records in the collection that carry a `uid` are not this sweep's. A
  * reminder or an ask this account pressed for somebody else keeps its record,
@@ -1279,7 +1284,7 @@ export async function deleteCourseWeekWork(db: Firestore, uid: string): Promise<
  */
 export async function deleteCourseHandReminders(db: Firestore, uid: string): Promise<number> {
   const snap = await db.collection(HAND_REMINDERS_COLLECTION).where("uid", "==", uid).get();
-  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND];
+  const kinds: unknown[] = [HAND_REMINDER_KIND, FREE_ASK_KIND, ELSEWHERE_ASK_KIND, OFFER_REMINDER_KIND];
   const mine = snap.docs.filter((doc) => kinds.includes((doc.data() ?? {}).kind));
   for (let at = 0; at < mine.length; at += 400) {
     const batch = db.batch();

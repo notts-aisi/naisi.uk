@@ -563,6 +563,14 @@ const REGISTRY = {
   "src/lib/applications/intakes/decide/sendOne.ts#sendIntakeOutcome": T(
     "The call site of those emails: once per send, after the send's transaction has committed, behind a claimed marker on the decision so a retry or a second press cannot send it twice.",
   ),
+  // ADDED (December 2026): chasing an offer nobody has answered. Each is an `offer-reminder` or `offer-more-time` row
+  // in the email log, and the withdrawal's email goes through the call site above (`offer-withdrawn`).
+  "src/lib/applications/intakes/decide/remind.ts#sendIntakeOutcome": T(
+    "The call site of a reminder about one offer the person has not answered: their own offer sent again, with one line above it, once per press, after a transaction that asked who may and claimed the offer's chase record, so two presses send one email; at most three for one offer. It answers an offer they were sent and consults no notification preference, as the offer itself did not.",
+  ),
+  "src/lib/applications/intakes/decide/moreTime.ts#sendIntakeOutcome": T(
+    "The call site of more time to answer one offer: the person's own offer sent again with the later day and one line above it, once, after the transaction that moved the day has committed, behind a claimed marker on the offer's chase record. It answers an offer they were sent and consults no notification preference.",
+  ),
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts#sendIntakeOutcomeTest": T(
     "The call site of the test: an admin or the intake's lead presses \"Send me the test\" for one kind, and it goes to the address on their own session and nobody else.",
   ),

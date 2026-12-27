@@ -146,6 +146,11 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/* What happened to an offer since it was sent, one line each. */
+.history {
+  margin: 0;
+  padding-left: var(--space-4);
+}
 /* "Invite to interview", inside the kit's Modal. */
 .dialog {
   display: flex;
