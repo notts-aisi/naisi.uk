@@ -905,8 +905,20 @@ describe("7. the leaving survey", () => {
         "We keep your work so far. If you think this is a mistake, or you’d like to talk about it, reply to this email and it reaches the NAISI team." +
         FOOTER,
     );
+    // The address is a link in the email, as its other links are, and the plain address in its plain part.
+    const link = `https://naisi.invalid/survey/${token}`;
+    const html = await render(world.mail[0].react);
+    assert.deepEqual(
+      [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].filter((m) => m[1].includes("/survey/")).map((m) => [m[1], m[2]]),
+      [[link, link]],
+    );
+    assert.match(html, new RegExp(`If you have two minutes, we’d be glad to know how it went: <a href="${link}"`));
+    const plain = await render(world.mail[0].react, { plainText: true });
+    assert.ok(plain.includes(`If you have two minutes, we’d be glad to know how it went: ${link}\n`), plain);
+    assert.equal(plain.split(link).length - 1, 1, "the plain part says the address once");
     // The facilitators' email never carries it.
     assert.ok(!(await emailText(world.mail[1])).includes("/survey/"));
+    assert.doesNotMatch(await render(world.mail[1].react, { plainText: true }), /\/survey\//);
   });
 
   test("one open, not chosen: no row and no line", async () => {

@@ -21,7 +21,6 @@ import {
   cleanTeamReason,
   flagPart,
   intakeSheetWords,
-  surveyEmailLine,
   surveyPart,
   surveyNotAddedWords,
   type IntakePress,
@@ -877,7 +876,7 @@ export async function POST(req: Request, ctx: Ctx) {
   // An intake's leaving survey, when chosen and open at the transaction: their own row and link, made now, after the
   // commit. Somebody who already has a row keeps it; somebody who answered it already is not asked again. When it
   // cannot be made, their email goes without the line and what the press came to says so.
-  let surveyLine: string | null = null;
+  let surveyLink: string | null = null;
   let surveyMissed = false;
   // Set inside the transaction's callback, which the compiler does not follow.
   if (intake && (surveyChosen as boolean)) {
@@ -887,12 +886,12 @@ export async function POST(req: Request, ctx: Ctx) {
     } catch (err) {
       console.error("[courses remove] leaving survey row failed", runId, uid, err);
     }
-    if (reached?.link && !reached.answered) surveyLine = surveyEmailLine(reached.link);
+    if (reached?.link && !reached.answered) surveyLink = reached.link;
     else if (!reached?.answered) surveyMissed = true;
   }
 
   // The person, their group's facilitators and each visit's host's, told after the commit.
-  const emails = await sendTakeOffEmails(done, { actorUid: actor.uid, runId, runLabel: run.label, asked, line: typed.value, surveyLine });
+  const emails = await sendTakeOffEmails(done, { actorUid: actor.uid, runId, runLabel: run.label, asked, line: typed.value, surveyLink });
   const said = doneWords({
     firstName: done.facts.firstName,
     programmeName,

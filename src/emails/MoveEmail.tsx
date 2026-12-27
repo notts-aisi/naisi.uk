@@ -14,6 +14,12 @@ type Props = {
   link: string;
   /** That the email is automated and why it was sent, or "" for none (the person's own has none). */
   footnote: string;
+  /**
+   * An absolute address that one of `lines` ends with, drawn there as a link
+   * as the button's own address is; absent or "" for none. Only the take-off
+   * email hands one (the person's link to an intake's leaving survey).
+   */
+  lineLink?: string;
 };
 
 /**
@@ -27,13 +33,22 @@ type Props = {
  * sentence is the sender's (`src/lib/courses/staffMove/words.ts`), so the
  * subject and the body cannot disagree; this file lays them out.
  */
-export default function MoveEmail({ subject, recipientName, lines, buttonLabel, link, footnote }: Props) {
+export default function MoveEmail({ subject, recipientName, lines, buttonLabel, link, footnote, lineLink = "" }: Props) {
   return (
     <EmailChrome subject={subject} greeting={recipientName ? `Hi ${recipientName},` : undefined}>
       <Section>
         {lines.map((line) => (
           <Text key={line} style={para}>
-            {line}
+            {lineLink && line.endsWith(lineLink) ? (
+              <>
+                {line.slice(0, line.length - lineLink.length)}
+                <a href={lineLink} style={emailLinkStyle}>
+                  {lineLink}
+                </a>
+              </>
+            ) : (
+              line
+            )}
           </Text>
         ))}
         {link ? (

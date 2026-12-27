@@ -1,4 +1,5 @@
 import { couldBeFollowed } from "../followable";
+import { surveyEmailLine } from "./intakeWords";
 
 /**
  * TAKING SOMEBODY OFF A RUN: every sentence the question asks, the line the
@@ -275,8 +276,12 @@ export const TAKE_OFF_LIMIT_WORDS = {
 // The emails
 // ---------------------------------------------------------------------------
 
-/** One email's words: its subject and its paragraphs. */
-export type TakeOffEmailWords = { subject: string; lines: string[] };
+/**
+ * One email's words: its subject and its paragraphs, and an address one of
+ * them ends with that the email draws there as a link (`link`: an intake's
+ * leaving survey, in the person's own email alone; absent everywhere else).
+ */
+export type TakeOffEmailWords = { subject: string; lines: string[]; link?: string };
 
 /**
  * WHAT THE PERSON'S EMAIL SAYS OF THEIR WORK, the owner's choice: once
@@ -294,8 +299,8 @@ const REPLY = "reply to this email and it reaches the NAISI team.";
  * asked" for somebody who had given their place back themselves, or whom
  * staff recorded as having left an intake's course. The line typed for them,
  * if any, as its own paragraph, exactly as typed; then, only where staff
- * sent an intake's leaving survey, its one line with their own link
- * (`surveyLine`, built by `surveyEmailLine` in `./intakeWords.ts`).
+ * sent an intake's leaving survey, its one line ending in their own link
+ * (`surveyEmailLine` in `./intakeWords.ts`), the link drawn as one.
  */
 export function personEmailWords(input: {
   firstName: string;
@@ -307,8 +312,8 @@ export function personEmailWords(input: {
   asked: boolean;
   /** The line typed for them, or "". */
   line: string;
-  /** The leaving survey's line with their own link, or nothing: an intake's take-off alone hands one. */
-  surveyLine?: string | null;
+  /** Their own link to the leaving survey, or nothing: an intake's take-off alone hands one. */
+  surveyLink?: string | null;
 }): TakeOffEmailWords {
   const programme = line(input.programmeName);
   const label = line(input.runLabel);
@@ -320,14 +325,16 @@ export function personEmailWords(input: {
     `${input.asked ? ", as you asked" : ""}` +
     `${group ? `, and you’re no longer in ${group}` : ""}.`;
   const typed = typeof input.line === "string" ? input.line.trim() : "";
+  const survey = typeof input.surveyLink === "string" ? input.surveyLink.trim() : "";
   return {
     subject: `Your place on ${programme} has ended`,
     lines: [
       ended,
       ...(typed ? [typed] : []),
-      ...(input.surveyLine ? [input.surveyLine] : []),
+      ...(survey ? [surveyEmailLine(survey)] : []),
       `${WORK_KEPT} If you think this is a mistake, or you’d like to talk about it, ${REPLY}`,
     ],
+    ...(survey ? { link: survey } : {}),
   };
 }
 

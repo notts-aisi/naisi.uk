@@ -21,7 +21,8 @@ import { sendEmail } from "./send";
  * off it, so there is no page to send them to, and the facilitators' email
  * says only that they have left. The line staff typed for the person is in
  * the person's email alone. The one exception is an intake's leaving survey,
- * when staff chose to send it: its line, with the person's own link, is a
+ * when staff chose to send it: its line, ending in the person's own link
+ * (drawn as a link here, and as the plain address in the plain part), is a
  * paragraph of the person's email and of nobody else's (`personEmailWords`).
  * The greeting is the first words of the first
  * line, so the layout is the move's (`src/emails/MoveEmail.tsx`) with no
@@ -52,6 +53,8 @@ export async function sendTakenOffEmail(opts: {
         buttonLabel: "",
         link: "",
         footnote: "",
+        // The person's own link to an intake's leaving survey, drawn as a link where its line ends.
+        lineLink: opts.words.link ?? "",
       }),
     });
     return result && Array.isArray(result.suppressed) && result.suppressed.length > 0 ? "suppressed" : "sent";

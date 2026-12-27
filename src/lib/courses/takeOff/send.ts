@@ -21,7 +21,7 @@ export type TakeOffSent = { sent: number; suppressed: number; failed: number };
 
 export async function sendTakeOffEmails(
   plan: TakeOffPlan,
-  input: { actorUid: string; runId: string; runLabel: string; asked: boolean; line: string; surveyLine?: string | null },
+  input: { actorUid: string; runId: string; runLabel: string; asked: boolean; line: string; surveyLink?: string | null },
 ): Promise<TakeOffSent> {
   const outcomes: TakenOffEmailOutcome[] = [];
   for (const recipient of plan.recipients) {
@@ -35,7 +35,7 @@ export async function sendTakeOffEmails(
             asked: input.asked,
             line: input.line,
             // The person's own link to the leaving survey, in their email alone: never a facilitator's.
-            surveyLine: input.surveyLine ?? null,
+            surveyLink: input.surveyLink ?? null,
           })
         : facilitatorEmailWords({
             facilitatorFirstName: recipient.firstName,
