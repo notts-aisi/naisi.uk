@@ -310,8 +310,14 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       await page.goto(review, { waitUntil: "domcontentloaded" });
       // The screen names people by their first name.
       const first = (who) => who.displayName.split(" ")[0];
+      // Each view is an address: Reviewers and batches is a link at the head of All applications, and All applications
+      // a link in the row of views.
+      const toBatches = async () => {
+        await page.getByRole("link", { name: "Reviewers and batches", exact: true }).click();
+        await page.waitForURL(/[?&]view=batches/, { timeout: WAIT });
+      };
       const add = async (who) => {
-        await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
+        if (!/[?&]view=batches/.test(page.url())) await toBatches();
         await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).waitFor({ timeout: WAIT });
         if (await page.getByLabel("Add a reviewer").count() === 0) await page.getByRole("button", { name: "+ Add a reviewer to this intake" }).click();
         await page.getByLabel("Add a reviewer").selectOption({ label: first(who) });
@@ -320,8 +326,9 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       };
       await add(PEOPLE.reviewerOne);
       // Another view, and back: the screen shows who is named on the server now, never the page's first load.
-      await page.getByRole("button", { name: "All applications", exact: true }).click();
-      await page.getByRole("button", { name: "Reviewers and batches", exact: true }).click();
+      await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "All applications", exact: true }).click();
+      await page.waitForURL(/[?&]view=all/, { timeout: WAIT });
+      await toBatches();
       await page.locator("span").filter({ hasText: new RegExp(`^${first(PEOPLE.reviewerOne)}$`) }).first().waitFor({ timeout: WAIT });
       await add(PEOPLE.reviewerTwo);
       assert.deepEqual((await named()).sort(), [PEOPLE.reviewerOne.uid, PEOPLE.reviewerTwo.uid].sort(), "an earlier add was lost");
