@@ -339,7 +339,7 @@ describe("6. the lock under a race", () => {
       store.saveIntakeApplication(world.db, user("bea"), TERM, INTAKE, { kind: "week", days: FULL_WEEK }, NOW()),
       (err) => err.status === 409,
     );
-    // Bea's record holds the main campus she gave and no week: the refused save wrote nothing to it.
+    // Bea's record holds the main campus Bea gave and no week: the refused save wrote nothing to it.
     assert.deepEqual(world.db.read("availability/bea"), { mainCampus: "jubilee" });
   });
 });

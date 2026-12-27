@@ -468,10 +468,10 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     const { db, summary } = await deleteAmara(seeded);
     assertOnly(db, seeded, { gone: AMARAS_OWN, changed: namesCleared(seeded) });
     assert.equal(summary.warning, undefined, "a clean teardown carries no warning");
-    assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("sutton-bonington"), "her main campus went with her week");
+    assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("sutton-bonington"), "Amara's main campus went with the record");
     assert.equal(db.read("availability/dev")?.mainCampus, "jubilee", "and nobody else's");
     assert.deepEqual(db.read("availability/dev")?.weekdayCampuses, ["university-park"], "nor anybody else's lists");
-    assert.equal(db.read("availability/amara"), undefined, "her lists went with her week");
+    assert.equal(db.read("availability/amara"), undefined, "Amara's lists went with the record");
     assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("zq-kept-reversal-message"), "the message kept on a reversal goes with the decision document");
   });
 

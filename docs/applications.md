@@ -2684,14 +2684,20 @@ choosing a main campus or ticking a campus writes all three on the same record t
 `saveCampuses`, each in the save's own transaction. The main campus is one of Jubilee, University
 Park and Sutton Bonington (never Online), it is asked on every application, and the send is refused
 until it is chosen. Under it, "On weekdays, I can also get to" ticks the other two (none to start)
-and "At weekends, I can get to" ticks any of the three (the main one to start). Each list is either
-not said (a record saved before the questions, or by anything that does not ask them) or said, and a
-said list may be empty; a tick shown by default is stored as said once the person saves or sends.
+and "At weekends, I can get to" ticks any of the three (the main one to start), and a line above the
+grid says what a tick means. Each list is either not said (a record saved before the questions, or
+by anything that does not ask them) or said, and a said list may be empty. A tick shown by default
+is not an answer: the application's autosave carries a list only once the person has touched it,
+so the weekend default follows the main campus on a first visit and after a reload alike, and a send
+stores both lists as shown, once the time step has been on the screen (`src/lib/courses/campusForm.ts`).
 A new main campus leaves the weekday list; the weekend list stays as said. The send waits for
 neither list. When you're free (`/profile/availability`) asks the same three, and every save there
-carries them. Whether a person can then be placed in a group (free at its time, and able to get to
-its campus on that day of the week) is one pure function, `placingFit` in
-`src/lib/courses/campusPlacing.ts`; nothing draws it yet.
+carries them as ticked, with the usual week the page was drawn from: the route refuses a save, with
+the fresh week, when the stored one has moved since (one check, `stillDrawnFrom`, for the usual
+week, one week and "This week is right"), and a change of campus alone sends the usual week back
+exactly as drawn, so it never rewrites a week painted elsewhere. Whether a person can then be placed
+in a group (free at its time, and able to get to its campus on that day of the week) is one pure
+function, `placingFit` in `src/lib/courses/campusPlacing.ts`; nothing draws it yet.
 
 **Saved answers.** A shared section whose required questions all have a valid saved answer is
 done the moment an application is started. Changing one while applying writes the saved answer
