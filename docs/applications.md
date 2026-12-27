@@ -2854,18 +2854,23 @@ groups go out. It hands the page fields, never a record.
   week moved since the page was drawn; else the changed week as the usual week, the campuses as
   said, and the mark. A week with no time marked is never confirmed: the page opens with the
   painting grid out and holds "Yes, this is right" until a time is painted (somebody who accepted an
-  invitation was asked no week), and the route refuses a mark on an empty week, writing nothing.
+  invitation was asked no week), with "Add at least one hour you’re free, then confirm." beside the
+  held button, and the route refuses a mark on an empty week in the same words, writing nothing.
 - THE MARK is `usualConfirmedAt` and `usualConfirmedReading` on `availability/{uid}`: when, and the
   usual week as it read then. It counts only while the usual week still reads that way
   (`usualMarkOf`), so a later change by any writer lapses it with no write to the mark; a record
   from before it existed reads as not confirmed, and is stored exactly as before. Whether it counts
   for a place is `usualConfirmedSince(record, givenAt)`: it holds, it was made after the place was
-  given (the offer's or the invitation's send; any mark for a place with no send on record), and
-  both campus lists are said. The page says "You confirmed this on {day}." only then.
+  given (the offer's or the invitation's send; any mark for a place with no send on record), both
+  campus lists are said, and the usual week has time marked (`weekHasTime`: decided here, for the
+  person's page and the staff reader alike). The page says "You confirmed this on {day}." only then.
 - THE WAY IN: once a place is accepted, its card's first step ("Accept, then check when you're
   free.") becomes the link "Check when you're free"; an accepted invitation's card carries the same
-  link. Both only while the place holds, the run's groups have not gone out
-  (`allocationPublishedAt`) and the person is in no group they were told about (`offersTheWayIn`).
+  link. Both exactly while the page opens for the person (`offersTheWayIn`, the page's own rule): the
+  run's first Publish and a group they were told about close neither the page nor the link.
+- THE DAY on the page, "We’ll place you in a group by {day}.", is `placeByDay`: the day the
+  person's own offer promised, else the run's day its groups go out, while it is to come, and none
+  once they are in a group they were told about. Email 14 names the same day.
 
 Nothing here emails anybody, and nobody but the person reads their week or campuses through it.
 Guards: `tests/availability-usual-right.test.mjs`, `tests/intake-free-confirm.test.mjs`.
@@ -2881,8 +2886,9 @@ term's other intake, or a view-as session, whoever it views as. A combined form'
 such reader. WHAT: for each person holding a place for placing (the Everybody list's `coming` or
 `placed`), their USUAL week (`placingWeekOf`: week-by-week changes left out, as a group meets every
 week), else the week sent with their application, else nothing on file; their three campus answers
-from the same place; and whether they have confirmed (`usualConfirmedSince`, and never for a week
-with no time marked). Beside them, the weeks of the people who facilitate the run's live groups.
+from the same place; whether they have confirmed (`usualConfirmedSince`, which is never so for a
+week with no time marked); the day their own confirm page names (`placeByDay`); and whether an
+offer they were sent is still unanswered (staff can seat somebody before they answer). Beside them, the weeks of the people who facilitate the run's live groups.
 Reads are by id (`getAll`) and one equality on `runId`; no index. Each week is a predicate, never a
 mask, and the reader's answer stays on the server.
 
@@ -2890,16 +2896,26 @@ mask, and the reader's answer stays on the server.
 week: each hour's count (with a campus chosen, the main campus's people and "+n" more who can also
 get there that kind of day); each group's; the best time a session of the counted length could
 start with no group then (chosen by everybody but people who marked under four hours, as the times
-picture chooses); each person's "Can make N of M" (start times by time alone), where else they can
-get to, and "Worth knowing" (their own group's time; "No group possible at their campus"; "No group
-fits"; a summary of their week). `whenFree/view.ts` hands the page counts and words only, field by
+picture chooses; with a campus chosen, chosen and counted by that campus's own people alone, never
+the "+n", and never a slot none of them can make; "not all of them can get to the same campus" is
+asked only of people who have said a main campus); each person's "Can make N of M" (start times by
+time alone), where else they can get to, and "Worth knowing" (their own group's time, an hour of
+it made when every quarter of it is free, and nothing from that rule when minutes are free and no
+whole hour; "No group possible at their campus"; "No group fits"; a summary of their week; "No
+availability given" with no week to read). `whenFree/view.ts` hands the page counts and words only, field by
 field. The page is the Groups tab's `groups/free`, for an intake alone; an intake's views row reads
 Placing, When people are free, All groups, Facilitators. The sideways week is
-`features/applications/groups/WeekHours.tsx`, shared with the placing board.
+`features/applications/groups/WeekHours.tsx` and the campus switch above it `CampusSwitch.tsx` (each
+option with its own count, handed in by the view that draws it), both shared with the placing board.
 
 "Ask N people" (`POST .../when-free/ask`, `{ emails }`) emails everybody Not yet the approved
-"Two quick things before we place you in a group", with a button to the person's own confirm page,
-less anybody Publish has told their group, anybody with no address and anybody at a cap. It is
+"Two quick things before we place you in a group", with a button to the person's own confirm page
+and the day that page names, less, each counted once under the first that holds: anybody Publish
+has told their group, anybody asked today, anybody asked three times, anybody with no address we
+can email (none on their account, or on the do-not-email list) and anybody whose offer is not yet
+answered. The dialog says each count under "Not emailed"; with nobody left to ask, the place of the
+button says "Nobody can be asked just now." and the same lines; after a press the page says
+"Emailed {n} people." and how many could not be sent, from the route's own counts. It is
 refused until a test of the email as worded now is on record (`emailTests["free-confirm"]`,
 `.../when-free/ask/test`), and while the run's day for groups to go out is not set or has passed,
 because the email names it. Each person's claim (`courseNudges/freeconfirm__{runId}__{uid}`,
