@@ -3,7 +3,7 @@ import type { PaintedWeek } from "@/lib/applications/handover/paintedWeek";
 import { WEEK_FROM_MONDAY, defaultLength, hasSessionTime, lengthFromGroups, startRows } from "@/lib/applications/handover/times";
 import type { ProgrammeKind } from "@/lib/applications/model";
 import { MAIN_CAMPUSES, campusOf, type CampusAnswer, type GroupCampus, type MainCampus } from "@/lib/courses/campus";
-import { placingFit, type PlacingFit } from "@/lib/courses/campusPlacing";
+import { isWeekendDay, placingFit, type PlacingFit } from "@/lib/courses/campusPlacing";
 import {
   FEW_TIMES,
   NOWHERE_AT_WEEKENDS,
@@ -153,17 +153,73 @@ const startOf = (group: FreeGroup) => minutesFromTimeLocal(group.session.startTi
 const meetsAt = (group: FreeGroup, choice: CampusChoice) => choice === "all" || campusOf(group.campus) === choice;
 const dayOrder = (weekday: number) => WEEK_FROM_MONDAY.indexOf(weekday);
 
-/** How many of `people` count at a slot, for `choice`. */
-function countAt(people: readonly FreePerson[], session: SessionSlot, choice: CampusChoice): Count {
-  if (choice === "all") return { main: people.filter((person) => covers(person, session)).length, also: 0 };
-  let main = 0;
-  let also = 0;
+/**
+ * WHO COULD COME TO A GROUP AT ONE SLOT AND CAMPUS: of `people`, those who can
+ * make all of it and can get there, sorted by how, and those free for all of
+ * it who said they cannot get there. Every answer is the placing rule
+ * (`placingFit`) read through `placeable`, so this is the grid's count and the
+ * board's, person by person:
+ *
+ *  - `here`: counted in full. At a campus, those whose main campus it is and
+ *    who can get there that kind of day; online, or with no campus chosen,
+ *    everybody free for all of it (nobody needs a campus);
+ *  - `also`: at a campus, those who said they can ALSO get there that kind of
+ *    day (the grid's "+n");
+ *  - `unsaid`: at a campus, those free for all of it with no main campus on
+ *    file. They can be placed (nothing says they cannot get there), but they
+ *    are counted in neither, as the grid has always counted them;
+ *  - `cannot`: free for all of it, and what they said rules the campus out
+ *    that day. `weekdaysOnly` when the slot is at a weekend and they could get
+ *    there on a weekday.
+ *
+ * A weekday slot judges the weekday list, a weekend slot the weekend list once
+ * it is said, and a list not said counts the main campus only (all
+ * `placingFit`'s). The grid's count for a slot is `here` and `also` counted
+ * (`countAt`), so the two cannot disagree.
+ */
+export type SlotWho = {
+  here: FreePerson[];
+  also: FreePerson[];
+  unsaid: FreePerson[];
+  cannot: { person: FreePerson; weekdaysOnly: boolean }[];
+};
+
+/** A week free at every time: the placing rule asked about campuses alone. */
+const ANY_TIME: PaintedWeek = { kind: "given", covers: () => true };
+
+export function whoCouldCome(people: readonly FreePerson[], session: SessionSlot, campus: GroupCampus | null): SlotWho {
+  const meets = campusOf(campus);
+  const who: SlotWho = { here: [], also: [], unsaid: [], cannot: [] };
   for (const person of people) {
-    const fit = fitAt(person, session, choice);
-    if (fit === "main-campus") main += 1;
-    else if (fit === "can-also-get-to") also += 1;
+    const fit = fitAt(person, session, meets);
+    if (fit === "cannot-get-to") {
+      const onWeekday = placingFit({ ...placingOf(person), week: ANY_TIME }, { session: { ...session, weekday: 1 }, campus: meets });
+      who.cannot.push({ person, weekdaysOnly: isWeekendDay(session.weekday) && placeable(onWeekday) });
+      continue;
+    }
+    if (!placeable(fit)) continue;
+    if (meets === null || meets === "online" || fit === "main-campus") who.here.push(person);
+    else if (fit === "can-also-get-to") who.also.push(person);
+    else who.unsaid.push(person);
   }
-  return { main, also };
+  return who;
+}
+
+/** How many of `people` count at a slot, for `choice`: who could come, counted. */
+function countAt(people: readonly FreePerson[], session: SessionSlot, choice: CampusChoice): Count {
+  const who = whoCouldCome(people, session, choice === "all" ? null : choice);
+  return { main: who.here.length, also: choice === "all" ? 0 : who.also.length };
+}
+
+/**
+ * For each day and whole hour of the grid, how many could come to a group
+ * that starts then and lasts `minutes`, for `choice`: who could come, counted
+ * (`countAt`), as the grid's own cells are. `[day][hour]`, the days Monday
+ * first, the hours `hoursOf(grid)`.
+ */
+export function startCounts(people: readonly FreePerson[], grid: AvailabilityGrid, minutes: number, choice: CampusChoice): Count[][] {
+  const hours = hoursOf(grid);
+  return WEEK_FROM_MONDAY.map((weekday) => hours.map((hour) => countAt(people, slot(weekday, hour, minutes), choice)));
 }
 
 /**
