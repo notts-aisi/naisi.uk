@@ -21,6 +21,11 @@
  *    it, it is one of the three real campuses and never Online, a record
  *    saved before it existed reads "not said", and only the session's own
  *    record takes it, whoever the caller is;
+ *  - every save from When you're free carries the usual week the page was
+ *    drawn from, and is refused with the fresh week when the stored one has
+ *    moved since; a change of campus alone sends the usual week back as drawn,
+ *    so it never rewrites a week painted elsewhere (the bodies are built by
+ *    the page's own helper, `saves.ts`);
  *  - where else they can get to on weekdays and at weekends: not said and
  *    said-nowhere never read as each other, unknown values are dropped, a new
  *    main campus leaves the weekday list and not the weekend one, a save that
@@ -119,6 +124,9 @@ const painted = {
 };
 const availability = await loader.loadTs("lib/admissions/availability.ts");
 const campusWords = await loader.loadTs("lib/courses/campusWords.ts");
+const campusForm = await loader.loadTs("lib/courses/campusForm.ts");
+const saves = await loader.loadTs("features/applications/availability/saves.ts");
+const freeWords = await loader.loadTs("features/applications/availability/words.ts");
 const routes = {
   read: await loader.loadTs("app/api/availability/route.ts"),
   usual: await loader.loadTs("app/api/availability/usual/route.ts"),
@@ -150,7 +158,14 @@ function paint(runs) {
 const daysOf = (runs) => availability.encodeMask(paint(runs), GRID);
 /** The main campus every save on When you're free carries; a body that names its own (or `campus: undefined`) keeps it. */
 const CAMPUS = "jubilee";
-const withCampus = (body) => (body && typeof body === "object" && !Object.hasOwn(body, "campus") ? { campus: CAMPUS, ...body } : body);
+/** The usual week a page drawn just now would carry: what the signed-in person has stored. A body that names its own keeps it. */
+const drawnUsual = () => model.normaliseAvailability(world.user ? (world.db.docs.get(`availability/${world.user.uid}`) ?? null) : null).usualWeek.days;
+const withCampus = (body) => {
+  if (!body || typeof body !== "object") return body;
+  return { ...(Object.hasOwn(body, "campus") ? {} : { campus: CAMPUS }), ...(Object.hasOwn(body, "usual") ? {} : { usual: drawnUsual() }), ...body };
+};
+/** The stored usual week of one record, for a writer called with no page in front of it. */
+const storedUsual = (db, uid = "pat") => model.normaliseAvailability(db.docs.get(`availability/${uid}`) ?? null).usualWeek.days;
 const jsonReq = (body) =>
   new Request("https://example.test/api/availability", {
     method: "PUT",
@@ -370,9 +385,9 @@ describe("the main campus, kept with the week", () => {
     db.docs.set("availability/pat", { grid: GRID, usualWeek: { ...GRID, days: USUAL }, weeks: {}, mainCampus: "sutton-bonington" });
     await store.saveUsualWeek(db, "pat", { days: daysOf([[2, 0, 4]]) }, { now: NOW });
     assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
-    await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), NOW);
+    await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), storedUsual(db), NOW);
     assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
-    await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), NOW);
+    await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), storedUsual(db), NOW);
     assert.equal(db.docs.get("availability/pat").mainCampus, "sutton-bonington");
   });
 
@@ -511,8 +526,8 @@ describe("where else they can get to, on weekdays and at weekends", () => {
       db.docs.set("availability/pat", recordWith({ mainCampus: "jubilee", ...lists }));
       const expect = model.normaliseAvailability(db.docs.get("availability/pat"));
       await store.saveUsualWeek(db, "pat", { days: daysOf([[2, 0, 4]]) }, { now: NOW });
-      await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), NOW);
-      await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), NOW);
+      await store.changeUsualWeek(db, "pat", daysOf([[4, 0, 4]]), storedUsual(db), NOW);
+      await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), storedUsual(db), NOW);
       await store.markWeekRight(db, "pat", NEXT_WEEK, daysOf([[1, 0, 4]]), daysOf([[4, 0, 4]]), NOW);
       const after = model.normaliseAvailability(db.docs.get("availability/pat"));
       assert.deepEqual(after.weekdayCampuses, expect.weekdayCampuses, JSON.stringify(lists));
@@ -549,6 +564,122 @@ describe("where else they can get to, on weekdays and at weekends", () => {
       assert.ok([401, 403].includes(res.status));
       assert.equal(world.db.docs.size, 0);
     }
+  });
+});
+
+describe("what When you're free sends, and a save that never rewrites a week painted elsewhere", () => {
+  const U1 = daysOf(USUAL_RUNS);
+  const U2 = daysOf([[2, 0, 8]]);
+  const stored = () => world.db.docs.get("availability/pat");
+  const view = async () => (await routes.read.GET()).body.availability;
+  const form = (mainCampus, weekdayCampuses = null, weekendCampuses = null) => campusForm.campusFormOf({ mainCampus, weekdayCampuses, weekendCampuses });
+  /** Sends a body the page built, exactly as built: nothing is filled in. */
+  const sendAsBuilt = (request) =>
+    (request.path === "/api/availability/usual" ? routes.usual : routes.week).PUT(
+      new Request("https://example.test/api/availability", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request.body) }),
+    );
+
+  test("the bodies: every save carries the usual week it was drawn from and the campuses as ticked; none without a main campus", () => {
+    const drawn = { usual: U1 };
+    assert.equal(saves.freeSaveOf({ tab: saves.USUAL_TAB, painted: null, view: drawn, campuses: form(null) }), null);
+    assert.equal(saves.rightBodyOf({ week: NEXT_WEEK, days: U1, view: drawn, campuses: form(null) }), null);
+    const ticked = { campus: "university-park", weekdayCampuses: [], weekendCampuses: ["university-park"] };
+    // Only the campuses changed, on the usual week's tab or on a week's: the usual week goes back exactly as drawn.
+    for (const tab of [saves.USUAL_TAB, NEXT_WEEK]) {
+      const request = saves.freeSaveOf({ tab, painted: null, view: drawn, campuses: form("university-park") });
+      assert.equal(request.path, "/api/availability/usual", tab);
+      assert.equal(request.key, saves.USUAL_TAB);
+      assert.deepEqual(request.body, { days: U1, usual: U1, ...ticked }, tab);
+    }
+    // Painting on the usual week's tab, and on a week's.
+    const painted = daysOf([[3, 0, 8]]);
+    assert.deepEqual(saves.freeSaveOf({ tab: saves.USUAL_TAB, painted, view: drawn, campuses: form("university-park") }).body, { days: painted, usual: U1, ...ticked });
+    const week = saves.freeSaveOf({ tab: NEXT_WEEK, painted, view: drawn, campuses: form("university-park", ["jubilee"], []) });
+    assert.equal(week.path, "/api/availability/week");
+    assert.deepEqual(week.body, { week: NEXT_WEEK, days: painted, usual: U1, campus: "university-park", weekdayCampuses: ["jubilee"], weekendCampuses: [] });
+    assert.deepEqual(saves.rightBodyOf({ week: NEXT_WEEK, days: painted, view: drawn, campuses: form("jubilee") }), {
+      week: NEXT_WEEK,
+      days: painted,
+      usual: U1,
+      campus: "jubilee",
+      weekdayCampuses: [],
+      weekendCampuses: ["jubilee"],
+    });
+  });
+
+  test("a change of campus alone, from a page drawn before the usual week was painted elsewhere, is refused with the fresh week and writes nothing", async () => {
+    asUser(person("pat", "member"));
+    await put(routes.usual, { days: U1 });
+    const drawn = await view();
+    // Another tab, another device or an application's time step paints the usual week since.
+    await store.saveUsualWeek(world.db, "pat", { days: U2 }, { now: NOW });
+    const before = JSON.stringify(stored());
+    for (const tab of [saves.USUAL_TAB, NEXT_WEEK]) {
+      const res = await sendAsBuilt(saves.freeSaveOf({ tab, painted: null, view: drawn, campuses: form("sutton-bonington") }));
+      assert.equal(res.status, 409, tab);
+      assert.equal(res.body.error, store.USUAL_MOVED, "the page's own words for this");
+      assert.deepEqual(res.body.availability.usual, U2, "the fresh week comes back");
+      assert.equal(JSON.stringify(stored()), before, "the week painted elsewhere is as it was, and nothing else moved");
+    }
+    // A painted week drawn from the old usual week is refused the same way.
+    const res = await sendAsBuilt(saves.freeSaveOf({ tab: NEXT_WEEK, painted: daysOf([[5, 0, 4]]), view: drawn, campuses: form("jubilee") }));
+    assert.equal(res.status, 409);
+    assert.equal(JSON.stringify(stored()), before);
+  });
+
+  test("a change of campus alone leaves a week painted elsewhere untouched, and keeps a week's mark", async () => {
+    asUser(person("pat", "member"));
+    await put(routes.usual, { days: U1 });
+    await routes.right.POST(jsonReq({ week: THIS_WEEK, days: U1, usual: U1 }));
+    const drawn = await view();
+    // Since the page was drawn, one week was painted on another device.
+    const elsewhere = daysOf([[4, 0, 12]]);
+    await store.changeWeek(world.db, "pat", NEXT_WEEK, elsewhere, U1, NOW);
+    const weeksBefore = JSON.stringify(stored().weeks);
+    const res = await sendAsBuilt(saves.freeSaveOf({ tab: NEXT_WEEK, painted: null, view: drawn, campuses: form("university-park", ["jubilee"], []) }));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(JSON.stringify(stored().weeks), weeksBefore, "every week, the one painted elsewhere included, is as it was");
+    assert.deepEqual(stored().usualWeek.days, U1);
+    assert.equal(stored().mainCampus, "university-park");
+    assert.deepEqual(stored().weekdayCampuses, ["jubilee"]);
+    assert.deepEqual(stored().weekendCampuses, []);
+    assert.ok(res.body.availability.weeks.find((w) => w.week === THIS_WEEK).confirmedAt, "the mark stands");
+    assert.deepEqual(res.body.availability.weeks.find((w) => w.week === NEXT_WEEK).days, elsewhere);
+  });
+
+  test("what the page says after a change of campus alone is about the week as it is: nothing says the week or the painting changed", () => {
+    const { weekLineOf, leaveBodyOf, FREE_WORDS } = freeWords;
+    const marked = { confirmedAt: NOW.toISOString(), changed: false };
+    // A change of campus is no painting: a week marked right still reads as marked, an untouched week as the usual week.
+    assert.equal(weekLineOf(marked, false), "marked");
+    assert.equal(weekLineOf({ confirmedAt: null, changed: false }, false), "usual");
+    assert.equal(weekLineOf({ confirmedAt: null, changed: true }, false), "changed", "stored differences are a change");
+    // Painting on the tab is.
+    assert.equal(weekLineOf(marked, true), "changed");
+    assert.equal(weekLineOf(null, true), "changed");
+    // Leaving with only a campus ticked: a change not saved, never "painting".
+    assert.equal(leaveBodyOf(false), FREE_WORDS.unsaved);
+    assert.equal(leaveBodyOf(true), FREE_WORDS.leaveBody);
+    assert.doesNotMatch(FREE_WORDS.unsaved, /paint|week/i);
+  });
+
+  test("a save from a page that is up to date still works: painting and campuses together", async () => {
+    asUser(person("pat", "member"));
+    await put(routes.usual, { days: U1 });
+    let drawn = await view();
+    const painted = daysOf([[3, 0, 8]]);
+    let res = await sendAsBuilt(saves.freeSaveOf({ tab: saves.USUAL_TAB, painted, view: drawn, campuses: form("jubilee") }));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(stored().usualWeek.days, painted);
+    drawn = res.body.availability;
+    res = await sendAsBuilt(saves.freeSaveOf({ tab: NEXT_WEEK, painted: daysOf([[1, 0, 4]]), view: drawn, campuses: form("jubilee") }));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.ok(stored().weeks[NEXT_WEEK]);
+    // A body with no usual week at all is refused, and writes nothing.
+    const before = JSON.stringify(stored());
+    assert.equal((await put(routes.usual, { days: painted, usual: undefined })).status, 400);
+    assert.equal((await put(routes.week, { week: NEXT_WEEK, days: painted, usual: "nope" })).status, 400);
+    assert.equal(JSON.stringify(stored()), before);
   });
 });
 
@@ -629,7 +760,7 @@ describe("saveUsualWeek, for the package that applies to an intake", () => {
   test("keeps the weeks it finds, and refuses a mask that does not fit, writing nothing", async () => {
     const db = makeDb();
     await store.saveUsualWeek(db, "pat", { days: daysOf(USUAL_RUNS) });
-    await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[2, 0, 4]]), NOW);
+    await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[2, 0, 4]]), storedUsual(db), NOW);
     const weeks = JSON.stringify(db.docs.get("availability/pat").weeks);
     await store.saveUsualWeek(db, "pat", { days: daysOf([[4, 0, 4]]) });
     assert.equal(JSON.stringify(db.docs.get("availability/pat").weeks), weeks);
@@ -725,13 +856,13 @@ describe("the page and the routes are closed the way the brief says", () => {
 describe("a mark that is no longer true does not count, whichever way the usual week was written", () => {
   const writers = {
     saveUsualWeek: (db, days) => store.saveUsualWeek(db, "pat", { days }, { now: NOW }),
-    changeUsualWeek: (db, days) => store.changeUsualWeek(db, "pat", days, NOW),
+    changeUsualWeek: (db, days) => store.changeUsualWeek(db, "pat", days, storedUsual(db), NOW),
   };
   for (const [name, write] of Object.entries(writers)) {
     test(`${name}: weeks whose reading changed lose the mark; a week that reads the same keeps it`, async () => {
       const db = makeDb();
       const U1 = daysOf([[1, 0, 8]]);
-      await store.changeUsualWeek(db, "pat", U1, NOW);
+      await store.changeUsualWeek(db, "pat", U1, storedUsual(db), NOW);
       // A week emptied for a holiday, and marked right.
       await store.markWeekRight(db, "pat", WEEKS[1], daysOf([]), U1, NOW);
       // A week that adds Friday evening, marked right.
@@ -840,26 +971,36 @@ describe("the clock, in London, whatever zone the server is in", () => {
 });
 
 describe("two saves at once", () => {
-  test("the usual week and one week saved together end as one order or the other, never torn", async () => {
+  test("the usual week and one week saved together, both drawn from the same page: the week goes first or is refused, never torn", async () => {
+    const outcomes = new Set();
     for (let round = 0; round < 5; round += 1) {
       const db = makeDb();
       const U1 = daysOf([[1, 0, 8]]);
       const U2 = daysOf([[2, 0, 8]]);
       const painted = daysOf([[1, 0, 4], [3, 0, 4]]);
-      await store.changeUsualWeek(db, "pat", U1, NOW);
-      await Promise.all([store.changeUsualWeek(db, "pat", U2, NOW), store.changeWeek(db, "pat", NEXT_WEEK, painted, NOW)]);
+      await store.changeUsualWeek(db, "pat", U1, storedUsual(db), NOW);
+      const [usual, week] = await Promise.allSettled([
+        store.changeUsualWeek(db, "pat", U2, U1, NOW),
+        store.changeWeek(db, "pat", NEXT_WEEK, painted, U1, NOW),
+      ]);
+      assert.equal(usual.status, "fulfilled");
       const doc = db.docs.get("availability/pat");
       assert.deepEqual(doc.usualWeek.days, U2);
-      const diff = (usual) => {
-        const d = model.differencesOf(availability.decodeMask(usual, GRID), availability.decodeMask(painted, GRID));
-        return { added: availability.encodeMask(d.added, GRID), removed: availability.encodeMask(d.removed, GRID) };
-      };
+      if (week.status === "rejected") {
+        // The usual week moved under the week's save: refused with the fresh view, and nothing of it written.
+        assert.equal(week.reason.status, 409);
+        assert.equal(week.reason.message, store.USUAL_MOVED);
+        assert.deepEqual(week.reason.extra.availability.usual, U2);
+        assert.equal(doc.weeks[NEXT_WEEK], undefined);
+        outcomes.add("week refused");
+        continue;
+      }
+      const d = model.differencesOf(availability.decodeMask(U1, GRID), availability.decodeMask(painted, GRID));
       const entry = { added: doc.weeks[NEXT_WEEK].added, removed: doc.weeks[NEXT_WEEK].removed };
-      assert.ok(
-        JSON.stringify(entry) === JSON.stringify(diff(U1)) || JSON.stringify(entry) === JSON.stringify(diff(U2)),
-        "the week's differences were computed against a usual week that was stored",
-      );
+      assert.deepEqual(entry, { added: availability.encodeMask(d.added, GRID), removed: availability.encodeMask(d.removed, GRID) }, "computed against the usual week it was drawn from");
+      outcomes.add("week first");
     }
+    assert.ok(outcomes.size >= 1);
   });
 });
 
@@ -876,7 +1017,7 @@ describe("the 27th week entry", () => {
       weeks: Object.fromEntries(far.map((w) => [w, entry])),
     });
     assert.equal(model.normaliseAvailability(db.docs.get("availability/pat")).weeks[far[0]] !== undefined, true);
-    const record = await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[2, 0, 4]]), NOW);
+    const record = await store.changeWeek(db, "pat", NEXT_WEEK, daysOf([[2, 0, 4]]), storedUsual(db), NOW);
     const keys = Object.keys(record.weeks);
     assert.equal(keys.length, model.MAX_WEEK_ENTRIES);
     assert.ok(keys.includes(NEXT_WEEK), "the week just written is kept");

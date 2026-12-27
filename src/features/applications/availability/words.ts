@@ -43,3 +43,21 @@ export const FREE_WORDS = {
   leaveGo: "Leave anyway",
   usualNote: "This is the week we start from. Every other week shows it until you change that week.",
 } as const;
+
+/**
+ * What a week tab's own line says, from the week alone: marked right (and not
+ * repainted here), changed (stored differences, or painting here), or showing
+ * the usual week. `painted` is painting on this tab only: a change of campus
+ * is no change to a week, so it never turns "Marked right" into "You’ve
+ * changed this week".
+ */
+export function weekLineOf(week: { confirmedAt: string | null; changed: boolean } | null, painted: boolean): "marked" | "changed" | "usual" {
+  if (week?.confirmedAt && !painted) return "marked";
+  return week?.changed || painted ? "changed" : "usual";
+}
+
+/** The leave dialog's body: painting not saved is said so; anything else (a campus ticked) is a change not saved. */
+export function leaveBodyOf(painting: boolean): string {
+  return painting ? FREE_WORDS.leaveBody : FREE_WORDS.unsaved;
+}
+

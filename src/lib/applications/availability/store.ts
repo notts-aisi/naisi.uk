@@ -161,8 +161,24 @@ export async function saveCampuses(
 }
 
 /**
+ * THE ONE CHECK every save on When you're free makes inside its transaction:
+ * the stored usual week is still the one the page was drawn from (`usual` in
+ * the body). If it is not (another tab, another device, or the application's
+ * time step painted it since), nothing is written and the refusal carries the
+ * fresh view, so the page shows the week as it now stands. A save from a page
+ * that is up to date goes through. A save never rewrites a week from a copy
+ * older than what is stored.
+ */
+function stillDrawnFrom(record: AvailabilityRecord, drawnFrom: readonly string[], now: Date, exists: boolean): void {
+  if (record.usualWeek.days.join("") !== drawnFrom.join("")) {
+    throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, exists) });
+  }
+}
+
+/**
  * The usual week, written by the person's own route: the same write, then the
- * record as it now stands. `campus`, when given, is what the save says about
+ * record as it now stands. `usual` is the usual week the page was drawn from
+ * (`stillDrawnFrom`). `campus`, when given, is what the save says about
  * campuses (`campusSaveOf`), written with it in the same transaction (the
  * route requires a main campus; see `requireMainCampus`).
  */
@@ -170,15 +186,19 @@ export async function changeUsualWeek(
   db: Firestore,
   uid: string,
   days: unknown,
+  usual: unknown,
   now: Date,
   campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   const read = readDays(days);
-  if (!read) throw new AvailabilityError(DAYS_REFUSED);
+  const drawnFrom = readDays(usual);
+  if (!read || !drawnFrom) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withCampus(withUsualWeek(normaliseAvailability(snap.exists ? snap.data() : null), read, now), campus, now);
+    const record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    const next = withCampus(withUsualWeek(record, read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
@@ -189,22 +209,29 @@ function withCampus(record: AvailabilityRecord, campus: CampusSave | undefined, 
   return campus === undefined ? record : withCampuses(record, { ...campus, mainCampus: requireMainCampus(campus.mainCampus) }, now);
 }
 
-/** One week as painted: only its differences from the usual week are kept. `campus` as `changeUsualWeek`'s. */
+/**
+ * One week as painted: only its differences from the usual week are kept.
+ * `usual` and `campus` as `changeUsualWeek`'s.
+ */
 export async function changeWeek(
   db: Firestore,
   uid: string,
   monday: unknown,
   days: unknown,
+  usual: unknown,
   now: Date,
   campus?: CampusSave,
 ): Promise<AvailabilityRecord> {
   if (!isChangeableWeek(monday, now)) throw new AvailabilityError(WEEK_REFUSED);
   const read = readDays(days);
-  if (!read) throw new AvailabilityError(DAYS_REFUSED);
+  const drawnFrom = readDays(usual);
+  if (!read || !drawnFrom) throw new AvailabilityError(DAYS_REFUSED);
   return db.runTransaction(async (tx) => {
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
-    const next = withCampus(withWeek(normaliseAvailability(snap.exists ? snap.data() : null), monday, read, now), campus, now);
+    const record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    const next = withCampus(withWeek(record, monday, read, now), campus, now);
     tx.set(ref, storedForm(next));
     return next;
   });
@@ -214,9 +241,10 @@ export async function changeWeek(
  * "This week is right", for the week AS THE PERSON SEES IT, in one
  * transaction: `days` is the week as painted and `usual` the usual week the
  * page drew it from. If the stored usual week is no longer that, nothing is
- * written and the refusal carries the fresh view. Otherwise the week is saved
- * when it differs from what is stored, and stamped, together or not at all.
- * `campus` as `changeUsualWeek`'s, written in the same transaction.
+ * written and the refusal carries the fresh view (`stillDrawnFrom`).
+ * Otherwise the week is saved when it differs from what is stored, and
+ * stamped, together or not at all. `campus` as `changeUsualWeek`'s, written
+ * in the same transaction.
  */
 export async function markWeekRight(
   db: Firestore,
@@ -235,9 +263,7 @@ export async function markWeekRight(
     const ref = refOf(db, uid);
     const snap = await tx.get(ref);
     let record = normaliseAvailability(snap.exists ? snap.data() : null);
-    if (record.usualWeek.days.join("") !== drawnFrom.join("")) {
-      throw new AvailabilityError(USUAL_MOVED, 409, { availability: viewOf(record, now, snap.exists) });
-    }
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
     record = withCampus(withWeekRight(record, monday, now), campus, now);
     tx.set(ref, storedForm(record));

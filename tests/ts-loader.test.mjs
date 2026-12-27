@@ -864,7 +864,8 @@ const USERS = new Map([
     "availability-usual-week.test.mjs",
     "executes the real routes, library and staff reader for a person's usual week and week-by-week changes, " +
       "against an in-memory Admin SDK, so the gate, the codec, the week arithmetic and the paintedWeekOf " +
-      "reading it hands the week to are the shipping ones",
+      "reading it hands the week to are the shipping ones, and builds the page's save bodies with the page's own " +
+      "pure helper so what it sends is what the routes are run with",
   ],
   [
     "authority-at-use.test.mjs",
@@ -1592,7 +1593,8 @@ const USERS = new Map([
     "course-campuses.test.mjs",
     "it loads the campus module and its words, the campus form and the placing function, which are TypeScript, to " +
       "hold a group's four campuses, a person's three and the two lists of where else they can get to, the form's " +
-      "ticks, whether a person can be placed in a group (with the painted week's reading and the grid codec it asks) " +
+      "ticks, whether a person can be placed in a group (with the painted week's reading and the grid codec it asks, " +
+      "and the week plan's helper that turns an instant into London's day) " +
       "and the rules' list against one list in the code. None of the graph imports anything but pure modules and " +
       "types, so the loader is given no stubs: nothing in it reaches a project",
   ],

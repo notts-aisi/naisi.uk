@@ -114,3 +114,9 @@ export const WEEKEND_CAMPUSES_TITLE = "At weekends, I can get to";
 
 /** The line under it. */
 export const WEEKEND_CAMPUSES_LINE = "The free buses don’t run at weekends.";
+
+/**
+ * Above the grid of times, wherever the questions are asked: what a tick
+ * means. One week of times for every campus ticked.
+ */
+export const WEEK_FOR_TICKED_CAMPUSES = "One week for every campus you ticked: you can be there in these times.";
