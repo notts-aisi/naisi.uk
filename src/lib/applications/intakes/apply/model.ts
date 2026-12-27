@@ -126,6 +126,11 @@ export type IntakeApplicationDoc = {
   /** What the person answered. Null until they did. Written only by the applicant's own routes. */
   reply: ApplicationReply | null;
   /**
+   * True when the stored `reply` says an answer was given in ANY way, readable or not (`storedReplySaysAnswered`).
+   * Never stored. A reply this build cannot read is still an answer: a place's email is not sent again after one.
+   */
+  replyWasGiven: boolean;
+  /**
    * An invitation only: the admin whose account made it a second place in the term, the one mark that lets it be
    * accepted beside a place already held. Null for everything else, and for a value that cannot be read as an id.
    */

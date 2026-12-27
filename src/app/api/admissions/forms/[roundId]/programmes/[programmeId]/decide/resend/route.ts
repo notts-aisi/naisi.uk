@@ -11,15 +11,22 @@ import { readJsonBody } from "@/lib/applications/applicant/requests";
 
 /**
  * Send a sent decision's email again, because the first did not go: `{ uid }`.
- * It writes nothing of the decision or the person's application: it rebuilds
- * the email from what the send stored and sends it through the same claim as
- * the first try, so two presses send once, and it is refused when the email
- * went already.
+ * It rebuilds the email from what the send stored and sends it through the
+ * same claim as the first try, so two presses send once, and it is refused
+ * when the email went already.
+ *
+ * What it writes (`resendDecisionEmail` says why): always the email's own
+ * marker. For a place whose first email told the person nothing, the days it
+ * now goes with and its kept copy on the send's entry, and the same day to
+ * reply by and promised day on the person's `result`; for a place whose email
+ * may have reached them, a new kept copy only when today's words differ.
+ * Nothing else of the decision or the application.
  *
  * In order: a view-as session is refused; the session (401); the ids; the body
  * (400); a throttle; then a transaction that asks again who may (a decider of
- * this intake, never the applicant: "Not found" for anybody else) and whether
- * the term takes writes.
+ * this intake, never the applicant: "Not found" for anybody else; a second
+ * place, an admin alone), whether the term takes writes, and for a place
+ * whether the person has answered it.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string }> }) {
   const blocked = await assertNotImpersonating();

@@ -2150,6 +2150,13 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a per-course term with an intake and its lead, ahead of the first term whose questions are written on these screens.",
   },
+  // ADDED (December 2026): an intake's Offers, a view of its one Applications tab.
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers": {
+    reason:
+      "An intake's Offers: a page that writes nothing over loadOffersView, whose answer to an admin, the intake's lead, its reviewer, the lead of another intake, a facilitator of the run, a member, a view-as session, a combined form and a course joined by invitation, and whose words drawn, are executed by tests/intake-offers-view.test.mjs from a world seeded through the real writers.",
+    coverWhen:
+      "When the emulator journeys of a lead's decisions send a place, so a spec can open the view after Ready to send and see the rows that send made.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/review": {
     reason:
       "An intake's list of applications, as a reviewer's queue or the deciders' list: executed as a reviewer in the batch, outside it, of another intake, the lead, the lead of another intake, SU-recognised committee named on nothing, a member, the applicant, an admin and a view-as session by tests/intake-review.test.mjs, with unique values planted and every payload searched.",

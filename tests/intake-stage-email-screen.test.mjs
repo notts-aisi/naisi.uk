@@ -163,15 +163,22 @@ describe("3. what has been sent", () => {
 
 describe("4. the tab is a decider's", () => {
   const props = { paths: PATHS, initialQueue: null, initialAll: null, initialSetup: null };
-  test("a decider's tabs end with Email by stage, and a reviewer has no such tab", () => {
+  // CHANGED ON PURPOSE (December 2026): the views are the Applications tab's row of links now, drawn by its pages, and
+  // Email by stage is an address (`review?view=emails`) a decider is handed and a reviewer never is.
+  test("Email by stage is a decider's view, after To review, All applications, Ready to send and Offers; a reviewer has none", async () => {
+    const { applicationsViewLinks, reviewViewFor } = await loadTs("features/applications/intakeReview/viewsRow.ts");
+    assert.deepEqual(applicationsViewLinks("/x", { toReview: null, ready: null }).map((link) => link.label), ["To review", "All applications", "Ready to send", "Offers", "Email by stage", "Questions"]);
     for (const role of ["admin", "lead"]) {
-      const html = renderToStaticMarkup(createElement(Screen, { ...props, role }));
-      assert.ok(html.includes("Email by stage"), role);
-      assert.ok(html.indexOf("Reviewers and batches") < html.indexOf("Email by stage"), "after the other three");
+      assert.equal(reviewViewFor(true, "emails"), "emails");
+      const html = renderToStaticMarkup(createElement(Screen, { ...props, role, view: "emails" }));
+      assert.ok(html.includes("Email people at a stage"), role);
     }
-    const reviewer = renderToStaticMarkup(createElement(Screen, { ...props, role: "reviewer" }));
-    assert.ok(!reviewer.includes("Email by stage"));
-    assert.ok(!reviewer.includes("Email people at a stage"));
+    assert.equal(reviewViewFor(false, "emails"), "mine");
+    for (const view of ["emails", "mine"]) {
+      const reviewer = renderToStaticMarkup(createElement(Screen, { ...props, role: "reviewer", view }));
+      assert.ok(!reviewer.includes("Email by stage"), view);
+      assert.ok(!reviewer.includes("Email people at a stage"), view);
+    }
   });
 
   test("the screen is chosen by the server for its caller: the component asks nothing of who the caller is", () => {

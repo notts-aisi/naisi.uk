@@ -46,6 +46,7 @@
  */
 import { applicationPath, decisionPath, privatePath, session, userDoc } from "./applicationsSmallTerm.mjs";
 import { makeFacilitatorPagesWorld } from "./facilitatorPagesWorld.mjs";
+import { KEPT_STAND_IN } from "./keptStandIn.mjs";
 import { COURSE, loadJoin, week } from "./handoverWorld.mjs";
 import { A, AGI, B, C, ROUND, RUN, TAIS, leadSeed } from "./leadWorld.mjs";
 
@@ -330,7 +331,8 @@ export function peopleSeed(over = {}) {
  * the facilitator pages' world, for a suite that stubs one more module.
  */
 export async function makePeopleWorld(key = "__peopleWorld", extraStubs = []) {
-  const made = await makeFacilitatorPagesWorld(key, extraStubs);
+  // The tabs' layout draws an intake's head, whose Applications number is the menu's kept read: the minute cache stood in.
+  const made = await makeFacilitatorPagesWorld(key, [KEPT_STAND_IN, ...extraStubs]);
   const join = await loadJoin(made);
   const TABS = ["app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)"];
   const peoplePageModule = await made.loadTs([...TABS, "people", "page.tsx"].join("/"));

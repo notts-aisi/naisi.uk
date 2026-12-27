@@ -11,6 +11,7 @@ import type { LoadedProgramme } from "@/lib/applications/editor/load";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { leadNameFor } from "@/lib/applications/intakes/home/leadName";
 import { loadIntakeStanding } from "@/lib/applications/intakes/home/standing";
+import { reviewCountFor } from "@/lib/applications/intakes/review/applicationsCounts";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { programmeRequestsWords } from "@/lib/courses/registerCorrection/pageWords";
 import { requestsWaitingOnRunOnce } from "@/lib/courses/requests/home";
@@ -33,8 +34,17 @@ import styles from "./IntakeFrame.module.css";
  *
  * Drawn for whoever the head's own gate let in (an admin, the intake's lead,
  * or its reviewer, `loadHubProgrammeForStaff`). A reviewer's line says where
- * the applications stand and nothing of the run, and their bar is Review
- * (none at all on a course people join by invitation, which has no Review).
+ * the applications stand and nothing of the run, and their bar is
+ * Applications over their own queue (none at all on a course people join by
+ * invitation, which has no Applications tab).
+ *
+ * The number beside Applications is the menu's "Review N" for the reader:
+ * the menu's own copy, kept for a minute per reader and intake, and asked only
+ * while the intake takes applications (`reviewCountFor`). The head reads none
+ * of the intake's applications for it outside that one kept reading, and the
+ * row of views on the tab's pages says the same number from the same copy. The
+ * head is not drawn again as the reader moves between the intake's pages, so
+ * its number stays as it was drawn until the head is drawn again.
  */
 export async function intakeFrame({
   db,
@@ -84,6 +94,9 @@ export async function intakeFrame({
   }
 
   const run = standing?.run ?? null;
+  // Beside Applications: the menu's Review N for this reader, while the intake takes applications.
+  const invitation = standing?.facts.joinMode === "invitation";
+  const applications = standing && !invitation ? await reviewCountFor(user, form.round.id, programme.id, standing.view.status) : null;
   return (
     <ApplicationsRoot className={shared.page}>
       <PageHead
@@ -119,7 +132,8 @@ export async function intakeFrame({
         groupsOut={standing?.facts.run?.groupsOutAt != null}
         groups={run ? (standing?.groups.length ?? 0) : null}
         weeks={run ? run.weekPlan.filter((entry) => entry.kind === "week").length : null}
-        invitation={standing?.facts.joinMode === "invitation"}
+        invitation={invitation}
+        applications={applications}
       />
       {children}
     </ApplicationsRoot>

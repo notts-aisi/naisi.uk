@@ -10,7 +10,10 @@ import { readIntakeWaiting } from "./review/read";
  * The number is the Review tab's own (`readIntakeWaiting`), and reading it
  * reads the intake's applications, reviews and decisions, so the menu, which
  * asks on every full page load, keeps it with the repository's minute cache
- * (`keptForAMinute`, `@/lib/cache/askedForAMinute`, which says how).
+ * (`keptForAMinute`, `@/lib/cache/askedForAMinute`, which says how). The
+ * intake's head and the row of views on its Applications tab draw the same
+ * kept copy (`reviewCountFor`, `./review/applicationsCounts.ts`), so the
+ * three say one number from one reading.
  *
  * KEPT PER PERSON AND PER INTAKE, NEVER SHARED. The key is the reader (`Who`:
  * their account's id, role and SU recognition, the three facts their role on

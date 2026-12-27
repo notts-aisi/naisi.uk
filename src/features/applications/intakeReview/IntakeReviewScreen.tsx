@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { IntakeRole } from "@/lib/applications/intakes/access";
 import type { AllView, QueueView } from "@/lib/applications/intakes/review/project";
@@ -7,24 +8,35 @@ import type { SetupView } from "@/lib/applications/intakes/review/read";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import AllApplications from "./AllApplications";
 import MyQueue from "./MyQueue";
-import { leftFirstView, usesServedCopy } from "./servedViews";
+import { NOTHING_DRAWN, servedStateFor, usesServedCopy, type Served, type ServedState } from "./servedViews";
 import { NO_FILTER, type FilterState } from "./filterState";
 import ReviewersAndBatches from "./ReviewersAndBatches";
 import StageEmails from "./StageEmails";
 import styles from "./intakeReview.module.css";
-import { HydratedButton } from "@/components/ui/Hydrated";
+import { REVIEWERS_AND_BATCHES, type ReviewView as View } from "./viewsRow";
 
 /**
- * An intake's Review tab: "All applications", "Reviewers and batches" and
+ * An intake's Review page: "All applications", "Reviewers and batches" and
  * "Email by stage" for its deciders (admins and the course's lead), "My queue"
- * for everybody who reviews, a decider included. A reviewer is shown "My queue"
- * alone.
+ * (the row's "To review") for everybody who reviews, a decider included. A
+ * reviewer is shown "My queue" alone.
  *
- * The FIRST view is drawn from what the page read on the server, and only
- * until the caller leaves it. Every view opened after that, the first one
- * opened again included, is fetched, so it shows what the server holds now
- * and never what the page first loaded. Every one is chosen for the caller's
- * role on the server, so nothing here decides who may see what.
+ * EACH VIEW IS AN ADDRESS (`review?view=`), so a reload or a link opens the
+ * same view: the page reads which from the address, for the caller's role
+ * (`reviewViewFor`), and hands it in. The row of views above is the page's,
+ * links all of them (`ApplicationsViews`); "Reviewers and batches" is reached
+ * from the head of All applications.
+ *
+ * EACH VIEW'S FIRST PAINT is the copy the page read on the server for the
+ * address now named (`servedViews.ts`): the page is drawn again on the server
+ * whenever the address names another view, while this screen stays, so a
+ * change of view reads that view once and fetches nothing more. A copy is
+ * drawn once: one handed back again (the router's own, on Back or Forward) is
+ * not a reading of now, so the view is fetched, and shows what the server
+ * holds now. Every one is chosen for the caller's role on the server, so
+ * nothing here decides who may see what. The list's filter is kept here
+ * across the views, so "Make a batch from the filter" is made from what the
+ * list showed.
  */
 
 export type ReviewPaths = {
@@ -34,54 +46,41 @@ export type ReviewPaths = {
   page: string;
 };
 
-type View = "all" | "mine" | "batches" | "emails";
-
 export default function IntakeReviewScreen({
   paths,
   role,
+  view,
+  servedRead,
   initialQueue,
   initialAll,
   initialSetup,
 }: {
   paths: ReviewPaths;
   role: IntakeRole;
+  /** The view the address names, as `reviewViewFor` read it for this reader. */
+  view: View;
+  /** Which view the page read on the server for this drawing, and that read's id; null when it read none. */
+  servedRead: Served | null;
   initialQueue: QueueView | null;
   initialAll: AllView | null;
   initialSetup: SetupView | null;
 }) {
   const decider = role === "admin" || role === "lead";
-  const [view, setView] = useState<View>(decider ? "all" : "mine");
-  // The server-drawn copies are the first paint of the first view alone.
-  const [left, setLeft] = useState(false);
-  const show = (next: View) => {
-    setLeft(leftFirstView(left, view, next));
-    setView(next);
-  };
-  const served = <T,>(shown: T | null, own: View): T | null => (usesServedCopy(own, view, left) ? shown : null);
+  // A copy the page read for the view now named is that view's first paint, once; a copy drawn before, never.
+  const [drawn, setDrawn] = useState<ServedState>(() => servedStateFor(NOTHING_DRAWN, view, servedRead));
+  const now = servedStateFor(drawn, view, servedRead);
+  if (now !== drawn) setDrawn(now);
+  const served = <T,>(shown: T | null, own: View): T | null => (usesServedCopy(own, view, servedRead, now) ? shown : null);
   // The list's filter lives here, so "Make a batch from the filter" is made from what the list shows.
   const [filters, setFilters] = useState<FilterState>(NO_FILTER);
-  const tabs: { id: View; label: string }[] = [
-    ...(decider ? [{ id: "all" as const, label: "All applications" }] : []),
-    { id: "mine", label: "My queue" },
-    ...(decider ? [{ id: "batches" as const, label: "Reviewers and batches" }] : []),
-    ...(decider ? [{ id: "emails" as const, label: "Email by stage" }] : []),
-  ];
   return (
     <ApplicationsRoot className={styles.page}>
-      {tabs.length > 1 ? (
-        <div className={styles.views} role="group" aria-label="Views">
-          {tabs.map((tab) => (
-            <HydratedButton
-              key={tab.id}
-              type="button"
-              className={`${styles.view} ${view === tab.id ? styles.viewOn : ""}`}
-              aria-pressed={view === tab.id}
-              onClick={() => show(tab.id)}
-            >
-              {tab.label}
-            </HydratedButton>
-          ))}
-        </div>
+      {view === "all" && decider ? (
+        <p className={styles.headLinks}>
+          <Link href={`${paths.page}?view=batches`} className={styles.headLink}>
+            {REVIEWERS_AND_BATCHES}
+          </Link>
+        </p>
       ) : null}
       {view === "all" && decider ? <AllApplications paths={paths} initial={served(initialAll, "all")} filters={filters} onFilters={setFilters} admin={role === "admin"} /> : null}
       {view === "mine" ? <MyQueue paths={paths} initial={served(initialQueue, "mine")} /> : null}

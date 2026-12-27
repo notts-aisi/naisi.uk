@@ -158,11 +158,14 @@ export const testFirst = (label: string) => `Send yourself the ${label} test fir
 /** The most `sent` entries one decision holds, matching `DECISION_LIMITS.maxSent` in the decision's reader. */
 export const MAX_SENDS = 12;
 
+/** Its last sentence names an admin alone: the invited course's own lead cannot open this intake's Ready to send. */
 export const ONLY_THE_INVITED_COURSES_DECIDERS =
-  "That course is by invitation, and only an admin or its own lead can invite somebody to it. Ask one of them to send this one.";
+  "That course is by invitation, and only an admin or its own lead can invite somebody to it. Ask an admin to send this one.";
 export const IN_A_GROUP_STILL = "They are in a group on this course’s run. Take them off the run first, then reverse the decision.";
 export const NEEDS_NO_MESSAGE_FOR_A_DECLINE = "They were never told anything, so there is no message to send.";
 export const NOTHING_TO_SEND_AGAIN = "There is no email waiting to be sent again for this application.";
+/** A place's email is not sent again once the person has answered it on their own page. */
+export const ANSWERED_NO_RESEND = "They have already answered about this place on their page, so its email is not sent again.";
 export const NOT_DELIVERED_PREFIX = "The email did not go";
 
 /**

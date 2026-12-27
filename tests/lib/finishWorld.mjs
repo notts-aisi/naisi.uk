@@ -48,6 +48,7 @@ import { FIELD_VALUE_STUB, makeDb } from "./applicationsStore.mjs";
 import { CAST } from "./applicationsSmallTerm.mjs";
 import { courseView } from "./courseRunStore.mjs";
 import { A, AGI, B, C, COURSE, D, PEOPLE, ROUND, RUN, attendanceSeed, register, registerPath } from "./hubAttendanceWorld.mjs";
+import { KEPT_STAND_IN } from "./keptStandIn.mjs";
 import { createLoader } from "./tsLoader.mjs";
 
 export { A, AGI, B, C, COURSE, D, PEOPLE, ROUND, RUN };
@@ -288,6 +289,8 @@ export async function makeFinishWorld(key = "__finish") {
 
   const serverStubs = [
     ["server-only", "export {};"],
+    // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+    KEPT_STAND_IN,
     ["next/server", NEXT_SERVER_STUB],
     ["firebase-admin/firestore", FIRESTORE_STUB],
     ["@/lib/firebase/admin", `export function getAdminDb() { return ${handle}.courseDb; }`],

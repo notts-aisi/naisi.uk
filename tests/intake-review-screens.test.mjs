@@ -66,7 +66,8 @@ describe("2. the page lease", () => {
   test("only the review pages are exempt, and every other admin page takes the lease", async () => {
     const { takesPageLease } = await loadTs("features/admin/leaseExempt.ts");
     const base = "/admin/admissions/forms/spring-2027__t3rm0001/programmes/agi";
-    for (const exempt of [`${base}/review`, `${base}/review/applications/bea`, `${base}/ready`]) assert.equal(takesPageLease(exempt), false, exempt);
+    // CHANGED ON PURPOSE (December 2026): Offers, which writes nothing, is exempt beside Review and Ready to send.
+    for (const exempt of [`${base}/review`, `${base}/review/applications/bea`, `${base}/ready`, `${base}/offers`]) assert.equal(takesPageLease(exempt), false, exempt);
     for (const leased of [`${base}/applications`, `${base}/reviewers`, `${base}/setup`, `${base}/form`, `${base}/review-notes`, "/admin/members", "/admin/admissions/forms", `${base.replace("/programmes/agi", "")}/programmes/agi/people`]) {
       assert.equal(takesPageLease(leased), true, leased);
     }
@@ -90,7 +91,12 @@ describe("2. the page lease", () => {
       const url = "/admin/" + relative(root, dirname(file)).split("/").filter((part) => !/^\(.*\)$/.test(part)).map((part) => (/^\[.*\]$/.test(part) ? "x" : part)).join("/");
       if (!takesPageLease(url.replace(/\/$/, ""))) exempt.push(relative(root, dirname(file)));
     }
-    assert.deepEqual(exempt.sort(), ["admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready", "admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review", "admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]"]);
+    assert.deepEqual(exempt.sort(), [
+      "admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers",
+      "admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready",
+      "admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
+      "admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
+    ]);
   });
 });
 
@@ -188,9 +194,13 @@ describe("3. what the screens draw", () => {
   test("the deciders' screen: the tiles, the filters, the table and what each row shows", async () => {
     const get = await drawn();
     const Screen = (await loadTs("features/applications/intakeReview/IntakeReviewScreen.tsx")).default;
-    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "lead", initialAll: await get.all("tess"), initialQueue: null, initialSetup: await get.setup("tess") }));
+    // CHANGED ON PURPOSE (December 2026): the screen is handed which view the page read (`servedRead`), and draws that copy.
+    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "lead", view: "all", servedRead: { view: "all", id: "read-1" }, initialAll: await get.all("tess"), initialQueue: null, initialSetup: await get.setup("tess") }));
     const plain = text(html);
-    for (const words of ["All applications", "My queue", "Reviewers and batches", "Started, not sent", "In review", "On hold", "Ready to send", "Decision sent", "Flagged · 0", "Applicant", "Reviews", "Leans", "Flags", "Notes", "Decision", "Ranked 1st", "Bea Lindqvist", "Dina Ward", "1 of 1", "2.0", "Unsure", "Not sent"]) {
+    // CHANGED ON PURPOSE (December 2026): the views are the page's row of links now (held below); the screen draws the
+    // one on screen, with "Reviewers and batches" a link at the head of All applications.
+    assert.match(html, /<a href="\/admin\/x\/review\?view=batches"[^>]*>Reviewers and batches<\/a>/);
+    for (const words of ["Reviewers and batches", "Started, not sent", "In review", "On hold", "Ready to send", "Decision sent", "Flagged · 0", "Applicant", "Reviews", "Leans", "Flags", "Notes", "Decision", "Ranked 1st", "Bea Lindqvist", "Dina Ward", "1 of 1", "2.0", "Unsure", "Not sent"]) {
       assert.ok(plain.includes(words), `the deciders' screen lacks ${words}`);
     }
     assert.ok(!/—|–/.test(plain), "no dash is used as an empty mark");
@@ -201,15 +211,52 @@ describe("3. what the screens draw", () => {
   test("a reviewer's screen is My queue alone, with the board's words and no address", async () => {
     const get = await drawn();
     const Screen = (await loadTs("features/applications/intakeReview/IntakeReviewScreen.tsx")).default;
-    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", initialAll: null, initialQueue: await get.queue("lloyd"), initialSetup: null }));
+    const html = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", view: "mine", servedRead: { view: "mine", id: "read-1" }, initialAll: null, initialQueue: await get.queue("lloyd"), initialSetup: null }));
     const plain = text(html);
     for (const words of ["A reviewer’s view", "My queue · 1 left of 1", "Review next", "Oldest first, then after-the-deadline ones. Flagged ones you raised stay in “Done”.", "Bea Lindqvist", "Ranked 1st"]) {
       assert.ok(plain.includes(words), `a reviewer's queue lacks ${words}`);
     }
     assert.ok(!plain.includes("All applications") && !plain.includes("Reviewers and batches") && !/bea@example|Rhea|Dina/.test(html));
-    const done = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", initialAll: null, initialQueue: await get.queue("rhea"), initialSetup: null }));
+    const done = renderToStaticMarkup(createElement(Screen, { paths, role: "reviewer", view: "mine", servedRead: { view: "mine", id: "read-2" }, initialAll: null, initialQueue: await get.queue("rhea"), initialSetup: null }));
     assert.match(text(done), /My queue · 0 left of 1/);
     assert.ok(text(done).includes("Done") && text(done).includes("Submitted"));
+  });
+
+  test("a view is its address: the screen draws the view it is handed, and leaves the first view's copy behind once another is named", async () => {
+    const { reviewViewFor, rowViewOfReview, applicationsViewLinks } = await loadTs("features/applications/intakeReview/viewsRow.ts");
+    // A decider: any of the four by name, All applications when none (or a made-up one) is named.
+    for (const view of ["all", "mine", "batches", "emails"]) assert.equal(reviewViewFor(true, view), view);
+    assert.equal(reviewViewFor(true, undefined), "all");
+    assert.equal(reviewViewFor(true, "offers"), "all");
+    assert.equal(reviewViewFor(true, ["emails", "all"]), "emails");
+    // A reviewer: their queue, whatever the address says.
+    for (const asked of [undefined, "all", "batches", "emails"]) assert.equal(reviewViewFor(false, asked), "mine");
+    assert.equal(rowViewOfReview("batches"), "all");
+    // The six, in their one order, with the numbers they carry and none on the rest.
+    assert.deepEqual(applicationsViewLinks("/x", { toReview: 9, ready: 1 }), [
+      { key: "mine", label: "To review", href: "/x/review?view=mine", count: 9 },
+      { key: "all", label: "All applications", href: "/x/review?view=all" },
+      { key: "ready", label: "Ready to send", href: "/x/ready", count: 1 },
+      { key: "offers", label: "Offers", href: "/x/offers" },
+      { key: "emails", label: "Email by stage", href: "/x/review?view=emails" },
+      { key: "form", label: "Questions", href: "/x/form" },
+    ]);
+    assert.ok(applicationsViewLinks("/x", { toReview: null, ready: null }).every((link) => link.count === undefined));
+    // Each view, drawn from the page's copy while it is the first; the deciders' views are never a reviewer's.
+    const get = await drawn();
+    const Screen = (await loadTs("features/applications/intakeReview/IntakeReviewScreen.tsx")).default;
+    const as = (role, view, initial) => text(renderToStaticMarkup(createElement(Screen, { paths, role, view, servedRead: { view, id: `read-${view}` }, initialAll: null, initialQueue: null, initialSetup: null, ...initial })));
+    assert.ok(as("lead", "all", { initialAll: await get.all("tess") }).includes("Bea Lindqvist"));
+    assert.ok(as("lead", "mine", { initialQueue: await get.queue("tess") }).includes("My queue"));
+    assert.ok(as("lead", "batches", { initialSetup: await get.setup("tess") }).includes("Who reviews what"));
+    assert.ok(!as("reviewer", "batches", { initialSetup: await get.setup("tess") }).includes("Who reviews what"));
+    assert.ok(!as("reviewer", "all", { initialAll: await get.all("tess") }).includes("Bea Lindqvist"));
+    // ADDED (December 2026): a copy read for another view than the one named, or none named, draws nothing of it.
+    const all = await get.all("tess");
+    const read = (servedRead) => text(renderToStaticMarkup(createElement(Screen, { paths, role: "lead", view: "all", servedRead, initialAll: all, initialQueue: null, initialSetup: null })));
+    assert.ok(read({ view: "all", id: "r1" }).includes("Bea Lindqvist"));
+    assert.ok(!read({ view: "batches", id: "r1" }).includes("Bea Lindqvist"));
+    assert.ok(!read(null).includes("Bea Lindqvist"));
   });
 
   test("who reviews what: the board's words, the filter in words, and a Reassign button", async () => {
@@ -233,32 +280,59 @@ describe("3. what the screens draw", () => {
 
 // ---------------------------------------------------------------------------
 describe("4. a view opened again shows what the server holds now", () => {
-  test("the page's copy is the first paint of the first view alone: switch away and back, and nothing is served", async () => {
-    const { usesServedCopy, leftFirstView } = await loadTs("features/applications/intakeReview/servedViews.ts");
-    let view = "all";
-    let left = false;
-    const open = (next) => {
-      left = leftFirstView(left, view, next);
+  // CHANGED ON PURPOSE (December 2026): each view is an address, and a change of view draws the page again on the
+  // server, which reads the view now named. That copy is the view's first paint, once: a copy drawn before (the
+  // router's own, handed back on Back or Forward) is fetched instead, and a copy read for another view is never drawn.
+  // Before, the first view's copy alone was drawn, and every later view was read on the server and then fetched again.
+  test("the page's copy is the first paint of the view it was read for, once: a copy drawn before, or read for another view, is never drawn", async () => {
+    const { NOTHING_DRAWN, servedStateFor, usesServedCopy } = await loadTs("features/applications/intakeReview/servedViews.ts");
+    let state = NOTHING_DRAWN;
+    let view = null;
+    let served = null;
+    const open = (next, read) => {
       view = next;
+      served = read;
+      state = servedStateFor(state, view, served);
     };
-    assert.equal(usesServedCopy("all", view, left), true, "first paint");
-    assert.equal(usesServedCopy("batches", view, left), false, "a view that was never first");
-    open("all");
-    assert.equal(usesServedCopy("all", view, left), true, "choosing the tab already shown leaves nothing");
-    open("batches");
-    assert.equal(usesServedCopy("batches", view, left), false, "a view mounted after that fetches");
-    open("all");
-    assert.equal(usesServedCopy("all", view, left), false, "the first view, opened again, fetches");
-    for (const own of ["all", "mine", "batches", "emails"]) assert.equal(usesServedCopy(own, view, left), false);
+    const shows = (own) => usesServedCopy(own, view, served, state);
+    open("all", { view: "all", id: "r1" });
+    assert.equal(shows("all"), true, "the first paint");
+    assert.equal(shows("batches"), false, "a view that is not on screen");
+    assert.equal(servedStateFor(state, "all", served), state, "asked again with nothing new, the same state");
+    // Reviewers and batches, from its link: the page read it a moment ago, and that copy is its first paint.
+    open("batches", { view: "batches", id: "r2" });
+    assert.equal(shows("batches"), true, "a copy read for the address now named");
+    // All applications again, from the row: read again on the server, so its new copy is drawn, never the first one.
+    open("all", { view: "all", id: "r3" });
+    assert.equal(shows("all"), true);
+    assert.equal(state.using, "r3");
+    // Back, and Back again: the router hands back pages it kept, each with a copy already drawn. Each view fetches.
+    open("batches", { view: "batches", id: "r2" });
+    assert.equal(shows("batches"), false, "a copy drawn before is not a reading of now");
+    open("all", { view: "all", id: "r1" });
+    assert.equal(shows("all"), false, "the first load's copy, handed back, is not drawn again");
+    // Email by stage reads nothing on the server: nothing is drawn from it.
+    open("emails", null);
+    for (const own of ["all", "mine", "batches", "emails"]) assert.equal(shows(own), false, own);
+    // A copy read for another view than the one named is never drawn.
+    open("mine", { view: "all", id: "r4" });
+    for (const own of ["all", "mine"]) assert.equal(shows(own), false, own);
   });
 
-  test("the screen hands each view its copy only through that rule", () => {
+  test("the screen hands each view its copy only through that rule, and the page names the view it read with an id of that read", () => {
     const source = readFileSync(join(REPO, "src", "features", "applications", "intakeReview", "IntakeReviewScreen.tsx"), "utf8");
     assert.match(source, /initial=\{served\(initialAll, "all"\)\}/);
     assert.match(source, /initial=\{served\(initialQueue, "mine"\)\}/);
     assert.match(source, /initial=\{served\(initialSetup, "batches"\)\}/);
     assert.ok(!/initial=\{initial(All|Queue|Setup)\}/.test(source), "no view is given the page's copy directly");
-    assert.match(source, /setLeft\(leftFirstView\(left, view, next\)\)/);
+    // CHANGED ON PURPOSE (December 2026): the rule is asked on every drawing, of the read the page names.
+    assert.match(source, /const \[drawn, setDrawn\] = useState<ServedState>\(\(\) => servedStateFor\(NOTHING_DRAWN, view, servedRead\)\);/);
+    assert.match(source, /const now = servedStateFor\(drawn, view, servedRead\);/);
+    assert.match(source, /if \(now !== drawn\) setDrawn\(now\);/);
+    assert.match(source, /usesServedCopy\(own, view, servedRead, now\)/);
+    const page = readFileSync(join(REPO, "src", "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "review", "page.tsx"), "utf8");
+    assert.match(page, /const servedRead = initialAll \|\| initialQueue \|\| initialSetup \? \{ view, id: randomUUID\(\) \} : null;/);
+    assert.match(page, /servedRead=\{servedRead\}/);
   });
 
   test("a reopened view with nothing served fetches, and the list's rows follow the filter shown", () => {

@@ -418,10 +418,20 @@ describe("5b. the days a place promised, on the person's own page", () => {
     assert.ok(!html.includes("confirmed by email"), "no promise line");
     assert.ok(!html.includes("will be confirmed by"));
     assert.ok(html.includes(">Accept my place<"));
-    // A day still to come is still the day they were promised.
+    // CHANGED ON PURPOSE (December 2026): told their group, they are promised nothing on any day. A day still to come
+    // draws no heading, and neither step is drawn, the second being the group email in other words.
     plant("bea", result("accept", { groupsBy: "2099-02-10" }));
     html = decoded(await markup("bea"));
+    assert.ok(!html.includes("will be confirmed by"), "no heading, whatever the day");
+    for (const step of ["Accept, then check when you’re free.", "We’ll email your group. You can accept it or ask for a different one."]) {
+      assert.ok(!html.includes(step), `a step: ${step}`);
+    }
+    assert.ok(html.includes(">Accept my place<") && html.includes(">Decline<"), "the two choices stay");
+    // Before they are told, the day and both steps are there.
+    world.db.seed(SEAT, { ...seat, allocatedEmailAt: null });
+    html = decoded(await markup("bea"));
     assert.ok(html.includes("Your group’s day, time and campus will be confirmed by Tue 10 Feb"));
+    assert.ok(html.includes("We’ll email your group. You can accept it or ask for a different one."));
   });
 });
 

@@ -12,6 +12,8 @@ import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { addGroupOffer } from "@/lib/courses/groupTimes/offer";
 import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
+import { readPlaceHolders } from "@/lib/applications/intakes/decide/places";
+import { dayLabel, promisedGroupsBySentence, promisedTheDayCount } from "@/lib/applications/intakes/setUp/model";
 import { own } from "@/lib/applications/keys";
 import { loadAllGroups } from "@/lib/courses/allGroups/load";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -61,7 +63,10 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
  *
  * WHEN GROUPS GO OUT is the run's own setting, set here above the groups by
  * the same people (`GroupsGoOut`, saved through its own route, which asks the
- * gate again).
+ * gate again). For an intake, while places sent on it promised the day stored
+ * now, the card says how many and that changing it does not tell them, as the
+ * intake's Settings says it (read from the intake's applications that can hold
+ * a place, `readPlaceHolders`, and counted by `promisedTheDayCount`).
  */
 export default async function ProgrammeAllGroupsPage({
   params,
@@ -111,6 +116,9 @@ export default async function ProgrammeAllGroupsPage({
   const perCourse = isPerCourseReading(outcome.form);
   const kind = own(outcome.form.programmes, view.programmeId)?.kind ?? "fellowship";
   const offer = perCourse ? await addGroupOffer(db!, run.id, kind) : null;
+  // For an intake: how many places sent promised the day stored now, said under it as the intake's Settings says it.
+  const promised = perCourse && run.groupsGoOutOn ? promisedTheDayCount(await readPlaceHolders(db!, view.roundId, view.programmeId), run.groupsGoOutOn) : 0;
+  const promisedLine = promised > 0 && run.groupsGoOutOn ? promisedGroupsBySentence(promised, dayLabel(run.groupsGoOutOn) ?? run.groupsGoOutOn) : null;
 
   return (
     <GroupsFrame
@@ -124,7 +132,7 @@ export default async function ProgrammeAllGroupsPage({
         ) : null
       }
     >
-      <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} perCourse={perCourse} />
+      <GroupsGoOut roundId={view.roundId} programmeId={view.programmeId} initial={run.groupsGoOutOn} perCourse={perCourse} promised={promisedLine} />
       <AllGroups
         roundId={view.roundId}
         programmeId={view.programmeId}

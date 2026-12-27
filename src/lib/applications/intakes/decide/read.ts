@@ -27,7 +27,17 @@ import type { Answer } from "../review/read";
 import { drawOutcome } from "@/lib/email/intakeOutcome";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen } from "./state";
-import { EMAIL_KIND_OF, NOT_FOUND_ERROR, ONLY_THE_INVITED_COURSES_DECIDERS, OUTCOME_LABEL, SENT_BEFORE_A_COPY, testFirst, type DecideOutcome } from "./model";
+import {
+  ANSWERED_NO_RESEND,
+  EMAIL_KIND_OF,
+  NOT_FOUND_ERROR,
+  ONLY_THE_INVITED_COURSES_DECIDERS,
+  OUTCOME_LABEL,
+  SECOND_PLACE_ADMIN_ONLY,
+  SENT_BEFORE_A_COPY,
+  testFirst,
+  type DecideOutcome,
+} from "./model";
 import { placeDaysNow, type PlaceDays } from "./placeDays";
 import type { DecisionSend } from "../review/decision";
 import { normaliseIntakeApplication } from "../apply/normalise";
@@ -108,8 +118,9 @@ export type HoldRow = {
 /** A decision that was sent and whose email did not go: it can be sent again from its row. */
 /**
  * A sent decision whose email did not go, offered "Send the email again". `notTheirs` is the sentence the resend would
- * be refused with when the email is an invitation to a course the caller may not invite to (it is that course's to
- * send), and then the row offers no button; null otherwise.
+ * be refused with, and then the row offers no button: an invitation to a course the caller may not invite to (it is
+ * that course's to send), a second place to the intake's lead (an admin's alone), or a place the person has already
+ * answered on their page. Null otherwise.
  */
 export type EmailNotSentRow = { uid: string; name: string; kindLabel: string; notTheirs: string | null };
 
@@ -249,7 +260,15 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
         const invitedEntry = invited ? own(world.context.term.programmes, invited.intakeId) : undefined;
         const mayResend =
           invited === null || (invitedEntry !== undefined && canDecide(user, accessOfIntake(termId, invited.intakeId, invitedEntry), { termId, intakeId: invited.intakeId, uid: app.uid }));
-        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs: mayResend ? null : ONLY_THE_INVITED_COURSES_DECIDERS });
+        // Refused as the resend refuses it: the invited course's, then a second place an admin's alone, then a place answered.
+        const notTheirs = !mayResend
+          ? ONLY_THE_INVITED_COURSES_DECIDERS
+          : entry?.second === true && role !== "admin"
+            ? SECOND_PLACE_ADMIN_ONLY
+            : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
+              ? ANSWERED_NO_RESEND
+              : null;
+        emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });
       }
     }
     const pending = pendingOutcome(decision);

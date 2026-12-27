@@ -18,7 +18,7 @@ import { outcomeTestIsCurrent } from "../decide/outcomeTest";
 import { loadSections } from "../formLoad";
 import { hubTermOf, normaliseIntakeSettings } from "../normalise";
 import { intakeViewOf, readTerm } from "../view";
-import type { ReviewerNote, SetUpView } from "./model";
+import { promisedTheDayCount, type ReviewerNote, type SetUpView } from "./model";
 import { startFromOffer, startedFromOf } from "./startFrom";
 
 /**
@@ -129,7 +129,7 @@ export async function loadIntakeSetUp(
   const counted = countPlaces(entry.places, holders, { termId, intakeId });
   // Places sent and not withdrawn (a reversal clears the result), answered or not, that promised the day stored now.
   const groupsOutOn = run?.groupsGoOutOn ?? null;
-  const promised = groupsOutOn ? holders.filter((app) => app.result?.outcome === "accept" && app.result.groupsBy === groupsOutOn).length : 0;
+  const promised = promisedTheDayCount(holders, groupsOutOn);
   const week1Fixed =
     run !== null &&
     (["running", "completed", "cancelled"].includes(run.status) || runData?.allocationPublishedAt != null);

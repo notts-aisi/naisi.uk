@@ -852,8 +852,8 @@ const BUILT = new Map([
   [
     "src/features/applications/applyIntake/OutcomeCard.tsx",
     {
-      built: ["card.checkFree", "card.link.href", "card.meeting.link.href", "link", "other.href"],
-      from: "the booking link and an interview's Meet link, each an https address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address, through `bookingLinkTarget`) and nothing else, the address it wrote out and never the typed text, opened in a new tab with `noopener noreferrer nofollow`; the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form; and the way to check when they are free (`card.checkFree`, and `link`, a place's own `checkFree`), a path on this site built by `freeConfirmPath` from the term and course ids of the person's own application (encoded) and a fixed path, never from stored text",
+      built: ["card.checkFree", "card.link.href", "card.meeting.link.href", "link", "offer.checkFree", "other.href"],
+      from: "the booking link and an interview's Meet link, each an https address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address, through `bookingLinkTarget`) and nothing else, the address it wrote out and never the typed text, opened in a new tab with `noopener noreferrer nofollow`; the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form; and the way to check when they are free (`card.checkFree`; `link`, a place's own `checkFree` as its first step; and `offer.checkFree`, the same address as a line of its own once they have been told their group), a path on this site built by `freeConfirmPath` from the term and course ids of the person's own application (encoded) and a fixed path, never from stored text",
     },
   ],
   [
@@ -1139,6 +1139,35 @@ const BUILT = new Map([
     {
       built: ["`${base}/${encodeURIComponent(row.uid)}`", "`${base}/${encodeURIComponent(view.next)}`"],
       from: "one application's own page: the review pages' path the server handed over and the applicant's account id, encoded. Nothing anybody typed",
+    },
+  ],
+  // ADDED (December 2026): an intake's one Applications tab, its row of views and its Offers.
+  [
+    "src/features/applications/intakeReview/IntakeReviewScreen.tsx",
+    {
+      built: ["`${paths.page}?view=batches`"],
+      from: "the Review page's own address, which the page builds from the term's and the intake's ids in the address, encoded, and a fixed view's name. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/viewsRow.ts",
+    {
+      built: ["`${base}/${path}`"],
+      from: "an intake's own address, built by its pages from the term's and the intake's ids in the address, encoded, and one of six fixed paths under it. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/OffersScreen.tsx",
+    {
+      built: ["row.href", "row.href", "row.href"],
+      from: "one application's own page, built by `loadOffersView` from the term's and the intake's ids and the applicant's account id, each encoded. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/offers.ts",
+    {
+      built: ["pageOf(app.uid)", "pageOf(each.uid)"],
+      from: "one application's own page under the intake's address, from the term's and the intake's ids and the applicant's account id, each encoded. Nothing anybody typed",
     },
   ],
   [

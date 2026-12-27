@@ -1,8 +1,10 @@
 import FormBuilder from "@/features/applications/formBuilder/FormBuilder";
+import ApplicationsViews from "@/features/applications/intakeReview/ApplicationsViews";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { loadHubProgrammeForStaff } from "@/lib/applications/editor/load";
 import { loadFormScreen } from "@/lib/applications/intakes/formLoad";
+import { readApplicationsCounts } from "@/lib/applications/intakes/review/applicationsCounts";
 import { INTAKE_LIMITS } from "@/lib/applications/intakes/model";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { joinsByInvitation } from "@/lib/applications/intakes/review/world";
@@ -10,7 +12,9 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 /**
- * An intake's Application form tab: the questions its applicants are asked.
+ * An intake's Application form: the questions its applicants are asked, the
+ * view "Questions" of its Applications tab, under the tab's row of views
+ * (`ApplicationsViews`) for its deciders.
  *
  * The shared sections come first and are read here, with one line saying
  * where they are edited; then the course's own sections, which a decider (an
@@ -40,11 +44,16 @@ export default async function IntakeFormPage({
       </ReviewerRefusal>
     );
   }
+  // The tab's views with their numbers, for its deciders: the only readers who reach here.
+  const counts = await readApplicationsCounts(db, user, roundId, programmeId);
   return (
-    <FormBuilder
-      screen={screen}
-      limits={{ maxShared: INTAKE_LIMITS.maxSharedSets, maxOwn: INTAKE_LIMITS.maxSetsPerIntake }}
-      termPage={applicationFormPath(roundId)}
-    />
+    <>
+      {counts ? <ApplicationsViews roundId={roundId} programmeId={programmeId} current="form" counts={counts} /> : null}
+      <FormBuilder
+        screen={screen}
+        limits={{ maxShared: INTAKE_LIMITS.maxSharedSets, maxOwn: INTAKE_LIMITS.maxSetsPerIntake }}
+        termPage={applicationFormPath(roundId)}
+      />
+    </>
   );
 }

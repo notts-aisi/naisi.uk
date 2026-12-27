@@ -41,6 +41,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 import {
   AGI,
   CAST,
@@ -72,6 +73,8 @@ const { loadTs: loadPage } = createLoader({
     ["server-only", "export {};"],
     ["firebase-admin/firestore", FIELD_VALUE_STUB],
     ["@/lib/firebase/admin", "export function getAdminDb() { return globalThis.__hubTimes.db; }"],
+    // The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+    KEPT_STAND_IN,
     // The session, under both names it is imported by: the page gate's own
     // `./session`, and the alias. The gate itself is the real one.
     ["@/lib/firebase/session", SESSION],

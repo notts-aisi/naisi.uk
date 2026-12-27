@@ -4,9 +4,10 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { isId, own } from "../../keys";
 import { formRef } from "../../repo";
-import { canDecide } from "../access";
+import { canDecide, roleOnIntake } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeApplication } from "../apply/normalise";
+import { storedReplySaysAnswered } from "../apply/outcome";
 import { termRefusesWrites } from "../writable";
 import type { OfferDays } from "../apply/offerDays";
 import { readRunIn } from "../../handover/run";
@@ -14,14 +15,17 @@ import { outcomeCopy } from "@/lib/email/intakeOutcome";
 import { accessOfIntake } from "../review/world";
 import { readDecisionFacts } from "./facts";
 import {
+  ANSWERED_NO_RESEND,
   EMAIL_KIND_OF,
   INTERVIEW_TIME_GONE_RESEND,
   NOTHING_TO_SEND_AGAIN,
   NOT_FOUND_ERROR,
   ONLY_THE_INVITED_COURSES_DECIDERS,
+  SECOND_PLACE_ADMIN_ONLY,
   type DecideOutcome,
 } from "./model";
 import { placeDaysNow, placeDaysSent } from "./placeDays";
+import { mayHaveGone } from "./emailMarker";
 import { deliverSentDecision, firstNameOf, type Delivery, type SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import type { OutcomeEmailKind } from "./words";
@@ -44,10 +48,17 @@ import type { OutcomeEmailKind } from "./words";
  * with its sender's first name as their account reads now, and refused once
  * its time has passed; one sent the older way is the Let’s talk email.
  *
+ * Two of a send's own checks are asked again: a second place's email goes
+ * again only from an admin, as it went at first (the intake's lead is told
+ * `SECOND_PLACE_ADMIN_ONLY`); and a place's email is not sent again once the
+ * person has answered it on their page, readable or not (`ANSWERED_NO_RESEND`).
+ *
  * A PLACE NEVER TELLS SOMEBODY A DAY THAT HAS PASSED OR A DAY THEY WERE NOT
  * TOLD. Whether its email may already have reached them is read off its
- * marker: a claim that was never let go may have gone before the press was
- * cut off (an email that went is never sent again). Such an email is sent
+ * marker (`mayHaveGone`): a claim that was never let go may have gone before
+ * the press was cut off, and a mail call that threw (`threwAt`) may have
+ * handed it over before its answer was lost (an email that went is never sent
+ * again). Such an email is sent
  * with the days stored on its send, never today's settings, and refused once
  * its day to reply by or its promised day has passed (`placeDaysSent`). One
  * whose claim was let go, or never made, told the person nothing, so it is
@@ -129,14 +140,20 @@ export async function resendDecisionEmail(
     const kind: OutcomeEmailKind | null =
       rawSent?.second === true ? "second-place" : invites ? "invitation" : meeting ? "interview" : EMAIL_KIND_OF[outcome];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
+    // A second place is an admin's alone to send, again as at first.
+    if (kind === "second-place" && roleOnIntake(actor, facts.access) !== "admin") return refuse(403, SECOND_PLACE_ADMIN_ONLY);
+    // A place the person has answered on their page is not emailed again; an answer that cannot be read is an answer.
+    if (outcome === "accept" && (app.reply !== null || storedReplySaysAnswered((await tx.get(facts.appRef)).data()?.reply))) {
+      return refuse(409, ANSWERED_NO_RESEND);
+    }
     // An interview whose time has gone is not sent again: nobody is invited to a time that has passed.
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.
     let offer: OfferDays | null = null;
     let restore: { replyBy: string | null; groupsBy: string; week1: string | null } | null = null;
     if (kind === "accept") {
-      const mayHaveGone = markRecord !== null && markRecord.claimedAt !== undefined && markRecord.claimedAt !== null;
-      if (mayHaveGone && last.groupsBy) {
+      // A claim never let go, or a mail call that threw, may have reached the person: their days, never today's.
+      if (mayHaveGone(markRecord) && last.groupsBy) {
         const days = placeDaysSent({ replyBy: last.replyBy, groupsBy: last.groupsBy, week1: last.week1 }, now);
         if (!days.ok) return refuse(409, days.error);
         offer = days.days;

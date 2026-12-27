@@ -813,7 +813,9 @@ describe("10. where a place and a group stand", () => {
   });
 
   test("the group: not told yet, with the day it is promised by while the place is waiting or held", () => {
-    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), groupsGoOutOn: "2027-02-10" });
+    // CHANGED ON PURPOSE (December 2026): the day is the one the person's own place promised (`result.groupsBy`, handed
+    // in as `promisedBy`), never the course's day as it stands now, which the Offers view no longer reads.
+    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), promisedBy: "2027-02-10" });
     assert.deepEqual(groupOf({ result: result("accept"), reply: null }), { state: "not-told", tone: "grey", promisedBy: "2027-02-10" });
     assert.deepEqual(groupOf({ result: result("accept"), reply: { answer: "coming", at: t(3), reason: "" } }).promisedBy, "2027-02-10");
     assert.equal(groupOf({ result: result("accept"), reply: { answer: "cannot", at: t(3), reason: "" } }).promisedBy, null);
@@ -871,13 +873,19 @@ describe("12. sending a place's email again never tells somebody a day that has 
   const resend = (actor, uid, now) => resendLib.resendDecisionEmail(world.db, as(actor), TERM, INTAKE, uid, now);
   /** A claim made and never let go: the press was cut off, perhaps after the email had gone. */
   const cutOff = (uid) => world.db.poke(decisionPath(uid), { "emails.s0_0": { claimedAt: new Date(Date.now() - 10 * 60_000) } });
-  /** The first email of a place did not go: the person was told nothing. */
+  /**
+   * The first email of a place did not go: the person was told nothing.
+   * CHANGED ON PURPOSE (December 2026): a suppressed address, which the mail service answers for certain, and no longer
+   * a mail call that throws: a throw may come after the service took the email, so its marker now says it may have
+   * reached them (held in tests/intake-offers-view.test.mjs, section 5).
+   */
   const failedFirst = async (uid) => {
-    world.mailFate = () => "fail";
+    world.mailFate = () => "suppressed";
     const sent = await offerNow("tess", uid);
     assert.equal(sent.ok, true, JSON.stringify(sent));
     assert.equal((await deliver("tess", uid, sent)).emailed, false);
     world.mailFate = null;
+    world.mail.length = 0;
   };
   const html = (at) => renderToStaticMarkup(world.mail[at].react).replace(/&#x27;/g, "’").replace(/&amp;/g, "&");
   /** The intake's days, moved after the send. */
@@ -1129,9 +1137,10 @@ describe("14. the day a person was promised their group by", () => {
     const panel = await call("tess", panelRoute.GET, { ...P(), uid: "bea" });
     assert.equal(panel.body.panel.offer.blocked, want, "the decide panel");
     assert.equal(everything(), before, "nothing written by any of them");
-    // Sending the email again of a place that told them nothing.
+    // Sending the email again of a place that told them nothing (CHANGED ON PURPOSE, December 2026: a suppressed
+    // address, which told them nothing for certain, where a mail call that throws may have handed the email over).
     fresh({ groupsOut: GROUPS_OUT });
-    world.mailFate = () => "fail";
+    world.mailFate = () => "suppressed";
     const sent = await offerNow("tess", "bea");
     await deliver("tess", "bea", sent);
     world.mailFate = null;

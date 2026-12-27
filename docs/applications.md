@@ -2929,12 +2929,42 @@ link records nothing. Guard: `tests/intake-when-free.test.mjs`.
 
 ### Reviewing an intake's applications
 
-An intake has a Review tab in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
+An intake has a Review page in its hub, at `/admin/admissions/forms/<term>/programmes/<intake>/review`
 (one application at `…/review/applications/<uid>`). It is drawn for an admin, the intake's lead and
 its reviewers. For an intake, Review takes the place of the combined form's Applications tab, which has
 nothing to show there; a combined form's tab list is unchanged (`programmeTabList.ts`, held for both). The code is in
 `src/lib/applications/intakes/review/` and the screens in `src/features/applications/intakeReview/`.
 Nothing here sends an email, and nothing is written to an applicant's own records.
+
+**One Applications tab.** On an intake's bar, Review, Ready to send, Offers and the Application form are one
+tab, "Applications" (`intakeTabs`, `APPLICATIONS_PAGES`), current on each of the four pages and opening Review.
+Its number is the menu's "Review N" for the reader, and so is the To review number in the row of views: all
+three come from ONE KEPT READING, the copy the menu keeps for a minute per reader and intake
+(`keptIntakeWaiting`, through `reviewCountFor` in `review/applicationsCounts.ts`), asked only while the intake
+takes applications (`reviewIsCounted`). Neither the head nor a page reads the intake's applications for that
+number outside that reading. Each number stays as it was drawn until the page, or the head, is drawn again:
+moving between the intake's pages draws the page again and not the head. Each of the four pages draws one row of
+views for the intake's deciders (`ApplicationsViews`, the kit's `ViewLinks`): To review (`review?view=mine`), All
+applications (`review?view=all`), Ready to send, Offers, Email by stage (`review?view=emails`) and Questions
+(`form`), with To review's number and how many decisions wait in Ready to send, each page reading its numbers
+once. Review's views are addresses, so a reload or a link opens the same one; a decider is shown All
+applications when none is named, a reviewer their queue whatever is named. Only the named view is read on the
+server, a change of view draws the page again there, and that copy is the view's first paint, once
+(`servedViews.ts`): a copy handed back again (the router's own, on Back or Forward) is never drawn again, and the
+view is fetched. "Reviewers and batches" is not one of the six: it is a link at the head of
+All applications (`review?view=batches`). A reviewer's tab is Applications over their queue, with no row of
+views. A course people join by invitation has no Applications tab: Ready to send is a tab of its own there, its
+one page about applications, with no row of views, and its Review, Offers and Questions answer as pages that are
+not for it.
+
+**Offers** (`(tabs)/offers`, `decide/offers.ts`) is where everybody whose application the committee reads
+stands, for the intake's deciders alone and never with their own application: a row a person, four pills in
+one order, Course review, Decision, Place and Group (`decide/offerStands.ts`, each worked out, never stored;
+the Group pill's "Timings by" is the day each person's own place promised them, `result.groupsBy`, never the
+course's day as it is now), the line under each name, "what needs you first" as its order, filters by each pill and a search by name, and
+the waiting list under it in its order (`waitingListOrder`). It writes nothing; a name and the waiting list's
+two buttons open the person's application. Its reviewer is sent to Review; anybody else, a view-as session, a
+combined form and a course joined by invitation are told there is no programme here.
 
 **Who sees what** is `intakes/access.ts` and nothing else. A reviewer reads the sent applications in their
 batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads

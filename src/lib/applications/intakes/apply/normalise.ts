@@ -16,7 +16,7 @@ import {
   type SharedSnapshot,
   type TermRankingDoc,
 } from "./model";
-import { readReply, readResult, storedResultSaysSent } from "./outcome";
+import { readReply, readResult, storedReplySaysAnswered, storedResultSaysSent } from "./outcome";
 
 /**
  * READING THE FOUR RECORDS (`./model.ts`) BACK. A field this build does not
@@ -165,6 +165,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     result: readResult(raw.result),
     resultWasSent: storedResultSaysSent(raw.result),
     reply: readReply(raw.reply),
+    replyWasGiven: storedReplySaysAnswered(raw.reply),
     secondPlaceByUid: isIdPart(raw.secondPlaceByUid) ? raw.secondPlaceByUid : null,
     keptBack: readKeptBack(raw.keptBack),
   };

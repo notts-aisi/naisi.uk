@@ -23,10 +23,12 @@ import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { A, AGI, B, C, D, NOW, PERSONAS, PROGRAMME_PATH, ROUND, RUN, makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { KEPT_STAND_IN } from "./lib/keptStandIn.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
 
-const w = await makeWeeksTabWorld("__weeksTabList");
+// The menu's Review N, which an intake's head and its Applications tab draw, is a kept read: the minute cache stood in.
+const w = await makeWeeksTabWorld("__weeksTabList", [KEPT_STAND_IN]);
 const { world, draw, tabsPage, call, courseRoute } = w;
 const Page = await tabsPage("weeks", "page.tsx");
 const Layout = await tabsPage("layout.tsx");
