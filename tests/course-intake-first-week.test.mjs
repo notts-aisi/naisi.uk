@@ -356,6 +356,40 @@ describe("3. the check-in card is not offered on the intake's register, where th
     assert.deepEqual(world.mail, []);
   });
 
+  test("when the terms cannot be read, nobody is offered the card, on the intake's run or Autumn's; the register answers, the failure is logged, and the press opens nothing", async () => {
+    await tuesdayTaken();
+    at(new Date("2026-11-17T19:30:00Z"));
+    assert.equal((await ask("rahul", R.register.POST, { groupId: B }, { body: { weekNumber: 3, marks: [{ uid: "chloe", status: "present" }] } })).status, 200);
+    at(DURING_TUESDAY);
+    const logged = mock.method(console, "error", () => {});
+    const real = world.courseDb.collection;
+    world.courseDb.collection = function (name, ...rest) {
+      if (name === "admissionRounds") throw new Error("the terms could not be read");
+      return real.call(this, name, ...rest);
+    };
+    try {
+      const spring = await ask("fern", R.checkIn.GET, { groupId: TUESDAYS }, { query: "?session=w01" });
+      assert.equal(spring.status, 200, JSON.stringify(spring.body));
+      assert.equal(spring.body.card, null);
+      at(new Date("2026-11-17T19:30:00Z"));
+      const autumn = await ask("rahul", R.checkIn.GET, { groupId: B }, { query: "?session=w03" });
+      assert.equal(autumn.status, 200, JSON.stringify(autumn.body));
+      assert.equal(autumn.body.card, null);
+      const said = logged.mock.calls.map((each) => String(each.arguments[0]));
+      assert.deepEqual(said.filter((line) => line.startsWith("[check-ins] could not read")).length, 2, JSON.stringify(said));
+      at(DURING_TUESDAY);
+      const before = everything();
+      const pressed = await ask("fern", R.checkIn.POST, { groupId: TUESDAYS }, { body: { session: "w01", people: 1 } });
+      assert.notEqual(pressed.status, 200, JSON.stringify(pressed.body));
+      assert.equal(everything(), before, "a press wrote something");
+      await settle();
+      assert.deepEqual(world.mail, []);
+    } finally {
+      world.courseDb.collection = real;
+      logged.mock.restore();
+    }
+  });
+
   test("an Autumn facilitator, in their session's last minutes with the register taken, is offered the card exactly as before", async () => {
     at(new Date("2026-11-17T19:30:00Z"));
     const marked = await ask("rahul", R.register.POST, { groupId: B }, { body: { weekNumber: 3, marks: [{ uid: "chloe", status: "present" }] } });
@@ -764,7 +798,7 @@ const P = {
   question: (await loadTs(join("app", "(app)", "learn", "[runId]", "group", "[groupId]", "question", "page.tsx"))).default,
 };
 const { syntheticWeekDoc } = await import("./lib/weekBlocksFixture.mjs");
-const R10 = {
+const READ_ROUTES = {
   overview: await courseRoute("runs", "[runId]", "overview"),
 };
 const { openGuidePage } = await loadTs(join("features", "courses", "guide", "pageGate.ts"));
@@ -818,11 +852,11 @@ describe("10. the lines saying who reads somebody's work name the intake's lead,
 
   test("the week page's own lines read the lead from the overview: Tess on the intake's run, Claudia on Autumn's, as before", async () => {
     start(weekOneSeed());
-    const spring = await ask("mo", R10.overview.GET, { runId: SPRING });
+    const spring = await ask("mo", READ_ROUTES.overview.GET, { runId: SPRING });
     assert.equal(spring.status, 200, JSON.stringify(spring.body));
     assert.deepEqual([spring.body.programme, spring.body.leadFirstName], [null, "Tess"]);
     at(new Date("2026-11-17T12:00:00Z"));
-    const autumn = await ask("chloe", R10.overview.GET, { runId: RUN.agi });
+    const autumn = await ask("chloe", READ_ROUTES.overview.GET, { runId: RUN.agi });
     assert.equal(autumn.status, 200, JSON.stringify(autumn.body));
     assert.deepEqual([autumn.body.programme?.leadFirstName, autumn.body.leadFirstName], ["Claudia", "Claudia"]);
   });
