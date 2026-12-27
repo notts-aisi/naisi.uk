@@ -1,0 +1,144 @@
+/* The week, sideways (WeekHours.tsx): hours across, days down, a count in every cell, groups outlined. */
+
+.scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: separate;
+  border-spacing: 3px;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.corner {
+  width: 3rem;
+}
+
+.hour {
+  padding: 0 0 var(--space-1) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.day {
+  width: 3rem;
+  padding-right: var(--space-2);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cell,
+.groupCell {
+  height: 2.25rem;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.cell {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+/* Deeper the more people can make the hour. The number in the cell says it as well. */
+.shade0 {
+  background: var(--color-bg);
+}
+.shade1 {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade2 {
+  background: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade3 {
+  background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface));
+  color: var(--color-text);
+}
+.shade4 {
+  background: color-mix(in srgb, var(--color-accent) 56%, var(--color-surface));
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Only people who can also get here: the cell is dashed, as its "+n" is. */
+.dashed {
+  border: 1px dashed var(--color-accent-line);
+}
+
+.groupCell {
+  border: 1px solid var(--color-live);
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface));
+  color: var(--color-text);
+}
+
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px var(--space-3);
+}
+
+.group {
+  white-space: nowrap;
+}
+
+.groupName {
+  font-weight: 600;
+}
+
+.split {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.count {
+  font-weight: inherit;
+}
+
+/* "+2": people who said they can also get here, drawn lighter and dashed. */
+.also {
+  padding: 0 4px;
+  border: 1px dashed var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .table {
+    min-width: 40rem;
+  }
+  .cell,
+  .groupCell {
+    height: 2rem;
+    font-size: 12px;
+  }
+}
