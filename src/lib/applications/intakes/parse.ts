@@ -7,7 +7,9 @@ import {
   FIRST_TIMELINE_WEEK,
   INTAKE_LIMITS,
   JOIN_MODES,
+  MIN_TAUGHT_WEEKS,
   PHASE_COLOURS,
+  WEEKS_RANGE,
   PHASE_SESSIONS,
   SESSIONS_MODES,
   type CheckedStep,
@@ -151,6 +153,18 @@ export const NOT_A_SESSIONS_MODE = "Sessions are in person, online, or either.";
 export const NOT_A_CHECK = "Say which step is right, as yes or no.";
 export const NOT_TAKE_OFF = "Taking a course off its term is said as yes.";
 export const WEEK_PLAN_NEEDS_TIMELINE = "Send the weeks with the plan they make.";
+/** An apply-by day at or before the opening, in the two labels the Dates fields carry ("Applications open", "Apply by"). */
+export const APPLY_BY_AFTER_OPEN = "Apply by has to come after applications open.";
+
+/** How many taught weeks (numbered 1 and up) a timeline as sent holds, or null when it is not a timeline's shape. */
+function taughtWeeksSent(raw: unknown): number | null {
+  const body = asBody(raw);
+  if (!body || !Array.isArray(body.weeks)) return null;
+  return body.weeks.filter((week) => {
+    const number = asBody(week)?.number;
+    return typeof number === "number" && number >= 1;
+  }).length;
+}
 
 /** The page's timeline, read the way its normaliser limits it, except that a limit refuses here and never cuts. */
 export function parseTimeline(raw: unknown): Parsed<ParsedTimeline> {
@@ -296,6 +310,10 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
     if (!INTAKE_APPLICATION_STATES.includes(body.applications as IntakeApplications)) return fail(NOT_A_SWITCH);
     change.applications = body.applications as IntakeApplications;
   }
+  // A change that writes the week plan holds the course to its range of weeks, said in the Dates step's
+  // own sentence, before the timeline is read for its other limits: never cut, never written empty.
+  const planWeeks = body.writeWeekPlan === true ? taughtWeeksSent(body.timeline) : null;
+  if (planWeeks !== null && planWeeks > INTAKE_LIMITS.maxTimelineWeeks) return fail(WEEKS_RANGE);
   if ("timeline" in body) {
     const timeline = parseTimeline(body.timeline);
     if (!timeline.ok) return timeline;
@@ -303,11 +321,12 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
   }
   if ("writeWeekPlan" in body) {
     if (body.writeWeekPlan !== true || !change.timeline) return fail(WEEK_PLAN_NEEDS_TIMELINE);
+    if (change.timeline.weeks.filter((week) => week.number >= 1).length < MIN_TAUGHT_WEEKS) return fail(WEEKS_RANGE);
     change.writeWeekPlan = true;
   }
   if (Object.keys(change).length === 0) return fail(SAY_WHAT_CHANGES);
   if (change.opensAt && change.applyBy && change.applyBy.getTime() <= change.opensAt.getTime()) {
-    return fail("Applications have to close after they open.");
+    return fail(APPLY_BY_AFTER_OPEN);
   }
   return { ok: true, value: change };
 }

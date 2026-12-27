@@ -182,7 +182,16 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
         <h4 id={titleId} className={styles.title}>
           {block.title}
         </h4>
-        <Prose prose={block.what} className={blockStyles.body} listClassName={blockStyles.list} linkClassName={blockStyles.inlineLink} tableClassName={blockStyles.table} codeClassName={blockStyles.code} />
+        {/* A link alone on its line is the task's way to what it asks for: a full-width button on a phone. */}
+        <Prose
+          prose={block.what}
+          className={blockStyles.body}
+          listClassName={blockStyles.list}
+          linkClassName={blockStyles.inlineLink}
+          soleLinkClassName={styles.actionLink}
+          tableClassName={blockStyles.table}
+          codeClassName={blockStyles.code}
+        />
       </div>
       {showBoxes && (wantsLink || wantsAnswer) && <hr className={styles.rule} />}
       {showBoxes && wantsLink && (

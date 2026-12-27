@@ -15,7 +15,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * to its Review tab (`ReviewerRefusal`), asked of the term alone once the
  * reader has said no. The lead of another intake, somebody with no role on
  * it and a programme of Autumn's combined form are all shown the same "there
- * is no programme here", as before.
+ * is no programme here", as before. A course people join by invitation
+ * keeps this page: its invitation email is tested here.
  *
  * Server-rendered on the Admin SDK for its first view, through the reader the
  * GET route uses, which asks who the caller is on THIS intake. Above it, once

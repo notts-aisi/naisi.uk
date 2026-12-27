@@ -988,3 +988,13 @@ describe("5. a save refused because the groups went out after its page opened", 
     assert.equal(words.goneOutSinceOpened(null, true), null);
   });
 });
+
+describe("the group's views on a phone", () => {
+  test("wrap onto a second line, as the page's other rows of words and buttons do, so History is never cut off with no sign", () => {
+    const css = readFileSync(join(SRC, "features", "courses", "groupPage", "GroupPage.module.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 36rem)"));
+    const rule = phone.slice(phone.indexOf(".tabs {"), phone.indexOf("}", phone.indexOf(".tabs {")));
+    assert.match(rule, /flex-wrap: wrap;/);
+    assert.match(rule, /overflow-x: visible;/);
+  });
+});

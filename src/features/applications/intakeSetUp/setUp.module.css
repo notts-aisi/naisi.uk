@@ -296,6 +296,21 @@
   margin: 0;
 }
 
+/* An admin's button with, for the lead who sees it shut, the line that says why. */
+.adminAction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.adminAction p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 /* The guided page: the steps down the side, the step open beside them. */
 .guided {
   display: grid;
@@ -529,6 +544,15 @@
   .checkRow > :nth-child(4) {
     grid-column: 2;
     justify-self: start;
+  }
+  /* A step's "Open" is a touch target both ways, however short its word. */
+  .checkRow > .textLink {
+    min-width: 2.75rem;
+    justify-content: center;
+  }
+  /* The lead's line under a shut admin's button sits with it. */
+  .adminAction {
+    align-items: stretch;
   }
 }
 

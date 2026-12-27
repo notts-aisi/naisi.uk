@@ -20,9 +20,11 @@ import {
   startFromWords,
   startedFromTitle,
   startedFromWords,
+  switchedOnWords,
   type SetUpView,
 } from "@/lib/applications/intakes/setUp/model";
 import {
+  ONLY_AN_ADMIN_OPENS,
   STEP_WORDS,
   afterOpeningWords,
   stepsFirstWords,
@@ -233,7 +235,7 @@ export default function NewIntake({
           <Card padding="md" as="section" aria-label="Open applications">
             <h2 className={styles.cardTitle}>Open applications</h2>
             {view.applications !== "draft" ? (
-              <p className={styles.quiet}>Applications have been opened. They are opened and closed again on Settings.</p>
+              <p className={styles.quiet}>{switchedOnWords(view, at)}</p>
             ) : view.joinMode === "invitation" ? (
               <p className={styles.quiet}>People join this course by invitation, so it has no applications to open.</p>
             ) : (
@@ -262,7 +264,7 @@ export default function NewIntake({
                     Open applications
                   </HydratedUiButton>
                 ) : (
-                  <p className={styles.quiet}>Only an admin opens applications.</p>
+                  <p className={styles.quiet}>{ONLY_AN_ADMIN_OPENS}</p>
                 )}
                 <p className={styles.quiet}>{afterOpeningWords(view.opensAt, at, instantLabel)}</p>
               </>

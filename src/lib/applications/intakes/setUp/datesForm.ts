@@ -1,6 +1,14 @@
 import { londonWallClockOf, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME } from "../formState";
-import { INTAKE_LIMITS, type IntakeApplications, type PhaseColour, type TimelinePhase, type TimelineWeek } from "../model";
+import {
+  INTAKE_LIMITS,
+  MIN_TAUGHT_WEEKS,
+  WEEKS_RANGE,
+  type IntakeApplications,
+  type PhaseColour,
+  type TimelinePhase,
+  type TimelineWeek,
+} from "../model";
 import { partsOf, type SetUpView } from "./model";
 
 /**
@@ -21,6 +29,12 @@ import { partsOf, type SetUpView } from "./model";
  * intake whose weeks are only on its run's plan is shown them as a part, and
  * its first save stores them.
  *
+ * NOTHING TYPED IS CHANGED QUIETLY. A box holding what the form cannot take
+ * (a count of weeks outside the course's range, a part's weeks that are not a
+ * whole number from 1, a date box with half a date in it) keeps what was
+ * typed, and the save is refused with a line saying what is wanted, never
+ * cut to fit or dropped.
+ *
  * Pure, and safe in a browser.
  */
 
@@ -37,6 +51,12 @@ export type DatesForm = {
   groupsOut: string;
   week1: string;
   parts: FormPart[];
+  /** What the weeks box holds while it is not a count the course can run for; null while it shows the parts' total. */
+  weeksTyped: string | null;
+  /** What a part's weeks box holds while it is not a whole number of weeks from 1, by the part's id. */
+  partWeeksTyped: Record<string, string>;
+  /** The date boxes holding something that is not a whole date (half a date typed), by the field's key. */
+  unreadable: string[];
 };
 
 /** The time applications close on the day rolling applications end, when only the day was entered. */
@@ -86,6 +106,9 @@ export function datesFormOf(view: Pick<SetUpView, "opensAt" | "applyBy" | "rolli
     groupsOut: view.groupsOutOn ?? "",
     week1: view.week1 ?? "",
     parts,
+    weeksTyped: null,
+    partWeeksTyped: {},
+    unreadable: [],
   };
 }
 
@@ -104,9 +127,44 @@ export function spansOf(parts: readonly FormPart[]): { from: number; to: number 
   });
 }
 
+/** A count of weeks the course can run for: a whole number from 1 to the most. */
+export function isWeeksCount(n: number): boolean {
+  return Number.isInteger(n) && n >= MIN_TAUGHT_WEEKS && n <= INTAKE_LIMITS.maxTimelineWeeks;
+}
+
+/**
+ * The form after the weeks box changes to `text`: a count the course can run
+ * for sets the parts' total; anything else is kept as typed, the parts left
+ * as they were, for the save to refuse.
+ */
+export function withWeeksTyped(form: DatesForm, text: string): DatesForm {
+  const n = Number(text);
+  if (text.trim() !== "" && isWeeksCount(n)) return { ...form, parts: withTotal(form.parts, n), weeksTyped: null };
+  return { ...form, weeksTyped: text };
+}
+
+/** The form after a part's weeks box changes to `text`: a whole number from 1 is its weeks; anything else is kept as typed. */
+export function withPartWeeksTyped(form: DatesForm, id: string, text: string): DatesForm {
+  const n = Number(text);
+  const rest = Object.fromEntries(Object.entries(form.partWeeksTyped).filter(([key]) => key !== id));
+  if (text.trim() !== "" && Number.isInteger(n) && n >= 1) {
+    return { ...form, parts: form.parts.map((part) => (part.id === id ? { ...part, weeks: n } : part)), partWeeksTyped: rest };
+  }
+  return { ...form, partWeeksTyped: { ...rest, [id]: text } };
+}
+
+/** The date boxes of the form, by the key that holds each. */
+export type DateKey = "opensDay" | "applyByDay" | "closesDay" | "resultsBy" | "groupsOut" | "week1";
+
+/** The form after a date box changes: its value, and whether it holds half a date the browser could not read. */
+export function withDateTyped(form: DatesForm, key: DateKey, value: string, unreadable: boolean): DatesForm {
+  const others = form.unreadable.filter((each) => each !== key);
+  return { ...form, [key]: value, unreadable: unreadable ? [...others, key] : others };
+}
+
 /** The parts with the total set to `count`: the last part grows or shrinks, and parts left with no week go. */
 export function withTotal(parts: readonly FormPart[], count: number): FormPart[] {
-  const wanted = Math.max(0, Math.min(INTAKE_LIMITS.maxTimelineWeeks, Math.floor(count)));
+  const wanted = Math.max(0, Math.floor(count));
   const out = parts.map((part) => ({ ...part }));
   if (out.length === 0) return wanted > 0 ? [{ id: "taught-weeks", name: TAUGHT_WEEKS, colour: "programme", weeks: wanted, sessions: true }] : [];
   let diff = wanted - totalWeeks(out);
@@ -155,7 +213,9 @@ export type DatesBody = { ok: true; body: Record<string, unknown> } | { ok: fals
 
 export const DATES_NOT_REAL = "Give the dates and times as real ones.";
 export const NAME_EVERY_PART = "Give every part of the weeks a name.";
-export const TOO_MANY_WEEKS = `A course has at most ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`;
+export const PART_WEEKS = "Give every part of the weeks a whole number of weeks, 1 or more.";
+export const PART_NAME_TOO_LONG = `A part’s name is at most ${INTAKE_LIMITS.phaseName} characters.`;
+export { WEEKS_RANGE };
 
 /**
  * What to send for the form: only the fields that differ from `from`; the
@@ -179,6 +239,10 @@ export function datesBody(
   week1Fixed: boolean,
   plan: SetUpView["plan"] = null,
 ): DatesBody {
+  // What a box holds that the form cannot take is refused, never cut or dropped.
+  if (form.unreadable.length > 0) return { ok: false, error: DATES_NOT_REAL };
+  if (form.weeksTyped !== null && !(form.weeksTyped.trim() === "" && totalWeeks(form.parts) === 0)) return { ok: false, error: WEEKS_RANGE };
+  if (Object.keys(form.partWeeksTyped).length > 0) return { ok: false, error: PART_WEEKS };
   const body: Record<string, unknown> = {};
   const instant = (day: string, time: string, fallback: string) => (day ? londonWallClockToInstant(day, time || fallback).toISOString() : null);
   try {
@@ -201,7 +265,8 @@ export function datesBody(
   const planHasNoWeeks = plan !== null && !plan.some((slot) => slot.kind === "week");
   if (JSON.stringify(form.parts) !== JSON.stringify(storedParts(stored)) || (planHasNoWeeks && form.parts.length > 0)) {
     if (form.parts.some((part) => !part.name.trim())) return { ok: false, error: NAME_EVERY_PART };
-    if (totalWeeks(form.parts) > INTAKE_LIMITS.maxTimelineWeeks) return { ok: false, error: TOO_MANY_WEEKS };
+    if (form.parts.some((part) => part.name.trim().length > INTAKE_LIMITS.phaseName)) return { ok: false, error: PART_NAME_TOO_LONG };
+    if (!isWeeksCount(totalWeeks(form.parts))) return { ok: false, error: WEEKS_RANGE };
     body.timeline = timelineOfParts(form.parts, stored);
     body.writeWeekPlan = true;
   }

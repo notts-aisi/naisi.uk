@@ -4,14 +4,16 @@ import Chip, { type ChipTone } from "@/components/ui/Chip";
 import ProgressBar from "@/components/ui/ProgressBar";
 import shared from "@/features/applications/editor/editor.module.css";
 import type { HomeSetUp } from "@/lib/applications/intakes/home/load";
-import { STEP_WORDS, waitingTitle, type StepState } from "@/lib/applications/intakes/setUp/steps";
+import { STEP_WORDS, type StepState } from "@/lib/applications/intakes/setUp/steps";
 import styles from "./setUp.module.css";
 
 /**
  * AN INTAKE'S HOME WHILE IT IS SET UP: the checklist of the guided page's
  * steps (each Done, To do or Optional as what is stored says), what
  * applicants will see of its dates and places, where it was started from,
- * and what opening applications still waits for. Each step opens the guided
+ * and at its foot what opening applications still waits for and who opens
+ * them, or, once they are switched on to open later, when they open (the
+ * loader decides which, `HomeSetUp.foot`). Each step opens the guided
  * page at that step. A server component: the drawing is all that leaves.
  */
 
@@ -84,36 +86,38 @@ export default function SetUpChecklist({ setUp }: { setUp: HomeSetUp }) {
         </div>
       </div>
 
-      {setUp.waiting.length > 0 || setUp.opens ? (
+      {setUp.foot && (
         <Card as="section" padding="lg" aria-label="Open applications">
           <div className={styles.adminRow}>
             <div className={styles.adminText}>
-              {setUp.waiting.length > 0 && (
-                <>
-                  <h2 className={styles.cardTitle}>{waitingTitle(setUp.waiting.length)}</h2>
-                  <p>
-                    {setUp.waiting.map((item, at) => (
-                      <span key={item.key}>
-                        {at > 0 ? " " : ""}
-                        <Link href={`${setUp.guided}?step=${item.key}`} className={styles.inlineLink}>
-                          {item.title}
-                        </Link>
-                        {`: ${item.todo}`}
-                      </span>
-                    ))}
-                  </p>
-                </>
+              {setUp.foot.title && <h2 className={styles.cardTitle}>{setUp.foot.title}</h2>}
+              {setUp.foot.waiting.length > 0 && (
+                <p>
+                  {setUp.foot.waiting.map((item, at) => (
+                    <span key={item.key}>
+                      {at > 0 ? " " : ""}
+                      <Link href={`${setUp.guided}?step=${item.key}`} className={styles.inlineLink}>
+                        {item.title}
+                      </Link>
+                      {`: ${item.todo}`}
+                    </span>
+                  ))}
+                </p>
               )}
-              <p className={styles.quiet}>{setUp.afterOpening}</p>
+              {setUp.foot.lines.map((line) => (
+                <p key={line} className={styles.quiet}>
+                  {line}
+                </p>
+              ))}
             </div>
-            {setUp.opens && setUp.waiting.length === 0 && (
+            {setUp.foot.openLink && (
               <Link href={`${setUp.guided}?step=emails`} className={shared.btn}>
                 Open applications
               </Link>
             )}
           </div>
         </Card>
-      ) : null}
+      )}
     </div>
   );
 }

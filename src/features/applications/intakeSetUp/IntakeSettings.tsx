@@ -41,7 +41,9 @@ import styles from "./setUp.module.css";
  * admin and the intake's lead. Each card is saved on its own, with the kit's
  * saved line. What only an admin may change (who leads, how people join, the
  * applications switch, taking the course off its term) is shown to the lead
- * as it is and never offered: the server refuses it whatever a page sends.
+ * as it is and never offered, each shut button with the words the site says
+ * a control is an admin's by ("Only an admin changes this."): the server
+ * refuses it whatever a page sends.
  *
  * The certificate rule and Connections are not here yet, and an intake has
  * one lead.
@@ -284,14 +286,17 @@ export default function IntakeSettings({
               <p className={styles.quiet}>{appsRow.sentence}</p>
             </div>
             {appsRow.button && (
-              <HydratedUiButton
-                type="button"
-                variant="secondary"
-                onClick={() => void switchSave.save(appsRow.button!.body)}
-                disabled={!admin || locked || switchSave.line.state === "saving"}
-              >
-                {appsRow.button.label}
-              </HydratedUiButton>
+              <div className={styles.adminAction}>
+                <HydratedUiButton
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void switchSave.save(appsRow.button!.body)}
+                  disabled={!admin || locked || switchSave.line.state === "saving"}
+                >
+                  {appsRow.button.label}
+                </HydratedUiButton>
+                {!admin && <p>{ONLY_AN_ADMIN_CHANGES}</p>}
+              </div>
             )}
           </div>
           <SavedFlash state={switchSave.line.state} at={switchSave.line.at} errorWords={switchSave.line.error ?? undefined} />
@@ -300,14 +305,17 @@ export default function IntakeSettings({
               <h3 className={styles.rowTitle}>{takeOffTitle(view.termLabel)}</h3>
               <p className={styles.quiet}>{takeOffSentence(view.held)}</p>
             </div>
-            <HydratedUiButton
-              type="button"
-              variant="danger"
-              onClick={() => setConfirmTakeOff(true)}
-              disabled={!admin || locked || view.held > 0 || takeOff.line.state === "saving"}
-            >
-              {TAKE_IT_OFF}
-            </HydratedUiButton>
+            <div className={styles.adminAction}>
+              <HydratedUiButton
+                type="button"
+                variant="danger"
+                onClick={() => setConfirmTakeOff(true)}
+                disabled={!admin || locked || view.held > 0 || takeOff.line.state === "saving"}
+              >
+                {TAKE_IT_OFF}
+              </HydratedUiButton>
+              {!admin && <p>{ONLY_AN_ADMIN_CHANGES}</p>}
+            </div>
           </div>
           <SavedFlash state={takeOff.line.state} at={takeOff.line.at} errorWords={takeOff.line.error ?? undefined} />
         </div>

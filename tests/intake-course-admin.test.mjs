@@ -55,6 +55,7 @@ const confirmation = await lib("applications", "intakes", "confirmationTest.ts")
 const formState = await lib("applications", "intakes", "formState.ts");
 const tabs = await lib("courses", "coursePage", "adminTabs.ts");
 const panelWords = await lib("applications", "intakes", "words.ts");
+const intakeModel = await lib("applications", "intakes", "model.ts");
 
 const termsRoute = await loadTs(join("app", "api", "admissions", "forms", "terms", "route.ts"));
 const coursesRoute = await formRoute("courses");
@@ -184,7 +185,7 @@ describe("an admin runs the whole journey through the routes", () => {
       [{ joinMode: "walk-in" }, parse.NOT_A_JOIN_MODE],
       [{ applications: "paused" }, parse.NOT_A_SWITCH],
       [{ leadUid: "" }, parse.NOT_A_LEAD],
-      [{ opensAt: "2027-05-20T00:00:00Z", applyBy: "2027-05-01T00:00:00Z" }, "Applications have to close after they open."],
+      [{ opensAt: "2027-05-20T00:00:00Z", applyBy: "2027-05-01T00:00:00Z" }, "Apply by has to come after applications open."],
     ]) {
       for (const [where, ids] of [["the intake", [termId, intakeId]], ["no such intake", ["no-such-term__n0thing0", "no-such-intake"]]]) {
         const refused = await put("zach", ids[0], ids[1], body);
@@ -714,11 +715,73 @@ describe("the timeline", () => {
     }
     assert.equal(everything(), before);
   });
+
+  test("a change that writes the week plan holds the course to between 1 and the most weeks, in one sentence, and writes nothing outside it", async () => {
+    fresh();
+    const { termId, intakeId } = await termWithIntake();
+    const before = everything();
+    const phases = [{ id: "taught", name: "Taught weeks", colour: "programme" }];
+    const weeks = (n, from = 1) => Array.from({ length: n }, (_, i) => ({ number: from + i, title: "", phaseId: "taught", summary: "" }));
+    const sentence = `A course runs for between 1 and ${intakeModel.INTAKE_LIMITS.maxTimelineWeeks} weeks.`;
+    assert.equal(intakeModel.WEEKS_RANGE, sentence);
+    for (const timeline of [
+      { phases, weeks: weeks(intakeModel.INTAKE_LIMITS.maxTimelineWeeks + 1) },
+      { phases, weeks: weeks(99) },
+      { phases, weeks: [] },
+      // A week before week 1 is no taught week.
+      { phases, weeks: weeks(1, 0) },
+    ]) {
+      const refused = await put("zach", termId, intakeId, { timeline, writeWeekPlan: true });
+      assert.deepEqual([refused.status, refused.body], [400, { error: sentence }], `${timeline.weeks.length} weeks`);
+    }
+    assert.equal(everything(), before, "nothing cut, nothing written");
+    // A timeline sent alone is read as before, by its own limits.
+    const alone = await put("zach", termId, intakeId, { timeline: { phases, weeks: weeks(21) } });
+    assert.match(alone.body.error, /at most 20 weeks/);
+  });
 });
 
 // ---------------------------------------------------------------------------
 // 8. The course's tabs
 // ---------------------------------------------------------------------------
+
+describe("a new intake's short name, from its course's title", () => {
+  test("is the whole title when it fits, and otherwise cut at the last whole word, never inside one or on a joining word", () => {
+    const cut = (title) => write.shortNameFrom(title, 40);
+    assert.equal(cut("Technical AI Safety"), "Technical AI Safety");
+    assert.equal(cut("Governance and Macrostrategy Research Incubator"), "Governance and Macrostrategy Research");
+    assert.equal(cut("Scalable Oversight and the Study of Deceptive Agents"), "Scalable Oversight and the Study");
+    assert.equal(cut("Evaluations of Frontier Language Models, and of Agents"), "Evaluations of Frontier Language Models");
+    assert.equal(cut("Interpretability Fellowship and Self-directed Study"), "Interpretability Fellowship");
+    assert.equal(cut("Robustness Research Methods for Policy - Spring"), "Robustness Research Methods for Policy");
+    for (const title of [
+      "Governance and Macrostrategy Research Incubator",
+      "Scalable Oversight and the Study of Deceptive Agents",
+      "A Very Long Course Title That Goes On Past The Limit Of Forty",
+    ]) {
+      const name = cut(title);
+      assert.ok(name.length <= 40, name);
+      assert.ok(title.startsWith(name), `${name} is the title's own start`);
+      assert.ok([" ", undefined].includes(title[name.length]), `${name} ends on a whole word`);
+      assert.doesNotMatch(name, /(?:\band|\bof|\bthe|-)$/i, name);
+    }
+    // One word longer than the limit has no whole word to keep: the stored limit would cut it anyway.
+    assert.equal(cut("A".repeat(50)), "A".repeat(40));
+  });
+
+  test("adding a course with a long title stores the whole-word name, and a stored name is never changed", async () => {
+    fresh();
+    world.db.poke(`courses/${COURSE.tais}`, { title: "Governance and Macrostrategy Research Incubator" });
+    const { termId, intakeId } = await termWithIntake();
+    const entry = world.db.read(`admissionRounds/${termId}`).programmes[intakeId];
+    assert.equal(entry.name, "Governance and Macrostrategy Research Incubator");
+    assert.equal(entry.shortName, "Governance and Macrostrategy Research");
+    // Spring's stored intake keeps the short name it was given.
+    const stored = world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].shortName;
+    await put("zach", termId, intakeId, { places: 12 });
+    assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].shortName, stored);
+  });
+});
 
 describe("a course's tabs", () => {
   test("a course with an Autumn programme and a Spring intake: one tab each, newest first, then Course page and Settings", async () => {
@@ -906,9 +969,47 @@ describe("the screens", () => {
   test("a refusal is placed beside the field its sentence is about", () => {
     assert.equal(formState.fieldOfError("Set the apply-by date before opening applications."), "applyBy");
     assert.equal(formState.fieldOfError("Results by cannot be before the apply-by day."), "results");
+    // The route says "Decisions by", the intake's own pages' label, and the course page's field still takes it.
+    assert.equal(formState.fieldOfError(write.RESULTS_BEFORE_DEADLINE), "results");
+    assert.equal(formState.fieldOfError(write.WEEK1_CANNOT_CLEAR), "week1");
+    assert.equal(formState.fieldOfError(write.CLOSE_AFTER_OPEN), "applyBy");
     assert.equal(formState.fieldOfError("Week 1 cannot start before the apply-by day."), "week1");
     assert.equal(formState.fieldOfError("Tess cannot be named here. Leads and reviewers have to be admins"), "lead");
     assert.equal(formState.fieldOfError("Places is a whole number, or empty for no limit."), "places");
     assert.equal(formState.fieldOfError("That did not save. Try again."), null);
+  });
+
+  test("a refusal of the route that opens with a field's name names it as the page it is shown on does: Decisions by there, Results by here", () => {
+    /** Every label a file gives a field, "Results by (shown on the page)" read as "Results by". */
+    const labelsIn = (...parts) => {
+      const source = readFileSync(join(import.meta.dirname, "..", "src", "features", ...parts), "utf8");
+      const out = new Set();
+      for (const m of source.matchAll(/\blabel=(?:"([^"]+)"|\{([^}]*)\})/g)) {
+        for (const text of m[1] ? [m[1]] : [...m[2].matchAll(/"([^"]+)"/g)].map((q) => q[1])) out.add(text.replace(/ \(shown on the page\)$/, ""));
+      }
+      return out;
+    };
+    const intakePages = new Set([...labelsIn("applications", "intakeSetUp", "DatesFields.tsx"), ...labelsIn("applications", "intakeSetUp", "PlacesFields.tsx")]);
+    const thisTab = labelsIn("courses", "IntakeFields.tsx");
+    assert.ok(intakePages.has("Decisions by") && thisTab.has("Results by"), "the two labels of one field");
+    const opening = (sentence, labels) => [...labels].find((label) => sentence.startsWith(`${label} `)) ?? null;
+    const either = new Set([...intakePages, ...thisTab]);
+    let checked = 0;
+    // Every sentence the route refuses with that opens with a field's name, and is about a field this tab has.
+    for (const sentence of [...Object.values(write), ...Object.values(parse)].filter((value) => typeof value === "string")) {
+      if (!opening(sentence, either) || formState.fieldOfError(sentence) === null) continue;
+      checked += 1;
+      assert.ok(opening(sentence, intakePages), `the intake's own pages have no field called as "${sentence}" says`);
+      const here = formState.inTheseFieldsWords(sentence);
+      assert.ok(opening(here, thisTab), `this tab has no field called as "${here}" says`);
+    }
+    assert.ok(checked >= 2, `${checked} sentences checked`);
+    assert.equal(formState.inTheseFieldsWords(write.RESULTS_BEFORE_DEADLINE), "Results by cannot be before the apply-by day.");
+    assert.equal(formState.fieldOfError(formState.inTheseFieldsWords(write.RESULTS_BEFORE_DEADLINE)), "results");
+    assert.equal(formState.inTheseFieldsWords(write.CLOSE_AFTER_OPEN), write.CLOSE_AFTER_OPEN);
+    // The tab shows every sentence the route answers with, and the one the add flow left for it, in its own labels.
+    const tab = src("IntakeTab.tsx");
+    assert.match(tab, /text: err instanceof Error \? inTheseFieldsWords\(err\.message\)/);
+    assert.match(tab, /return reason === null \? null : inTheseFieldsWords\(reason\);/);
   });
 });

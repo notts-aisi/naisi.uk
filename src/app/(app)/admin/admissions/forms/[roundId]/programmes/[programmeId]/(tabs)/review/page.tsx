@@ -4,6 +4,7 @@ import { readEarlyRound } from "@/lib/applications/intakes/review/earlyRound";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
 import { intakeRoleFor, readIntakeList, readReviewSetup } from "@/lib/applications/intakes/review/read";
+import { joinsByInvitation } from "@/lib/applications/intakes/review/world";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
@@ -19,7 +20,8 @@ import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
  * reader the GET route uses, which asks who the caller is on THIS intake
  * before it reads an application. Somebody with no role on it, and a
  * programme of Autumn's combined form, are shown the same "there is no
- * programme here".
+ * programme here", and so is everybody on a course people join by
+ * invitation, which takes no applications.
  *
  * THIS PAGE IS NOT UNDER THE "ONE ADMIN USES A PAGE AT A TIME" LEASE: several
  * people review at once, and every write goes through a route that checks
@@ -33,6 +35,8 @@ export default async function IntakeReviewPage({
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
   if (!db || !isAddressableId(roundId) || !isAddressableId(programmeId)) return <NoProgrammeHere roundId={roundId} />;
+  // A course people join by invitation takes no applications: this is not its page.
+  if (await joinsByInvitation(db, roundId, programmeId)) return <NoProgrammeHere roundId={roundId} />;
   const role = await intakeRoleFor(db, user, roundId, programmeId);
   if (!role) return <NoProgrammeHere roundId={roundId} />;
   const decider = role === "admin" || role === "lead";

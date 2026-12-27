@@ -264,7 +264,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           {panel.state === "interview-sent" ? (
             <div className={styles.stack}>
               <p>
-                Invited {panel.interview.invitedOn ?? ""}. {emailLine} Mark them as met when you have talked, then choose what happens next.
+                Invited {panel.interview.invitedOn ?? ""}. {emailLine}
+                {met ? null : " Mark them as met when you have talked, then choose what happens next."}
               </p>
               {panel.meeting ? (
                 <p className={review.note}>

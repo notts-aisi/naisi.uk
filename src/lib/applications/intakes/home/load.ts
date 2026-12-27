@@ -39,8 +39,29 @@ import {
 } from "../stands";
 import { loadIntakeStanding } from "./standing";
 import { loadIntakeSetUp } from "../setUp/load";
-import { NOT_SET, NO_LIMIT, dayLabel, instantLabel, londonDayOf, startedFromTitle, startedFromWords, type SettingRow } from "../setUp/model";
-import { afterOpeningWords, doneCount, stepsOf, waitingToOpen, type SetUpStep, type Waiting } from "../setUp/steps";
+import {
+  NOT_SET,
+  NO_LIMIT,
+  dayLabel,
+  instantLabel,
+  londonDayOf,
+  opensLater,
+  startedFromTitle,
+  startedFromWords,
+  switchedOnWords,
+  type SettingRow,
+} from "../setUp/model";
+import {
+  ONLY_AN_ADMIN_OPENS,
+  afterOpeningWords,
+  doneCount,
+  openingWords,
+  stepsOf,
+  waitingTitle,
+  waitingToOpen,
+  type SetUpStep,
+  type Waiting,
+} from "../setUp/steps";
 
 /**
  * AN INTAKE'S HOME, READ ON THE SERVER: the milestone line, Needs you, This
@@ -211,6 +232,16 @@ export type HomeSetUp = {
   afterOpening: string;
   /** Whether the reader may open applications: an admin. */
   opens: boolean;
+  /**
+   * The card at the foot, about opening applications, or null when there is
+   * nothing to say (a course joined by invitation, or one opened already):
+   * its heading, what opening still waits for, its lines, and whether it
+   * offers the way to open them (an admin, once nothing waits). Switched on to
+   * open later, it says so, in the words the guided page and Settings use.
+   */
+  foot: { title: string | null; waiting: Waiting[]; lines: string[]; openLink: boolean } | null;
+  /** The steps done, of all of them, and how many are left to do: the sentence under the line says them. */
+  left: number;
   /** What applicants will see of the dates and places. */
   applicants: SettingRow[];
   /** The term it was started from, or null. */
@@ -556,14 +587,31 @@ async function homeSetUpOf(db: Firestore, user: SessionUser, termId: string, int
   if (read.status !== "ok") return null;
   const { view } = read;
   const steps = stepsOf(view);
+  const admin = view.reader === "admin";
+  const draft = view.applications === "draft" && view.joinMode !== "invitation";
+  const waiting = view.applications === "draft" ? waitingToOpen(view) : [];
+  const after = afterOpeningWords(view.opensAt, now, instantLabel);
+  // One story about opening: not switched on (what it waits for, then who opens it), switched on with the
+  // day ahead (as the guided page and Settings say it), and nothing here once they are open.
+  const foot: HomeSetUp["foot"] = opensLater(view)
+    ? { title: null, waiting: [], lines: [switchedOnWords(view, now)], openLink: false }
+    : !draft
+      ? null
+      : waiting.length > 0
+        ? { title: waitingTitle(waiting.length), waiting, lines: admin ? [after] : [ONLY_AN_ADMIN_OPENS, after], openLink: false }
+        : admin
+          ? { title: "Open applications", waiting: [], lines: [openingWords(view.opensAt, now, instantLabel)], openLink: true }
+          : { title: null, waiting: [], lines: [ONLY_AN_ADMIN_OPENS, after], openLink: false };
   return {
     guided: `${base}/set-up`,
     steps,
     done: doneCount(steps),
-    waiting: view.applications === "draft" ? waitingToOpen(view) : [],
-    afterOpening: afterOpeningWords(view.opensAt, now, instantLabel),
+    waiting,
+    afterOpening: after,
     // Only a draft is opened from here: one switched on already opens on its day.
-    opens: view.reader === "admin" && view.applications === "draft",
+    opens: admin && view.applications === "draft",
+    foot,
+    left: steps.filter((step) => step.state === "to-do").length,
     applicants: [
       { label: "Applications open", value: londonDayOf(view.opensAt) ?? NOT_SET },
       { label: "Apply by", value: instantLabel(view.applyBy) ?? NOT_SET },
@@ -630,8 +678,12 @@ export async function loadIntakeHome(
     });
   }
 
+  // The checklist while it is set up, read before the sentence, which says how far it has come.
+  const setUp = stage === "setting-up" ? await homeSetUpOf(db, user, termId, intakeId, base, now) : null;
+
   // The sentence's counts, read only at the stage that says them.
   const said: SentenceFacts = {};
+  if (setUp) said.setUp = { done: setUp.done.done, of: setUp.done.of, left: setUp.left };
   if (stage === "applying") {
     const [sent, started] = await Promise.all([
       countAtStage(db, termId, intakeId, "sent"),
@@ -677,7 +729,7 @@ export async function loadIntakeHome(
       thisWeek,
       groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
       people: peopleCardOf(view, base),
-      setUp: stage === "setting-up" ? await homeSetUpOf(db, user, termId, intakeId, base, now) : null,
+      setUp,
     },
   };
 }

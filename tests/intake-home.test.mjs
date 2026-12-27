@@ -274,6 +274,15 @@ describe("1. where an intake stands", () => {
     assert.equal(stands.stageOf(facts({ status: "closed", offerSent: true }), at("2027-02-02T12:00:00Z")), "placing");
   });
 
+  test("a reviewer's line while applications roll in is worked out from the dates alone: it is given no count of the applications", () => {
+    const when = at("2027-02-01T12:00:00Z");
+    const f = facts({ status: "past-deadline" });
+    // The staff head leaves the day out when nobody applied by the deadline; the reviewer's is never told that.
+    assert.ok(!stands.headLineOf(f, 24, when, { earlyRound: 0 }).some((part) => part.startsWith("Early decisions by")));
+    assert.equal(stands.reviewerHeadLineOf.length, 3, "the facts, the places and the time: nothing counted");
+    assert.deepEqual(stands.reviewerHeadLineOf(f, 24, when), ["Rolling applications", "Early decisions by Fri 5 Feb", "24 places"]);
+  });
+
   test("past the deadline with nobody in the early round: it says so, with no day to decide them by", () => {
     const when = at("2027-02-02T12:00:00Z");
     const f = facts({ status: "past-deadline", offerSent: true });
@@ -408,6 +417,32 @@ describe("2. the tabs", () => {
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "groups" })).includes("Groups"));
     // A reviewer: Review alone, as today.
     assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: true, groupsOut: true, groups: 5, weeks: 6 })), ["Review"]);
+  });
+
+  test("a course people join by invitation takes no applications: no Review or Application form on its bar, and Ready to send stays, where its invitation email is tested", () => {
+    const invited = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: true, groups: 1, weeks: 20, invitation: true });
+    assert.deepEqual(labels(invited), ["Home", "Ready to send", "People", "Groups", "Weeks", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
+    // Even with one of those pages on screen.
+    assert.ok(!tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "review", invitation: true }).some((tab) => ["review", "form"].includes(tab.segment)));
+    assert.ok(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: true }).some((tab) => tab.segment === "ready"));
+    // A course people apply to keeps all three.
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: false })).slice(0, 3), ["Home", "Review", "Ready to send"]);
+    // A reviewer, whose one tab is Review, is drawn none on such a course; on a course people apply to, Review.
+    assert.deepEqual(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, invitation: true }), []);
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, invitation: false })), ["Review"]);
+  });
+
+  test("the bar, wider than its row, starts at Home whenever the current tab fits beside it, else just before the current tab", () => {
+    // A row 900 wide: People ends at 520, so the bar starts at Home and both are in view.
+    assert.equal(tabList.tabRowStart(900, { left: 440, right: 520 }, { left: 300 }), 0);
+    // Settings, the last of twelve, ends at 1300: the bar starts at the tab before it.
+    assert.equal(tabList.tabRowStart(900, { left: 1220, right: 1300 }, { left: 1120 }), 1120);
+    // Home itself, or the first tab past the row with nothing before it.
+    assert.equal(tabList.tabRowStart(900, { left: 0, right: 60 }, null), 0);
+    assert.equal(tabList.tabRowStart(300, { left: 400, right: 460 }, null), 400);
+    // The bar asks it with each place measured from the bar's own start.
+    const source = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeTabs.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.match(source, /row\.scrollLeft = tabRowStart\( row\.clientWidth, \{ left: rect\.left - from, right: rect\.right - from \}, before \? \{ left: before\.getBoundingClientRect\(\)\.left - from \} : null, \);/);
   });
 
   test("a combined form's bar is exactly as it was", () => {
@@ -1090,6 +1125,32 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.equal(world.mail.length, 0);
   });
 
+  test("rolling: a reviewer's head and Courses card say the day early decisions are due by, whether or not anybody applied by the deadline", async () => {
+    // A reviewer given a batch reads only the applications in it, so their head never tells them whether anybody
+    // else applied by the deadline: it says what it said before anybody applied, as their Courses card does.
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.runId`]: null,
+      [`programmes.${INTAKE_TWO}.applications`]: "open",
+      [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-02-10T23:59:00Z"),
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-25",
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
+    });
+    const reviewerCard = async () => cardsOf(await w.draw(CoursesPage, "lloyd", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
+    const reviewerHead = async () => (await drawLayout("lloyd", on(INTAKE_TWO))).text;
+    const staffHead = async () => (await drawLayout("zach", on(INTAKE_TWO))).text;
+    // Nobody applied by the deadline: the staff head leaves the day out; the reviewer's says it.
+    assert.ok(!(await staffHead()).includes("Early decisions by"));
+    assert.equal((await reviewerCard()).line, "Rolling applications · Early decisions by Thu 25 Feb");
+    assert.match(await reviewerHead(), /Rolling applications · Early decisions by Thu 25 Feb/);
+    // One sent by the deadline: both say it, and the reviewer's reads as it did.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {} }));
+    assert.match(await staffHead(), /Rolling applications · Early decisions by Thu 25 Feb/);
+    assert.equal((await reviewerCard()).line, "Rolling applications · Early decisions by Thu 25 Feb");
+    assert.match(await reviewerHead(), /Rolling applications · Early decisions by Thu 25 Feb/);
+    assert.equal(world.mail.length, 0);
+  });
+
   test("applications switched off with some still to decide: the sentence says how many, the Review tab's own number", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.applications`]: "closed", [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"], [`programmes.${INTAKE_TWO}.runId`]: null });
@@ -1223,17 +1284,44 @@ describe("5. the Courses page", () => {
       [`programmes.${INTAKE_TWO}.applications`]: "draft",
       [`programmes.${INTAKE_TWO}.opensAt`]: at("2027-03-01T09:00:00Z"),
       [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-03-20T23:59:00Z"),
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
     });
     const applied = await other();
     assert.match(applied.line, /^Setting up · Not open yet/);
     assert.deepEqual(applied.numbers.map((number) => number.label.replace(/s$/, "")), ["place", "week", "reviewer"]);
+    // Its reviewer's bar is Review.
+    const reviewerBar = async () => (await drawLayout("lloyd", on(INTAKE_TWO))).html;
+    assert.match(await reviewerBar(), /aria-label="Sections"/);
+    assert.match(await reviewerBar(), new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/review"`));
     // Made a course people join by invitation, with nobody invited: how people join it, and no count of reviewers.
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    // Its reviewer is drawn no bar at all: Review, their one tab, is not this course's.
+    assert.doesNotMatch(await reviewerBar(), /aria-label="Sections"/);
+    assert.doesNotMatch(await reviewerBar(), new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/review"`));
     const card = await other();
     assert.match(card.line, /^Setting up · Joined by invitation/);
     assert.deepEqual(card.numbers.map((number) => number.label.replace(/s$/, "")), ["place", "week"]);
     // Its home's head says the same.
-    assert.match((await drawLayout("zach", on(INTAKE_TWO))).text, /Setting up · Joined by invitation/);
+    const head = await drawLayout("zach", on(INTAKE_TWO));
+    assert.match(head.text, /Setting up · Joined by invitation/);
+    // Its bar draws no Review or Application form, and each of those addresses, typed in, answers as a page that is
+    // not for this course does, for an admin and its lead; the course people apply to keeps both.
+    for (const segment of ["review", "form"]) assert.doesNotMatch(head.html, new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/${segment}"`), segment);
+    const HUB_TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
+    for (const segment of ["review", "form"]) {
+      const Page = (await w.loadTs(join(HUB_TABS, segment, "page.tsx"))).default;
+      for (const who of ["zach", "nadia"]) {
+        const drawn = await w.draw(Page, who, on(INTAKE_TWO));
+        assert.match(drawn.text, /There is no programme here/, `${segment}, ${who}`);
+      }
+      assert.doesNotMatch((await w.draw(Page, "zach", on(INTAKE))).text, /There is no programme here/, `${segment} on the course people apply to`);
+    }
+    // Ready to send stays, on its bar and at its address: the email that invites somebody to this course is tested there.
+    assert.match(head.html, new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/ready"`));
+    const Ready = (await w.loadTs(join(HUB_TABS, "ready", "page.tsx"))).default;
+    for (const who of ["zach", "nadia"]) {
+      assert.doesNotMatch((await w.draw(Ready, who, on(INTAKE_TWO))).text, /There is no programme here/, `ready, ${who}`);
+    }
   });
 
   test("the term's heading under the Terms by course card has the room every term's heading has, from a token", async () => {

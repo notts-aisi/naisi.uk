@@ -214,6 +214,15 @@ const READERS = new Map([
       "its loader's gate gives the list to an admin or the course's own lead alone, both of whom are the committee or " +
       "admins, and to nobody else",
   }],
+  ["src/lib/applications/intakes/setUp/load.ts", {
+    who: "rule",
+    proof: ['name: nameForViewer({ role: user.role }, accountNamesOf(doc.data()), "Somebody with no name set"),'],
+    why:
+      "an intake's lead and reviewers as Settings, the guided page and the home's checklist name them, through `nameForViewer` " +
+      "with the session's own viewer; the loader answers only an admin and the intake's lead held to the lead's bar " +
+      "(committee or an admin), so it is the whole name. Its pickers still carry the editor picker's display name " +
+      "(eligibleReviewers' fullName), never the full name a person gave",
+  }],
   ["src/lib/applications/intakes/home/leadName.ts", {
     who: "rule",
     proof: ["return snap.exists ? nameForViewer({ role: viewer.role }, accountNamesOf(snap.data()), FALLBACK_NAME) : null;"],
@@ -382,6 +391,11 @@ const READERS = new Map([
     who: "committee",
     proof: ['if (actor.role !== "admin") {'],
     why: "the Flags page's rows, each person named by the staff rule, sent to an admin alone after the list's opening is recorded",
+  }],
+  ["src/app/api/admin/members/[uid]/conduct-flag/open/route.ts", {
+    who: "committee",
+    proof: ['if (actor.role !== "admin") {'],
+    why: "one person's flags for an admin, with each admin who set, wrote, changed or opened them named in full by the staff rule, sent to an admin alone after the opening is recorded",
   }],
   ["src/features/admin/flags/FlagsList.tsx", {
     who: "committee",
@@ -706,10 +720,6 @@ const READERS = new Map([
   ["src/lib/applications/editor/people.ts", {
     who: "other",
     why: "a candidate lead's or reviewer's account display name for the form editor's picker, never the full name a person gave",
-  }],
-  ["src/lib/applications/intakes/setUp/load.ts", {
-    who: "other",
-    why: "an intake's setting up hands its admin and lead the editor picker's display name for each candidate lead and reviewer (eligibleReviewers' fullName, the account's display name), never the full name a person gave",
   }],
   ["src/lib/applications/editor/views.ts", {
     who: "other",

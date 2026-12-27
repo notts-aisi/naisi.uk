@@ -33,7 +33,7 @@ export type { AdminTabAccess } from "@/layout/appNav";
  * in the same shape and with the same component, from the page's entry.
  *
  * The admin area used to be one strip of seventeen tabs. It is now four
- * sections (People, Programmes, Publicity, Site settings), each reached from
+ * sections (People, Courses, Publicity, Site settings), each reached from
  * the sidebar, and the strip shows only the pages of the section the address
  * belongs to. The sections and their pages are data in `src/layout/appNav.ts`,
  * which the sidebar reads too, so the entry lit in the sidebar and the strip

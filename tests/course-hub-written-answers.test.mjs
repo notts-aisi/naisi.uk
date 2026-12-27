@@ -578,7 +578,7 @@ describe("4. the pages, as the boards draw them", () => {
       "Your session: Tue 10 Nov, 6pm, Hallward B12. Your work stays open after it: anything you add or change after it shows as late to the people who read your work, with how late. This week stays open until the programme closes, at the end of Wed 23 Dec.",
       "0 of 2 done",
       "Saved as you go",
-      "Section 2",
+      "Part 2",
       "20 to 40 words",
       "Your lamp plan, the week’s written answer",
       "This is the week’s written answer.",
@@ -623,12 +623,13 @@ describe("4. the pages, as the boards draw them", () => {
     let page = await w.weekPage("chloe", 2);
     inOrder(page.text, [
       "This week stays open until the programme closes, at the end of Wed 23 Dec.",
-      // This week (its count, the section's Done and the answer's line) comes before the box above the week.
+      // CHANGED ON PURPOSE: week 2 is stored with its own This week, drawn as it always was: the box above the
+      // week with its count first, then This week's rows.
       "1 of 2 done",
-      "Done",
-      "Sent Sun 8 Nov",
       "Saved as you go",
       "Group B met for week 2 on Tue 10 Nov. You can still finish it. Anything you add or change now shows as late to the people who read your work, with how late.",
+      "Done",
+      "Sent Sun 8 Nov",
       "Sent",
       "25 words · 20 to 40",
       "Sent Sun 8 Nov, 10am, before the session.",
@@ -655,9 +656,7 @@ describe("4. the pages, as the boards draw them", () => {
     assert.equal((await w.reopenWeek("sofia", "chloe", 2)).status, 200);
     page = await w.weekPage("chloe", 2);
     assert.doesNotMatch(page.text, /reopened this week/);
-    // The page reads as it did: This week's count, and the box above the week saying it saves as you go.
-    assert.match(page.text, /This week 1 of 2 done/);
-    assert.match(page.text, /Saved as you go/);
+    assert.match(page.text, /1 of 2 done Saved as you go/);
     assert.match(page.html, />Feedback from Rahul<\/a>/);
   });
 
@@ -696,11 +695,11 @@ describe("4. the pages, as the boards draw them", () => {
     const page = await w.weekPage("kofi", 2);
     inOrder(page.text, [
       "This week stays open until the programme closes, at the end of Wed 23 Dec.",
-      // This week (its count and the answer's line) comes before the box above the week.
+      // CHANGED ON PURPOSE: drawn as it always was, the box above the week first, then This week's answer line.
       "0 of 2 done",
-      "Draft · 3 words",
       "Saved as you go",
       "Group B met for week 2 on Tue 10 Nov. You can still finish it. Anything you add or change now shows as late to the people who read your work, with how late.",
+      "Draft · 3 words",
       "Draft",
       "beacon beacon beacon",
       "3 words · 20 to 40",

@@ -1,3 +1,4 @@
+import { shortDate } from "@/features/events/eventWhen";
 import { isAddressableId } from "@/lib/addressableId";
 import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
 
@@ -593,17 +594,20 @@ export function defaultLookAgainOn(terms: readonly { startsOn: string | null; en
   return addMonths(today, 6);
 }
 
-/** A civil date as words, weekday, day, month and year, read at midday UTC so no clock change moves it. */
-export function flagDayWords(day: string): string {
+/**
+ * A civil date in the site's own form, "Sun 27 Jun", with its year when that
+ * is not this year's, "Sun 27 Jun 2027" (`shortDate`): a day to look again is
+ * often next year. Read at midday UTC so no clock change moves it.
+ */
+export function flagDayWords(day: string, now: Date = new Date()): string {
   if (!isFlagDay(day)) return "";
-  return formatSiteDate(new Date(`${day}T12:00:00Z`), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return shortDate(new Date(`${day}T12:00:00Z`), now);
 }
 
-/** An instant's day as words, weekday, day and month, with the year when it is not this year's, in London. */
+/** An instant's London day in the site's own form, "Sun 27 Jun", with its year when that is not this year's (`shortDate`). */
 export function flagWhenWords(at: Date | null, now: Date = new Date()): string {
   if (!at) return "a day not recorded";
-  const sameYear = formatSiteDate(at, { year: "numeric" }) === formatSiteDate(now, { year: "numeric" });
-  return formatSiteDate(at, sameYear ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return shortDate(at, now);
 }
 
 /** An instant's time of day in the house's clock (minutes only when they are not nought), in London. */
@@ -643,6 +647,24 @@ export type FlagEntryView = {
   lookAgainOn: string;
   due: boolean;
 };
+
+/**
+ * The admins a flag names (who set it, wrote its words, changed it, opened
+ * the record), each by their whole name as their account holds it now, by
+ * account id; an admin whose account is gone keeps the name kept beside the
+ * flag. Read by the routes that answer an admin, and only for an admin.
+ */
+export type FlagNames = ReadonlyMap<string, string>;
+
+/** The accounts a list of flags or a record names, to read for their whole names. */
+export function flagNamedUids(entries: readonly FlagEntry[], openings: readonly Pick<FlagOpeningRow, "actorUid">[] = []): string[] {
+  const uids = new Set<string>();
+  for (const entry of entries) {
+    for (const uid of [entry.setByUid, entry.reasonByUid, entry.changedByUid]) if (typeof uid === "string" && uid) uids.add(uid);
+  }
+  for (const opening of openings) if (opening.actorUid) uids.add(opening.actorUid);
+  return [...uids];
+}
 
 /** An opening of a record as the log keeps it, read back for "Opened by". */
 export type FlagOpeningRow = {
@@ -696,18 +718,24 @@ function byDueThenNewest<T extends { lookAgainOn: string; setAt: Date | string |
  * the opening it answers is recorded. Carries no account id: names as they
  * were kept, so a deleted admin's flags still say who.
  */
-export function projectFlagRecordForAdmin(entries: readonly FlagEntry[], openings: readonly FlagOpeningRow[], today: string): FlagRecordView {
+export function projectFlagRecordForAdmin(
+  entries: readonly FlagEntry[],
+  openings: readonly FlagOpeningRow[],
+  today: string,
+  names: FlagNames = new Map(),
+): FlagRecordView {
+  const named = (uid: string, kept: string) => names.get(uid) || kept;
   const views = [...entries].sort(byDueThenNewest(today)).map<FlagEntryView>((entry) => ({
     id: entry.id,
     kind: entry.kind,
     about: aboutView(entry.about),
     reason: entry.reason,
-    setByName: entry.setByName || "An admin",
+    setByName: named(entry.setByUid, entry.setByName || "An admin"),
     setAt: iso(entry.setAt),
-    reasonByName: entry.reasonByName || entry.setByName || "An admin",
+    reasonByName: named(entry.reasonByUid, entry.reasonByName || entry.setByName || "An admin"),
     reasonAt: iso(entry.reasonAt),
     reworded: entry.reasonByUid !== entry.setByUid || time(entry.reasonAt) !== time(entry.setAt),
-    changedByName: entry.changedByUid ? entry.changedByName || "An admin" : null,
+    changedByName: entry.changedByUid ? named(entry.changedByUid, entry.changedByName || "An admin") : null,
     changedAt: entry.changedByUid ? iso(entry.changedAt) : null,
     lookAgainOn: entry.lookAgainOn,
     due: isFlagDue(entry, today),
@@ -719,7 +747,7 @@ export function projectFlagRecordForAdmin(entries: readonly FlagEntry[], opening
     const group = groups.get(key);
     const at = time(opening.at);
     if (!group) {
-      groups.set(key, { byName: opening.actorName || "An admin", day, lastAt: iso(opening.at), count: 1, where: [opening.where], last: at });
+      groups.set(key, { byName: named(opening.actorUid, opening.actorName || "An admin"), day, lastAt: iso(opening.at), count: 1, where: [opening.where], last: at });
       continue;
     }
     group.count += 1;
@@ -771,7 +799,7 @@ export type FlagListSource = { uid: string; name: string; goBy: string | null; a
  * those means opening the person's record. Called only after the list's own
  * opening, naming everybody on it, is recorded.
  */
-export function projectFlagListForAdmin(people: readonly FlagListSource[], today: string): { rows: FlagListRow[] } {
+export function projectFlagListForAdmin(people: readonly FlagListSource[], today: string, names: FlagNames = new Map()): { rows: FlagListRow[] } {
   const rows: FlagListRow[] = [];
   for (const person of people) {
     for (const entry of person.entries) {
@@ -782,7 +810,7 @@ export function projectFlagListForAdmin(people: readonly FlagListSource[], today
         entryId: entry.id,
         kind: entry.kind,
         about: flagAboutWords(entry.about),
-        setByName: entry.setByName || "An admin",
+        setByName: names.get(entry.setByUid) || entry.setByName || "An admin",
         setAt: iso(entry.setAt),
         lookAgainOn: entry.lookAgainOn,
         due: isFlagDue(entry, today),

@@ -30,6 +30,7 @@ import {
   sectionScoreOf,
   type ReviewSection,
 } from "./shape";
+import { NOT_FINAL_OUTCOMES, type DecideOutcome } from "../decide/model";
 import { ordinal } from "./ordinal";
 import { stageCounts, stageMatches, stageOf } from "./stage";
 
@@ -292,17 +293,33 @@ export type WaitingInput = {
 
 type Internal = { row: AllRow; fact: Facts; haystack: { name: string; email: string; answers: string[] } };
 
-function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["decision"] {
-  if (!decision || decision.unreadable) return null;
-  if (stage === "on-hold") return { label: "On hold", tone: "warn" };
-  const word =
-    decision.outcome === "accept" ? "Accept"
+/** An outcome's own short words, as the Decision pill says them. */
+function outcomeWord(decision: NonNullable<Facts["decision"]>): string | null {
+  return decision.outcome === "accept" ? "Accept"
     : decision.outcome === "interview" ? (decision.interview.metAt ? "Interview done" : "Interview")
     : decision.outcome === "suggest" ? "Suggested another course"
     : decision.outcome === "waiting-list" ? "Waiting list"
     : decision.outcome === "not-this-time" ? "Not this time"
     : decision.outcome === "decline" ? "Declined"
     : null;
+}
+
+/**
+ * A row's Stage. Once something is sent, "Decision sent" is for a final one:
+ * the waiting list and an interview are decided on again later, so the row
+ * says the outcome's own short words, as its Decision pill does.
+ */
+function stageLabelOf(stage: StageName, decision: Facts["decision"]): string {
+  if (stage === "decision-sent" && decision && !decision.unreadable && NOT_FINAL_OUTCOMES.includes(decision.outcome as DecideOutcome)) {
+    return outcomeWord(decision) ?? STAGE_ROW_LABEL[stage];
+  }
+  return STAGE_ROW_LABEL[stage];
+}
+
+function decisionOf(decision: Facts["decision"], stage: StageName): AllRow["decision"] {
+  if (!decision || decision.unreadable) return null;
+  if (stage === "on-hold") return { label: "On hold", tone: "warn" };
+  const word = outcomeWord(decision);
   if (!word) return null;
   if (stage === "ready-to-send") return { label: `Ready to send · ${word}`, tone: "accent" };
   if (stage === "decision-sent") return { label: word, tone: decision.outcome === "suggest" || decision.outcome === "waiting-list" ? "warn" : "accent" };
@@ -357,7 +374,7 @@ function internalRow(fact: Facts, context: Context, sections: readonly ReviewSec
       name: app.displayName,
       email: app.email,
       stage,
-      stageLabel: STAGE_ROW_LABEL[stage],
+      stageLabel: stageLabelOf(stage, fact.decision),
       sentAt: app.sentAt ? app.sentAt.toISOString() : null,
       sentLine: sentLine(app) + (app.afterDeadline && app.stage === "sent" ? " · after the deadline" : ""),
       afterDeadline: app.afterDeadline,

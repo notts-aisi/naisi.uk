@@ -1249,3 +1249,45 @@ test("HANDLER: twenty flags is the most; saying so is an opening, recorded first
     console.error = mute;
   }
 });
+
+test("HANDLER: who set, wrote, changed and opened a flag is named in full, from their account now; a gone account keeps the name kept", async () => {
+  const { w, route, entry } = await flagWorld();
+  // Kept beside the flag by a first name alone, as a session's name can be.
+  const short = (by) => ({ ...by, name: by.name.split(" ")[0] });
+  w.world.db.seed("memberConductFlags/amara", {
+    uid: "amara",
+    entries: [{ ...entry("zachflag0001", "deprioritise", REASON, short(ZACH), COURSE), changedByUid: "rowan", changedByName: "Rowan", changedAt: AT }],
+    updatedAt: AT,
+  });
+  w.world.db.seed("memberConductFlags/dev", { uid: "dev", entries: [entry("goneflag0001", "record", REASON, { uid: "gone-admin", name: "Gwen" })], updatedAt: AT });
+  const list = await w.call("rowan", route.list.POST, {});
+  const setBy = Object.fromEntries(list.body.rows.map((row) => [row.entryId, row.setByName]));
+  assert.deepEqual(setBy, { rowanflag001: "Rowan Hale", zachflag0001: "Zach Levin", goneflag0001: "Gwen" });
+  const opened = await w.call("rowan", route.open.POST, { uid: "amara" });
+  const [one] = opened.body.entries;
+  assert.deepEqual([one.setByName, one.reasonByName, one.changedByName], ["Zach Levin", "Zach Levin", "Rowan Hale"]);
+});
+
+test("WORDS: every day on the Flags page and a flag's card is the site's own form, with no comma, and its year when that is not this year's", async () => {
+  const { shortDate } = await loadTs("features/events/eventWhen.ts");
+  const now = new Date("2027-03-17T10:00:00Z");
+  assert.equal(flags.flagDayWords("2027-06-27", now), "Sun 27 Jun");
+  assert.equal(flags.flagWhenWords(new Date("2027-01-04T10:00:00Z"), now), "Mon 4 Jan");
+  // A day to look again next year, or a flag set last year, says its year.
+  assert.equal(flags.flagDayWords("2028-02-29", now), "Tue 29 Feb 2028");
+  assert.equal(flags.flagWhenWords(new Date("2026-12-27T10:00:00Z"), now), "Sun 27 Dec 2026");
+  assert.equal(flags.flagWhenWords(null, now), "a day not recorded");
+  // Through the site's shared formatter for a day, with its year only when that is not this year's.
+  for (const day of ["2027-01-01", "2027-06-27", "2028-02-29", "2026-11-30"]) {
+    assert.equal(flags.flagDayWords(day, now), shortDate(new Date(`${day}T12:00:00Z`), now), day);
+    assert.doesNotMatch(flags.flagDayWords(day, now), /,/, day);
+  }
+});
+
+test("PHONE: a person's name on the Flags page is a touch target of 44px", () => {
+  const css = readFileSync(join(REPO_ROOT, "src", "features", "admin", "flags", "FlagsList.module.css"), "utf8");
+  const phone = css.slice(css.indexOf("@media (max-width: 48rem)"));
+  const rule = phone.slice(phone.indexOf(".name {"), phone.indexOf("}", phone.indexOf(".name {")));
+  assert.match(rule, /min-height: 2\.75rem;/);
+  assert.match(rule, /display: inline-flex;/);
+});

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Card from "@/components/ui/Card";
 import type { LeadChoice } from "@/lib/applications/intakes/adminLoad";
-import { bodyOfForm, fieldOfError, formStateOf, type IntakeFormState } from "@/lib/applications/intakes/formState";
+import { bodyOfForm, fieldOfError, formStateOf, inTheseFieldsWords, type IntakeFormState } from "@/lib/applications/intakes/formState";
 import type { IntakePanel } from "@/lib/applications/intakes/panel";
 import { SWITCH_WORDS } from "@/lib/applications/intakes/words";
 import IntakeFields from "./IntakeFields";
@@ -40,10 +40,11 @@ export const SAVED_NOT_REFRESHED = "Saved, but the page could not be refreshed. 
 
 const subscribeNothing = () => () => {};
 
-/** The sentence the add flow left for this intake, if storage is there to hold one. */
+/** The sentence the add flow left for this intake (the route's, in this tab's labels), if storage is there to hold one. */
 function readReason(): string | null {
   try {
-    return window.sessionStorage.getItem(UNSAVED_REASON_KEY);
+    const reason = window.sessionStorage.getItem(UNSAVED_REASON_KEY);
+    return reason === null ? null : inTheseFieldsWords(reason);
   } catch {
     return null;
   }
@@ -104,7 +105,8 @@ export default function IntakeTab({
       setState(next);
       setSaved(done);
     } catch (err) {
-      setError({ area: kind, text: err instanceof Error ? err.message : "That did not save. Try again." });
+      // The route's sentence, in this tab's own labels.
+      setError({ area: kind, text: err instanceof Error ? inTheseFieldsWords(err.message) : "That did not save. Try again." });
     } finally {
       setBusy(null);
     }

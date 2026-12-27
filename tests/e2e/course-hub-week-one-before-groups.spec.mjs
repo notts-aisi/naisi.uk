@@ -239,15 +239,12 @@ More for anyone who wants it.
 const WEEK_ONE = Object.freeze({
   title: "Who keeps the hives",
   /**
-   * This week lists the week's sections, each with its time and what finishes
-   * it, worked out from the parts above; the table's row with nothing to do
-   * and its "In all" stay under them.
+   * The week holds its own This week table, so This week is drawn as it
+   * always was: the table's task row in its own words and time, its row with
+   * nothing to do, and its "In all".
    */
-  sections: [
-    ["Start with what you think", "About 5 minutes · write a sentence or two"],
-    ["Two keepers' views", "About 35 minutes · tick both pieces and write a sentence or two"],
-    ["What would change your mind?", "About 10 minutes · write a sentence or two"],
-  ],
+  task: "Work through the three parts below, writing in the boxes as you go",
+  taskTime: "About 50 minutes",
   nothingToDo: "Talk and short answer",
   inAll: "In all: About 50 minutes",
   /** The guide's "when" words: the page keeps what follows the comma. */
@@ -835,14 +832,12 @@ test(
         "week 1 does not lead to the Glossary",
       );
       const thisWeek = pg.getByRole("region", { name: "This week", exact: true });
-      // This week lists the sections, each with its time and what finishes it, then the row with nothing to do and In all.
-      for (const [title, line] of WEEK_ONE.sections) {
-        await thisWeek.getByText(title, { exact: false }).first().waitFor({ timeout: WAIT_MS });
-        await thisWeek.getByText(line, { exact: true }).first().waitFor({ timeout: WAIT_MS });
-      }
+      // This week as its author wrote it: the task row's words and time, then the row with nothing to do and In all.
+      await thisWeek.getByText(WEEK_ONE.task, { exact: false }).first().waitFor({ timeout: WAIT_MS });
+      await thisWeek.getByText(WEEK_ONE.taskTime, { exact: true }).first().waitFor({ timeout: WAIT_MS });
       await thisWeek.getByText(WEEK_ONE.nothingToDo, { exact: false }).first().waitFor({ timeout: WAIT_MS });
       await thisWeek.getByText(WEEK_ONE.inAll, { exact: true }).waitFor({ timeout: WAIT_MS });
-      // When the work is due, the rule alone with no group's day, under each section the week's task covers.
+      // When the work is due, the rule alone with no group's day, under the task's row.
       await thisWeek.getByText(WEEK_PAGE.dueBefore, { exact: true }).first().waitFor({ timeout: WAIT_MS });
       await pg.getByText(READERS.boxes, { exact: true }).waitFor({ timeout: WAIT_MS });
       assert.equal(await pg.getByRole("link", { name: WEEK_PAGE.progress }).count(), 0, "week 1 leads somebody with no group to a progress page");
@@ -1615,7 +1610,7 @@ test(
           .getByText(WEEK_PAGE.eyebrow(state.programmeName, weekSpanLabel(state.startDate)), { exact: true })
           .waitFor({ timeout: WAIT_MS });
         const thisWeek = adaPage.getByRole("region", { name: "This week", exact: true });
-        // Under each section the week's task covers: the first of them.
+        // Under the task's row in This week.
         await thisWeek.getByText(WEEK_PAGE.dueOn(dayLabel(groupA.firstDateKey)), { exact: true }).first().waitFor({ timeout: WAIT_MS });
         assert.equal(await thisWeek.getByText(WEEK_PAGE.dueBefore, { exact: true }).count(), 0, "week 1 still gives no day");
         assert.equal(

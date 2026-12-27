@@ -351,6 +351,16 @@ export const INTAKE_LIMITS = {
   maxPeoplePerGroup: 30,
 } as const;
 
+/** The fewest taught weeks a course runs for: a week plan is never written empty. */
+export const MIN_TAUGHT_WEEKS = 1;
+
+/**
+ * How many weeks a course runs for, as the route holds it and the Dates step
+ * says it: the one sentence a count outside it is refused with, built from
+ * the same two bounds the route checks.
+ */
+export const WEEKS_RANGE = `A course runs for between ${MIN_TAUGHT_WEEKS} and ${INTAKE_LIMITS.maxTimelineWeeks} weeks.`;
+
 // ---------------------------------------------------------------------------
 // The intake view
 // ---------------------------------------------------------------------------

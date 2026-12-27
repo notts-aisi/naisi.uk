@@ -71,7 +71,19 @@ type Props = {
   tableClassName?: string;
   /** On each block of code. */
   codeClassName?: string;
+  /**
+   * On a link that is a paragraph by itself, nothing else in it: a task's way
+   * to what it asks for ("Open the explorer"), which its card draws as a
+   * button on a phone. Without it, such a link is drawn as any other.
+   */
+  soleLinkClassName?: string;
 } & LinkProps;
+
+/** A paragraph that is one link and nothing else but space. */
+function isSoleLink(runs: readonly Run[]): boolean {
+  const said = runs.filter((run) => run.text.trim() !== "");
+  return said.length === 1 && Boolean(said[0].href && safeLinkUrl(said[0].href));
+}
 
 function Cells({ cells, as, linkClassName }: { cells: readonly TableCell[]; as: "th" | "td" } & LinkProps) {
   return (
@@ -100,6 +112,7 @@ export default function Prose({
   tableClassName,
   codeClassName,
   linkClassName,
+  soleLinkClassName,
 }: Props) {
   if (prose.length === 0) return null;
   return (
@@ -109,7 +122,10 @@ export default function Prose({
           case "p":
             return (
               <p key={index} className={paragraphClassName}>
-                <Runs runs={paragraph.runs} linkClassName={linkClassName} />
+                <Runs
+                  runs={paragraph.runs}
+                  linkClassName={soleLinkClassName && isSoleLink(paragraph.runs) ? `${linkClassName ?? ""} ${soleLinkClassName}`.trim() : linkClassName}
+                />
               </p>
             );
           case "ul":

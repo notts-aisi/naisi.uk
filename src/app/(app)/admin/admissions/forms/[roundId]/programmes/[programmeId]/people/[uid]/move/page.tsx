@@ -1,4 +1,4 @@
-import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
+import { NoProgrammeHere, Refusal, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import shared from "@/features/applications/editor/editor.module.css";
 import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
@@ -11,6 +11,7 @@ import { holdsPlaceOnIntake } from "@/lib/applications/people/hubLoad";
 import { moveChoices, planMove, previewOf, readMoveFacts } from "@/lib/courses/staffMove/plan";
 import type { MovePageView } from "@/lib/courses/staffMove/view";
 import { BACK_TO_PEOPLE, MOVE_PAGE_TITLE, MOVE_REFUSAL, moveTitle } from "@/lib/courses/staffMove/words";
+import { PERSON_PAGE_NOT_YOURS, PERSON_PAGE_NOT_YOURS_TITLE } from "@/lib/courses/personPage/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -53,7 +54,18 @@ export default async function StaffMovePage({
   const db = getAdminDb();
   const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
-  if (outcome.status === "not-yours") return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" perCourse={outcome.perCourse} />;
+  if (outcome.status === "not-yours") {
+    // An intake's reviewer is told, in the person page's own words, of the page they are on: a person's
+    // Move and Visit are that person's page; a combined form's reviewer keeps the words they had.
+    if (outcome.perCourse) {
+      return (
+        <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title={PERSON_PAGE_NOT_YOURS_TITLE}>
+          {PERSON_PAGE_NOT_YOURS}
+        </ReviewerRefusal>
+      );
+    }
+    return <NotYours roundId={roundId} programmeId={programmeId} tab="Groups" />;
+  }
   const { view } = outcome;
   if (!view.run) {
     return (

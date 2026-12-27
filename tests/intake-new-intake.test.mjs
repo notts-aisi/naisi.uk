@@ -702,6 +702,31 @@ describe("3. start from the course's intake on an earlier term", () => {
     assert.deepEqual((await start("zach")).body, { error: startFrom.ALREADY_SET });
   });
 
+  test("a course's title longer than a part's name: the part is named at its last whole word, and the weeks an intake made before was given are still not its own", async () => {
+    const TITLE = "Governance and Macrostrategy Research Incubator";
+    const page = { weeklyThemes: [{ weekNumber: 1, title: "Foundations", blurb: "Where the field stands." }] };
+    // A new intake's part: cut at the last whole word that fits, never inside one.
+    const now = write.timelineFromThemes(TITLE, page);
+    assert.equal(now.phases[0].name, "Governance and Macrostrategy Research");
+    // An intake made before was given the title cut at the limit, wherever that fell.
+    const before = write.timelineFromThemes(TITLE, page);
+    before.phases[0].name = TITLE.slice(0, 40);
+    assert.equal(before.phases[0].name, "Governance and Macrostrategy Research In");
+    for (const timeline of [now, before]) {
+      fresh({ earlier: true });
+      world.db.poke(`courses/${COURSE_TWO}`, { title: TITLE });
+      world.db.seed(`coursePages/${COURSE_TWO}`, page);
+      world.db.poke(settingsPath(INTAKE_TWO), { timeline });
+      assert.equal((await start("zach")).status, 200, timeline.phases[0].name);
+    }
+    // Renamed by hand, the same weeks are the intake's own.
+    fresh({ earlier: true });
+    world.db.poke(`courses/${COURSE_TWO}`, { title: TITLE });
+    world.db.seed(`coursePages/${COURSE_TWO}`, page);
+    world.db.poke(settingsPath(INTAKE_TWO), { timeline: { ...now, phases: [{ ...now.phases[0], name: "Research" }] } });
+    assert.deepEqual((await start("zach")).body, { error: startFrom.ALREADY_SET });
+  });
+
   test("asked of what the writing transaction reads: a date set after the press was read is never overwritten", async () => {
     fresh({ earlier: true });
     const real = world.db.runTransaction;
@@ -896,6 +921,87 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     const lead = await drawHome("nadia");
     assert.equal(homeOf(lead).setUp.opens, false);
     assert.doesNotMatch(lead.text, /Open applications/);
+  });
+
+  test("once nothing waits, the foot says what opening does in a sentence of its own: to an admin with the way to open them, to the lead who opens them", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.applyBy`]: new Date("2027-01-29T17:00:00Z"),
+      [`programmes.${INTAKE_TWO}.opensAt`]: new Date("2027-01-04T09:00:00Z"),
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
+    });
+    plantTest();
+    world.db.poke(settingsPath(INTAKE_TWO), { "checked.questions": { byUid: "nadia", at: NOW } });
+    const admin = await drawHome("zach");
+    assert.deepEqual(homeOf(admin).setUp.foot, {
+      title: "Open applications",
+      waiting: [],
+      lines: ["Once you open applications, people can apply from Mon 4 Jan, 9am. Nobody is emailed."],
+      openLink: true,
+    });
+    assert.doesNotMatch(admin.text, /After that/, "nothing comes before it to follow");
+    const lead = await drawHome("nadia");
+    assert.deepEqual(homeOf(lead).setUp.foot.lines, ["Only an admin opens applications.", "After that, people can apply from Mon 4 Jan, 9am. Nobody is emailed."]);
+    assert.equal(homeOf(lead).setUp.foot.openLink, false);
+    assert.match(lead.text, /Only an admin opens applications\. *After that, people can apply from Mon 4 Jan, 9am\./);
+    // With steps still to do the lead is told the same, after the list, as the guided page tells them.
+    fresh();
+    const waitingLead = homeOf(await drawHome("nadia")).setUp.foot;
+    assert.equal(waitingLead.title, "4 steps to do before you can open applications");
+    assert.deepEqual(waitingLead.lines[0], "Only an admin opens applications.");
+  });
+
+  test("the sentence under the line says how far setting up has come, then when applications open", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.opensAt`]: new Date("2027-01-04T09:00:00Z") });
+    for (const who of ["zach", "nadia"]) {
+      const home = homeOf(await drawHome(who));
+      const counted = home.setUp.done;
+      const left = home.setUp.steps.filter((step) => step.state === "to-do").length;
+      assert.deepEqual(home.sentence, {
+        lead: "Setting up.",
+        rest: `${counted.done} of ${counted.of} steps are done and ${left} are left to do. Applications open on Mon 4 Jan.`,
+      }, who);
+    }
+    const stands = await lib("applications", "intakes", "stands.ts");
+    assert.equal(stands.stepsLeftWords(8, 8, 0), "8 of 8 steps are done and none are left to do.");
+    assert.equal(stands.stepsLeftWords(7, 8, 1), "7 of 8 steps are done and 1 is left to do.");
+  });
+
+  test("switched on to open later: the head, the pill, the guided page, Settings and the home all say not open yet, and when", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2027-01-04T09:00:00Z") });
+    const sentence = "Not open yet. They open on Mon 4 Jan, 9am.";
+    // The guided page: its pill and its foot.
+    const guided = await draw("zach", on(INTAKE));
+    assert.match(guided.html, /Not open yet<\/span>/);
+    assert.ok(guided.text.includes(sentence));
+    assert.doesNotMatch(guided.text, /Applications have been opened/);
+    // Settings offers nothing to press while the day is ahead, so neither page says they are opened and closed there.
+    assert.doesNotMatch(guided.text, /opened and closed again on Settings/);
+    // The home: its foot says the same, and offers no opening.
+    const home = await w.draw(HomePage, "zach", on(INTAKE));
+    assert.deepEqual(homeOf(home).setUp.foot, { title: null, waiting: [], lines: [sentence], openLink: false });
+    assert.doesNotMatch(home.text, /opened and closed again on Settings/);
+    // The head over the intake's pages, and Settings' own row.
+    assert.equal(model.applicationsRow(propsOf(guided).view, NOW).sentence, sentence);
+    assert.equal(model.applicationsRow(propsOf(guided).view, NOW).button, null);
+    assert.equal(model.switchedOnWords(propsOf(guided).view, NOW), sentence);
+    // Once open, the guided page says they have been opened.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2026-12-01T09:00:00Z") });
+    assert.match((await draw("zach", on(INTAKE))).text, /Applications have been opened\. They are opened and closed again on Settings\./);
+  });
+
+  test("on a phone each step's Open is a touch target both ways, 44 by 44 however short its word", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(join(process.cwd(), "src", "features", "applications", "intakeSetUp", "setUp.module.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 48rem)"));
+    const rule = phone.slice(phone.indexOf(".checkRow > .textLink {"), phone.indexOf("}", phone.indexOf(".checkRow > .textLink {")));
+    assert.match(rule, /min-width: 2\.75rem;/);
+    assert.match(css.slice(css.indexOf(".textLink {"), css.indexOf("}", css.indexOf(".textLink {"))), /min-height: 2\.75rem;/);
+    // Each step's Open is the link the rule names, a child of its row.
+    fresh();
+    assert.match((await drawHome("zach")).html, /<li class="checkRow">(?:(?!<\/li>).)*<a href="[^"]+" class="textLink" aria-label="Open: [^"]+">Open<\/a><\/li>/s);
   });
 
   test("what applicants will see says there is no limit when no number of places is set and people in a group is", async () => {

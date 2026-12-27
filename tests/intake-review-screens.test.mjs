@@ -159,6 +159,24 @@ describe("3. what the screens draw", () => {
     assert.equal(typeof (await loadTs("features/applications/intakeReview/DecidePanelSlot.tsx")).default, "function", "the decide panel has its named place");
   });
 
+  test("once a decision is sent, the review box's two buttons are shut and look it, for a decider as for a reviewer", async () => {
+    const get = await drawn();
+    const OneApplication = (await loadTs("features/applications/intakeReview/OneApplication.tsx")).default;
+    for (const who of ["tess", "lloyd"]) {
+      const application = { ...(await get.one(who, "bea")), canChange: false, decisionSent: true };
+      const html = renderToStaticMarkup(createElement(OneApplication, { application, api: "/api/x", back: "/admin/x" }));
+      assert.ok(html.includes("A decision on this application has been sent, so reviews of it can no longer change."), who);
+      for (const label of ["Submit my review", "Save for later"]) {
+        assert.match(html, new RegExp(`<button[^>]*disabled=""[^>]*>${label}</button>`), `${who}: ${label}`);
+      }
+    }
+    // Shut looks shut: the kit's own look for a button that cannot be pressed.
+    const css = readFileSync(join(REPO, "src", "features", "applications", "intakeReview", "intakeReview.module.css"), "utf8");
+    const rule = css.slice(css.indexOf(".view:disabled {"), css.indexOf("}", css.indexOf(".view:disabled {")));
+    assert.match(rule, /opacity: 0\.55;/);
+    assert.match(rule, /cursor: not-allowed;/);
+  });
+
   test("a started application says its answers are not shown, takes no review, and never says a decision was sent", async () => {
     const get = await drawn();
     const OneApplication = (await loadTs("features/applications/intakeReview/OneApplication.tsx")).default;

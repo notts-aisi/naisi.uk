@@ -79,7 +79,7 @@ export function programmeTabs(input: TabInput): Tab[] {
 
 /** What an intake's bar is drawn from: who is reading, and what the intake's records say it has. */
 export type IntakeTabInput = {
-  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone. */
+  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone (nothing on a course joined by invitation). */
   groupsOpen: boolean;
   /** A place or an invitation has been sent on the intake. */
   offerSent: boolean;
@@ -91,7 +91,29 @@ export type IntakeTabInput = {
   weeks: number | null;
   /** The page on screen, whose tab is drawn whenever its page opens, so the bar always says where the reader is. */
   current?: string | null;
+  /** People join it by invitation: it takes no applications, so it has no Review or Application form. It keeps Ready to send. */
+  invitation?: boolean;
 };
+
+/**
+ * WHERE AN INTAKE'S BAR STARTS SCROLLED, when its tabs are wider than its
+ * row (each place measured from the bar's own start): at its start whenever
+ * the current tab ends within the row, so Home and the current tab are both
+ * in view; otherwise at the tab before the current one, so the current tab is
+ * in view with the way back beside it.
+ */
+export function tabRowStart(rowWidth: number, current: { left: number; right: number }, before: { left: number } | null): number {
+  if (current.right <= rowWidth) return 0;
+  return (before ?? current).left;
+}
+
+/**
+ * The tabs of the applications a course people join by invitation does not
+ * have. Ready to send is not one of them: the email that invites somebody to
+ * such a course is tested on its own Ready to send, and an invitation to it
+ * waits there to be sent.
+ */
+const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "form"]);
 
 /** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
 const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
@@ -108,7 +130,10 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *
  *  - Review, Ready to send, People, Weeks and Application form: always, as
  *    their pages hold the intake's setting up (its reviewers and batches, its
- *    email tests, its staff, its week plan, its questions);
+ *    email tests, its staff, its week plan, its questions); but a course
+ *    people join by invitation takes no applications, so it has no Review
+ *    or Application form. It keeps Ready to send, where its invitation
+ *    email is tested;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
@@ -118,11 +143,12 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *    its own page (`settings`); a combined form's (`setup`) is unchanged.
  *
  * No Overview (Home is the intake's first page). A reviewer is shown Review
- * alone, as today.
+ * alone, as today, and nothing on a course people join by invitation, which
+ * has no Review.
  */
 export function intakeTabs(input: IntakeTabInput): Tab[] {
-  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null } = input;
-  if (!groupsOpen) return [{ segment: "review", label: "Review" }];
+  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null, invitation = false } = input;
+  if (!groupsOpen) return invitation ? [] : [{ segment: "review", label: "Review" }];
   const tabs: Tab[] = [
     { segment: "home", label: "Home" },
     { segment: "review", label: "Review" },
@@ -135,5 +161,5 @@ export function intakeTabs(input: IntakeTabInput): Tab[] {
     if (groupsOut || current === tab.segment) tabs.push({ ...tab });
   }
   tabs.push({ segment: "settings", label: "Settings" });
-  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));
+  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment) && !(invitation && APPLICATIONS_TABS.has(tab.segment)));
 }

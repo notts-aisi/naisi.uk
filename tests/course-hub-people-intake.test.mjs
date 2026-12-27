@@ -434,8 +434,10 @@ describe("1. the People tab, a person's page, Move and Visit, for an intake", ()
   const PAGES = [
     ["the People tab", pages.people, on(), "Only the programme’s lead and admins can open People"],
     ["Amara's page", pages.person, about("amara"), "Only the course’s lead and admins can open a person’s page"],
-    ["moving Amara", pages.move, about("amara"), "Only the programme’s lead and admins can open Groups"],
-    ["a visit for Amara", pages.visit, about("amara"), "Only the programme’s lead and admins can open Groups"],
+    // CHANGED ON PURPOSE: a person's Move and Visit are that person's page, so an intake's reviewer is told so in
+    // the person page's own words (they said "Groups", a page they had not asked for).
+    ["moving Amara", pages.move, about("amara"), "Only the course’s lead and admins can open a person’s page"],
+    ["a visit for Amara", pages.visit, about("amara"), "Only the course’s lead and admins can open a person’s page"],
   ];
 
   test("everybody but the intake's lead and an admin is answered as on an Autumn programme, and nothing is written", async () => {

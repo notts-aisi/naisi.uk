@@ -92,30 +92,34 @@ function minutesOf(part: PartBlock): number | null {
   return everyOne || !part.time.trim() ? sum : null;
 }
 
-/** What finishes one section, in the order its blocks ask for it. */
+/**
+ * What finishes one section, in the order its blocks come in: each kind said
+ * once, where its first block is, with how many of it the section holds
+ * (both pieces, all three steps, two links); a task is said where it is, in
+ * its own words, as each task is finished on its own.
+ */
 function closesOf(part: PartBlock): SectionCloses[] {
   const out: SectionCloses[] = [];
-  let readings = 0;
-  let steps = 0;
-  let reflections = 0;
-  let links = 0;
+  const counted = (kind: "readings" | "steps" | "reflections" | "links", by: number) => {
+    const seen = out.find((close): close is Extract<SectionCloses, { count: number }> => close.kind === kind);
+    if (seen) seen.count += by;
+    else out.push({ kind, count: by });
+  };
+  const once = (close: Extract<SectionCloses, { kind: "pack" | "boxes" | "answer" | "talk" }>) => {
+    if (!out.some((each) => each.kind === close.kind)) out.push(close);
+  };
   for (const child of part.blocks) {
-    if (child.type === "source") readings += 1;
-    else if (child.type === "checklist") steps += child.items.length;
-    else if (child.type === "reflection") reflections += 1;
-    else if (child.type === "linkBox") links += 1;
+    if (child.type === "source") counted("readings", 1);
+    else if (child.type === "checklist") {
+      if (child.items.length > 0) counted("steps", child.items.length);
+    } else if (child.type === "chooseOne") once({ kind: "pack" });
+    else if (child.type === "reflection") counted("reflections", 1);
+    else if (child.type === "fillIn") once({ kind: "boxes" });
+    else if (child.type === "task") out.push({ kind: "task", link: closesWithLink(child.closes), answer: closesWithAnswer(child.closes) });
+    else if (child.type === "linkBox") counted("links", 1);
+    else if (child.type === "writtenAnswer") once({ kind: "answer" });
+    else if (child.type === "cases") once({ kind: "talk" });
   }
-  if (readings > 0) out.push({ kind: "readings", count: readings });
-  if (steps > 0) out.push({ kind: "steps", count: steps });
-  if (part.blocks.some((child) => child.type === "chooseOne")) out.push({ kind: "pack" });
-  if (reflections > 0) out.push({ kind: "reflections", count: reflections });
-  if (part.blocks.some((child) => child.type === "fillIn")) out.push({ kind: "boxes" });
-  for (const child of part.blocks) {
-    if (child.type === "task") out.push({ kind: "task", link: closesWithLink(child.closes), answer: closesWithAnswer(child.closes) });
-  }
-  if (links > 0) out.push({ kind: "links", count: links });
-  if (part.blocks.some((child) => child.type === "writtenAnswer")) out.push({ kind: "answer" });
-  if (part.blocks.some((child) => child.type === "cases")) out.push({ kind: "talk" });
   return out;
 }
 
@@ -161,4 +165,17 @@ export function weekSections(blocks: readonly WeekBlock[]): WeekSections {
 /** Whether a week is drawn in sections: it has at least one. A week with none keeps its This week as written. */
 export function hasSections(blocks: readonly WeekBlock[]): boolean {
   return blocks.some((block) => block.type === "part");
+}
+
+/**
+ * WHETHER A WEEK IS DRAWN IN SECTIONS: it has at least one, and no This week
+ * of its author's own. A week stored with its own This week block (every
+ * week written before sections, whose This week its author wrote row by row,
+ * each row's words, time and when) is drawn as it always was, This week's
+ * rows exactly as written and counted, its sections down the page: a This
+ * week worked out from the sections would put words in place of the
+ * author's. A week with no section keeps its This week as written too.
+ */
+export function drawnInSections(blocks: readonly WeekBlock[]): boolean {
+  return hasSections(blocks) && !blocks.some((block) => block.type === "thisWeek");
 }
