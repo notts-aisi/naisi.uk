@@ -141,6 +141,11 @@ const READERS = new Map([
     who: "rule",
     why: "every name an account holds, the full name among them, for a scrub: read to be taken out of words and never shown; its callers are the scrub entries below",
   }],
+  ["src/lib/applications/intakes/decide/adminFirst.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "");'],
+    why: "the admins a lead or a reviewer is told to ask, where an admin decides an application alone, named through `nameForViewer` for the session's own viewer: a lead and a reviewer are the committee or an admin, so they read the full name",
+  }],
   ["src/app/api/events/[id]/audience/route.ts", {
     who: "rule",
     proof: ['chosenBy: chooser?.exists ? nameForViewer(viewer, accountNamesOf(chooser.data()), "NAISI member") : null,'],

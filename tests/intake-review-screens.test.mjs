@@ -27,12 +27,16 @@ import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** The stylesheets the marker's pill and notice and an admin's Flags card beside the decision bring with them. */
+const ADMIN_FIRST_STYLES = ["./Chip.module.css", "./Notice.module.css", "./AdminsOnly.module.css", "./ConfirmDialog.module.css", "./Dropdown.module.css", "./EmptyState.module.css", "./FlagForm.module.css", "./FlagsCard.module.css", "./Input.module.css", "./MayReadLine.module.css", "./ResponsiveSelect.module.css"];
+
 const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default ({ href, className, children }) => globalThis.__reviewH('a', { href, className }, children);"],
-    // The decide panel's "Invite to interview" dialog brings the kit's Modal, radio rows and time field.
-    ...["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css", "./Button.module.css", "./MemberText.module.css", "./parts.module.css", "./ReviewScreen.module.css", "./AccessRequirementsBlock.module.css", "./kit.module.css", "@/features/applications/kit/kit.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [
+    // The decide panel's "Invite to interview" dialog brings the kit's Modal, radio rows and time field. The marker
+    // brings the kit's pill and notice, and an admin's Flags card beside the decision brings its form and the kit under it.
+    ...["./intakeReview.module.css", "./decide.module.css", "./stageEmail.module.css", "./AnswerText.module.css", "./AnswerLink.module.css", "./Select.module.css", "./Button.module.css", "./MemberText.module.css", "./parts.module.css", "./ReviewScreen.module.css", "./AccessRequirementsBlock.module.css", "./kit.module.css", "@/features/applications/kit/kit.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css", ...ADMIN_FIRST_STYLES].map((path) => [
       path,
       "export default new Proxy({}, { get: (_, name) => String(name) });",
     ]),

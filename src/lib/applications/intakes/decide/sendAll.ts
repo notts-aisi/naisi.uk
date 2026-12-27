@@ -2,7 +2,8 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { STAGE_SEND_BUDGET_MS } from "../stageEmail/model";
-import { DECIDE_LIMITS, overPlacesQuestion, type OverPlaces } from "./model";
+import { MarkerNotAnswered } from "./adminFirst";
+import { COULD_NOT_SEND_DECISION, DECIDE_LIMITS, overPlacesQuestion, type OverPlaces } from "./model";
 import { overPlaces, readIntakePlaces } from "./places";
 import { readReadyToSend } from "./read";
 import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
@@ -28,6 +29,15 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * out, or the day to reply by has gone) is left where it is and counted as
  * skipped, with the sentence its send would be refused with, and is never
  * counted towards the places question.
+ *
+ * A ROW WHOSE DECISION WAITS FOR AN ADMIN, sent by somebody who is not one,
+ * is refused by its own send (`./adminFirst.ts`, the showing recorded) and
+ * counted as skipped, with the marker's sentence as its refusal. The screen
+ * never ticks one; a list of ids made by hand meets the refusal. When that
+ * row's refusal cannot be given (its showing cannot be recorded, or the
+ * admins it names cannot be read), the row alone is skipped, with the
+ * route's own sentence for a send that failed, and the press goes on: the
+ * rows already sent stay sent and are counted.
  *
  * PLACES ARE COUNTED FIRST. When the acceptances this press would send would
  * take the places held past the number set on the intake, nothing is sent:
@@ -109,7 +119,16 @@ export async function sendAllReady(
       receipt.firstRefusal ??= row.blocked;
       continue;
     }
-    const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);
+    let sent: Awaited<ReturnType<typeof sendDecision>>;
+    try {
+      sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);
+    } catch (err) {
+      // A row whose refusal could not be given: that row alone is skipped, said as a send that failed.
+      if (!(err instanceof MarkerNotAnswered)) throw err;
+      receipt.skipped += 1;
+      receipt.firstRefusal ??= COULD_NOT_SEND_DECISION;
+      continue;
+    }
     if (!sent.ok && sent.overPlaces) {
       // Somebody else's send tipped the count while this press ran: this one stays, to be asked about.
       receipt.pastPlaces = (receipt.pastPlaces ?? 0) + 1;

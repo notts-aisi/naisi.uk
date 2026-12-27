@@ -50,9 +50,14 @@ type Props = {
   onSent: (told: string) => void;
   /** After a test went, so the panel reads whether the email is tested now. */
   onTested: (told: string) => void;
+  /**
+   * The send was refused because an admin decides this one (set since the page was drawn): the dialog closes itself
+   * and hands the panel the admins to ask, so it turns to the marker.
+   */
+  onAdminFirst?: (admins: string[]) => void;
 };
 
-export default function InterviewDialog({ open, onClose, api, uid, current, seen, name, firstName, tested, sharedInbox, onSent, onTested }: Props) {
+export default function InterviewDialog({ open, onClose, api, uid, current, seen, name, firstName, tested, sharedInbox, onSent, onTested, onAdminFirst }: Props) {
   const [mode, setMode] = useState<"in-person" | "remote">(current?.mode ?? "in-person");
   const [day, setDay] = useState(current?.day ?? "");
   const [time, setTime] = useState(current?.time ?? "");
@@ -155,7 +160,16 @@ export default function InterviewDialog({ open, onClose, api, uid, current, seen
               disabled={busy || !ready}
               onClick={() =>
                 void run(async () => {
-                  const done = await inviteToInterview(api, { uid, mode, day, time, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "", message, seen });
+                  let done: Awaited<ReturnType<typeof inviteToInterview>>;
+                  try {
+                    done = await inviteToInterview(api, { uid, mode, day, time, place: mode === "in-person" ? place : "", link: mode === "remote" ? link : "", message, seen });
+                  } catch (err) {
+                    // Refused because an admin decides this one: closed, and the panel turns to the marker.
+                    if (!(err instanceof DecideError) || !err.adminFirst || !onAdminFirst) throw err;
+                    dismiss();
+                    onAdminFirst(err.adminFirst.admins);
+                    return;
+                  }
                   dismiss();
                   const what = current ? "Interview changed" : "Invited to interview";
                   onSent(done.emailed ? `${what}, and emailed.` : `${what}. ${NOT_DELIVERED_PREFIX}${done.why ? `: ${done.why}` : ""}.`);

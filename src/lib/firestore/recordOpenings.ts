@@ -28,6 +28,13 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    (`subjectUids`, at most `MAX_LIST_SUBJECTS` a row) and where it was drawn
  *    (`where`). An answer that shows that a named person has a flag, or its
  *    kind, is an opening of their record; a count with no names is not.
+ *  - each showing of the marker "Talk to an admin first" to somebody deciding
+ *    about a person (`kind: "conduct-flag-marker"`), written by
+ *    `recordConductFlagMarkerShown` before the answer that carries it, naming
+ *    the people it was shown about (`subjectUids`) and where (`where`: one
+ *    application, the Ready to send list, or a refused press). THE ONE KIND
+ *    WHOSE ACTOR IS NOT AN ADMIN: it is shown only to a lead or a reviewer,
+ *    and the row says which. It says nothing a flag says, as no row here does.
  *
  * Another kind of record joins by adding its kind below, and its ids.
  *
@@ -38,7 +45,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  * that turns out not to exist is recorded too, as an opening.
  *
  * WHAT A ROW HOLDS: the kind, who opened it (their account id and the name
- * they had then), whose record it was (an ACCOUNT ID, or for a guest of an
+ * they had then: an admin's, but for a showing of the marker), whose record it was (an ACCOUNT ID, or for a guest of an
  * event the id of the sign-up or check-in that brought them, never a name),
  * the run the card belongs to or the surveys whose answers were shown, and
  * when. Never anything the record says.
@@ -71,10 +78,11 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    has no run at all, and an event's deletion leaves its survey. Names
  *    coming off a survey (`src/lib/surveys/namesOff.ts`) leave its openings
  *    too: they say whose answers were opened, never what they said.
- *  - NOTHING TAKES AWAY AN OPENING OF A CONDUCT RECORD, of either kind.
- *    Removing a flag deletes its words and leaves the openings, and deleting
- *    the account leaves them as it leaves the others: they are the record of
- *    who read it while it stood, and say nothing it said.
+ *  - NOTHING TAKES AWAY AN OPENING OF A CONDUCT RECORD, of any of its kinds,
+ *    the showings of the marker among them. Removing a flag deletes its words
+ *    and leaves the openings, and deleting the account (the person's, or the
+ *    one it was shown to) leaves them as it leaves the others: they are the
+ *    record of who read it while it stood, and say nothing it said.
  */
 
 export const RECORD_OPENINGS_COLLECTION = "recordOpenings";
@@ -94,9 +102,11 @@ export type RecordOpeningKind =
   /** One person's flags, with their reasons, on their record in the admin area. */
   | "conduct-flag"
   /** A list that shows several people's flags by kind (the Flags page), never a reason. */
-  | "conduct-flags-list";
+  | "conduct-flags-list"
+  /** "Talk to an admin first" shown to a lead or a reviewer about these people, never the flag. */
+  | "conduct-flag-marker";
 
-export const RECORD_OPENING_KINDS: readonly RecordOpeningKind[] = ["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list"];
+export const RECORD_OPENING_KINDS: readonly RecordOpeningKind[] = ["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list", "conduct-flag-marker"];
 
 /** The longest name a row keeps. */
 const MAX_ACTOR_NAME = 120;
@@ -371,21 +381,67 @@ export async function recordConductFlagsListOpened(db: Firestore, opening: Condu
   }
 }
 
+/** Where "Talk to an admin first" was shown: on one application, on the Ready to send list, or as a press refused. */
+export type ConductFlagMarkerWhere = "application" | "ready-to-send" | "refused";
+
+/** A showing of the marker to somebody deciding about these people, who is not an admin. */
+export type ConductFlagMarkerShowing = {
+  /** Who it was shown to: a lead or a reviewer. */
+  actorUid: string;
+  /** Their name when it was shown. */
+  actorName: string;
+  /** Everybody it was shown about, by account id. */
+  subjectUids: readonly string[];
+  where: ConductFlagMarkerWhere;
+};
+
+/**
+ * Record that the marker was shown to `showing.actorUid` about
+ * `showing.subjectUids`, BEFORE the answer that carries it: the caller answers
+ * nothing of the marker unless this says `true`, and answers the screen's
+ * usual failure instead. Shaped as `recordConductFlagsListOpened` is: every
+ * row in one batch, at most `MAX_LIST_SUBJECTS` people a row, and a showing
+ * about nobody writes nothing.
+ */
+export async function recordConductFlagMarkerShown(db: Firestore, showing: ConductFlagMarkerShowing): Promise<boolean> {
+  const subjects = [...new Set(showing.subjectUids)];
+  if (subjects.length === 0) return true;
+  try {
+    const batch = db.batch();
+    for (let at = 0; at < subjects.length; at += MAX_LIST_SUBJECTS) {
+      batch.create(db.collection(RECORD_OPENINGS_COLLECTION).doc(), {
+        kind: "conduct-flag-marker",
+        actorUid: showing.actorUid,
+        actorName: showing.actorName.replace(/\s+/g, " ").trim().slice(0, MAX_ACTOR_NAME),
+        subjectUids: subjects.slice(at, at + MAX_LIST_SUBJECTS),
+        where: showing.where,
+        openedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return true;
+  } catch (err) {
+    console.error("[record openings] could not record a showing of the marker, so it was not shown", showing.where, err);
+    return false;
+  }
+}
+
 /** One opening of a person's conduct record, as "Opened by" reads it back: who, when and where. */
 export type ConductFlagOpeningRow = {
   actorUid: string;
   actorName: string;
   at: Date | null;
-  where: "record" | "application" | "list";
+  /** "marker": "Talk to an admin first" shown to a lead or a reviewer, never the record itself. */
+  where: "record" | "application" | "list" | "marker";
 };
 
 /**
- * Every opening of one person's conduct record, of both kinds: their record
- * opened alone (one equality on `subjectUid`) and every list of flags that
- * named them (one `array-contains` on `subjectUids`), the kind and the person
- * checked in memory. Read by the route that opens the record, for its "Opened
- * by", after the opening it answers is recorded. Says who, when and where,
- * never anything a flag says.
+ * Every opening of one person's conduct record, of each kind: their record
+ * opened alone (one equality on `subjectUid`), and every list of flags that
+ * named them and every showing of the marker about them (one `array-contains`
+ * on `subjectUids`), the kind and the person checked in memory. Read by the
+ * route that opens the record, for its "Opened by", after the opening it
+ * answers is recorded. Says who, when and where, never anything a flag says.
  */
 export async function conductFlagOpeningsOf(db: Firestore, uid: string): Promise<ConductFlagOpeningRow[]> {
   const openings = db.collection(RECORD_OPENINGS_COLLECTION);
@@ -407,8 +463,9 @@ export async function conductFlagOpeningsOf(db: Firestore, uid: string): Promise
   }
   for (const doc of named.docs) {
     const data = (doc.data() ?? {}) as Record<string, unknown>;
-    if (data.kind !== "conduct-flags-list" || !ids(data.subjectUids).includes(uid)) continue;
-    rows.push(row(data, "list"));
+    if (!ids(data.subjectUids).includes(uid)) continue;
+    if (data.kind === "conduct-flags-list") rows.push(row(data, "list"));
+    else if (data.kind === "conduct-flag-marker") rows.push(row(data, "marker"));
   }
   return rows;
 }

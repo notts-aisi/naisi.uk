@@ -1893,6 +1893,22 @@ const ROUND_SURFACES = {
     why:
       "the per-course term's own door to Ready to send, On hold and Interviews, through readReadyToSend. It reaches the round only through the per-course readers, which answer a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "which of a lead's Ready to send rows show the marker, through markersOnReadyToSend, which reads the round only through readReadyToSend and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the marker on Ready to send, through markersOnReadyToSend. It reaches the round only through readReadyToSend, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the marker on one application of an intake, through markerOnApplication, which reads the round only through readIntakeApplication and answers a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the marker on one application, through markerOnApplication. It reaches the round only through readIntakeApplication, which answers a combined form and a round of the older kind as the one \"Not found\", so nothing is read or written for either",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send": {
     kind: "form",
     perCourse: "serves",
@@ -5902,6 +5918,21 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/decide/sendAll.ts",
     { doors: ["sendAllReady"], why: "every tested waiting decision's send, one at a time" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/adminFirstMarkers.ts",
+    {
+      doors: ["markerOnApplication", "markersOnReadyToSend"],
+      why: "whether an admin decides an application alone, for its lead or a reviewer, asked only of what readIntakeApplication or readReadyToSend lets the caller read; it hands on the admins to ask and the rows' account ids",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts",
+    { doors: [], why: "a lead's or a reviewer's request for the marker on one application, through markerOnApplication" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts",
+    { doors: [], why: "a lead's request for which Ready to send rows show the marker, through markersOnReadyToSend" },
   ],
   [
     "src/lib/applications/intakes/decide/places.ts",

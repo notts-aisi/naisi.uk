@@ -22,6 +22,7 @@ import {
   type DecideChange,
 } from "./model";
 import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen } from "./facts";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 
 /**
  * DECIDING ONE APPLICATION: the four things a decider does on its page before
@@ -32,7 +33,10 @@ import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen } f
  * term takes writes, whether the caller is a decider of THIS intake and not the
  * applicant (`canDecide`, from the entry this transaction read), whether the
  * application was sent, and what state the decision is in. A caller who may
- * not is told "Not found", whatever the reason.
+ * not is told "Not found", whatever the reason. After that, and only once the
+ * application is found to be there and sent, a decision that waits for an
+ * admin is refused to anybody who is not one, with the marker's words and
+ * nothing written (`./adminFirst.ts`).
  *
  * NOTHING IS EMAILED AND NOTHING OF THE APPLICANT'S OWN IS WRITTEN. Putting an
  * application on hold, deciding it and declining it send nobody anything,
@@ -50,7 +54,13 @@ import { finalWasSent, interviewIsOpen, readDecisionFacts, waitingListIsOpen } f
  * STAFF ONLY: this names the decisions collection through `./facts.ts`.
  */
 
-export type Refusal = { ok: false; status: 400 | 403 | 404 | 409 | 429 | 500; error: string };
+export type Refusal = {
+  ok: false;
+  status: 400 | 403 | 404 | 409 | 429 | 500;
+  error: string;
+  /** On a press refused because an admin decides it (`./adminFirst.ts`): the marker, so the screen turns to it. */
+  marker?: { admins: string[] };
+};
 export type Done<T> = { ok: true; value: T };
 
 const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
@@ -66,7 +76,7 @@ export async function changeDecision(
 ): Promise<Done<{ outcome: string | null; onHold: boolean }> | Refusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
 
-  return db.runTransaction(async (tx): Promise<Done<{ outcome: string | null; onHold: boolean }> | Refusal> => {
+  const result = await db.runTransaction(async (tx): Promise<Done<{ outcome: string | null; onHold: boolean }> | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
@@ -76,6 +86,9 @@ export async function changeDecision(
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
     if (!facts.app || !isReviewable(facts.app)) return refuse(409, NOT_SENT_APPLICATION);
+    // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
+    // (`./adminFirst.ts`). Nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { decision } = facts;
     if (decision?.unreadable) return refuse(409, DECIDED_OFFLINE);
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);
@@ -165,6 +178,9 @@ export async function changeDecision(
     );
     return { ok: true, value: { outcome: change.outcome, onHold: false } };
   });
+  // The showing is recorded before the refusal that carries the marker is answered.
+  if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+  return result;
 }
 
 /** One sentence for a decide that threw. */

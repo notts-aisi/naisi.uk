@@ -2648,10 +2648,10 @@ describe("the application form passage", () => {
     // CHANGED ON PURPOSE (v15): v14 said neither the flag nor its reason is
     // shown where applications are read and scored. v15 says only admins
     // read the reason, and that where decisions are made other people may
-    // see only a marker asking them to talk to an admin first. No marker is
-    // built, so today the walk below still finds the flag on admin screens
-    // alone; a marker that lands is one more file here, with its reason, and
-    // it may say nothing more than that. v17 says the same of a conduct
+    // see only a marker asking them to talk to an admin first. The marker
+    // landed where a lead or a reviewer decides on an intake's application:
+    // its files are listed below with their reasons, and they say nothing
+    // more than that. v17 says the same of a conduct
     // record, adds approving a request to where the marker may show, says a
     // concern alone adds it, and that each opening is recorded.
     assert.match(
@@ -2685,6 +2685,12 @@ describe("the application form passage", () => {
         ["src/features/admin/flags/flagTones.ts", "the colour of each kind's pill on the admin screens"],
         ["src/lib/firestore/accountDeletion.ts", "removes the flags when the account is deleted"],
         ["src/lib/firestore/memberRecords.ts", "a comment comparing the two collections' readers. It reads no flag"],
+        // The marker v17 describes, where a lead or a reviewer decides on an
+        // application: one boolean and nothing else of a flag, shown only
+        // after the showing is recorded (tests/member-conduct-flag.test.mjs).
+        ["src/lib/firestore/conductFlagMarker.ts", "the marker: whether a person's record holds a Deprioritise flag, one boolean and nothing else, read by id"],
+        ["src/lib/applications/intakes/decide/adminFirst.ts", "where a lead decides an application an admin decides alone: refused with the marker's words and the admins' names, the showing recorded first"],
+        ["src/lib/applications/intakes/decide/adminFirstMarkers.ts", "the marker on an application and on a lead's Ready to send, for a lead or a reviewer, the showing recorded first; nothing else of a flag"],
       ]),
       "naming a conduct flag",
       "The policy says only admins read the reason for a flag, and that " +
@@ -9566,9 +9572,20 @@ describe("the last pass before version 7 goes live, held to v15", () => {
     // whose by account id and when, held in the version 17 describe.
     // CHANGED ON PURPOSE (flags in kinds): and a list that shows several
     // people's flags by kind, a row naming each of them by account id.
+    // CHANGED ON PURPOSE (the marker where decisions are made): and each
+    // showing of the marker to a lead or a reviewer, a row naming who it was
+    // shown to and the people it was shown about by account id, and where.
     assert.match(
       read("src/lib/firestore/recordOpenings.ts"),
-      /export const RECORD_OPENING_KINDS: readonly RecordOpeningKind\[\] = \["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list"\];/,
+      /export const RECORD_OPENING_KINDS: readonly RecordOpeningKind\[\] = \["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list", "conduct-flag-marker"\];/,
+    );
+    const shownWriter = withoutComments(read("src/lib/firestore/recordOpenings.ts"));
+    const shown = shownWriter.slice(shownWriter.indexOf("export async function recordConductFlagMarkerShown"));
+    const shownRow = shown.slice(shown.indexOf("batch.create("), shown.indexOf("});", shown.indexOf("batch.create(")));
+    assert.deepEqual(
+      [...shownRow.matchAll(/^\s*(\w+)(?=[:,])/gm)].map((m) => m[1]),
+      ["kind", "actorUid", "actorName", "subjectUids", "where", "openedAt"],
+      "a showing of the marker now keeps something more than who was shown it, about whom, where and when",
     );
     const namesWriter = withoutComments(read("src/lib/firestore/recordOpenings.ts"));
     const names = namesWriter.slice(namesWriter.indexOf("export async function openSurveyNamesRecorded"));

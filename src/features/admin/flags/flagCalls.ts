@@ -35,9 +35,17 @@ async function ask<T>(url: string, init: RequestInit, fallback: string): Promise
 
 const recordPath = (uid: string) => `/api/admin/members/${encodeURIComponent(uid)}/conduct-flag`;
 
-/** Open one person's record: recorded by the route before it answers. */
-export function openRecord(uid: string): Promise<FlagRecordView> {
-  return ask<FlagRecordView>(`${recordPath(uid)}/open`, { method: "POST" }, "Could not open the flags.");
+/**
+ * Open one person's record: recorded by the route before it answers, with
+ * where from. `from: "application"` is the strip beside an application's
+ * decision; with none it is the record itself.
+ */
+export function openRecord(uid: string, from: "record" | "application" = "record"): Promise<FlagRecordView> {
+  const init: RequestInit =
+    from === "application"
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ where: "application" }) }
+      : { method: "POST" };
+  return ask<FlagRecordView>(`${recordPath(uid)}/open`, init, "Could not open the flags.");
 }
 
 /** Draw the Flags page: one opening naming everybody on it, recorded before it answers. */

@@ -41,7 +41,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ roundId: strin
  * In order: a view-as session is refused; the session (401); the ids; the
  * body (400); then ONE transaction that asks again whether the term takes
  * writes and whether the caller is a decider of this intake and not the
- * applicant ("Not found" otherwise).
+ * applicant ("Not found" otherwise). On a sent application an admin decides
+ * alone, anybody else is refused 403 with the marker (`decide/adminFirst.ts`).
  */
 export async function PUT(req: Request, ctx: { params: Promise<{ roundId: string; programmeId: string; uid: string }> }) {
   const blocked = await assertNotImpersonating();
@@ -56,7 +57,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ roundId: string
   if (!db) return notConfigured();
   try {
     const done = await changeDecision(db, user, roundId, programmeId, uid, parsed.value);
-    if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status, headers: NOT_KEPT });
+    // A press refused because an admin decides it carries the marker, so the screen turns to it at once.
+    if (!done.ok) return NextResponse.json({ error: done.error, ...(done.marker ? { marker: done.marker } : {}) }, { status: done.status, headers: NOT_KEPT });
     return NextResponse.json({ ok: true, outcome: done.value.outcome, onHold: done.value.onHold }, { headers: NOT_KEPT });
   } catch (err) {
     console.error("[intake-decide] could not save a decision", roundId, programmeId, err);

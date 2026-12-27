@@ -1,5 +1,6 @@
 import { shortDate } from "@/features/events/eventWhen";
 import { isAddressableId } from "@/lib/addressableId";
+import { TALK_TO_AN_ADMIN_FIRST } from "@/lib/applications/intakes/decide/adminFirstWords";
 import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
 
 /**
@@ -22,7 +23,10 @@ import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
  * ## Who reads a flag: admins, and every reading is an opening
  *
  * Nothing a flag holds, not even that one exists or its kind, reaches anybody
- * who is not an admin, the person it is about included. An answer from the
+ * who is not an admin, the person it is about included, with one exception:
+ * where a lead or a reviewer decides on the person's application, a
+ * Deprioritise flag shows them the marker and nothing else
+ * (`./conductFlagMarker.ts`), each showing recorded. An answer from the
  * server that shows a named person's flag is recorded in `recordOpenings`
  * BEFORE it is given (`src/lib/firestore/recordOpenings.ts`): one person's
  * record as a `conduct-flag` row, a list that shows kinds as a
@@ -74,12 +78,27 @@ export const FLAG_KIND_WORDS: Record<FlagKind, string> = {
   record: "For the record",
 };
 
-/** What each kind does, as the form says it beside the choice. */
+/**
+ * What each kind does, as the form says it beside the choice. Prioritise and
+ * For the record are seen by admins alone; a Deprioritise flag shows leads
+ * and reviewers the marker on the person's applications, and nothing else.
+ */
 export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
   prioritise: "Consider first for places, facilitating and the incubators. Only admins see it.",
-  deprioritise: "Consider after others. Only admins see it.",
+  deprioritise: `Consider after others. On their applications, leads and reviewers see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
   record: "No effect. A fact worth keeping. Only admins see it.",
 };
+
+/**
+ * What others see of one flag, as a person's record says it on that flag:
+ * for Deprioritise, the marker on their applications and never the reason;
+ * null for the other two kinds, which nobody but an admin sees.
+ */
+export function flagOthersSee(kind: FlagKind, firstName: string): string | null {
+  if (kind !== "deprioritise") return null;
+  const whose = firstName.trim() ? `${firstName.trim()}’s` : "their";
+  return `Leads and reviewers see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
+}
 
 /** The id a flag set before there were several reads with, before and after it moves into the list. */
 export const EARLIER_FLAG_ID = "earlierflag0";
@@ -671,8 +690,20 @@ export type FlagOpeningRow = {
   actorUid: string;
   actorName: string;
   at: Date | null;
-  /** Where it was opened: this record, or a list that shows kinds. */
-  where: "record" | "application" | "list";
+  /**
+   * Where it was opened: this record, beside an application, or a list that
+   * shows kinds; or "marker", the marker shown to a lead or a reviewer
+   * deciding on an application, who were shown nothing of the record itself.
+   */
+  where: "record" | "application" | "list" | "marker";
+};
+
+/** The people the marker was shown to about this person, one row a person a day. Never where or why. */
+export type FlagShownView = {
+  byName: string;
+  /** The London day, "YYYY-MM-DD". */
+  day: string;
+  count: number;
 };
 
 /** One admin's openings on one day, as "Opened by" lists them. */
@@ -687,7 +718,12 @@ export type FlagOpeningView = {
   where: ("record" | "application" | "list")[];
 };
 
-export type FlagRecordView = { entries: FlagEntryView[]; openings: FlagOpeningView[] };
+/**
+ * One person's record as an opening answers it: the flags, the admins'
+ * openings of it, and apart from those, who was shown the marker about them
+ * and on which days (`shown`).
+ */
+export type FlagRecordView = { entries: FlagEntryView[]; openings: FlagOpeningView[]; shown: FlagShownView[] };
 
 const iso = (at: Date | null): string | null => (at ? at.toISOString() : null);
 const time = (at: Date | null | string): number => (at ? new Date(at).getTime() : 0);
@@ -714,9 +750,11 @@ function byDueThenNewest<T extends { lookAgainOn: string; setAt: Date | string |
 /**
  * ONE PERSON'S RECORD, AS AN ADMIN WHO OPENED IT IS SENT IT: every flag with
  * its reason, who set it and when, who wrote its words, its day and whether it
- * is due; and the openings of the record, by admin and day. Called only after
- * the opening it answers is recorded. Carries no account id: names as they
- * were kept, so a deleted admin's flags still say who.
+ * is due; the openings of the record, by admin and day; and apart from those,
+ * each showing of the marker about the person, by who it was
+ * shown to and the day, with how many times. Called only after the opening
+ * it answers is recorded. Carries no account id: names as they were kept, so
+ * a deleted admin's flags still say who.
  */
 export function projectFlagRecordForAdmin(
   entries: readonly FlagEntry[],
@@ -741,8 +779,22 @@ export function projectFlagRecordForAdmin(
     due: isFlagDue(entry, today),
   }));
   const groups = new Map<string, FlagOpeningView & { last: number }>();
+  const shownGroups = new Map<string, FlagShownView & { last: number }>();
   for (const opening of openings) {
     const day = opening.at ? siteDayKey(opening.at) : "";
+    if (opening.where === "marker") {
+      // A showing of the marker, apart from the admins' openings: who, which day, how many times.
+      const key = `${opening.actorUid}\u0000${day}`;
+      const shown = shownGroups.get(key);
+      const at = time(opening.at);
+      if (shown) {
+        shown.count += 1;
+        shown.last = Math.max(shown.last, at);
+      } else {
+        shownGroups.set(key, { byName: named(opening.actorUid, opening.actorName || "Somebody with no name set"), day, count: 1, last: at });
+      }
+      continue;
+    }
     const key = `${opening.actorUid}\u0000${day}`;
     const group = groups.get(key);
     const at = time(opening.at);
@@ -767,7 +819,10 @@ export function projectFlagRecordForAdmin(
       count,
       where: order.filter((each) => where.includes(each)),
     }));
-  return { entries: views, openings: opened };
+  const shown = [...shownGroups.values()]
+    .sort((a, b) => b.last - a.last || a.byName.localeCompare(b.byName))
+    .map<FlagShownView>(({ byName, day, count }) => ({ byName, day, count }));
+  return { entries: views, openings: opened, shown };
 }
 
 /** One flag on the Flags page: whose it is, its kind, what it is about, who set it and when, its day. Never its reason. */

@@ -190,8 +190,27 @@
   white-space: nowrap;
 }
 
+/* The person's record, linked when the card is drawn beside an application. */
+.recordLink {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.recordLink:hover {
+  color: var(--color-accent-text-hover);
+}
+
 /* === Mobile === */
 @media (max-width: 48rem) { /* --bp-md */
+  .recordLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .entry {
     padding: var(--space-4);
   }

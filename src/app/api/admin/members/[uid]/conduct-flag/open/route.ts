@@ -11,7 +11,7 @@ import {
   projectFlagRecordForAdmin,
 } from "@/lib/firestore/memberConductFlags";
 import { accountNamesOf, staffNameOf } from "@/lib/names/staffName";
-import { conductFlagOpeningsOf, openConductFlagRecorded } from "@/lib/firestore/recordOpenings";
+import { conductFlagOpeningsOf, openConductFlagRecorded, type ConductFlagWhere } from "@/lib/firestore/recordOpenings";
 
 /**
  * AN ADMIN OPENS ONE PERSON'S FLAGS: `POST
@@ -35,9 +35,14 @@ import { conductFlagOpeningsOf, openConductFlagRecorded } from "@/lib/firestore/
  * in a view-as session like every other write. An opening is recorded only
  * against a member that is there, so a made-up id records nothing.
  *
+ * WHERE IT IS OPENED FROM is the body: none is the record itself, and
+ * `{ "where": "application" }` is the strip beside an application's decision,
+ * recorded so. Anything else is refused before anything is read or recorded.
+ *
  * The answer is `projectFlagRecordForAdmin` and nothing beside it: every flag
- * with its reason, who set it and who wrote its words, and the openings of
- * the record by admin and day, this one included.
+ * with its reason, who set it and who wrote its words, the openings of the
+ * record by admin and day, this one included, and who was shown "Talk to an
+ * admin first" about the person, by day.
  */
 
 type Ctx = { params: Promise<{ uid: string }> };
@@ -48,7 +53,28 @@ const OWN_ACCOUNT = "The flags on your own account are not shown to you. Ask ano
 /** What an admin is told when the opening could not be recorded. */
 const NOT_RECORDED = "We couldn’t record that you opened it, so it stays closed. Try again.";
 
-export async function POST(_req: Request, ctx: Ctx) {
+/** What an admin is told when the body names anywhere else. */
+const BODY_NOT_READ = "That could not be read. Reload the page and try again.";
+
+/**
+ * Where the record is opened from, as the body says it: no body is the record
+ * itself ("record"), exactly `{ "where": "application" }` is the strip beside
+ * an application's decision, and anything else is null, refused.
+ */
+function whereOpened(body: string | null): ConductFlagWhere | null {
+  if (body === null || body.length > 200) return null;
+  if (body.trim() === "") return "record";
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const keys = Object.keys(parsed);
+    return keys.length === 1 && keys[0] === "where" && (parsed as { where: unknown }).where === "application" ? "application" : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
 
@@ -65,18 +91,25 @@ export async function POST(_req: Request, ctx: Ctx) {
   // exists or not.
   if (uid === actor.uid) return NextResponse.json({ error: OWN_ACCOUNT }, { status: 400 });
 
+  const said = await req.text().catch(() => null);
+
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   try {
-    // The member, so an opening is recorded only against somebody who is there.
+    // The member, so an opening is recorded only against somebody who is there: asked before the body is read
+    // for where, so a made-up id is "no member" whatever is sent with it.
     const member = await db.collection("users").doc(uid).get();
     if (!member.exists) return NextResponse.json({ error: "No member with that id." }, { status: 404 });
+
+    // Where it is opened from: no body is the record itself; `{ where: "application" }` is the strip beside an application.
+    const where = whereOpened(said);
+    if (!where) return NextResponse.json({ error: BODY_NOT_READ }, { status: 400 });
 
     // Recorded first; read only once the record is stored.
     const opened = await openConductFlagRecorded(
       db,
-      { actorUid: actor.uid, actorName: flagActorName(actor.displayName), subjectUid: uid, where: "record" },
+      { actorUid: actor.uid, actorName: flagActorName(actor.displayName), subjectUid: uid, where },
       () => Promise.all([db.collection("memberConductFlags").doc(uid).get(), conductFlagOpeningsOf(db, uid)]),
     );
     if (!opened.ok) return NextResponse.json({ error: NOT_RECORDED }, { status: 500 });

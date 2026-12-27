@@ -1680,6 +1680,11 @@ const USERS = new Map([
     "it renders the Ready to send screen and the decide panel's slot; only `server-only`, the link and the style sheets are stubbed",
   ],
   [
+    "intake-admin-first.test.mjs",
+    "it renders the decide panel's slot with an admin's Flags card beside it, for an admin and for a lead, because whether " +
+      "drawing the card says anything is only real in the HTML; only `server-only`, the link and the style sheets are stubbed",
+  ],
+  [
     "intake-stage-email-library.test.mjs",
     "it loads the stage email's group function, parser and record reader, which import only each other and `server-only`",
   ],

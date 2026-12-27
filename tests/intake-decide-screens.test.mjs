@@ -18,12 +18,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
 
+/** The stylesheets the marker's pill and notice and an admin's Flags card beside the decision bring with them. */
+const ADMIN_FIRST_STYLES = ["./Chip.module.css", "./Notice.module.css", "./AdminsOnly.module.css", "./ConfirmDialog.module.css", "./Dropdown.module.css", "./EmptyState.module.css", "./FlagForm.module.css", "./FlagsCard.module.css", "./Input.module.css", "./MayReadLine.module.css", "./ResponsiveSelect.module.css", "./MemberText.module.css"];
+
 const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
     // The decide panel's "Invite to interview" dialog draws the kit's radio rows and time field too.
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css", ...ADMIN_FIRST_STYLES].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;
@@ -55,15 +58,22 @@ describe("Ready to send", () => {
     const plain = text(html);
     for (const words of [
       "Ready to send · 2", "Bea Lindqvist", "Accepted", "Let’s talk", "Own message written", "Decided by Tess, 13 Jan 2027", "Preview email",
-      "Each kind of email needs one test to yourself per intake.", "Tested: Accepted.", "Send me the Let’s talk test", "Send 1 now",
+      "Each kind of email needs one test to yourself per intake.", "Tested: Accepted.", "Send me the Let’s talk test",
       "Sending changes each application’s page straight away and logs who sent it. An admin can still reverse a sent decision; that asks for a reason and is logged.",
       "On hold · 2", "Waiting for a reference", "3.6", "Look again 1 Feb 2027", "No date set", "Leaning one way, waiting to see who else applies. No emails, ever, from here.",
       "Interviews · 1", "Invited 14 Jan 2027", "Met",
     ]) assert.ok(plain.includes(words), `the screen lacks ${words}`);
     assert.ok(!/waitlist|rejected|\bpool\b|\bscore\b|\blean\b/i.test(plain), "a word applicants never see");
     assert.ok(!html.includes("dangerouslySetInnerHTML"));
-    // Each row has a box with a name, and the count on the button is the ticked rows that can go.
-    assert.ok(html.includes("Send Bea Lindqvist now") && html.includes("Open Bea Lindqvist’s application"));
+    assert.ok(html.includes("Open Bea Lindqvist’s application"));
+    // CHANGED ON PURPOSE: this read "Send 1 now" and each row's box off the lead's page as it is first drawn. A lead's
+    // page now draws no box, no Send, no "Send n now" and no Met until the server has said which rows an admin decides
+    // alone (`tests/intake-admin-first.test.mjs` draws it answered), and says it is loading in their place. An
+    // admin's page asks nothing first: there each row has a box with a name, and the count on the button is the
+    // ticked rows that can go.
+    assert.ok(!plain.includes("Send 1 now") && !html.includes("Send Bea Lindqvist now") && plain.includes("Loading."));
+    const admin = renderToStaticMarkup(createElement(Screen, { paths, initial: view({ role: "admin" }) }));
+    assert.ok(text(admin).includes("Send 1 now") && admin.includes("Send Bea Lindqvist now"));
   });
 
   test("nothing says a send starts a run; an email that did not go is listed to be sent again; a course that must be tested elsewhere says so", async () => {
@@ -108,9 +118,12 @@ describe("Ready to send", () => {
     assert.equal(mod.sendNowWords(0, 4), "Nobody is ticked");
     assert.equal(mod.sendNowWords(1, 1), "Send 1 now");
     assert.equal(mod.sendNowWords(3, 4), "Send 3 now");
-    /** The press that sends the ticked rows, as drawn: its markup. */
+    /**
+     * The press that sends the ticked rows, as drawn: its markup. CHANGED ON PURPOSE: drawn on an admin's page, which
+     * asks nothing first; a lead's draws no press until the server has said which rows an admin decides alone.
+     */
     const pressOf = (initial) => {
-      const html = renderToStaticMarkup(createElement(mod.default, { paths, initial }));
+      const html = renderToStaticMarkup(createElement(mod.default, { paths, initial: { ...initial, role: "admin" } }));
       return [...html.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/g)].map((match) => match[0]).find((button) => /Nothing to send|Send \d+ now/.test(button));
     };
     // An empty Ready to send: the kit's button in its quiet look, disabled (drawn on the server, it stays so once the
@@ -123,8 +136,13 @@ describe("Ready to send", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "ReadyToSendScreen.tsx"), "utf8");
     assert.match(source, /<HydratedUiButton\s+type="button"\s+variant=\{ticked\.length === 0 \? "secondary" : "primary"\}\s+disabled=\{busy \|\| ticked\.length === 0\}/);
     // Its words are told how many rows could go, whether ticked or not: the rows a box can tick.
-    assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(canSend\)\.length\)\}/);
-    assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => canSend\(row\) && !off\.includes\(row\.uid\)\);/);
+    // CHANGED ON PURPOSE: a row an admin decides alone is shown to a lead with the marker and has no tick, so the rows
+    // a box can tick are `sendable`: a row answered for as not waiting for an admin (none while the ask failed), and
+    // `canSend`. A row not yet answered for counts for nothing.
+    assert.match(source, /if \(failed !== null \|\| known === undefined\) return "waiting";/);
+    assert.match(source, /const sendable = \(row: ReadyRow\) => rowAnswer\(row\.uid\) === "clear" && canSend\(row\);/);
+    assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(sendable\)\.length\)\}/);
+    assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => sendable\(row\) && !off\.includes\(row\.uid\)\);/);
     // Rows nobody can send (a kind not yet tested): the same.
     const untested = pressOf(view({ ready: [row({ tested: false })], sendable: 0 }));
     assert.match(untested, /class="btn secondary md"/);
@@ -185,6 +203,29 @@ describe("a send past the places, on the screen", () => {
       assert.deepEqual(body, { uid: "bea", message: "", confirmOverPlaces: true });
       await client.sendOne("/api/x/decide", "bea");
       assert.deepEqual(body, { uid: "bea", message: "" }, "the yes is sent only after the question");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("a press refused because an admin decides it carries the marker on the error it throws, and no other refusal does", async () => {
+    const client = await loadTs("features/applications/intakeReview/decideClient.ts");
+    const realFetch = globalThis.fetch;
+    const REFUSAL = "An admin decides this one. To talk about it, ask Rowan Hale or Zach Levin.";
+    try {
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: REFUSAL, marker: { admins: ["Rowan Hale", "Zach Levin"] } }), { status: 403 });
+      for (const press of [() => client.sendOne("/api/x/decide", "bea"), () => client.saveDecision("/api/x/review", "bea", { kind: "clear" })]) {
+        await assert.rejects(press(), (err) => {
+          assert.ok(err instanceof client.DecideError);
+          assert.deepEqual([err.message, err.adminFirst, err.overPlaces], [REFUSAL, { admins: ["Rowan Hale", "Zach Levin"] }, null]);
+          return true;
+        });
+      }
+      // Anything else, and a marker that is not a list of names, carries none.
+      for (const body of [{ error: "Not found" }, { error: "No.", marker: { admins: "Zach" } }, { error: "No.", marker: null }]) {
+        globalThis.fetch = async () => new Response(JSON.stringify(body), { status: 403 });
+        await assert.rejects(client.sendOne("/api/x/decide", "bea"), (err) => err.adminFirst === null);
+      }
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -307,6 +348,18 @@ describe("the interview's dialog", () => {
     assert.deepEqual([pressed.dismissed, drawn.told.closed, drawn.told.sent], [0, 0, []]);
     drawn.button("Cancel").press();
     assert.deepEqual([pressed.dismissed, drawn.told.closed], [1, 1]);
+  });
+
+  test("refused because an admin decides it: the dialog closes itself and hands the panel the admins to ask", async () => {
+    const turned = [];
+    const drawn = await open({ current: { mode: "in-person", day: "2099-01-28", time: "10:30", place: "Room B12, the library", link: "", message: "Hello." }, onAdminFirst: (admins) => turned.push(admins) });
+    const marker = { admins: ["Rowan Hale", "Zach Levin"] };
+    await pressing(drawn.button("Change it and email Bea").press, { status: 403, body: { error: "An admin decides this one. To talk about it, ask Rowan Hale or Zach Levin.", marker } });
+    assert.deepEqual([pressed.dismissed, drawn.told.closed, drawn.told.sent, turned], [1, 1, [], [marker.admins]]);
+    // Any other refusal leaves it open, saying why, as before.
+    const again = await open({ current: { mode: "in-person", day: "2099-01-28", time: "10:30", place: "Room B12, the library", link: "", message: "Hello." }, onAdminFirst: (admins) => turned.push(admins) });
+    await pressing(again.button("Change it and email Bea").press, { status: 409, body: { error: "This application changed since you opened it. Close this and open it again." } });
+    assert.deepEqual([pressed.dismissed, again.told.closed, turned.length], [0, 0, 1]);
   });
 
   test("with no name, each title still reads as a sentence", async () => {

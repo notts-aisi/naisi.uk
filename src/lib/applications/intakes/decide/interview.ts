@@ -9,6 +9,7 @@ import type { IntakeDecisionDoc } from "../review/decision";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
 import {
   ALREADY_SENT_NO_CHANGE,
@@ -38,7 +39,8 @@ import { OUTCOME_KIND_LABEL } from "./words";
  *
  * ONE TRANSACTION, everything asked inside it from what it read: who may
  * (`canDecide`, "Not found" for anybody else), whether the term takes writes,
- * that the application was sent, that nothing final has been sent on it (an
+ * that the application was sent, then whether the decision waits for an admin
+ * (`./adminFirst.ts`, refused to anybody else), that nothing final has been sent on it (an
  * application on the waiting list may be invited), that the decision has room
  * for another send, that the day and time are still to come, and that the
  * Interview email has been tested for THIS intake as it is worded now, as
@@ -100,7 +102,7 @@ export async function inviteToInterview(
   const { uid, message, meeting } = invite;
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
 
-  return db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
+  const result = await db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
@@ -111,6 +113,9 @@ export async function inviteToInterview(
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
+    // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
+    // (`./adminFirst.ts`). Nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     if (decision?.unreadable) return refuse(409, DECIDED_OFFLINE);
     if (finalWasSent(decision)) return refuse(409, ALREADY_SENT_NO_CHANGE);
     const sentBefore = decision ? decision.sent.length : 0;
@@ -196,4 +201,7 @@ export async function inviteToInterview(
       },
     };
   });
+  // The showing is recorded before the refusal that carries the marker is answered.
+  if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+  return result;
 }

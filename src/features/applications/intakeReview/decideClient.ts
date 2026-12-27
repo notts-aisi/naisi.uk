@@ -7,15 +7,25 @@ import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 
 /**
  * The deciding screens' one door to their routes. A refusal is thrown carrying the server's own sentence, and, when a
- * send would take the places held past the number set, the two numbers it asks about (`overPlaces`).
+ * send would take the places held past the number set, the two numbers it asks about (`overPlaces`); when the press
+ * was refused because an admin decides it, the marker it carries (`adminFirst`), so the screen turns to it at once.
  */
 
 export class DecideError extends Error {
   overPlaces: OverPlaces | null;
-  constructor(message: string, overPlaces: OverPlaces | null = null) {
+  adminFirst: { admins: string[] } | null;
+  constructor(message: string, overPlaces: OverPlaces | null = null, adminFirst: { admins: string[] } | null = null) {
     super(message);
     this.overPlaces = overPlaces;
+    this.adminFirst = adminFirst;
   }
+}
+
+/** The marker a refusal carries, as the route answered it (`{ admins: string[] }`), or null. */
+function adminFirstOf(raw: unknown): { admins: string[] } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { admins } = raw as Record<string, unknown>;
+  return Array.isArray(admins) && admins.every((name) => typeof name === "string") ? { admins: admins as string[] } : null;
 }
 
 /** The two numbers of a send's question about the places, as the route answered them, or null. */
@@ -37,7 +47,13 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
   } catch {
     /* an empty body, or a proxy's error page */
   }
-  if (!res.ok) throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`, overPlacesOf(payload.overPlaces));
+  if (!res.ok) {
+    throw new DecideError(
+      typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`,
+      overPlacesOf(payload.overPlaces),
+      adminFirstOf(payload.marker),
+    );
+  }
   return payload as T;
 }
 
@@ -54,6 +70,13 @@ export const loadPanel = (api: string, uid: string) => call<{ panel: PanelView }
 export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
+/**
+ * Which of the caller's own Ready to send and Interviews rows show "Talk to an admin first", and the admins to ask;
+ * null when none does. A POST, because the server records the showing before it answers. Asks for no ids: the server
+ * works them out.
+ */
+export const loadReadyAdminFirst = async (api: string) =>
+  (await call<{ marker: { uids: string[]; admins: string[] } | null }>(`${decideApiOf(api)}/ready/marker`, "POST")).marker;
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
 /** "Read the email": a place's email as that person was sent it, kept when it went or drawn from today's words. */
 export const loadSentOffer = (api: string, uid: string) => call<SentEmailView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");

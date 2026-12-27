@@ -50,7 +50,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ roundId: strin
       offerNow: parsed.value.offerNow,
     });
     if (!sent.ok) {
-      return NextResponse.json({ error: sent.error, ...(sent.overPlaces ? { overPlaces: sent.overPlaces } : {}) }, { status: sent.status, headers: NOT_KEPT });
+      // The places question carries its two numbers; a press an admin decides alone carries the marker.
+      return NextResponse.json(
+        { error: sent.error, ...(sent.overPlaces ? { overPlaces: sent.overPlaces } : {}), ...(sent.marker ? { marker: sent.marker } : {}) },
+        { status: sent.status, headers: NOT_KEPT },
+      );
     }
     const delivery = await deliverSentDecision(db, user, roundId, programmeId, parsed.value.uid, sent.value);
     return NextResponse.json({ ok: true, emailed: delivery.emailed, why: delivery.why, ...(sent.value.accountStillWaiting ? { accountStillWaiting: true } : {}) }, { headers: NOT_KEPT });

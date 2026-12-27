@@ -385,6 +385,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "The deciding screens' one door to their routes, for one intake's decisions, its waiting sends, its tests and an " +
       "admin's assessments, addressed by the term's id, the intake's id and an applicant's id. None lists a run's groups.",
   ],
+  // ADDED (December 2026), with an admin's Flags card beside an intake's decision.
+  [
+    "src/features/admin/flags/flagCalls.ts",
+    "The flag screens' door to the admin flag routes, reached through the Flags card an admin has beside an intake's " +
+      "decision: one person's record opened, a flag added, changed or removed, addressed by the person's account id, " +
+      "and the choices a new flag offers. None lists a run's groups.",
+  ],
   // ADDED (December 2026), with email by stage on an intake's Review tab.
   [
     "src/features/applications/intakeReview/stageEmailClient.ts",
