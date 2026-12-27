@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { firstNameOfUser, namingProgrammeIn, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
 import { lineOf, wordsOf } from "@/lib/courses/registerCorrection/model";
@@ -265,7 +265,7 @@ export async function loadExcusedRequestPage(
   const { run, group } = both;
 
   const [forms, seatSnap, others, facilitators, standing] = await Promise.all([
-    listForms(db),
+    listTermsForHub(db),
     db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, request.subjectUid)).get(),
     ownRequestsIn(null, db, request.subjectUid, run.id),
     facilitatorsToTell(db, group, [request.subjectUid, actor.uid]),

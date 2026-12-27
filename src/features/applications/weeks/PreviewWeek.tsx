@@ -56,7 +56,7 @@ export default function PreviewWeek({
       onTick={() => {}}
       ownRows={NO_ROWS}
       sharedNotes={null}
-      leadFirstName={payload.programme?.leadFirstName ?? null}
+      leadFirstName={payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
     />
   );
 }

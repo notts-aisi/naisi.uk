@@ -6007,7 +6007,32 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/learn/[runId]/group/[groupId]/page.tsx",
-    { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+    {
+      doors: [],
+      why:
+        "readRunLead for who leads the run: who to ask about an archived group, and the lead named in the lines saying who " +
+        "reads the group's notes and a facilitator's own work, which an intake's lead reads as a programme's does; nothing of the term is read",
+    },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
+    { doors: [], why: "readRunLead for the lead named in the lines saying who reads reflections with names and a facilitator's own work, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/weeks/[n]/page.tsx",
+    { doors: [], why: "readRunLead for the lead named in the line saying who reads the notes a group shares, which an intake's lead reads on its Attendance tab as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/overview/route.ts",
+    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead a week page names where it says who reads somebody's work, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/features/courses/guide/pageGate.ts",
+    { doors: [], why: "readRunLead for the lead Start here names where it says who reads somebody's reflections, which an intake's lead reads as a programme's does; nothing of the term is read" },
+  ],
+  [
+    "src/lib/courses/weeksTab/preview.ts",
+    { doors: [], why: "readRunLead, on a run no combined form's programme names, for the lead the preview of a member's week names where it says who reads their work, as the member's own week does; nothing of the term is read" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room/route.ts",
@@ -6140,6 +6165,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
   ],
   [
+    "src/lib/courses/excused/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+  ],
+  [
     "src/lib/courses/facilitatorAsks/act.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
@@ -6182,6 +6211,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
   ],
   [
+    "src/lib/courses/moveRequest/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+  ],
+  [
     "src/lib/courses/programmeOverview.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
@@ -6215,7 +6248,13 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/requests/load.ts",
-    { doors: [], why: "programmeLedBy for the runs whose requests the caller decides; each request's link to the hub is built from the ids stored on the request, which for an intake are the intake's" },
+    {
+      doors: [],
+      why:
+        "listTermsForHub for the runs a programme or an intake names, each held to programmeLedBy, so an intake's lead lists " +
+        "their own intake's requests and nobody else's; the row's name is the programme's or intake's short name; each " +
+        "request's link to the hub is built from the ids stored on the request, which for an intake are the intake's",
+    },
   ],
   [
     "src/lib/courses/runStaffing.ts",
@@ -6323,6 +6362,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
   ],
   [
+    "src/lib/courses/visitRequest/page.ts",
+    { doors: [], why: "listTermsForHub for the short name a request's row and its page show, from the programme or intake that names the run, else the course's title; admins alone read the page, and nothing addresses the term by its id" },
+  ],
+  [
     "src/lib/courses/weekEdit/gate.ts",
     { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
   ],
@@ -6355,8 +6398,13 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
   [
-    "src/lib/surveys/checkIns/open.ts",
-    { doors: [], why: "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run it falls closed, and no check-in opens for an intake's group" },
+    "src/lib/surveys/checkIns/programme.ts",
+    {
+      doors: [],
+      why:
+        "loads the term by the naming's roundId through loadForm, which answers null for a per-course term, so for an intake's run " +
+        "it says so: the opener refuses it, no check-in opens for an intake's group, and the register's card offers nothing to open",
+    },
   ],
   [
     "src/lib/surveys/personFacts.ts",

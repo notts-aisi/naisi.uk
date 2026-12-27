@@ -15,6 +15,7 @@ import {
   type WeekSource,
 } from "@/lib/courses/groupResolve";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { readRunLead } from "@/lib/courses/programmeLead";
 import { runCrests } from "@/lib/crests/runs";
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { ProgrammeKind } from "@/lib/applications/model";
@@ -536,6 +537,22 @@ export type OverviewThisWeekRow =
   /** Offered, not set (the hands-on route): outside "In all", never counted. */
   | { type: "optional"; what: string; time: string; note: string };
 
+/**
+ * The first name of whoever leads the programme or intake that names the run,
+ * while they stand, or null: a combined form's programme as `runProgrammeOf`
+ * already read it, and otherwise the one answer for a term of either kind
+ * (`readRunLead`), so an intake's lead is named where they read somebody's
+ * work. A read that fails names nobody.
+ */
+async function runLeadFirstName(
+  db: NonNullable<ReturnType<typeof getAdminDb>>,
+  runId: string,
+  programme: { leadFirstName: string | null } | null,
+): Promise<string | null> {
+  if (programme) return programme.leadFirstName;
+  return (await readRunLead(db, runId).catch(() => null))?.firstName || null;
+}
+
 export type OverviewPayload = {
   run: {
     id: string;
@@ -648,6 +665,15 @@ export type OverviewPayload = {
    * null when no lead stands.
    */
   programme: { name: string; kind: ProgrammeKind; leadFirstName: string | null } | null;
+  /**
+   * The first name of whoever leads the programme or the intake that names
+   * this run, while they stand (`runLeadFirstName`), or null. What a week
+   * page says when it tells somebody who reads their reflections, ticks,
+   * boxes and answers: an intake's lead reads them as a programme's does,
+   * and an intake names no programme above. For a programme it is
+   * `programme.leadFirstName`, the same answer.
+   */
+  leadFirstName: string | null;
   /**
    * The crest the run's page shows beside its name: `crestForRun`'s answer
    * (the programme that names the run, else its course's), or null for the
@@ -1199,6 +1225,7 @@ async function beforeGroupsPayload(
     askToSwap: [],
     askToSwapPicked: [],
     programme: programme ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName } : null,
+    leadFirstName: await runLeadFirstName(db, run.id, programme),
     shownCrest: shownCrests.get(run.id) ?? null,
     forkedWeekIds: [],
     enrolment: null,
@@ -1951,6 +1978,7 @@ export async function GET(
     programme: programme
       ? { name: programme.shortName, kind: programme.kind, leadFirstName: programme.leadFirstName }
       : null,
+    leadFirstName: await runLeadFirstName(db, run.id, programme),
     shownCrest: shownCrests.get(run.id) ?? null,
     forkedWeekIds,
     ...(forkedWeekGroups ? { forkedWeekGroups } : {}),

@@ -2,9 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import SurveyEmail from "@/emails/SurveyEmail";
-import { own } from "@/lib/applications/keys";
-import { loadForm } from "@/lib/applications/repo";
-import { firstNameOfUser, readNamingProgramme } from "@/lib/courses/programmeLead";
+import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { loadToldRegisterMembers } from "@/lib/courses/registerAccess";
 import { dispatchSends } from "@/lib/email/dispatch";
 import { sendNotice } from "@/lib/email/notice";
@@ -25,6 +23,7 @@ import { mintSurveyToken } from "../token";
 import { SURVEY_FROM_NAME, SURVEY_REPLY_TO } from "../words";
 import { checkInSurveyId } from "./ids";
 import { CHECK_INS_PER_DAY, MAX_CHECK_IN_PEOPLE, hereOf, openingAt } from "./model";
+import { checkInProgrammeOf } from "./programme";
 import { readCheckInSession, readCheckInWeek, readRegisterMarks } from "./sessionRead";
 import { CHECK_IN_MINUTES } from "./template";
 import {
@@ -56,7 +55,9 @@ import {
  *     moved since the button was drawn, nothing is opened and the answer
  *     carries the new number.
  *  3. THE PROGRAMME that names the run, for its name, the day names come off
- *     and the box's lead; refused when the run is no programme's.
+ *     and the box's lead; refused when the run is no programme's, an
+ *     intake's run among them (`checkInProgrammeOf`, which the register's
+ *     card asks too, so it offers nothing to open there).
  *  4. THE CAP: two check-ins a London day per group, by the notice lane's
  *     durable counter.
  *  5. THE CLAIM: the check-in's document is CREATED, at an id worked out from
@@ -147,11 +148,12 @@ export async function openCheckIn(
   if (here.length > MAX_CHECK_IN_PEOPLE) return refuse(400, CHECK_IN_REFUSAL.tooMany, { people: here.length });
   if (here.length !== input.people) return refuse(409, hereChangedWords(here.length), { people: here.length });
 
-  // 3. The programme that names the run.
-  const naming = await readNamingProgramme(db, runId);
-  const form = naming ? await loadForm(db, naming.roundId) : null;
-  const programme = naming && form ? own(form.programmes, naming.programmeId) : undefined;
-  if (!naming || !programme) return refuse(409, CHECK_IN_REFUSAL.noProgramme);
+  // 3. The programme that names the run: the register's card asks the same
+  // question (`checkInProgrammeOf`), and offers nothing to open on a run an
+  // intake names, which is refused here.
+  const named = await checkInProgrammeOf(db, runId);
+  if (named.state !== "programme") return refuse(409, CHECK_IN_REFUSAL.noProgramme);
+  const { naming, programme } = named;
   const programmeName = programme.shortName.trim() || programme.name.trim();
   const namesOffOn = await namesOffDayFor(db, runId, now);
   if (!namesOffOn) return refuse(409, CHECK_IN_REFUSAL.noNamesOff);

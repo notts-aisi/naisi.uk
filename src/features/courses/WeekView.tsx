@@ -341,7 +341,7 @@ export default function WeekView({ runId, weekNumber, uid, viewerRole, sharedNot
             askedThen: myExercises.askedThen,
           }}
           sharedNotes={sharedNotes}
-          leadFirstName={payload.programme?.leadFirstName ?? null}
+          leadFirstName={payload.leadFirstName ?? payload.programme?.leadFirstName ?? null}
           leadCards={
             beforeGroups || survey ? (
               <>
