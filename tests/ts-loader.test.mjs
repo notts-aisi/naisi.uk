@@ -1679,6 +1679,11 @@ const USERS = new Map([
     "intake-decide-screens.test.mjs",
     "it renders the Ready to send screen and the decide panel's slot; only `server-only`, the link and the style sheets are stubbed",
   ],
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  [
+    "intake-offer-chase.test.mjs",
+    "it renders the Offers view's Needs you and its two dialogs, and presses them over a stood-in fetch; `server-only`, the router, the modal, the hydrated buttons and the style sheets are stubbed",
+  ],
   [
     "intake-admin-first.test.mjs",
     "it renders the decide panel's slot with an admin's Flags card beside it, for an admin and for a lead, because whether " +
