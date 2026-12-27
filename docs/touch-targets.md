@@ -21,7 +21,7 @@ A `.tappable` utility class in `globals.css` is available for one-off interactiv
 The following surfaces are committee-facing tools used predominantly on desktop, where compact UI is a feature. Touch targets are best-effort but not enforced:
 
 - **Admin tables** — per-row action buttons on `/admin/members`, `/admin/subscriptions`, `/admin/deliverability`. These use `<Button size="sm">` (≈36px) by explicit opt-in.
-- **`<SegmentedControl>` options** — filter chips in admin tables; small by default, with a `size="md"` opt-in available for callers that need the larger target.
+- **`<SegmentedControl>` options** — filter chips in admin tables; small by default, with a `size="md"` opt-in available for callers that need the larger target, and `touch` for every option at 44px tall below `--bp-md` (the campus switch on an intake's When people are free uses it).
 - **Task board card inline controls** — committee task management is desktop-shaped; phone use is best-effort. Card-level tap target (whole card) is enforced; per-card inline actions are not.
 - **Rich-text editor toolbars** — newsletter and event editors. Editing on phone is a degraded experience by design.
 

@@ -154,6 +154,7 @@ export default function WhenPeopleFree({ view }: { view: WhenFreeView }) {
         <div className={styles.switchRow}>
           <SegmentedControl
             ariaLabel={CAMPUS_SWITCH_LABEL}
+            touch
             value={choice}
             onChange={setChoice}
             options={view.choices.map((each) => ({

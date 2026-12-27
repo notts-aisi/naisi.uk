@@ -84,3 +84,11 @@
   background: var(--color-success-soft);
   box-shadow: 0 0 0 1px var(--color-ok-line) inset;
 }
+
+/* `touch`: every option at least 44px tall on a phone, for a member-facing
+   page or one the brief holds to the touch floor (docs/touch-targets.md). */
+@media (max-width: 48rem) { /* --bp-md */
+  .touch .option {
+    min-height: 44px;
+  }
+}
