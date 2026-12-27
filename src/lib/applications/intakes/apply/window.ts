@@ -11,9 +11,11 @@ import { BY_INVITATION, HAVE_CLOSED, NOT_TAKING } from "./model";
  *
  * An intake takes applications when it is `open`, or is `past-deadline` and
  * still switched open (an application sent after the apply-by instant is
- * kept, and marked). A draft, a closed intake, one whose run has started, one
+ * kept, and marked). A draft, a closed intake, one whose run has finished, one
  * on an archived term (the view already reads it as closed) and one people
- * join by invitation take none.
+ * join by invitation take none. A run under way closes nothing: the view
+ * leaves an intake its switch and dates keep open as `open` or
+ * `past-deadline` whatever its run's status (`../view.ts`).
  *
  * Pure.
  */

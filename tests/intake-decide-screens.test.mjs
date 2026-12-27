@@ -17,7 +17,7 @@ const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;
@@ -26,7 +26,7 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
 const row = (over) => ({
   uid: "bea", name: "Bea Lindqvist", firstName: "Bea", outcome: "accept", outcomeLabel: "Accept", kind: "accept", kindLabel: "Accepted",
   decidedBy: "Tess", decidedOn: "13 Jan 2027", tested: true, secondPlace: false, mayPress: true, afterInterview: false,
-  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", startsRun: false, needsTestOn: null, ...over,
+  pill: "Accepted", byLine: "Decided by Tess, 13 Jan 2027", needsTestOn: null, ...over,
 });
 const view = (over = {}) => ({
   role: "lead", course: "AGI Strategy Fellowship", term: "Spring 2027",
@@ -60,7 +60,7 @@ describe("Ready to send", () => {
     assert.ok(html.includes("Send Bea Lindqvist now") && html.includes("Open Bea Lindqvist’s application"));
   });
 
-  test("an admin is told before a send that starts a run; an email that did not go is listed to be sent again; a course that must be tested elsewhere says so", async () => {
+  test("nothing says a send starts a run; an email that did not go is listed to be sent again; a course that must be tested elsewhere says so", async () => {
     const Screen = (await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx")).default;
     const html = text(
       renderToStaticMarkup(
@@ -68,13 +68,13 @@ describe("Ready to send", () => {
           paths,
           initial: view({
             role: "admin",
-            ready: [row({ startsRun: true }), row({ uid: "cora", name: "Cora Hale", kind: "invitation", kindLabel: "Invitation", tested: false, needsTestOn: "Alignment Research", pill: "Another course: Alignment Research" })],
+            ready: [row(), row({ uid: "cora", name: "Cora Hale", kind: "invitation", kindLabel: "Invitation", tested: false, needsTestOn: "Alignment Research", pill: "Another course: Alignment Research" })],
             emailNotSent: [{ uid: "dina", name: "Dina Ward", kindLabel: "Accepted" }],
           }),
         }),
       ),
     );
-    assert.ok(html.includes("Sending this starts AGI Strategy Fellowship’s run for Spring 2027."));
+    assert.ok(!/starts .*run|run for Spring/.test(html), "a sentence about a send starting the course's run");
     assert.ok(html.includes("Sent, and the email did not go · 1") && html.includes("Send the email again"));
     assert.ok(html.includes("The Invitation email has to be tested on Alignment Research’s own Ready to send tab first."));
   });
@@ -88,6 +88,61 @@ describe("Ready to send", () => {
     const admin = text(renderToStaticMarkup(createElement(Screen, { paths, initial: { ...second, role: "admin" } })));
     assert.ok(admin.includes("Write the second-place message"));
     assert.ok(admin.includes("Send 0 now"));
+  });
+});
+
+describe("a send past the places, on the screen", () => {
+  const receipt = (over) => ({ sent: 2, emailed: 2, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null, ...over });
+
+  test("a press stopped part-way says what went and what did not, and asks again about exactly the rows stopped for the places", async () => {
+    const { receiptWords, askAfterBatch } = await loadTs("features/applications/intakeReview/ReadyToSendScreen.tsx");
+    // Bea went. Cora and Eli were stopped for the places (3 held, so 5 for 3). Dina's row of the same press was left for
+    // another reason (out of time), so it is still waiting too, and is NOT part of the question.
+    const stopped = receipt({ sent: 1, emailed: 1, left: 1, pastPlaces: 2, pastPlacesUids: ["cora", "eli"], overPlaces: { offers: 5, places: 3 } });
+    assert.equal(receiptWords(stopped), "Sent 1. 1 are left: press Send again. 2 left where they were, because sending them would go past the places.");
+    const ready = [row({ uid: "cora", name: "Cora Hale" }), row({ uid: "dina", name: "Dina Ward" }), row({ uid: "eli", name: "Eli Moss" })];
+    const asked = askAfterBatch(stopped, ready);
+    // The question's offers, the count on its button and the rows its yes sends are one set: Cora and Eli.
+    assert.deepEqual(asked, { kind: "all", uids: ["cora", "eli"], emailing: 2, over: { offers: 5, places: 3 } });
+    assert.equal(asked.over.offers - 3, asked.uids.length, "the offers past the places held are the rows the yes sends");
+    // Somebody else sent Eli's meanwhile: the question is about Cora alone, and its number drops by one.
+    assert.deepEqual(askAfterBatch(stopped, ready.filter((each) => each.uid !== "eli")), { kind: "all", uids: ["cora"], emailing: 1, over: { offers: 4, places: 3 } });
+    // Only Cora is left and she now fits: no question.
+    assert.equal(askAfterBatch(receipt({ pastPlaces: 2, pastPlacesUids: ["cora", "eli"], overPlaces: { offers: 4, places: 3 } }), ready.filter((each) => each.uid === "cora")), null);
+    // Nothing stopped for the places, or none of it still waiting: no question.
+    assert.equal(askAfterBatch(receipt({}), ready), null);
+    assert.equal(askAfterBatch(stopped, ready.filter((each) => each.uid === "dina")), null);
+    // Room came back by the end of the press: no question, and the words say to press Send again.
+    const roomAgain = receipt({ pastPlaces: 1, pastPlacesUids: ["cora"] });
+    assert.equal(askAfterBatch(roomAgain, ready), null);
+    assert.match(receiptWords(roomAgain), /There is room for them now: press Send again\.$/);
+  });
+
+  test("the client carries the two numbers of the server's question on the error it throws", async () => {
+    const client = await loadTs("features/applications/intakeReview/decideClient.ts");
+    const realFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ error: "That’s 4 offers for 3 places. Send anyway?", overPlaces: { offers: 4, places: 3 } }), { status: 409 });
+      await assert.rejects(client.sendAll("/api/x/decide", ["bea"]), (err) => {
+        assert.ok(err instanceof client.DecideError);
+        assert.deepEqual([err.message, err.overPlaces], ["That’s 4 offers for 3 places. Send anyway?", { offers: 4, places: 3 }]);
+        return true;
+      });
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+      await assert.rejects(client.sendOne("/api/x/decide", "bea"), (err) => err.overPlaces === null);
+      let body = null;
+      globalThis.fetch = async (_, init) => {
+        body = JSON.parse(init.body);
+        return new Response(JSON.stringify({ ok: true, emailed: true, why: null }), { status: 200 });
+      };
+      await client.sendOne("/api/x/decide", "bea", "", true);
+      assert.deepEqual(body, { uid: "bea", message: "", confirmOverPlaces: true });
+      await client.sendOne("/api/x/decide", "bea");
+      assert.deepEqual(body, { uid: "bea", message: "" }, "the yes is sent only after the question");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

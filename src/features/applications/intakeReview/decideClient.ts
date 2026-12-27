@@ -1,12 +1,29 @@
 "use client";
 
+import type { OverPlaces } from "@/lib/applications/intakes/decide/model";
 import type { PanelView, PreviewView, ReadyView } from "@/lib/applications/intakes/decide/read";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 
-/** The deciding screens' one door to their routes. A refusal is thrown carrying the server's own sentence. */
+/**
+ * The deciding screens' one door to their routes. A refusal is thrown carrying the server's own sentence, and, when a
+ * send would take the places held past the number set, the two numbers it asks about (`overPlaces`).
+ */
 
-export class DecideError extends Error {}
+export class DecideError extends Error {
+  overPlaces: OverPlaces | null;
+  constructor(message: string, overPlaces: OverPlaces | null = null) {
+    super(message);
+    this.overPlaces = overPlaces;
+  }
+}
+
+/** The two numbers of a send's question about the places, as the route answered them, or null. */
+function overPlacesOf(raw: unknown): OverPlaces | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { offers, places } = raw as Record<string, unknown>;
+  return Number.isInteger(offers) && Number.isInteger(places) ? { offers: offers as number, places: places as number } : null;
+}
 
 async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -20,7 +37,7 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
   } catch {
     /* an empty body, or a proxy's error page */
   }
-  if (!res.ok) throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`);
+  if (!res.ok) throw new DecideError(typeof payload.error === "string" && payload.error ? payload.error : `That did not work (${res.status}).`, overPlacesOf(payload.overPlaces));
   return payload as T;
 }
 
@@ -39,8 +56,11 @@ export const saveDecision = (api: string, uid: string, body: DecideBody) =>
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
 export type Told = { ok: true; emailed: boolean; why: string | null; accountStillWaiting?: true };
-export const sendOne = (api: string, uid: string, message = "") => call<Told>(`${decideApiOf(api)}/send`, "POST", { uid, message });
-export const sendAll = (api: string, uids: string[]) => call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", { uids });
+/** `confirmOverPlaces` is the sender's yes to going past the places: sent only after they were asked. */
+export const sendOne = (api: string, uid: string, message = "", confirmOverPlaces = false) =>
+  call<Told>(`${decideApiOf(api)}/send`, "POST", confirmOverPlaces ? { uid, message, confirmOverPlaces } : { uid, message });
+export const sendAll = (api: string, uids: string[], confirmOverPlaces = false) =>
+  call<{ ok: true } & SendAllReceipt>(`${decideApiOf(api)}/send-all`, "POST", confirmOverPlaces ? { uids, confirmOverPlaces } : { uids });
 export const resendEmail = (api: string, uid: string) => call<Told>(`${decideApiOf(api)}/resend`, "POST", { uid });
 export const sendTest = (api: string, kind: string, to: TestTo = "me") =>
   call<{ ok: true; sentTo: string }>(`${decideApiOf(api)}/test`, "POST", { kind, to });

@@ -68,8 +68,6 @@ export type ReadyRow = {
   pill: string;
   /** The row's second line: who decided it and when, or "Own message written" for a Let’s talk. */
   byLine: string;
-  /** An admin's send of this acceptance would start the course's run running (it is a draft): the screen says so first. */
-  startsRun: boolean;
   /** The email is the Invitation to another, invitation-only course, whose own test it needs: that course's name when it is not tested. */
   needsTestOn: string | null;
 };
@@ -139,7 +137,6 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   const settings = world.settings;
   const sections = reviewSections(world.context.sets, intakeId);
   const inviteSettings = await invitedCoursesSettings(db, termId, world.context.term.programmes, world.decisions.values());
-  const runStatus = world.context.entry.runId ? await runStatusOf(db, world.context.entry.runId) : null;
   const ready: ReadyRow[] = [];
   const onHold: HoldRow[] = [];
   const interviews: InterviewRow[] = [];
@@ -227,7 +224,6 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),
       byLine: outcome === "interview" ? "Own message written" : `Decided by ${by(decision.decidedByUid)}${decision.decidedAt ? `, ${day(decision.decidedAt)}` : ""}`,
-      startsRun: role === "admin" && outcome === "accept" && runStatus === "draft",
       needsTestOn: target && !tested ? target.name : null,
     });
   }
@@ -299,12 +295,6 @@ async function invitedCoursesSettings(
     if (snap.exists) out[intakeId] = normaliseIntakeSettings(snap.id, snap.data());
   }
   return out;
-}
-
-async function runStatusOf(db: Firestore, runId: string): Promise<string | null> {
-  const snap = await db.collection("courseRuns").doc(runId).get();
-  const status = snap.exists ? (snap.data() ?? {}).status : null;
-  return typeof status === "string" ? status : null;
 }
 
 /**

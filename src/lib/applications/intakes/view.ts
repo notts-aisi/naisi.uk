@@ -4,7 +4,7 @@ import type { CourseRunStatus } from "@/lib/firestore/courses";
 import { own } from "../keys";
 import type { ProgrammeKind } from "../model";
 import { isApplicationForm, isPerCourseTerm, normaliseForm, type ApplicationForm } from "../normalise";
-import type { IntakeStatus, IntakeTermKind, JoinMode, PerCourseTerm } from "./model";
+import type { IntakeApplications, IntakeStatus, IntakeTermKind, JoinMode, PerCourseTerm } from "./model";
 import { normalisePerCourseTerm } from "./normalise";
 
 /**
@@ -133,10 +133,25 @@ function perCourseStatus(
   return after(now, entry.applyBy) ? "past-deadline" : "open";
 }
 
-/** The run's own status wins once it is running or has finished. */
+/** A combined form's programme: its run's own status wins once it is running or has finished. */
 function withRun(status: IntakeStatus, run: IntakeRunFacts | null): IntakeStatus {
   if (run?.status === "running") return "running";
   if (run?.status === "completed") return "completed";
+  return status;
+}
+
+/**
+ * A per-course intake: WHETHER PEOPLE CAN APPLY IS ITS SWITCH AND ITS DATES,
+ * AND NOTHING ELSE. Its run having finished closes it. Its run being under way
+ * closes nothing: an intake its switch and dates keep open stays open (and
+ * past its apply-by date, still open), and one whose opening day is ahead is
+ * still to open. The run under way is shown, as Running, only where the switch
+ * and dates take no applications anyway: switched closed, never switched on,
+ * or closed by its term or a date nobody can read.
+ */
+function withPerCourseRun(status: IntakeStatus, applications: IntakeApplications, run: IntakeRunFacts | null): IntakeStatus {
+  if (run?.status === "completed") return "completed";
+  if (run?.status === "running" && (status === "closed" || (status === "draft" && applications === "draft"))) return "running";
   return status;
 }
 
@@ -205,7 +220,7 @@ export function intakeViewOf(
     applyBy: entry.applyBy,
     resultsBy: entry.resultsBy,
     week1: entry.week1,
-    status: withRun(perCourseStatus(entry, term.round.archived, now), named),
+    status: withPerCourseRun(perCourseStatus(entry, term.round.archived, now), entry.applications, named),
   };
 }
 

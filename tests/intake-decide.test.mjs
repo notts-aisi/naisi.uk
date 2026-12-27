@@ -392,35 +392,37 @@ describe("an invitation", () => {
 });
 
 
-describe("only an admin's send starts a run", () => {
+describe("an offer never starts a run, and any decider sends one", () => {
   const draftRun = () => ({ [`courseRuns/${RUN.agiSpring}`]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01" }) });
 
-  test("a lead's send of one acceptance leaves a draft run a draft, and says to ask an admin", async () => {
+  test("a lead's first acceptance to a draft run is sent, and moves the run on to Applications open, never Running", async () => {
     reset(seed({ over: draftRun() }));
     await decide("tess", "bea", accept);
-    const refused = await send("tess", "bea");
-    assert.equal(refused.status, 409);
-    assert.match(refused.error, /only an admin can send an acceptance that starts it running/);
-    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "draft");
-    assert.equal(world.db.read(appPath("bea")).result, undefined, "nothing was written");
-    assert.equal(world.db.read(`courseApplications/${INTAKE_RUN}__bea`), undefined);
-  });
-
-  test("an admin's does what the combined form's press does: the run starts running, with the person handed over", async () => {
-    reset(seed({ over: draftRun() }));
-    await decide("tess", "bea", accept);
-    const sent = await send("zach", "bea");
+    const sent = await send("tess", "bea");
     assert.equal(sent.ok, true, JSON.stringify(sent));
-    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "running");
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "applications-open");
+    assert.equal(world.db.read(appPath("bea")).result.outcome, "accept");
     assert.equal(world.db.read(`courseApplications/${INTAKE_RUN}__bea`).status, "accepted");
     assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts.accepted, 1);
   });
 
-  test("Ready to send tells an admin before the send that it would start the run, and tells a lead nothing of the sort", async () => {
+  test("an admin's is the same: the run moves on to Applications open with the person handed over, and no further", async () => {
     reset(seed({ over: draftRun() }));
     await decide("tess", "bea", accept);
-    assert.equal((await readLib.readReadyToSend(world.db, as("zach"), TERM, INTAKE)).value.ready[0].startsRun, true);
-    assert.equal((await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready[0].startsRun, false);
+    const sent = await send("zach", "bea");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).status, "applications-open");
+    assert.equal(world.db.read(`courseApplications/${INTAKE_RUN}__bea`).status, "accepted");
+    assert.equal(world.db.read(`courseRuns/${RUN.agiSpring}`).applicationCounts.accepted, 1);
+  });
+
+  test("Ready to send says nothing about starting a run, to an admin or a lead", async () => {
+    reset(seed({ over: draftRun() }));
+    await decide("tess", "bea", accept);
+    for (const who of ["zach", "tess"]) {
+      const row = (await readLib.readReadyToSend(world.db, as(who), TERM, INTAKE)).value.ready[0];
+      assert.equal("startsRun" in row, false, who);
+    }
   });
 
   test("a person who already has a record on the run that is not an accepted place is refused", async () => {

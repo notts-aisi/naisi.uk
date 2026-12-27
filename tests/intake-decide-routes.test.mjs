@@ -253,7 +253,10 @@ describe("the ticked rows, and an email sent again", () => {
     // What the route reads an unreadable or absent body as is null: refused, not "every row".
     const parse = await made.lib("applications", "intakes", "decide", "parse.ts");
     for (const body of [null, undefined, "x", [], {}]) assert.equal(parse.parseSendAll(body).ok, false, String(body));
-    assert.deepEqual(parse.parseSendAll({ uids: ["bea", "bea"] }), { ok: true, value: { uids: ["bea"] } });
+    // The yes to going past the places is false unless it is a strict true; anything else that is not a boolean is refused.
+    assert.deepEqual(parse.parseSendAll({ uids: ["bea", "bea"] }), { ok: true, value: { uids: ["bea"], confirmOverPlaces: false } });
+    assert.deepEqual(parse.parseSendAll({ uids: ["bea"], confirmOverPlaces: true }), { ok: true, value: { uids: ["bea"], confirmOverPlaces: true } });
+    for (const yes of ["true", 1, null, {}]) assert.equal(parse.parseSendAll({ uids: ["bea"], confirmOverPlaces: yes }).ok, false, JSON.stringify(yes));
     assert.equal(JSON.stringify(world.db.read(appPath("bea"))), before);
     assert.equal(world.mail.length, 0);
   });
