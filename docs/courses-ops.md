@@ -5214,8 +5214,8 @@ stay exactly as they are beside it.
 
 - **The programme's lead and admins**, on the programme's Surveys tab, its
   Facilitators' reports view (`.../programmes/[programmeId]/surveys/reports`,
-  the tab's own gate, `loadProgrammeRun`): every report of the run, week by
-  week, newest first, each whole with its group, its writer, its session's
+  the tab's own gate, `loadHubProgrammeRun`, an intake's as a programme's):
+  every report of the run, week by week, newest first, each whole with its group, its writer, its session's
   day, when it was sent, and the people it picks by their whole names. The
   tab's Overview names nobody: it counts each week's reports, their average
   for how it went, the parts they named beside the check-ins' and the

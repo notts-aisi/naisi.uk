@@ -1185,8 +1185,8 @@ tab). The model is `src/lib/surveys/chart.ts`, pure; the reads are
 **A programme's survey results for its lead** are at
 `/admin/admissions/forms/<form>/programmes/<programme>/surveys/<survey>`, under
 the programme's head and linked from its Surveys tab (below): the same results,
-for the programme's lead and admins (`loadProgrammeRun` first, a reviewer told
-in a sentence), from the first answer, never a name, each question's comments
+for the programme's lead and admins (`loadHubProgrammeRun` first, for a programme
+or an intake of a per-course term alike, a reviewer told in a sentence), from the first answer, never a name, each question's comments
 listed by their words and not in the order they came, so their order says
 nothing of when, or after whom, each was written, and without the admins'
 switch that leaves out answers sent after someone's first session (a smaller
@@ -1209,8 +1209,17 @@ Each programme's tabs have **Surveys**, between Messages and Settings
 the programme's lead and admins and not drawn for a reviewer, whose tabs are
 Applications alone. A survey's results there have no floor and show as answers
 come in (a week of check-ins keeps its floors, below). Every page under it asks
-`loadProgrammeRun` before it reads anything; the
-admin area is closed during a view-as session, and no page writes.
+who the caller is before it reads anything: the Overview, Before, End,
+Follow-ups, one survey's results and the facilitators' reports through
+`loadHubProgrammeRun`, which reads a programme on a combined form and an intake
+of a per-course term alike; Check-ins through `loadProgrammeRun`, the combined
+form's alone. An intake has no Overview or Check-ins yet, because a week of
+check-ins shows only once the `surveys-check-in-weeks` job has fixed it and that
+job reads the combined forms alone: the tab's own address sends an intake's lead
+and admins on to Before, the row of views draws only Before, Facilitators'
+reports, End and Follow-ups for one (`surveysViewsFor`), and Check-ins says
+there is no programme here. The admin area is closed during a view-as session,
+and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
 its gate has answered (`SurveysViews` in `src/features/applications/surveys/`),
@@ -1598,7 +1607,8 @@ privacy policy speaks of the request logs, and from version 21 of the
 recovery copies too (version 20 does not).
 
 **Who reads it.** The programme's lead and admins, on the readers' page,
-decided by `loadProgrammeRun` before any answer is read (a reviewer is told it
+decided by `loadHubProgrammeRun` before any answer is read, for a programme or
+an intake of a per-course term alike (a reviewer is told it
 is the lead's and admins'; anybody else meets the admissions gate or "there is
 no programme here"; the admin tree is closed during view-as). It shows the
 form's link and where it stands, how many answers, and each question's

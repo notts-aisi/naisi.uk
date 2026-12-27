@@ -2,7 +2,8 @@ import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusal
 import RunBlank from "@/features/applications/groups/RunBlank";
 import RatingsBoard from "@/features/ratings/RatingsBoard";
 import styles from "@/features/ratings/ratings.module.css";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { loadRatingsView } from "@/lib/ratings/view";
@@ -16,9 +17,12 @@ import { RATINGS_WORDS } from "@/lib/ratings/words";
  * groups they run. Once the run's last session is over; before then, one
  * line saying when.
  *
- * WHO: an admin and the programme's lead (`loadProgrammeRun`, decided from
- * the form before the run is read). A reviewer is told the page is the
- * lead's and an admin's. The rules of who rates whom are the route's
+ * WHO: an admin and the programme's lead (`loadHubProgrammeRun`, decided
+ * from the term before the run is read), for a programme on a combined form
+ * or an intake of a term whose courses each take their own applications
+ * alike: the ratings, the groups and their people are the run's own. A
+ * reviewer is told the page is the lead's and an admin's. The rules of who
+ * rates whom are the route's
  * (`src/lib/ratings/rules.ts`), drawn here: nobody rates themselves, and a
  * co-facilitator never rates a co-facilitator.
  *
@@ -32,7 +36,7 @@ export default async function ProgrammeRatingsPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
@@ -54,7 +58,8 @@ export default async function ProgrammeRatingsPage({
     <div className={styles.page}>
       <header className={styles.head}>
         <h2 className={styles.title}>{RATINGS_WORDS.runTitle}</h2>
-        <p className={styles.intro}>{RATINGS_WORDS.readerIntro}</p>
+        {/* The Kairos file and report read the combined forms alone: an intake's ratings reach neither, so its page does not say they do. */}
+        <p className={styles.intro}>{RATINGS_WORDS.readerIntroFor(!isPerCourseReading(outcome.form))}</p>
       </header>
       <RatingsBoard view={view} showGroupNames />
     </div>

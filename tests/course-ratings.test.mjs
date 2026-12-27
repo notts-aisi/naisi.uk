@@ -423,7 +423,7 @@ describe("ratings reach no page or email a participant can reach", () => {
     const expected = new Map([
       ["src/app/(app)/learn/[runId]/group/[groupId]/ratings/page.tsx", "a group's ratings, for its live facilitators and admins, gated by loadRatingsView"],
       ["src/app/(app)/learn/[runId]/group/[groupId]/page.tsx", "the facilitators' group page: the link to the ratings once the run is over, words only"],
-      ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings/page.tsx", "the programme's ratings, for its lead and admins, gated by loadProgrammeRun"],
+      ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings/page.tsx", "the programme's ratings, for its lead and admins, an intake's as a programme's, gated by loadHubProgrammeRun"],
       ["src/app/api/courses/groups/[groupId]/ratings/route.ts", "the one writer of a rating, gated before anything of the run is read"],
       ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes the ratings it gave and was given"],
       ["src/lib/scheduler/jobs/surveyNamesOff.ts", "the job that deletes a run's ratings two years after its last session"],

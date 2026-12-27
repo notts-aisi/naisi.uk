@@ -8,7 +8,8 @@ import { READER_QUESTION_WORDS, READER_WORDS } from "./words";
  * WHAT THE PROGRAMME'S LEAD AND NAISI'S ADMINS READ of the anonymous form:
  * the answers, a question at a time, and how many forms were sent. The page
  * that calls this has already decided the caller is one of the two
- * (`loadProgrammeRun`), and hands over the `viewer` that decision returned.
+ * by the page's gate (`loadHubProgrammeRun`, for a programme or an intake of a
+ * per-course term alike), and hands over the `viewer` that decision returned.
  *
  * NOTHING HERE SAYS WHEN AN ANSWER CAME IN. Only answers from a day that is
  * over are shown, a whole day's together, so watching the page tells nobody

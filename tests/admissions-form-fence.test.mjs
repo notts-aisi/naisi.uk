@@ -640,31 +640,49 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Messages tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; the updates, their audiences and their counts are the run's own, read and sent through the " +
+      "run's updates route, and the way to Messages is not drawn, since Messages starts from a combined form only",
     why:
       "one programme's Messages tab, the updates to the people on the run it names. It reaches the round only " +
-      "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
+      "for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Surveys tab's own address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; for an intake it sends the lead and admins on to the first view that opens " +
+      "for one, and reads nothing of its surveys, check-ins or reports",
     why:
-      "a programme's Surveys tab, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "a programme's Surveys tab, for its lead and admins. It reaches the round only through loadHubProgrammeRun, " +
+      "which reads a combined form as the form's own loader does and answers 'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "one of an intake's surveys' results too, through loadHubProgrammeRun, which reads a term of either kind; " +
+      "the survey is read only when its audience names the term and the intake, and the lead reads its totals " +
+      "and comments, never a name",
     why:
-      "one of a programme's surveys' results, for its lead and admins. It reaches the round only " +
-      "through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "one of a programme's surveys' results, for its lead and admins. It reaches the round only through " +
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Before view for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term " +
+      "of either kind; the surveys listed are those whose audience names the term and the intake",
     why:
       "the Surveys tab's Before view, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/check-ins": {
     kind: "form",
@@ -675,24 +693,37 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the End view for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind; the surveys listed are those whose audience names the term and the intake, and the sources " +
+      "rated are its run's",
     why:
       "the Surveys tab's End view, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the Follow-ups view for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the surveys listed are those whose audience names the term and the intake",
     why:
       "the Surveys tab's Follow-ups view, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the session reports for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the reports are the run's own, read as for a programme",
     why:
       "a programme's session reports, for its lead and admins. It reaches the round only through " +
-      "loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round that is not a form",
+      "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
+      "round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/teams": {
     kind: "form",
@@ -712,11 +743,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ratings for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of either " +
+      "kind; the ratings, the groups and their people are the run's own, read as for a programme",
     why:
       "one programme's Ratings, what each group's facilitators said about their fellows at the end. It reaches the " +
-      "round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for a round " +
-      "that is not a form",
+      "round only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers " +
+      "'none' for a round of the older kind",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks": {
     kind: "form",
@@ -848,11 +882,14 @@ const ROUND_SURFACES = {
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback": {
     kind: "form",
-    perCourse: "not-found",
+    perCourse: "serves",
+    perCourseWhy:
+      "the anonymous form's answers for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; the form and the answers read are those whose ids are the term's and the intake's",
     why:
       "one programme's answers to its anonymous keep, change and drop form, for its lead and admins. It reaches " +
-      "the round only through loadProgrammeRun, which starts from the form's own loader and answers 'none' for " +
-      "a round that is not a form, and the page then says there is no programme here",
+      "the round only through loadHubProgrammeRun, which reads a combined form as the form's own loader does and " +
+      "answers 'none' for a round of the older kind, and the page then says there is no programme here",
   },
   "/(public)/applications/[roundId]": {
     kind: "both",
@@ -6351,6 +6388,49 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/registers/remind/route.ts",
     { doors: [], why: "reminding one group's facilitators about a register, for an intake as for a programme: a group of the intake's run" },
+  ],
+  // The Messages tab, moved onto loadHubProgrammeRun: everything under its
+  // gate is the run's own (its groups, its told places, its updates).
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages/page.tsx",
+    { doors: [], why: "the Messages tab, for an intake as for a programme: the updates on the run the intake names, and the composer's counts of that run's told places and facilitators" },
+  ],
+  // The Surveys tab's views that read the run's own records or the surveys
+  // whose audience names the intake, and the tab's own address, which sends an
+  // intake on to the first of them. Check-ins is not here: a week of check-ins
+  // shows only once the scheduler's job has fixed it, and that job reads the
+  // combined forms alone.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
+    { doors: [], why: "the Surveys tab's own address: for an intake, after the gate, it sends the lead and admins on to the first view the row draws for one, and reads nothing of the intake's surveys, check-ins or reports" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
+    { doors: [], why: "the Surveys tab's Before view, for an intake as for a programme: the surveys whose audience names the term and the intake, totals and comments, never a name" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end/page.tsx",
+    { doors: [], why: "the Surveys tab's End view, for an intake as for a programme: the surveys whose audience names the term and the intake, and the sources people rated on the intake's run" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups/page.tsx",
+    { doors: [], why: "the Surveys tab's Follow-ups view, for an intake as for a programme: the follow-ups whose audience names the term and the intake" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]/page.tsx",
+    { doors: [], why: "one survey's results, for an intake as for a programme: only a survey whose audience names the term and the intake, never a name" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports/page.tsx",
+    { doors: [], why: "the session reports, for an intake as for a programme: the reports on the run the intake names" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings/page.tsx",
+    { doors: [], why: "Ratings, for an intake as for a programme: the ratings on the run the intake names, its groups and their people" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback/page.tsx",
+    { doors: [], why: "the anonymous form's answers, for an intake as for a programme: the form and answers whose ids are the term's and the intake's" },
   ],
 ]);
 

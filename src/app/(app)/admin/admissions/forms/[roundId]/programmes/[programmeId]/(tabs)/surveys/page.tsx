@@ -1,8 +1,10 @@
+import { redirect } from "next/navigation";
 import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
-import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
+import { SurveysFrame, surveysLandingFor, surveysViewPath } from "@/features/applications/surveys/SurveysViews";
 import SurveysOverview from "@/features/surveys/lead/SurveysOverview";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { leadSurveysOverview } from "@/lib/surveys/leadOverview";
@@ -23,11 +25,21 @@ export const dynamic = "force-dynamic";
  * Check-ins, Facilitators' reports, End and Follow-ups, each behind the same
  * gate as this page.
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from the
- * form before any survey, check-in, report or register is read; a reviewer is
- * told the tab is the lead's and an admin's, and anybody with no role on the
- * programme that there is no programme here. The admin area is closed during
- * a view-as session (`(app)/admin/layout.tsx`). The page writes nothing.
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before any survey, check-in, report or register is read; a
+ * reviewer is told the tab is the lead's and an admin's, and anybody with no
+ * role on the programme that there is no programme here. The admin area is
+ * closed during a view-as session (`(app)/admin/layout.tsx`). The page writes
+ * nothing.
+ *
+ * AN INTAKE of a term whose courses each take their own applications has no
+ * Overview yet: a week of check-ins shows only once the scheduler's
+ * `surveys-check-in-weeks` job has fixed it, and that job reads the combined
+ * forms alone, so for an intake no week would ever show while this page said
+ * it shows shortly after its check-ins close. Its admins and its lead, once the
+ * gate has answered, are sent on to the first view the row draws for an intake
+ * (`surveysLandingFor`), and nothing of its surveys, check-ins or reports is
+ * read here.
  */
 export default async function ProgrammeSurveysPage({
   params,
@@ -42,7 +54,7 @@ export default async function ProgrammeSurveysPage({
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
@@ -56,6 +68,8 @@ export default async function ProgrammeSurveysPage({
     );
   }
   const { view } = outcome;
+  // An intake: the tab opens on the first view its row draws, never on this Overview.
+  if (isPerCourseReading(outcome.form)) redirect(surveysViewPath(view.roundId, view.programmeId, surveysLandingFor(true)));
   // A week of the run by its number; anything else asks for the latest that shows.
   const asked = typeof query.week === "string" && /^[1-9]\d?$/.test(query.week) ? Number(query.week) : null;
   const overview = await leadSurveysOverview(

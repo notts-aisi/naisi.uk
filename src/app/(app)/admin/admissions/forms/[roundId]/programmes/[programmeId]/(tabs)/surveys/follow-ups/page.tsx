@@ -1,7 +1,8 @@
 import { NoProgrammeHere, Refusal } from "@/features/applications/editor/Refusals";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import LeadSurveysTab from "@/features/surveys/lead/LeadSurveysTab";
-import { loadProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { leadSurveysTab } from "@/lib/surveys/leadTab";
@@ -16,11 +17,15 @@ export const dynamic = "force-dynamic";
  * comments, never a name (`leadSurveysTab`, every survey counted by its own
  * Results).
  *
- * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadProgrammeRun`), decided from the
- * form before any survey is read; a reviewer is told the tab is the lead's and
- * an admin's, and anybody with no role on the programme that there is no
+ * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
+ * the term before any survey is read; a reviewer is told the tab is the lead's
+ * and an admin's, and anybody with no role on the programme that there is no
  * programme here. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing.
+ *
+ * AN INTAKE of a term whose courses each take their own applications is read
+ * exactly as a programme is: its surveys are the ones whose audience names the
+ * term and the intake.
  */
 export default async function ProgrammeSurveysFollowUpsPage({
   params,
@@ -29,7 +34,7 @@ export default async function ProgrammeSurveysFollowUpsPage({
 }) {
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
-  const outcome = db ? await loadProgrammeRun(db, user, roundId, programmeId) : null;
+  const outcome = db ? await loadHubProgrammeRun(db, user, roundId, programmeId) : null;
   if (!db || !outcome || outcome.status === "none") return <NoProgrammeHere roundId={roundId} />;
   if (outcome.status === "not-yours") {
     return (
@@ -43,10 +48,12 @@ export default async function ProgrammeSurveysFollowUpsPage({
     );
   }
   const { view } = outcome;
+  // An intake's row of views draws only the views that open for one.
+  const perCourse = isPerCourseReading(outcome.form);
   const tab = await leadSurveysTab(db, { roundId: view.roundId, programmeId: view.programmeId, runId: view.run?.id ?? null }, new Date());
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   return (
-    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="follow-ups">
+    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="follow-ups">
       <LeadSurveysTab view={tab} base={base} stage="followUps" />
     </SurveysFrame>
   );

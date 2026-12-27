@@ -7,7 +7,8 @@ import { readSurvey } from "./repo";
  * A PROGRAMME'S SURVEY RESULTS FOR ITS LEAD: totals and comments
  * for their own programme, made on the server, never a name, from the first
  * answer, as admins read them. The pages that ask this have held the caller
- * to the programme's lead or an admin first (`loadProgrammeRun`).
+ * to the programme's lead or an admin first, by the page's gate
+ * (`loadHubProgrammeRun`, for a programme or an intake of a per-course term alike).
  *
  * WHICH SURVEYS: every kind a programme has of its own (`LEAD_READS`): the
  * survey before it, the one at its end, the follow-ups at 6 and 12 months

@@ -18,18 +18,35 @@ import styles from "./SurveysViews.module.css";
  * admin), and each page draws this row only once its gate has answered, so a
  * reviewer told the tab is not theirs is never shown its views. The team's
  * ratings of written work have no view until they exist.
+ *
+ * AN INTAKE of a term whose courses each take their own applications has four
+ * of them (`perCourse`): its Overview and Check-ins are not drawn for one,
+ * because a week of check-ins shows only once a scheduled job has fixed it
+ * and that job reads the combined forms alone. So the row draws Before,
+ * Facilitators' reports, End and Follow-ups, and the tab's own address opens
+ * on the first of them (`surveysLandingFor`). A combined form's row is all six.
  */
 
 export type SurveysView = "overview" | "before" | "check-ins" | "reports" | "end" | "follow-ups";
 
-const VIEWS: readonly { view: SurveysView; label: string; segment: string }[] = [
-  { view: "overview", label: "Overview", segment: "" },
-  { view: "before", label: "Before", segment: "/before" },
-  { view: "check-ins", label: "Check-ins", segment: "/check-ins" },
-  { view: "reports", label: "Facilitators’ reports", segment: "/reports" },
-  { view: "end", label: "End", segment: "/end" },
-  { view: "follow-ups", label: "Follow-ups", segment: "/follow-ups" },
+const VIEWS: readonly { view: SurveysView; label: string; segment: string; perCourse: boolean }[] = [
+  { view: "overview", label: "Overview", segment: "", perCourse: false },
+  { view: "before", label: "Before", segment: "/before", perCourse: true },
+  { view: "check-ins", label: "Check-ins", segment: "/check-ins", perCourse: false },
+  { view: "reports", label: "Facilitators’ reports", segment: "/reports", perCourse: true },
+  { view: "end", label: "End", segment: "/end", perCourse: true },
+  { view: "follow-ups", label: "Follow-ups", segment: "/follow-ups", perCourse: true },
 ];
+
+/** The views the row draws: all six for a combined form, the four that open for an intake (`perCourse`). */
+export function surveysViewsFor(perCourse: boolean): SurveysView[] {
+  return VIEWS.filter((entry) => !perCourse || entry.perCourse).map((entry) => entry.view);
+}
+
+/** The view the tab's own address opens on: the Overview, or for an intake the first view its row draws. */
+export function surveysLandingFor(perCourse: boolean): SurveysView {
+  return surveysViewsFor(perCourse)[0];
+}
 
 /** The Surveys tab's own address, with no trailing slash. */
 export function surveysPath(roundId: string, programmeId: string): string {
@@ -46,15 +63,19 @@ export default function SurveysViews({
   roundId,
   programmeId,
   current,
+  perCourse = false,
 }: {
   roundId: string;
   programmeId: string;
   /** The view on screen, or null on a page that is none of them (a survey that is not the programme's). */
   current: SurveysView | null;
+  /** An intake of a per-course term: only the views that open for one. */
+  perCourse?: boolean;
 }) {
+  const shown = surveysViewsFor(perCourse);
   return (
     <nav className={styles.views} aria-label="Surveys views">
-      {VIEWS.map(({ view, label }) => {
+      {VIEWS.filter((entry) => shown.includes(entry.view)).map(({ view, label }) => {
         const here = view === current;
         return (
           <Link
@@ -76,16 +97,19 @@ export function SurveysFrame({
   roundId,
   programmeId,
   current,
+  perCourse = false,
   children,
 }: {
   roundId: string;
   programmeId: string;
   current: SurveysView | null;
+  /** An intake of a per-course term: the row draws only the views that open for one. */
+  perCourse?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className={styles.frame}>
-      <SurveysViews roundId={roundId} programmeId={programmeId} current={current} />
+      <SurveysViews roundId={roundId} programmeId={programmeId} current={current} perCourse={perCourse} />
       {children}
     </div>
   );

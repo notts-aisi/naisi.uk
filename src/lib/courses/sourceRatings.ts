@@ -18,7 +18,7 @@ import { RETRO_PROGRESS_LIMIT, aggregateRetrospective, type RetroProgressRow } f
  * average and how many rated it: never a person.
  *
  * Who may ask is the caller's business: the page asks the programme's gate
- * (`loadProgrammeRun`) first. Every query is one equality on `runId`, so none
+ * (`loadHubProgrammeRun`) first. Every query is one equality on `runId`, so none
  * needs a declared index.
  */
 
