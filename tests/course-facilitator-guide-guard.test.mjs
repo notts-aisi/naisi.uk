@@ -299,6 +299,10 @@ const THROUGH = {
     via: "lib/courses/allocationPublish.ts",
     why: "the Groups tab's own route, which takes only the address of the facilitators' told markers from Publish's module and never asks its plan",
   },
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start/route.ts": {
+    via: "lib/courses/allocationPublish.ts",
+    why: "starting a group on an intake's placing board, which makes it the way the Groups tab's own route does (taking only the address of the facilitators' told markers from Publish's module) and places people through the allocate route, and never asks Publish's plan or reads the guide",
+  },
 };
 
 /** The store's reads that hand a document's words or titles back. */
