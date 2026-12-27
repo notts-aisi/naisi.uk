@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { readPlaceToRestore, restorePlaces, type PlaceToRestore } from "@/lib/applications/status/restore";
 import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -236,7 +237,9 @@ type Stopped = {
  *  - "not-accepted":   no application, or its status isn't "accepted"
  *  - "group-not-found": target group missing or belongs to another run
  *  - "group-archived": target group is archived
- *  - "group-full":     placing would exceed the group's capacity
+ *  - "group-full":     placing would exceed the group's capacity (never on
+ *                      a run an intake of a per-course term names, where
+ *                      the placing board warns at a group's size instead)
  *  - "facilitates-another-group": they facilitate one of the run's other
  *    live groups, and somebody who holds a place sits in the group they
  *    facilitate
@@ -337,6 +340,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const run = found;
 
   const now = new Date();
+
+  // Whether an intake names this run, read once and only when a group is at its places.
+  let intakeRun: Promise<boolean> | null = null;
+  const namedByIntake = () => (intakeRun ??= runNamedByIntake(db, runId));
 
   /**
    * The refusal of taking this person out of every group, when that would be
@@ -695,13 +702,16 @@ export async function POST(req: Request, ctx: Ctx) {
           // the programme's lead or an admin raises the group's places on
           // its page (Places, under How the group meets) if the group really
           // should take more; on a run no programme names, an admin raises
-          // it on the older group card.
+          // it on the older group card. NOT ON A RUN AN INTAKE NAMES: there
+          // a group's places are never a wall (the placing board warns at
+          // the group's size), asked only once a group is at its places.
           if (groupId && targetGroup) {
             // A same-group reactivation adds a seat too, so it is checked the
             // same as any other placement.
             if (
               targetGroup.capacity !== null &&
-              effectiveCount(groupId) >= targetGroup.capacity
+              effectiveCount(groupId) >= targetGroup.capacity &&
+              !(await namedByIntake())
             ) {
               chunkRejected.push({ uid, reason: "group-full" });
               continue;
