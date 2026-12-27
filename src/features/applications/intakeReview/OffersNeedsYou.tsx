@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Chip from "@/components/ui/Chip";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { own } from "@/lib/applications/keys";
 import type { OffersChaseView } from "@/lib/applications/intakes/decide/offersChase";
 import { CHASE_WORDS as W, type ChaseChoice } from "@/lib/applications/intakes/decide/chaseWords";
 import ChaseDialog from "./ChaseDialog";
@@ -34,7 +35,7 @@ export default function OffersNeedsYou({ chase: view, api }: { chase: OffersChas
     router.refresh();
   };
   if (view.lines.length === 0 && !told) return null;
-  const dialog = opened ? view.dialogs[opened.uid] : null;
+  const dialog = opened ? (own(view.dialogs, opened.uid) ?? null) : null;
 
   return (
     <section className={chase.card} aria-labelledby="needs-you-title">

@@ -254,6 +254,15 @@ const READERS = {
       "an admin's reversal of a sent decision reads the one person's row to see that it is the one their send made " +
       "(its status and where it came from, nothing else) before it gives that place back",
   },
+  // ADDED (December 2026): an offer nobody answered, withdrawn.
+  "lib/applications/intakes/decide/withdraw.ts": {
+    kind: "own",
+    proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, uid))", "stored.uid === uid"],
+    why:
+      "a decider's withdrawal of an offer the person never answered reads that one person's row at the one id that is " +
+      "theirs, for its status, its uid and where it came from, to close it only when it is still their accepted place " +
+      "from this intake; nothing of it is handed back",
+  },
   "lib/applications/handover/onAcceptance.ts": {
     kind: "own",
     proof: ["db.collection(RUN_APPLICATIONS_COLLECTION).doc(courseApplicationId(runId, uid))"],
