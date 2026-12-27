@@ -306,12 +306,18 @@ describe("4. every reader asks the same functions", () => {
     const list = async () => (await call("tess", listRoute.GET, { roundId: TERM, programmeId: INTAKE }, { query: "?view=all" })).body.view.rows.find((each) => each.uid === "bea");
     let row = await list();
     assert.deepEqual([row.stage, row.decision.label, row.decision.tone], ["decision-sent", "Waiting list", "warn"]);
+    // Its Stage says the outcome's own words, as its Decision pill does: "Decision sent" is for a final one.
+    assert.equal(row.stageLabel, "Waiting list");
     await decide("tess", "bea", accept, t(7));
     row = await list();
     assert.deepEqual([row.stage, row.decision.label], ["ready-to-send", "Ready to send · Accept"]);
     const ready = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value;
     assert.deepEqual(ready.ready.map((each) => each.uid), ["bea"]);
     assert.deepEqual(ready.interviews, [], "the waiting list is not an interview");
+    // Sent, the place is final: "Decision sent".
+    await send("tess", "bea", t(8));
+    row = await list();
+    assert.deepEqual([row.stage, row.stageLabel], ["decision-sent", "Decision sent"]);
   });
 
   test("the panel says the waiting list is open, since when, and offers an interview", async () => {
@@ -400,10 +406,10 @@ describe("5. an interview with a day, a time and a place or a link", () => {
     // The deciders' list reads "Interview" until it is decided, and "Interview done" once they have met.
     const listed = async () => (await call("tess", listRoute.GET, { roundId: TERM, programmeId: INTAKE }, { query: "?view=all" })).body.view.rows.find((each) => each.uid === "bea");
     let row = await listed();
-    assert.deepEqual([row.stage, row.decision.label], ["decision-sent", "Interview"]);
+    assert.deepEqual([row.stage, row.decision.label, row.stageLabel], ["decision-sent", "Interview", "Interview"]);
     await decide("tess", "bea", { kind: "met", notes: "Good." }, t(8));
     row = await listed();
-    assert.deepEqual([row.stage, row.decision.label], ["decision-sent", "Interview done"]);
+    assert.deepEqual([row.stage, row.decision.label, row.stageLabel], ["decision-sent", "Interview done", "Interview done"]);
     await decide("tess", "bea", accept, t(8));
     row = await listed();
     assert.deepEqual([row.stage, row.decision.label], ["ready-to-send", "Ready to send · Accept"]);

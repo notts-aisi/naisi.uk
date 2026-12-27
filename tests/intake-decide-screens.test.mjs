@@ -202,6 +202,14 @@ describe("the decide panel", () => {
     assert.equal(client.decideApiOf("/api/admissions/forms/t/programmes/i/review"), "/api/admissions/forms/t/programmes/i/decide");
     assert.equal(client.decideApiOf("/api/admissions/forms/t/programmes/i/decide"), "/api/admissions/forms/t/programmes/i/decide");
   });
+  test("once they are marked as met, the panel no longer tells the decider to mark them as met", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "DecidePanel.tsx"), "utf8");
+    const flat = source.replace(/\s+/g, " ");
+    // The line under an open interview: said while not met, gone once met.
+    assert.match(flat, /Invited \{panel\.interview\.invitedOn \?\? ""\}\. \{emailLine\} \{met \? null : " Mark them as met when you have talked, then choose what happens next\."\}/);
+    assert.equal(flat.split("Mark them as met when you have talked").length, 2, "said in one place");
+  });
+
   test("closing the interview's dialog reads the panel again, so the dialog opened next carries what is true now", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "DecidePanel.tsx"), "utf8");
     const flat = source.replace(/\s+/g, " ");

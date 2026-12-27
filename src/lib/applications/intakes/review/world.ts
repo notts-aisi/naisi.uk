@@ -92,6 +92,22 @@ export async function readRoleOnIntake(
   return role ? { access, role } : null;
 }
 
+/**
+ * Whether the intake is one people join by invitation, read from the term
+ * alone: such a course takes no applications, so its Review, Ready to send
+ * and Application form are not its pages, and each answers as a page that is
+ * not for the course does. False for anything that is not such an intake
+ * (the pages' own readers answer the rest as before).
+ */
+export async function joinsByInvitation(db: Firestore, termId: string, intakeId: string): Promise<boolean> {
+  if (!isId(termId) || !isIdPart(intakeId)) return false;
+  const snap = await formRef(db, termId).get();
+  if (!snap.exists) return false;
+  const stored = snap.data();
+  if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;
+  return own(normalisePerCourseTerm(snap.id, stored).programmes, intakeId)?.joinMode === "invitation";
+}
+
 export async function loadWorld(db: Firestore, termId: string, intakeId: string, now: Date = new Date()): Promise<World | null> {
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now);
   if (!loaded.ok) return null;

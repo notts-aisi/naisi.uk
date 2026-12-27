@@ -3281,12 +3281,15 @@ const ROUND_READERS = new Map([
     {
       kind: "form",
       perCourse: "serves",
-      perCourseWhy: "asks readRoleOnIntake what the round is before it asks anything of an intake, and answers a combined form as no role",
-      asks: 1,
-      asksPerCourse: 1,
-      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;"],
+      perCourseWhy:
+        "asks readRoleOnIntake what the round is before it asks anything of an intake, and answers a combined form as no role; " +
+        "joinsByInvitation asks the same before it says whether an intake is joined by invitation, and answers a combined form as not",
+      asks: 2,
+      asksPerCourse: 2,
+      proof: ["if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;", "if (isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;"],
       why:
-        "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role",
+        "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role; " +
+        "and in joinsByInvitation, to tell an intake's Review, Ready to send and Application form whether the course takes applications, answering a combined form as not joined by invitation",
     },
   ],
   [

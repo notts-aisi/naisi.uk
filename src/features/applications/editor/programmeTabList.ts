@@ -91,7 +91,12 @@ export type IntakeTabInput = {
   weeks: number | null;
   /** The page on screen, whose tab is drawn whenever its page opens, so the bar always says where the reader is. */
   current?: string | null;
+  /** People join it by invitation: it takes no applications, so it has no Review, Ready to send or Application form. */
+  invitation?: boolean;
 };
+
+/** The tabs of the applications a course people join by invitation does not have. */
+const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "ready", "form"]);
 
 /** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
 const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
@@ -108,7 +113,9 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *
  *  - Review, Ready to send, People, Weeks and Application form: always, as
  *    their pages hold the intake's setting up (its reviewers and batches, its
- *    email tests, its staff, its week plan, its questions);
+ *    email tests, its staff, its week plan, its questions); but a course
+ *    people join by invitation takes no applications, so it has no Review,
+ *    Ready to send or Application form;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
@@ -121,7 +128,7 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  * alone, as today.
  */
 export function intakeTabs(input: IntakeTabInput): Tab[] {
-  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null } = input;
+  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null, invitation = false } = input;
   if (!groupsOpen) return [{ segment: "review", label: "Review" }];
   const tabs: Tab[] = [
     { segment: "home", label: "Home" },
@@ -135,5 +142,5 @@ export function intakeTabs(input: IntakeTabInput): Tab[] {
     if (groupsOut || current === tab.segment) tabs.push({ ...tab });
   }
   tabs.push({ segment: "settings", label: "Settings" });
-  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));
+  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment) && !(invitation && APPLICATIONS_TABS.has(tab.segment)));
 }

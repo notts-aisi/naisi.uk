@@ -118,6 +118,7 @@ export async function intakeFrame({
         groupsOut={standing?.facts.run?.groupsOutAt != null}
         groups={run ? (standing?.groups.length ?? 0) : null}
         weeks={run ? run.weekPlan.filter((entry) => entry.kind === "week").length : null}
+        invitation={standing?.facts.joinMode === "invitation"}
       />
       {children}
     </ApplicationsRoot>

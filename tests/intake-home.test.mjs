@@ -274,6 +274,16 @@ describe("1. where an intake stands", () => {
     assert.equal(stands.stageOf(facts({ status: "closed", offerSent: true }), at("2027-02-02T12:00:00Z")), "placing");
   });
 
+  test("a reviewer's line while applications roll in says what the staff head says: no day for early decisions when nobody applied early", () => {
+    const when = at("2027-02-01T12:00:00Z");
+    const f = facts({ status: "past-deadline" });
+    assert.deepEqual(stands.reviewerHeadLineOf(f, 24, when, 0), ["Rolling applications", "24 places"]);
+    assert.ok(!stands.headLineOf(f, 24, when, { earlyRound: 0 }).some((part) => part.startsWith("Early decisions by")));
+    assert.deepEqual(stands.reviewerHeadLineOf(f, 24, when, 3), ["Rolling applications", "Early decisions by Fri 5 Feb", "24 places"]);
+    // Not counted: as before.
+    assert.deepEqual(stands.reviewerHeadLineOf(f, 24, when), ["Rolling applications", "Early decisions by Fri 5 Feb", "24 places"]);
+  });
+
   test("past the deadline with nobody in the early round: it says so, with no day to decide them by", () => {
     const when = at("2027-02-02T12:00:00Z");
     const f = facts({ status: "past-deadline", offerSent: true });
@@ -408,6 +418,15 @@ describe("2. the tabs", () => {
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "groups" })).includes("Groups"));
     // A reviewer: Review alone, as today.
     assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: true, groupsOut: true, groups: 5, weeks: 6 })), ["Review"]);
+  });
+
+  test("a course people join by invitation takes no applications: no Review, Ready to send or Application form on its bar", () => {
+    const invited = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: true, groups: 1, weeks: 20, invitation: true });
+    assert.deepEqual(labels(invited), ["Home", "People", "Groups", "Weeks", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
+    // Even with one of those pages on screen.
+    assert.ok(!tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "review", invitation: true }).some((tab) => ["review", "ready", "form"].includes(tab.segment)));
+    // A course people apply to keeps all three.
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: false })).slice(0, 3), ["Home", "Review", "Ready to send"]);
   });
 
   test("a combined form's bar is exactly as it was", () => {
@@ -1090,6 +1109,26 @@ describe("4. the home, the head and the intake's own address", () => {
     assert.equal(world.mail.length, 0);
   });
 
+  test("rolling with nobody in the early round: a reviewer's head and Courses card say what the staff head says, and so once one came", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.runId`]: null,
+      [`programmes.${INTAKE_TWO}.applications`]: "open",
+      [`programmes.${INTAKE_TWO}.applyBy`]: at("2027-02-10T23:59:00Z"),
+      [`programmes.${INTAKE_TWO}.resultsBy`]: "2027-02-25",
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
+    });
+    const reviewerCard = async () => cardsOf(await w.draw(CoursesPage, "lloyd", {}))[0].cards.find((each) => each.intakeId === INTAKE_TWO);
+    const reviewerHead = async () => (await drawLayout("lloyd", on(INTAKE_TWO))).text;
+    assert.equal((await reviewerCard()).line, "Rolling applications · 24 places");
+    assert.ok(!(await reviewerHead()).includes("Early decisions by"));
+    // One sent by the deadline: the day is said again, as the staff head says it.
+    world.db.seed(appPath("amara", INTAKE_TWO), sentApp("amara", { intakeId: INTAKE_TWO, answers: {} }));
+    assert.equal((await reviewerCard()).line, "Rolling applications · Early decisions by Thu 25 Feb");
+    assert.match(await reviewerHead(), /Rolling applications · Early decisions by Thu 25 Feb/);
+    assert.equal(world.mail.length, 0);
+  });
+
   test("applications switched off with some still to decide: the sentence says how many, the Review tab's own number", async () => {
     fresh();
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.applications`]: "closed", [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"], [`programmes.${INTAKE_TWO}.runId`]: null });
@@ -1233,7 +1272,20 @@ describe("5. the Courses page", () => {
     assert.match(card.line, /^Setting up · Joined by invitation/);
     assert.deepEqual(card.numbers.map((number) => number.label.replace(/s$/, "")), ["place", "week"]);
     // Its home's head says the same.
-    assert.match((await drawLayout("zach", on(INTAKE_TWO))).text, /Setting up · Joined by invitation/);
+    const head = await drawLayout("zach", on(INTAKE_TWO));
+    assert.match(head.text, /Setting up · Joined by invitation/);
+    // Its bar draws no Review, Ready to send or Application form, and each of those addresses, typed in, answers as a
+    // page that is not for this course does, for an admin and its lead; the course people apply to keeps all three.
+    for (const segment of ["review", "ready", "form"]) assert.doesNotMatch(head.html, new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/${segment}"`), segment);
+    const HUB_TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
+    for (const segment of ["review", "ready", "form"]) {
+      const Page = (await w.loadTs(join(HUB_TABS, segment, "page.tsx"))).default;
+      for (const who of ["zach", "nadia"]) {
+        const drawn = await w.draw(Page, who, on(INTAKE_TWO));
+        assert.match(drawn.text, /There is no programme here/, `${segment}, ${who}`);
+      }
+      assert.doesNotMatch((await w.draw(Page, "zach", on(INTAKE))).text, /There is no programme here/, `${segment} on the course people apply to`);
+    }
   });
 
   test("the term's heading under the Terms by course card has the room every term's heading has, from a token", async () => {

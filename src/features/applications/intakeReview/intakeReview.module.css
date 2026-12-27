@@ -34,6 +34,11 @@
   border-color: var(--color-accent);
   color: var(--color-on-accent);
 }
+/* Shut, as the kit's buttons are when they cannot be pressed: a review that can no longer change, for anybody. */
+.view:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 
 .tiles {
   display: grid;

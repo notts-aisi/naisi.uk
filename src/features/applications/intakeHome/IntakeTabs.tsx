@@ -23,6 +23,7 @@ export default function IntakeTabs({
   groupsOut,
   groups,
   weeks,
+  invitation = false,
 }: {
   /** The intake's own address, with no trailing slash. */
   base: string;
@@ -31,10 +32,12 @@ export default function IntakeTabs({
   groupsOut: boolean;
   groups: number | null;
   weeks: number | null;
+  /** People join it by invitation: no Review, Ready to send or Application form. */
+  invitation?: boolean;
 }) {
   const active = useSelectedLayoutSegment();
   const box = useRef<HTMLDivElement>(null);
-  const tabs = intakeTabs({ groupsOpen, offerSent, groupsOut, groups, weeks, current: active });
+  const tabs = intakeTabs({ groupsOpen, offerSent, groupsOut, groups, weeks, current: active, invitation });
 
   useEffect(() => {
     const row = box.current?.querySelector("nav");
