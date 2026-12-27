@@ -1876,7 +1876,13 @@ and when.
 Somebody taking part leaves from their programme page: "Leave the
 programme" at its foot opens a confirmation page, which says what leaving
 does, asks why (optional: the programme's lead and admins read it, on the
-Overview) and asks for the course's title, typed exactly. It is the leave an
+Overview; for an intake's course, its lead and admins, on the person's page)
+and asks for the course's title, typed exactly. The line under the box names
+the lead by first name ("Only <first name>, who leads <course>, and admins
+read this.") for a programme on a combined form and an intake alike: the
+lead is read from the run for a term of either kind (`readRunLead`), and with
+no lead who stands it says the programme's lead. An open run's says only
+admins read it. It is the leave an
 open run's session picker has always offered, for a run the form placed them
 on too. Somebody who applied to the run itself is still told to ask the
 team, and an admin uses Remove.
@@ -2914,6 +2920,16 @@ not read for them, and its key is absent from what the page is handed.
   reader with its weekly time and "told on Fri 30 Oct" (the day Publish's
   email went, never one held or stopped) or "Not told yet"; "Coming", for
   somebody holding a place: "Said they’re coming", or the People tab's words.
+  On an intake, for somebody who left the run by themselves or gave their
+  place back, "Place" says the reason they gave between the status and its
+  day, in the words the Overview's card for a leaver says it in (their first
+  name, "said:", then their words in quotation marks): the reason kept on
+  their seat when they left (`dropOutReason`, read only while the seat is
+  withdrawn, never for somebody staff took off), or kept with "I can’t make
+  it" on their own application (`reply.reason`). With none, nothing. Read
+  only for the intake's lead and an admin, the two the page opens for, as a
+  programme's Overview reads a leaver's reason for its lead and admins; the
+  People tab's list never carries it.
 - *When they're free*, beside it on a wide screen: the one gated read of the
   week they marked on their application (`personWeekFor` in
   `src/lib/applications/people/week.ts`), which answers the week only where

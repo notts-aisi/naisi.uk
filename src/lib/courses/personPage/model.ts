@@ -644,11 +644,17 @@ export function personFreeViewOf(
  * reader is shown it with the day Publish told them, and, for somebody
  * holding a place, whether they said they're coming. A group line is left
  * out where the page shows no group (somebody who left the run).
+ *
+ * `said` is what they said when their place ended, already in its words
+ * (`leaverSaidWords`), for a reader the loader read it for; it stands where a
+ * combined form's row puts the reason for a place given back, between the
+ * status and its day.
  */
 export function placeLinesOf(input: {
   status: PersonStatus;
   programmeName: string;
   since: Date | null;
+  said?: string | null;
   /**
    * Their group as this reader is shown it, and what is true of their being
    * told it: told about it on a day the records hold (`on`), told about it
@@ -663,12 +669,19 @@ export function placeLinesOf(input: {
   coming: PersonComing | null;
 }): PlaceLine[] {
   const { status } = input;
+  const said = input.said ?? null;
   const place =
     status.kind === "holding"
       ? holdsPlaceWords(input.programmeName, input.since)
       : [
           statusWords(status),
-          status.kind === "gave-back" ? status.reason : status.kind === "invited" && status.until ? invitedUntilWords(status.until) : null,
+          status.kind === "gave-back"
+            ? (status.reason ?? said)
+            : status.kind === "left"
+              ? said
+              : status.kind === "invited" && status.until
+                ? invitedUntilWords(status.until)
+                : null,
           status.on,
         ]
           .filter((part): part is string => !!part)

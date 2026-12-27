@@ -2,10 +2,13 @@ import "server-only";
 import { dueSessionOf } from "@/lib/courses/dueAt/rule";
 import type { Firestore } from "firebase-admin/firestore";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
+import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "@/lib/applications/intakes/collections";
 import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { loadHubProgrammePeople } from "@/lib/applications/people/hubLoad";
-import { ADDED_BY_HAND_NO_APPLICATION, statusWords } from "@/lib/applications/people/words";
+import type { PersonStatus } from "@/lib/applications/people/views";
+import { ADDED_BY_HAND_NO_APPLICATION, leaverSaidWords, statusWords } from "@/lib/applications/people/words";
 import { personWeekFor, type WeekGroup } from "@/lib/applications/people/week";
 import { notesFor } from "@/lib/applications/arrange/notes";
 import { own } from "@/lib/applications/keys";
@@ -153,6 +156,11 @@ import {
  *    put them on it (read only where the People tab hands the application's
  *    link); their group as the Coursework tab shows it to this reader, with
  *    the day Publish's email about it went; whether they said they're coming.
+ *    On an intake, for somebody who left the run by themselves or gave their
+ *    place back, the reason they gave, if they gave one, beside the day
+ *    (`saidWhenTheirPlaceEnded`): read for the intake's lead and an admin,
+ *    the readers a combined form's Overview reads a leaver's reason for, and
+ *    absent for everybody else. The People tab's list never carries it.
  *  - WHEN THEY'RE FREE: the one gated read of the week they marked
  *    (`personWeekFor`, `src/lib/applications/people/week.ts`), which answers
  *    the week only where `canReadApplication` admits this reader (an admin,
@@ -472,6 +480,43 @@ function termOf(run: CourseRunDoc, liveGroups: readonly CourseGroupDoc[], now: D
   return { from: londonWallClockToInstant(run.startDate, "00:00"), to: runEndOf(run, liveGroups, now).endsAt };
 }
 
+/**
+ * WHAT SOMEBODY SAID WHEN THEIR PLACE ON AN INTAKE ENDED, in the words a
+ * programme's Overview says a leaver's reason in (`leaverSaidWords`), or null
+ * when they gave none. Asked only for an intake's lead and an admin, the two
+ * readers this page opens for, as a combined form's Overview reads a
+ * leaver's reason for its lead and admins alone.
+ *
+ *  - LEFT THE RUN BY THEMSELVES: the reason leaving kept with their place on
+ *    the run (`dropOutReason` on their seat, while it is withdrawn), as the
+ *    Overview reads it. Never for somebody staff took off.
+ *  - GAVE THEIR PLACE BACK ("I can’t make it" before they were in a group):
+ *    the reason kept with that reply on their own application to the intake.
+ *    "No thanks" to an invitation keeps none.
+ *
+ * Two reads by id, each of the person's own document at the one address that
+ * is theirs. Nothing is logged, as nothing is when the Overview reads one.
+ */
+async function saidWhenTheirPlaceEnded(
+  db: Firestore,
+  input: { termId: string; intakeId: string; runId: string | null; uid: string; status: PersonStatus; firstName: string },
+): Promise<string | null> {
+  const { status, uid } = input;
+  let reason: string | null = null;
+  if (status.kind === "left" && status.by === "themselves" && input.runId) {
+    const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(input.runId, uid)).get();
+    const seat = snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null;
+    if (seat && seat.uid === uid && seat.runId === input.runId && seat.status === "withdrawn") reason = seat.dropOutReason;
+  } else if (status.kind === "gave-back" && isIdPart(input.intakeId) && isIdPart(uid)) {
+    const id = intakeApplicationId(input.termId, input.intakeId, uid);
+    const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id).get();
+    const application = snap.exists ? normaliseIntakeApplication(snap.id, snap.data()) : null;
+    if (application && application.uid === uid && application.reply?.answer === "cannot") reason = application.reply.reason;
+  }
+  const words = reason?.trim() ?? "";
+  return words ? leaverSaidWords(input.firstName, words) : null;
+}
+
 /** "Group C · Wednesdays at 3pm" for a group, or "Not in a group yet". */
 function groupLineOf(group: CourseGroupDoc | null): string {
   if (!group) return NOT_IN_A_GROUP;
@@ -510,7 +555,7 @@ export async function loadTeamPersonPage(
   const self = actor.uid === uid;
   // The combined form, for what only it holds; nothing of it is read for an intake.
   const form = perCourse ? null : await loadForm(db, gate.view.roundId);
-  const [accountSnap, application, sets, assessment] = await Promise.all([
+  const [accountSnap, application, sets, assessment, said] = await Promise.all([
     // Their account, by address: the name they go by, when they joined, and for an admin alone their address.
     db.collection("users").doc(uid).get(),
     // Their application on this form, never about the reader themselves: what may be shown of it is asked below, of
@@ -521,6 +566,18 @@ export async function loadTeamPersonPage(
     // Claude's and Pangram's reads, an ADMIN's alone: never read for anybody else, never about the reader.
     // Not for an intake, which keeps its own elsewhere: the form's place would say Claude hasn't read it.
     isAdmin && !self && !perCourse ? notesFor(db, gate.view.roundId, gate.view.programmeId, [uid]) : Promise.resolve(null),
+    // What they said when their place on an intake ended: its lead's and an admin's, the two readers the gate above
+    // admits, as a combined form's Overview reads a leaver's reason for its lead and admins. Read for nobody else.
+    perCourse && (isAdmin || gate.view.viewer === "lead")
+      ? saidWhenTheirPlaceEnded(db, {
+          termId: gate.view.roundId,
+          intakeId: gate.view.programmeId,
+          runId: gate.view.run?.id ?? null,
+          uid,
+          status: row.status,
+          firstName: row.firstName,
+        })
+      : Promise.resolve(null),
   ]);
   const { about, email } = aboutOf(accountSnap.exists ? ((accountSnap.data() ?? {}) as Record<string, unknown>) : null, uid);
   // The application's line and the day the place became theirs: only where the People tab hands its link.
@@ -536,6 +593,7 @@ export async function loadTeamPersonPage(
       status: row.status,
       programmeName: gate.view.programmeName,
       since: appFacts.since,
+      said,
       group,
       coming: row.category === "holding" ? row.coming : null,
     });

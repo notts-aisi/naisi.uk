@@ -3797,14 +3797,20 @@ describe("the course hub passage", () => {
       "the policy no longer names the reasons people give for leaving among what a programme's lead sees",
     );
     assert.ok(hubPassageOf("<strong>Deleting your account.</strong>").includes(" your places on programmes,"), "the policy no longer says a deletion removes somebody's places on programmes");
-    // Every file that names it, and why it may. One reads it out to anybody:
-    // the programme's Overview.
+    // Every file that names it, and why it may. Two read it out, each to a
+    // course's lead and admins alone: a programme's Overview, and an intake's
+    // person page (CHANGED ON PURPOSE: an intake's lead reads it as a
+    // programme's lead does, which is what the Leaving sentence says).
     assertExactlyTheseFiles(
       sourceFilesNaming(/\bdropOutReason\b/),
       new Map([
         ["src/lib/firestore/courseEnrolments.ts", "the place's own shape, where the reason is kept, and its length limit"],
         ["src/lib/courses/leaveRun.ts", "the one writer: leaving puts the reason on the place, and nowhere else"],
-        ["src/lib/courses/programmeOverview.ts", "the one reader: the programme's Overview, which is built for its lead and admins"],
+        ["src/lib/courses/programmeOverview.ts", "a reader: the programme's Overview, which is built for its lead and admins"],
+        [
+          "src/lib/courses/personPage/load.ts",
+          "a reader: an intake's person page, which reads it for the intake's lead and admins alone, beside where the place stands",
+        ],
         ["src/app/api/courses/runs/[runId]/enrol/route.ts", "leaving from the programme page trims what was typed to the place's limit"],
         ["src/app/api/admissions/forms/[roundId]/application/reply/route.ts", "\"I can't make it\" from somebody in a group trims the reason to the place's limit and leaves"],
         ["src/app/api/courses/runs/[runId]/allocate/route.ts", "putting somebody who left back on the board clears the reason"],
@@ -3836,6 +3842,17 @@ describe("the course hub passage", () => {
     assert.equal(applicationAccess.opensProgrammeGroups("lead"), true);
     assert.equal(applicationAccess.opensProgrammeGroups("reviewer"), false, "a programme's reviewer now opens its Overview, and the reason somebody gave for leaving");
     assert.equal(applicationAccess.opensProgrammeGroups(null), false);
+    // An intake's person page reads it only past the page's own gate (an admin or the intake's lead), and only for
+    // those two. tests/course-hub-people-intake.test.mjs runs it as every other kind of reader too.
+    const personLoad = withoutComments(read("src/lib/courses/personPage/load.ts"));
+    const gated = personLoad.indexOf("const gate = await loadHubProgrammeRun(");
+    const saidRead = personLoad.indexOf("saidWhenTheirPlaceEnded(db, {");
+    assert.ok(gated !== -1 && saidRead !== -1 && gated < saidRead, "an intake's person page reads a leaver's reason before its gate");
+    assert.match(
+      personLoad,
+      /perCourse && \(isAdmin \|\| gate\.view\.viewer === "lead"\)\s*\?\s*saidWhenTheirPlaceEnded\(db, \{/,
+      "an intake's person page reads a leaver's reason for somebody other than the intake's lead and admins",
+    );
 
     // Kept with the place, never on the application: the leave writes it on
     // the place and gives a place on the form back with nothing about why.

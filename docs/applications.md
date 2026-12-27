@@ -2500,9 +2500,16 @@ says. The notes about a person open for somebody holding a place there or
 facilitating one of its run's live groups, as on a programme. What only the
 combined form holds is not read for an intake: when somebody is free (their
 week is on their own record, which no staff screen reads yet), a degree line,
-the reason somebody gave a place back, the application's line on a person's
-page and Claude's and Pangram's reads beside it. The tab draws no column or
-filter for when people are free on an intake.
+the application's line on a person's page and Claude's and Pangram's reads
+beside it. The tab draws no column or filter for when people are free on an
+intake. The reason somebody gave when their place ended is never on the tab's
+list; a person's page says it where their place stands, in the words a
+programme's Overview says a leaver's (their first name, then "said:" and their
+words in quotation marks), for the intake's lead
+and an admin, the two that page opens for: for somebody who left the run by
+themselves, the reason kept on their seat (`dropOutReason`); for somebody who
+gave the place back, the reason kept with that reply on their own application
+(`reply.reason`). Nobody else is handed it.
 
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
