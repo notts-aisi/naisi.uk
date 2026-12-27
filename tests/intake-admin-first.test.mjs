@@ -48,7 +48,7 @@ import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 
 const made = makeWorld("__intakeAdminFirst");
-const { world, reset, call, formRoute, lib, loadTs, everything } = made;
+const { world, reset, call, formRoute, lib, loadTs } = made;
 
 const decideRoute = await formRoute("programmes", "[programmeId]", "decide", "applications", "[uid]");
 const sendRoute = await formRoute("programmes", "[programmeId]", "decide", "send");
