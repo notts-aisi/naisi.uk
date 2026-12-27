@@ -265,7 +265,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
           ? ONLY_THE_INVITED_COURSES_DECIDERS
           : entry?.second === true && role !== "admin"
             ? SECOND_PLACE_ADMIN_ONLY
-            : lastOutcome === "accept" && app.reply !== null
+            : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
               ? ANSWERED_NO_RESEND
               : null;
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });

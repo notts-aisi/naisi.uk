@@ -39,7 +39,7 @@ export const OFFERS_WORDS = {
 /** How many rows are drawn at first, and added by each "Show more". */
 export const OFFERS_PAGE_SIZE = 25;
 
-/** "Showing 13 of 58, what needs you first." */
+/** "Showing {shown} of {of}, what needs you first." */
 export function showingOffers(shown: number, of: number): string {
   return `Showing ${shown} of ${of}, what needs you first.`;
 }
@@ -48,10 +48,10 @@ export function showingOffers(shown: number, of: number): string {
  * The head's sentence: who has not answered about their place, then the places left, counting those decided and
  * waiting in Ready to send. With no number of places set, the first sentence alone.
  *
- *  - "9 people haven’t answered about their place. 7 places are left, counting the 1 ready to send."
- *  - "1 person hasn’t answered about their place. 1 place is left."
- *  - "Nobody has a place waiting for their answer. No places are left, counting the 2 ready to send."
- *  - over the number set: "2 more places are offered than there are, counting the 1 ready to send."
+ *  - "{n} people haven’t answered about their place. {left} places are left, counting the {ready} ready to send."
+ *  - one of each: "1 person hasn’t answered about their place. 1 place is left."
+ *  - "Nobody has a place waiting for their answer. No places are left, counting the {ready} ready to send."
+ *  - over the number set: "{over} more places are offered than there are, counting the {ready} ready to send."
  */
 export function offersHead(unanswered: number, places: { left: number; ready: number } | null): string {
   const first =
@@ -73,17 +73,17 @@ export function offersHead(unanswered: number, places: { left: number; ready: nu
   return `${first} ${counted}${ready > 0 ? `, counting the ${ready} ready to send` : ""}.`;
 }
 
-/** The line under a name: a place sent before the groups are made, "Early decision, Wed 20 Jan". */
+/** The line under a name: a place sent before the groups are made, "Early decision, {day}". */
 export const earlyDecision = (day: string | null) => (day ? `Early decision, ${day}` : "Early decision");
 /** Decided, and waiting in Ready to send. */
 export const IN_READY_TO_SEND = "In Ready to send";
-/** "Invited Fri 29 Jan": invited to interview, and nothing decided since. */
+/** "Invited {day}": invited to interview, and nothing decided since. */
 export const invitedOn = (day: string | null) => (day ? `Invited ${day}` : "Invited to interview");
-/** "Applied Mon 25 Jan": nothing decided yet. */
+/** "Applied {day}": nothing decided yet. */
 export const appliedOn = (day: string | null) => (day ? `Applied ${day}` : "Applied");
-/** "Told Thu 28 Jan": turned down, and emailed to say so. */
+/** "Told {day}": turned down, and emailed to say so. */
 export const toldOn = (day: string | null) => (day ? `Told ${day}` : "Told");
-/** Declined as spam or not eligible, which emails nobody: "Decided Thu 28 Jan, no email". */
+/** Declined as spam or not eligible, which emails nobody: "Decided {day}, no email". */
 export const decidedNoEmail = (day: string | null) => (day ? `Decided ${day}, no email` : "Decided, no email");
 
 const ORDINAL_WORDS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"];
@@ -97,12 +97,12 @@ export function onTheWaitingList(position: number): string {
   return `${position}${suffix} on the waiting list`;
 }
 
-/** The Place pill's line: "Reply by Mon 1 Feb", past the day "Was due Wed 27 Jan", declined "On Wed 27 Jan". */
+/** The Place pill's line: "Reply by {day}", past the day "Was due {day}", declined "On {day}". */
 export const replyByLine = (day: string) => `Reply by ${day}`;
 export const wasDueLine = (day: string) => `Was due ${day}`;
 export const declinedOnLine = (day: string) => `On ${day}`;
 
-/** How often an application was read, in words: "once", "twice", "three times", "7 times". */
+/** How often an application was read, in words: "once", "twice", "three times", then "{n} times". */
 function times(n: number): string {
   if (n === 1) return "once";
   if (n === 2) return "twice";
@@ -112,7 +112,7 @@ function times(n: number): string {
 
 /**
  * A waiting list row's line: how often it was read and its average as All applications shows it. "Read twice,
- * average 3.6.", "Read once, not scored.", "Not read yet."
+ * average {average}.", "Read once, not scored.", "Not read yet."
  */
 export function readAndAverage(reads: number, average: string | null): string {
   if (reads === 0) return "Not read yet.";

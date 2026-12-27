@@ -406,7 +406,7 @@ describe("3. what the Offers view says", () => {
     await seeded();
     // The course's day for its groups to go out moves after the places went: nobody was told the new day, so every
     // line keeps the day that person's email named.
-    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-05" });
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-07" });
     const moved = (await load("tess")).view;
     for (const uid of ["bea", "ines", "cora"]) assert.equal(rowOf(moved, uid).pills.group.line, "Timings by Sat 6 Feb", uid);
     // Somebody who gave their place back, or was never emailed one, has no line, whatever the day.
@@ -415,7 +415,7 @@ describe("3. what the Offers view says", () => {
     assert.equal((await decide("omar", outcome("accept"), t(9))).ok, true);
     assert.equal((await send("omar", t(9))).ok, true);
     const after = (await load("tess")).view;
-    assert.equal(rowOf(after, "omar").pills.group.line, "Timings by Fri 5 Feb");
+    assert.equal(rowOf(after, "omar").pills.group.line, "Timings by Sun 7 Feb");
     assert.equal(rowOf(after, "bea").pills.group.line, "Timings by Sat 6 Feb");
   });
 
@@ -481,6 +481,20 @@ describe("3. what the Offers view says", () => {
     // No number of places set: the first sentence alone.
     world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: null });
     assert.equal((await load("tess")).view.head, "2 people haven’t answered about their place.");
+  });
+
+  test("the head's count of the places waiting in Ready to send leaves out the reader's own application, as the row of views does", async () => {
+    await seeded();
+    // An admin decides the lead's own application as a place, not yet sent.
+    assert.equal((await storeLib.changeDecision(world.db, as("zach"), TERM, INTAKE, "tess", outcome("accept"), t(4))).ok, true);
+    // The lead: Eli's place alone, as their own Ready to send and its number in the row count it.
+    const lead = (await load("tess")).view;
+    assert.equal(lead.head, "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.");
+    assert.equal(lead.counts.ready, 1);
+    // An admin: Eli's and the lead's.
+    const admin = (await load("zach")).view;
+    assert.equal(admin.head, "2 people haven’t answered about their place. 19 places are left, counting the 2 ready to send.");
+    assert.equal(admin.counts.ready, 2);
   });
 
   test("the filters list each pill's states, every row's state is one of them, and the search looks at names alone", async () => {
@@ -746,10 +760,10 @@ describe("5. what the offer step's review left", () => {
       }
       assert.equal(made.everything(), before);
       assert.equal(world.mail.length, 0);
-      if (reply.answer !== "a word nobody wrote") {
-        const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
-        assert.equal(row.notTheirs, modelLib.ANSWERED_NO_RESEND);
-      }
+      // CHANGED ON PURPOSE (December 2026): an answer this build cannot read is held here too. Ready to send asks the
+      // stored reply as the resend asks it, so it never offers a button the resend then refuses.
+      const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
+      assert.equal(row.notTheirs, modelLib.ANSWERED_NO_RESEND, JSON.stringify(reply));
     }
   });
 

@@ -813,7 +813,9 @@ describe("10. where a place and a group stand", () => {
   });
 
   test("the group: not told yet, with the day it is promised by while the place is waiting or held", () => {
-    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), groupsGoOutOn: "2027-02-10" });
+    // CHANGED ON PURPOSE (December 2026): the day is the one the person's own place promised (`result.groupsBy`, handed
+    // in as `promisedBy`), never the course's day as it stands now, which the Offers view no longer reads.
+    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), promisedBy: "2027-02-10" });
     assert.deepEqual(groupOf({ result: result("accept"), reply: null }), { state: "not-told", tone: "grey", promisedBy: "2027-02-10" });
     assert.deepEqual(groupOf({ result: result("accept"), reply: { answer: "coming", at: t(3), reason: "" } }).promisedBy, "2027-02-10");
     assert.equal(groupOf({ result: result("accept"), reply: { answer: "cannot", at: t(3), reason: "" } }).promisedBy, null);

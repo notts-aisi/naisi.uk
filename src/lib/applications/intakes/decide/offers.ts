@@ -274,9 +274,11 @@ export async function loadOffersView(db: Firestore, user: SessionUser, termId: s
   const rows = ordered.map((each) => each.row);
 
   // The head: who has not answered about their place, and the places left counting those waiting in Ready to send.
+  // Places held are every place on the intake, the reader's own included (they know their own); what waits in Ready
+  // to send is what the reader's own Ready to send lists, never their own application, as the row beside it counts.
   const unanswered = rows.filter((row) => row.pills.place.state === "emailed").length;
   const held = countPlaces(entry.places, world.applications, { termId, intakeId }).held;
-  const ready = world.applications.filter((app) => isReviewable(app) && pendingOutcome(decisionOf(app.uid)) === "accept").length;
+  const ready = mine.filter((app) => pendingOutcome(decisionOf(app.uid)) === "accept").length;
   const head = offersHead(unanswered, entry.places === null ? null : { left: entry.places - held - ready, ready });
 
   // Each filter lists its pill's states, in the order of the pill's own words.
