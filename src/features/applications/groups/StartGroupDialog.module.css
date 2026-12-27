@@ -1,0 +1,110 @@
+/* "Start a group at {campus}" (StartGroupDialog.tsx): day and times, the campus, who could come, the name, places,
+   room and facilitator. The fields are the applications editor's own; every colour is a theme token. */
+
+/* Day, From and To side by side, wrapping on a narrow screen. */
+.when {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Who could come: the count, each person with where they are from, then who is free and can't get there. */
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.count {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-body);
+}
+
+.count strong {
+  color: var(--color-text);
+}
+
+.people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.personText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.personName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-body);
+}
+
+.quiet {
+  color: var(--color-text-muted);
+}
+
+.caution {
+  color: var(--color-warning);
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.danger {
+  color: var(--color-danger-text);
+}
+
+/* Name, Places and Room on one row: the name and the places short, the room the rest. */
+.named {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 5rem) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.places,
+.room {
+  min-width: 0;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  /* A phone: the three times stack, then the people and the name, places and room each take a row. */
+  .when,
+  .people,
+  .named {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

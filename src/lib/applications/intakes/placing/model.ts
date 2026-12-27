@@ -1,6 +1,7 @@
 import { minuteLabel, minutesFromTimeLocal, type AvailabilityGrid, type SessionSlot } from "@/lib/admissions/availability";
 import type { PaintedWeek } from "@/lib/applications/handover/paintedWeek";
-import { WEEK_FROM_MONDAY, hasSessionTime } from "@/lib/applications/handover/times";
+import { WEEK_FROM_MONDAY, hasSessionTime, lengthOptions } from "@/lib/applications/handover/times";
+import { nextGroupName } from "@/lib/courses/groupTimes/rules";
 import { own } from "@/lib/applications/keys";
 import type { ProgrammeKind } from "@/lib/applications/model";
 import { MAIN_CAMPUSES, campusOf, type CampusAnswer, type GroupCampus, type MainCampus } from "@/lib/courses/campus";
@@ -14,6 +15,7 @@ import {
   hoursOf,
   noGroupPossible,
   placeable,
+  startCounts,
   worthKnowing,
   type CampusChoice,
   type Count,
@@ -214,6 +216,8 @@ export type BoardGroupView = {
   note: { heading: string | null; lines: string[] } | null;
   /** A short card's problems: "No room yet", "1 clash: …", "⚠ … can’t get there". */
   problems: Line[];
+  /** How many of its people can make none of its time: the Week view's "{n} clash". */
+  clashes: number;
   /** The bar a placement into it asks, once it already has its size in it. */
   sizeBar: BarWords;
 };
@@ -241,8 +245,14 @@ export type ChoiceView = {
   /** "of {n}" after an outline's count with every campus; null with a campus chosen. */
   of: number | null;
   split: boolean;
-  /** The best time line, the slot set apart, or null. */
-  best: { slot: string; rest: string } | null;
+  /** The best time line, the slot set apart, with the slot itself for "Start a group on {day}", or null. */
+  best: { slot: string; rest: string; weekday: number; from: number; minutes: number } | null;
+  /**
+   * For each day and whole hour, how many could come to a group that starts
+   * then and lasts the counted length (`startCounts`, the grid's own count):
+   * the Week view's "{n} of {m} can make it", `[day][hour]` as `cells`.
+   */
+  slots: Count[][];
   /** How many cards Not placed lists for this choice. */
   notPlacedCount: number;
   notPlacedLine: string;
@@ -298,6 +308,22 @@ export type PersonView = {
 
 export type FootView = { pills: Line[]; sentence: string | null };
 
+/** What "Start a group" starts from, the same wherever it is opened. */
+export type StartFacts = {
+  /** The name it suggests: the next "Group" letter, or "" when the run's groups are named another way. */
+  nextName: string;
+  /** The places a new group starts with: the intake's people in a group, else 15 (`groupSizeOf` of a group with none of its own). */
+  places: number;
+  /** The lengths a new group may last, shortest first (`lengthOptions`, which the route holds it to). */
+  lengths: number[];
+  /** The length it starts with: the one the board counts. */
+  minutes: number;
+  /** The starts "From" offers: every half hour the grid covers, as "HH:MM" with its words. */
+  starts: { value: string; label: string }[];
+  /** Who "Facilitator" offers: the people who facilitate one of the run's groups that still meet, by name. */
+  facilitators: { uid: string; name: string }[];
+};
+
 export type PlacingBoardView = {
   roundId: string;
   programmeId: string;
@@ -322,6 +348,8 @@ export type PlacingBoardView = {
   foot: FootView;
   /** "Ask if they can get elsewhere" has been tested as it is worded now. */
   askElsewhereTested: boolean;
+  /** What "Start a group" starts from. */
+  start: StartFacts;
 };
 
 // ---------------------------------------------------------------------------
@@ -648,6 +676,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       members,
       note: heading || noteLines.length > 0 ? { heading, lines: noteLines } : null,
       problems,
+      clashes: clashes.length,
       sizeBar: sizeBar(group.name, count, size),
     };
   }
@@ -716,7 +745,10 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       outlines: counted.groups,
       of: each === "all" ? notPlaced.length : null,
       split: each !== "all",
-      best: best ? (campus ? bestHereParts(slot, best.main, best.also) : bestAllParts(slot, best.main, notPlaced.length)) : null,
+      best: best
+        ? { ...(campus ? bestHereParts(slot, best.main, best.also) : bestAllParts(slot, best.main, notPlaced.length)), weekday: best.weekday, from: best.start, minutes: best.minutes }
+        : null,
+      slots: startCounts(freeNotPlaced, grid, minutes, each),
       notPlacedCount: listed.size,
       notPlacedLine: notPlacedLine(campus),
       // Nobody with no main campus on file is on a campus's list: they are under All, and a line says so.
@@ -771,6 +803,30 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     heldBackLine: notPlaced.some((person) => held(person.uid)) ? HELD_BACK_GET_NO_EMAIL : null,
     foot: { pills, sentence: pills.length > 0 ? footSentence({ notPlaced: stillToPlace, noRoom, empty }) : null },
     askElsewhereTested: input.askElsewhereTested,
+    start: startFactsOf(input, minutes),
+  };
+}
+
+/**
+ * What "Start a group" starts from: the next name and the lengths from the
+ * run's groups that still meet (as "Add a group" works them out), the
+ * intake's group size, the counted length, every half hour the grid covers,
+ * and the people who facilitate one of the run's groups.
+ */
+function startFactsOf(input: BoardInput, minutes: number): StartFacts {
+  const lengths = lengthOptions(input.groups.map((group) => ({ id: group.id, name: group.name, session: group.session })));
+  const shortest = lengths[0] ?? 60;
+  const starts: StartFacts["starts"] = [];
+  for (let at = Math.ceil(input.grid.startMinute / 30) * 30; at + shortest <= input.grid.endMinute; at += 30) {
+    starts.push({ value: minuteLabel(at), label: hourWords(at) });
+  }
+  return {
+    nextName: nextGroupName(input.groups.map((group) => group.name)),
+    places: groupSizeOf({ capacity: null }, input.peoplePerGroup),
+    lengths,
+    minutes,
+    starts,
+    facilitators: [...input.facilitators].sort(byName).map((each) => ({ uid: each.uid, name: each.name })),
   };
 }
 
