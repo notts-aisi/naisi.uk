@@ -72,29 +72,17 @@ export function freeConfirmPath(termId: string, intakeId: string): string {
 }
 
 /**
- * Whether a run's groups have gone out: Publish has told people their groups
- * (`courseRuns.allocationPublishedAt`, which every Publish stamps). Read off
- * the stored run as it is, since the run's reader does not carry it.
- */
-export function groupsHaveGoneOut(run: Record<string, unknown> | null | undefined): boolean {
-  return Boolean(run?.allocationPublishedAt);
-}
-
-/**
  * WHETHER A PERSON'S OWN APPLICATION PAGE OFFERS THE WAY TO THE PAGE ABOVE,
- * for a place they have said yes to (or an invitation they accepted): they
- * still hold it for placing, the run's groups have not gone out
- * (`groupsHaveGoneOut`, on the stored run, null with no run), and they are in
- * no group they have been told about (`inAGroup`). `seat` is their learner's
- * seat on the run as the caller read it. Once they have said yes, the place
- * is held whatever group the seat names, so no list of groups is asked.
+ * for a place they have said yes to (or an invitation they accepted): exactly
+ * while that page opens for them, which is while they hold the place for
+ * placing (`placingHoldOf`). Neither the run's first Publish nor a group they
+ * have been told about closes it: the page still opens then (naming no day to
+ * be placed by once they are in a group they were told about), so the step
+ * that says to check when they are free links to it. `seat` is their
+ * learner's seat on the run as the caller read it (null with no run, or a run
+ * that is gone). Once they have said yes, the place is held whatever group
+ * the seat names, so no list of groups is asked.
  */
-export function offersTheWayIn(
-  application: Pick<IntakeApplicationDoc, "result" | "reply"> | null,
-  seat: PlacingSeat | null,
-  inAGroup: boolean,
-  run: Record<string, unknown> | null,
-): boolean {
-  if (inAGroup || groupsHaveGoneOut(run)) return false;
+export function offersTheWayIn(application: Pick<IntakeApplicationDoc, "result" | "reply"> | null, seat: PlacingSeat | null): boolean {
   return placingHoldOf(application, seat, () => false, false) !== null;
 }

@@ -5,6 +5,7 @@ import { campusListOf, mainCampusOf, type MainCampus } from "@/lib/courses/campu
 import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../intakes/collections";
 import {
+  ADD_AN_HOUR_TO_CONFIRM,
   AVAILABILITY_GRID,
   isChangeableWeek,
   normaliseAvailability,
@@ -17,6 +18,7 @@ import {
   withWeekRight,
   readWeek,
   viewOf,
+  weekHasTime,
   type AvailabilityRecord,
   type CampusSave,
 } from "./model";
@@ -48,12 +50,12 @@ export const USUAL_MOVED =
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
 /**
- * "Yes, this is right" of a usual week with no time marked: the route's own
- * plain refusal, because a week with nothing in it says nothing to place a
- * person by. The page holds its button until a time is painted, so only a
- * request made by hand meets it.
+ * "Yes, this is right" of a usual week with no time marked: refused, because a
+ * week with nothing in it says nothing to place a person by. The same words
+ * the page shows beside its held button, so a request made by hand is told
+ * what the page tells everybody else.
  */
-export const NOTHING_TO_CONFIRM = "Could not save your usual week.";
+export const NOTHING_TO_CONFIRM = ADD_AN_HOUR_TO_CONFIRM;
 
 /**
  * THE MAIN CAMPUS A SAVE CARRIES: one of the three real campuses, or the
@@ -317,7 +319,7 @@ export async function confirmUsualWeek(
     stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (changed && changed.join("") !== record.usualWeek.days.join("")) record = withUsualWeek(record, changed, now);
     // An empty week is never confirmed: nothing is written, the week and the ticks included.
-    if (!record.usualWeek.days.some((day) => /[1-9a-f]/i.test(day))) throw new AvailabilityError(NOTHING_TO_CONFIRM);
+    if (!weekHasTime(record.usualWeek.days)) throw new AvailabilityError(NOTHING_TO_CONFIRM);
     record = withUsualRight(withCampuses(record, said, now), now);
     tx.set(ref, storedForm(record));
     return record;

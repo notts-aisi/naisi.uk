@@ -80,9 +80,8 @@ export type MeetingShown = {
  * sent with the place, null when it asked for none or once that day has gone (nothing lapses: both choices stay, and
  * the page asks as it does with no day). `inAGroup` is true once they hold a seat in one of the run's groups (staff
  * placed them) and Publish has told them about it: the page then promises no group "by email". `checkFree` is the
- * address of the page that asks whether their week is still right, once they have accepted, while they still hold
- * the place, the run's groups have not gone out and they are in no group they have been told about
- * (`offersTheWayIn`); null otherwise.
+ * address of the page that asks whether their week is still right, once they have accepted, exactly while that page
+ * opens for them (`offersTheWayIn`); null otherwise.
  */
 export type OfferShown = {
   firstName: string;
@@ -167,16 +166,16 @@ async function ownSeat(db: Firestore, runId: string | null, uid: string): Promis
 
 /**
  * The way from the person's own page to the one that asks whether their week is still right, for a place they said
- * yes to or an invitation they accepted: its address while `offersTheWayIn` says so, else null. The run as stored
- * says whether its groups have gone out; a run that is gone, or being destroyed, holds no seat and sends no group.
+ * yes to or an invitation they accepted: its address while that page opens for them (`offersTheWayIn`), else null.
+ * A run that is gone, or being destroyed, holds no seat, as the page reads it.
  */
 async function wayIn(db: Firestore, application: IntakeApplicationDoc, runId: string | null, known: OwnSeat | null): Promise<string | null> {
   const here = freeConfirmPath(application.termId, application.intakeId);
-  if (!runId || !isId(runId)) return offersTheWayIn(application, null, false, null) ? here : null;
+  if (!runId || !isId(runId)) return offersTheWayIn(application, null) ? here : null;
   const [runSnap, mine] = await Promise.all([db.collection("courseRuns").doc(runId).get(), known ?? ownSeat(db, runId, application.uid)]);
   const run = runSnap.exists ? ((runSnap.data() ?? {}) as Record<string, unknown>) : null;
-  if (!run || run.destroying === true) return offersTheWayIn(application, null, false, null) ? here : null;
-  return offersTheWayIn(application, mine.seat, mine.inAGroup, run) ? here : null;
+  if (!run || run.destroying === true) return offersTheWayIn(application, null) ? here : null;
+  return offersTheWayIn(application, mine.seat) ? here : null;
 }
 
 /** The first word of the name on the person's own application: what their page greets them by. */

@@ -13,7 +13,7 @@ import styles from "./free.module.css";
  *
  * The picture is for the eye and is hidden from a screen reader, which reads
  * the same times as a list instead, in the grid's own words ("Monday, free
- * 6pm to 8pm"), or that none are painted. Colour is never the only signal: a
+ * 2pm to 4pm"), or that none are painted. Colour is never the only signal: a
  * free cell is filled and an empty one is an outline.
  */
 export default function WeekShown({ grid, columns }: { grid: AvailabilityGrid; columns: DayColumns }) {

@@ -50,6 +50,22 @@ export function promisedGroupsDay(groupsGoOutOn: string | null | undefined, toda
 }
 
 /**
+ * THE DAY A PERSON WITH A PLACE IS TOLD THEY WILL BE PLACED IN A GROUP BY, on
+ * their own confirm page and in the email that links to it: for a place an
+ * offer sent, the day that offer promised (`result.groupsBy`); for any other
+ * place (an invitation, or one given by hand), the run's day its groups go
+ * out. Each only while it is today or later; null otherwise. `result` is the
+ * person's own result on the intake, or null.
+ */
+export function placeByDay(
+  result: { outcome: string; groupsBy: string | null } | null,
+  runGroupsGoOutOn: string | null,
+  todayKey: string,
+): string | null {
+  return result?.outcome === "accept" ? promisedGroupsDay(result.groupsBy, todayKey) : groupsGoOutDay(runGroupsGoOutOn, todayKey);
+}
+
+/**
  * The days a place can be sent with, or the one sentence that refuses it:
  * with no day for the groups to go out, or one already gone in London.
  */

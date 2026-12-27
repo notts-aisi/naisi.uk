@@ -216,7 +216,8 @@ const READERS = {
     why:
       "the page that asks a person with a place whether their week is still right: their own seat only, read by their " +
       "uid and never shown. A seat they left, were taken off or finished opens nothing; a seat in a group Publish has " +
-      "told them about stops the page naming a day they will be placed by; a seat nobody has told is as no seat",
+      "told them about stops the page naming a day they will be placed by; a seat nobody has told stops no day line " +
+      "and names no group to the person, though it still holds a place, as on the Everybody list",
   },
   "lib/courses/weekOne/door.ts": {
     kind: "told",

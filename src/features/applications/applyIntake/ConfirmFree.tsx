@@ -7,7 +7,7 @@ import AvailabilityStep from "@/features/applications/apply/AvailabilityStep";
 import { FREE_WORDS } from "@/features/applications/availability/words";
 import { CampusQuestions } from "@/features/courses/CampusChoice";
 import { useHydrated } from "@/hooks/useHydrated";
-import { AVAILABILITY_GRID } from "@/lib/applications/availability/model";
+import { ADD_AN_HOUR_TO_CONFIRM, AVAILABILITY_GRID, weekHasTime as hasTime } from "@/lib/applications/availability/model";
 import type { CampusAnswer } from "@/lib/courses/campus";
 import { campusFormOf, sameTicks, type CampusForm } from "@/lib/courses/campusForm";
 import { MAIN_CAMPUS_NEEDED_TO_SAVE, WEEK_FOR_TICKED_CAMPUSES } from "@/lib/courses/campusWords";
@@ -18,8 +18,6 @@ import WeekShown from "./WeekShown";
 import styles from "./free.module.css";
 
 const columnsOf = (days: readonly string[]): DayColumns => maskToColumns({ ...AVAILABILITY_GRID, days: [...days] }, AVAILABILITY_GRID);
-/** Whether a week has any time marked at all. */
-const hasTime = (days: readonly string[]): boolean => days.some((day) => /[1-9a-f]/i.test(day));
 const daysOf = (columns: DayColumns): string[] => columnsToMask(columns, AVAILABILITY_GRID).days;
 
 /** What the route answers: the record as it now stands, when the mark was made, or the refusal and the fresh week. */
@@ -45,8 +43,10 @@ type Answer = {
  *
  * A week with no time marked is never confirmed: the page opens with the
  * painting grid already out (as "Change my week" opens it), and "Yes, this is
- * right" cannot be pressed until a time is painted. Somebody who accepted an
- * invitation was asked no week, so this is how they usually arrive.
+ * right" cannot be pressed until a time is painted, with the line above it
+ * saying so ("Add at least one hour you’re free, then confirm."). Somebody
+ * who accepted an invitation was asked no week, so this is how they usually
+ * arrive.
  */
 export default function ConfirmFree({
   usual: drawn,
@@ -143,7 +143,9 @@ export default function ConfirmFree({
     }
   }
 
-  const status = line ?? (confirmedOn ? confirmedOnWords(confirmedOn) : "");
+  // A refusal first; then, while nothing is marked, why the button waits; then when they last confirmed.
+  const status = line ?? (nothingMarked ? ADD_AN_HOUR_TO_CONFIRM : confirmedOn ? confirmedOnWords(confirmedOn) : "");
+  const statusId = `${weekTitleId}-status`;
 
   return (
     <>
@@ -186,7 +188,7 @@ export default function ConfirmFree({
       ) : null}
 
       <div className={styles.foot}>
-        <p className={styles.status} role="status" data-ok={line ? "false" : "true"}>
+        <p id={statusId} className={styles.status} role="status" data-ok={line ? "false" : "true"}>
           {status}
         </p>
         <div className={styles.buttons}>
@@ -205,7 +207,15 @@ export default function ConfirmFree({
               {CHANGE_MY_WEEK}
             </HydratedUiButton>
           )}
-          <HydratedUiButton type="button" variant="primary" size="lg" fullWidth onClick={() => void confirm()} disabled={busy || nothingMarked}>
+          <HydratedUiButton
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={() => void confirm()}
+            disabled={busy || nothingMarked}
+            aria-describedby={nothingMarked ? statusId : undefined}
+          >
             {busy ? FREE_WORDS.saving : YES_THIS_IS_RIGHT}
           </HydratedUiButton>
         </div>

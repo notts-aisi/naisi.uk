@@ -21,9 +21,10 @@
  *    buttons, and "You confirmed this on" only while the mark counts for the
  *    place. Drawing it writes nothing.
  * 3. THE PRESS: what "Yes, this is right" sends, built one way.
- * 4. THE WAY IN: an accepted place's first step becomes the link while the
- *    place holds, the groups have not gone out and the person is in no group
- *    they were told about; an accepted invitation carries it too.
+ * 4. THE WAY IN: an accepted place's first step becomes the link exactly
+ *    while the page opens for the person, after the run's first Publish and
+ *    in a group they were told about too; an accepted invitation carries it
+ *    too.
  * 5. A PHONE: every control on the page is at least 44px, and the stylesheet
  *    ends with its phone blocks.
  */
@@ -105,6 +106,8 @@ const saveLib = await loadTs(join("features", "applications", "applyIntake", "fr
 const model = await loadTs(join("lib", "applications", "availability", "model.ts"));
 const campusForm = await loadTs(join("lib", "courses", "campusForm.ts"));
 const campusWords = await loadTs(join("lib", "courses", "campusWords.ts"));
+const outcomeLib = await loadTs(join("lib", "applications", "intakes", "apply", "outcome.ts"));
+const enrolments = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 
 for (const [uid, name] of [["cora", "Cora Hale"], ["dina", "Dina Ward"], ["ivy", "Ivy Moss"], ["lena", "Lena Ford"]]) {
   CAST[uid] ??= session(uid, "member", false, name);
@@ -290,28 +293,30 @@ describe("1. who gets the page", () => {
     assert.equal((await load("dina")).state, "page", "a seat on the run holds a place");
   });
 
-  test("the rule agrees with the Everybody list's, case by case", () => {
-    const groups = new Map([["live", { id: "live", name: "Group A" }]]);
+  test("the rule agrees with the Everybody list's, case by case, over every outcome, answer and seat status the records can hold", () => {
+    // The table is generated from the lists the normalisers themselves read by, so an outcome, an answer or a seat
+    // status added to one rule alone fails here; and each list is held to its normaliser, so a list cannot drift
+    // from what can be stored.
+    for (const outcome of outcomeLib.RESULT_OUTCOMES) assert.equal(outcomeLib.readResult({ ...accepted(), outcome })?.outcome, outcome, outcome);
+    assert.equal(outcomeLib.readResult({ ...accepted(), outcome: "something-new" }), null, "a result outside the list cannot be stored");
+    for (const answer of outcomeLib.REPLY_ANSWERS) assert.equal(outcomeLib.readReply(said(answer))?.answer, answer, answer);
+    assert.equal(outcomeLib.readReply(said("something-new")), null, "an answer outside the list cannot be stored");
+    for (const status of enrolments.ENROLMENT_STATUSES) {
+      assert.equal(enrolments.normalizeCourseEnrolment("e", { runId: "r", uid: "u", status, role: "learner" }).status, status, status);
+    }
+
+    const groups = new Map([["live", { id: "live", name: "A live group" }]]);
     const isLive = (id) => groups.has(id);
     const applications = [
       null,
       { result: null, reply: null },
-      { result: accepted(), reply: null },
-      { result: accepted(), reply: said("coming") },
-      { result: accepted(), reply: said("cannot") },
-      { result: { ...accepted(), outcome: "invitation" }, reply: null },
-      { result: { ...accepted(), outcome: "invitation" }, reply: said("accepted") },
-      { result: { ...accepted(), outcome: "invitation" }, reply: said("declined") },
-      { result: { ...accepted(), outcome: "not-this-time" }, reply: null },
+      ...outcomeLib.RESULT_OUTCOMES.flatMap((outcome) =>
+        [null, ...outcomeLib.REPLY_ANSWERS].map((answer) => ({ result: { ...accepted(), outcome }, reply: answer ? said(answer) : null })),
+      ),
     ];
     const seats = [
       null,
-      { status: "active", groupId: null },
-      { status: "active", groupId: "live" },
-      { status: "active", groupId: "archived" },
-      { status: "withdrawn", groupId: null },
-      { status: "removed", groupId: null },
-      { status: "completed", groupId: "live" },
+      ...enrolments.ENROLMENT_STATUSES.flatMap((status) => [null, "live", "archived"].map((groupId) => ({ status, groupId }))),
     ];
     let cases = 0;
     for (const application of applications) {
@@ -331,6 +336,7 @@ describe("1. who gets the page", () => {
       }
     }
     assert.equal(cases, applications.length * seats.length * 2);
+    assert.ok(cases >= 2 * (2 + 7 * 5) * (1 + 4 * 3), "every outcome with every answer, every seat status with every kind of group");
   });
 });
 
@@ -453,19 +459,39 @@ describe("2. what the page says", () => {
     world.db.poke("availability/bea", { usualWeek: CHANGED_WEEK });
     assert.equal((await load("bea")).confirmedOn, null, "the week changed since");
     // A place the run alone holds has no send on record: any mark that holds counts.
-    world.db.seed("availability/dina", model.storedForm(model.withUsualRight({ ...model.emptyRecord(), mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, t(-30))));
+    const dina = { ...model.emptyRecord(), usualWeek: { ...CHANGED_WEEK }, mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] };
+    world.db.seed("availability/dina", model.storedForm(model.withUsualRight(dina, t(-30))));
     assert.equal((await load("dina")).confirmedOn, "Sun 13 Dec");
+  });
+
+  test("a mark on a week with no time marked is no confirmation on the person's own page either, as staff read it", async () => {
+    reset(seed());
+    // Stamped on an empty week, as code before the route's refusal could write it.
+    const empty = { ...model.emptyRecord(), mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] };
+    world.db.seed("availability/dina", model.storedForm(model.withUsualRight(empty, t(3))));
+    assert.equal(model.usualMarkOf(model.normaliseAvailability(world.db.read("availability/dina"))).confirmedAt, t(3).toISOString(), "the mark is stored and holds");
+    assert.equal((await load("dina")).confirmedOn, null);
+    const shown = text((await draw(freePage, "dina")).html);
+    assert.ok(!shown.includes("You confirmed this on"), shown);
+    assert.ok(shown.includes("Add at least one hour you’re free, then confirm."), "the line beside the held button says why it waits");
   });
 
   test("a week with no time marked opens painting, and Yes, this is right waits for a time to be painted", async () => {
     reset(seed());
     // Ivy accepted an invitation, which asks for no week: she has nothing saved.
     assert.deepEqual((await load("ivy")).usual, model.emptyRecord().usualWeek.days);
-    const empty = text((await draw(freePage, "ivy")).html);
+    const drawn = (await draw(freePage, "ivy")).html;
+    const empty = text(drawn);
     assert.ok(empty.includes(words.YES_THIS_IS_RIGHT), empty);
     assert.ok(!empty.includes(words.CHANGE_MY_WEEK), "the grid is out already, as Change my week would put it");
+    assert.ok(empty.includes("Add at least one hour you’re free, then confirm."), "the line says why the button waits");
+    assert.equal(model.ADD_AN_HOUR_TO_CONFIRM, "Add at least one hour you’re free, then confirm.");
+    const held = /<button[^>]*aria-describedby="([^"]+)"[^>]*><span>Yes, this is right<\/span><\/button>/.exec(drawn);
+    assert.ok(held && /disabled=""/.test(held[0]), "the button is held, and described by that line");
+    assert.match(drawn, new RegExp(`<p id="${held[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*role="status"[^>]*>Add at least one hour`));
     const full = text((await draw(freePage, "bea")).html);
     assert.ok(full.includes(words.CHANGE_MY_WEEK), "a week with time in it opens read only");
+    assert.ok(!full.includes("Add at least one hour"), "said only while nothing is marked");
     const source = readFileSync(join(ROOT, "src", "features", "applications", "applyIntake", "ConfirmFree.tsx"), "utf8");
     assert.match(source, /useState\(\(\) => !hasTime\(drawn\)\)/, "opens painting on an empty week");
     assert.match(source, /disabled=\{busy \|\| nothingMarked\}/, "the button waits for a time");
@@ -520,7 +546,7 @@ describe("4. the way in, from the person's own application page", () => {
   const pageOf = (uid = "bea") =>
     mineLib.loadOwnApplicationPage(world.db, { uid, email: null, role: "member", displayName: NAMES[uid] }, TERM, INTAKE, NOW);
 
-  test("an accepted place's first step becomes the link while the groups have not gone out", async () => {
+  test("an accepted place's first step becomes the link", async () => {
     reset(seed());
     assert.equal((await pageOf()).outcome.offer.checkFree, HERE);
     const { html } = await draw(ownPage, "bea");
@@ -530,23 +556,33 @@ describe("4. the way in, from the person's own application page", () => {
     assert.ok(text(html).includes(outcomeWords.OFFER_STEPS[1]), "the second step stays");
   });
 
-  test("no link before they accept, after they give the place back, once groups have gone out, in a group they were told about, or after they left", async () => {
+  test("no link before they accept, after they give the place back, or after they left: the page does not open for them", async () => {
     reset(seed());
     assert.equal((await pageOf("ines")).outcome.offer.checkFree, null, "not accepted yet");
     const ines = await draw(ownPage, "ines");
     assert.ok(!ines.html.includes(HERE));
     assert.ok(text(ines.html).includes(outcomeWords.OFFER_STEPS[0]), "the step reads as it did");
     assert.equal((await pageOf("cora")).outcome.offer?.checkFree ?? null, null, "given back");
+    const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: null, status: "withdrawn", role: "learner" };
+    world.db.seed(seatPath("bea"), seat);
+    assert.equal((await pageOf()).outcome.offer.checkFree, null, "left the course");
+    assert.equal((await load("bea")).state, "missing");
+  });
+
+  test("the link stays after the run's first Publish and in a group they were told about, because the page still opens", async () => {
     reset(seed({ published: true }));
-    assert.equal((await pageOf()).outcome.offer.checkFree, null, "Publish has told people their groups");
+    assert.equal((await pageOf()).outcome.offer.checkFree, HERE, "Publish has told people their groups: a late acceptance still checks its week");
+    assert.equal((await load("bea")).state, "page");
     reset(seed());
     const seat = { runId: RUN.agiSpring, uid: "bea", courseId: "c", groupId: `${SPRING_GROUP}0`, status: "active", role: "learner" };
     world.db.seed(seatPath("bea"), { ...seat, allocatedEmailAt: t(4) });
-    assert.equal((await pageOf()).outcome.offer.checkFree, null, "in a group they were told about");
+    assert.equal((await pageOf()).outcome.offer.checkFree, HERE, "in a group they were told about");
+    const page = await load("bea");
+    assert.deepEqual([page.state, page.placeBy], ["page", null], "the page opens, naming no day to be placed by");
     world.db.seed(seatPath("bea"), { ...seat, allocatedEmailAt: null });
-    assert.equal((await pageOf()).outcome.offer.checkFree, HERE, "an untold seat is as no seat");
-    world.db.seed(seatPath("bea"), { ...seat, groupId: null, status: "withdrawn" });
-    assert.equal((await pageOf()).outcome.offer.checkFree, null, "left the course");
+    assert.equal((await pageOf()).outcome.offer.checkFree, HERE, "an untold seat");
+    reset(seed({ published: true }));
+    assert.equal((await pageOf("ivy")).outcome.checkFree, HERE, "an accepted invitation after Publish");
   });
 
   test("an accepted invitation carries the link; one not yet answered does not", async () => {
@@ -558,13 +594,17 @@ describe("4. the way in, from the person's own application page", () => {
     assert.equal((await pageOf("ivy")).outcome.checkFree, null);
   });
 
-  test("the link and the page agree: wherever the link is offered, the page opens", async () => {
-    for (const options of [{}, { published: true }, { groupsOut: null }]) {
+  test("the link and the page agree both ways: the link is offered exactly where the page opens", async () => {
+    const told = { runId: RUN.agiSpring, courseId: "c", groupId: `${SPRING_GROUP}0`, status: "active", role: "learner", allocatedEmailAt: t(4) };
+    for (const options of [{}, { published: true }, { groupsOut: null }, { over: { [seatPath("bea")]: { ...told, uid: "bea" } } }]) {
       reset(seed(options));
       for (const uid of ["bea", "ines", "cora", "ivy"]) {
         const page = await pageOf(uid);
         const link = page.outcome?.offer?.checkFree ?? page.outcome?.checkFree ?? null;
-        if (link) assert.equal((await load(uid)).state, "page", `${uid} ${JSON.stringify(options)}`);
+        const opens = (await load(uid)).state === "page";
+        // Somebody offered and not answered is never offered the link; the page opens for them only once staff seat them.
+        if (uid !== "ines") assert.equal(link !== null, opens, `${uid} ${JSON.stringify(options)}`);
+        else assert.equal(link, null);
       }
     }
   });
@@ -590,7 +630,8 @@ describe("5. on a phone", () => {
   });
 
   test("the buttons stay at the foot, the painting grid scrolls in its own box, and the stylesheet ends with its phone blocks", () => {
-    assert.match(css, /\.foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*var\(--app-bottom-inset, 0px\);/, "above the phone's bottom bar");
+    assert.match(css, /\.foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/, "at the foot: the page is outside the signed-in frame, with no bottom bar to clear");
+    assert.match(css, /\.status:empty\s*\{[^}]*position:\s*absolute;[^}]*clip-path:\s*inset\(50%\);/, "an empty line takes no space, and stays for a screen reader");
     assert.match(css, /\.foot\s*\{[^}]*background:\s*var\(--color-floor\);/, "with the floor behind it, so the page does not show through");
     assert.match(css, /\.paint\s*\{[^}]*overflow-x:\s*auto;/);
     assert.match(css, /@media \(max-width: 36rem\)[\s\S]*\}\s*$/);

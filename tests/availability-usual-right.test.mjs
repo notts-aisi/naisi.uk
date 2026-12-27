@@ -228,6 +228,17 @@ describe("the mark, as the model reads it", () => {
     assert.equal(model.usualConfirmedSince({ ...record, weekendCampuses: null }, null), null, "the weekend list not said");
     assert.equal(model.usualConfirmedSince({ ...record, weekdayCampuses: [], weekendCampuses: [] }, null), at.toISOString(), "said nowhere is said");
   });
+
+  test("a mark on a week with no time marked holds as a mark, and is never a confirmation, decided in the model", () => {
+    const at = new Date("2027-01-20T09:30:00Z");
+    // Stamped on an empty week, as code before the refusal could write it: the mark reads, the confirmation does not.
+    const record = model.withUsualRight(model.normaliseAvailability(OLD_RECORD(model.emptyRecord().usualWeek.days)), at);
+    assert.deepEqual(model.usualMarkOf(record), { confirmedAt: at.toISOString(), lost: false });
+    assert.equal(model.weekHasTime(record.usualWeek.days), false);
+    assert.equal(model.usualConfirmedSince(record, null), null, "no send on record");
+    assert.equal(model.usualConfirmedSince(record, new Date("2027-01-19T09:00:00Z")), null, "after the place was given");
+    assert.equal(model.weekHasTime(USUAL), true);
+  });
 });
 
 describe("the route, as every kind of caller", () => {
@@ -378,7 +389,8 @@ describe("the mark beside the other writers of the record", () => {
     asUser(person("pat", "member"));
     const empty = model.emptyRecord().usualWeek.days;
     const res = await press({ usual: empty, ...TICKS });
-    assert.deepEqual([res.status, res.body.error], [400, store.NOTHING_TO_CONFIRM]);
+    assert.deepEqual([res.status, res.body.error], [400, "Add at least one hour you’re free, then confirm."]);
+    assert.equal(store.NOTHING_TO_CONFIRM, "Add at least one hour you’re free, then confirm.");
     assert.equal(world.db.docs.has("availability/pat"), false, "no record is made");
     // Nor by painting the week empty on the page.
     world.db.docs.set("availability/pat", OLD_RECORD());

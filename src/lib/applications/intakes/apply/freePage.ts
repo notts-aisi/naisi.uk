@@ -4,7 +4,6 @@ import { AVAILABILITY_GRID, normaliseAvailability, readDays, usualConfirmedSince
 import { lengthFromGroups } from "@/lib/applications/handover/times";
 import { isId } from "@/lib/applications/keys";
 import type { CampusAnswer } from "@/lib/courses/campus";
-import { groupsGoOutDay } from "@/lib/courses/groupsGoOut";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { ShownCrest } from "@/lib/crests/resolve";
@@ -25,7 +24,7 @@ import type { SessionsMode } from "../model";
 import { normaliseIntakeSettings } from "../normalise";
 import { loadApplyContext, readerOf } from "./context";
 import { normaliseIntakeApplication } from "./normalise";
-import { promisedGroupsDay } from "./offerDays";
+import { placeByDay } from "./offerDays";
 import { placingHoldOf, type PlacingSeat } from "./placing";
 
 /**
@@ -146,11 +145,7 @@ export async function loadFreeConfirmPage(db: Firestore, uid: string, termId: st
   const today = londonDateKey(now);
   const result = application?.result ?? null;
   const sentPlace = result !== null && (result.outcome === "accept" || result.outcome === "invitation") ? result : null;
-  const placeBy = inAGroup
-    ? null
-    : sentPlace?.outcome === "accept"
-      ? promisedGroupsDay(sentPlace.groupsBy, today)
-      : groupsGoOutDay(run?.groupsGoOutOn ?? null, today);
+  const placeBy = inAGroup ? null : placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today);
 
   const record = normaliseAvailability(read(weekSnap));
   const confirmedAt = usualConfirmedSince(record, sentPlace?.sentAt ?? null);

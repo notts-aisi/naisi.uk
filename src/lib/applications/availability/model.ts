@@ -346,17 +346,37 @@ export function usualMarkOf(record: AvailabilityRecord): UsualMark {
 }
 
 /**
+ * Whether a week has any time marked at all: some quarter hour of some day
+ * free. Seven days of the grid as stored (hex), read as they are.
+ */
+export function weekHasTime(days: readonly string[]): boolean {
+  return days.some((day) => /[1-9a-f]/i.test(day));
+}
+
+/**
+ * What a person is told while their week has no time marked and "Yes, this is
+ * right" waits: beside the held button on their confirm page, and as the
+ * route's refusal of a request made by hand. Pure words, so the page and the
+ * route say the same.
+ */
+export const ADD_AN_HOUR_TO_CONFIRM = "Add at least one hour you’re free, then confirm.";
+
+/**
  * WHETHER THE PERSON HAS CONFIRMED THEIR WEEK FOR A PLACE, and when: the
  * instant of the usual week's mark when the mark holds (`usualMarkOf`), was
  * made AFTER the place was given (`givenAt`, the send of the offer or the
  * invitation; null for a place no send is on record for, when any mark that
- * holds counts), and both campus lists are said. Null otherwise. One
+ * holds counts), both campus lists are said, and the usual week has some time
+ * marked (`weekHasTime`: an empty week says nothing to place a person by, so a
+ * mark on one is never a confirmation, whoever reads it). Null otherwise. One
  * confirmation can serve two places in a term; one made before a place was
- * given never counts for it.
+ * given never counts for it. Every reader of "confirmed" asks this, the
+ * person's own page and the staff reader alike.
  */
 export function usualConfirmedSince(record: AvailabilityRecord, givenAt: Date | string | null): string | null {
   const { confirmedAt } = usualMarkOf(record);
   if (confirmedAt === null || record.weekdayCampuses === null || record.weekendCampuses === null) return null;
+  if (!weekHasTime(record.usualWeek.days)) return null;
   if (givenAt === null) return confirmedAt;
   const given = typeof givenAt === "string" ? new Date(givenAt) : givenAt;
   if (Number.isNaN(given.getTime())) return null;
