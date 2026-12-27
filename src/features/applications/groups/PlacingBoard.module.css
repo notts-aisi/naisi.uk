@@ -450,6 +450,7 @@
 
 .panelName {
   margin: 0;
+  outline: none;
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 600;

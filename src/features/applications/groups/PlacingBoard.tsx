@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
@@ -280,6 +280,16 @@ function Panel({
   const [note, setNote] = useState<string | null>(null);
   const [asked, setAsked] = useState<Record<string, unknown> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // Opening the panel takes the keyboard into it; closing it gives the keyboard back to the name pressed.
+  useEffect(() => {
+    const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    heading.current?.focus();
+    return () => {
+      if (pressed?.isConnected) pressed.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -314,7 +324,9 @@ function Panel({
     <aside className={styles.panel} aria-label={panelLabel(person.name)}>
       <div className={styles.panelHead}>
         <div className={styles.panelTitle}>
-          <h3 className={styles.panelName}>{person.name}</h3>
+          <h3 ref={heading} tabIndex={-1} className={styles.panelName}>
+            {person.name}
+          </h3>
           <span className={`${styles.line} ${styles.quiet}`}>{person.where}</span>
         </div>
         <button type="button" className={styles.close} onClick={onClose} aria-label={CLOSE}>
