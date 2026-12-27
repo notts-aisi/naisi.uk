@@ -71,7 +71,6 @@ const R = {
   allocate: await w.courseRoute("runs", "[runId]", "allocate"),
 };
 const words = await w.lib("courses", "takeOff", "intakeWords.ts");
-const takeOffWords = await w.lib("courses", "takeOff", "words.ts");
 const replies = await w.lib("applications", "intakes", "apply", "replyStore.ts");
 const replyRules = await w.lib("applications", "intakes", "apply", "replyRules.ts");
 const mine = await w.lib("applications", "intakes", "apply", "mine.ts");
@@ -101,7 +100,6 @@ const REPLIED_ON = at("2027-02-02T10:00:00Z");
 const SPRING = RUN.agiSpring;
 const SPRING_A = "agi-spring-2027-group-a__grp00011";
 const SPRING_B = "agi-spring-2027-group-b__grp00012";
-const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
 
 /** The team's reason a test types: a plain course fact, recognisable wherever it might leak. */
 const REASON = "Missed weeks one to three and did not answer two messages about the times.";
@@ -1026,6 +1024,5 @@ describe("9. the doors, and the lines by each reason box", () => {
     const leadDrawn = textOf(renderToStaticMarkup(createElement(IntakeQuestion, { ...{ intake: lead, boxId: "t", title: "", disabled: false, how: null, line: "", reason: "", surveyOn: false, flagKind: "none", flagDay: "", different: false, flagReason: "" }, onHow() {}, onLine() {}, onReason() {}, onSurvey() {}, onFlagKind() {}, onFlagDay() {}, onDifferent() {}, onFlagReason() {} })));
     assert.ok(!/For next time|Admins only|flag/i.test(leadDrawn), leadDrawn);
     assert.ok(leadDrawn.includes("Leave out anything about health. Write this as if the person may read it."), leadDrawn);
-    void takeOffWords;
   });
 });
