@@ -191,7 +191,7 @@ export const NO_PROMISED_DAY = "This offer named no day for their group, so it c
 /** Withdraw on an offer that asked for no day: the email names one. */
 export const NO_REPLY_BY_TO_WITHDRAW = "This offer asked for no day to reply by, so it can’t be withdrawn.";
 /** Withdraw on somebody already seated in a group. */
-export const SEATED_NO_WITHDRAW = "They are in a group on this course’s run, so this offer can’t be withdrawn. Take them off the run first.";
+export const SEATED_NO_WITHDRAW = "They are in a group on this course, so this offer can’t be withdrawn. Take them off the course first.";
 export const WITHDRAW_NEEDS_REASON = "Say why you are withdrawing it, for the team.";
 export const WITHDRAW_NEEDS_MESSAGE = "The email goes with your message to them. Write it first.";
 export const WITHDRAW_REASON_TOO_LONG = "Keep the reason to 500 characters or fewer.";
