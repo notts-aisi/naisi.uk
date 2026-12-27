@@ -1141,6 +1141,35 @@ const BUILT = new Map([
       from: "one application's own page: the review pages' path the server handed over and the applicant's account id, encoded. Nothing anybody typed",
     },
   ],
+  // ADDED (December 2026): an intake's one Applications tab, its row of views and its Offers.
+  [
+    "src/features/applications/intakeReview/IntakeReviewScreen.tsx",
+    {
+      built: ["`${paths.page}?view=batches`"],
+      from: "the Review page's own address, which the page builds from the term's and the intake's ids in the address, encoded, and a fixed view's name. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/viewsRow.ts",
+    {
+      built: ["`${base}/${path}`"],
+      from: "an intake's own address, built by its pages from the term's and the intake's ids in the address, encoded, and one of six fixed paths under it. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/intakeReview/OffersScreen.tsx",
+    {
+      built: ["row.href", "row.href", "row.href"],
+      from: "one application's own page, built by `loadOffersView` from the term's and the intake's ids and the applicant's account id, each encoded. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/decide/offers.ts",
+    {
+      built: ["pageOf(app.uid)", "pageOf(each.uid)"],
+      from: "one application's own page under the intake's address, from the term's and the intake's ids and the applicant's account id, each encoded. Nothing anybody typed",
+    },
+  ],
   [
     "src/features/applications/intakeReview/OneApplication.tsx",
     {

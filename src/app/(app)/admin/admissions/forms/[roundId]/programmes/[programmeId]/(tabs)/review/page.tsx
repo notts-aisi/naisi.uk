@@ -1,24 +1,36 @@
 import IntakeReviewScreen from "@/features/applications/intakeReview/IntakeReviewScreen";
+import ApplicationsViews from "@/features/applications/intakeReview/ApplicationsViews";
+import { reviewViewFor, rowViewOfReview } from "@/features/applications/intakeReview/viewsRow";
 import EarlyRoundHead from "@/features/applications/intakeReview/EarlyRoundHead";
 import { readEarlyRound } from "@/lib/applications/intakes/review/earlyRound";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
-import { intakeRoleFor, readIntakeList, readReviewSetup } from "@/lib/applications/intakes/review/read";
+import { readApplicationsCounts } from "@/lib/applications/intakes/review/applicationsCounts";
+import { intakeRoleFor, readIntakeList, readReviewSetup, type SetupView } from "@/lib/applications/intakes/review/read";
+import type { AllView, QueueView } from "@/lib/applications/intakes/review/project";
 import { joinsByInvitation } from "@/lib/applications/intakes/review/world";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
 
 /**
- * An intake's Review tab: "All applications" and "Reviewers and batches" for
- * its deciders (admins and the course's lead), "My queue" for everybody who
- * reviews. A reviewer is drawn "My queue" alone. Above it, for the deciders
- * alone and once the early deadline has passed, the early round is named
- * (`readEarlyRound`).
+ * An intake's Review page, under its Applications tab: "All applications",
+ * "Reviewers and batches" and "Email by stage" for its deciders (admins and
+ * the course's lead), "My queue" (the row's "To review") for everybody who
+ * reviews. A reviewer is drawn "My queue" alone, with no row of views. Above
+ * it, for the deciders alone: the row of the tab's six views
+ * (`ApplicationsViews`), and once the early deadline has passed, the early
+ * round, named (`readEarlyRound`).
  *
- * Server-rendered on the Admin SDK for its first view, through the same
- * reader the GET route uses, which asks who the caller is on THIS intake
- * before it reads an application. Somebody with no role on it, and a
+ * EACH VIEW IS AN ADDRESS: `?view=mine`, `?view=all`, `?view=batches` or
+ * `?view=emails`, read for the caller's role (`reviewViewFor`): a decider is
+ * shown All applications when the address names no view, as this page always
+ * opened for them; a reviewer is shown their queue whatever it names.
+ *
+ * Server-rendered on the Admin SDK for the view the address names, and that
+ * view alone, through the same readers the GET routes use, which ask who the
+ * caller is on THIS intake before they read an application. Every view opened
+ * after that is fetched (`servedViews.ts`). Somebody with no role on it, and a
  * programme of Autumn's combined form, are shown the same "there is no
  * programme here", and so is everybody on a course people join by
  * invitation, which takes no applications.
@@ -29,10 +41,12 @@ import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
  */
 export default async function IntakeReviewPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ roundId: string; programmeId: string }>;
+  searchParams?: Promise<{ view?: string | string[] }>;
 }) {
-  const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
+  const [{ roundId, programmeId }, query, user] = await Promise.all([params, searchParams ?? Promise.resolve({} as { view?: string | string[] }), requireAdmissionsPage()]);
   const db = getAdminDb();
   if (!db || !isAddressableId(roundId) || !isAddressableId(programmeId)) return <NoProgrammeHere roundId={roundId} />;
   // A course people join by invitation takes no applications: this is not its page.
@@ -40,22 +54,37 @@ export default async function IntakeReviewPage({
   const role = await intakeRoleFor(db, user, roundId, programmeId);
   if (!role) return <NoProgrammeHere roundId={roundId} />;
   const decider = role === "admin" || role === "lead";
-  const first = await readIntakeList(db, user, roundId, programmeId, decider ? "all" : "queue", NO_FILTERS);
-  if (!first.ok) return <NoProgrammeHere roundId={roundId} />;
-  const setup = decider ? await readReviewSetup(db, user, roundId, programmeId) : null;
+  const view = reviewViewFor(decider, query?.view);
+  // The first paint of the view the address names, and of no other.
+  let initialAll: AllView | null = null;
+  let initialQueue: QueueView | null = null;
+  let initialSetup: SetupView | null = null;
+  if (view === "all" || view === "mine") {
+    const first = await readIntakeList(db, user, roundId, programmeId, view === "all" ? "all" : "queue", NO_FILTERS);
+    if (!first.ok) return <NoProgrammeHere roundId={roundId} />;
+    if (first.value.view.kind === "all") initialAll = first.value.view;
+    else initialQueue = first.value.view;
+  } else if (view === "batches") {
+    const setup = await readReviewSetup(db, user, roundId, programmeId);
+    if (!setup.ok) return <NoProgrammeHere roundId={roundId} />;
+    initialSetup = setup.value;
+  }
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/review`;
-  // For its deciders, once the early deadline has passed: the early round, named.
+  // For its deciders: the tab's views with their numbers, and once the early deadline has passed, the early round, named.
+  const counts = decider ? await readApplicationsCounts(db, user, roundId, programmeId) : null;
   const early = decider ? await readEarlyRound(db, user, roundId, programmeId, new Date()) : null;
   return (
     <>
-    {early ? <EarlyRoundHead lines={early} /> : null}
-    <IntakeReviewScreen
-      paths={{ api: `/api/admissions/${base}`, page: `/admin/admissions/${base}` }}
-      role={role}
-      initialAll={first.value.view.kind === "all" ? first.value.view : null}
-      initialSetup={setup && setup.ok ? setup.value : null}
-      initialQueue={first.value.view.kind === "queue" ? first.value.view : null}
-    />
+      {counts ? <ApplicationsViews roundId={roundId} programmeId={programmeId} current={rowViewOfReview(view)} counts={counts} /> : null}
+      {early ? <EarlyRoundHead lines={early} /> : null}
+      <IntakeReviewScreen
+        paths={{ api: `/api/admissions/${base}`, page: `/admin/admissions/${base}` }}
+        role={role}
+        view={view}
+        initialAll={initialAll}
+        initialSetup={initialSetup}
+        initialQueue={initialQueue}
+      />
     </>
   );
 }

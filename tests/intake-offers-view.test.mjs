@@ -10,14 +10,59 @@
  *     Ready to send, sent, on hold, an interview with and without a day, after
  *     an interview then a decision, a record that cannot be read, and their
  *     words and tones.
+ *  2. WHO READS IT (`loadOffersView`): an admin and the intake's lead; its
+ *     reviewer is told it is not theirs and handed nothing of it; the lead of
+ *     the term's other intake, a facilitator of the run, a member, a view-as
+ *     session, a programme of the combined form and a course people join by
+ *     invitation are told nothing; the reader's own application is never a
+ *     row.
+ *  3. WHAT IT SAYS, from a world seeded through the real writers: every pill
+ *     state with its line, the line under each name, the order "what needs
+ *     you first", the head's sentence and its variants, the filters and the
+ *     search, the waiting list in its order, no address anywhere, and how
+ *     many documents one load reads.
+ *  4. THE PAGE, drawn: its words exactly, for each reader; the row of views
+ *     with Offers on screen.
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { INTAKE, TERM } from "./lib/intakeApplyWorld.mjs";
-import { makeWorld } from "./lib/handoverWorld.mjs";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, setPath, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { AGI, CAST, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
 
-const made = makeWorld("__intakeOffersView");
-const { lib } = made;
+/** Mon 25 Jan 2027, noon in London: a week after the first places went, with one day to reply by gone. */
+const NOW = new Date("2027-01-25T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const STYLES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const stylesheets = () => {
+  const found = new Set();
+  for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) found.add(specifier);
+  return [...found];
+};
+globalThis.__offersH = createElement;
+const made = makeWorld("__intakeOffersView", [
+  [
+    "next/navigation",
+    "export function redirect(to) { throw Object.assign(new Error('NEXT_REDIRECT'), { to }); }\n" +
+      "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }\n" +
+      "export function useRouter() { return { replace() {}, push() {}, refresh() {}, back() {} }; }\n" +
+      "export function usePathname() { return '/admin'; }\n" +
+      "export function useSelectedLayoutSegment() { return 'offers'; }\n" +
+      "export function useSearchParams() { return new URLSearchParams(); }",
+  ],
+  ["next/link", "export default ({ href, className, children, prefetch, scroll, ...rest }) => globalThis.__offersH('a', { href, className, ...rest }, children);"],
+  ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],
+  ...stylesheets().map((specifier) => [specifier, STYLES]),
+]);
+const { world, lib, loadTs } = made;
 
 const standsLib = await lib("applications", "intakes", "decide", "offerStands.ts");
 const decisionLib = await lib("applications", "intakes", "review", "decision.ts");
@@ -127,5 +172,459 @@ describe("1. the Course review and Decision pills", () => {
     for (const table of [COURSE_REVIEW_PILL, DECISION_PILL, PLACE_PILL, GROUP_PILL]) {
       for (const word of Object.values(table)) assert.match(word, /^[A-Z][a-z ,]+$/, word);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The world: an intake with everybody somewhere on the way to a place
+// ---------------------------------------------------------------------------
+
+const offersLib = await lib("applications", "intakes", "decide", "offers.ts");
+const storeLib = await lib("applications", "intakes", "decide", "store.ts");
+const sendLib = await lib("applications", "intakes", "decide", "sendOne.ts");
+const interviewLib = await lib("applications", "intakes", "decide", "interview.ts");
+const readLib = await lib("applications", "intakes", "decide", "read.ts");
+const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const countsLib = await lib("applications", "intakes", "review", "applicationsCounts.ts");
+const wordsLib = await lib("applications", "intakes", "decide", "offersWords.ts");
+const filterLib = await loadTs(join("features", "applications", "intakeReview", "offersFilter.ts"));
+const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
+const OffersPage = (await loadTs(join(HUB, "offers", "page.tsx"))).default;
+
+const PEOPLE = {
+  bea: "Bea Lindqvist",
+  ines: "Ines Carvalho",
+  cora: "Cora Hale",
+  dina: "Dina Ward",
+  eli: "Eli Moss",
+  omar: "Omar Haddad",
+  tariq: "Tariq Mensah",
+  nina: "Nina Petrova",
+  amara: "Amara Okafor",
+  dev: "Dev Patel",
+  sofia: "Sofia Rossi",
+  hugo: "Hugo Brandt",
+  yusuf: "Yusuf Demir",
+};
+for (const [uid, name] of Object.entries(PEOPLE)) CAST[uid] = CAST[uid] ?? session(uid, "member", false, name);
+CAST.rahul = CAST.rahul ?? session("rahul", "member", false, "Rahul Mehta");
+
+const sentApp = (uid, name, sentAt, extra = {}) => ({
+  termId: TERM, intakeId: INTAKE, uid, courseId: null, email: `${uid}@example.com`, displayName: name, via: "form",
+  stage: "sent", answers: { [OWN_A]: { explain: "something" } }, sharedSnapshot: null,
+  sentAt, afterDeadline: false, createdAt: sentAt, updatedAt: sentAt, ...extra,
+});
+const reviewPath = (uid, reviewer) => `intakeReviews/${TERM}__${INTAKE}__${uid}__${reviewer}`;
+const review = (uid, reviewer, score) => ({ termId: TERM, intakeId: INTAKE, applicantUid: uid, reviewerUid: reviewer, scores: { [`${OWN_A}.explain`]: score }, submittedAt: t(3), createdAt: t(2), updatedAt: t(3) });
+
+const KINDS = ["accept", "lets-talk", "interview", "another-course", "invitation", "waiting-list", "not-this-time", "reversal", "second-place"];
+function testedSettings(replyBy) {
+  const emailTests = {};
+  for (const kind of KINDS) emailTests[kind] = { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) };
+  return { termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests, outcomeWording: {}, questionsLockedAt: null, offerReplyBy: replyBy };
+}
+
+const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00041";
+
+/** Everybody sent an application on Wed 13 Jan; Dev a day later. Bea, Cora, Ines and Eli were read twice. */
+function baseSeed() {
+  // Applications open on fixed days around the suite's clock, so nothing here reads the machine's own.
+  const seed = applySeed({ intake: { opensAt: new Date("2027-01-04T09:00:00Z"), applyBy: new Date("2027-01-31T23:59:00Z") } });
+  seed[setPath(OWN_A)].questions[0].scored = true;
+  for (const [uid, name] of Object.entries(PEOPLE)) {
+    seed[appPath(uid)] = sentApp(uid, name, uid === "dev" ? t(2) : t(1));
+    seed[`users/${uid}`] = seed[`users/${uid}`] ?? userDoc(CAST[uid]);
+  }
+  // The intake's lead applied to their own course: never a row of their own view.
+  seed[appPath("tess")] = sentApp("tess", "Tess Okoro", t(1));
+  // A started application: not one the committee reads.
+  seed[appPath("nobody")] = { ...sentApp("nobody", "Nell Carter", null), stage: "started" };
+  for (const uid of ["bea", "ines", "cora", "dina", "eli", "omar", "nina", "amara", "sofia"]) seed[reviewPath(uid, "lloyd")] = review(uid, "lloyd", 4);
+  seed[reviewPath("tariq", "lloyd")] = review("tariq", "lloyd", 4);
+  seed[reviewPath("tariq", "tess")] = review("tariq", "tess", 3);
+  // Saved for later and not submitted: Dev is still not read.
+  seed[reviewPath("dev", "lloyd")] = { ...review("dev", "lloyd", 2), submittedAt: null };
+  seed[settingsPath(INTAKE)] = testedSettings("2027-02-03");
+  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-08", groupsGoOutOn: "2027-02-03" });
+  // A facilitator of the intake's run, with no role on the intake.
+  seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({ runId: RUN.agiSpring, name: "Spring Tuesdays", facilitatorUids: ["rahul"] });
+  seed["users/rahul"] = userDoc(CAST.rahul);
+  return seed;
+}
+
+const as = (uid) => CAST[uid] ?? made.sessionOf(uid);
+const decide = (uid, change, at = t(4)) => storeLib.changeDecision(world.db, as("tess"), TERM, INTAKE, uid, change, at);
+const send = (uid, at) => sendLib.sendDecision(world.db, as("tess"), TERM, INTAKE, uid, { message: "" }, at);
+const outcome = (name) => ({ kind: "decide", outcome: name, message: "", suggestedIntakeId: null });
+
+/** The world as the view is read in it, built through the writers a decider presses. */
+async function seeded() {
+  made.reset(baseSeed());
+  const ok = (answer, what) => assert.equal(answer.ok, true, `${what}: ${JSON.stringify(answer)}`);
+  // Places: Bea, Cora and Dina asked to answer by Wed 3 Feb; Ines by Wed 20 Jan, which has passed.
+  for (const uid of ["bea", "cora", "dina"]) {
+    ok(await decide(uid, outcome("accept")), uid);
+    ok(await send(uid, uid === "bea" ? t(6) : t(5)), uid);
+  }
+  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-01-20" });
+  ok(await decide("ines", outcome("accept")), "ines");
+  ok(await send("ines", t(6)), "ines");
+  world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-03" });
+  // Cora said she is coming; Dina that she can't make it.
+  world.db.poke(appPath("cora"), { reply: { answer: "coming", at: t(8), reason: "" } });
+  world.db.poke(appPath("dina"), { reply: { answer: "cannot", at: t(9), reason: "" } });
+  // Eli: a place decided and waiting in Ready to send.
+  ok(await decide("eli", outcome("accept")), "eli");
+  // The waiting list: Omar first, Tariq second.
+  for (const [uid, at] of [["omar", t(6)], ["tariq", t(7)]]) {
+    ok(await decide(uid, outcome("waiting-list")), uid);
+    ok(await send(uid, at), uid);
+  }
+  // Nina: invited to interview on Thu 4 Feb, 2pm.
+  ok(
+    await interviewLib.inviteToInterview(world.db, as("tess"), TERM, INTAKE, { uid: "nina", message: "Come and talk to us.", meeting: { at: new Date("2027-02-04T14:00:00Z"), mode: "in-person", place: "Room B12, the library", link: "" }, seen: null }, t(6)),
+    "nina",
+  );
+  // Amara: not this time, told. Hugo: declined, nobody emailed. Sofia: on hold.
+  for (const [uid, name] of [["amara", "not-this-time"], ["hugo", "decline"]]) {
+    ok(await decide(uid, outcome(name)), uid);
+    ok(await send(uid, t(6)), uid);
+  }
+  ok(await decide("sofia", { kind: "hold", reason: "Ask about their week", lookAgainOn: null }), "sofia");
+  // Yusuf: a decision that cannot be read.
+  world.db.seed(`intakeDecisions/${TERM}__${INTAKE}__yusuf`, { termId: TERM, intakeId: INTAKE, uid: "yusuf", outcome: "lapsed" });
+  return world.db;
+}
+
+async function load(who, { now = NOW, intakeId = INTAKE, termId = TERM } = {}) {
+  return offersLib.loadOffersView(world.db, as(who), termId, intakeId, now);
+}
+const rowOf = (view, uid) => view.rows.find((row) => row.uid === uid);
+const pills = (row) => [row.pills.review.label, row.pills.decision.label, row.pills.place.label, row.pills.group.label];
+const lines = (row) => [row.pills.review.line, row.pills.decision.line, row.pills.place.line, row.pills.group.line];
+
+// ---------------------------------------------------------------------------
+// 2. Who reads it
+// ---------------------------------------------------------------------------
+
+describe("2. who reads the Offers view", () => {
+  test("an admin and the intake's lead; the lead never finds their own application, an admin does", async () => {
+    await seeded();
+    const lead = await load("tess");
+    const admin = await load("zach");
+    assert.equal(lead.status, "ok");
+    assert.equal(admin.status, "ok");
+    assert.ok(!lead.view.rows.some((row) => row.uid === "tess"), "the lead's own application");
+    assert.ok(admin.view.rows.some((row) => row.uid === "tess"));
+    // Neither reads a started application.
+    for (const view of [lead.view, admin.view]) assert.ok(!view.rows.some((row) => row.uid === "nobody"));
+    assert.equal(lead.view.rows.length, Object.keys(PEOPLE).length);
+  });
+
+  test("its reviewer is told it is not theirs, with no key of the view; everybody else is told nothing; nothing is written", async () => {
+    await seeded();
+    const before = made.everything();
+    assert.deepEqual(await load("lloyd"), { status: "reviewer" });
+    for (const who of ["nadia", "rahul", "bea", "nobody", "claudia"]) assert.deepEqual(await load(who), { status: "none" }, who);
+    // A view-as session (an admin's, so the session is the person viewed), even one viewing the lead or the reviewer.
+    world.viewAs = true;
+    try {
+      for (const who of ["tess", "lloyd"]) assert.deepEqual(await load(who), { status: "none" }, `view-as ${who}`);
+    } finally {
+      world.viewAs = false;
+    }
+    // A programme of Autumn's combined form, an intake that is not there, and ids that are not ids.
+    assert.deepEqual(await load("zach", { termId: ROUND, intakeId: AGI }), { status: "none" });
+    assert.deepEqual(await load("claudia", { termId: ROUND, intakeId: AGI }), { status: "none" });
+    assert.deepEqual(await load("zach", { intakeId: "no-such-intake" }), { status: "none" });
+    assert.deepEqual(await load("zach", { intakeId: "a/b" }), { status: "none" });
+    assert.equal(made.everything(), before, "reading wrote something");
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a course people join by invitation has no offers: an admin and its own lead are told nothing", async () => {
+    await seeded();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    for (const who of ["zach", "nadia"]) assert.deepEqual(await load(who, { intakeId: INTAKE_TWO }), { status: "none" }, who);
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.joinMode`]: "invitation" });
+    for (const who of ["zach", "tess", "lloyd"]) assert.deepEqual(await load(who), { status: "none" }, who);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. What it says
+// ---------------------------------------------------------------------------
+
+describe("3. what the Offers view says", () => {
+  test("every pill state and its line, from what the writers stored", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    const expect = {
+      bea: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Reply by Wed 3 Feb", "Timings by Wed 3 Feb"]],
+      ines: [["Read", "Accepted", "Emailed, no answer", "Not emailed"], [null, null, "Was due Wed 20 Jan", "Timings by Wed 3 Feb"]],
+      cora: [["Read", "Accepted", "Accepted", "Not emailed"], [null, null, null, "Timings by Wed 3 Feb"]],
+      dina: [["Read", "Accepted", "Declined", "Not emailed"], [null, null, "On Thu 21 Jan", null]],
+      eli: [["Read", "Accepted", "Not emailed", "Not emailed"], [null, null, null, null]],
+      omar: [["Read", "Waiting list", "Not emailed", "Not emailed"], [null, null, null, null]],
+      tariq: [["Read", "Waiting list", "Not emailed", "Not emailed"], [null, null, null, null]],
+      nina: [["Read", "Interview", "Not emailed", "Not emailed"], [null, "Thu 4 Feb, 2pm", null, null]],
+      amara: [["Read", "Turned down", "Not emailed", "Not emailed"], [null, null, null, null]],
+      dev: [["Not read", "None yet", "Not emailed", "Not emailed"], [null, null, null, null]],
+      sofia: [["Read", "None yet", "Not emailed", "Not emailed"], [null, null, null, null]],
+      hugo: [["Not read", "Turned down", "Not emailed", "Not emailed"], [null, null, null, null]],
+      yusuf: [["Not read", "None yet", "Not emailed", "Not emailed"], [null, null, null, null]],
+    };
+    for (const [uid, [words, under]] of Object.entries(expect)) {
+      const row = rowOf(view, uid);
+      assert.deepEqual(pills(row), words, uid);
+      assert.deepEqual(lines(row), under, uid);
+    }
+    // The tones: grey until it applies, amber while it waits on somebody, green when done, red when it ended.
+    const tones = (uid) => Object.values(rowOf(view, uid).pills).map((pill) => pill.tone);
+    assert.deepEqual(tones("ines"), ["success", "success", "warning", "neutral"]);
+    assert.deepEqual(tones("dina"), ["success", "success", "danger", "neutral"]);
+    assert.deepEqual(tones("nina"), ["success", "warning", "neutral", "neutral"]);
+    assert.deepEqual(tones("amara"), ["success", "danger", "neutral", "neutral"]);
+    assert.deepEqual(tones("dev"), ["neutral", "neutral", "neutral", "neutral"]);
+    // Past the day to reply by is still amber, and its line is said strongly; no other line is.
+    assert.equal(rowOf(view, "ines").pills.place.strong, true);
+    assert.ok(view.rows.every((row) => Object.values(row.pills).every((pill) => pill.strong === (row.uid === "ines" && pill === row.pills.place))));
+  });
+
+  test("the line under each name", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    const said = Object.fromEntries(view.rows.map((row) => [row.uid, row.line]));
+    assert.deepEqual(said, {
+      bea: "Early decision, Mon 18 Jan",
+      ines: "Early decision, Mon 18 Jan",
+      cora: "Early decision, Sun 17 Jan",
+      dina: "Early decision, Sun 17 Jan",
+      eli: "In Ready to send",
+      omar: "First on the waiting list",
+      tariq: "Second on the waiting list",
+      nina: "Invited Mon 18 Jan",
+      amara: "Told Mon 18 Jan",
+      dev: "Applied Thu 14 Jan",
+      sofia: "Applied Wed 13 Jan",
+      hugo: "Decided Mon 18 Jan, no email",
+      yusuf: "Applied Wed 13 Jan",
+    });
+    assert.deepEqual([1, 2, 3, 10, 11, 12, 21, 22, 23, 101].map(wordsLib.onTheWaitingList), [
+      "First on the waiting list", "Second on the waiting list", "Third on the waiting list", "Tenth on the waiting list",
+      "11th on the waiting list", "12th on the waiting list", "21st on the waiting list", "22nd on the waiting list", "23rd on the waiting list", "101st on the waiting list",
+    ]);
+  });
+
+  test("what needs you first: past the day, then waiting for an answer, then Ready to send, then an interview and the waiting list, then nothing decided, then accepted, then the rest", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    assert.deepEqual(view.rows.map((row) => row.uid), ["ines", "bea", "eli", "nina", "omar", "tariq", "sofia", "yusuf", "dev", "cora", "amara", "hugo", "dina"]);
+    // Two past the day: the earliest due first. Two waiting: the earliest day to reply by first.
+    world.db.poke(appPath("bea"), { "result.replyBy": "2027-01-18" });
+    assert.deepEqual((await load("tess")).view.rows.slice(0, 2).map((row) => row.uid), ["bea", "ines"]);
+    world.db.poke(appPath("bea"), { "result.replyBy": "2027-02-01" });
+    world.db.poke(appPath("cora"), { reply: null, "result.replyBy": "2027-01-30" });
+    assert.deepEqual((await load("tess")).view.rows.slice(0, 3).map((row) => row.uid), ["ines", "cora", "bea"]);
+  });
+
+  test("the head: who has not answered about their place, and the places left counting those ready to send; each variant", async () => {
+    await seeded();
+    // 24 places; Bea, Ines and Cora hold one (Dina gave hers back); Eli's waits in Ready to send.
+    assert.equal((await load("tess")).view.head, "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.");
+    assert.equal(wordsLib.offersHead(1, { left: 1, ready: 0 }), "1 person hasn’t answered about their place. 1 place is left.");
+    assert.equal(wordsLib.offersHead(0, { left: 0, ready: 2 }), "Nobody has a place waiting for their answer. No places are left, counting the 2 ready to send.");
+    assert.equal(wordsLib.offersHead(3, { left: -1, ready: 1 }), "3 people haven’t answered about their place. 1 more place is offered than there are, counting the 1 ready to send.");
+    assert.equal(wordsLib.offersHead(3, { left: -2, ready: 0 }), "3 people haven’t answered about their place. 2 more places are offered than there are.");
+    // No number of places set: the first sentence alone.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.places`]: null });
+    assert.equal((await load("tess")).view.head, "2 people haven’t answered about their place.");
+  });
+
+  test("the filters list each pill's states, every row's state is one of them, and the search looks at names alone", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    assert.deepEqual(
+      view.filters.map((filter) => [filter.label, filter.options.map((option) => option.label)]),
+      [
+        ["Course review", ["Not read", "Read"]],
+        ["Decision", ["None yet", "Waiting list", "Interview", "Accepted", "Turned down"]],
+        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined"]],
+        ["Group", ["Not emailed"]],
+      ],
+    );
+    for (const filter of view.filters) {
+      for (const row of view.rows) assert.ok(filter.options.some((option) => option.value === row.pills[filter.key].state), `${row.uid} ${filter.key}`);
+    }
+    const shown = (chosen, search = "") => view.rows.filter((row) => filterLib.offerRowShows(row, { ...filterLib.NOTHING_CHOSEN, ...chosen }, search)).map((row) => row.uid);
+    assert.equal(shown({}).length, view.rows.length);
+    assert.deepEqual(shown({ review: "not-read" }), ["yusuf", "dev", "hugo"]);
+    assert.deepEqual(shown({ decision: "waiting-list" }), ["omar", "tariq"]);
+    assert.deepEqual(shown({ decision: "accepted", place: "emailed" }), ["ines", "bea"]);
+    assert.deepEqual(shown({ place: "declined" }), ["dina"]);
+    assert.deepEqual(shown({ group: "not-told" }).length, view.rows.length);
+    assert.deepEqual(shown({}, "  LIND "), ["bea"]);
+    assert.deepEqual(shown({ decision: "none" }, "dev"), ["dev"]);
+    // Names alone: an address or an answer finds nobody.
+    assert.deepEqual(shown({}, "example.com"), []);
+    assert.deepEqual(shown({}, "something"), []);
+  });
+
+  test("the waiting list under the table: in its order, how often each was read and their average, and the way to their application", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    const base = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
+    assert.deepEqual(view.waiting, [
+      { uid: "omar", name: "Omar Haddad", position: 1, read: "Read once, average 4.0.", href: `${base}/review/applications/omar` },
+      { uid: "tariq", name: "Tariq Mensah", position: 2, read: "Read twice, average 3.5.", href: `${base}/review/applications/tariq` },
+    ]);
+    assert.deepEqual([wordsLib.readAndAverage(0, null), wordsLib.readAndAverage(1, null), wordsLib.readAndAverage(3, "2.7"), wordsLib.readAndAverage(5, "3.0")], [
+      "Not read yet.", "Read once, not scored.", "Read three times, average 2.7.", "Read 5 times, average 3.0.",
+    ]);
+    // Offered a place from it: off the list, and the next moves up.
+    assert.equal((await decide("omar", outcome("accept"), t(9))).ok, true);
+    assert.equal((await send("omar", t(9))).ok, true);
+    const after = (await load("tess")).view;
+    assert.deepEqual(after.waiting.map((row) => [row.uid, row.position]), [["tariq", 1]]);
+    assert.equal(rowOf(after, "tariq").line, "First on the waiting list");
+  });
+
+  test("no address anywhere in what it hands on, for the lead and an admin", async () => {
+    await seeded();
+    for (const who of ["tess", "zach"]) {
+      const text = JSON.stringify((await load(who)).view);
+      assert.doesNotMatch(text, /@/, who);
+      assert.doesNotMatch(text, /something|Come and talk to us|Ask about their week|Room B12/, `${who}: an answer, a message, a reason or a place`);
+    }
+  });
+
+  test("the row of views' numbers come with it: To review while the intake takes applications, and Ready to send as its page counts it", async () => {
+    await seeded();
+    const { view } = await load("tess");
+    const ready = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.ready.length;
+    assert.equal(ready, 1);
+    assert.equal(view.counts.ready, ready);
+    // Dev and Yusuf still to be read or decided, the lead's own application aside.
+    assert.equal(view.counts.toReview, 2);
+    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, {}, NOW), view.counts);
+    assert.deepEqual(await countsLib.readApplicationsCounts(world.db, as("tess"), TERM, INTAKE, { ready }, NOW), view.counts);
+    // Its reviewer, and anybody else, is handed no numbers.
+    for (const who of ["lloyd", "nadia", "bea"]) assert.equal(await countsLib.readApplicationsCounts(world.db, as(who), TERM, INTAKE, {}, NOW), null, who);
+    // Once applications are switched off, To review is not counted, as the menu does not count it.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applications`]: "closed" });
+    assert.equal((await load("tess")).view.counts.toReview, null);
+  });
+
+  test("one load reads the intake once: what it reads for an intake of sixty applications", async () => {
+    await seeded();
+    for (let n = 0; n < 60 - Object.keys(PEOPLE).length - 1; n += 1) {
+      const uid = `extra${String(n).padStart(2, "0")}`;
+      world.db.seed(appPath(uid), sentApp(uid, `Extra Person ${n}`, t(1)));
+    }
+    const before = world.db.stats.reads;
+    const answer = await load("zach");
+    const reads = world.db.stats.reads - before;
+    assert.equal(answer.status, "ok");
+    assert.equal(answer.view.rows.length, 60);
+    // Read operations, each a document or a query: the term asked twice before anything else (is it joined by
+    // invitation; the caller's role), then one read of the intake (its term, its question sets, its run, its
+    // settings, and one query each for its applications, reviews, decisions and the term's rankings), the day its
+    // groups go out, and the saved answers of the one started application. To review is counted over the same read.
+    // None of them grows with the number of applications. A change here is a change to what one load costs: say why.
+    assert.equal(reads, 12);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The page, drawn
+// ---------------------------------------------------------------------------
+
+const textOf = (html) =>
+  html
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+async function draw(who, params = { roundId: TERM, programmeId: INTAKE }) {
+  world.user = who ? { ...made.sessionOf(who), admissionsReviewer: true } : null;
+  try {
+    const html = renderToStaticMarkup(await OffersPage({ params: Promise.resolve(params) }));
+    return { html, text: textOf(html), to: null };
+  } catch (err) {
+    if (err?.message === "NEXT_REDIRECT") return { html: "", text: "", to: err.to };
+    throw err;
+  }
+}
+
+describe("4. the page, drawn", () => {
+  test("for the lead: the row of views with Offers on screen, the head, the filters, the table and the waiting list, in their words", async () => {
+    await seeded();
+    const { html, text } = await draw("tess");
+    const base = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
+    // The row of views, Offers on screen, with To review's and Ready to send's numbers.
+    const row = /<nav[^>]*aria-label="Views"[^>]*>([\s\S]*?)<\/nav>/.exec(html)[1];
+    assert.equal(textOf(row), "To review 2 All applications Ready to send 1 Offers Email by stage Questions");
+    assert.match(row, new RegExp(`<a href="${base}/offers"[^>]*aria-current="page"[^>]*>Offers</a>`));
+    for (const words of [
+      "Where everybody stands",
+      "2 people haven’t answered about their place. 20 places are left, counting the 1 ready to send.",
+      "Find a person",
+      "Course review Any Not read Read",
+      "Decision Any None yet Waiting list Interview Accepted Turned down",
+      "Place Any Not emailed Emailed, no answer Accepted Declined",
+      "Group Any Not emailed",
+      "Name Course review Decision Place Group",
+      "Ines Carvalho Early decision, Mon 18 Jan Course review Read Decision Accepted Place Emailed, no answer Was due Wed 20 Jan Group Not emailed Timings by Wed 3 Feb",
+      "Nina Petrova Invited Mon 18 Jan Course review Read Decision Interview Thu 4 Feb, 2pm Place Not emailed Group Not emailed",
+      "Showing 13 of 13, what needs you first. Applicants never see this.",
+      "Waiting list 2 Each has been emailed to say so. Offer a place from here by hand, when there’s one to give.",
+      "Omar Haddad Read once, average 4.0. Invite to interview : Omar Haddad Offer a place : Omar Haddad",
+      "Tariq Mensah Read twice, average 3.5.",
+    ]) {
+      assert.ok(text.includes(words), `the page lacks: ${words}`);
+    }
+    // Every name opens that person's application; nothing else of the hub is linked but the row of views.
+    assert.match(html, new RegExp(`<a href="${base}/review/applications/ines"[^>]*>Ines Carvalho</a>`));
+    assert.ok(!text.includes("Show more"), "every row is drawn");
+    // Nothing the lead may not read: no address, no answer, no reason, no score but the waiting list's average.
+    assert.doesNotMatch(html, /@|something|Ask about their week|Room B12/);
+    assert.ok(!/—|–/.test(text), "no dash");
+  });
+
+  test("past the first page: Show more, and how many are shown of how many", async () => {
+    await seeded();
+    for (let n = 0; n < 20; n += 1) world.db.seed(appPath(`extra${n}`), sentApp(`extra${n}`, `Extra Person ${n}`, t(1)));
+    const { text } = await draw("zach");
+    assert.ok(text.includes("Showing 25 of 34, what needs you first. Applicants never see this."), text.slice(-400));
+    assert.ok(text.includes("Show more"));
+  });
+
+  test("its reviewer is sent to Review in the words of the pages that are not theirs; everybody else is told there is no programme here", async () => {
+    await seeded();
+    const reviewer = await draw("lloyd");
+    assert.ok(reviewer.text.includes("Offers are for the lead and admins This course’s lead and admins decide its applications and follow each offer. You can still read the applications."), reviewer.text);
+    assert.match(reviewer.html, new RegExp(`href="/admin/admissions/forms/${TERM}/programmes/${INTAKE}/review"[^>]*>Go to Review<`));
+    assert.doesNotMatch(reviewer.text, /Where everybody stands|Bea|Omar/);
+    for (const who of ["nadia", "claudia"]) {
+      const drawn = await draw(who);
+      assert.ok(drawn.text.includes("There is no programme here"), who);
+      assert.doesNotMatch(drawn.text, /Bea|Omar/, who);
+    }
+    // A programme of Autumn's combined form: an admin and its own lead alike.
+    for (const who of ["zach", "claudia"]) assert.ok((await draw(who, { roundId: ROUND, programmeId: AGI })).text.includes("There is no programme here"), who);
+    // A view-as session viewing the lead.
+    world.viewAs = true;
+    try {
+      assert.ok((await draw("tess")).text.includes("There is no programme here"));
+    } finally {
+      world.viewAs = false;
+    }
+    // Signed out, and a member: the admissions tree sends them away before anything is read.
+    assert.equal((await draw(null)).to, "/dashboard");
+    assert.equal((await draw("bea")).to, "/dashboard");
   });
 });

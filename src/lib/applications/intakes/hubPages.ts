@@ -20,6 +20,8 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "review",
   "review/applications/[uid]",
   "ready",
+  // The Applications tab's Offers view: where everybody invited stands, for the intake's deciders.
+  "offers",
   "form",
   "people",
   "people/[uid]",

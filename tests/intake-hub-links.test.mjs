@@ -480,8 +480,10 @@ describe("3. each link a page draws to another of an intake's pages", () => {
         .map((href) => href.slice(INTAKE_PATH.length + 1));
     fresh();
     // CHANGED ON PURPOSE: an intake's own Settings tab is last from the day the intake exists.
+    // CHANGED ON PURPOSE (December 2026): Review, Ready to send and Application form are one tab, Applications, which
+    // opens Review; its pages draw the rest as a row of views (held in the test below).
     for (const who of ["tess", "zach"]) {
-      assert.deepEqual(await tabs(who), ["home", "review", "ready", "people", "groups", "weeks", "form", "attendance", "coursework", "messages", "surveys", "settings"], who);
+      assert.deepEqual(await tabs(who), ["home", "review", "people", "groups", "weeks", "attendance", "coursework", "messages", "surveys", "settings"], who);
       const surveys = await draw(who, await page("(tabs)", "surveys", "page.tsx"), PARAMS);
       assert.equal(surveys.to, `${INTAKE_PATH}/surveys/before`, who);
     }
@@ -490,9 +492,58 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     const before = seed();
     before[`courseRuns/${SPRING}`] = { ...before[`courseRuns/${SPRING}`], status: "draft", allocationPublishedAt: null };
     fresh(before);
-    assert.deepEqual(await tabs("tess"), ["home", "review", "ready", "people", "groups", "weeks", "form", "settings"]);
+    assert.deepEqual(await tabs("tess"), ["home", "review", "people", "groups", "weeks", "settings"]);
     // The guided page that sets an intake up opens for one, and is never a tab.
     assert.ok(INTAKE_HUB_PAGES.has("set-up"));
     assert.ok(!(await tabs("zach")).includes("set-up"));
+  });
+  test("the Applications tab's row of views: on each of its four pages, its six links in their order, each opening for its deciders; a reviewer is drawn no row", async () => {
+    fresh();
+    const ROW = [
+      ["To review", "review?view=mine"],
+      ["All applications", "review?view=all"],
+      ["Ready to send", "ready"],
+      ["Offers", "offers"],
+      ["Email by stage", "review?view=emails"],
+      ["Questions", "form"],
+    ];
+    const rowOf = (html) => {
+      const nav = /<nav[^>]*aria-label="Views"[^>]*>([\s\S]*?)<\/nav>/.exec(html);
+      return nav ? [...nav[1].matchAll(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map(([, href, inner]) => [inner.replace(/<[^>]*>[^<]*<\/span>/g, "").replace(/<[^>]*>/g, "").trim(), href.replace(/&amp;/g, "&")]) : null;
+    };
+    const current = (html) => /<a[^>]*aria-current="page"[^>]*>([^<]*)/.exec(/<nav[^>]*aria-label="Views"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "")?.[1]?.trim() ?? null;
+    const pages = [
+      ["review", {}, "All applications"],
+      ["review", { view: "mine" }, "To review"],
+      ["review", { view: "emails" }, "Email by stage"],
+      ["review", { view: "batches" }, "All applications"],
+      ["ready", {}, "Ready to send"],
+      ["offers", {}, "Offers"],
+      ["form", {}, "Questions"],
+    ];
+    for (const who of ["tess", "zach"]) {
+      for (const [segment, query, on] of pages) {
+        const drawn = await draw(who, await page("(tabs)", segment, "page.tsx"), PARAMS, { searchParams: query });
+        const row = rowOf(drawn.html);
+        assert.deepEqual(row?.map(([label, href]) => [label, href.slice(INTAKE_PATH.length + 1)]), ROW, `${who} on ${segment} ${JSON.stringify(query)}`);
+        assert.equal(current(drawn.html), on, `${who} on ${segment} ${JSON.stringify(query)}`);
+        // Every link of the row opens for them.
+        for (const [, href] of row) {
+          const resolved = resolve(href);
+          assert.ok(resolved?.matched && INTAKE_HUB_PAGES.has(resolved.matched.path), href);
+          const opened = await drawAt(who, resolved);
+          assert.ok(!opened.text.includes(NO_PROGRAMME), `${who}: ${href}`);
+        }
+      }
+    }
+    // The reviewer: their queue, with no row of views and no way to another view, whatever the address asks.
+    for (const view of [undefined, "all", "emails", "batches"]) {
+      const drawn = await draw("lloyd", await page("(tabs)", "review", "page.tsx"), PARAMS, { searchParams: view ? { view } : {} });
+      assert.equal(rowOf(drawn.html), null, String(view));
+      assert.ok(!/\?view=/.test(drawn.html), String(view));
+      assert.ok(drawn.text.includes("My queue"), String(view));
+    }
+    // A combined form's Review answers as before: no row.
+    assert.equal(rowOf((await draw("zach", await page("(tabs)", "review", "page.tsx"), { roundId: ROUND, programmeId: AGI })).html), null);
   });
 });

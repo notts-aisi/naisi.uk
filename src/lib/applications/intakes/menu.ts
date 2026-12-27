@@ -7,6 +7,7 @@ import type { MenuProgramme, MenuTerm } from "../programmes/menu";
 import { roleOnIntake, type IntakeRole } from "./access";
 import { readEveryTerm } from "./load";
 import { keptIntakeWaiting, whoOf } from "./menuCounts";
+import { reviewIsCounted } from "./model";
 import { intakeViewOf, termStartKey, type TermRead } from "./view";
 
 /**
@@ -72,7 +73,7 @@ export function intakesListedFor(user: SessionUser, read: TermRead, now: Date): 
       intakeId,
       name: entry.shortName.trim() || entry.name.trim(),
       role,
-      counts: status === "open" || status === "past-deadline",
+      counts: reviewIsCounted(status),
     });
   }
   return out.filter((each) => each.name !== "");

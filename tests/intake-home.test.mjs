@@ -390,10 +390,13 @@ const labels = (tabs) => tabs.map((tab) => tab.label);
 describe("2. the tabs", () => {
   test("an intake's bar: Home first, then a tab only once its page opens for an intake and it has something in it", () => {
     // CHANGED ON PURPOSE: an intake's own Settings tab is last, from the day the intake exists.
+    // CHANGED ON PURPOSE (December 2026): Review, Ready to send and Application form are one tab, Applications, whose
+    // pages (Offers among them) draw their own row of views; it opens Review.
     const setUp = tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6 });
-    assert.deepEqual(labels(setUp), ["Home", "Review", "Ready to send", "People", "Weeks", "Application form", "Settings"]);
+    assert.deepEqual(labels(setUp), ["Home", "Applications", "People", "Weeks", "Settings"]);
     const offered = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 0, weeks: 6 });
-    assert.deepEqual(labels(offered), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Settings"]);
+    assert.deepEqual(labels(offered), ["Home", "Applications", "People", "Groups", "Weeks", "Settings"]);
+    assert.equal(offered[1].segment, "review", "Applications opens Review");
     // A group already there has something in it before any offer.
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 2, weeks: 6 })).includes("Groups"));
     // From the day groups go out the delivery tabs join, each only once its page opens for an intake.
@@ -403,33 +406,55 @@ describe("2. the tabs", () => {
     }
     for (const tab of out) assert.ok(hubPages.INTAKE_HUB_PAGES.has(tab.segment), `${tab.segment} is drawn for an intake and does not open for one`);
     // Every page of the four opens for an intake now, so all four join on that day, in a combined form's order.
-    assert.deepEqual(labels(out), ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
+    assert.deepEqual(labels(out), ["Home", "Applications", "People", "Groups", "Weeks", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
     // Before that day none of them is drawn, but for the one whose page is on screen.
     assert.ok(!labels(offered).some((label) => ["Attendance", "Coursework", "Messages", "Surveys"].includes(label)));
     assert.deepEqual(
       labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 2, weeks: 6, current: "surveys" })),
-      ["Home", "Review", "Ready to send", "People", "Groups", "Weeks", "Application form", "Surveys", "Settings"],
+      ["Home", "Applications", "People", "Groups", "Weeks", "Surveys", "Settings"],
     );
     // No Overview, and not a combined form's Settings: an intake's Settings is its own page.
     assert.ok(!out.some((tab) => tab.segment === "overview" || tab.segment === "setup"));
     assert.equal(out[out.length - 1].segment, "settings");
     // The page on screen keeps its tab.
     assert.ok(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "groups" })).includes("Groups"));
-    // A reviewer: Review alone, as today.
-    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: true, groupsOut: true, groups: 5, weeks: 6 })), ["Review"]);
+    // A reviewer: Applications alone, over their own queue.
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: true, groupsOut: true, groups: 5, weeks: 6 })), ["Applications"]);
+    assert.deepEqual(tabList.intakeTabs({ groupsOpen: false, offerSent: true, groupsOut: true, groups: 5, weeks: 6 }).map((tab) => tab.segment), ["review"]);
+  });
+
+  test("Applications carries the number it is given, for its deciders and a reviewer alike, and is the current tab on each of its four pages", () => {
+    const counted = (tabs) => tabs.find((tab) => tab.label === "Applications")?.count;
+    assert.equal(counted(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, applications: 9 })), 9);
+    assert.equal(counted(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, applications: 4 })), 4);
+    // No number given: none drawn, never a nought.
+    assert.equal(counted(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, applications: null })), undefined);
+    assert.equal(counted(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6 })), undefined);
+    for (const page of ["review", "ready", "offers", "form"]) {
+      assert.equal(tabList.intakeTabKey(page), "review", page);
+      assert.ok(hubPages.INTAKE_HUB_PAGES.has(page), `${page} opens for an intake`);
+    }
+    for (const page of ["home", "people", "groups", "weeks", "settings", "surveys"]) assert.equal(tabList.intakeTabKey(page), page, page);
+    assert.equal(tabList.intakeTabKey(null), null);
+    assert.deepEqual([...tabList.APPLICATIONS_PAGES].sort(), ["form", "offers", "ready", "review"]);
+    // The bar draws its current tab by that key.
+    const source = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeTabs.tsx"), "utf8");
+    assert.match(source, /current=\{intakeTabKey\(active\) \?\? ""\}/);
   });
 
   test("a course people join by invitation takes no applications: no Review or Application form on its bar, and Ready to send stays, where its invitation email is tested", () => {
     const invited = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: true, groups: 1, weeks: 20, invitation: true });
     assert.deepEqual(labels(invited), ["Home", "Ready to send", "People", "Groups", "Weeks", "Attendance", "Coursework", "Messages", "Surveys", "Settings"]);
     // Even with one of those pages on screen.
-    assert.ok(!tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "review", invitation: true }).some((tab) => ["review", "form"].includes(tab.segment)));
+    assert.ok(!tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "review", invitation: true }).some((tab) => ["review", "offers", "form"].includes(tab.segment)));
     assert.ok(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: true }).some((tab) => tab.segment === "ready"));
-    // A course people apply to keeps all three.
-    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: false })).slice(0, 3), ["Home", "Review", "Ready to send"]);
-    // A reviewer, whose one tab is Review, is drawn none on such a course; on a course people apply to, Review.
+    // A course people apply to keeps its Applications tab (CHANGED ON PURPOSE, December 2026: one tab over the three).
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: false })).slice(0, 3), ["Home", "Applications", "People"]);
+    // A reviewer, whose one tab is Applications, is drawn none on such a course; on a course people apply to, Applications.
     assert.deepEqual(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, invitation: true }), []);
-    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, invitation: false })), ["Review"]);
+    assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: false, offerSent: false, groupsOut: false, groups: null, weeks: null, invitation: false })), ["Applications"]);
+    // Even given a number, an invited course has no Applications tab.
+    assert.ok(!labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 1, weeks: 6, invitation: true, applications: 3 })).includes("Applications"));
   });
 
   test("the bar, wider than its row, starts at Home whenever the current tab fits beside it, else just before the current tab", () => {
@@ -1304,11 +1329,12 @@ describe("5. the Courses page", () => {
     // Its home's head says the same.
     const head = await drawLayout("zach", on(INTAKE_TWO));
     assert.match(head.text, /Setting up · Joined by invitation/);
-    // Its bar draws no Review or Application form, and each of those addresses, typed in, answers as a page that is
-    // not for this course does, for an admin and its lead; the course people apply to keeps both.
-    for (const segment of ["review", "form"]) assert.doesNotMatch(head.html, new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/${segment}"`), segment);
+    // Its bar draws no Review, Offers or Application form, and each of those addresses, typed in, answers as a page
+    // that is not for this course does, for an admin and its lead; the course people apply to keeps all three.
+    for (const segment of ["review", "offers", "form"]) assert.doesNotMatch(head.html, new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/${segment}"`), segment);
     const HUB_TABS = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
-    for (const segment of ["review", "form"]) {
+    // ADDED (December 2026): Offers, the Applications tab's fourth page, answers the same.
+    for (const segment of ["review", "offers", "form"]) {
       const Page = (await w.loadTs(join(HUB_TABS, segment, "page.tsx"))).default;
       for (const who of ["zach", "nadia"]) {
         const drawn = await w.draw(Page, who, on(INTAKE_TWO));

@@ -824,6 +824,15 @@ const ROUND_SURFACES = {
     why:
       "an intake's Ready to send, On hold and Interviews, for its deciders; its reviewer is sent to its Review as every page of an intake sends them. A programme of Autumn's combined form is drawn 'there is no programme here': it has no intake whose decisions wait to be sent",
   },
+  // ADDED (December 2026): an intake's Offers, a view of its one Applications tab.
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Offers, through loadOffersView, which reads a per-course term and answers nothing for a combined form",
+    why:
+      "an intake's Offers, where everybody whose application it reads stands, for its deciders; its reviewer is sent to its Review as every page of an intake sends them. A programme of Autumn's combined form is drawn 'there is no programme here': it has no intake whose offers to follow",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
     kind: "form",
     perCourse: "serves",
@@ -5717,6 +5726,29 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why: "an intake's Ready to send tab for its deciders, through readReadyToSend and readEarlyRound, and its reviewer turned away through intakeRoleFor",
+    },
+  ],
+  // ADDED (December 2026): an intake's Offers, and the two numbers of its Applications tab.
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers/page.tsx",
+    { doors: [], why: "an intake's Offers for its deciders, through loadOffersView, and its reviewer turned away; it hands on a drawing and nothing of the term" },
+  ],
+  [
+    "src/lib/applications/intakes/decide/offers.ts",
+    {
+      doors: ["loadOffersView"],
+      why:
+        "where everybody an intake reads stands, for its deciders alone: the role from the term alone (readRoleOnIntake), " +
+        "then the intake through loadWorld; hands on names, the words of each pill and numbers, never the term",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/review/applicationsCounts.ts",
+    {
+      doors: [],
+      why:
+        "the two numbers of an intake's Applications tab for its deciders (To review through readIntakeWaiting, Ready to " +
+        "send over loadWorld) and the stage they are counted at (loadApplyContext); hands on two numbers and nothing else",
     },
   ],
   [

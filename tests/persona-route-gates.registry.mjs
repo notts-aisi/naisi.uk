@@ -6265,6 +6265,13 @@ export const PAGES = {
       "The admissions tree's gate, then the programme layout's and the page's own: an intake's Ready to send tab is drawn for an admin and its lead, its reviewer is sent to its Review in the words every page of an intake uses, and a programme the caller has no role on, one that does not exist, and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
   },
+  // ADDED (December 2026): an intake's Offers, a view of its one Applications tab.
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Offers is drawn for an admin and its lead, its reviewer is sent to its Review in the words every page of an intake uses, and a programme the caller has no role on, one that does not exist, a course people join by invitation, a view-as session and a programme of Autumn's combined form all render 'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -9732,6 +9739,15 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready": (() => {
     const base = programmePage("the intake's Ready to send tab.");
     const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: the tab is drawn 'there is no programme here'.`);
+    return {
+      another: { ...base.another, admin: combined("An admin") },
+      theirs: { ...base.theirs, lead: combined("The programme's own lead") },
+    };
+  })(),
+  // ADDED (December 2026): an intake's Offers, a view of its one Applications tab.
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/offers": (() => {
+    const base = programmePage("the intake's Offers.");
+    const combined = (who) => c("noProgramme", `${who}, but the world's programmes are on Autumn's combined form, which has no intake: the view is drawn 'there is no programme here'.`);
     return {
       another: { ...base.another, admin: combined("An admin") },
       theirs: { ...base.theirs, lead: combined("The programme's own lead") },

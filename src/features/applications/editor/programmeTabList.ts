@@ -10,7 +10,9 @@
  *
  * AN INTAKE'S OWN BAR (`intakeTabs`) is drawn in its place for an intake of
  * a per-course term: Home first, then a tab only once its page opens for an
- * intake (`INTAKE_HUB_PAGES`) and it has something in it.
+ * intake (`INTAKE_HUB_PAGES`) and it has something in it. Its Review, Ready
+ * to send, Offers and Application form pages are one tab there,
+ * Applications (`APPLICATIONS_PAGES`).
  */
 import { INTAKE_HUB_PAGES } from "@/lib/applications/intakes/hubPages";
 
@@ -22,6 +24,7 @@ export type Tab = {
     | "applications"
     | "review"
     | "ready"
+    | "offers"
     | "form"
     | "people"
     | "groups"
@@ -79,7 +82,7 @@ export function programmeTabs(input: TabInput): Tab[] {
 
 /** What an intake's bar is drawn from: who is reading, and what the intake's records say it has. */
 export type IntakeTabInput = {
-  /** An admin or the intake's lead. False for a reviewer, who is shown Review alone (nothing on a course joined by invitation). */
+  /** An admin or the intake's lead. False for a reviewer, who is shown Applications alone (nothing on a course joined by invitation). */
   groupsOpen: boolean;
   /** A place or an invitation has been sent on the intake. */
   offerSent: boolean;
@@ -93,6 +96,8 @@ export type IntakeTabInput = {
   current?: string | null;
   /** People join it by invitation: it takes no applications, so it has no Review or Application form. It keeps Ready to send. */
   invitation?: boolean;
+  /** The number beside Applications: the menu's "Review N" for this reader, or null to draw none. */
+  applications?: number | null;
 };
 
 /**
@@ -108,12 +113,21 @@ export function tabRowStart(rowWidth: number, current: { left: number; right: nu
 }
 
 /**
- * The tabs of the applications a course people join by invitation does not
- * have. Ready to send is not one of them: the email that invites somebody to
- * such a course is tested on its own Ready to send, and an invitation to it
- * waits there to be sent.
+ * THE PAGES OF AN INTAKE'S ONE APPLICATIONS TAB: To review, All applications
+ * and Email by stage (the views of `review`), Ready to send, Offers and
+ * Questions (`form`). The tab opens `review` and is the current tab on each.
  */
-const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "form"]);
+export const APPLICATIONS_PAGES: ReadonlySet<string> = new Set(["review", "ready", "offers", "form"]);
+
+/**
+ * The key an intake's bar draws its current tab by, for the page on screen:
+ * Applications on each of its pages. A course people join by invitation has
+ * no Applications tab, so its Ready to send is its own.
+ */
+export function intakeTabKey(segment: string | null, invitation = false): string | null {
+  if (invitation) return segment;
+  return segment !== null && APPLICATIONS_PAGES.has(segment) ? "review" : segment;
+}
 
 /** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
 const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
@@ -128,12 +142,14 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  * keeps the name it has on a combined form, and is drawn only when (a) its
  * page opens for an intake and (b) it has something in it:
  *
- *  - Review, Ready to send, People, Weeks and Application form: always, as
- *    their pages hold the intake's setting up (its reviewers and batches, its
- *    email tests, its staff, its week plan, its questions); but a course
- *    people join by invitation takes no applications, so it has no Review
- *    or Application form. It keeps Ready to send, where its invitation
- *    email is tested;
+ *  - Applications, People and Weeks: always, as their pages hold the
+ *    intake's setting up (its reviewers and batches, its email tests, its
+ *    questions, its staff, its week plan). Applications is ONE tab over four
+ *    pages (`APPLICATIONS_PAGES`): it opens Review, carries the number the
+ *    menu's "Review N" gives this reader, and its pages draw their own row of
+ *    views. A course people join by invitation takes no applications, so it
+ *    has no Applications tab; in its place it keeps Ready to send as a tab
+ *    of its own, where its invitation email is tested;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
  *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
@@ -142,24 +158,23 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *  - Settings, last: from the day the intake exists. An intake's Settings is
  *    its own page (`settings`); a combined form's (`setup`) is unchanged.
  *
- * No Overview (Home is the intake's first page). A reviewer is shown Review
- * alone, as today, and nothing on a course people join by invitation, which
- * has no Review.
+ * No Overview (Home is the intake's first page). A reviewer is shown
+ * Applications alone, over their own queue, and nothing on a course people
+ * join by invitation.
  */
 export function intakeTabs(input: IntakeTabInput): Tab[] {
-  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null, invitation = false } = input;
-  if (!groupsOpen) return invitation ? [] : [{ segment: "review", label: "Review" }];
-  const tabs: Tab[] = [
-    { segment: "home", label: "Home" },
-    { segment: "review", label: "Review" },
-    { segment: "ready", label: "Ready to send" },
-    { segment: "people", label: "People" },
-  ];
+  const { groupsOpen, offerSent, groupsOut, groups, weeks, current = null, invitation = false, applications = null } = input;
+  // A course people join by invitation: Ready to send alone, where its invitation email is tested.
+  const applicationsTab: Tab = invitation
+    ? { segment: "ready", label: "Ready to send" }
+    : { segment: "review", label: "Applications", ...(typeof applications === "number" ? { count: applications } : {}) };
+  if (!groupsOpen) return invitation ? [] : [applicationsTab];
+  const tabs: Tab[] = [{ segment: "home", label: "Home" }, applicationsTab, { segment: "people", label: "People" }];
   if (offerSent || (groups ?? 0) > 0 || current === "groups") tabs.push({ segment: "groups", label: "Groups", count: groups });
-  tabs.push({ segment: "weeks", label: "Weeks", count: weeks }, { segment: "form", label: "Application form" });
+  tabs.push({ segment: "weeks", label: "Weeks", count: weeks });
   for (const tab of DELIVERY) {
     if (groupsOut || current === tab.segment) tabs.push({ ...tab });
   }
   tabs.push({ segment: "settings", label: "Settings" });
-  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment) && !(invitation && APPLICATIONS_TABS.has(tab.segment)));
+  return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));
 }

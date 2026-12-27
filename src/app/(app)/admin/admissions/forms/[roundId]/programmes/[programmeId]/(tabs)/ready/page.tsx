@@ -1,16 +1,19 @@
 import ReadyToSendScreen from "@/features/applications/intakeReview/ReadyToSendScreen";
+import ApplicationsViews from "@/features/applications/intakeReview/ApplicationsViews";
 import EarlyRoundHead from "@/features/applications/intakeReview/EarlyRoundHead";
 import { readEarlyRound } from "@/lib/applications/intakes/review/earlyRound";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
 import { readReadyToSend } from "@/lib/applications/intakes/decide/read";
+import { readApplicationsCounts } from "@/lib/applications/intakes/review/applicationsCounts";
 import { intakeRoleFor } from "@/lib/applications/intakes/review/read";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 /**
- * An intake's Ready to send tab, with On hold and Interviews: for its
- * deciders alone (an admin, or the course's lead). The intake's reviewer is
+ * An intake's Ready to send, with On hold and Interviews, a view of its
+ * Applications tab under the tab's row of views (`ApplicationsViews`): for
+ * its deciders alone (an admin, or the course's lead). The intake's reviewer is
  * turned away as every other page of an intake turns them away, with the way
  * to its Review tab (`ReviewerRefusal`), asked of the term alone once the
  * reader has said no. The lead of another intake, somebody with no role on
@@ -44,10 +47,12 @@ export default async function IntakeReadyPage({ params }: { params: Promise<{ ro
     return <NoProgrammeHere roundId={roundId} />;
   }
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
-  // The early round, named, once its deadline has passed.
+  // The tab's views with their numbers (this page's own count of what waits), and the early round, named, once its deadline has passed.
+  const counts = await readApplicationsCounts(db, user, roundId, programmeId, { ready: first.value.ready.length });
   const early = await readEarlyRound(db, user, roundId, programmeId, new Date());
   return (
     <>
+      {counts ? <ApplicationsViews roundId={roundId} programmeId={programmeId} current="ready" counts={counts} /> : null}
       {early ? <EarlyRoundHead lines={early} /> : null}
       <ReadyToSendScreen paths={{ api: `/api/admissions/${base}/decide`, page: `/admin/admissions/${base}/ready` }} initial={first.value} />
     </>

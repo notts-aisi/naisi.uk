@@ -402,6 +402,15 @@ export const INTAKE_STATUSES: readonly IntakeStatus[] = [
 ];
 
 /**
+ * Whether an intake's "Review N" is counted at all: only while it takes applications (open, or past its apply-by
+ * date with applications still switched on). The one rule, asked by the menu and by the intake's own Applications
+ * tab, so neither reads the intake's applications for that number at any other stage.
+ */
+export function reviewIsCounted(status: IntakeStatus): boolean {
+  return status === "open" || status === "past-deadline";
+}
+
+/**
  * Which kind of term an intake is in. `legacy` is Autumn's combined form, whose
  * programmes are each read as an intake without anything of theirs rewritten.
  */

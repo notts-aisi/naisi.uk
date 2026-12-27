@@ -10,6 +10,35 @@
   gap: var(--space-4);
 }
 
+/* The row of views at the head of each page of an intake's Applications tab, and its room below. */
+.applicationsViews {
+  align-self: flex-start;
+  margin-bottom: var(--space-5);
+}
+
+/* "Reviewers and batches", at the head of All applications. */
+.headLinks {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+.headLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.headLink:hover {
+  text-decoration: underline;
+}
+.headLink:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
 .views {
   display: flex;
   gap: 6px;
@@ -459,6 +488,12 @@
 @media (max-width: 36rem) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .applicationsViews {
+    align-self: stretch;
+  }
+  .headLinks {
+    justify-content: flex-start;
   }
   .headName {
     font-size: 24px;

@@ -1,0 +1,299 @@
+import "server-only";
+import type { Firestore } from "firebase-admin/firestore";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
+import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
+import type { SessionUser } from "@/lib/firebase/session";
+import { isId } from "../../keys";
+import { canDecide, roleOnIntake } from "../access";
+import { isReviewable, type IntakeApplicationDoc } from "../apply/model";
+import { meetingWhen } from "../apply/outcome";
+import { isIdPart } from "../collections";
+import type { IntakeDecisionDoc } from "../review/decision";
+import type { IntakeReviewDoc } from "../review/model";
+import { applicationScoreOf, formatScore, reviewSections } from "../review/shape";
+import { countsOfWorld, type ApplicationsCounts } from "../review/applicationsCounts";
+import { joinsByInvitation, loadWorld, readRoleOnIntake } from "../review/world";
+import {
+  COURSE_REVIEW_PILL,
+  DECISION_PILL,
+  GROUP_PILL,
+  PLACE_PILL,
+  courseReviewStandsOf,
+  decisionStandsOf,
+  groupStandsOf,
+  placeStandsOf,
+  timingsBy,
+  type CourseReviewStands,
+  type DecisionStands,
+  type GroupStands,
+  type PillTone,
+  type PlaceStands,
+} from "./offerStands";
+import {
+  IN_READY_TO_SEND,
+  OFFER_COLUMNS,
+  appliedOn,
+  declinedOnLine,
+  decidedNoEmail,
+  earlyDecision,
+  invitedOn,
+  offersHead,
+  onTheWaitingList,
+  readAndAverage,
+  replyByLine,
+  toldOn,
+  wasDueLine,
+  type OfferColumn,
+} from "./offersWords";
+import { countPlaces } from "./places";
+import { interviewIsOpen, pendingOutcome, waitingListOrder } from "./state";
+
+/**
+ * THE OFFERS VIEW OF ONE INTAKE: everybody whose application the committee
+ * reads, a row a person, with the four pills in their one order (Course
+ * review, Decision, Place, Group), the line under each name, the head's
+ * sentence, the filters, and the waiting list under the table, in its order.
+ * Server-rendered, and worked out here: the screen draws what it is handed
+ * and chooses which rows to draw.
+ *
+ * WHO. The intake's deciders alone: an admin, or its lead, never on their own
+ * application (`canDecide` leaves it out). Asked in this order, before
+ * anything of the intake's applications is read: a view-as session is
+ * refused first (nothing is read); a course people join by invitation takes
+ * no applications (its term, one document); then the caller's role from the
+ * term alone (one document). The intake's reviewer is answered
+ * `reviewer` and nothing else; anybody else, a programme of a combined form
+ * and an intake that is not there are answered `none`, the one answer.
+ *
+ * WHAT IS READ. One read of the intake (`loadWorld`: its term and run, its
+ * settings, every application, review and decision, the term's rankings), the
+ * day the run's groups go out (`readGroupsGoOut`), London's today, and the
+ * row of views' To review number (the menu's minute's copy). The places are
+ * counted over the applications that read holds, with the one rule every
+ * count of places asks (`countPlaces`), so nothing is read twice.
+ *
+ * WHAT IS HANDED ON. Names, the words of each pill and its line, an
+ * application page's address under the intake's own, and numbers. Never an
+ * address, an answer, a review's words, a score but the waiting list's
+ * average, a reply's reason or anything kept apart. Nothing is written.
+ */
+
+/** A pill as the screen draws it: the kit's tone, its words, the line under it, and whether that line is said strongly. */
+export type OfferPill = {
+  state: string;
+  label: string;
+  tone: "neutral" | "warning" | "success" | "danger";
+  line: string | null;
+  strong: boolean;
+};
+
+export type OfferRow = {
+  uid: string;
+  name: string;
+  /** Their application's page, where the decide panel is. */
+  href: string;
+  /** The line under the name. */
+  line: string;
+  pills: Record<OfferColumn, OfferPill>;
+};
+
+export type OffersFilter = { key: OfferColumn; label: string; options: { value: string; label: string }[] };
+
+export type WaitingRow = { uid: string; name: string; position: number; read: string; href: string };
+
+export type OffersView = {
+  head: string;
+  /** In the order "what needs you first". */
+  rows: OfferRow[];
+  filters: OffersFilter[];
+  /** The waiting list, in its order, first first. */
+  waiting: WaitingRow[];
+  /** The row of views' numbers. */
+  counts: ApplicationsCounts;
+};
+
+export type OffersOutcome = { status: "ok"; view: OffersView } | { status: "reviewer" } | { status: "none" };
+
+const TONE: Record<PillTone, OfferPill["tone"]> = { grey: "neutral", amber: "warning", green: "success", red: "danger" };
+
+/** "Wed 27 Jan" for a civil date, or null. */
+const civilDay = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
+const dayOf = (at: Date | null): string | null => (at ? londonDayLabel(at) : null);
+
+function reviewPill(stands: CourseReviewStands): OfferPill {
+  return { state: stands.state, label: COURSE_REVIEW_PILL[stands.state], tone: TONE[stands.tone], line: null, strong: false };
+}
+
+function decisionPill(stands: DecisionStands): OfferPill {
+  const line = stands.state === "interview" && stands.at ? meetingWhen(stands.at) : null;
+  return { state: stands.state, label: DECISION_PILL[stands.state], tone: TONE[stands.tone], line, strong: false };
+}
+
+function placePill(stands: PlaceStands): OfferPill {
+  let line: string | null = null;
+  let strong = false;
+  if (stands.state === "emailed" && stands.replyBy) {
+    const day = civilDay(stands.replyBy) ?? stands.replyBy;
+    line = stands.pastReplyBy ? wasDueLine(day) : replyByLine(day);
+    strong = stands.pastReplyBy;
+  } else if (stands.state === "declined" && stands.on) {
+    line = declinedOnLine(londonDayLabel(stands.on));
+  }
+  return { state: stands.state, label: PLACE_PILL[stands.state], tone: TONE[stands.tone], line, strong };
+}
+
+function groupPill(stands: GroupStands): OfferPill {
+  const day = civilDay(stands.promisedBy);
+  return { state: stands.state, label: GROUP_PILL[stands.state], tone: TONE[stands.tone], line: day ? timingsBy(day) : null, strong: false };
+}
+
+/** The moment of the last send, or null. */
+function lastSentAt(decision: IntakeDecisionDoc | null): Date | null {
+  return decision && decision.sent.length > 0 ? decision.sent[decision.sent.length - 1].at : null;
+}
+
+/** The line under a name, in the first of these that is true. */
+function nameLine(app: IntakeApplicationDoc, decision: IntakeDecisionDoc | null, stands: DecisionStands, waitingAt: number | null): string {
+  // A place (or an invitation) was sent: every place is sent before the groups are made for now.
+  if (app.result && (app.result.outcome === "accept" || app.result.outcome === "invitation")) return earlyDecision(dayOf(app.result.sentAt));
+  if (decision && !decision.unreadable && pendingOutcome(decision) !== null) return IN_READY_TO_SEND;
+  if (waitingAt !== null) return onTheWaitingList(waitingAt);
+  if (decision && interviewIsOpen(decision)) return invitedOn(dayOf(decision.interview.invitedAt ?? lastSentAt(decision)));
+  if (stands.state === "turned-down" && stands.sent) {
+    const on = dayOf(lastSentAt(decision) ?? app.result?.sentAt ?? null);
+    return stands.emailed ? toldOn(on) : decidedNoEmail(on);
+  }
+  return appliedOn(dayOf(app.sentAt));
+}
+
+type Ordered = { row: OfferRow; key: (number | string)[] };
+
+/**
+ * Where a row stands in "what needs you first", as a list compared item by item:
+ *
+ *  0. past the day to reply by, with no answer, the earliest due first;
+ *  1. emailed a place and not answered, the earliest day to reply by first (none set last);
+ *  2. decided and waiting in Ready to send, the earliest decided first;
+ *  3. an interview still open (the soonest first), then the waiting list (in its order);
+ *  4. nothing decided, the earliest sent first;
+ *  5. accepted their place, the earliest answer first;
+ *  6. declined their place, or turned down.
+ *
+ * Then by name, then by account id, so the order never changes between reads.
+ */
+function orderKey(
+  place: PlaceStands,
+  stands: DecisionStands,
+  decision: IntakeDecisionDoc | null,
+  app: IntakeApplicationDoc,
+  waitingAt: number | null,
+): (number | string)[] {
+  const time = (at: Date | null | undefined) => (at ? at.getTime() : Number.MAX_SAFE_INTEGER);
+  if (place.state === "emailed" && place.pastReplyBy) return [0, place.replyBy ?? "", 0];
+  if (place.state === "emailed") return [1, place.replyBy ?? "9999-99-99", time(place.sentAt)];
+  if (decision && !decision.unreadable && pendingOutcome(decision) !== null) return [2, "", time(decision.decidedAt)];
+  if (stands.state === "interview" && stands.sent) return [3, "0", time(stands.at)];
+  if (waitingAt !== null) return [3, "1", waitingAt];
+  if (place.state === "accepted") return [5, "", time(place.on)];
+  if (place.state === "declined" || stands.state === "turned-down") return [6, "", time(place.state === "declined" ? place.on : lastSentAt(decision))];
+  return [4, "", time(app.sentAt)];
+}
+
+function compareKeys(a: (number | string)[], b: (number | string)[]): number {
+  for (let at = 0; at < Math.max(a.length, b.length); at += 1) {
+    const x = a[at];
+    const y = b[at];
+    if (x === y) continue;
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Whether the session in hand is an admin viewing the site as somebody: refused before anything is read. */
+async function viewingAs(user: SessionUser): Promise<boolean> {
+  return markerIsLive(await getImpersonator(), user.uid);
+}
+
+export async function loadOffersView(db: Firestore, user: SessionUser, termId: string, intakeId: string, now: Date = new Date()): Promise<OffersOutcome> {
+  if (!isId(termId) || !isIdPart(intakeId)) return { status: "none" };
+  if (await viewingAs(user)) return { status: "none" };
+  // A course people join by invitation takes no applications: it has no offers to show.
+  if (await joinsByInvitation(db, termId, intakeId)) return { status: "none" };
+  // The role is asked of the term alone, BEFORE the intake's applications, reviews, decisions and rankings are read.
+  const opened = await readRoleOnIntake(db, user, termId, intakeId);
+  if (!opened) return { status: "none" };
+  if (opened.role === "reviewer") return { status: "reviewer" };
+  const world = await loadWorld(db, termId, intakeId, now);
+  if (!world) return { status: "none" };
+  const role = roleOnIntake(user, world.access);
+  if (role !== "admin" && role !== "lead") return role === "reviewer" ? { status: "reviewer" } : { status: "none" };
+
+  const entry = world.context.entry;
+  const [groupsGoOutOn, counts] = await Promise.all([entry.runId ? readGroupsGoOut(db, entry.runId) : Promise.resolve(null), countsOfWorld(user, world)]);
+  const todayKey = londonDateKey(now);
+  const sections = reviewSections(world.context.sets, intakeId);
+  const base = `/admin/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}`;
+  const pageOf = (uid: string) => `${base}/review/applications/${encodeURIComponent(uid)}`;
+
+  // Every application the committee reads, the caller's own left out.
+  const mine = world.applications.filter(
+    (app) => isReviewable(app) && canDecide(user, world.access, { termId, intakeId, uid: app.uid }),
+  );
+  const reviewsOf = new Map<string, IntakeReviewDoc[]>();
+  for (const review of world.reviews) reviewsOf.set(review.applicantUid, [...(reviewsOf.get(review.applicantUid) ?? []), review]);
+  const decisionOf = (uid: string) => world.decisions.get(uid) ?? null;
+
+  // The waiting list, in its order: the time each was told, earliest first.
+  const waitingList = waitingListOrder(mine.map((app) => ({ uid: app.uid, app, decision: decisionOf(app.uid) })));
+  const position = new Map(waitingList.map((each, at) => [each.uid, at + 1]));
+
+  const ordered: Ordered[] = mine.map((app) => {
+    const decision = decisionOf(app.uid);
+    const reviews = reviewsOf.get(app.uid) ?? [];
+    const decided = decisionStandsOf(decision);
+    const place = placeStandsOf(app, todayKey);
+    const group = groupStandsOf({ place, groupsGoOutOn });
+    const waitingAt = position.get(app.uid) ?? null;
+    const row: OfferRow = {
+      uid: app.uid,
+      name: app.displayName,
+      href: pageOf(app.uid),
+      line: nameLine(app, decision, decided, waitingAt),
+      pills: { review: reviewPill(courseReviewStandsOf(reviews)), decision: decisionPill(decided), place: placePill(place), group: groupPill(group) },
+    };
+    return { row, key: [...orderKey(place, decided, decision, app, waitingAt), app.displayName.toLocaleLowerCase("en-GB"), app.uid] };
+  });
+  ordered.sort((a, b) => compareKeys(a.key, b.key));
+  const rows = ordered.map((each) => each.row);
+
+  // The head: who has not answered about their place, and the places left counting those waiting in Ready to send.
+  const unanswered = rows.filter((row) => row.pills.place.state === "emailed").length;
+  const held = countPlaces(entry.places, world.applications, { termId, intakeId }).held;
+  const ready = world.applications.filter((app) => isReviewable(app) && pendingOutcome(decisionOf(app.uid)) === "accept").length;
+  const head = offersHead(unanswered, entry.places === null ? null : { left: entry.places - held - ready, ready });
+
+  // Each filter lists its pill's states, in the order of the pill's own words.
+  const filters: OffersFilter[] = OFFER_COLUMNS.map(({ key, label }) => {
+    const words: Record<string, string> = key === "review" ? COURSE_REVIEW_PILL : key === "decision" ? DECISION_PILL : key === "place" ? PLACE_PILL : GROUP_PILL;
+    return { key, label, options: Object.entries(words).map(([value, word]) => ({ value, label: word })) };
+  });
+
+  const waiting: WaitingRow[] = waitingList.map((each, at) => {
+    const reviews = (reviewsOf.get(each.uid) ?? []).filter((review) => review.submittedAt !== null);
+    const score = applicationScoreOf(reviews, sections);
+    return {
+      uid: each.uid,
+      name: each.app.displayName,
+      position: at + 1,
+      read: readAndAverage(reviews.length, score === null ? null : formatScore(score)),
+      href: pageOf(each.uid),
+    };
+  });
+
+  return { status: "ok", view: { head, rows, filters, waiting, counts } };
+}
