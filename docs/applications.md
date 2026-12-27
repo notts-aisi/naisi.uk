@@ -3020,7 +3020,8 @@ Ready to send, where an admin writes the message. The person is on People as Off
 The person's page for a place says when the course starts, the day their group is promised by with the two steps
 (accept, then check when they are free; the group email follows), the day to answer by, and two choices: "Accept my
 place", recorded as "I'm coming" is, and "Decline", today's "I can't make it", asked once more with its optional
-reason. Somebody already placed in a group is promised no group "by email". After "Decline" the page says what they
+reason. Somebody Publish has told their group is promised no group "by email" (a placement nobody has told is as no
+seat there). After "Decline" the page says what they
 told us and nothing that says they are in or that applications are being read. Both choices in the email only OPEN that page: following a link records nothing, so a mail scanner answers
 for nobody. Nobody is given a seat in a group by any of it.
 
