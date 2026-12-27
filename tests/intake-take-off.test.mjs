@@ -378,7 +378,6 @@ describe("1. the question on an intake's course", () => {
       reason: {
         label: "Reason, for the team",
         hint: "Needed. You and the admins read it. Amara isn’t sent it, but can ask to see it. Leave out anything about health.",
-        mayRead: "Write this as if the person may read it.",
         limit: 300,
       },
       survey: {
@@ -403,7 +402,6 @@ describe("1. the question on an intake's course", () => {
     assert.equal(intake.reason.hint, "Needed. The lead and admins read it. Amara isn’t sent it, but can ask to see it.");
     assert.deepEqual(intake.flag, {
       heading: "For next time",
-      adminsOnly: "Admins only",
       kinds: [
         { value: "deprioritise", label: "Deprioritise", note: "Consider after others" },
         { value: "record", label: "For the record", note: "A fact, no effect" },
@@ -416,7 +414,6 @@ describe("1. the question on an intake's course", () => {
       different: "Write a different reason",
       differentLabel: "The flag’s reason",
       personal: "This is personal data about Amara, who can ask to see it. Leave out health information and allegations of crimes.",
-      mayRead: "Write this as if the person may read it.",
       limit: 500,
     });
     const lead = await ask("tess", "amara");
@@ -1163,9 +1160,8 @@ describe("9. the doors, and the lines by each reason box", () => {
           }),
         ),
       );
-    // The kit's quiet line, word for word: the route hands the sheet the same words.
+    // The kit's quiet line, word for word, drawn by the kit's own component by each box.
     assert.equal(WRITE_AS_IF_READ, "Write this as if the person may read it.");
-    assert.equal(words.MAY_READ, WRITE_AS_IF_READ);
     const plain = draw({});
     assert.ok(plain.includes(`Reason, for the team ${"0 / 300"} Needed. The lead and admins read it. Amara isn’t sent it, but can ask to see it. Write this as if the person may read it.`), plain);
     assert.ok(!plain.includes("This is personal data"), "no flag chosen: the flag's lines are not drawn");
@@ -1184,5 +1180,56 @@ describe("9. the doors, and the lines by each reason box", () => {
     const leadDrawn = textOf(renderToStaticMarkup(createElement(IntakeQuestion, { ...{ intake: lead, boxId: "t", title: "", disabled: false, how: null, line: "", reason: "", surveyOn: false, flagKind: "none", flagDay: "", different: false, flagReason: "" }, onHow() {}, onLine() {}, onReason() {}, onSurvey() {}, onFlagKind() {}, onFlagDay() {}, onDifferent() {}, onFlagReason() {} })));
     assert.ok(!/For next time|Admins only|flag/i.test(leadDrawn), leadDrawn);
     assert.ok(leadDrawn.includes("Leave out anything about health. Write this as if the person may read it."), leadDrawn);
+  });
+
+  test("the sheet draws with the kit: its choices are the kit's cards, the quiet line and the admins' mark the kit's own", async () => {
+    const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "src");
+    const source = readFileSync(join(SRC, "features", "courses", "takeOff", "TakeOffSheet.tsx"), "utf8");
+    for (const kit of ["ChoiceCards", "MayReadLine", "AdminsOnly"]) assert.match(source, new RegExp(`import ${kit} from "@/components/ui/${kit}";`), kit);
+    assert.doesNotMatch(source, /type="radio"|Write this as if|Admins only/, "no radio, quiet line or mark of its own");
+    fresh();
+    const intake = (await ask("zach", "amara")).body.preview.intake;
+    const html = renderToStaticMarkup(
+      createElement(IntakeQuestion, {
+        intake,
+        boxId: "t",
+        title: "Take Amara Okafor off AGI Strategy?",
+        disabled: false,
+        how: "taken-off",
+        onHow() {},
+        line: "",
+        onLine() {},
+        reason: "",
+        onReason() {},
+        surveyOn: false,
+        onSurvey() {},
+        flagKind: "deprioritise",
+        onFlagKind() {},
+        flagDay: intake.flag.lookAgainOn,
+        onFlagDay() {},
+        different: true,
+        onDifferent() {},
+        flagReason: "",
+        onFlagReason() {},
+      }),
+    );
+    // Every choice is a card, in its own set, in the order it always had.
+    assert.deepEqual(
+      [...html.matchAll(/<input[^>]*name="t-([a-z]+)"[^>]*value="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`),
+      ["how:left", "how:taken-off", "survey:send", "survey:dont", "flag:deprioritise", "flag:record", "flag:none"],
+    );
+    // A card's second line is inside its own label, so a reader hears it with the card.
+    assert.match(html, /<span class="label">Amara has left<\/span><span class="description">Amara’s choice<\/span>/);
+    assert.match(html, /<span class="label">Deprioritise<\/span><span class="description">Consider after others<\/span>/);
+    // No survey open: Send cannot be chosen, Don't send it is, and the set says why.
+    assert.match(html, /<input disabled="" type="radio" class="input" name="t-survey" value="send"\/>/);
+    assert.match(html, /<input type="radio" class="input" name="t-survey" checked="" value="dont"\/>/);
+    assert.match(html, /<fieldset class="set" aria-describedby="t-survey-note">[\s\S]*?<p id="t-survey-note" class="note">There’s no leaving survey open on this course, so none can be sent\.<\/p><\/fieldset>/);
+    // The flag's heading with the kit's lock, hidden from a reader, and its words.
+    assert.match(html, /<legend class="legend"><span class="flagHead"><span>For next time<\/span> <span class="mark"><svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>Admins only<\/span><\/span><\/legend>/);
+    // The kit's quiet line by both boxes, each named by its box.
+    assert.match(html, /aria-describedby="t-reason-hint t-reason-may"/);
+    assert.match(html, /aria-describedby="t-flag-may t-flag-personal"/);
+    for (const id of ["t-reason-may", "t-flag-may"]) assert.match(html, new RegExp(`<p id="${id}" class="line">${WRITE_AS_IF_READ.replace(".", "\\.")}</p>`), id);
   });
 });

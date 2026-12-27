@@ -90,101 +90,6 @@
   overflow-wrap: anywhere;
 }
 
-/* One of a few, as rows: a real radio with its whole row as the target, at
-   least 44px tall, marked by its edge and its ground when chosen and by the
-   radio itself, so colour is never the only sign. */
-.choices {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.choices > legend {
-  padding: 0;
-  margin-bottom: var(--space-2);
-}
-
-.choiceRows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-}
-
-.choiceRows[data-columns="2"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.choiceRows[data-columns="3"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.choice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-height: 44px;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.chosen {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-
-.choice:has(.radio:disabled) {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.choice:has(.radio:focus-visible) {
-  outline: 2px solid var(--color-live);
-  outline-offset: 2px;
-}
-
-.radio {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--color-accent);
-}
-
-.choiceText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: var(--text-ui);
-  line-height: 1.4;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
-
-.choiceNote {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-/* The owner's quiet line by every box where staff write about a person. */
-.mayRead {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-/* "Admins only", beside the flag's heading: words, never colour alone. */
-.adminsOnly {
-  font-size: var(--text-xs, 0.75rem);
-  font-weight: 500;
-  color: var(--color-text-muted);
-}
-
 /* For admins only: the flag, in its own framed part. */
 .flag {
   gap: var(--space-3);
@@ -229,19 +134,9 @@
 }
 
 @media (max-width: 48rem) {
-  /* Below a tablet the two columns are one, in the order they are read, and
-     the flag's three choices stand one a row. */
+  /* Below a tablet the two columns are one, in the order they are read. (The
+     kit's cards put the two first choices one a row wherever they are narrow.) */
   .columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .choiceRows[data-columns="3"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 36rem) {
-  /* On a phone the two first choices stand one a row too. */
-  .choiceRows[data-columns="2"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }

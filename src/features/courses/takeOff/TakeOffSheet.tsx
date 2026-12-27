@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
+import AdminsOnly from "@/components/ui/AdminsOnly";
 import Button from "@/components/ui/Button";
+import ChoiceCards from "@/components/ui/ChoiceCards";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { Field, Input } from "@/components/ui/Input";
+import MayReadLine from "@/components/ui/MayReadLine";
 import Modal from "@/components/ui/Modal";
 import { useHydrated } from "@/hooks/useHydrated";
 import { ALREADY_OFF_COURSE, surveyStartsOn, type IntakeSheet, type TakeOffFlagKind, type TakeOffHow } from "@/lib/courses/takeOff/intakeWords";
@@ -44,10 +47,10 @@ import styles from "./TakeOffSheet.module.css";
  * and one Close, and nothing else, until it is closed. Every other door
  * closes the sheet itself when the press goes, as it always has.
  *
- * It draws with what it always drew with (the kit's Modal, Button and
- * fields, and its own stylesheet): its choices are real radios in rows of
- * its own, and the quiet line and "Admins only" are the route's words, so
- * every page that opens it loads nothing new.
+ * It draws with the kit: Modal, Button and the fields, `ChoiceCards` for
+ * every choice (a card's second line and a card that cannot be chosen are
+ * the kit's), `MayReadLine` by each box where staff write about the person,
+ * and `AdminsOnly` beside the flag's heading.
  */
 
 /** `closesRow`: Course run's one sentence more, only when it closes the row. `intake`: an intake's parts, on its run alone. */
@@ -284,61 +287,6 @@ export default function TakeOffSheet({
 }
 
 /**
- * One of a few, as rows: a real radio with its whole row as the target, its
- * words and a muted second line, the row marked when chosen. A row that
- * cannot be chosen says so by being shut, never by colour alone.
- */
-function Choices<T extends string>({
-  name,
-  legend,
-  options,
-  value,
-  onChange,
-  disabled,
-  columns = 1,
-  note,
-}: {
-  name: string;
-  legend: ReactNode;
-  options: ReadonlyArray<{ value: T; label: string; note: string | null; shut?: boolean }>;
-  value: T | null;
-  onChange: (value: T) => void;
-  disabled: boolean;
-  columns?: 1 | 2 | 3;
-  note?: string | null;
-}) {
-  return (
-    <fieldset className={styles.choices} aria-describedby={note ? `${name}-note` : undefined}>
-      <legend className={styles.partTitle}>{legend}</legend>
-      <div className={styles.choiceRows} data-columns={columns}>
-        {options.map((option) => (
-          <label key={option.value} className={`${styles.choice} ${value === option.value ? styles.chosen : ""}`}>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-              disabled={disabled || option.shut === true}
-              className={styles.radio}
-            />
-            <span className={styles.choiceText}>
-              <span>{option.label}</span>
-              {option.note ? <span className={styles.choiceNote}>{option.note}</span> : null}
-            </span>
-          </label>
-        ))}
-      </div>
-      {note ? (
-        <p id={`${name}-note`} className={styles.hint}>
-          {note}
-        </p>
-      ) : null}
-    </fieldset>
-  );
-}
-
-/**
  * AN INTAKE'S PARTS OF THE QUESTION, drawn from what the route said
  * (`intake`) and the choices made so far: which it is, what happens, who is
  * told, the line for the person, the team's reason with the quiet line by
@@ -392,7 +340,7 @@ export function IntakeQuestion({
   const flagSet = flag !== null && flagKind !== "none";
   return (
     <>
-      <Choices
+      <ChoiceCards
         name={`${boxId}-how`}
         legend={<span className="visually-hidden">{title}</span>}
         options={intake.choices}
@@ -439,16 +387,14 @@ export function IntakeQuestion({
             <p id={`${boxId}-reason-hint`} className={styles.hint}>
               {intake.reason.hint}
             </p>
-            <p id={`${boxId}-reason-may`} className={styles.mayRead}>
-              {intake.reason.mayRead}
-            </p>
+            <MayReadLine id={`${boxId}-reason-may`} />
           </div>
-          <Choices
+          <ChoiceCards
             name={`${boxId}-survey`}
             legend={intake.survey.legend}
             options={[
-              { value: "send", label: intake.survey.send.label, note: intake.survey.send.note, shut: !intake.survey.open },
-              { value: "dont", label: intake.survey.dont.label, note: null },
+              { value: "send", label: intake.survey.send.label, note: intake.survey.send.note, disabled: !intake.survey.open },
+              { value: "dont", label: intake.survey.dont.label },
             ]}
             value={surveyOn ? "send" : "dont"}
             onChange={(value) => onSurvey(value === "send")}
@@ -459,18 +405,16 @@ export function IntakeQuestion({
       </div>
       {flag && (
         <div className={`${styles.part} ${styles.flag}`}>
-          <Choices
+          <ChoiceCards
             name={`${boxId}-flag`}
             legend={
               <span className={styles.flagHead}>
-                <span>{flag.heading}</span>
-                <span className={styles.adminsOnly}>{flag.adminsOnly}</span>
+                <span>{flag.heading}</span> <AdminsOnly />
               </span>
             }
             options={flag.kinds}
             value={flagKind}
             onChange={onFlagKind}
-            columns={3}
             disabled={disabled}
           />
           {flagSet && (
@@ -500,9 +444,7 @@ export function IntakeQuestion({
                     aria-describedby={`${boxId}-flag-may ${boxId}-flag-personal`}
                     onChange={(event) => onFlagReason(event.target.value)}
                   />
-                  <p id={`${boxId}-flag-may`} className={styles.mayRead}>
-                    {flag.mayRead}
-                  </p>
+                  <MayReadLine id={`${boxId}-flag-may`} />
                 </div>
               )}
               <p id={`${boxId}-flag-personal`} className={styles.hint}>

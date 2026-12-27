@@ -5,7 +5,9 @@
  * them from what it read (`POST
  * /api/courses/runs/[runId]/enrolments/[uid]/remove`, with
  * `./words.ts` for what both kinds of run share), so the sheet prints what
- * the route says and nothing it worked out itself.
+ * the route says and nothing it worked out itself. The quiet line by each
+ * reason box and "Admins only" are the kit's own (`MayReadLine`,
+ * `AdminsOnly`), drawn by the sheet.
  *
  * A combined form's run never reaches this file: its question, its emails
  * and its refusals are `./words.ts` alone, as they always were.
@@ -58,18 +60,6 @@ export type TakeOffHow = (typeof TAKE_OFF_HOWS)[number];
 /** The two kinds of flag the dialog sets; "No flag" is no `flag` in the request at all. */
 export const TAKE_OFF_FLAG_KINDS = ["deprioritise", "record"] as const;
 export type TakeOffFlagKind = (typeof TAKE_OFF_FLAG_KINDS)[number];
-
-/**
- * The owner's quiet line by every box where staff write about a person, the
- * kit's `WRITE_AS_IF_READ` (`src/components/ui/MayReadLine.tsx`) word for
- * word: said here too because the sheet draws only what the route hands it,
- * and its suites load no stylesheet beyond today's (the suite holds the two
- * equal).
- */
-export const MAY_READ = "Write this as if the person may read it.";
-
-/** What marks the flag's part as an admin's, the kit's `AdminsOnly` words. */
-export const ADMINS_ONLY = "Admins only";
 
 /** The team's reason: one line, needed, kept on the course's History row (its field's own limit). */
 export const TEAM_REASON_LIMIT = 300;
@@ -153,9 +143,8 @@ export type SurveyPart = {
 
 /** For admins only: the flag. Absent from anybody else's question. */
 export type FlagPart = {
+  /** The part's heading, with the kit's `AdminsOnly` beside it on the sheet. */
   heading: string;
-  /** "Admins only", beside the heading. */
-  adminsOnly: string;
   kinds: ReadonlyArray<{ value: TakeOffFlagKind | "none"; label: string; note: string | null }>;
   lookAgainLabel: string;
   /** The day it is looked at again unless changed, "YYYY-MM-DD": a term ahead. */
@@ -164,8 +153,6 @@ export type FlagPart = {
   different: string;
   differentLabel: string;
   personal: string;
-  /** The quiet line by the flag's own reason box. */
-  mayRead: string;
   limit: number;
 };
 
@@ -178,8 +165,8 @@ export type IntakeSheet = {
   told: string;
   /** The box for a line to the person, or null when they are not emailed. */
   box: { label: string; hint: string } | null;
-  /** The team's reason: its label, its hint, the quiet line by it, its limit. */
-  reason: { label: string; hint: string; mayRead: string; limit: number };
+  /** The team's reason: its label, its hint and its limit. The sheet draws the kit's `MayReadLine` by it. */
+  reason: { label: string; hint: string; limit: number };
   survey: SurveyPart;
   /** "Keep Jack on". */
   keep: string;
@@ -278,7 +265,6 @@ export function flagPart(input: { firstName: string; leadFirstName: string | nul
   const lead = line(input.leadFirstName);
   return {
     heading: "For next time",
-    adminsOnly: ADMINS_ONLY,
     kinds: [
       { value: "deprioritise", label: "Deprioritise", note: "Consider after others" },
       { value: "record", label: "For the record", note: "A fact, no effect" },
@@ -292,7 +278,6 @@ export function flagPart(input: { firstName: string; leadFirstName: string | nul
     different: "Write a different reason",
     differentLabel: "The flag’s reason",
     personal: `This is personal data about ${first}, who can ask to see it. Leave out health information and allegations of crimes.`,
-    mayRead: MAY_READ,
     limit: FLAG_REASON_LIMIT,
   };
 }
@@ -318,7 +303,6 @@ export function intakeSheetWords(input: {
       hint: input.byAdmin
         ? `Needed. The lead and admins read it. ${first} isn’t sent it, but can ask to see it.`
         : `Needed. You and the admins read it. ${first} isn’t sent it, but can ask to see it. Leave out anything about health.`,
-      mayRead: MAY_READ,
       limit: TEAM_REASON_LIMIT,
     },
     survey: surveyPart({ firstName: facts.firstName, survey: input.survey, personEmailed: facts.personEmailed }),
