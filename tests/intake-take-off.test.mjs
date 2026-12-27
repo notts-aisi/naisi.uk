@@ -966,6 +966,19 @@ describe("9. the doors, and the lines by each reason box", () => {
     assert.match(page, /\{view\.takeOff \? \(\s*<TakeOffDoor runId=\{view\.takeOff\.runId\} uid=\{view\.uid\}/);
   });
 
+  test("the mark that a place ended is written in one file, and only the take-off and putting back reach its writers", () => {
+    const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "src");
+    const all = [...walkSource(SRC)].map((file) => [relative(SRC, file).split(sep).join("/"), readFileSync(file, "utf8")]);
+    // Writing the field: `placeEnded:` as a key of a write. The model, the reader and the card name it otherwise.
+    const writing = all.filter(([, code]) => /\bplaceEnded:\s*(?:\{|FieldValue)/.test(code)).map(([file]) => file);
+    assert.deepEqual(writing, ["lib/courses/takeOff/placeEnded.ts"]);
+    const reaching = all
+      .filter(([, code]) => /from "@\/lib\/courses\/takeOff\/placeEnded"/.test(code) && /\b(?:endPlace|clearEndedPlace)\b/.test(code))
+      .map(([file]) => file)
+      .sort();
+    assert.deepEqual(reaching, ["app/api/courses/runs/[runId]/allocate/route.ts", "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts"]);
+  });
+
   test("the Groups tab's card menu reads Take off the course on an intake, and the run's words on a combined form", () => {
     const options = (perCourse) => board.menuOptions({ enrolmentStatus: "active" }, [], () => 0, null, perCourse).map((option) => option.label);
     assert.deepEqual(options(true).slice(-1), ["Take off the course…"]);
