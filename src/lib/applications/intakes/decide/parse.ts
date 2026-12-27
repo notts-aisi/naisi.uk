@@ -225,7 +225,7 @@ export function parseWithdraw(body: unknown): Parsed<{ uid: string; reason: stri
 export function parseRemindEveryone(body: unknown): Parsed<{ hours: number; emails: number }> {
   if (!isRecord(body)) return bad();
   const { hours, emails } = body;
-  if (hours !== 24 && hours !== 48 && hours !== 72) return bad();
+  if (typeof hours !== "number" || ![24, 48, 72].includes(hours)) return bad();
   if (typeof emails !== "number" || !Number.isInteger(emails) || emails < 1 || emails > DECIDE_LIMITS.maxSendAll) return bad();
   return { ok: true, value: { hours, emails } };
 }

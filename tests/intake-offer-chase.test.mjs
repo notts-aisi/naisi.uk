@@ -828,6 +828,24 @@ describe("9. the words and the source", () => {
     }
   });
 
+  test("the bodies are read before anything else: a wrong one is a 400 for everybody, a reason past its limit refused rather than cut", async () => {
+    const parse = await lib("applications", "intakes", "decide", "parse.ts");
+    assert.equal(parse.parseRemindEveryone({ hours: 12, emails: 1 }).ok, false);
+    assert.equal(parse.parseRemindEveryone({ hours: 48, emails: 0 }).ok, false);
+    assert.equal(parse.parseRemindEveryone({ hours: "48", emails: 1 }).ok, false);
+    assert.deepEqual(parse.parseRemindEveryone({ hours: 72, emails: 3 }), { ok: true, value: { hours: 72, emails: 3 } });
+    assert.equal(parse.parseMoreTime({ uid: "bea", replyBy: "next week" }).ok, false);
+    assert.equal(parse.parseMoreTime({ uid: "bea", replyBy: "2027-02-30" }).ok, false);
+    assert.deepEqual(parse.parseWithdraw({ uid: "bea", reason: "x".repeat(501), message: "Hi" }), { ok: false, error: chaseWords.WITHDRAW_REASON_TOO_LONG });
+    fresh();
+    await offer("bea");
+    for (const [route, body] of [[remindRoute, {}], [moreTimeRoute, { uid: "bea", replyBy: "soon" }], [withdrawRoute, { uid: "bea", reason: 5 }], [everyoneRoute, { hours: 48 }]]) {
+      const before = everything();
+      assert.equal((await call("tess", route.POST, P(), { body })).status, 400);
+      assert.equal(everything(), before);
+    }
+  });
+
   test("the pure answers: a withdrawn place's pill and a withdrawal's Decision", () => {
     const withdrawn = standsLib.placeStandsOf({ result: { outcome: "withdrawn", sentAt: PAST, replyBy: REPLY_BY }, reply: null }, "2027-01-25");
     assert.deepEqual(withdrawn, { state: "withdrawn", tone: "red", on: PAST });
