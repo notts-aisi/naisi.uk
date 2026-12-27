@@ -391,6 +391,15 @@
   outline-offset: 2px;
 }
 
+/* "Take off the course": the button kit of the links beside it, on a real button. */
+.takeOff {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* Claude and Pangram, inside the application's card. */
 .inner {
   display: flex;

@@ -1,0 +1,1013 @@
+/**
+ * TAKING SOMEBODY OFF AN INTAKE'S COURSE, IN ONE DIALOG.
+ *
+ *   POST /api/courses/runs/[runId]/enrolments/[uid]/remove, on a run an
+ *   intake of a per-course term names.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * THE WORLD is Spring 2027 as the People suites make it
+ * (`tests/course-hub-people-intake.test.mjs`): AGI Strategy's intake, led by
+ * Tess and reviewed by Lloyd, its run in week 3 with Group A (Mondays at
+ * 6pm, Rahul) and Group B (Wednesdays at 6pm, Sofia). Amara and Rahul hold
+ * places and are in Group A, told; Dev holds one and is in Group B, not told
+ * yet; Bea holds one and has a seat in no group. Every place was decided,
+ * sent and answered through the product's own writers; only the seats are
+ * planted. Alignment Research beside it is Nadia's, joined by invitation;
+ * Autumn's combined form beside both is Claudia's. Zach is an admin; Yusuf is
+ * made a track lead of the Spring run where a test needs one.
+ *
+ * Held:
+ *
+ *  1. The question: the lead's and an admin's, in their words, with the
+ *     forms for no group, a group not told yet and nobody to email; the flag
+ *     part an admin's alone; Autumn's keys beside it.
+ *  2. Both choices, by the lead and by an admin: the seat, the place on the
+ *     application, the one History row, the emails word for word, the count
+ *     held to the question, and a second press that writes nothing.
+ *  3. Everybody else refused before anything is written or sent, and a press
+ *     without which it is or why.
+ *  4. The places count, putting somebody back, and a second place.
+ *  5. The person's own application page, and their reply refused.
+ *  6. The team's reason: read by the lead and an admin on the person's page,
+ *     and by nobody else anywhere; never on the seat or the application;
+ *     taken off the rows with the account, the rows kept.
+ *  7. The leaving survey: shut on every course with none open; planted open,
+ *     its start, its row, its line in the person's email alone.
+ *  8. An admin's flag: both kinds, copied or written afresh; no flag reads
+ *     nothing; a full record; the admin's own; nothing of it in any answer.
+ *  9. The doors: the person's page and the Groups tab's card menu.
+ */
+import { describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "@react-email/render";
+import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
+import { COURSE, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
+import { textOf } from "./lib/facilitatorPagesWorld.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+
+/** Tue 16 Feb 2027, noon in London: week 3 of Spring's AGI Strategy run. */
+const NOW = new Date("2027-02-16T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const w = await makePeopleWorld("__intakeTakeOff");
+const { world } = w;
+
+const PROGRAMME = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
+const pages = {
+  person: (await w.loadTs(join(PROGRAMME, "people", "[uid]", "page.tsx"))).default,
+  cut: (await w.loadTs(join("app", "(app)", "learn", "[runId]", "group", "[groupId]", "people", "[uid]", "page.tsx"))).default,
+};
+const R = {
+  remove: await w.courseRoute("runs", "[runId]", "enrolments", "[uid]", "remove"),
+  allocate: await w.courseRoute("runs", "[runId]", "allocate"),
+};
+const words = await w.lib("courses", "takeOff", "intakeWords.ts");
+const takeOffWords = await w.lib("courses", "takeOff", "words.ts");
+const replies = await w.lib("applications", "intakes", "apply", "replyStore.ts");
+const replyRules = await w.lib("applications", "intakes", "apply", "replyRules.ts");
+const mine = await w.lib("applications", "intakes", "apply", "mine.ts");
+const places = await w.lib("applications", "intakes", "decide", "places.ts");
+const decideLib = await w.lib("applications", "intakes", "decide", "store.ts");
+const sendLib = await w.lib("applications", "intakes", "decide", "sendOne.ts");
+const inviteLib = await w.lib("applications", "intakes", "decide", "invite.ts");
+const testLib = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
+const history = await w.lib("courses", "groupHistory", "load.ts");
+const deletion = await w.lib("firestore", "accountDeletion.ts");
+const templates = await w.lib("surveys", "templates.ts");
+const items = await w.lib("surveys", "items.ts");
+const board = await w.loadTs(join("features", "applications", "groups", "peopleInGroupsBoard.ts"));
+const { IntakeQuestion } = await w.loadTs(join("features", "courses", "takeOff", "TakeOffSheet.tsx"));
+const { WRITE_AS_IF_READ } = await w.loadTs(join("components", "ui", "MayReadLine.tsx"));
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+const at = (iso) => new Date(iso);
+const DECIDED_ON = at("2027-01-28T10:00:00Z");
+const SENT_ON = at("2027-01-29T10:00:00Z");
+const INVITED_ON = at("2027-02-01T10:00:00Z");
+const REPLIED_ON = at("2027-02-02T10:00:00Z");
+
+const SPRING = RUN.agiSpring;
+const SPRING_A = "agi-spring-2027-group-a__grp00011";
+const SPRING_B = "agi-spring-2027-group-b__grp00012";
+const INTAKE_PATH = `/admin/admissions/forms/${TERM}/programmes/${INTAKE}`;
+
+/** The team's reason a test types: a plain course fact, recognisable wherever it might leak. */
+const REASON = "Missed weeks one to three and did not answer two messages about the times.";
+/** A flag's own reason, written afresh. */
+const FLAG_REASON = "Asked us to keep a place for next spring instead.";
+/** The line typed for the person, which goes in their email alone. */
+const LINE = "Thanks for coming along in week one.";
+
+const extra = {
+  rahul: session("rahul", "member", false, "Rahul Mehta"),
+  sofia: session("sofia", "member", false, "Sofia Rossi"),
+  kofi: session("kofi", "member", false, "Kofi Asante"),
+  pia: session("pia", "member", false, "Pia Moreau"),
+};
+for (const [uid, who] of Object.entries(extra)) CAST[uid] = CAST[uid] ?? who;
+const nameOf = (uid) => CAST[uid].displayName;
+
+function sentApp(uid, intakeId) {
+  return {
+    termId: TERM,
+    intakeId,
+    courseId: null,
+    uid,
+    email: `${uid}@example.com`,
+    displayName: nameOf(uid),
+    via: "form",
+    stage: "sent",
+    answers: {},
+    sharedSnapshot: null,
+    sentAt: at("2027-01-20T10:00:00Z"),
+    afterDeadline: false,
+    createdAt: at("2027-01-18T10:00:00Z"),
+    updatedAt: at("2027-01-20T10:00:00Z"),
+  };
+}
+
+const KINDS = ["accept", "lets-talk", "another-course", "invitation", "not-this-time", "reversal", "second-place"];
+function tested(intakeId) {
+  const emailTests = {};
+  for (const kind of KINDS) emailTests[kind] = { byUid: "zach", at: DECIDED_ON, wording: testLib.outcomeWordingFingerprint(kind, { outcomeWording: {} }) };
+  return { termId: TERM, intakeId, reviewMode: "everyone", reviewsNeeded: 1, batches: [], emailTests, outcomeWording: {}, questionsLockedAt: null };
+}
+
+/** A learner's seat as allocation and Publish leave one: placed and told, unless said. */
+const seat = (uid, groupId, over = {}) => ({
+  runId: SPRING,
+  courseId: COURSE.agi,
+  uid,
+  groupId,
+  status: "active",
+  role: "learner",
+  selfEnrolled: false,
+  applicationId: null,
+  joinedWeekNumber: 1,
+  allocatedEmailAt: at("2027-01-30T18:00:00Z"),
+  attendance: {},
+  createdAt: at("2027-01-30T18:00:00Z"),
+  updatedAt: at("2027-01-30T18:00:00Z"),
+  ...over,
+});
+
+const must = (answer, what) => {
+  assert.equal(answer?.ok, true, `${what}: ${JSON.stringify(answer)}`);
+  return answer;
+};
+const ACCEPT = { kind: "decide", outcome: "accept", message: "", bookingLink: "", suggestedIntakeId: null };
+const sessionOf = (uid) => w.sessionOf(uid);
+const ACCEPTED = ["amara", "rahul", "dev", "bea"];
+
+async function makeSpring() {
+  const seed = applySeed();
+  seed[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].joinMode = "invitation";
+  seed[settingsPath(INTAKE)] = tested(INTAKE);
+  seed[settingsPath(INTAKE_TWO)] = tested(INTAKE_TWO);
+  seed[`courseRuns/${SPRING}`] = runDoc({
+    label: "Spring 2027",
+    status: "running",
+    startDate: "2027-02-01",
+    weekPlan: Array.from({ length: 8 }, (_, i) => ({ kind: "week", weekNumber: i + 1, weekId: `w0${i + 1}` })),
+    groupsGoOutOn: GROUPS_OUT,
+  });
+  seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running", groupsGoOutOn: GROUPS_OUT };
+  for (const [uid, who] of Object.entries(extra)) seed[`users/${uid}`] = userDoc(who);
+  seed[`courseGroups/${SPRING_A}`] = groupDoc({ runId: SPRING, name: "Group A", facilitatorUids: ["rahul"], capacity: 12, memberCount: 2 });
+  seed[`courseGroups/${SPRING_B}`] = groupDoc({
+    runId: SPRING,
+    name: "Group B",
+    facilitatorUids: ["sofia"],
+    capacity: 12,
+    memberCount: 1,
+    session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 120, location: "Room B8", meetingUrl: null, notes: "" },
+  });
+  for (const uid of [...ACCEPTED, "pia", "kofi"]) seed[appPath(uid, INTAKE)] = sentApp(uid, INTAKE);
+  w.reset(seed);
+  world.db.poke("users/nadia", { admissionsReviewer: true });
+  w.at(REPLIED_ON);
+  const decide = (uid, change) => decideLib.changeDecision(world.db, sessionOf("tess"), TERM, INTAKE, uid, change, DECIDED_ON);
+  const send = (uid, who = "tess", message = "") => sendLib.sendDecision(world.db, sessionOf(who), TERM, INTAKE, uid, { message }, SENT_ON);
+  for (const uid of ACCEPTED) must(await decide(uid, ACCEPT), `decide ${uid}`);
+  must(await decide("kofi", { ...ACCEPT, outcome: "not-this-time" }), "decide kofi");
+  for (const uid of [...ACCEPTED, "kofi"]) must(await send(uid), `send ${uid}`);
+  for (const uid of ACCEPTED) await replies.recordIntakeReply(world.db, { uid, displayName: nameOf(uid) }, TERM, INTAKE, "coming", "", REPLIED_ON);
+  // The seats, as allocation and Publish leave them: Amara and Rahul in Group A, told; Dev in Group B, not told yet;
+  // Bea on the run in no group yet.
+  world.db.seed(`courseEnrolments/${SPRING}__amara`, seat("amara", SPRING_A));
+  world.db.seed(`courseEnrolments/${SPRING}__rahul`, seat("rahul", SPRING_A));
+  world.db.seed(`courseEnrolments/${SPRING}__dev`, seat("dev", SPRING_B, { allocatedEmailAt: null }));
+  world.db.seed(`courseEnrolments/${SPRING}__bea`, seat("bea", null, { allocatedEmailAt: null }));
+  return Object.fromEntries(world.db.paths().map((path) => [path.replace(/\/auto-(\d+)$/, "/made-$1"), structuredClone(world.db.read(path))]));
+}
+
+const SPRING_SEED = await makeSpring();
+
+function fresh() {
+  w.reset(structuredClone(SPRING_SEED));
+  w.at(NOW);
+  world.mail.length = 0;
+}
+
+const read = (path) => world.db.read(path);
+const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
+const seatPath = (uid) => `courseEnrolments/${SPRING}__${uid}`;
+const params = (uid) => ({ runId: SPRING, uid });
+const ask = (who, uid, options = {}) => w.call(who, R.remove.POST, params(uid), { body: { preview: true }, course: true, viewAs: options.viewAs ?? false });
+const press = (who, uid, body, options = {}) => w.call(who, R.remove.POST, params(uid), { body, course: true, viewAs: options.viewAs ?? false });
+const rows = () =>
+  world.db
+    .paths()
+    .filter((path) => path.startsWith("courseAudit/"))
+    .map(read)
+    .filter((row) => row.kind === "member-taken-off" || row.kind === "member-left-recorded");
+const draw = (Page, who, routeParams) => w.draw(Page, who, routeParams);
+const about = (uid) => ({ roundId: TERM, programmeId: INTAKE, uid });
+
+/** Every string in a value, however deep. */
+function stringsIn(value, out = []) {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const item of value) stringsIn(item, out);
+  else if (value && typeof value === "object") for (const item of Object.values(value)) stringsIn(item, out);
+  return out;
+}
+
+/** The `view` a page hands its component, read off the element. */
+function viewOf(drawn, has) {
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (node.props?.view && typeof node.props.view === "object" && has in node.props.view) return node.props.view;
+    if (typeof node.type === "function" && !node.props?.children) return null;
+    return visit(node.props?.children);
+  };
+  return drawn.element ? visit(drawn.element) : null;
+}
+const personView = (drawn) => viewOf(drawn, "attendance");
+
+/** An email as its reader reads it, from its heading on. */
+async function emailText(sent) {
+  const said = textOf(await render(sent.react));
+  return said.slice(said.indexOf(sent.subject, 1));
+}
+const FOOTER = " Nottingham AI Safety Initiative · University of Nottingham · ai-safety@uonsu.com";
+
+/** Ask, then press with what the question showed. */
+async function takeOff(who, uid, body) {
+  const shown = await ask(who, uid);
+  assert.equal(shown.status, 200, JSON.stringify(shown.body));
+  return press(who, uid, { emails: shown.body.preview.emails, ...body });
+}
+
+/** AGI Strategy's leaving survey, open since the start of the run: three questions, about a minute. */
+const SURVEY_ID = "spring-agi-leaving";
+const SURVEY_ITEMS = templates.templateItems("leaving", "fellowship", null);
+const SURVEY_QUESTIONS = items.surveyQuestionsOf(SURVEY_ITEMS).length;
+function openSurvey() {
+  world.db.seed(`surveys/${SURVEY_ID}`, {
+    kind: "leaving",
+    name: "AGI Strategy: leaving",
+    title: "Why you left",
+    privacy: "confidential",
+    intro: "",
+    items: SURVEY_ITEMS,
+    minutes: 1,
+    pairOf: null,
+    strand: null,
+    audience: { kind: "leaving", roundId: TERM, programmeId: INTAKE },
+    roundId: TERM,
+    programmeName: "AGI Strategy",
+    programmeKind: "fellowship",
+    runId: SPRING,
+    closesAt: null,
+    closedAt: null,
+    firstSentAt: at("2027-02-01T09:00:00Z"),
+    namesOffOn: "2028-12-09",
+    namesOffAt: null,
+    tests: {},
+    testToken: null,
+    presses: [],
+    reached: 0,
+    createdByUid: "zach",
+    createdAt: at("2027-01-30T09:00:00Z"),
+    updatedAt: at("2027-02-01T09:00:00Z"),
+  });
+}
+const surveyRows = () => world.db.paths().filter((path) => path.startsWith("surveyPeople/"));
+
+// ---------------------------------------------------------------------------
+// 1. The question
+// ---------------------------------------------------------------------------
+
+describe("1. the question on an intake's course", () => {
+  test("the lead: which it is, what happens, who is told, the line, the reason with its quiet line, and the survey shut", async () => {
+    fresh();
+    const before = everything();
+    const shown = await ask("tess", "amara");
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    assert.deepEqual(Object.keys(shown.body.preview).sort(), ["emails", "intake", "limit", "sheet", "visits"]);
+    assert.equal(shown.body.preview.emails, 2);
+    assert.equal(shown.body.preview.sheet.title, "Take Amara Okafor off AGI Strategy?");
+    assert.equal(shown.body.preview.sheet.go, "Take Amara off and email 2 people");
+    assert.deepEqual(shown.body.preview.intake, {
+      choices: [
+        { value: "left", label: "Amara has left", note: "Amara’s choice" },
+        { value: "taken-off", label: "We’re taking Amara off", note: "Our choice" },
+      ],
+      happensTitle: "What happens",
+      // No register of Group A's is saved yet, so Amara comes off them from its first week.
+      happens: ["The place ends now and is free again.", "Amara leaves Group A, and its registers from week 1.", "Sessions and work so far are kept."],
+      toldTitle: "Who is told",
+      told: "Amara, and Rahul Mehta, who runs Group A. Rahul’s email doesn’t say why.",
+      box: { label: "A line for Amara (optional)", hint: "Goes in Amara’s email, and nowhere else." },
+      reason: {
+        label: "Reason, for the team",
+        hint: "Needed. You and the admins read it. Amara isn’t sent it, but can ask to see it. Leave out anything about health.",
+        mayRead: "Write this as if the person may read it.",
+        limit: 300,
+      },
+      survey: {
+        legend: "Ask Amara about it?",
+        open: false,
+        send: { label: "Send the leaving survey", note: null },
+        dont: { label: "Don’t send it" },
+        shut: "There’s no leaving survey open on this course, so none can be sent.",
+      },
+      keep: "Keep Amara on",
+    });
+    // The question writes nothing and sends nothing.
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("an admin: the admin's hint, and the flag part, which the lead's question never carries", async () => {
+    fresh();
+    const shown = await ask("zach", "amara");
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const intake = shown.body.preview.intake;
+    assert.equal(intake.reason.hint, "Needed. The lead and admins read it. Amara isn’t sent it, but can ask to see it.");
+    assert.deepEqual(intake.flag, {
+      heading: "For next time",
+      adminsOnly: "Admins only",
+      kinds: [
+        { value: "deprioritise", label: "Deprioritise", note: "Consider after others" },
+        { value: "record", label: "For the record", note: "A fact, no effect" },
+        { value: "none", label: "No flag", note: null },
+      ],
+      lookAgainLabel: "Look again on",
+      // A term ahead: no term starts after this one, so six months on.
+      lookAgainOn: "2027-08-16",
+      copies: "The flag copies the reason above, which Tess can read. Tess isn’t shown the flag.",
+      different: "Write a different reason",
+      differentLabel: "The flag’s reason",
+      personal: "This is personal data about Amara, who can ask to see it. Leave out health information and allegations of crimes.",
+      mayRead: "Write this as if the person may read it.",
+      limit: 500,
+    });
+    const lead = await ask("tess", "amara");
+    assert.equal("flag" in lead.body.preview.intake, false, "the lead's question has no flag part");
+    assert.doesNotMatch(JSON.stringify(lead.body), /For next time|Deprioritise|For the record|No flag|flag/i);
+    // With no lead on the course, the copy line names nobody.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.leadUid`]: null });
+    assert.equal((await ask("zach", "amara")).body.preview.intake.flag.copies, "The flag copies the reason above. Only admins are shown the flag.");
+  });
+
+  test("the forms: no group, a group not told yet, a facilitator who is the presser, and nobody with an address", async () => {
+    fresh();
+    // Bea is on the run in no group.
+    const bea = (await ask("tess", "bea")).body.preview;
+    assert.deepEqual(bea.intake.happens, ["The place ends now and is free again.", "Bea isn’t in a group.", "Work so far is kept."]);
+    assert.equal(bea.intake.told, "Only Bea.");
+    // Dev's group has not been told: Sofia never saw Dev, so is not emailed.
+    const dev = (await ask("tess", "dev")).body.preview;
+    assert.deepEqual(dev.intake.happens, ["The place ends now and is free again.", "Dev leaves Group B, and its registers from week 1.", "Sessions and work so far are kept."]);
+    assert.equal(dev.intake.told, "Only Dev.");
+    // Group A gains a second facilitator, who is the admin pressing: Rahul helps run it.
+    world.db.poke(`courseGroups/${SPRING_A}`, { facilitatorUids: ["rahul", "zach"] });
+    assert.equal((await ask("zach", "amara")).body.preview.intake.told, "Amara, and Rahul Mehta, who helps run Group A. Rahul’s email doesn’t say why.");
+    // And with Sofia beside Rahul, both told: they run it together.
+    world.db.poke(`courseGroups/${SPRING_A}`, { facilitatorUids: ["rahul", "sofia"] });
+    assert.equal((await ask("tess", "amara")).body.preview.intake.told, "Amara, and Rahul Mehta and Sofia Rossi, who run Group A. Their emails don’t say why.");
+    // Amara with no address: told nothing, and the survey cannot reach them.
+    world.db.poke("users/amara", { email: "" });
+    const none = (await ask("tess", "amara")).body.preview.intake;
+    assert.equal(none.told, "Rahul Mehta and Sofia Rossi, who run Group A. Their emails don’t say why. Amara has no email address on file, so isn’t told.");
+    assert.equal(none.box, null);
+    world.db.poke(`courseGroups/${SPRING_A}`, { facilitatorUids: [] });
+    assert.equal((await ask("tess", "amara")).body.preview.intake.told, "Nobody is emailed: Amara has no email address on file.");
+  });
+
+  test("the words, for every case they say, from the words module", () => {
+    const base = { firstName: "Jo", groupName: "Group C", registerWeek: 4, personEmailed: true, facilitators: [], allFacilitators: true, visits: [] };
+    assert.deepEqual(words.happensWords({ ...base, registerWeek: null }), ["The place ends now and is free again.", "Jo leaves Group C.", "Sessions and work so far are kept."]);
+    assert.equal(words.toldWords({ ...base, visits: [{ hostName: "Group F", weekNumber: 5, emails: 1 }] }), "Jo. Group F’s facilitator is told Jo’s week 5 visit is off.");
+    assert.equal(
+      words.toldWords({ ...base, facilitators: [{ name: "Ana Costa", firstName: "Ana" }], visits: [{ hostName: "Group F", weekNumber: 5, emails: 2 }] }),
+      "Jo, and Ana Costa, who runs Group C. Ana’s email doesn’t say why. Group F’s facilitators are told Jo’s week 5 visit is off.",
+    );
+    assert.equal(
+      words.toldWords({ ...base, personEmailed: false, visits: [{ hostName: "Group F", weekNumber: 5, emails: 1 }] }),
+      "Jo has no email address on file, so isn’t told. Group F’s facilitator is told Jo’s week 5 visit is off.",
+    );
+    assert.deepEqual(words.surveyPart({ firstName: "Jo", survey: { questions: 3, minutes: 1 }, personEmailed: true }).send, {
+      label: "Send the leaving survey",
+      note: "Three questions, about a minute. The link goes in Jo’s email.",
+    });
+    assert.equal(words.surveyPart({ firstName: "Jo", survey: { questions: 3, minutes: 1 }, personEmailed: false }).shut, "Jo has no email address on file, so the leaving survey can’t be sent.");
+    // The survey starts on Send for "has left" and on Don't for "taking off", and never on Send while it is shut.
+    assert.equal(words.surveyStartsOn("left", true), true);
+    assert.equal(words.surveyStartsOn("taken-off", true), false);
+    assert.equal(words.surveyStartsOn(null, true), false);
+    assert.equal(words.surveyStartsOn("left", false), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Both choices
+// ---------------------------------------------------------------------------
+
+describe("2. both choices, by the lead and by an admin", () => {
+  for (const [who, byAdmin] of [["tess", false], ["zach", true]]) {
+    test(`"We're taking them off", by ${who}: today's seat, the place ended, one row with the reason, the emails word for word`, async () => {
+      fresh();
+      const done = await takeOff(who, "amara", { how: "taken-off", reason: REASON, line: LINE, survey: false });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.deepEqual(done.body, { ok: true, emails: { sent: 2, suppressed: 0, failed: 0 }, said: "Amara is off AGI Strategy. 2 people were emailed." });
+
+      const place = read(seatPath("amara"));
+      assert.deepEqual([place.status, place.groupId, place.removedByUid], ["removed", null, who]);
+      assert.equal(new Date(place.droppedOutAt).getTime(), NOW.getTime());
+      assert.equal(read(`courseGroups/${SPRING_A}`).memberCount, 1, "the group's count goes down by one");
+      // The place on the application, ended with no words.
+      const application = read(appPath("amara", INTAKE));
+      assert.deepEqual(Object.keys(application.placeEnded).sort(), ["at", "byUid", "how"]);
+      assert.deepEqual([application.placeEnded.how, application.placeEnded.byUid], ["taken-off", who]);
+      // One row, on the group, with the reason, the survey and who pressed.
+      const [row, ...others] = rows();
+      assert.equal(others.length, 0);
+      assert.deepEqual(
+        [row.kind, row.groupId, row.subjectUid, row.actorUid, row.reason, row.leavingSurvey, row.byAdmin, row.emailed, row.detail],
+        ["member-taken-off", SPRING_A, "amara", who, REASON, "none-open", byAdmin, 2, `${nameOf(who)} took Amara Okafor off the course.`],
+      );
+
+      assert.deepEqual(
+        world.mail.map((sent) => [sent.to, sent.subject, sent.kind]),
+        [
+          ["amara@example.com", "Your place on AGI Strategy has ended", "course-taken-off"],
+          ["rahul@example.com", "Amara has left Group A", "course-taken-off"],
+        ],
+      );
+      assert.equal(
+        await emailText(world.mail[0]),
+        "Your place on AGI Strategy has ended " +
+          "Hi Amara, your place on AGI Strategy (Spring 2027) has ended, and you’re no longer in Group A. " +
+          `${LINE} ` +
+          "We keep your work so far. If you think this is a mistake, or you’d like to talk about it, reply to this email and it reaches the NAISI team." +
+          FOOTER,
+      );
+      assert.equal(
+        await emailText(world.mail[1]),
+        "Amara has left Group A " +
+          "Hi Rahul, Amara is no longer in Group A on AGI Strategy. They come off your register from week 1. You don’t need to do anything. Questions? Reply to this email and it reaches the NAISI team." +
+          FOOTER,
+      );
+
+      // A second press finds them off: nothing written, nobody emailed.
+      const settled = everything();
+      const again = await press(who, "amara", { emails: 2, how: "taken-off", reason: REASON, survey: false });
+      assert.deepEqual(again.body, { ok: true, emails: { sent: 0, suppressed: 0, failed: 0 }, said: "They’re already off the course. Nobody was emailed." });
+      assert.equal(everything(), settled);
+      assert.equal(world.mail.length, 2);
+      assert.equal((await ask(who, "amara")).body.error, "They’re already off the course.");
+    });
+
+    test(`"They've left", by ${who}: leaving's own writes and who recorded it, the email "as you asked", the row`, async () => {
+      fresh();
+      const done = await takeOff(who, "amara", { how: "left", reason: REASON, survey: false });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      assert.deepEqual(done.body, { ok: true, emails: { sent: 2, suppressed: 0, failed: 0 }, said: "Amara is off AGI Strategy. 2 people were emailed." });
+      const place = read(seatPath("amara"));
+      assert.deepEqual(
+        [place.status, place.groupId, place.dropOutReason, place.leaveRecordedByUid, place.removedByUid],
+        ["withdrawn", SPRING_A, null, who, undefined],
+        "the group is kept, as leaving keeps it, with no reason",
+      );
+      assert.equal(new Date(place.droppedOutAt).getTime(), NOW.getTime());
+      assert.equal(read(`courseGroups/${SPRING_A}`).memberCount, 1, "the group's count goes down by one");
+      assert.equal(read(appPath("amara", INTAKE)).placeEnded.how, "left");
+      const [row] = rows();
+      assert.deepEqual(
+        [row.kind, row.groupId, row.reason, row.leavingSurvey, row.byAdmin, row.detail],
+        ["member-left-recorded", SPRING_A, REASON, "none-open", byAdmin, `${nameOf(who)} recorded that Amara Okafor has left the course.`],
+      );
+      assert.equal(
+        await emailText(world.mail[0]),
+        "Your place on AGI Strategy has ended " +
+          "Hi Amara, your place on AGI Strategy (Spring 2027) has ended, as you asked, and you’re no longer in Group A. " +
+          "We keep your work so far. If you think this is a mistake, or you’d like to talk about it, reply to this email and it reaches the NAISI team." +
+          FOOTER,
+      );
+      // A second press writes nothing.
+      const settled = everything();
+      assert.deepEqual((await press(who, "amara", { emails: 2, how: "left", reason: REASON, survey: false })).body.said, "They’re already off the course. Nobody was emailed.");
+      assert.equal(everything(), settled);
+      assert.equal(world.mail.length, 2);
+    });
+  }
+
+  test("somebody in no group: one row all the same, with no group", async () => {
+    fresh();
+    const done = await takeOff("tess", "bea", { how: "taken-off", reason: REASON, survey: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const [row] = rows();
+    assert.deepEqual([row.kind, row.groupId, row.subjectUid, row.targetLabel, row.reason], ["member-taken-off", null, "bea", "AGI Strategy", REASON]);
+  });
+
+  test("the count is held to the question's: a press that sends another is refused, and writes nothing", async () => {
+    fresh();
+    const before = everything();
+    const wrong = await press("tess", "amara", { emails: 1, how: "taken-off", reason: REASON, survey: false });
+    assert.equal(wrong.status, 409);
+    assert.equal(wrong.body.emails, 2);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Refused
+// ---------------------------------------------------------------------------
+
+describe("3. everybody else, and a press without which it is or why, refused with nothing written or sent", () => {
+  test("a reviewer, both facilitators, the other intake's lead, a track lead, a member, the person, signed out, view-as", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { trackLeadUids: ["yusuf"] });
+    const before = everything();
+    const body = { emails: 2, how: "taken-off", reason: REASON, survey: false };
+    const cases = [
+      ["lloyd", "the intake's reviewer"],
+      ["rahul", "the facilitator of Amara's group"],
+      ["sofia", "another group's facilitator"],
+      ["nadia", "the lead of the term's other intake"],
+      ["claudia", "the lead of an Autumn programme"],
+      ["yusuf", "a track lead of the run"],
+      ["kofi", "a member on nothing"],
+      ["amara", "the person"],
+      [null, "somebody signed out"],
+    ];
+    for (const [who, what] of cases) {
+      for (const sent of [{ preview: true }, body]) {
+        const answer = await press(who, "amara", sent);
+        assert.ok([401, 403, 404].includes(answer.status), `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);
+        assert.deepEqual(Object.keys(answer.body), ["error"], what);
+        assert.doesNotMatch(JSON.stringify(answer.body), /Amara|Group A|Rahul/, `${what} was told something about the person`);
+      }
+    }
+    for (const who of ["tess", "zach"]) {
+      const viewing = await press(who, "amara", body, { viewAs: true });
+      assert.equal(viewing.status, 403, `view-as ${who}`);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a press with no choice, or no reason, or a reason too long, is refused in words, by the lead and an admin", async () => {
+    fresh();
+    const before = everything();
+    for (const who of ["tess", "zach"]) {
+      assert.deepEqual((await press(who, "amara", { emails: 2, reason: REASON })).body, { error: "Choose whether they’ve left or you’re taking them off." });
+      assert.deepEqual((await press(who, "amara", { emails: 2, how: "dropped", reason: REASON })).body, { error: "Choose whether they’ve left or you’re taking them off." });
+      assert.deepEqual((await press(who, "amara", { emails: 2, how: "left" })).body, { error: "Give a reason for the team: what happened, in a sentence or two." });
+      assert.deepEqual((await press(who, "amara", { emails: 2, how: "left", reason: "   " })).body, { error: "Give a reason for the team: what happened, in a sentence or two." });
+      assert.deepEqual((await press(who, "amara", { emails: 2, how: "left", reason: "x".repeat(301) })).body, { error: "Keep the reason for the team to 300 characters or fewer." });
+      // No body at all, as the older doors send it, is no reason either.
+      assert.equal((await press(who, "amara", undefined)).status, 400);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a flag from the lead is refused before anything about the person is read", async () => {
+    fresh();
+    const before = everything();
+    const refused = await press("tess", "amara", { emails: 2, how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-08-16" } });
+    assert.deepEqual([refused.status, refused.body], [403, { error: "Only an admin can read or change flags." }]);
+    // Even on a question: the flag is an admin's alone.
+    assert.equal((await press("tess", "amara", { preview: true, flag: { kind: "record", lookAgainOn: "2027-08-16" } })).status, 403);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("the reason is control characters out, one line, as stored", async () => {
+    fresh();
+    const done = await takeOff("tess", "amara", { how: "taken-off", reason: "  Missed weeks\none\u0007 to three.  ", survey: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(rows()[0].reason, "Missed weeks one to three.");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Places
+// ---------------------------------------------------------------------------
+
+describe("4. the places count, putting somebody back, and a second place", () => {
+  test("the count drops by one when a place ends, and rises again when they are put back", async () => {
+    fresh();
+    const held = async () => (await places.readIntakePlaces(world.db, TERM, INTAKE)).held;
+    const before = await held();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.equal(await held(), before - 1);
+    assert.equal(replyRules.holdsAPlace({ result: { outcome: "accept" }, reply: { answer: "coming" }, placeEnded: { how: "left", at: null, byUid: null } }), false);
+    // Put back on Group A by the lead, through the allocate route: the mark goes with the seat's return.
+    const back = await w.call("tess", R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "amara", groupId: SPRING_A }] }, course: true });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(read(seatPath("amara")).status, "active");
+    assert.equal(read(appPath("amara", INTAKE)).placeEnded, undefined);
+    assert.equal(await held(), before);
+  });
+
+  test("a place on this intake that ended is no longer one beside a place on the other: inviting them is a first place", async () => {
+    fresh();
+    const invite = () => inviteLib.inviteToIntake(world.db, sessionOf("nadia"), TERM, INTAKE_TWO, "amara", INVITED_ON, { message: "" });
+    // While Amara holds AGI Strategy's place, a place on Alignment Research would be a second, which is an admin's.
+    const refused = await invite();
+    assert.equal(refused.ok, false);
+    assert.equal(refused.status, 403);
+    must((await takeOff("zach", "amara", { how: "left", reason: REASON, survey: false })).body, "Amara has left");
+    must(await invite(), "Nadia invites Amara once the place has ended");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The person's own page
+// ---------------------------------------------------------------------------
+
+describe("5. the person's own application page, and their reply", () => {
+  const card = async (uid) => (await mine.loadOwnApplicationPage(world.db, { uid, displayName: nameOf(uid) }, TERM, INTAKE, NOW)).outcome;
+
+  test("after a take-off: the email's first sentence, nothing to answer, no group promised; a reply refused", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    const shown = await card("amara");
+    assert.equal(shown.kind, "accept");
+    assert.equal(shown.ended, "Your place on AGI Strategy has ended.");
+    const OutcomeCard = (await w.loadTs(join("features", "applications", "applyIntake", "OutcomeCard.tsx"))).default;
+    const html = renderToStaticMarkup(createElement(OutcomeCard, { card: shown, termId: TERM, intakeId: INTAKE }));
+    assert.equal(textOf(html), "Your place on AGI Strategy has ended.");
+    assert.doesNotMatch(html, /coming|make it|button/i);
+    for (const answer of ["cannot", "coming"]) {
+      await assert.rejects(
+        () => replies.recordIntakeReply(world.db, { uid: "amara", displayName: nameOf("amara") }, TERM, INTAKE, answer, "", NOW),
+        (err) => err.status === 409 && err.message === replyRules.PLACE_NOT_OPEN,
+      );
+    }
+    assert.ok(!JSON.stringify(shown).includes(REASON));
+  });
+
+  test("after \"They've left\": the same sentence, as you asked", async () => {
+    fresh();
+    must((await takeOff("zach", "amara", { how: "left", reason: REASON, survey: false })).body, "Amara has left");
+    assert.equal((await card("amara")).ended, "Your place on AGI Strategy has ended, as you asked.");
+    // Somebody whose place stands reads no such line.
+    assert.equal((await card("rahul")).ended, null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The team's reason
+// ---------------------------------------------------------------------------
+
+describe("6. the team's reason: the lead and an admin, and nobody else", () => {
+  test("the lead and an admin read it on the person's page, with who recorded it and who wrote it", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    must((await takeOff("zach", "dev", { how: "left", reason: "Moved to a lab on the same evening.", survey: false })).body, "Dev has left");
+    for (const who of ["tess", "zach"]) {
+      const amara = personView(await draw(pages.person, who, about("amara")));
+      assert.deepEqual(amara.ended, { by: "Taken off by Tess Okoro", heading: "Course team’s reason", reason: REASON, written: "Written by Tess Okoro" }, who);
+      const drawn = await draw(pages.person, who, about("amara"));
+      assert.ok(drawn.text.includes(`Course team’s reason ${REASON} Written by Tess Okoro`), `${who}: ${drawn.text}`);
+      const dev = personView(await draw(pages.person, who, about("dev")));
+      assert.deepEqual(dev.ended, { by: "Recorded as left by Zach Levin", heading: "Course team’s reason", reason: "Moved to a lab on the same evening.", written: "Written by Zach Levin" });
+    }
+  });
+
+  test("no payload any other reader can fetch carries it, and the seat and the application never hold it", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    const carries = (drawn) => drawn.html.includes(REASON) || JSON.stringify(drawn.element ? stringsIn(drawn.element.props ?? {}) : []).includes(REASON);
+    for (const who of ["lloyd", "nadia", "claudia", "rahul", "sofia", "amara", "kofi", null]) {
+      assert.equal(carries(await draw(pages.person, who, about("amara"))), false, `${who} on the person's page`);
+      assert.equal(carries(await draw(pages.cut, who, { runId: SPRING, groupId: SPRING_A, uid: "amara" })), false, `${who} behind the group's door`);
+    }
+    // A track lead of the run, and a view-as session of the lead.
+    world.db.poke(`courseRuns/${SPRING}`, { trackLeadUids: ["yusuf"] });
+    world.db.poke("users/yusuf", { admissionsReviewer: true });
+    assert.equal(carries(await draw(pages.person, "yusuf", about("amara"))), false, "a track lead");
+    world.viewAs = true;
+    try {
+      assert.equal(carries(await draw(pages.person, "tess", about("amara"))), false, "view-as the lead");
+    } finally {
+      world.viewAs = false;
+    }
+    // Every answer of the route, the question included, to anybody.
+    for (const who of ["tess", "zach", "lloyd", "rahul"]) assert.ok(!JSON.stringify((await ask(who, "amara")).body).includes(REASON), who);
+    // Never on the seat the person can read, nor on their own application.
+    assert.ok(!JSON.stringify(read(seatPath("amara"))).includes(REASON));
+    assert.ok(!JSON.stringify(read(appPath("amara", INTAKE))).includes(REASON));
+    // Not in any email.
+    for (const sent of world.mail) assert.ok(!(await emailText(sent)).includes(REASON), sent.to);
+  });
+
+  test("the group's History keeps the row for everybody, and its reason only where it is drawn for the lead and admins", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    const kept = await history.loadGroupHistory(world.db, SPRING, SPRING_A, { facilitatorRecord: true, isAdmin: true });
+    const theirs = kept.rows.find((row) => row.kind === "member-taken-off");
+    assert.equal(theirs.reason, REASON);
+    const facilitators = await history.loadGroupHistory(world.db, SPRING, SPRING_A, { facilitatorRecord: false, isAdmin: false });
+    const row = facilitators.rows.find((each) => each.kind === "member-taken-off");
+    assert.ok(row, "the row stays");
+    assert.equal(row.reason, null);
+    assert.ok(!JSON.stringify(facilitators).includes(REASON));
+  });
+
+  test("deleting the account takes the reason off the rows about them, and keeps the rows", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    must((await takeOff("zach", "dev", { how: "left", reason: REASON, survey: false })).body, "Dev has left");
+    assert.equal(await deletion.clearMoveReasons(world.db, "amara"), 1);
+    assert.equal(await deletion.clearMoveReasons(world.db, "dev"), 1);
+    const left = rows();
+    assert.equal(left.length, 2, "the rows stay");
+    for (const each of left) {
+      assert.equal(each.reason, undefined, each.kind);
+      assert.ok(!JSON.stringify(each).includes(REASON));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The leaving survey
+// ---------------------------------------------------------------------------
+
+describe("7. the leaving survey", () => {
+  test("none open: the part is shut, and a press that sends it anyway is refused and asks again", async () => {
+    fresh();
+    const before = everything();
+    const refused = await press("tess", "amara", { emails: 2, how: "left", reason: REASON, survey: true });
+    assert.deepEqual([refused.status, refused.body], [409, { error: "There’s no leaving survey open on this course now, so nothing was changed. Check it, then press again." }]);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("one open: the part says its size; chosen, one row and the line with their own link in their email alone", async () => {
+    fresh();
+    openSurvey();
+    const shown = (await ask("tess", "amara")).body.preview.intake.survey;
+    assert.deepEqual(shown, {
+      legend: "Ask Amara about it?",
+      open: true,
+      send: { label: "Send the leaving survey", note: `${["No", "One", "Two", "Three", "Four"][SURVEY_QUESTIONS]} questions, about a minute. The link goes in Amara’s email.` },
+      dont: { label: "Don’t send it" },
+      shut: null,
+    });
+    const done = await takeOff("tess", "amara", { how: "left", reason: REASON, survey: true, line: LINE });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(done.body.said, "Amara is off AGI Strategy. 2 people were emailed.");
+    assert.deepEqual(surveyRows(), [`surveyPeople/${SURVEY_ID}__amara`]);
+    const token = read(`surveyPeople/${SURVEY_ID}__amara`).token;
+    assert.equal(rows()[0].leavingSurvey, "sent");
+    assert.equal(
+      await emailText(world.mail[0]),
+      "Your place on AGI Strategy has ended " +
+        "Hi Amara, your place on AGI Strategy (Spring 2027) has ended, as you asked, and you’re no longer in Group A. " +
+        `${LINE} ` +
+        `If you have two minutes, we’d be glad to know how it went: https://naisi.invalid/survey/${token} ` +
+        "We keep your work so far. If you think this is a mistake, or you’d like to talk about it, reply to this email and it reaches the NAISI team." +
+        FOOTER,
+    );
+    // The facilitators' email never carries it.
+    assert.ok(!(await emailText(world.mail[1])).includes("/survey/"));
+  });
+
+  test("one open, not chosen: no row and no line", async () => {
+    fresh();
+    openSurvey();
+    must((await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.deepEqual(surveyRows(), []);
+    assert.equal(rows()[0].leavingSurvey, "not-sent");
+    for (const sent of world.mail) assert.ok(!(await emailText(sent)).includes("/survey/"), sent.to);
+  });
+
+  test("somebody who already has a row keeps it", async () => {
+    fresh();
+    openSurvey();
+    world.db.seed(`surveyPeople/${SURVEY_ID}__amara`, {
+      surveyId: SURVEY_ID,
+      roundId: TERM,
+      respondent: { kind: "account", uid: "amara" },
+      token: "keptTokenForAmara0000000000000000000000000A",
+      pressId: "",
+      sentAt: at("2027-02-10T10:00:00Z"),
+      delivery: null,
+      remindedAt: null,
+      reminders: 0,
+      answered: false,
+    });
+    must((await takeOff("tess", "amara", { how: "left", reason: REASON, survey: true })).body, "Amara has left");
+    assert.equal(read(`surveyPeople/${SURVEY_ID}__amara`).token, "keptTokenForAmara0000000000000000000000000A");
+    assert.ok((await emailText(world.mail[0])).includes("https://naisi.invalid/survey/keptTokenForAmara0000000000000000000000000A"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. An admin's flag
+// ---------------------------------------------------------------------------
+
+describe("8. an admin's flag, in the same act", () => {
+  const flagPath = "memberConductFlags/amara";
+  const ABOUT = { kind: "course", courseId: COURSE.agi, runId: SPRING, termId: TERM, intakeId: INTAKE, label: "AGI Strategy Fellowship, Spring 2027" };
+
+  for (const [kind, own] of [["deprioritise", null], ["record", FLAG_REASON]]) {
+    test(`${kind}, with ${own ? "a different reason" : "the team's reason copied"}: one entry about this course, set by the admin`, async () => {
+      fresh();
+      const done = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind, lookAgainOn: "2027-09-06", ...(own ? { reason: own } : {}) } });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      // The answer carries nothing of the flag.
+      assert.deepEqual(Object.keys(done.body).sort(), ["emails", "ok", "said"]);
+      assert.doesNotMatch(JSON.stringify(done.body), /flag|Deprioritise|For the record|2027-09-06/i);
+      const stored = read(flagPath);
+      assert.equal(stored.entries.length, 1);
+      const [entry] = stored.entries;
+      assert.deepEqual(
+        [entry.kind, entry.about, entry.reason, entry.setByUid, entry.setByName, entry.lookAgainOn],
+        [kind, ABOUT, own ?? REASON, "zach", "Zach Levin", "2027-09-06"],
+      );
+    });
+  }
+
+  test("No flag: nothing of the collection is read or written", async () => {
+    fresh();
+    must((await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.equal(read(flagPath), undefined);
+    assert.ok(!world.db.paths().some((path) => path.startsWith("recordOpenings/")));
+  });
+
+  test("a record already full: an opening of it is recorded, then the whole press is refused, nothing written or sent", async () => {
+    fresh();
+    const entry = (n) => ({
+      id: `fullflag${String(n).padStart(4, "0")}`,
+      kind: "record",
+      about: { kind: "other", label: "Something else" },
+      reason: "A fact worth keeping.",
+      setByUid: "rowan",
+      setByName: "Rowan Hale",
+      setAt: at("2027-01-05T10:00:00Z"),
+      reasonByUid: "rowan",
+      reasonByName: "Rowan Hale",
+      reasonAt: at("2027-01-05T10:00:00Z"),
+      changedByUid: null,
+      changedByName: null,
+      changedAt: null,
+      lookAgainOn: "2027-09-01",
+    });
+    world.db.seed(flagPath, { uid: "amara", entries: Array.from({ length: 20 }, (_, n) => entry(n)), updatedAt: at("2027-01-05T10:00:00Z") });
+    const before = JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)]));
+    const refused = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-09-06" } });
+    assert.deepEqual([refused.status, refused.body], [409, { error: "This record holds 20 flags, the most it can. Remove one before adding another." }]);
+    const openings = world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map(read);
+    assert.deepEqual(openings.map((row) => [row.kind, row.actorUid, row.subjectUid, row.where]), [["conduct-flag", "zach", "amara", "record"]]);
+    assert.equal(JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)])), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("never on the admin's own record", async () => {
+    fresh();
+    // Zach holds a seat on the run, as an admin can.
+    world.db.seed(seatPath("zach"), seat("zach", SPRING_B, { allocatedEmailAt: null }));
+    const before = everything();
+    const refused = await press("zach", "zach", { emails: 0, how: "taken-off", reason: REASON, survey: false, flag: { kind: "record", lookAgainOn: "2027-09-06" } });
+    assert.deepEqual([refused.status, refused.body], [400, { error: "You cannot flag your own account. Ask another admin." }]);
+    assert.equal(everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The doors, and the quiet lines by each reason box
+// ---------------------------------------------------------------------------
+
+describe("9. the doors, and the lines by each reason box", () => {
+  test("the person's page offers Take off the course to the lead and an admin, for a seat still on the run", async () => {
+    fresh();
+    for (const who of ["tess", "zach"]) {
+      const drawn = await draw(pages.person, who, about("amara"));
+      assert.deepEqual(personView(drawn).takeOff, { runId: SPRING, label: "Take off the course" }, who);
+      assert.ok(drawn.text.includes("Take off the course"), who);
+    }
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.equal("takeOff" in personView(await draw(pages.person, "tess", about("amara"))), false, "nothing to take off now");
+    // Rahul facilitates Group A: taken off its facilitators first, so not offered here.
+    assert.equal("takeOff" in personView(await draw(pages.person, "tess", about("rahul"))), false);
+  });
+
+  test("every door opens the one sheet: the three boards and the person page's, by any path, and none asks in the browser's own confirmation", () => {
+    const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "src");
+    const opening = [...walkSource(SRC)]
+      .map((file) => [relative(SRC, file).split(sep).join("/"), readFileSync(file, "utf8")])
+      .filter(([file, code]) => file !== "features/courses/takeOff/TakeOffSheet.tsx" && /from "(?:@\/features\/courses\/takeOff|\.)\/TakeOffSheet"/.test(code))
+      .map(([file]) => file)
+      .sort();
+    assert.deepEqual(opening, [
+      "features/applications/editor/RunHandOver.tsx",
+      "features/applications/groups/PeopleInGroups.tsx",
+      "features/courses/AllocationBoard.tsx",
+      // The person page's Take off the course, beside the sheet in its own folder.
+      "features/courses/takeOff/TakeOffDoor.tsx",
+    ]);
+    const door = readFileSync(join(SRC, "features", "courses", "takeOff", "TakeOffDoor.tsx"), "utf8");
+    assert.match(door, /<TakeOffSheet runId=\{runId\} uid=\{uid\}/);
+    assert.doesNotMatch(door, /closeRow|window\.confirm/);
+    const page = readFileSync(join(SRC, "features", "courses", "personPage", "PersonPage.tsx"), "utf8");
+    assert.match(page, /\{view\.takeOff \? \(\s*<TakeOffDoor runId=\{view\.takeOff\.runId\} uid=\{view\.uid\}/);
+  });
+
+  test("the Groups tab's card menu reads Take off the course on an intake, and the run's words on a combined form", () => {
+    const options = (perCourse) => board.menuOptions({ enrolmentStatus: "active" }, [], () => 0, null, perCourse).map((option) => option.label);
+    assert.deepEqual(options(true).slice(-1), ["Take off the course…"]);
+    assert.deepEqual(options(false).slice(-1), ["Take off the run…"]);
+  });
+
+  test("by the team's reason, its hint and \"Write this as if the person may read it.\"; by the flag's own, that line and the personal-data line", async () => {
+    fresh();
+    const intake = (await ask("zach", "amara")).body.preview.intake;
+    const draw = (state) =>
+      textOf(
+        renderToStaticMarkup(
+          createElement(IntakeQuestion, {
+            intake,
+            boxId: "t",
+            title: "Take Amara Okafor off AGI Strategy?",
+            disabled: false,
+            how: "taken-off",
+            onHow() {},
+            line: "",
+            onLine() {},
+            reason: "",
+            onReason() {},
+            surveyOn: false,
+            onSurvey() {},
+            flagKind: "none",
+            onFlagKind() {},
+            flagDay: intake.flag.lookAgainOn,
+            onFlagDay() {},
+            different: false,
+            onDifferent() {},
+            flagReason: "",
+            onFlagReason() {},
+            ...state,
+          }),
+        ),
+      );
+    // The kit's quiet line, word for word: the route hands the sheet the same words.
+    assert.equal(WRITE_AS_IF_READ, "Write this as if the person may read it.");
+    assert.equal(words.MAY_READ, WRITE_AS_IF_READ);
+    const plain = draw({});
+    assert.ok(plain.includes(`Reason, for the team ${"0 / 300"} Needed. The lead and admins read it. Amara isn’t sent it, but can ask to see it. Write this as if the person may read it.`), plain);
+    assert.ok(!plain.includes("This is personal data"), "no flag chosen: the flag's lines are not drawn");
+    const flagged = draw({ flagKind: "deprioritise" });
+    assert.ok(flagged.includes("The flag copies the reason above, which Tess can read. Tess isn’t shown the flag. Write a different reason"), flagged);
+    assert.ok(flagged.includes("This is personal data about Amara, who can ask to see it. Leave out health information and allegations of crimes."), flagged);
+    const different = draw({ flagKind: "record", different: true });
+    assert.ok(
+      different.includes(
+        "The flag’s reason 0 / 500 Write this as if the person may read it. This is personal data about Amara, who can ask to see it. Leave out health information and allegations of crimes.",
+      ),
+      different,
+    );
+    // The lead's question draws no flag at all.
+    const lead = (await ask("tess", "amara")).body.preview.intake;
+    const leadDrawn = textOf(renderToStaticMarkup(createElement(IntakeQuestion, { ...{ intake: lead, boxId: "t", title: "", disabled: false, how: null, line: "", reason: "", surveyOn: false, flagKind: "none", flagDay: "", different: false, flagReason: "" }, onHow() {}, onLine() {}, onReason() {}, onSurvey() {}, onFlagKind() {}, onFlagDay() {}, onDifferent() {}, onFlagReason() {} })));
+    assert.ok(!/For next time|Admins only|flag/i.test(leadDrawn), leadDrawn);
+    assert.ok(leadDrawn.includes("Leave out anything about health. Write this as if the person may read it."), leadDrawn);
+    void takeOffWords;
+  });
+});

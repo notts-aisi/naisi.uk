@@ -829,6 +829,22 @@ export type TeamPersonView = {
   /** A one-week visit to another group's session, offered exactly where Move is. */
   visit?: { href: string; label: string };
   /**
+   * "Take off the course", beside Move: on an intake, for its lead and an
+   * admin, for somebody holding a place whose seat is a learner's still on
+   * the run. It opens the one question (`TakeOffSheet`), which the run's
+   * remove route answers. Absent everywhere else.
+   */
+  takeOff?: { runId: string; label: string };
+  /**
+   * HOW THEIR PLACE ON AN INTAKE ENDED, WHEN STAFF ENDED IT: who recorded it
+   * ("Taken off by Tess Morgan", "Recorded as left by Tess Morgan") and the
+   * team's reason from the course's History, headed as the People list's
+   * column heads it, with who wrote it. For the intake's lead and an admin
+   * alone (`teamReasonOf`); absent for everybody else and for every other
+   * kind of place.
+   */
+  ended?: { by: string; heading: string; reason: string | null; written: string | null };
+  /**
    * "In the group since week N": an ADMIN'S ALONE, for an active seat in the
    * group shown, with the week the group's clock is in (the latest it may be
    * set to) and the route that sets it (`src/lib/courses/joinedWeek.ts`).
