@@ -1268,13 +1268,20 @@ test("HANDLER: who set, wrote, changed and opened a flag is named in full, from 
   assert.deepEqual([one.setByName, one.reasonByName, one.changedByName], ["Zach Levin", "Zach Levin", "Rowan Hale"]);
 });
 
-test("WORDS: every day on the Flags page and a flag's card is the site's own form, with no comma", async () => {
-  const { londonDayLabel } = await loadTs("lib/courses/londonLabels.ts");
-  assert.equal(flags.flagDayWords("2027-06-27"), "Sun 27 Jun");
-  assert.equal(flags.flagDayWords("2027-06-27"), londonDayLabel(new Date("2027-06-27T12:00:00Z")));
-  assert.equal(flags.flagWhenWords(new Date("2026-12-27T10:00:00Z")), "Sun 27 Dec");
-  assert.equal(flags.flagWhenWords(null), "a day not recorded");
-  for (const day of ["2027-01-01", "2027-06-27", "2028-02-29"]) assert.doesNotMatch(flags.flagDayWords(day), /,|\d{4}/, day);
+test("WORDS: every day on the Flags page and a flag's card is the site's own form, with no comma, and its year when that is not this year's", async () => {
+  const { shortDate } = await loadTs("features/events/eventWhen.ts");
+  const now = new Date("2027-03-17T10:00:00Z");
+  assert.equal(flags.flagDayWords("2027-06-27", now), "Sun 27 Jun");
+  assert.equal(flags.flagWhenWords(new Date("2027-01-04T10:00:00Z"), now), "Mon 4 Jan");
+  // A day to look again next year, or a flag set last year, says its year.
+  assert.equal(flags.flagDayWords("2028-02-29", now), "Tue 29 Feb 2028");
+  assert.equal(flags.flagWhenWords(new Date("2026-12-27T10:00:00Z"), now), "Sun 27 Dec 2026");
+  assert.equal(flags.flagWhenWords(null, now), "a day not recorded");
+  // Through the site's shared formatter for a day, with its year only when that is not this year's.
+  for (const day of ["2027-01-01", "2027-06-27", "2028-02-29", "2026-11-30"]) {
+    assert.equal(flags.flagDayWords(day, now), shortDate(new Date(`${day}T12:00:00Z`), now), day);
+    assert.doesNotMatch(flags.flagDayWords(day, now), /,/, day);
+  }
 });
 
 test("PHONE: a person's name on the Flags page is a touch target of 44px", () => {

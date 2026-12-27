@@ -800,7 +800,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   },
   {
     id: "programmes",
-    label: "Programmes",
+    // "Courses", as the menu's group above All courses names it.
+    label: "Courses",
     pages: [
       // Every programme a reader may open, and everything of a term's: its
       // page, its programmes' pages, and the term's own work beneath it.

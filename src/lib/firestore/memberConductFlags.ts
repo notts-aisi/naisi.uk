@@ -1,5 +1,5 @@
+import { shortDate } from "@/features/events/eventWhen";
 import { isAddressableId } from "@/lib/addressableId";
-import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
 
 /**
@@ -594,16 +594,20 @@ export function defaultLookAgainOn(terms: readonly { startsOn: string | null; en
   return addMonths(today, 6);
 }
 
-/** A civil date in the site's own form, "Sun 27 Jun" (`londonDayLabel`), read at midday UTC so no clock change moves it. */
-export function flagDayWords(day: string): string {
+/**
+ * A civil date in the site's own form, "Sun 27 Jun", with its year when that
+ * is not this year's, "Sun 27 Jun 2027" (`shortDate`): a day to look again is
+ * often next year. Read at midday UTC so no clock change moves it.
+ */
+export function flagDayWords(day: string, now: Date = new Date()): string {
   if (!isFlagDay(day)) return "";
-  return londonDayLabel(new Date(`${day}T12:00:00Z`));
+  return shortDate(new Date(`${day}T12:00:00Z`), now);
 }
 
-/** An instant's London day in the site's own form, "Sun 27 Jun" (`londonDayLabel`). */
-export function flagWhenWords(at: Date | null): string {
+/** An instant's London day in the site's own form, "Sun 27 Jun", with its year when that is not this year's (`shortDate`). */
+export function flagWhenWords(at: Date | null, now: Date = new Date()): string {
   if (!at) return "a day not recorded";
-  return londonDayLabel(at);
+  return shortDate(at, now);
 }
 
 /** An instant's time of day in the house's clock (minutes only when they are not nought), in London. */

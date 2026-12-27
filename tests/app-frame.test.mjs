@@ -322,6 +322,12 @@ describe("every admin page file belongs to exactly one page of one section", () 
     }
     assert.equal(adminPageFor(adminSectionFor("/admin/courses/c1"), "/admin/courses/c1").label, "Edit courses");
     assert.equal(adminPageFor(adminSectionFor("/admin/courses/c1"), "/admin/courses/c1").href, "/admin/courses");
+    // CHANGED ON PURPOSE: the section itself is "Courses" too (the phone sheet's heading over its pages, the
+    // strip's name for a screen reader, and the crumb of a page with no head of its own, Older rounds), as the
+    // menu's group above All courses names it. No section is called Programmes.
+    assert.equal(adminSectionFor("/admin/admissions/programmes").label, "Courses");
+    assert.equal(adminSectionFor("/admin/admissions").label, "Courses");
+    assert.ok(!ADMIN_SECTIONS.some((section) => /programmes/i.test(section.label)));
     for (const path of ["/admin/admissions/forms", "/admin/admissions/forms/x/form", "/admin/admissions/forms/x/form/questions"]) {
       assert.equal(adminPageFor(adminSectionFor(path), path).label, "Application forms", path);
     }
