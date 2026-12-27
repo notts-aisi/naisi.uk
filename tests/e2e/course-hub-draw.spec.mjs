@@ -370,7 +370,12 @@ test("course hub: the draw, copied in during the session that hands the slips ou
       await adaPage.goto(`${origin}/learn/${enc(term.runId)}/weeks/${next}`, { waitUntil: "domcontentloaded" });
       // Her case card names her case as its heading; the full list under it names cases in plain lines.
       await adaPage.getByRole("heading", { level: 3, name: harbour.cases[0].title, exact: true }).waitFor({ timeout: WAIT_MS });
-      assert.equal(await adaPage.getByRole("heading", { level: 3, name: WORDS.notGivenYet, exact: true }).count(), 0, "Ada's case card still says not given yet");
+      // In every section of the week, the ones not open included: it shows one at a time.
+      assert.equal(
+        await adaPage.getByRole("heading", { level: 3, name: WORDS.notGivenYet, exact: true, includeHidden: true }).count(),
+        0,
+        "Ada's case card still says not given yet",
+      );
       const words = await textOf(adaPage.locator("main"));
       const at = words.indexOf(WORDS.yourCase);
       assert.ok(at >= 0 && words.indexOf(harbour.cases[0].title, at) > at, `Ada's week ${next} page does not show her case under Your case: ${words}`);

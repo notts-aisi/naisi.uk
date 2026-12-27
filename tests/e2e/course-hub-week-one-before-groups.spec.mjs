@@ -63,6 +63,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
   waitForHydration,
@@ -237,8 +238,18 @@ More for anyone who wants it.
 /** What the page says of the week, from the Markdown above. */
 const WEEK_ONE = Object.freeze({
   title: "Who keeps the hives",
-  task: "Work through the three parts below, writing in the boxes as you go",
-  taskTime: "About 50 minutes",
+  /**
+   * This week lists the week's sections, each with its time and what finishes
+   * it, worked out from the parts above; the table's row with nothing to do
+   * and its "In all" stay under them.
+   */
+  sections: [
+    ["Start with what you think", "About 5 minutes · write a sentence or two"],
+    ["Two keepers' views", "About 35 minutes · tick both pieces and write a sentence or two"],
+    ["What would change your mind?", "About 10 minutes · write a sentence or two"],
+  ],
+  nothingToDo: "Talk and short answer",
+  inAll: "In all: About 50 minutes",
   /** The guide's "when" words: the page keeps what follows the comma. */
   whenText: "Before session 1, if you can",
   ticked: "A keeper's year",
@@ -824,9 +835,15 @@ test(
         "week 1 does not lead to the Glossary",
       );
       const thisWeek = pg.getByRole("region", { name: "This week", exact: true });
-      await thisWeek.getByText(WEEK_ONE.task, { exact: false }).first().waitFor({ timeout: WAIT_MS });
-      await thisWeek.getByText(WEEK_ONE.taskTime, { exact: true }).first().waitFor({ timeout: WAIT_MS });
-      await thisWeek.getByText(WEEK_PAGE.dueBefore, { exact: true }).waitFor({ timeout: WAIT_MS });
+      // This week lists the sections, each with its time and what finishes it, then the row with nothing to do and In all.
+      for (const [title, line] of WEEK_ONE.sections) {
+        await thisWeek.getByText(title, { exact: false }).first().waitFor({ timeout: WAIT_MS });
+        await thisWeek.getByText(line, { exact: true }).first().waitFor({ timeout: WAIT_MS });
+      }
+      await thisWeek.getByText(WEEK_ONE.nothingToDo, { exact: false }).first().waitFor({ timeout: WAIT_MS });
+      await thisWeek.getByText(WEEK_ONE.inAll, { exact: true }).waitFor({ timeout: WAIT_MS });
+      // When the work is due, the rule alone with no group's day, under each section the week's task covers.
+      await thisWeek.getByText(WEEK_PAGE.dueBefore, { exact: true }).first().waitFor({ timeout: WAIT_MS });
       await pg.getByText(READERS.boxes, { exact: true }).waitFor({ timeout: WAIT_MS });
       assert.equal(await pg.getByRole("link", { name: WEEK_PAGE.progress }).count(), 0, "week 1 leads somebody with no group to a progress page");
       assert.equal(await pg.locator(`a[href="${weekPath(2)}"]`).count(), 0, "week 1 leads somebody with no group to week 2");
@@ -1147,6 +1164,8 @@ test(
         await adminPage.getByText(WEEKS_TAB.preview, { exact: true }).waitFor({ timeout: WAIT_MS });
         await adminPage.getByRole("heading", { level: 1, name: WEEK_ONE.title, exact: true }).waitFor({ timeout: WAIT_MS });
         const tick = adminPage.getByRole("checkbox", { name: `Done: ${WEEK_ONE.ticked}`, exact: true });
+        // The preview is the week page, one section at a time: open the one that holds the reading.
+        await openWeekSectionOf(adminPage, tick);
         await tick.waitFor({ timeout: WAIT_MS });
         assert.equal(await tick.isDisabled(), true, "the preview's tick can be pressed");
         assert.equal(await tick.isChecked(), false, "the preview shows a tick");
@@ -1224,9 +1243,11 @@ test(
         await adaPage.waitForURL((url) => url.pathname === weekPath(1), { timeout: WAIT_MS });
         const thisWeek = await assertWeekOneBeforeGroups(adaPage);
         await thisWeek.getByText("0 of 1 done", { exact: true }).waitFor({ timeout: WAIT_MS });
-        // Her own box to write in, and her own sources to tick.
+        // Her own box to write in, and her own sources to tick, each in its own section.
+        await openWeekSectionOf(adaPage, boxOf(adaPage, WEEK_ONE.firstPrompt));
         await boxOf(adaPage, WEEK_ONE.firstPrompt).waitFor({ timeout: WAIT_MS });
         const tick = adaPage.getByRole("checkbox", { name: `Done: ${WEEK_ONE.ticked}`, exact: true });
+        await openWeekSectionOf(adaPage, tick);
         assert.equal(await tick.isEnabled(), true, "Ada cannot tick week 1's sources");
       });
 
@@ -1305,6 +1326,8 @@ test(
           const prompt = weekOneItems.prompts[0];
           await adaPage.goto(`${origin}${weekPath(1)}`, { waitUntil: "domcontentloaded" });
           const tick = adaPage.getByRole("checkbox", { name: `Done: ${source.title}`, exact: true });
+          // The week shows one section at a time: open the one that holds the reading.
+          await openWeekSectionOf(adaPage, tick);
           await tick.waitFor({ timeout: WAIT_MS });
           assert.equal(await tick.isChecked(), false, "a source is ticked before Ada ticked it");
           await adaPage.getByText(READERS.ticks, { exact: true }).waitFor({ timeout: WAIT_MS });
@@ -1320,10 +1343,12 @@ test(
           await waitFor("the tick to hold once its row is back", async () => tick.isChecked());
           // Rating a reading is for the group's facilitators to read: not
           // before there is a group.
-          assert.equal(await adaPage.getByRole("button", { name: WEEK_PAGE.rateIt }).count(), 0, "a rating box is offered before groups go out");
+          // In every section, the ones not open included.
+          assert.equal(await adaPage.getByRole("button", { name: WEEK_PAGE.rateIt, includeHidden: true }).count(), 0, "a rating box is offered before groups go out");
 
           // The box saves as she types, and at once when she leaves it.
           const box = boxOf(adaPage, prompt.text);
+          await openWeekSectionOf(adaPage, box);
           const wrote = responseTo(adaPage, reflectionPath(prompt.id), "PUT");
           await box.fill(ADA_WROTE);
           await box.press("Tab");
@@ -1356,9 +1381,11 @@ test(
 
           // A reload reads both back.
           await adaPage.reload({ waitUntil: "domcontentloaded" });
+          await openWeekSectionOf(adaPage, boxOf(adaPage, prompt.text));
           await boxOf(adaPage, prompt.text).waitFor({ timeout: WAIT_MS });
           await waitFor("the reloaded box to hold what Ada wrote", async () => (await boxOf(adaPage, prompt.text).inputValue()) === ADA_WROTE);
           await boxOf(adaPage, prompt.text).locator("xpath=..").getByText("Saved", { exact: true }).waitFor({ timeout: WAIT_MS });
+          await openWeekSectionOf(adaPage, adaPage.getByRole("checkbox", { name: `Done: ${source.title}`, exact: true }));
           await waitFor("the reloaded tick to hold", async () =>
             adaPage.getByRole("checkbox", { name: `Done: ${source.title}`, exact: true }).isChecked(),
           );
@@ -1588,23 +1615,25 @@ test(
           .getByText(WEEK_PAGE.eyebrow(state.programmeName, weekSpanLabel(state.startDate)), { exact: true })
           .waitFor({ timeout: WAIT_MS });
         const thisWeek = adaPage.getByRole("region", { name: "This week", exact: true });
-        await thisWeek.getByText(WEEK_PAGE.dueOn(dayLabel(groupA.firstDateKey)), { exact: true }).waitFor({ timeout: WAIT_MS });
+        // Under each section the week's task covers: the first of them.
+        await thisWeek.getByText(WEEK_PAGE.dueOn(dayLabel(groupA.firstDateKey)), { exact: true }).first().waitFor({ timeout: WAIT_MS });
         assert.equal(await thisWeek.getByText(WEEK_PAGE.dueBefore, { exact: true }).count(), 0, "week 1 still gives no day");
         assert.equal(
           await adaPage.getByRole("status").filter({ hasText: "Week 1 is open now." }).count(),
           0,
           "week 1 still says Ada will hear her group",
         );
-        // What she did before her group was told is still hers.
+        // What she did before her group was told is still hers, each in its own section.
+        await openWeekSectionOf(adaPage, adaPage.getByRole("checkbox", { name: `Done: ${source.title}`, exact: true }));
         await waitFor("Ada's tick to be there", async () =>
           adaPage.getByRole("checkbox", { name: `Done: ${source.title}`, exact: true }).isChecked(),
         );
-        await waitFor("Ada's reflection to be there", async () => (await boxOf(adaPage, prompt.text).inputValue()) === ADA_WROTE);
-        // And what a group brings: the reading's box for Ada's facilitators,
-        // the progress page, and the way on to week 2, which is published and
-        // so open to read before the group's first session (every published
-        // week is).
+        // And what a group brings: the reading's box for Ada's facilitators (under the reading she
+        // ticked, in the section open now), the progress page, and the way on to week 2, which is
+        // published and so open to read before the group's first session (every published week is).
         await adaPage.getByRole("button", { name: WEEK_PAGE.rateIt }).first().waitFor({ timeout: WAIT_MS });
+        await openWeekSectionOf(adaPage, boxOf(adaPage, prompt.text));
+        await waitFor("Ada's reflection to be there", async () => (await boxOf(adaPage, prompt.text).inputValue()) === ADA_WROTE);
         await adaPage.getByRole("link", { name: WEEK_PAGE.progress, exact: true }).waitFor({ timeout: WAIT_MS });
         const weekTwo = adaPage.getByRole("link", { name: WEEK_PAGE.weekTwo, exact: true }).first();
         await weekTwo.waitFor({ timeout: WAIT_MS });

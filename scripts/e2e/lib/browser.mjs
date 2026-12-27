@@ -1083,6 +1083,56 @@ export function shellFoot(page) {
   return page.locator(SHELL_FOOT_SELECTOR);
 }
 
+/** The name of a member's week page's list of sections, "This week" down its left on a laptop. */
+export const WEEK_SECTIONS_NAV = "This week’s sections";
+
+/**
+ * OPEN THE SECTION OF A MEMBER'S WEEK THAT HOLDS `control`, so a spec can
+ * tick, write or send in it.
+ *
+ * A week in sections draws one section at a time on a laptop (the page
+ * itself 60rem wide or more: `DEFAULT_VIEWPORT` beside the open side menu
+ * is), the one chosen in its list of sections, and on a phone opens and
+ * closes each section under its own button. A control in a section that is
+ * not the open one is hidden, and a role locator does not find a hidden
+ * element at all. So this presses the section's row in the list (the same row
+ * at both widths: on a laptop it chooses the section, on a phone it opens it)
+ * when the control is not showing, and does nothing when it is, or when the
+ * page has no list of sections (a week written before sections, or blocks
+ * with none, draws everything on the page).
+ *
+ * It waits first for the page to settle: the list is `aria-busy` until the
+ * person's own work has loaded and the page has chosen which section starts
+ * open, so the section chosen here is never switched under the spec after.
+ * The section that holds the control is found by pressing each row in turn,
+ * because a hidden control cannot be asked where it is; a press only shows a
+ * section, and nothing is ticked, written or saved by it. Each press waits
+ * for the section the row names (`aria-controls`) to show before looking.
+ *
+ * @param {import('playwright').Page} page
+ * @param {import('playwright').Locator} control what the spec is about to act on
+ * @param {{ timeout?: number }} [options]
+ */
+export async function openWeekSectionOf(page, control, { timeout = WAIT_MS } = {}) {
+  const sections = page.getByRole("navigation", { name: WEEK_SECTIONS_NAV, exact: true });
+  const target = control.first();
+  // The week drawn: its list of sections, or, on a week drawn otherwise, the control itself.
+  await sections.or(target).first().waitFor({ state: "visible", timeout });
+  if ((await sections.count()) === 0) return;
+  await page.locator(`nav[aria-label="${WEEK_SECTIONS_NAV}"][aria-busy="true"]`).waitFor({ state: "detached", timeout });
+  if (await target.isVisible()) return;
+  const rows = sections.locator("button[aria-controls]");
+  const count = await rows.count();
+  for (let i = 0; i < count; i += 1) {
+    const row = rows.nth(i);
+    const shows = await row.getAttribute("aria-controls");
+    await row.click({ timeout });
+    if (shows) await page.locator(`[id="${shows}"]`).waitFor({ state: "visible", timeout });
+    if (await target.isVisible()) return;
+  }
+  throw new Error(`No section of this week shows ${String(control)}.`);
+}
+
 /**
  * The text content of `<main>` without the shell's foot, as written (text
  * content, never `innerText`), with its spacing untouched: a spec flattens

@@ -206,6 +206,11 @@ const WIDE_ROUTES: ((pathname: string) => boolean)[] = [
   (pathname) => pathname.startsWith("/admin/admissions/forms"),
   // The Programmes page: its cards sit two to a row, each inside its width.
   (pathname) => pathname === PROGRAMMES_PATH,
+  // A member's week: in sections, its sections down the left, one in the
+  // middle and the session card on the right, each column inside its width
+  // and every table scrolling inside its own box. A week drawn otherwise
+  // keeps its own narrower measure.
+  (pathname) => /^\/learn\/[^/]+\/weeks\/[^/]+$/.test(pathname),
 ];
 
 function isWideRoute(pathname: string): boolean {

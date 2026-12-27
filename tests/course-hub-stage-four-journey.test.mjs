@@ -829,9 +829,10 @@ describe("4. week 2 (Group B meets on Tue 10 Nov): a written answer, sent and gi
     // nothing but the case, which waits on Rahul's slip, so its row says Waiting.
     assert.deepEqual([counts.week, counts.programme, counts.home], ["1 of 3 done", "1 of 3 done", "1 of 3 done"]);
     assert.match(counts.pages.week.text, /Waiting for your case Waiting/);
-    assert.doesNotMatch(counts.pages.week.text, /Waiting for your pack/);
+    // The pack's own section is a row of This week, and all that is left of it is the pack: it waits.
+    assert.match(counts.pages.week.text, /Waiting for your pack Waiting/);
     assert.match(counts.pages.programme.text, /Waiting for your case/);
-    assert.match(counts.pages.week.text, /Done: Part 4: your forecast, the week’s written answer \(200 to 300 words\) About 30 minutes By the end of Mon 9 Nov Sent Sun 8 Nov/);
+    assert.match(counts.pages.week.text, /Done: Your forecast, the week’s written answer About 30 minutes · send your answer Done By the end of Mon 9 Nov Sent Sun 8 Nov/);
     assert.match(counts.pages.programme.text, /Done: Your written answer Sent Sun 8 Nov/);
   });
 
@@ -1253,10 +1254,10 @@ describe("7. week 6 (Group B meets on Tue 8 Dec, its last session)", () => {
     const amara = await threeCounts("amara", 6);
     // Only the plan is done: the career review, the deep dive and the pitch wait.
     assert.deepEqual([amara.week, amara.programme, amara.home], ["1 of 4 done", "1 of 4 done", "1 of 4 done"]);
-    assert.match(amara.pages.week.text, /Done: Part 3: draft your keeper's plan About 30 minutes Bring it to your session, Tue 8 Dec Done/);
+    assert.match(amara.pages.week.text, /Done: Your keeper's plan About 30 minutes · fill in the boxes Done Bring it to your session, Tue 8 Dec/);
     // W-pitch: week 6's talk is a pitch with no case ("Part 4: prepare your 2-minute pitch", "Ready for my
     // pitch"), and the programme page's row names it by the talk's own name, as the week page's mark does.
-    assert.match(amara.pages.week.text, /Not done yet: Part 4: prepare your 2-minute pitch About 15 minutes At your session, Tue 8 Dec Not ready yet/);
+    assert.match(amara.pages.week.text, /Not done yet: Your 2-minute pitch About 15 minutes · get ready for your talk At your session, Tue 8 Dec Not ready yet/);
     assert.match(amara.pages.programme.text, /Not done yet: Your pitch Not ready yet Open week 6/);
     assert.doesNotMatch(amara.pages.programme.text, /Your case talk/);
     // A talk that hands out cases is still "Your case talk" (week 3's, above); one with no name, "Your talk".

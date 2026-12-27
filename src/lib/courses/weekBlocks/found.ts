@@ -90,6 +90,8 @@ function partDetail(part: PartBlock, fromTable: boolean): string {
     if (block.type === "checklist") contents.push(plural(block.items.length, "step") + " to tick");
     if (block.type === "fillIn") contents.push(plural(block.groups.reduce((n, group) => n + group.boxes.length, 0), "box", "boxes") + " to fill in");
     if (block.type === "table") contents.push("a table");
+    if (block.type === "task") contents.push(`a task, “${block.title}”`);
+    if (block.type === "linkBox") contents.push(`a link box, “${block.label}”`);
     if (block.type === "cases" && block.talk) contents.push(`a ${block.talk.minutes}-minute ${block.talk.name}`);
   }
   return [part.time, contents.join(", ")].filter(Boolean).join(" · ");
@@ -235,6 +237,9 @@ export function weekLinks(blocks: readonly WeekBlock[]): string[] {
       case "goFurther":
         prose(block.intro);
         for (const item of block.items) out.push(...(item.url ? [item.url] : []), ...runsLinks(item.why));
+        break;
+      case "task":
+        prose(block.what);
         break;
       default:
         break;

@@ -184,6 +184,10 @@ export function notDoneWords(item: NotDone): string {
         : `${capitalise(numberWords(item.emptyBoxes))} boxes of your written answer are empty.`;
     case "talk":
       return "You haven’t said you’re ready for your talk yet.";
+    case "task":
+      return `The task “${item.title}” isn’t finished.`;
+    case "linkBox":
+      return `“${item.label}” has no link yet.`;
     case "overLimit":
       return `Your written answer is ${item.words} words. The limit is ${item.limit}.`;
   }

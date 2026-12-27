@@ -18,7 +18,7 @@ import { readableSinceOf } from "@/lib/courses/coursework/question";
 import { changedSinceFeedback, feedbackVersionsOf } from "@/lib/courses/feedback/model";
 import { readRunFeedback } from "@/lib/courses/feedback/readers";
 import type { CourseFeedbackDoc } from "@/lib/firestore/courseFeedback";
-import { isFillInResponse, isOwnBoxResponse, isReflectionResponse } from "@/lib/firestore/courseExercises";
+import { isFillInResponse, isHandInResponse, isHandedIn, isOwnBoxResponse, isReflectionResponse } from "@/lib/firestore/courseExercises";
 import type { SessionUser } from "@/lib/firebase/session";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { copyGroupIdFor } from "@/lib/courses/weekCopy";
@@ -572,6 +572,7 @@ export async function readRunCoursework(
     writtenAt: Map<string, Date | null>;
     savedAt: Map<string, Date | null>;
     answerFacts: Map<string, AnswerFacts>;
+    handedIn: Map<string, Date | null>;
   };
   const work = new Map<string, Work>();
   const of = (uid: string) => {
@@ -587,6 +588,7 @@ export async function readRunCoursework(
         writtenAt: new Map(),
         savedAt: new Map(),
         answerFacts: new Map(),
+        handedIn: new Map(),
       };
       work.set(uid, found);
     }
@@ -622,6 +624,10 @@ export async function readRunCoursework(
       of(uid).writtenAt.set(key, firstWrittenAt);
       of(uid).savedAt.set(key, instantOf(data.updatedAt));
       wordsOfUid(uid)?.reflections.set(key, boxOf(uid, weekNumber, data, text.trim()));
+    } else if (isHandInResponse(data)) {
+      // A task or a link box: whether it is handed in, and when, for the counts. Its link and its
+      // answer are never kept here, so no page this reader feeds can send them to anybody.
+      if (isHandedIn(data)) of(uid).handedIn.set(key, instantOf(data.firstSentAt) ?? firstWrittenAt);
     } else if (isFillInResponse(data)) {
       if (!text.trim()) continue;
       of(uid).boxes.add(key);

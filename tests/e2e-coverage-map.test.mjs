@@ -1454,6 +1454,24 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in a member of a group Publish has told, opens week 6 written as blocks, writes in a box of the plan, reloads and reads it back.",
   },
+  "/api/courses/runs/[runId]/link-boxes/[boxId]": {
+    reason:
+      "Course hub: a link box in a week's section, saved as the person types its one link; who writes, who is refused, the link check and the course's closing rule are executed by tests/course-week-task-routes.test.mjs through the real route and the week page.",
+    coverWhen:
+      "When a browser spec signs in a member of a group Publish has told, opens a week whose section holds a link box, pastes a link, reloads and reads it back.",
+  },
+  "/api/courses/runs/[runId]/tasks/[taskId]": {
+    reason:
+      "Course hub: a task's link and short answer, saved as the person types; who writes, who is refused, each way a task closes and the link check are executed by tests/course-week-task-routes.test.mjs through the real route and the week page.",
+    coverWhen:
+      "When a browser spec signs in a member of a group Publish has told, opens a week whose section holds a task, fills it in, reloads and reads it back.",
+  },
+  "/api/courses/runs/[runId]/tasks/[taskId]/finish": {
+    reason:
+      "Course hub: \"Finish the task\", stamping when a person's own task was finished; who may, what it asks for first and the course's closing rule are executed by tests/course-week-task-routes.test.mjs through the real route and the week page.",
+    coverWhen:
+      "When a browser spec signs in a member of a group Publish has told, fills in a task, presses Finish the task and reads its section done.",
+  },
   "/api/courses/runs/[runId]/material-notes": {
     reason:
       "Learn hub: /api/courses/runs/[runId]/material-notes belongs to the curriculum surface being rebuilt in October.",

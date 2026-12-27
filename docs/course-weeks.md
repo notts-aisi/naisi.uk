@@ -321,6 +321,55 @@ paste that keeps the id keeps everybody's answers to it.
   how to prepare; copied out as `**Talk:** a 2-minute pitch · picked by each
   person`.
 
+### A task and a link box
+
+Both sit only inside a part (every page calls a part a section). Neither has
+a line in the guide's export: each is written with its id mark, which is how
+it is told from a guide's own sentence that starts with a bold "Task:". A new
+one takes any id (`{#tk-1}`); the paste gives it a fresh one.
+
+```
+**Task:** Name a pattern {#tk-k3j9x2ab4c}
+
+**Settings:** a link and a short answer of up to 80 words · Google Drive or Docs only · 25 minutes
+
+**Label on the link box:** Link to your notes
+
+**Question for the short answer:** What did you name it, and why?
+
+1. Open the explorer and pick one pattern.
+2. Give it a name, and say how sure you are.
+
+**Link box:** Somewhere a check went wrong {#lb-k3j9x2ab4c}
+
+**Settings:** any site · 5 minutes
+
+From the news or a film. Leave a link to it here.
+```
+
+- What finishes a task is one of four: `a tick`, `a link`, `a short answer`,
+  `a link and a short answer`, with `of up to N words` (at most 300) for an
+  answer. Then `Google Drive or Docs only` when only those two sites are
+  taken (`any site` otherwise, on a link box), and its minutes.
+- What follows a task's settings, up to the next block, is what to do.
+  What follows a link box's is the one line under its label. Only a block's
+  own opening line ends it (an id on a line of its own, another Task or Link
+  box line, or a bold label such as `**Reflect**`), so a plain paragraph of
+  the task's that starts "Fill in" or "Talk" stays in the task.
+- On the week page a person's task is a row of their own
+  (`courseExerciseResponses`, kind `task`, keyed on the task's id): its link
+  and short answer save as they type, and "Finish the task" finishes it,
+  whatever it asks for. A link box is a row of kind `linkBox`, done while it
+  holds a link. A link is one https address, at most 500 characters, and on
+  Google Drive or Docs alone where the block says so, by the check an
+  application's link questions use. No staff page reads either yet.
+- Once what finishes a task changes after somebody saved, a save keeps only
+  the parts the task asks for now: a part it no longer asks for is neither
+  refused nor stored, and what was saved for it stays as it was.
+- A section's time on the page is its tasks' and link boxes' minutes added
+  up only when every block of it that takes time carries a number, or the
+  section was written with no time; otherwise the time it was written with.
+
 ### Your case study
 
 ```

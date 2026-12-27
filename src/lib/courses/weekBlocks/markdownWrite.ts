@@ -6,11 +6,14 @@ import {
   type FillInBlock,
   type GivenBy,
   type GoFurtherItem,
+  type LinkBoxBlock,
   type PartBlock,
   type PartChild,
   type ReflectionBlock,
   type SourceFields,
   type TableBlock,
+  type TaskBlock,
+  type TaskCloses,
   type ThisWeekBlock,
   type TopBlock,
   type WeekBlock,
@@ -413,6 +416,52 @@ function checklist(block: ChecklistBlock): string[] {
   return [`**Checklist**${idMark(block.id)}`, items.join("\n")];
 }
 
+/** What finishes a task, as its Settings line says it: "a link and a short answer of up to 80 words". */
+const CLOSES_WRITTEN: Record<TaskCloses, string> = {
+  tick: "a tick",
+  link: "a link",
+  answer: "a short answer",
+  "link-and-answer": "a link and a short answer",
+};
+
+/** "30 minutes", "1 minute". */
+function minutesWritten(minutes: number): string {
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/**
+ * A task: its line with its title and id, its Settings line (what finishes
+ * it, Google Drive or Docs only, its minutes), the label over its link box
+ * and the question for its short answer when it has them, then what to do.
+ * Hands back the marker of the list its words end on, so a list of sources
+ * straight after it starts a list of its own.
+ */
+function task(block: TaskBlock): { lines: string[]; last: ListMark | null } {
+  const closes = `${CLOSES_WRITTEN[block.closes]}${block.answerWords !== null ? ` of up to ${block.answerWords} words` : ""}`;
+  const settings = [closes, ...(block.driveOnly ? ["Google Drive or Docs only"] : []), ...(block.minutes !== null ? [minutesWritten(block.minutes)] : [])];
+  const what = proseOut(block.what, null);
+  return {
+    lines: [
+      `**Task:** ${escapeMarkdownText(block.title)}${idMark(block.id)}`,
+      `**Settings:** ${settings.join(" · ")}`,
+      ...(block.linkLabel ? [`**Label on the link box:** ${escapeMarkdownText(block.linkLabel)}`] : []),
+      ...(block.question ? [`**Question for the short answer:** ${escapeMarkdownText(block.question)}`] : []),
+      ...what.lines,
+    ],
+    last: what.last,
+  };
+}
+
+/** A link box: its line with its label and id, its Settings line, then the line under its label. */
+function linkBox(block: LinkBoxBlock): string[] {
+  const settings = [block.driveOnly ? "Google Drive or Docs only" : "any site", ...(block.minutes !== null ? [minutesWritten(block.minutes)] : [])];
+  return [
+    `**Link box:** ${escapeMarkdownText(block.label)}${idMark(block.id)}`,
+    `**Settings:** ${settings.join(" · ")}`,
+    ...(block.hint ? [plain(block.hint)] : []),
+  ];
+}
+
 function goFurtherItem(item: GoFurtherItem): string {
   if (!item.title) return `**${SOURCE_KIND_LABEL[item.kind]}:** ${runsToMarkdown(item.why)}`;
   return sourceLine({ ...item, note: item.why });
@@ -420,14 +469,16 @@ function goFurtherItem(item: GoFurtherItem): string {
 
 function partChildren(blocks: readonly PartChild[], options: WriteOptions, before: ListMark | null = null): string[] {
   const out: string[] = [];
+  // The marker of the list a task's words ended on, for a list of sources straight after it.
+  let afterTask: ListMark | null = null;
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     const isListed = (child: PartChild | undefined) => child?.type === "source" || (child?.type === "chooseOne" && child.form === "list");
     if (isListed(block)) {
       // Neighbouring sources (and a list of options to choose from) are one numbered list, as the guide writes them.
       const items: string[] = [];
-      // Straight after a numbered list in the part's framing, a new marker keeps the two apart.
-      const mark = i === 0 ? listMark("ol", before) : ".";
+      // Straight after a numbered list in the part's framing, or in a task's words, a new marker keeps the two apart.
+      const mark = i === 0 ? listMark("ol", before) : blocks[i - 1].type === "task" ? listMark("ol", afterTask) : ".";
       let n = 1;
       for (; isListed(blocks[i]); i += 1) {
         const child = blocks[i];
@@ -464,6 +515,15 @@ function partChildren(blocks: readonly PartChild[], options: WriteOptions, befor
         break;
       case "checklist":
         out.push(...checklist(block));
+        break;
+      case "task": {
+        const written = task(block);
+        out.push(...written.lines);
+        afterTask = written.last;
+        break;
+      }
+      case "linkBox":
+        out.push(...linkBox(block));
         break;
       default:
         break;

@@ -462,6 +462,122 @@ export function syntheticWeekBlocks() {
   ];
 }
 
+/**
+ * A WEEK IN SECTIONS WITH A TASK AND A LINK BOX, as the week page meets one:
+ * Why this week at the top, then four sections. The first has two readings,
+ * the second a reflection, the third a task finished by a link (Google Drive
+ * or Docs only) and a short answer of up to 80 words, with a link box of its
+ * own after it that takes any site, and the fourth the written answer. A
+ * task finished by a tick and one by a short answer alone sit in the third
+ * too, so every way a task closes is in one week. No stored This week block:
+ * This week is worked out from the sections. Made-up words throughout.
+ */
+export function sectionedWeekBlocks() {
+  return [
+    {
+      id: "tx-s1",
+      type: "text",
+      role: "why",
+      heading: "Why this week",
+      time: "",
+      body: [p(run("A made-up week for the sectioned page."))],
+    },
+    {
+      id: "pt-s1",
+      type: "part",
+      title: "Read: two short pieces",
+      time: "About 40 minutes",
+      framing: [],
+      blocks: [
+        source("src-s1", { title: "A first made-up piece", url: "https://example.com/first", time: "20 minutes" }),
+        source("src-s2", { title: "A second made-up piece", url: "https://example.org/second", time: "20 minutes" }),
+      ],
+    },
+    {
+      id: "pt-s2",
+      type: "part",
+      title: "Reflect on what you read",
+      time: "About 10 minutes",
+      framing: [],
+      blocks: [{ id: "rs-s1", type: "reflection", prompts: [{ id: "rp-s1", text: "What would change your mind?" }] }],
+    },
+    {
+      id: "pt-s3",
+      type: "part",
+      title: "Try the tool",
+      time: "",
+      framing: [],
+      blocks: [
+        {
+          id: "tk-s1",
+          type: "task",
+          title: "Name a pattern",
+          what: [
+            ol([run("Open the made-up explorer and pick one pattern.")], [run("Give it a name, and say how sure you are.")]),
+            p(run("Open the explorer", { href: "https://example.com/explorer" })),
+          ],
+          closes: "link-and-answer",
+          linkLabel: "Link to your notes",
+          question: "What did you name it, and why?",
+          answerWords: 80,
+          driveOnly: true,
+          minutes: 25,
+        },
+        {
+          id: "lb-s1",
+          type: "linkBox",
+          label: "Somewhere a check went wrong",
+          hint: "From the news or a film. Leave a link to it here.",
+          driveOnly: false,
+          minutes: 5,
+        },
+        {
+          id: "tk-s2",
+          type: "task",
+          title: "Install the made-up tool",
+          what: [p(run("Install it before the session."))],
+          closes: "tick",
+          linkLabel: "",
+          question: "",
+          answerWords: null,
+          driveOnly: true,
+          minutes: null,
+        },
+        {
+          id: "tk-s3",
+          type: "task",
+          title: "One line on the tool",
+          what: [],
+          closes: "answer",
+          linkLabel: "",
+          question: "What surprised you?",
+          answerWords: 30,
+          driveOnly: false,
+          minutes: 5,
+        },
+      ],
+    },
+    {
+      id: "pt-s4",
+      type: "part",
+      title: "Your written answer",
+      time: "About 30 minutes",
+      framing: [],
+      blocks: [
+        {
+          id: "wa-s1",
+          type: "writtenAnswer",
+          prompt: [p(run("Why look inside a model at all?"))],
+          boxes: [],
+          guidance: [],
+          words: { min: 100, max: 250 },
+          due: "before",
+        },
+      ],
+    },
+  ];
+}
+
 /** The week's document as Firestore holds it: the old arrays empty, the blocks set. */
 export function syntheticWeekDoc(over = {}) {
   return {

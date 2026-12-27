@@ -39,7 +39,7 @@ import { DONE, DONE_LATE, DONE_ON_TIME, JOINED_LATE, NOT_STARTED, personWeekWord
 // ---------------------------------------------------------------------------
 
 /** One piece of a week, as the card's bars and the table's columns split it. */
-export type PieceKey = "readings" | "steps" | "reflection" | "boxes" | "written";
+export type PieceKey = "readings" | "steps" | "reflection" | "boxes" | "written" | "handIns";
 
 /**
  * Where one person's week, or one piece of it, stands. `waiting`: all that is
@@ -75,8 +75,10 @@ export type WeekPiece = {
 /**
  * THE PIECES OF A WEEK, in page order of kind, each only when the week asks
  * for it: the readings (sources, and each pack's reading), the steps to
- * tick, the reflection, the fill-in boxes and the written answer. Their ids
- * are the ones done asks about (`weekDoneNeeds`).
+ * tick, the reflection, the fill-in boxes, the written answer, and the tasks
+ * and link boxes (handed in: a task finished, a link box holding a link,
+ * counted and never read). Their ids are the ones done asks about
+ * (`weekDoneNeeds`).
  */
 export function weekPiecesOf(blocks: readonly WeekBlock[], tasks: readonly TaskNeeds[], asks?: TaskNeeds): WeekPiece[] {
   const needs = weekDoneNeeds(tasks, asks);
@@ -95,6 +97,7 @@ export function weekPiecesOf(blocks: readonly WeekBlock[], tasks: readonly TaskN
     pieces.push({ key: "boxes", ids: needs.fillInIds, chooseOneIds: [], title: fillIn?.type === "fillIn" ? fillIn.title.trim() : "" });
   }
   if (needs.answerIds.length > 0) pieces.push({ key: "written", ids: needs.answerIds, chooseOneIds: [], title: "" });
+  if (needs.handInIds.length > 0) pieces.push({ key: "handIns", ids: needs.handInIds, chooseOneIds: [], title: "" });
   return pieces;
 }
 
@@ -113,11 +116,12 @@ export const NOTHING_DONE: PersonFacts = {
     isTicked: () => false,
     isWritten: () => false,
     isSent: () => false,
+    isHandedIn: () => false,
     packOf: () => null,
     isReady: () => false,
     answerOf: () => ({ words: 0, emptyBoxes: 0 }),
   },
-  times: { tickedAt: () => null, writtenAt: () => null, sentAt: () => null, packOf: () => null },
+  times: { tickedAt: () => null, writtenAt: () => null, sentAt: () => null, handedInAt: () => null, packOf: () => null },
   touched: false,
   savedAt: () => null,
 };
@@ -198,6 +202,15 @@ export function pieceStateOf(piece: WeekPiece, facts: PersonFacts, due: WeekDue,
         done += 1;
         const timed = timePackOf(id);
         doneTimes.push(timed === null ? null : times.tickedAt(timed));
+      }
+    }
+  } else if (piece.key === "handIns") {
+    // Whether each is handed in, and when: never what it holds.
+    for (const id of piece.ids) {
+      of += 1;
+      if (state.isHandedIn(id)) {
+        done += 1;
+        doneTimes.push(times.handedInAt(id));
       }
     }
   } else if (piece.key === "reflection" || piece.key === "boxes") {

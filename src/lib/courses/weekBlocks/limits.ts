@@ -140,6 +140,23 @@ export const WEEK_BLOCK_LIMITS = {
   checklistItemTitle: 160,
   checklistItemDetail: 500,
 
+  // ---- Task (inside a section only) ----
+  taskTitle: 120,
+  /** The words over a task's box for a link ("Link to your notes"). */
+  taskLinkLabel: 120,
+  /** The question a task's short answer answers. */
+  taskQuestion: 300,
+  /** The most words a task's short answer may be set to take. */
+  maxTaskAnswerWords: 300,
+
+  // ---- Link box (inside a section only) ----
+  linkBoxLabel: 120,
+  /** The line under a link box's label ("From the news, a film or your own life."). */
+  linkBoxHint: 300,
+
+  // ---- Minutes, on the blocks that take time and carry them as a number ----
+  maxBlockMinutes: 600,
+
   // ---- Go further ----
   goFurtherHeading: 160,
   maxGoFurther: 20,

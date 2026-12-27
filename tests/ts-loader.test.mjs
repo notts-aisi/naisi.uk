@@ -1312,6 +1312,19 @@ const USERS = new Map([
       "are decided by the code that runs. Only `server-only` is stubbed",
   ],
   [
+    "course-week-task-blocks.test.mjs",
+    "executes the week-blocks model, the Markdown writer and reader, the paste, the in-place edit and the readers " +
+      "of a week (the public view, history, the editor's counts, what the paste found) on a week holding a Task and " +
+      "a Link box, because what keeps both kinds and their ids is decided by the code that runs. Only `server-only` " +
+      "is stubbed",
+  ],
+  [
+    "course-week-task-routes.test.mjs",
+    "runs the account deletion cascade, a .ts module, over a store holding a person's tasks and link boxes, with " +
+      "the Admin SDK's module, the session and the view-as guard stubbed, beside the week page world that runs the " +
+      "task and link box routes",
+  ],
+  [
     "course-week-edit-model.test.mjs",
     "executes the in-place edit of one block (src/lib/courses/weekEdit/model.ts), the comparison of two " +
       "versions of a week and the words a question had when it was answered on the synthetic week holding " +

@@ -105,7 +105,7 @@ export type ExerciseResponseWire = {
    * my-exercises route and the box's own route. Absent on every exercise
    * answer, so the review queue's rows read exactly as before.
    */
-  kind?: "reflection" | "fillIn";
+  kind?: "reflection" | "fillIn" | "task" | "linkBox";
   /**
    * On a reflection or a fill-in box, from its writer's own reads: when its
    * words were last saved (ISO 8601), which the week page tells against the
@@ -113,6 +113,12 @@ export type ExerciseResponseWire = {
    * Absent everywhere else.
    */
   savedAt?: string | null;
+  /**
+   * On a task, from its writer's own reads: when "Finish the task" was first
+   * pressed (ISO 8601), or null while it is not finished. Absent everywhere
+   * else.
+   */
+  finishedAt?: string | null;
   /** Server-asserted from the exercise definition — never the client's word. */
   responseType: "text" | "link";
   /** Non-null only on a `"text"` exercise. Plain text, rendered as text nodes. */

@@ -75,6 +75,10 @@ export function weekAskWords(ask: WeekAsk): string {
       return ask.count === 1 ? "A written answer" : `${ask.count} written answers`;
     case "talks":
       return ask.count === 1 ? "Getting ready for your talk" : `Getting ready for ${ask.count} talks`;
+    case "tasks":
+      return ask.count === 1 ? "A task to finish" : `${ask.count} tasks to finish`;
+    case "links":
+      return ask.count === 1 ? "A link to leave" : `${ask.count} links to leave`;
     case "materials":
       return ask.count === 1 ? "Something to read or watch" : `${ask.count} things to read or watch`;
     case "exercises":

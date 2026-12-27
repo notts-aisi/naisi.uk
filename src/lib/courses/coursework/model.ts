@@ -199,6 +199,11 @@ export type PersonWork = {
   savedAt?: ReadonlyMap<string, Date | null>;
   /** `workKey` of every written answer of a week written as blocks, to what its readers may read of it: facts, never words. */
   answerFacts?: ReadonlyMap<string, AnswerFacts>;
+  /**
+   * `workKey` of every task finished and every link box holding a link, to
+   * when: what done asks of them, and never what they hold. Absent, none is.
+   */
+  handedIn?: ReadonlyMap<string, Date | null>;
 };
 
 /**
@@ -558,6 +563,7 @@ export function cellOf(
     packOf,
     isWritten: (id: string) => work.reflections.has(key(id)) || work.boxes.has(key(id)),
     isSent: (id: string) => work.sentAt?.has(key(id)) ?? false,
+    isHandedIn: (id: string) => work.handedIn?.has(key(id)) ?? false,
   };
   const done = weekDone({ tasks: week.tasks, state: doneState, submitted: standing.submittedAt !== null, asks: week.asks });
   // The tab reads packs, not cases: a case never decides done, so only a pack can be all that is left.
@@ -570,6 +576,7 @@ export function cellOf(
           tickedAt: (id) => (work.ticked.has(id) ? (work.tickedAt?.get(id) ?? null) : null),
           writtenAt: (id) => work.writtenAt?.get(key(id)) ?? null,
           sentAt: (id) => work.sentAt?.get(key(id)) ?? null,
+          handedInAt: (id) => work.handedIn?.get(key(id)) ?? null,
           packOf,
         },
         submittedAt: standing.submittedAt,

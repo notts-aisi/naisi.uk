@@ -68,6 +68,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
   waitForHydration,
@@ -368,6 +369,8 @@ test(
       activePage = memberPage;
       await memberPage.goto(memberWeekUrl, { waitUntil: "domcontentloaded" });
       const tick = memberPage.getByRole("checkbox", { name: WORDS.doneItem(title), exact: true });
+      // The week shows one section at a time: open the one that holds the reading.
+      await openWeekSectionOf(memberPage, tick);
       await tick.waitFor({ state: "attached", timeout: WAIT_MS });
       return tick;
     }
@@ -523,7 +526,8 @@ test(
         await signIn(memberPage, { email: ada.email, password: ada.password });
         const tick = await adasTick(READING.newTitle);
         assert.equal(await tick.isChecked(), true, "Ada's tick did not stay with the reading");
-        assert.equal(await memberPage.getByRole("checkbox", { name: WORDS.doneItem(READING.title), exact: true }).count(), 0, "the old title still shows");
+        // In every section, the ones not open included.
+        assert.equal(await memberPage.getByRole("checkbox", { name: WORDS.doneItem(READING.title), exact: true, includeHidden: true }).count(), 0, "the old title still shows");
       });
 
       let linkSaveId = null;
@@ -756,6 +760,7 @@ test(
         activePage = memberPage;
         await memberPage.goto(memberWeekUrl, { waitUntil: "domcontentloaded" });
         const box = memberPage.getByRole("textbox", { name: REFLECTION.newPrompt, exact: true });
+        await openWeekSectionOf(memberPage, box);
         await box.waitFor({ timeout: WAIT_MS });
         await waitFor("Ada's reflection to load into its box", async () => (await box.inputValue()) === adasWords);
         const own = memberPage.getByText(WORDS.ownEarlier, { exact: true });

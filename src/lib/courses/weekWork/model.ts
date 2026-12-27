@@ -1,5 +1,5 @@
 import { allBlocks, partsOf, type ChooseOneBlock, type WeekBlock } from "../weekBlocks/model";
-import { isCounted, taskDone, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
+import { handInIdsOf, handInsOf, isCounted, noNeeds, taskDone, type DoneState, type TaskNeeds } from "../weekBlocks/progress";
 import type { DueBy, WeekDue } from "./sessionDue";
 import { asIfGiven, type WaitingPart } from "./waiting";
 
@@ -33,8 +33,9 @@ export type { DueBy, WeekDue };
  * DONE (`weekDone`): every tick This week's tasks count is ticked, the
  * person's own pack among them, and either the week was submitted under the
  * old Submit button (`courseWeekWork.submittedAt`, ever), or every reflection
- * box and fill-in box its tasks count holds something and every written
- * answer its tasks count has been sent. So nobody done under the old rule is
+ * box and fill-in box its tasks count holds something, every written
+ * answer its tasks count has been sent, and every task it counts is finished
+ * and every link box holds a link (`handInIds`, handed in). So nobody done under the old rule is
  * ever not done under this one. A week whose This week counts nothing at all
  * asks instead for everything written in it (`weekWritingNeeds`), so a week
  * that asks for writing is never done by default. A week with only things to
@@ -128,16 +129,27 @@ export function afterItsDeadline(firstSentAt: Date | null, deadline: Date | null
 // Done
 // ---------------------------------------------------------------------------
 
-/** Whether a week asks for anything written (a reflection, fill-in boxes, a written answer), and so has a Submit. */
+/**
+ * Whether a week asks for anything written or handed in (a reflection,
+ * fill-in boxes, a written answer, a task, a link box). Its readers ask it
+ * whether a week asks the person for more than ticks.
+ */
 export function weekAsksForWriting(blocks: readonly WeekBlock[]): boolean {
   return allBlocks(blocks).some(
-    (block) => block.type === "reflection" || block.type === "fillIn" || block.type === "writtenAnswer",
+    (block) =>
+      block.type === "reflection" ||
+      block.type === "fillIn" ||
+      block.type === "writtenAnswer" ||
+      block.type === "task" ||
+      block.type === "linkBox",
   );
 }
 
+type CountedKind = "tickIds" | "chooseOneIds" | "promptIds" | "fillInIds" | "answerIds" | "handInIds";
+
 /** Every id of one kind This week's tasks count, each once. */
-function counted(tasks: readonly TaskNeeds[], kind: "tickIds" | "chooseOneIds" | "promptIds" | "fillInIds" | "answerIds"): string[] {
-  return [...new Set(tasks.filter(isCounted).flatMap((needs) => needs[kind]))];
+function counted(tasks: readonly TaskNeeds[], kind: CountedKind): string[] {
+  return [...new Set(tasks.filter(isCounted).flatMap((needs) => (kind === "handInIds" ? handInIdsOf(needs) : needs[kind])))];
 }
 
 /**
@@ -147,11 +159,12 @@ function counted(tasks: readonly TaskNeeds[], kind: "tickIds" | "chooseOneIds" |
  * week block), so a week that asks for writing is never done by default.
  */
 export function weekWritingNeeds(blocks: readonly WeekBlock[]): TaskNeeds {
-  const needs: TaskNeeds = { tickIds: [], promptIds: [], answerIds: [], chooseOneIds: [], talkIds: [], fillInIds: [], unseenIds: [] };
+  const needs = noNeeds();
   for (const block of allBlocks(blocks)) {
     if (block.type === "reflection") needs.promptIds.push(...block.prompts.map((prompt) => prompt.id));
     else if (block.type === "fillIn") needs.fillInIds.push(...block.groups.flatMap((group) => group.boxes.map((box) => box.id)));
     else if (block.type === "writtenAnswer") needs.answerIds.push(block.id);
+    else if (block.type === "task" || block.type === "linkBox") handInsOf(needs).push(block.id);
   }
   return needs;
 }
@@ -168,6 +181,8 @@ export type WeekDoneNeeds = {
   promptIds: string[];
   fillInIds: string[];
   answerIds: string[];
+  /** Tasks to finish and link boxes to leave a link in. */
+  handInIds: string[];
 };
 
 /**
@@ -185,6 +200,7 @@ export function weekDoneNeeds(tasks: readonly TaskNeeds[], asks?: TaskNeeds): We
     promptIds: counted(writing, "promptIds"),
     fillInIds: counted(writing, "fillInIds"),
     answerIds: counted(writing, "answerIds"),
+    handInIds: counted(writing, "handInIds"),
   };
 }
 
@@ -201,7 +217,7 @@ export function weekDoneNeeds(tasks: readonly TaskNeeds[], asks?: TaskNeeds): We
  */
 export function weekDone(input: {
   tasks: readonly TaskNeeds[];
-  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent">;
+  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent" | "isHandedIn">;
   submitted: boolean;
   /** Everything the week asks to be written (`weekWritingNeeds`), asked when its tasks count nothing at all. */
   asks?: TaskNeeds;
@@ -220,7 +236,8 @@ export function weekDone(input: {
   return (
     counted(writing, "promptIds").every((id) => state.isWritten(id)) &&
     counted(writing, "fillInIds").every((id) => state.isWritten(id)) &&
-    counted(writing, "answerIds").every((id) => state.isSent(id))
+    counted(writing, "answerIds").every((id) => state.isSent(id)) &&
+    counted(writing, "handInIds").every((id) => state.isHandedIn(id))
   );
 }
 
@@ -234,7 +251,7 @@ export function weekDone(input: {
  */
 export function onlyWaitingLeft(input: {
   tasks: readonly TaskNeeds[];
-  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent">;
+  state: Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent" | "isHandedIn">;
   submitted: boolean;
   asks?: TaskNeeds;
   parts: readonly WaitingPart[];
@@ -253,6 +270,8 @@ export type DoneTimes = {
   writtenAt: (boxId: string) => Date | null;
   /** When this written answer was first sent. */
   sentAt: (answerId: string) => Date | null;
+  /** When this task was first finished, or this link box first held its link. */
+  handedInAt: (blockId: string) => Date | null;
   /** The person's pack in this Choose one, or null. */
   packOf?: (chooseOneId: string) => string | null;
 };
@@ -289,6 +308,7 @@ export function weekDoneAt(input: { tasks: readonly TaskNeeds[]; times: DoneTime
     ...counted(writing, "promptIds").map((id) => times.writtenAt(id)),
     ...counted(writing, "fillInIds").map((id) => times.writtenAt(id)),
     ...counted(writing, "answerIds").map((id) => times.sentAt(id)),
+    ...counted(writing, "handInIds").map((id) => times.handedInAt(id)),
   ]);
   const ways = [submittedAt?.getTime() ?? null, written.all ? written.at : null].filter((at): at is number => at !== null);
   const writtenNeedsNothing = written.all && written.at === null;
@@ -370,6 +390,10 @@ export type NotDone =
   | { kind: "boxes"; title: string; empty: number }
   | { kind: "answer"; emptyBoxes: number; boxes: number }
   | { kind: "talk" }
+  /** A task not finished yet ("Finish the task" not pressed), by its title. */
+  | { kind: "task"; title: string }
+  /** A link box with no link in it, by its label. */
+  | { kind: "linkBox"; label: string }
   | { kind: "overLimit"; words: number; limit: number };
 
 /** What the check knows of the reader's own week, beside `DoneState`. */
@@ -388,7 +412,8 @@ export function packNameOf(block: ChooseOneBlock): string {
  * WHAT ISN'T DONE, in page order: readings and steps This week's tasks count
  * that are not ticked, the person's pack, each reflection, the fill-in boxes
  * and the written answer left empty, a talk they have not marked themselves
- * ready for, and an answer over its word limit. Empty when everything is
+ * ready for, a task not finished, a link box with no link, and an answer over
+ * its word limit. Empty when everything is
  * done. A week's Submit sends everything else as it is ("Submit anyway"), but
  * never an answer over its limit.
  */
@@ -436,6 +461,10 @@ export function weekCheck(blocks: readonly WeekBlock[], tasks: readonly TaskNeed
       if (block.words !== null && answer.words > block.words.max) out.push({ kind: "overLimit", words: answer.words, limit: block.words.max });
     } else if (block.type === "cases" && talks.has(block.id) && !(state.isReady ? state.isReady(block.id) : false)) {
       out.push({ kind: "talk" });
+    } else if (block.type === "task" && !state.isHandedIn(block.id)) {
+      out.push({ kind: "task", title: block.title });
+    } else if (block.type === "linkBox" && !state.isHandedIn(block.id)) {
+      out.push({ kind: "linkBox", label: block.label });
     }
   }
   return out;

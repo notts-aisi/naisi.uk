@@ -1,0 +1,112 @@
+import { namesAnd } from "@/lib/courses/writtenAnswerWords";
+import type { FinishProblem, LinkProblem } from "./model";
+
+/**
+ * THE WORDS OF A TASK AND A LINK BOX, as a participant meets them on their
+ * week's page, and as the routes refuse. Sentence case, British English, no
+ * dashes.
+ *
+ * Pure, with nothing but words.
+ */
+
+/** Over the task's title. */
+export const TASK_EYEBROW = "Task";
+/** The press that finishes a task, whatever it asks for. */
+export const FINISH_THE_TASK = "Finish the task";
+export const FINISHING = "Finishing…";
+/** The box's placeholder. */
+export const PASTE_A_LINK = "Paste a link";
+/** The short answer's placeholder. */
+export const A_FEW_SENTENCES = "A few sentences";
+/** Beside a link that is one: it opens in a new tab for its owner, which proves the address, not the sharing. */
+export const CHECK_IT_OPENS = "Check it opens";
+export const GOOGLE_DOCS_LINK = "Google Docs link";
+export const GOOGLE_DRIVE_LINK = "Google Drive link";
+/** Under a box that takes Google Drive or Docs only, when the link is wrong. */
+export const NOT_A_GOOGLE_LINK = "That isn’t a Google Drive or Docs link.";
+export const HOW_TO_COPY_A_GOOGLE_LINK = "In your document, press Share, then Copy link, and paste it here.";
+/** Under a box that takes any site, when what is typed is not one https address. */
+export const NOT_A_LINK = "That isn’t a link. Paste one full address that starts with https://.";
+export const LINK_TOO_LONG = "That link is too long to keep. Use the address your browser shows, or a shorter link to the same page.";
+/** Once finished. */
+export const TASK_FINISHED = "Finished";
+export const SAVED = "Saved";
+export const SAVING = "Saving…";
+export const NOT_SAVED = "Not saved. It tries again as you type.";
+
+/** The routes' refusals. */
+export const TASK_NOT_HERE = "That task isn’t on this week any more. Reload the page.";
+export const LINK_BOX_NOT_HERE = "That box isn’t on this week any more. Reload the page.";
+export const ONLY_TAKING_PART = "Only somebody taking part in this course can do its tasks.";
+export const ANSWER_TOO_LONG = "That answer is too long to keep.";
+export const FINISH_FAILED = "That didn’t finish. Check your connection and try again.";
+export const SAVE_FAILED = "Couldn’t save that just now. It tries again as you type.";
+
+/** "Google Drive or Docs only." and what to set, naming who it should open for. */
+export function driveOnlyHintWords(openFor: readonly string[]): string {
+  const who = openFor.length > 0 ? namesAnd(openFor) : "your facilitator";
+  return `Google Drive or Docs only. Set sharing to “Anyone with the link”, so it opens for ${who}.`;
+}
+
+/** "Up to 80 words. Saves as you type.": under an empty short answer. */
+export function upToWords(most: number): string {
+  return `Up to ${most} words. Saves as you type.`;
+}
+
+/** "35 of 80 words": under a short answer with words in it. */
+export function wordsOfWords(words: number, most: number): string {
+  return `${words} of ${most} words`;
+}
+
+/** "Saved at 2:14pm". */
+export function savedAtWords(clock: string): string {
+  return `Saved at ${clock}`;
+}
+
+/** "Finished Tue 3 Nov". */
+export function finishedOnWords(day: string): string {
+  return `${TASK_FINISHED} ${day}`;
+}
+
+/**
+ * Who can read a task's link and short answer, under its button: the group's
+ * facilitators and the programme's lead by first name, then "and the admins
+ * can read this, with your name. Other people in your group can’t. You can
+ * change it later." For a facilitator's own work, the lead and the admins
+ * only.
+ */
+export function taskReadersWords(names: readonly string[]): string {
+  return `${namesAnd([...names, "the admins"])} can read this, with your name. Other people in your group can’t. You can change it later.`;
+}
+
+export function facilitatorTaskReadersWords(leadName: string | null): string {
+  return `Only ${leadName ? `${leadName} and the admins` : "the admins"} can read this, with your name. You can change it later.`;
+}
+
+/** Under a disabled "Finish the task": what to add first. */
+export function addFirstWords(missing: { link: boolean; answer: boolean }): string {
+  if (missing.link && missing.answer) return "Add your link and your short answer first.";
+  if (missing.link) return "Add your link first.";
+  return "Add your short answer first.";
+}
+
+/** What a link problem says. */
+export function linkProblemWords(problem: LinkProblem): string {
+  if (problem === "notGoogle") return NOT_A_GOOGLE_LINK;
+  if (problem === "tooLong") return LINK_TOO_LONG;
+  return NOT_A_LINK;
+}
+
+/** What stops a task being finished, in one sentence. */
+export function finishProblemWords(problem: FinishProblem): string {
+  switch (problem.kind) {
+    case "missing":
+      return addFirstWords(problem);
+    case "link":
+      return linkProblemWords(problem.problem);
+    case "overWords":
+      return `Your short answer is ${problem.words} words. The most is ${problem.most}.`;
+    case "tooLong":
+      return ANSWER_TOO_LONG;
+  }
+}

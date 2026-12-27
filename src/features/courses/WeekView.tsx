@@ -67,6 +67,7 @@ import TickRows, { tickItemsOf, type TickItem } from "./weekly/TickRows";
 import { useMaterialTicks } from "./weekly/useMaterialTicks";
 import weekly from "./weekly/weekly.module.css";
 import BlockWeek from "./weekBlocks/BlockWeek";
+import WeekSessionCard from "./weekBlocks/WeekSessionCard";
 import WeekOneLine from "./weekBlocks/WeekOneLine";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { PredictionsView } from "@/lib/courses/predictions/wire";
@@ -353,6 +354,8 @@ export default function WeekView({ runId, weekNumber, uid, viewerRole, sharedNot
           routes={routes}
           predictions={predictions}
           {...(pairs ? { pairs } : {})}
+          // The person's next session, beside a week in sections on a laptop: somebody placed in a group.
+          sessionCard={isLearnerViewer && !beforeGroups ? <WeekSessionCard runId={runId} data={payload} /> : null}
         />
         <ActionToast toast={toast} onDismiss={dismiss} />
       </>

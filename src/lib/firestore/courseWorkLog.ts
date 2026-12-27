@@ -16,7 +16,11 @@
  *  - `cleared`: a box emptied (which deletes its row, unless an earlier
  *    version of it is kept on the row: `src/lib/courses/weekWork/versions.ts`).
  *  - `send`: a written answer sent for the first time, by its own Send or by
- *    the week's old Submit; `send-again`: sent again after a change.
+ *    the week's old Submit, or a task finished for the first time ("Finish
+ *    the task"); `send-again`: sent, or finished, again after a change.
+ *  - A task's link and short answer, and a link box's link, are logged as a
+ *    box's words are: `save` for the first save of a spell, `cleared` when
+ *    emptied.
  *  - `submit`: the week's old Submit pressed (a page open since before weeks
  *    stayed open).
  *  - `reopen`: the week reopened for them by somebody running the group,
@@ -48,6 +52,8 @@ export type WorkLogItemKind =
   | "writtenAnswer"
   | "pack"
   | "talk"
+  | "task"
+  | "linkBox"
   | "week";
 
 /** How long without a save before the next save starts a new writing spell, and is logged. */

@@ -508,9 +508,10 @@ describe("5. the member's week page, in each state the design draws", () => {
     // When they go out is said once: the pack's own line leaves "Given out at the end of session 2." out while it waits.
     assert.ok(text.includes("Only your pack counts. To switch, ask Rahul. Your pack Not given yet"), text);
     assert.doesNotMatch(text, /Given out at the end of session/);
-    // Kofi has done nothing: "Parts 1 to 3" still holds readings to tick, so it is open, as it always was; the case study waits.
-    assert.ok(text.includes("Not done yet: Parts 1 to 3"), text);
-    assert.doesNotMatch(text, /Waiting for your pack/);
+    // Kofi has done nothing. This week lists the sections: the first two hold readings to tick, so they are open;
+    // the pack's own section holds nothing but the pack, so it waits, and so does the case study.
+    assert.ok(text.includes("Not done yet: Start with a base rate"), text);
+    assert.match(text, /Waiting: Your pack .*? Waiting for your pack Waiting/);
     assert.ok(text.includes("Waiting for your case Waiting"));
     assert.ok(text.includes("This week 0 of 3 done"), "every task counted, as it always was");
     assert.doesNotMatch(text, /hasn’t copied in/);
@@ -591,9 +592,10 @@ describe("5. the member's week page, in each state the design draws", () => {
         week,
         programme,
         counts: {
+          // A week in sections says its count once, in This week: the box above the week keeps only its line, and
+          // the sections down the left are This week itself, so neither repeats it.
           weekTop: counted(/(\d+ of \d+) done Saved as you go/, week),
           weekBox: counted(/This week (\d+ of \d+) done Not done yet|This week (\d+ of \d+) done/, week) ?? counted(/This week (\d+ of \d+) done/, week),
-          weekRail: counted(/On this page This week (\d+ of \d+)/, week),
           programmeCard: counted(/Add to calendar This week (\d+ of \d+) done/, programme),
           programmeList: counted(/Week 3 How sure are you, again\? Tonight (\d+ of \d+)/, programme),
           home: counted(/Before tonight (\d+ of \d+) done/, home),
@@ -602,7 +604,7 @@ describe("5. the member's week page, in each state the design draws", () => {
         },
       };
     }
-    const everywhere = (value) => ({ weekTop: value, weekBox: value, weekRail: value, programmeCard: value, programmeList: value, home: value, progress: value });
+    const everywhere = (value) => ({ weekTop: null, weekBox: value, programmeCard: value, programmeList: value, home: value, progress: value });
 
     // The pathway given and the case not, nothing done: every task counted, as it always was.
     const given = await surfaces([]);

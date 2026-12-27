@@ -58,6 +58,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -608,6 +609,8 @@ test(
       for (const key of ["s1", "s2"]) {
         const itemId = courseworkItemId(week, key);
         const tick = pg.getByRole("checkbox", { name: WORDS.doneItem(COURSEWORK_SOURCES[key]), exact: true });
+        // The week shows one section at a time: open the one that holds this reading.
+        await openWeekSectionOf(pg, tick);
         await tick.waitFor({ timeout: WAIT_MS });
         await waitFor(`${person.first}'s tick on ${COURSEWORK_SOURCES[key]} to take a press`, async () => tick.isEnabled());
         if (await tick.isChecked()) continue;
@@ -617,12 +620,14 @@ test(
       for (const key of ["rp1", "rp2", "rp3"]) {
         const promptId = courseworkItemId(week, key);
         const box = pg.getByLabel(COURSEWORK_PROMPTS[key], { exact: true });
+        await openWeekSectionOf(pg, box);
         await waitFor(`${person.first}'s reflection box to take writing`, async () => box.isEditable());
         const [saved] = await Promise.all([responseTo(pg, `/reflections/${promptId}`, "PUT"), box.fill(words[key])]);
         await okBody(saved, `${person.first} saving reflection ${key}`);
       }
       const answerId = courseworkItemId(week, "wa");
       const card = pg.getByRole("region", { name: WORDS.writtenAnswer, exact: true });
+      await openWeekSectionOf(pg, card);
       await card.getByText(COURSEWORK_ANSWER_PROMPT, { exact: true }).waitFor({ timeout: WAIT_MS });
       const answer = card.getByLabel(WORDS.yourAnswer, { exact: true });
       await waitFor(`${person.first}'s answer box to take writing`, async () => answer.isEditable());
@@ -1541,6 +1546,7 @@ test(
         const adaPage = await as(ada);
         await adaPage.goto(weekPageUrl(EDITED_WEEK), { waitUntil: "domcontentloaded" });
         const tick = adaPage.getByRole("checkbox", { name: WORDS.doneItem(READING.newTitle), exact: true });
+        await openWeekSectionOf(adaPage, tick);
         await tick.waitFor({ state: "attached", timeout: WAIT_MS });
         assert.equal(await tick.isChecked(), true, "Ada's tick did not stay with the reading");
       });
@@ -1566,6 +1572,7 @@ test(
         const adaPage = await as(ada);
         await adaPage.goto(weekPageUrl(EDITED_WEEK), { waitUntil: "domcontentloaded" });
         const box = adaPage.getByRole("textbox", { name: REFLECTION.newPrompt, exact: true });
+        await openWeekSectionOf(adaPage, box);
         await box.waitFor({ timeout: WAIT_MS });
         await waitFor("Ada's reflection to load into its box", async () => (await box.inputValue()) === WRITES.ada.rp1);
         const own = adaPage.getByText(WORDS.ownEarlier, { exact: true });
@@ -1610,11 +1617,13 @@ test(
         await adaPage.goto(weekPageUrl(EDITED_WEEK), { waitUntil: "domcontentloaded" });
         for (const key of ["s1", "s2"]) {
           const tick = adaPage.getByRole("checkbox", { name: WORDS.doneItem(COURSEWORK_SOURCES[key]), exact: true });
+          await openWeekSectionOf(adaPage, tick);
           await tick.waitFor({ state: "attached", timeout: WAIT_MS });
           assert.equal(await tick.isChecked(), true, `Ada's tick on ${COURSEWORK_SOURCES[key]} is gone`);
         }
         for (const key of ["rp1", "rp2", "rp3"]) {
           const box = adaPage.getByLabel(COURSEWORK_PROMPTS[key], { exact: true });
+          await openWeekSectionOf(adaPage, box);
           await waitFor(`Ada's ${key} to be in its box`, async () => (await box.inputValue()) === WRITES.ada[key]);
         }
         const cleoRow = (await fixtureDoc("courseExerciseResponses", `${state.runId}__${cleo.uid}__${EDITED_WEEK_ID}__${courseworkItemId(EDITED_WEEK, "rp1")}`).get()).data();
@@ -1952,7 +1961,9 @@ test(
         ]) {
           const own = await as(person);
           await own.goto(weekPageUrl(week), { waitUntil: "domcontentloaded" });
-          await own.getByRole("region", { name: WORDS.writtenAnswer, exact: true }).waitFor({ timeout: WAIT_MS });
+          const answerCard = own.getByRole("region", { name: WORDS.writtenAnswer, exact: true });
+          await openWeekSectionOf(own, answerCard);
+          await answerCard.waitFor({ timeout: WAIT_MS });
           // The count is worked out once the page has read the person's work: give it the time it takes.
           const counted = await waitFor(`${person.first}'s own week ${week} to count what is done`, async () => {
             const said = await textOf(own.locator("main"));

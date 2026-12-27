@@ -35,6 +35,10 @@ export function countLine(type: BlockType, counts: Counts): string | null {
       return COUNT_WORDS.answers(counts.answers);
     case "writtenAnswer":
       return COUNT_WORDS.sent(counts.sent);
+    case "task":
+      return COUNT_WORDS.finished(counts.sent);
+    case "linkBox":
+      return COUNT_WORDS.links(counts.answers);
     default:
       return null;
   }

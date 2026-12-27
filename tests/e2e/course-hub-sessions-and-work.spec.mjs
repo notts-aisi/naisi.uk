@@ -67,6 +67,7 @@ import {
   createStepRecorder,
   newIdentityPage,
   openBrowser,
+  openWeekSectionOf,
   signInWithPassword,
   stubRecaptchaOnLoopback,
 } from "../../scripts/e2e/lib/browser.mjs";
@@ -279,6 +280,16 @@ function escapeRegExp(text) {
 }
 const flat = (text) => text.replace(/\s+/g, " ").trim();
 const textOf = async (locator) => flat((await locator.textContent()) ?? "");
+/** Every word under a locator, shown or not, each text node apart from the next (`textContent` runs two together). */
+const wordsIn = async (locator) =>
+  flat(
+    await locator.evaluate((element) => {
+      const out = [];
+      const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) out.push(node.nodeValue ?? "");
+      return out.join(" ");
+    }),
+  );
 
 test("course hub: a group's sessions and a week's work, from Can't make it to work added after the session", { skip: skipReason ?? false }, async (t) => {
   const origin = baseUrl();
@@ -374,9 +385,10 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
   const sendButton = (pg) => answerCard(pg).getByRole("button", { name: WORDS.sendMyAnswer, exact: true });
   const changeButton = (pg) => answerCard(pg).getByRole("button", { name: WORDS.changeMyAnswer, exact: true });
 
-  /** Opens week 4's page and waits for the box to hold what the server stored. */
+  /** Opens week 4's page at the answer's section (the week shows one at a time) and waits for the box to hold what the server stored. */
   async function openWeek(pg) {
     await pg.goto(weekUrl, { waitUntil: "domcontentloaded" });
+    await openWeekSectionOf(pg, answerCard(pg));
     await answerCard(pg).getByText(COURSEWORK_ANSWER_PROMPT, { exact: true }).waitFor({ timeout: WAIT_MS });
     await answerBox(pg).waitFor({ timeout: WAIT_MS });
   }
@@ -384,6 +396,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
   /** Types into the answer box and waits for the save the box sends. */
   async function writeAnswer(pg, text) {
     const box = answerBox(pg);
+    await openWeekSectionOf(pg, box);
     await waitFor("the answer box to take writing", async () => box.isEditable());
     const [saved] = await Promise.all([responseTo(pg, `/written-answers/${answerId}`, "PUT"), box.fill(text)]);
     await okBody(saved, "Saving the written answer");
@@ -845,7 +858,8 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
         assert.match(await textOf(untilLineOf(adaPage)), WORDS.untilLine(nextSession.startsAt, group.room), "the week does not say its session and that it stays open");
         // Nothing to send yet, and nothing on the page submits, locks or reopens.
         assert.equal(await sendButton(adaPage).count(), 0, "an empty answer offers Send");
-        assert.doesNotMatch(flat(await adaPage.locator("main").innerText()), /\bSubmit|\block|reopen/i, "the week page still speaks of submitting or locking");
+        // Every section's words, the ones not open included: the week shows one section at a time.
+        assert.doesNotMatch(await wordsIn(adaPage.locator("main")), /\bSubmit|\block|reopen/i, "the week page still speaks of submitting or locking");
         await writeAnswer(adaPage, ANSWER.first);
         await answerCard(adaPage).getByText(WORDS.doneOnceSent(nextWeek), { exact: true }).waitFor({ timeout: WAIT_MS });
         const body = await sendAnswer(adaPage);
@@ -968,6 +982,7 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
 
         // A reflection written now says how many minutes after her session.
         const prompt = adaPage.getByLabel(COURSEWORK_PROMPTS.rp1, { exact: true });
+        await openWeekSectionOf(adaPage, prompt);
         await waitFor("the reflection box to take writing", async () => prompt.isEditable());
         const [reflected] = await Promise.all([responseTo(adaPage, `/reflections/${courseworkItemId(nextWeek, "rp1")}`, "PUT"), prompt.fill(REFLECTION)]);
         await okBody(reflected, "Saving the reflection");
@@ -1028,7 +1043,8 @@ test("course hub: a group's sessions and a week's work, from Can't make it to wo
       const adasWords = [ANSWER.first, ANSWER.added.trim(), ANSWER.more.trim(), REFLECTION];
       // Ben's own week 4: his own box, and nothing of Ada's.
       await openWeek(benPage);
-      const own = flat(await benPage.locator("main").innerText());
+      // Every section's words, the ones not open included.
+      const own = await wordsIn(benPage.locator("main"));
       for (const words of adasWords) assert.ok(!own.includes(words), `Ben's week page shows Ada's "${words}"`);
       // The facilitators' pages refuse a fellow, and so do the older addresses that forward to them: no answer, no reflection, no lateness of Ada's.
       for (const url of [readingUrl, namesUrl, ...olderUrls, `${origin}${groupPath}`]) {

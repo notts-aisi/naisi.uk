@@ -92,7 +92,7 @@ describe("1. the fill-in card, drawn (part 3)", () => {
   test("Chloe's card, word for word and in order", async () => {
     const { text, html } = await w.weekPage("chloe", 6);
     inOrder(text, [
-      "Part 3",
+      "Section 3",
       "About 30 minutes",
       "Your keeper's plan",
       "Bring a draft plan to the session.",
@@ -117,7 +117,7 @@ describe("1. the fill-in card, drawn (part 3)", () => {
       "My next three steps, with dates",
       "Check-in partner and date",
       "Rahul, Sofia, Claudia and admins can read your keeper's plan. Other fellows can’t.",
-      "Part 4",
+      "Section 4",
     ]);
     // Twelve boxes in the card, each a real labelled control.
     const card = partHtml(html, 3);
@@ -154,7 +154,7 @@ describe("1. the fill-in card, drawn (part 3)", () => {
 
   test("an admin reads the headings and labels, with no box, no count and no line about readers", async () => {
     const { text, html } = await w.weekPage("zach", 6);
-    inOrder(text, ["My keeper's plan", "What I'll tend", "Why this lamp, and why me", "The danger it helps with", "Check-in partner and date", "Part 4"]);
+    inOrder(text, ["My keeper's plan", "What I'll tend", "Why this lamp, and why me", "The danger it helps with", "Check-in partner and date", "Section 4"]);
     const card = partHtml(html, 3);
     assert.equal((card.match(/<textarea /g) ?? []).length, 0);
     assert.ok(!card.includes("of 12 filled"));
@@ -506,38 +506,41 @@ describe("4. every reader of answers leaves a fill-in box out", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. counts by This week's tasks", () => {
-  const TASK3 = "Part 3: draft your keeper's plan About 30 minutes Bring it to your session, Tue 8 Dec";
+  // Part 3 is This week's third row: the section, its time and what finishes it, then when it is due for Chloe's
+  // group (the stored task that covers it), then where her boxes stand.
+  const TASK3 = "Your keeper's plan About 30 minutes · fill in the boxes";
+  const DUE3 = "Bring it to your session, Tue 8 Dec";
 
   test("part 3: a draft until every box holds something, then done", async () => {
     let page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Not done yet: Part 4`));
-    assert.match(page.text, /Part 3 · About 30 minutes Your keeper's plan/);
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} 4 Not done yet: `));
+    assert.match(page.text, /Section 3 · About 30 minutes Your keeper's plan/);
 
     await w.writeFillIn("chloe", FB[0], "w06", "One.");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Draft · 1 of 12 filled`));
-    assert.match(page.text, /Part 3 · About 30 minutes Draft Your keeper's plan/);
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} Draft · 1 of 12 filled`));
+    assert.match(page.text, /Section 3 · About 30 minutes Draft Your keeper's plan/);
     assert.match(page.text, /This week 0 of 4 done/);
 
     await fillAll("chloe");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Done: ${TASK3} Done`));
-    assert.match(page.text, /Part 3 · About 30 minutes Done Your keeper's plan/);
+    assert.match(page.text, new RegExp(`Done: ${TASK3} Done ${DUE3}`));
+    assert.match(page.text, /Section 3 · About 30 minutes Done Your keeper's plan/);
     assert.match(page.text, /This week 1 of 4 done/);
     assert.match(page.text, /12 of 12 filled/);
 
     // Emptying one box makes it a draft again.
     await w.writeFillIn("chloe", FB[11], "w06", "");
     page = await w.weekPage("chloe", 6);
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} Draft · 11 of 12 filled`));
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK3} ${DUE3} Draft · 11 of 12 filled`));
     assert.match(page.text, /This week 0 of 4 done/);
   });
 
-  test("On this page marks part 3 a draft beside its title", async () => {
+  test("This week, down the left on a laptop, marks part 3 a draft under its row", async () => {
     await w.writeFillIn("chloe", FB[0], "w06", "One.");
     const { html } = await w.weekPage("chloe", 6);
-    const rail = html.slice(html.indexOf('aria-label="On this page"'));
-    assert.match(rail, /<span class="railLabel">Your keeper&#x27;s plan<span class="srOnly">, Not done yet<\/span><\/span><span class="railCount">Draft<\/span>/);
+    const nav = html.slice(html.indexOf('aria-label="This week’s sections"'));
+    assert.match(nav, /Your keeper&#x27;s plan<\/span>.*?Draft · 1 of 12 filled/s);
   });
 
   test("the overview hands part 3's task its boxes, and which of them are written", async () => {
@@ -580,11 +583,13 @@ describe("5. counts by This week's tasks", () => {
 // ---------------------------------------------------------------------------
 
 describe("6. the checklist in blocks (part 2)", () => {
-  const TASK2 = "Part 2: go deep on one lighthouse About 30 minutes Before your session, Tue 8 Dec";
+  // Part 2 is This week's second row: the section, its time and what finishes it (its steps).
+  const TASK2 = "Go deep on one lighthouse About 30 minutes · tick all 3 steps";
+  const DUE2 = "Before your session, Tue 8 Dec";
 
   test("three steps to tick, each a real checkbox, for somebody taking part", async () => {
     const { text, html } = await w.weekPage("chloe", 6);
-    inOrder(text, ["Part 2", "Go deep on one lighthouse", "Spend half an hour finding out what tending it involves.", "Find two keepers doing it now.", "Find one way in that is open to you this year.", "Note the biggest thing you still don't know.", "Part 3"]);
+    inOrder(text, ["Section 2", "Go deep on one lighthouse", "Spend half an hour finding out what tending it involves.", "Find two keepers doing it now.", "Find one way in that is open to you this year.", "Note the biggest thing you still don't know.", "Section 3"]);
     const part2 = partHtml(html, 2);
     assert.equal((part2.match(/type="checkbox"/g) ?? []).length, 3);
     assert.match(part2, /aria-label="Done: Find two keepers doing it now\."/);
@@ -597,13 +602,13 @@ describe("6. the checklist in blocks (part 2)", () => {
 
   test("ticked by their own ids: part 2 and its task are done only when all three are", async () => {
     let page = await w.weekPage("chloe", 6, CI.slice(0, 2));
-    assert.match(page.text, new RegExp(`Not done yet: ${TASK2}`));
-    assert.doesNotMatch(page.text, /Part 2 · About 30 minutes Done/);
+    assert.match(page.text, new RegExp(`Not done yet: ${TASK2} ${DUE2}`));
+    assert.doesNotMatch(page.text, /Section 2 · About 30 minutes Done/);
     page = await w.weekPage("chloe", 6, ["k6-ci9", ...CI.slice(1)]);
-    assert.doesNotMatch(page.text, /Part 2 · About 30 minutes Done/, "a tick on another id counts for nothing");
+    assert.doesNotMatch(page.text, /Section 2 · About 30 minutes Done/, "a tick on another id counts for nothing");
     page = await w.weekPage("chloe", 6, CI);
-    assert.match(page.text, new RegExp(`Done: ${TASK2} Done`));
-    assert.match(page.text, /Part 2 · About 30 minutes Done Go deep on one lighthouse/);
+    assert.match(page.text, new RegExp(`Done: ${TASK2} Done ${DUE2}`));
+    assert.match(page.text, /Section 2 · About 30 minutes Done Go deep on one lighthouse/);
     assert.match(page.text, /This week 1 of 4 done/);
     // The overview names the three steps as what the task needs ticked.
     const task2 = (await w.overview("chloe")).body.weeks.find((week) => week.weekNumber === 6).thisWeek.rows[1];

@@ -142,6 +142,7 @@ function handedState(task: HandedTask, isTicked: (itemId: string) => boolean): D
     isSent: (answerId) => task.sent.includes(answerId),
     packOf: (chooseOneId) => task.packs?.[chooseOneId] ?? null,
     isReady: (talkId) => task.ready?.includes(talkId) ?? false,
+    isHandedIn: (blockId) => task.handedIn?.includes(blockId) ?? false,
   };
 }
 
@@ -175,7 +176,7 @@ const STAND_IN = "\u0000given:";
  * in each waiting Choose one, ticked. Only for `onlyWaitingLeft`
  * (`./model.ts`, beside the done it asks); never shown, never stored.
  */
-export function asIfGiven<S extends Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent">>(state: S, parts: readonly WaitingPart[]): S {
+export function asIfGiven<S extends Pick<DoneState, "isTicked" | "packOf" | "isWritten" | "isSent" | "isHandedIn">>(state: S, parts: readonly WaitingPart[]): S {
   const waiting = waitingIdsOf(parts);
   const packOf = state.packOf ?? (() => null);
   return {

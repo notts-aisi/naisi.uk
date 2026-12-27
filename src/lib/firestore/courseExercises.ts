@@ -35,14 +35,29 @@
  * `isFillInResponse`), because the two are read by different people and in
  * different ways (a reflection may be read out without its writer's name;
  * nothing says that of an action plan).
+ *
+ * ── A TASK AND A LINK BOX ───────────────────────────────────────────────────
+ * Two more kinds of row, for a week in sections: a TASK (`kind: "task"`, one
+ * row per person per Task block, `exerciseId` the block's id) holds the link
+ * in `linkUrl` and the short answer in `text`, as typed, and is FINISHED by
+ * "Finish the task", which stamps `firstSentAt` once and `sentAt` every
+ * time, as a written answer's Send does; a task finished by a tick alone is
+ * the same row with the stamps and nothing else. A LINK BOX (`kind:
+ * "linkBox"`, one row per person per Link box) holds its link in `linkUrl`
+ * and is done while it holds one: an emptied box deletes its row. Neither is
+ * an answer: neither is reviewed, queued or counted as an answer sent, and
+ * every reader of answers leaves both out with the same one question,
+ * `isOwnBoxResponse`, which covers them. Whether one is handed in is
+ * `isHandedIn`. Their routes are `runs/[runId]/tasks/[taskId]` (and its
+ * `finish`) and `runs/[runId]/link-boxes/[boxId]`.
  * `tests/course-reflection-store-readers.test.mjs` walks the tree for a
  * reader that does not say. Deletion (an account's, and the run's destroy)
  * and the guards that refuse to renumber a run with answers read every row of
  * every kind, on purpose.
  */
 
-/** What a row holds: an answer to an exercise (or a written answer), a reflection, or a fill-in box. */
-export type ResponseKind = "exercise" | "reflection" | "fillIn";
+/** What a row holds: an answer to an exercise (or a written answer), a reflection, a fill-in box, a task, or a link box. */
+export type ResponseKind = "exercise" | "reflection" | "fillIn" | "task" | "linkBox";
 
 /** Whether a stored row is a reflection. Only a stored "reflection" is one. */
 export function isReflectionResponse(data: { kind?: unknown } | null | undefined): boolean {
@@ -54,14 +69,47 @@ export function isFillInResponse(data: { kind?: unknown } | null | undefined): b
   return data?.kind === "fillIn";
 }
 
+/** Whether a stored row is a person's own Task. Only a stored "task" is one. */
+export function isTaskResponse(data: { kind?: unknown } | null | undefined): boolean {
+  return data?.kind === "task";
+}
+
+/** Whether a stored row is a person's own Link box. Only a stored "linkBox" is one. */
+export function isLinkBoxResponse(data: { kind?: unknown } | null | undefined): boolean {
+  return data?.kind === "linkBox";
+}
+
+/** Whether a stored row is something handed in: a task, or a link box. */
+export function isHandInResponse(data: { kind?: unknown } | null | undefined): boolean {
+  return isTaskResponse(data) || isLinkBoxResponse(data);
+}
+
 /**
- * Whether a stored row is a box its writer fills in as they type (a
- * reflection or a fill-in box) rather than an answer: never sent, never
- * reviewed, never counted as an answer. Every reader of answers leaves these
- * out by asking this, so a new kind of box is left out everywhere at once.
+ * Whether a stored row is a box its writer fills in (a reflection, a fill-in
+ * box, a task or a link box) rather than an answer: never reviewed, never
+ * counted as an answer sent. Every reader of answers leaves these out by
+ * asking this, so a new kind of box is left out everywhere at once.
  */
 export function isOwnBoxResponse(data: { kind?: unknown } | null | undefined): boolean {
-  return isReflectionResponse(data) || isFillInResponse(data);
+  return isReflectionResponse(data) || isFillInResponse(data) || isHandInResponse(data);
+}
+
+/**
+ * Whether a task's or a link box's row is handed in: a task once "Finish the
+ * task" has stamped its first finish, a link box while its row holds a link
+ * (an emptied box has no row, or one kept only for an earlier version). Read
+ * by when, never by what it holds, so a reader projecting the words away is
+ * answered all the same.
+ */
+export function isHandedIn(
+  data: { kind?: unknown; firstSentAt?: unknown; emptiedAt?: unknown; linkUrl?: unknown } | null | undefined,
+): boolean {
+  if (isTaskResponse(data)) return data?.firstSentAt !== undefined && data?.firstSentAt !== null;
+  if (isLinkBoxResponse(data)) {
+    if (data?.emptiedAt !== undefined && data?.emptiedAt !== null) return false;
+    return typeof data?.linkUrl !== "string" || data.linkUrl.trim() !== "";
+  }
+  return false;
 }
 
 /**
@@ -80,6 +128,9 @@ export function boxIsWritten(data: { kind?: unknown; text?: unknown; emptiedAt?:
 
 /** The most a reflection box holds, in characters. */
 export const REFLECTION_MAX_CHARS = 4000;
+
+/** The most a task's short answer holds, in characters: a reflection box's measure (its words are held to the task's own most). */
+export const TASK_ANSWER_MAX_CHARS = REFLECTION_MAX_CHARS;
 
 /** The most one fill-in box holds, in characters: a reflection box's measure. */
 export const FILL_IN_MAX_CHARS = REFLECTION_MAX_CHARS;
@@ -119,7 +170,7 @@ export type CourseExerciseResponseDoc = {
   weekId: string;
   /** The exercise's id, a reflection's prompt id or a fill-in box's id (see `kind`). */
   exerciseId: string;
-  /** "reflection" or "fillIn" only where stored; every other row is an exercise answer. */
+  /** "reflection", "fillIn", "task" or "linkBox" only where stored; every other row is an exercise answer. */
   kind: ResponseKind;
   /**
    * Asserted by the submit route against the exercise definition — stored so
@@ -182,7 +233,7 @@ export function normalizeExerciseResponse(
     uid: str(data.uid),
     weekId: str(data.weekId),
     exerciseId: str(data.exerciseId),
-    kind: isReflectionResponse(data) ? "reflection" : isFillInResponse(data) ? "fillIn" : "exercise",
+    kind: isReflectionResponse(data) ? "reflection" : isFillInResponse(data) ? "fillIn" : isTaskResponse(data) ? "task" : isLinkBoxResponse(data) ? "linkBox" : "exercise",
     responseType: data.responseType === "link" ? "link" : "text",
     submittedAt: tsToDate(data.submittedAt),
     reviewStatus: REVIEW_STATUSES.includes(reviewStatus) ? reviewStatus : "unreviewed",

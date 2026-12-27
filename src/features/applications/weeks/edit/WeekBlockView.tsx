@@ -6,6 +6,8 @@ import Prose, { Runs } from "@/features/courses/weekBlocks/Prose";
 import ReflectStop from "@/features/courses/weekBlocks/ReflectStop";
 import SourceCard, { SourceTitle } from "@/features/courses/weekBlocks/SourceCard";
 import WrittenAnswerCard from "@/features/courses/weekBlocks/WrittenAnswerCard";
+import TaskCard from "@/features/courses/weekBlocks/TaskCard";
+import LinkBoxCard from "@/features/courses/weekBlocks/LinkBoxCard";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import { GO_FURTHER_SHORT, HANDS_ON_SHORT, NOT_COUNTED, THIS_WEEK, inAllWords } from "@/lib/courses/memberPageWords";
 import { SOURCE_KIND_LABEL, type WeekBlock } from "@/lib/courses/weekBlocks/model";
@@ -310,6 +312,15 @@ export default function WeekBlockView({
             </tbody>
           </table>
         </div>
+      );
+    case "task":
+      // What finishes it is the member page's to draw; here, the task as it reads, with no box.
+      return (
+        <TaskCard block={block} runId={runId} weekId={weekId} row={null} loaded ownBox={false} canWrite={false} openFor={[]} readers="" due={NO_DUE} now={NO_MOMENT} onSaved={nothing} />
+      );
+    case "linkBox":
+      return (
+        <LinkBoxCard block={block} runId={runId} weekId={weekId} row={null} loaded ownBox={false} canWrite={false} openFor={[]} readers="" due={NO_DUE} now={NO_MOMENT} onSaved={nothing} />
       );
     default:
       return null;
