@@ -26,6 +26,8 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "people/[uid]/move",
   "people/[uid]/visit",
   "groups",
+  // When people are free: an intake's own view of the Groups tab, which a combined form's programme does not have.
+  "groups/free",
   "groups/sessions",
   "groups/facilitators",
   "groups/[groupId]",
