@@ -248,6 +248,22 @@ names, each at their own account's address. Its rows in the log carry
 same email went once per piece, straight from the review route; the
 registry's entries moved with it, and the class did not change.
 
+**Asking people on an intake to check their week and campuses is transactional.**
+"Ask N people" on an intake's When people are free (its Groups tab) emails each
+person holding a place who has not yet confirmed their week and where they can
+get to ("Two quick things before we place you in a group",
+`src/lib/applications/intakes/whenFree/ask.ts`), with a button to the page that
+asks them. It is about the person's own place and owed to them by the press,
+as Publish's group email is, so it consults no row and carries no notice
+marker. An admin or the intake's lead presses it, after a test to themselves
+of the email as it is worded now (`intakeSettings.emailTests["free-confirm"]`);
+it is refused while the run has no day for its groups to go out, or once that
+day has passed, because the email names it. Each person's claim in
+`courseNudges` (`src/lib/firestore/courseFreeAsks.ts`) holds it to one a day and
+three in all for one course run, and two presses at once email nobody twice.
+Its rows in the log carry `kind: "application"`, its test `application-test`,
+as the intake's other emails do.
+
 **One session given to somebody covering is transactional.** "You're
 covering Group E today at 4pm" (`src/lib/email/coverGivenEmail.ts`) goes to the
 one person an admin or a lead gave the session to, about that session, so no
