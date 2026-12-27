@@ -535,8 +535,8 @@ const WRITERS = {
   },
   "src/lib/applications/intakes/write.ts": {
     none:
-      "writes an intake's place on its term, its settings, its question sets and a new draft run's settings, " +
-      "and through the week plan only the plan and the removal of empty weeks",
+      "writes a new term, an intake's place on its term, its settings and question sets, and a new draft run's " +
+      "settings and changes to them; through the week plan, only the plan and the removal of empty weeks",
   },
   "src/lib/courses/certificates/send.ts": { none: "writes certificates, the state of each one's email, and the markers of a send and a test" },
   "src/lib/firestore/courseDeletion.ts": {
@@ -578,8 +578,8 @@ const WRITERS = {
   "src/app/api/events/[id]/rsvp/[rsvpId]/deny/route.ts": { none: "writes an RSVP's status and note, and the event's count of RSVPs waiting" },
   "src/app/api/events/[id]/rsvp/[rsvpId]/deny-change/route.ts": { none: "clears the change an RSVP asked for" },
   "src/app/api/events/[id]/rsvp/[rsvpId]/request-change/route.ts": { none: "writes the change an RSVP asks for, to wait for a decision" },
-  "src/app/api/events/[id]/test-rsvps/route.ts": { none: "writes made-up RSVPs to an event, marked as made up, for its organisers to try" },
-  "src/lib/events/checkIns.ts": { none: "writes check-ins at an event, when its door was opened, and closes them off" },
+  "src/app/api/events/[id]/test-rsvps/route.ts": { none: "writes made-up RSVPs to an event, each marked as made up, so its views can be tried" },
+  "src/lib/events/checkIns.ts": { none: "writes check-ins at an event, when its door was opened, and takes names and addresses off check-ins when they go" },
   "src/lib/scheduler/jobs/eventAnnouncements.ts": { none: "writes the state of an event's queued announcement and what became of it" },
   "src/lib/surveys/events/create.ts": {
     none: "writes the survey after an event; a survey question's body is never drawn by any page or email",
