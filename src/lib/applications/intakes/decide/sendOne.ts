@@ -15,7 +15,7 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
-import { claimEmailResult, finishAfterSend, releaseEmail, type StillStands } from "./emailMarker";
+import { claimEmailResult, finishAfterSend, releaseEmail, releaseEmailMayHaveGone, type StillStands } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
 import { applyHandOver, planHandOver } from "./handOver";
 import { applyInvitation, planInvitation, type InvitationPlan } from "./invite";
@@ -477,11 +477,13 @@ export async function deliverSentDecision(
   const id = intakeApplicationId(termId, intakeId, uid);
   const ref = db.collection(sent.markerOn === "application" ? INTAKE_APPLICATIONS_COLLECTION : INTAKE_DECISIONS_COLLECTION).doc(id);
   let went = false;
+  let mailing = false;
   try {
     const appRef = db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id);
     const claim = await claimEmailResult(db, ref, sent.marker, new Date(), decisionStillStands(sent, appRef));
     if (claim === "changed") return { emailed: false, why: DECISION_CHANGED_SINCE };
     if (claim === "taken") return { emailed: false, why: "it is being sent already, or has gone" };
+    mailing = true;
     const result = await sendIntakeOutcome({
       kind: sent.kind,
       to: sent.to,
@@ -513,7 +515,9 @@ export async function deliverSentDecision(
   } catch (err) {
     console.error("[intake-decide] the outcome email did not go", termId, intakeId, uid, mailFailureCodes(err));
     if (went) return { emailed: true, why: null };
-    await releaseEmail(ref, sent.marker);
+    // A mail call that threw may still have handed the email over: its marker says so, for whatever sends it again.
+    if (mailing) await releaseEmailMayHaveGone(ref, sent.marker);
+    else await releaseEmail(ref, sent.marker);
     return { emailed: false, why: "the mail service refused it" };
   }
 }

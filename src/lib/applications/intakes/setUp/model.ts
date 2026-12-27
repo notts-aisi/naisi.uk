@@ -392,6 +392,15 @@ export function takeOffSentence(held: number): string {
 
 export const TAKE_IT_OFF = "Take it off the term";
 
+/**
+ * How many places sent and not withdrawn (a reversal clears the result), answered or not, promised the person their
+ * group by the day groups go out as it is stored now. The one count Settings and the Groups tab say under that day.
+ */
+export function promisedTheDayCount(holders: readonly { result: { outcome: string; groupsBy: string | null } | null }[], groupsOutOn: string | null): number {
+  if (!groupsOutOn) return 0;
+  return holders.filter((app) => app.result?.outcome === "accept" && app.result.groupsBy === groupsOutOn).length;
+}
+
 /** Under the day groups go out, while people were promised that day: "{n} people were promised their group by {day}. …" */
 export function promisedGroupsBySentence(count: number, day: string): string {
   return `${count === 1 ? "1 person was" : `${count} people were`} promised their group by ${day}. Changing this does not tell them.`;

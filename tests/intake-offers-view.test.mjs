@@ -23,6 +23,12 @@
  *     many documents one load reads.
  *  4. THE PAGE, drawn: its words exactly, for each reader; the row of views
  *     with Offers on screen.
+ *  5. WHAT THE OFFER STEP'S REVIEW LEFT: a mail call that throws marks its
+ *     marker, and the email goes again with the days it was sent with; a
+ *     second place goes again from an admin alone; a place answered on the
+ *     person's page is not emailed again; a kept copy's size at its limits;
+ *     the invited course's sentence; the Groups tab's line about who was
+ *     promised the day groups go out.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -186,6 +192,8 @@ const interviewLib = await lib("applications", "intakes", "decide", "interview.t
 const readLib = await lib("applications", "intakes", "decide", "read.ts");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
 const countsLib = await lib("applications", "intakes", "review", "applicationsCounts.ts");
+const resendLib = await lib("applications", "intakes", "decide", "resend.ts");
+const modelLib = await lib("applications", "intakes", "decide", "model.ts");
 const wordsLib = await lib("applications", "intakes", "decide", "offersWords.ts");
 const filterLib = await loadTs(join("features", "applications", "intakeReview", "offersFilter.ts"));
 const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)");
@@ -626,5 +634,156 @@ describe("4. the page, drawn", () => {
     // Signed out, and a member: the admissions tree sends them away before anything is read.
     assert.equal((await draw(null)).to, "/dashboard");
     assert.equal((await draw("bea")).to, "/dashboard");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. What the offer step's review left
+// ---------------------------------------------------------------------------
+
+describe("5. what the offer step's review left", () => {
+  const deliver = (actor, uid, sent) => sendLib.deliverSentDecision(world.db, as(actor), TERM, INTAKE, uid, sent.value);
+  const resend = (actor, uid, at) => resendLib.resendDecisionEmail(world.db, as(actor), TERM, INTAKE, uid, at);
+  const decisionPath = (uid, intakeId = INTAKE) => `intakeDecisions/${TERM}__${intakeId}__${uid}`;
+  const drawn = (at) => renderToStaticMarkup(world.mail[at].react).replace(/&#x27;/g, "’").replace(/&amp;/g, "&");
+
+  /** Bea's place, decided and sent asking for an answer by Wed 3 Feb, its email delivered as `fate` says. */
+  async function placeSent(fate) {
+    made.reset(baseSeed());
+    assert.equal((await decide("bea", outcome("accept"))).ok, true);
+    const sent = await send("bea", t(6));
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    world.mailFate = () => fate;
+    const delivery = await deliver("tess", "bea", sent);
+    world.mailFate = null;
+    world.mail.length = 0;
+    return delivery;
+  }
+
+  test("a mail call that throws lets its claim go and marks the marker, and the email goes again with the days it was sent with", async () => {
+    const delivery = await placeSent("fail");
+    assert.deepEqual(delivery, { emailed: false, why: "the mail service refused it" });
+    const marker = world.db.read(decisionPath("bea")).emails.s0_0;
+    assert.equal(marker.claimedAt, undefined, "the claim is let go, so it can be sent again");
+    assert.ok(marker.threwAt, "and the marker says the email may have gone");
+    // Ready to send still lists it, with its button.
+    const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
+    assert.deepEqual([row.kindLabel, row.notTheirs], ["Accepted", null]);
+    // The intake's day to reply by moves; the email goes again asking for the day it was sent with.
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-05" });
+    const entry = world.db.read(decisionPath("bea")).sent[0];
+    const again = await resend("tess", "bea", t(8));
+    assert.equal(again.ok, true, JSON.stringify(again));
+    assert.equal(again.value.emailed, true);
+    assert.ok(drawn(0).includes("Please answer by Wed 3 Feb."), "the day it was sent with");
+    assert.ok(!drawn(0).includes("5 Feb"), "never today's day");
+    assert.deepEqual(world.db.read(decisionPath("bea")).sent[0], entry, "the send's entry is as it was");
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-02-03");
+  });
+
+  test("an address the mail service answered for (suppressed) told them nothing: the email goes with today's day, and that day is kept", async () => {
+    const delivery = await placeSent("suppressed");
+    assert.equal(delivery.emailed, false);
+    const marker = world.db.read(decisionPath("bea")).emails.s0_0;
+    assert.equal(marker.threwAt, undefined, "nothing threw");
+    world.db.poke(settingsPath(INTAKE), { offerReplyBy: "2027-02-05" });
+    assert.equal((await resend("tess", "bea", t(8))).ok, true);
+    assert.ok(drawn(0).includes("Please answer by Fri 5 Feb."));
+    assert.equal(world.db.read(appPath("bea")).result.replyBy, "2027-02-05");
+  });
+
+  test("a place answered on the person's page is not emailed again, readable answer or not, and Ready to send says so in place of its button", async () => {
+    for (const reply of [{ answer: "coming", at: t(7), reason: "" }, { answer: "cannot", at: t(7), reason: "" }, { answer: "a word nobody wrote" }]) {
+      await placeSent("suppressed");
+      world.db.poke(appPath("bea"), { reply });
+      const before = made.everything();
+      for (const who of ["tess", "zach"]) {
+        const refused = await resend(who, "bea", t(8));
+        assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, "They have already answered about this place on their page, so its email is not sent again."], `${who} ${JSON.stringify(reply)}`);
+      }
+      assert.equal(made.everything(), before);
+      assert.equal(world.mail.length, 0);
+      if (reply.answer !== "a word nobody wrote") {
+        const row = (await readLib.readReadyToSend(world.db, as("tess"), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
+        assert.equal(row.notTheirs, modelLib.ANSWERED_NO_RESEND);
+      }
+    }
+  });
+
+  test("a second place's email goes again only from an admin; Ready to send gives the intake's lead the second place's sentence", async () => {
+    made.reset(baseSeed());
+    world.db.seed(appPath("bea", INTAKE_TWO), { ...sentApp("bea", PEOPLE.bea, t(1)), intakeId: INTAKE_TWO, result: { outcome: "accept", sentAt: t(2), message: "", bookingLink: null, suggestedIntake: null } });
+    assert.equal((await decide("bea", outcome("accept"))).ok, true);
+    const sent = await sendLib.sendDecision(world.db, as("zach"), TERM, INTAKE, "bea", { message: "A second place, with our thanks." }, t(6));
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sent.value.kind, "second-place");
+    world.mailFate = () => "suppressed";
+    await deliver("zach", "bea", sent);
+    world.mailFate = null;
+    world.mail.length = 0;
+    const words = modelLib.SECOND_PLACE_ADMIN_ONLY;
+    const rowFor = async (who) => (await readLib.readReadyToSend(world.db, as(who), TERM, INTAKE)).value.emailNotSent.find((each) => each.uid === "bea");
+    assert.equal((await rowFor("tess")).notTheirs, words);
+    assert.equal((await rowFor("zach")).notTheirs, null);
+    const before = made.everything();
+    const lead = await resend("tess", "bea", t(8));
+    assert.deepEqual([lead.ok, lead.status, lead.error], [false, 403, words]);
+    assert.equal(made.everything(), before);
+    assert.equal(world.mail.length, 0);
+    const admin = await resend("zach", "bea", t(8));
+    assert.equal(admin.ok, true, JSON.stringify(admin));
+    assert.equal(world.mail.length, 1);
+    assert.ok(drawn(0).includes("A second place, with our thanks."));
+  });
+
+  test("a kept copy at its limits: the decider's words and the intake's paragraph at their longest stay within a stated size per send", async () => {
+    for (const [letter, ceiling] of [["a", 12 * 1024], ["é", 20 * 1024]]) {
+      made.reset(baseSeed());
+      const wording = { subject: `${letter.repeat(100)} [course]`.slice(0, 120), body: letter.repeat(4000) };
+      const settings = testedSettings("2027-02-03");
+      settings.outcomeWording = { accept: wording };
+      settings.emailTests.accept = { byUid: "zach", at: t(0), wording: testLib.outcomeWordingFingerprint("accept", { outcomeWording: { accept: wording } }) };
+      world.db.seed(settingsPath(INTAKE), settings);
+      const message = letter.repeat(4000);
+      assert.equal((await storeLib.changeDecision(world.db, as("tess"), TERM, INTAKE, "bea", { kind: "decide", outcome: "accept", message, suggestedIntakeId: null }, t(4))).ok, true);
+      const sent = await send("bea", t(6));
+      assert.equal(sent.ok, true, JSON.stringify(sent));
+      const entry = world.db.read(decisionPath("bea")).sent[0];
+      assert.ok(entry.text.includes(message.slice(0, 200)), "the decider's words are in the copy");
+      const bytes = Buffer.byteLength(JSON.stringify(entry), "utf8");
+      // Twelve sends at this size stay far under a document's 1 MiB.
+      assert.ok(bytes <= ceiling, `${letter}: one send's entry is ${bytes} bytes, over ${ceiling}`);
+      assert.ok(bytes * 12 < 512 * 1024);
+    }
+  });
+
+  test("the invited course's sentence names an admin alone, as the only one who can send it from here", async () => {
+    assert.equal(modelLib.ONLY_THE_INVITED_COURSES_DECIDERS, "That course is by invitation, and only an admin or its own lead can invite somebody to it. Ask an admin to send this one.");
+  });
+
+  test("the Groups tab's day groups go out says who was promised it, as the intake's Settings does, from the same count", async () => {
+    await seeded();
+    // Bea, Ines, Cora and Dina were each promised Wed 3 Feb; Dina gave hers back and is still counted, as Settings counts.
+    const setUpLib = await lib("applications", "intakes", "setUp", "model.ts");
+    const holders = Object.keys(PEOPLE).map((uid) => world.db.read(appPath(uid))).map((app) => ({ result: app.result ? { outcome: app.result.outcome, groupsBy: app.result.groupsBy ?? null } : null }));
+    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-03"), 4);
+    assert.equal(setUpLib.promisedTheDayCount(holders, "2027-02-10"), 0);
+    assert.equal(setUpLib.promisedTheDayCount(holders, null), 0);
+    const Page = (await loadTs(join(HUB, "groups", "sessions", "page.tsx"))).default;
+    const drawAs = async (who) => {
+      world.user = { ...made.sessionOf(who), admissionsReviewer: true };
+      world.course = true;
+      try {
+        return textOf(renderToStaticMarkup(await Page({ params: Promise.resolve({ roundId: TERM, programmeId: INTAKE }), searchParams: Promise.resolve({}) })));
+      } finally {
+        world.course = false;
+      }
+    };
+    for (const who of ["tess", "zach"]) {
+      assert.ok((await drawAs(who)).includes("4 people were promised their group by Wed 3 Feb. Changing this does not tell them."), who);
+    }
+    // The day moved: nobody was promised the day stored now, and nothing is said.
+    world.db.poke(`courseRuns/${RUN.agiSpring}`, { groupsGoOutOn: "2027-02-10" });
+    assert.ok(!(await drawAs("tess")).includes("were promised their group"));
   });
 });

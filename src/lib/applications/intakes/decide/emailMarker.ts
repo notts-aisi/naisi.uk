@@ -20,7 +20,7 @@ import { FieldValue, type DocumentReference, type Firestore, type Transaction } 
 
 export const CLAIM_MS = 5 * 60_000;
 
-type Marker = { claimedAt?: unknown; doneAt?: unknown; outcome?: unknown };
+type Marker = { claimedAt?: unknown; doneAt?: unknown; outcome?: unknown; threwAt?: unknown };
 
 /**
  * An email that went is marked `outcome: "went"` BEFORE its finish write, and one kept back is marked `"held"`: a
@@ -93,6 +93,27 @@ export async function releaseEmail(ref: DocumentReference, path: string): Promis
   } catch (err) {
     console.error("[intake-decide] could not let an email's claim go", err);
   }
+}
+
+/**
+ * The mail call THREW: the mail service may have taken the email before its answer was lost, so nobody can say it did
+ * not go. Let the claim go, so the same press can be made again, and mark the marker (`threwAt`), so whatever sends it
+ * again treats it as an email that may have reached the person (`./resend.ts` sends it with the days it was sent with,
+ * never today's). Never throws.
+ */
+export async function releaseEmailMayHaveGone(ref: DocumentReference, path: string): Promise<void> {
+  try {
+    await ref.update({ [`${path}.claimedAt`]: FieldValue.delete(), [`${path}.threwAt`]: FieldValue.serverTimestamp() });
+  } catch (err) {
+    console.error("[intake-decide] could not let an email's claim go", err);
+  }
+}
+
+/** Whether a marker says its email may have reached the person: a claim never let go, or a mail call that threw. */
+export function mayHaveGone(marker: Record<string, unknown> | null): boolean {
+  if (!marker) return false;
+  const set = (value: unknown) => value !== undefined && value !== null;
+  return set(marker.claimedAt) || set(marker.threwAt);
 }
 
 /**

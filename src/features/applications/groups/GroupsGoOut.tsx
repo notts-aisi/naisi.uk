@@ -25,7 +25,10 @@ import styles from "./GroupsGoOut.module.css";
  * FOR AN INTAKE OF A PER-COURSE TERM (`perCourse`) the hint leaves out who
  * says the day and that people can change when they are free before it: those
  * sentences on Home, week 1 and the application page read combined forms, so
- * on an intake nobody is shown the day but the hub's head.
+ * on an intake nobody is shown the day but the hub's head. While places sent
+ * on the intake promised the day stored now, one more quiet line says how
+ * many and that changing it does not tell them (`promised`), the line the
+ * intake's Settings draws under the same day, from the same count.
  */
 
 const SAVE_DELAY_MS = 700;
@@ -42,6 +45,7 @@ export default function GroupsGoOut({
   programmeId,
   initial,
   perCourse = false,
+  promised = null,
 }: {
   roundId: string;
   programmeId: string;
@@ -49,6 +53,8 @@ export default function GroupsGoOut({
   initial: string | null;
   /** The programme is an intake of a per-course term. */
   perCourse?: boolean;
+  /** "{n} people were promised their group by {day}. Changing this does not tell them.", or null to say nothing. */
+  promised?: string | null;
 }) {
   const ids = useId();
   const live = useHydrated();
@@ -143,6 +149,7 @@ export default function GroupsGoOut({
             application say it. Until then they can change when they’re free. Leave it empty until you know.
           </p>
         )}
+        {promised ? <p className={styles.hint}>{promised}</p> : null}
       </div>
     </section>
   );

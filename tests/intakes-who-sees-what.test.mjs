@@ -512,6 +512,11 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/decide/offers.ts",
     "asks roleOnIntake what the caller is on the intake (an admin or the lead may read Offers; a reviewer is told it is not theirs; anybody else is told nothing), after readRoleOnIntake asked it of the term alone; every application it then lists is asked of canDecide, which refuses the caller's own",
   ],
+  // ADDED (December 2026): a second place's email sent again.
+  [
+    "src/lib/applications/intakes/decide/resend.ts",
+    "asks roleOnIntake whether the caller is an admin, to hold a second place's email sent again to an admin, as its first send was; who may send any email again at all is asked first of canDecide, which refuses the caller's own application",
+  ],
   [
     "src/lib/applications/intakes/decide/sendOne.ts",
     "asks roleOnIntake whether the caller is an admin, to hold a second place to an admin's own send; the decision to send at all is asked of canDecide, which refuses the caller's own application",

@@ -50,30 +50,42 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
         <section className={`${styles.card} ${styles.offer}`} aria-label={W.YOUR_PLACE}>
           <p className={styles.lead}>{W.offerLead(offer.week1)}</p>
           {accepted ? <p className={styles.said}>{W.acceptedOn(accepted.on)}</p> : null}
-          <div className={styles.promise}>
-            {/* Somebody already placed in a group is promised no group "by email": this page has no words for their group yet. */}
-            {offer.groupsBy || !offer.inAGroup ? <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2> : null}
-            <ol className={styles.steps}>
-              {W.OFFER_STEPS.map((step, at) => {
-                // Once accepted, the first step is the way to check their week, while that page is theirs to open.
-                const link = at === 0 ? offer.checkFree : null;
-                return (
-                  <li key={at} className={link ? `${styles.step} ${styles.stepWithLink}` : styles.step}>
-                    <span className={styles.stepNumber} aria-hidden="true">
-                      {at + 1}
-                    </span>
-                    {link ? (
-                      <Link href={link} className={`${styles.link} ${styles.stepLink}`}>
-                        {CHECK_WHEN_FREE}
-                      </Link>
-                    ) : (
-                      <span>{step}</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+          {/* Somebody already placed in a group is promised nothing here, on any day: no group "by" a day or "by email",
+              and no steps that say a group email is coming. This page has no words for their group yet. The way to
+              check their week stays, while that page is theirs to open. */}
+          {offer.inAGroup ? (
+            offer.checkFree ? (
+              <p className={styles.body}>
+                <Link href={offer.checkFree} className={styles.link}>
+                  {CHECK_WHEN_FREE}
+                </Link>
+              </p>
+            ) : null
+          ) : (
+            <div className={styles.promise}>
+              <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2>
+              <ol className={styles.steps}>
+                {W.OFFER_STEPS.map((step, at) => {
+                  // Once accepted, the first step is the way to check their week, while that page is theirs to open.
+                  const link = at === 0 ? offer.checkFree : null;
+                  return (
+                    <li key={at} className={link ? `${styles.step} ${styles.stepWithLink}` : styles.step}>
+                      <span className={styles.stepNumber} aria-hidden="true">
+                        {at + 1}
+                      </span>
+                      {link ? (
+                        <Link href={link} className={`${styles.link} ${styles.stepLink}`}>
+                          {CHECK_WHEN_FREE}
+                        </Link>
+                      ) : (
+                        <span>{step}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
           {!accepted && offer.replyBy ? (
             <p className={styles.body}>
               {W.PLEASE_ANSWER_BY} <strong className={styles.answerBy}>{offer.replyBy}</strong>.
