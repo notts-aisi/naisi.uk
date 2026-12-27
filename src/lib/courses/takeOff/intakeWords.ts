@@ -24,14 +24,14 @@ function line(value: string | null | undefined): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
 }
 
-/** "Ana Costa", "Ana Costa and Ben Carter", "Ana Costa, Ben Carter and Ola Reid". */
+/** "Rahul Mehta", "Rahul Mehta and Sofia Rossi", "Rahul Mehta, Sofia Rossi and Tess Okoro". */
 function andList(items: readonly string[]): string {
   const clean = items.map(line).filter(Boolean);
   if (clean.length <= 1) return clean[0] ?? "";
   return `${clean.slice(0, -1).join(", ")} and ${clean[clean.length - 1]}`;
 }
 
-/** "Group C’s". */
+/** "Group A’s". */
 function possessive(name: string): string {
   return `${line(name)}’s`;
 }
@@ -127,7 +127,7 @@ export type IntakeTakeOffFacts = {
   visits: ReadonlyArray<{ hostName: string; weekNumber: number; emails: number }>;
 };
 
-/** One of the two first choices: "Jack has left" with "Jack’s choice". */
+/** One of the two first choices: "Amara has left" with "Amara’s choice". */
 export type HowChoice = { value: TakeOffHow; label: string; note: string };
 
 /** The leaving survey's part: open, or shut with the line that says why. */
@@ -168,13 +168,13 @@ export type IntakeSheet = {
   /** The team's reason: its label, its hint and its limit. The sheet draws the kit's `MayReadLine` by it. */
   reason: { label: string; hint: string; limit: number };
   survey: SurveyPart;
-  /** "Keep Jack on". */
+  /** "Keep Amara on". */
   keep: string;
   /** An admin's alone; absent for anybody else. */
   flag?: FlagPart;
 };
 
-/** "Jack has left" (their choice) and "We’re taking Jack off" (ours). */
+/** "Amara has left" (their choice) and "We’re taking Amara off" (ours). */
 export function howChoices(firstName: string): HowChoice[] {
   const first = line(firstName) || "They";
   return [
@@ -184,8 +184,8 @@ export function howChoices(firstName: string): HowChoice[] {
 }
 
 /**
- * What happens, a line each: "The place ends now and is free again." "Jack
- * leaves Group E, and its registers from week 5." "Sessions and work so far
+ * What happens, a line each: "The place ends now and is free again." "Amara
+ * leaves Group A, and its registers from week 3." "Sessions and work so far
  * are kept." With no register week left the register part goes; with no
  * group the person is in none and only their work is kept.
  */
@@ -201,8 +201,8 @@ export function happensWords(facts: Pick<IntakeTakeOffFacts, "firstName" | "grou
 }
 
 /**
- * Who is told: "Jack, and Ana Costa, who runs Group E. Ana’s email doesn’t
- * say why." Several facilitators run it together; one of several who is
+ * Who is told: "Amara, and Rahul Mehta, who runs Group A. Rahul’s email
+ * doesn’t say why." Several facilitators run it together; one of several who is
  * emailed (the presser, or one with no address, is not) "helps run" it. Each
  * visit called off adds its host's sentence. Somebody with no address is
  * said to be told nothing; nobody at all is "Nobody is emailed."

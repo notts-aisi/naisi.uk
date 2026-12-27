@@ -141,11 +141,11 @@ const SPRING_A = "agi-spring-2027-group-a__grp00011";
 const SPRING_B = "agi-spring-2027-group-b__grp00012";
 
 /** The team's reason a test types: a plain course fact, recognisable wherever it might leak. */
-const REASON = "Missed weeks one to three and did not answer two messages about the times.";
+const REASON = "Agreed at the week 2 session that this course is not the right fit this term.";
 /** A flag's own reason, written afresh. */
 const FLAG_REASON = "Asked us to keep a place for next spring instead.";
 /** The line typed for the person, which goes in their email alone. */
-const LINE = "Thanks for coming along in week one.";
+const LINE = "Good luck with the rest of the term.";
 
 const extra = {
   rahul: session("rahul", "member", false, "Rahul Mehta"),
@@ -229,7 +229,7 @@ async function makeSpring() {
     facilitatorUids: ["sofia"],
     capacity: 12,
     memberCount: 1,
-    session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 120, location: "Room B8", meetingUrl: null, notes: "" },
+    session: { weekday: 3, startTimeLocal: "18:00", durationMinutes: 120, location: "Room B12", meetingUrl: null, notes: "" },
   });
   for (const uid of [...ACCEPTED, "pia", "kofi"]) seed[appPath(uid, INTAKE)] = sentApp(uid, INTAKE);
   w.reset(seed);
@@ -450,22 +450,22 @@ describe("1. the question on an intake's course", () => {
   });
 
   test("the words, for every case they say, from the words module", () => {
-    const base = { firstName: "Jo", groupName: "Group C", registerWeek: 4, personEmailed: true, facilitators: [], allFacilitators: true, visits: [] };
-    assert.deepEqual(words.happensWords({ ...base, registerWeek: null }), ["The place ends now and is free again.", "Jo leaves Group C.", "Sessions and work so far are kept."]);
-    assert.equal(words.toldWords({ ...base, visits: [{ hostName: "Group F", weekNumber: 5, emails: 1 }] }), "Jo. Group F’s facilitator is told Jo’s week 5 visit is off.");
+    const base = { firstName: "Amara", groupName: "Group A", registerWeek: 3, personEmailed: true, facilitators: [], allFacilitators: true, visits: [] };
+    assert.deepEqual(words.happensWords({ ...base, registerWeek: null }), ["The place ends now and is free again.", "Amara leaves Group A.", "Sessions and work so far are kept."]);
+    assert.equal(words.toldWords({ ...base, visits: [{ hostName: "Group B", weekNumber: 4, emails: 1 }] }), "Amara. Group B’s facilitator is told Amara’s week 4 visit is off.");
     assert.equal(
-      words.toldWords({ ...base, facilitators: [{ name: "Ana Costa", firstName: "Ana" }], visits: [{ hostName: "Group F", weekNumber: 5, emails: 2 }] }),
-      "Jo, and Ana Costa, who runs Group C. Ana’s email doesn’t say why. Group F’s facilitators are told Jo’s week 5 visit is off.",
+      words.toldWords({ ...base, facilitators: [{ name: "Rahul Mehta", firstName: "Rahul" }], visits: [{ hostName: "Group B", weekNumber: 4, emails: 2 }] }),
+      "Amara, and Rahul Mehta, who runs Group A. Rahul’s email doesn’t say why. Group B’s facilitators are told Amara’s week 4 visit is off.",
     );
     assert.equal(
-      words.toldWords({ ...base, personEmailed: false, visits: [{ hostName: "Group F", weekNumber: 5, emails: 1 }] }),
-      "Jo has no email address on file, so isn’t told. Group F’s facilitator is told Jo’s week 5 visit is off.",
+      words.toldWords({ ...base, personEmailed: false, visits: [{ hostName: "Group B", weekNumber: 4, emails: 1 }] }),
+      "Amara has no email address on file, so isn’t told. Group B’s facilitator is told Amara’s week 4 visit is off.",
     );
-    assert.deepEqual(words.surveyPart({ firstName: "Jo", survey: { questions: 3, minutes: 1 }, personEmailed: true }).send, {
+    assert.deepEqual(words.surveyPart({ firstName: "Amara", survey: { questions: 3, minutes: 1 }, personEmailed: true }).send, {
       label: "Send the leaving survey",
-      note: "Three questions, about a minute. The link goes in Jo’s email.",
+      note: "Three questions, about a minute. The link goes in Amara’s email.",
     });
-    assert.equal(words.surveyPart({ firstName: "Jo", survey: { questions: 3, minutes: 1 }, personEmailed: false }).shut, "Jo has no email address on file, so the leaving survey can’t be sent.");
+    assert.equal(words.surveyPart({ firstName: "Amara", survey: { questions: 3, minutes: 1 }, personEmailed: false }).shut, "Amara has no email address on file, so the leaving survey can’t be sent.");
     // The survey starts on Send for "has left" and on Don't for "taking off", and never on Send while it is shut.
     assert.equal(words.surveyStartsOn("left", true), true);
     assert.equal(words.surveyStartsOn("taken-off", true), false);
@@ -652,9 +652,9 @@ describe("3. everybody else, and a press without which it is or why, refused wit
 
   test("the reason is control characters out, one line, as stored", async () => {
     fresh();
-    const done = await takeOff("tess", "amara", { how: "taken-off", reason: "  Missed weeks\none\u0007 to three.  ", survey: false });
+    const done = await takeOff("tess", "amara", { how: "taken-off", reason: "  Agreed in week 2\nto\u0007 stop.  ", survey: false });
     assert.equal(done.status, 200, JSON.stringify(done.body));
-    assert.equal(rows()[0].reason, "Missed weeks one to three.");
+    assert.equal(rows()[0].reason, "Agreed in week 2 to stop.");
   });
 });
 
@@ -799,14 +799,14 @@ describe("6. the team's reason: the lead and an admin, and nobody else", () => {
   test("the lead and an admin read it on the person's page, with who recorded it and who wrote it", async () => {
     fresh();
     must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
-    must((await takeOff("zach", "dev", { how: "left", reason: "Moved to a lab on the same evening.", survey: false })).body, "Dev has left");
+    must((await takeOff("zach", "dev", { how: "left", reason: "Said at the week 2 session that they would rather join next term.", survey: false })).body, "Dev has left");
     for (const who of ["tess", "zach"]) {
       const amara = personView(await draw(pages.person, who, about("amara")));
       assert.deepEqual(amara.ended, { by: "Taken off by Tess Okoro", heading: "Course team’s reason", reason: REASON, written: "Written by Tess Okoro" }, who);
       const drawn = await draw(pages.person, who, about("amara"));
       assert.ok(drawn.text.includes(`Course team’s reason ${REASON} Written by Tess Okoro`), `${who}: ${drawn.text}`);
       const dev = personView(await draw(pages.person, who, about("dev")));
-      assert.deepEqual(dev.ended, { by: "Recorded as left by Zach Levin", heading: "Course team’s reason", reason: "Moved to a lab on the same evening.", written: "Written by Zach Levin" });
+      assert.deepEqual(dev.ended, { by: "Recorded as left by Zach Levin", heading: "Course team’s reason", reason: "Said at the week 2 session that they would rather join next term.", written: "Written by Zach Levin" });
     }
   });
 
@@ -980,17 +980,17 @@ describe("8. an admin's flag, in the same act", () => {
   for (const [kind, own] of [["deprioritise", null], ["record", FLAG_REASON]]) {
     test(`${kind}, with ${own ? "a different reason" : "the team's reason copied"}: one entry about this course, set by the admin`, async () => {
       fresh();
-      const done = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind, lookAgainOn: "2027-09-06", ...(own ? { reason: own } : {}) } });
+      const done = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind, lookAgainOn: "2027-09-13", ...(own ? { reason: own } : {}) } });
       assert.equal(done.status, 200, JSON.stringify(done.body));
       // The answer carries nothing of the flag.
       assert.deepEqual(Object.keys(done.body).sort(), ["emails", "ok", "said"]);
-      assert.doesNotMatch(JSON.stringify(done.body), /flag|Deprioritise|For the record|2027-09-06/i);
+      assert.doesNotMatch(JSON.stringify(done.body), /flag|Deprioritise|For the record|2027-09-13/i);
       const stored = read(flagPath);
       assert.equal(stored.entries.length, 1);
       const [entry] = stored.entries;
       assert.deepEqual(
         [entry.kind, entry.about, entry.reason, entry.setByUid, entry.setByName, entry.lookAgainOn],
-        [kind, ABOUT, own ?? REASON, "zach", "Zach Levin", "2027-09-06"],
+        [kind, ABOUT, own ?? REASON, "zach", "Zach Levin", "2027-09-13"],
       );
     });
   }
@@ -1022,7 +1022,7 @@ describe("8. an admin's flag, in the same act", () => {
     });
     world.db.seed(flagPath, { uid: "amara", entries: Array.from({ length: 20 }, (_, n) => entry(n)), updatedAt: at("2027-01-05T10:00:00Z") });
     const before = JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)]));
-    const refused = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-09-06" } });
+    const refused = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-09-13" } });
     assert.deepEqual([refused.status, refused.body], [409, { error: "This record holds 20 flags, the most it can. Remove one before adding another." }]);
     const openings = world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map(read);
     assert.deepEqual(openings.map((row) => [row.kind, row.actorUid, row.subjectUid, row.where]), [["conduct-flag", "zach", "amara", "record"]]);
@@ -1035,7 +1035,7 @@ describe("8. an admin's flag, in the same act", () => {
     // Zach holds a seat on the run, as an admin can.
     world.db.seed(seatPath("zach"), seat("zach", SPRING_B, { allocatedEmailAt: null }));
     const before = everything();
-    const refused = await press("zach", "zach", { emails: 0, how: "taken-off", reason: REASON, survey: false, flag: { kind: "record", lookAgainOn: "2027-09-06" } });
+    const refused = await press("zach", "zach", { emails: 0, how: "taken-off", reason: REASON, survey: false, flag: { kind: "record", lookAgainOn: "2027-09-13" } });
     assert.deepEqual([refused.status, refused.body], [400, { error: "You cannot flag your own account. Ask another admin." }]);
     assert.equal(everything(), before);
   });

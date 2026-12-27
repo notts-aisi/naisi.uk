@@ -37,7 +37,7 @@ const MALFORMED = { error: "Expected no body, or a JSON object." };
 /** Each of an intake's fields, as an intake's sheet sends it. */
 const INTAKE_FIELDS = {
   how: "taken-off",
-  reason: "Missed weeks one to three.",
+  reason: "Agreed in week 2 to stop.",
   survey: false,
   flag: { kind: "record", lookAgainOn: "2027-05-01" },
 };
