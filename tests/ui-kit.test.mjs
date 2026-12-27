@@ -1027,3 +1027,37 @@ describe("the places moved onto the kit stay on it", () => {
     assert.doesNotMatch(source, /<p className=\{styles\.muted\}>No accounts match that\.<\/p>/);
   });
 });
+
+describe("a menu that hangs from a control closes only when a scroll moves that control", () => {
+  const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+  const boxHolding = (...held) => ({ contains: (node) => held.includes(node) });
+
+  test("the page or the window scrolling moves everything; a box moves only what it holds", async () => {
+    const { scrollMovesAnchor } = await loadTs("components/ui/scrollMovesAnchor.ts");
+    const control = { nodeType: 1 };
+    const other = { nodeType: 1 };
+    assert.equal(scrollMovesAnchor({ contains: () => true }, control), true, "the document holds every control");
+    assert.equal(scrollMovesAnchor({}, control), true, "the window has no box of its own");
+    assert.equal(scrollMovesAnchor(null, control), true, "a scroll with no target closes, as before");
+    assert.equal(scrollMovesAnchor(boxHolding(control), control), true, "a box holding the control moves it");
+    assert.equal(scrollMovesAnchor(boxHolding(other), control), false, "a box beside the control leaves it where it was");
+    assert.equal(scrollMovesAnchor(boxHolding(), control), false, "the menu's own list does not hold the control");
+    assert.equal(scrollMovesAnchor(boxHolding(other), null), true, "with no control to ask about, close");
+  });
+
+  test("each of the three menus asks that question of a scroll, and none closes on every scroll", () => {
+    for (const [file, anchor] of [
+      ["components/ui/Dropdown.tsx", "triggerRef.current"],
+      ["components/ui/JoinMenu.tsx", "triggerRef.current"],
+      ["components/ui/ChoiceSheet.tsx", "anchorRef.current"],
+    ]) {
+      const source = stripSource(readFileSync(join(SRC, file), "utf8"), { keepStrings: true });
+      const listeners = [...source.matchAll(/addEventListener\(\s*"scroll"\s*,\s*(\w+)\s*,\s*true\s*\)/g)].map((m) => m[1]);
+      assert.deepEqual(listeners, ["onScroll"], `${file} listens for scroll once, through onScroll`);
+      assert.ok(
+        source.includes(`scrollMovesAnchor(e.target, ${anchor})`) || source.includes(`scrollMovesAnchor(event.target, ${anchor})`),
+        `${file} asks whether the scroll moved its own control`,
+      );
+    }
+  });
+});
