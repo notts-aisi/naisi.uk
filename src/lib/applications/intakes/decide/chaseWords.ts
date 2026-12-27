@@ -8,7 +8,7 @@
  * own words are in `./words.ts`, beside every other email a decision sends.
  */
 
-/** "Remind", "Give more time", "Withdraw the offer": the three choices, in the board's words. */
+/** "Remind", "Give more time", "Withdraw the offer": the three choices. */
 export type ChaseChoice = "remind" | "more-time" | "withdraw";
 
 export const CHASE_WORDS = {
@@ -43,7 +43,7 @@ export const CHASE_WORDS = {
   when: "When",
   thisWillBe: "This will be",
   ownPage: "Each person’s button opens their own page.",
-  /** What the people it reaches are sent, said once: the board's editable words are not used. */
+  /** What the people it reaches are sent, said once: each gets Remind's own email, and no other words. */
   whatTheyGet: "Each person gets their own offer again, with one line above it: “A reminder: we haven’t had your answer yet.”",
   nobodyToRemind: "Nobody is left to remind at this many hours.",
 } as const;
@@ -131,7 +131,7 @@ export function chaseButton(choice: ChaseChoice, firstName: string): string {
   return `Withdraw the offer and email ${who}`;
 }
 
-/** "Remind 6 people", "Remind 1 person": the board's own button. */
+/** "Remind 6 people", "Remind 1 person": the button says how many it emails. */
 export const remindPeople = (people: number) => (people === 1 ? "Remind 1 person" : `Remind ${people} people`);
 
 /** A window's choice: "48 hours ago" with "6 people" under it. */
@@ -148,9 +148,9 @@ export function nthReminder(n: number): string {
 export const LAST_SENT = { offer: "The offer", reminder: "A reminder", moreTime: "More time" } as const;
 
 /**
- * "{n} people are left out:" and each reason's count, in the board's words where it has them:
- * "{n} was emailed in the last {h} hours", "{n} has already had 3 reminders, the most anybody gets for one offer".
- * "{n} was promised their group by a day that has passed" is this step's own (such an offer is not sent again).
+ * "{n} people are left out:" and each reason's count:
+ * "{n} was emailed in the last {h} hours", "{n} has already had 3 reminders, the most anybody gets for one offer",
+ * and "{n} was promised their group by a day that has passed" (such an offer is not sent again).
  */
 export function leftOutLine(input: { emailed: number; most: number; gone: number }, hours: number): { lead: string; reasons: string } | null {
   const total = input.emailed + input.most + input.gone;

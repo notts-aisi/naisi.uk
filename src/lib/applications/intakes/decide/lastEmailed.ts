@@ -17,9 +17,9 @@ import type { Firestore } from "firebase-admin/firestore";
  * NOTHING OF THE LOG LEAVES THIS FILE but one moment per person asked about:
  * no address, no subject, no kind, no row, and nothing about anybody else.
  * What reaches a screen is less still: who a reminder reaches at each number
- * of hours and how many are left out (`./chase.ts`), the owner's "a lead's
- * press reads send-log totals only". The table's "Last sent" and "When" come
- * from the offer's own records, never from here.
+ * of hours and how many are left out (`./chase.ts`): a lead's press reads
+ * the log for totals only. The table's "Last sent" and "When" come from the
+ * offer's own records, never from here.
  *
  * Read for the intake's deciders alone, after the caller has asked who may.
  */
