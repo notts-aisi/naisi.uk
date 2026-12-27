@@ -236,10 +236,22 @@ export type CourseAuditKind =
   /**
    * Somebody was taken off the run by staff (Remove, Take off the run): ONE
    * ROW ON THE GROUP THEIR SEAT WAS IN, about the person (`subjectUid`),
-   * saying who took them off and how many were emailed. Never a reason: the
-   * line staff may type for the person goes in their own email alone.
+   * saying who took them off and how many were emailed. On a combined form's
+   * run, never a reason: the line staff may type for the person goes in
+   * their own email alone. On an intake's run the row is written whether or
+   * not the seat had a group (`groupId` null when none), and carries the
+   * team's reason (`reason`, needed there), whether the leaving survey was
+   * sent (`leavingSurvey`) and whether an admin pressed (`byAdmin`). Only the
+   * course's lead and admins read the reason (`LEAD_ONLY_REASON_KINDS`).
    */
   | "member-taken-off"
+  /**
+   * Staff recorded that somebody left an intake's course at their own
+   * request ("They've left" when taking somebody off): the same row as
+   * `member-taken-off` on an intake's run, with the team's reason, the
+   * leaving survey and `byAdmin`, for a seat now `withdrawn`.
+   */
+  | "member-left-recorded"
   /**
    * An admin set the week somebody has been in their group since (the seat's
    * `joinedWeekNumber`, the register's roster floor), with a reason: ONE ROW
@@ -297,6 +309,7 @@ export const COURSE_AUDIT_KINDS: CourseAuditKind[] = [
   "member-visits",
   "member-visit-off",
   "member-taken-off",
+  "member-left-recorded",
   "member-joined-week",
 ];
 
@@ -352,6 +365,7 @@ export const COURSE_AUDIT_KIND_LABEL: Record<CourseAuditKind, string> = {
   "member-visits": "Visit to another group for one week",
   "member-visit-off": "Visit to another group called off",
   "member-taken-off": "Taken off the run",
+  "member-left-recorded": "Recorded as left",
   "member-joined-week": "Week they joined the group set",
 };
 
@@ -397,6 +411,7 @@ const COURSE_AUDIT_CATEGORY: Partial<Record<CourseAuditKind, CourseAuditCategory
   "member-visits": "people",
   "member-visit-off": "people",
   "member-taken-off": "people",
+  "member-left-recorded": "people",
   "member-joined-week": "people",
 };
 
@@ -431,6 +446,8 @@ export const LEAD_ONLY_AUDIT_KINDS: readonly CourseAuditKind[] = ["facilitator-r
  * record, never emailed, never shown to them or to a facilitator), so a
  * history drawn for anybody else keeps the row and leaves its reason out,
  * the rule `LEAD_ONLY_AUDIT_KINDS` follows for the record of who was there.
+ * Why somebody was taken off an intake's course, or recorded as having left
+ * it, is the same: the course's lead and admins read it, nobody else.
  */
 export const LEAD_ONLY_REASON_KINDS: readonly CourseAuditKind[] = [
   "register-covered",
@@ -438,6 +455,8 @@ export const LEAD_ONLY_REASON_KINDS: readonly CourseAuditKind[] = [
   "member-moved",
   "member-visits",
   "member-joined-week",
+  "member-taken-off",
+  "member-left-recorded",
 ];
 
 export function courseAuditCategory(kind: CourseAuditKind | string): CourseAuditCategory {

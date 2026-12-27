@@ -6270,7 +6270,25 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
-    { doors: [], why: "the programme's short name for the words of a take-off; the row's own form is loaded by the row's fromForm through loadForm, never by the naming, and answers null for an intake" },
+    {
+      doors: [],
+      why:
+        "the programme's short name for the words of a take-off, and whether it is an intake (namingOfRun), which adds an " +
+        "intake's question and press; for an admin's flag on an intake, what it is about (courseForFlag) and the lead's " +
+        "first name (readRunLead); the row's own form is loaded by the row's fromForm through loadForm, never by the " +
+        "naming, and answers null for an intake",
+    },
+  ],
+  [
+    "src/lib/courses/takeOff/intake.ts",
+    {
+      doors: ["namingOfRun", "courseForFlag"],
+      why:
+        "taking somebody off an intake's course: which programme names the run, from every term of either kind " +
+        "(listTermsForHub), and whether its term is a per-course one; and for an admin's flag the intake's name, its " +
+        "term's name and ids and the per-course terms' first and last days (readEveryTerm, listTermIntakes), as the " +
+        "flags' choices route reads them; it hands on ids, names, a yes or no and days, and writes nothing of a term",
+    },
   ],
   [
     "src/app/api/courses/runs/[runId]/facilitators/asking/route.ts",

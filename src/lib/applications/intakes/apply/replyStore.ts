@@ -106,6 +106,8 @@ export async function recordIntakeReply(
     const application = normaliseIntakeApplication(appSnap.id, appSnap.data());
     // Another person's document at this address is nobody's.
     if (!application || application.uid !== user.uid) throw gone();
+    // A place staff ended (taken off the course, or recorded as having left it) takes no answer of any kind.
+    if (application.placeEnded) throw new ApplyRefusal(409, PLACE_NOT_OPEN);
 
     const stored = (appSnap.data() ?? {}) as Record<string, unknown>;
     const sent = readResult(stored.result);

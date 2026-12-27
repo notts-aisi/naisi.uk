@@ -1,5 +1,5 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import {
   SURVEY_PEOPLE_COLLECTION,
   SURVEYS_COLLECTION,
@@ -27,8 +27,10 @@ import { REFUSAL, leavingEmailWords } from "./words";
  *    hand (`isOpen`).
  *  - IT REACHES EACH PERSON AS THEY LEAVE the programme by their own hand,
  *    through their own link, made when they leave: on the page that says
- *    they left, and in the email that says so. Nothing reaches somebody who
- *    did not leave.
+ *    they left, and in the email that says so. On an intake's course it also
+ *    reaches somebody staff take off, when whoever takes them off chooses to
+ *    send it: their own link, in the email that says their place has ended.
+ *    Nothing else reaches anybody.
  *  - ONE ANSWER PER PERSON PER PROGRAMME: the person's row is the one row of
  *    that survey for them, and a second leave makes no second row.
  */
@@ -62,10 +64,14 @@ export async function openLeavingSurvey(db: Firestore, surveyId: string, now: Da
   });
 }
 
-/** The programme's open leaving survey, or null: one equality on the form's surveys, the rest in memory. */
-export async function leavingSurveyOf(db: Firestore, roundId: string, programmeId: string, now: Date): Promise<SurveyDoc | null> {
+/**
+ * The programme's open leaving survey, or null: one equality on the form's surveys, the rest in memory. Read in `tx`
+ * when one is handed, so a press that asks whether one is open asks it of what its own transaction reads.
+ */
+export async function leavingSurveyOf(db: Firestore, roundId: string, programmeId: string, now: Date, tx?: Transaction): Promise<SurveyDoc | null> {
   if (!roundId || roundId.includes("/")) return null;
-  const snap = await db.collection(SURVEYS_COLLECTION).where("roundId", "==", roundId).get();
+  const query = db.collection(SURVEYS_COLLECTION).where("roundId", "==", roundId);
+  const snap = tx ? await tx.get(query) : await query.get();
   for (const doc of snap.docs) {
     const survey = normalizeSurvey(doc.id, doc.data() ?? {});
     if (survey.kind !== "leaving" || survey.audience.kind !== "leaving") continue;
@@ -96,9 +102,11 @@ export type Reached = {
  * reached once and answers once: a second leave keeps their row, its secret
  * and whether they answered, and counts nothing again.
  *
- * Called by `leaveRun` after the leave has committed, and only by it: nobody
- * presses send, and nothing reaches anybody who did not leave. Null when the
- * programme has no open leaving survey.
+ * Called by `leaveRun` after the leave has committed, and by taking somebody
+ * off an intake's course (the run's remove route) after that has committed,
+ * only where whoever took them off chose to send it: nobody presses send on
+ * the survey itself, and nothing reaches anybody who neither left nor was
+ * taken off. Null when the programme has no open leaving survey.
  */
 export async function reachLeaver(
   db: Firestore,

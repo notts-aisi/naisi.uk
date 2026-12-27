@@ -75,6 +75,12 @@ export type TakeOffPlan = {
   registerWeek: number | null;
   /** The person as the group's History names them. */
   historyName: string;
+  /**
+   * Their group's facilitators who are emailed, by full name and the name
+   * each goes by: the words an intake's question names them in. Nothing a
+   * combined form's question says reads it.
+   */
+  facilitatorNames: Array<{ name: string; firstName: string }>;
 };
 
 function emailOf(data: Record<string, unknown> | undefined): string {
@@ -189,5 +195,11 @@ export async function planTakeOff(
     toldGroupName: told && group ? group.name.trim() || null : null,
     registerWeek: meets ? await nextRegisterWeek(readAll, db, run, meets, place) : null,
     historyName: account ? fullNameOfUser(account) : fallback,
+    facilitatorNames: facilitators.map((each) => {
+      const data = accounts.get(each.uid);
+      const firstName = each.firstName || "A facilitator";
+      // As the title names the person: in full for the committee and admins, who are the only people pressing.
+      return { name: data ? nameForViewer(actor, accountNamesOf(data), firstName) : firstName, firstName };
+    }),
   };
 }

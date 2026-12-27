@@ -75,9 +75,10 @@ import { withoutMoveReason } from "@/lib/courses/staffMove/words";
 /** The History rows a move to another group mid-term writes, one on each group (`saveMove`). */
 /**
  * The History kinds whose "Why" is a note about the person: a move for good, a
- * one-week visit, and the week they have been in their group since.
+ * one-week visit, the week they have been in their group since, and why they
+ * were taken off an intake's course or recorded as having left it.
  */
-const MOVED_KINDS = new Set(["member-moved", "member-visits", "member-joined-week"]);
+const MOVED_KINDS = new Set(["member-moved", "member-visits", "member-joined-week", "member-taken-off", "member-left-recorded"]);
 import {
   MEMBER_RECORDS_COLLECTION,
   MEMBER_RECORD_APPLICATIONS,
@@ -1152,9 +1153,10 @@ export async function clearExplainerNames(db: Firestore, uid: string): Promise<n
 /**
  * Take the reason off every History row about this account's moves to
  * another group mid-term and its one-week visits to another group's session
- * (`courseAudit`, kinds `member-moved` and `member-visits`, and the
+ * (`courseAudit`, kinds `member-moved` and `member-visits`, the
  * `member-joined-week` row of the week they have been in their group since,
- * `subjectUid` this account), found by the one equality on `subjectUid`: the "Why"
+ * and the `member-taken-off` and `member-left-recorded` rows of being taken
+ * off an intake's course, `subjectUid` this account), found by the one equality on `subjectUid`: the "Why"
  * staff gave is a note about this person, in the row's own field and at the
  * end of its sentence (`withoutMoveReason`). The rows stay, as every History
  * row does: a move or a visit still reads on both groups' History, without why.

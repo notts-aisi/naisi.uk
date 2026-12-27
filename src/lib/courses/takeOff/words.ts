@@ -291,8 +291,11 @@ const REPLY = "reply to this email and it reaches the NAISI team.";
 /**
  * To the person: "Your place on AGI Strategy has ended". "and you’re no
  * longer in Group C" only for somebody Publish had told their group; "as you
- * asked" for somebody who had given their place back themselves. The line
- * typed for them, if any, as its own paragraph, exactly as typed.
+ * asked" for somebody who had given their place back themselves, or whom
+ * staff recorded as having left an intake's course. The line typed for them,
+ * if any, as its own paragraph, exactly as typed; then, only where staff
+ * sent an intake's leaving survey, its one line with their own link
+ * (`surveyLine`, built by `surveyEmailLine` in `./intakeWords.ts`).
  */
 export function personEmailWords(input: {
   firstName: string;
@@ -304,6 +307,8 @@ export function personEmailWords(input: {
   asked: boolean;
   /** The line typed for them, or "". */
   line: string;
+  /** The leaving survey's line with their own link, or nothing: an intake's take-off alone hands one. */
+  surveyLine?: string | null;
 }): TakeOffEmailWords {
   const programme = line(input.programmeName);
   const label = line(input.runLabel);
@@ -320,6 +325,7 @@ export function personEmailWords(input: {
     lines: [
       ended,
       ...(typed ? [typed] : []),
+      ...(input.surveyLine ? [input.surveyLine] : []),
       `${WORK_KEPT} If you think this is a mistake, or you’d like to talk about it, ${REPLY}`,
     ],
   };

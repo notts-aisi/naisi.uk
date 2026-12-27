@@ -11,6 +11,7 @@ import {
   type AnswerValue,
   type KeptBack,
   type IntakeApplicationDoc,
+  type PlaceEnded,
   type SavedAnswer,
   type SavedAnswersDoc,
   type SharedSnapshot,
@@ -129,6 +130,21 @@ export function readKeptBack(v: unknown): KeptBack | null {
   };
 }
 
+/**
+ * The mark that the place this application gave has ended, as stored. FAILS CLOSED: absent and `null` are no mark
+ * (a cleared mark is a deleted field), and ANYTHING ELSE that is there is one, read as `taken-off` unless it says
+ * exactly `left`.
+ */
+export function readPlaceEnded(v: unknown): PlaceEnded | null {
+  if (v === undefined || v === null) return null;
+  const raw = asRecord(v);
+  return {
+    how: raw.how === "left" ? "left" : "taken-off",
+    at: tsToDate(raw.at),
+    byUid: isIdPart(raw.byUid) ? raw.byUid : null,
+  };
+}
+
 /** `intakeApplications/{id}`, or null when the id is not an application's. */
 export function normaliseIntakeApplication(id: string, data: unknown): IntakeApplicationDoc | null {
   const key = parseIntakeApplicationId(id);
@@ -168,6 +184,7 @@ export function normaliseIntakeApplication(id: string, data: unknown): IntakeApp
     replyWasGiven: storedReplySaysAnswered(raw.reply),
     secondPlaceByUid: isIdPart(raw.secondPlaceByUid) ? raw.secondPlaceByUid : null,
     keptBack: readKeptBack(raw.keptBack),
+    placeEnded: readPlaceEnded(raw.placeEnded),
   };
 }
 
