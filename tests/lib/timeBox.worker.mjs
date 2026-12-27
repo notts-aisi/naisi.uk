@@ -20,7 +20,7 @@ let run;
 if (work.kind === "call") {
   const { loadTs } = createLoader();
   const loaded = await loadTs(work.module);
-  run = () => loaded[work.fn](input);
+  run = () => loaded[work.fn](input, ...(work.args ?? []));
 } else if (work.kind === "regex-test") {
   const pattern = new RegExp(work.source, work.flags ?? "");
   run = () => pattern.test(input);

@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { cleanRichText } from "@/lib/html/cleanRichText";
 import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks";
 import styles from "./BlockView.module.css";
 
@@ -25,13 +27,7 @@ function BlockItem({ block }: { block: Block }) {
         <h3 className={styles.h3}>{block.text}</h3>
       );
     case "richText":
-      return (
-        <div
-          className={styles.richText}
-          // Authored by a permissioned drafter and admin-approved pre-publish.
-          dangerouslySetInnerHTML={{ __html: block.html }}
-        />
-      );
+      return <RichTextBlock html={block.html} />;
     case "image":
       if (!block.url) return null;
       return (
@@ -65,4 +61,14 @@ function BlockItem({ block }: { block: Block }) {
       );
     }
   }
+}
+
+/**
+ * A rich text block's HTML, drawn after `cleanRichText` has kept only what the
+ * site's editor writes (the page list). Cleaned once per string, not on every
+ * render.
+ */
+function RichTextBlock({ html }: { html: string }) {
+  const clean = useMemo(() => cleanRichText(html, "web"), [html]);
+  return <div className={styles.richText} dangerouslySetInnerHTML={{ __html: clean }} />;
 }

@@ -22,7 +22,8 @@
  * in the worker around the call alone.
  *
  * `work` is one of:
- *   { kind: "call", module, fn, input }            call an export of a module under src
+ *   { kind: "call", module, fn, input, args? }      call an export of a module under src
+ *                                                  with the input, then `args` if given
  *   { kind: "regex-test", source, flags, input }    pattern.test(input)
  *   { kind: "regex-replace", source, flags, input } input.replace(pattern, " ")
  * and `input` may be given as `repeat: [prefix, unit, totalLength, suffix]`

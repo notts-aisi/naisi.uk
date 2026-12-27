@@ -6,6 +6,7 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import { cleanRichText } from "@/lib/html/cleanRichText";
 import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks";
 
 /**
@@ -73,8 +74,8 @@ function RichTextBlockView({ block }: { block: Extract<Block, { type: "richText"
   return (
     <Section style={sectionStyle}>
       <div
-        // Authored by a permissioned drafter and admin-approved pre-send.
-        dangerouslySetInnerHTML={{ __html: block.html }}
+        // Only what `cleanRichText` keeps for an email reaches the inbox.
+        dangerouslySetInnerHTML={{ __html: cleanRichText(block.html, "email") }}
         style={richTextStyle}
       />
     </Section>

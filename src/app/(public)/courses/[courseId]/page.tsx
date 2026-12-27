@@ -20,7 +20,11 @@ import {
 import {
   type CourseLiveRound,
 } from "@/features/courses/fetchLiveRound";
-import { asCourseId, type PublicCoursePage } from "@/lib/firestore/coursePages";
+import {
+  asCourseId,
+  sanitizeCoursePageBlocks,
+  type PublicCoursePage,
+} from "@/lib/firestore/coursePages";
 import { cohortLabel } from "@/lib/courses/cohortLabel";
 import { crestForCourse, crestForProgramme } from "@/lib/crests/resolve";
 import { linkPreviewImages } from "@/lib/linkPreviewCard";
@@ -108,9 +112,11 @@ import styles from "./course.module.css";
  *    chip, because falling back to the admin handle is what the formatter
  *    exists to prevent.
  *
- * 3. ONE dangerouslySetInnerHTML, AND IT IS `BlockView`. The pitch blocks are
- *    authored copy, sanitised at the write end by the page route and again at
- *    the read end by `normalizeCoursePage`. Every other string on this page
+ * 3. ONE dangerouslySetInnerHTML, AND IT IS `BlockView`, which cleans every
+ *    rich text block it draws (`cleanRichText`). The pitch blocks are also
+ *    cleaned at the write end by the page route and at the read end by
+ *    `normalizeCoursePage`, and the Introduction drawn in their place passes
+ *    through `sanitizeCoursePageBlocks` here. Every other string on this page
  *    (themes, FAQ, journey labels, the facts rail) is a text node.
  *
  * The sample week renders through `WeekCurriculum` with NO optional props, so
@@ -346,9 +352,10 @@ export default async function PublicCoursePage({
 
   // The pitch: the authored blocks when there are any, else the course's own
   // introduction, so a course whose page nobody has written yet still reads
-  // like a page rather than like a stub.
+  // like a page rather than like a stub. The introduction is cleaned as the
+  // pitch is (rule 3 above).
   const pitchBlocks =
-    page.pitchBlocks.length > 0 ? page.pitchBlocks : course.summaryBlocks;
+    page.pitchBlocks.length > 0 ? page.pitchBlocks : sanitizeCoursePageBlocks(course.summaryBlocks);
 
   const sampleWeek = pickSampleWeek(page, weeks);
   const todayKey = londonDateKey(new Date());

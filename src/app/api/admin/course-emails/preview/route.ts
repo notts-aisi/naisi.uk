@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { EMAIL_PREVIEW_HEADERS } from "@/lib/html/emailPreviewHeaders";
+import { readEmailPreviewBody } from "@/lib/html/emailPreviewBody";
 import { render } from "@react-email/render";
 import ApplicationEmail from "@/emails/ApplicationEmail";
 import { composeFacilitatingEmail, facilitatingFactsFromSample } from "@/lib/courses/facilitatingEmail";
@@ -42,17 +44,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  let payload: {
+  const read = await readEmailPreviewBody(req);
+  if ("refusal" in read) return read.refusal;
+  const payload = read.body as {
     subject?: string;
     blocks?: unknown;
     tokens?: unknown;
     templateId?: unknown;
   };
-  try {
-    payload = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
 
   const rawSubject = (payload.subject ?? "").toString();
   const blocks = sanitizeBlocks(payload.blocks);
@@ -73,7 +72,7 @@ export async function POST(req: Request) {
             : await renderCourseTemplatePreview(rawSubject, blocks, tokens);
     return new NextResponse(html, {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
+      headers: EMAIL_PREVIEW_HEADERS,
     });
   } catch (err) {
     console.error("[course-email preview]", err);

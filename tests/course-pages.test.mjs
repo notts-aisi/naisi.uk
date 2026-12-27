@@ -252,10 +252,12 @@ test("§1 GUARD event handlers, javascript: hrefs and framed content all go", ()
 });
 
 test("§1 MODEL ordinary rich text is preserved, tag for tag", () => {
+  // What the page's editor writes: headings are blocks of their own, and a
+  // link opens a new tab.
   const html =
-    '<h2>Who it is for</h2><p>Any student, <strong>no prerequisites</strong>.</p>'
-    + '<ul><li>Six weeks</li><li>One session a week</li></ul>'
-    + '<p><a href="https://naisi.uk/courses" title="Catalogue">the catalogue</a></p>';
+    '<p>Any student, <strong>no prerequisites</strong>.</p>'
+    + '<ul><li><p>Six weeks</p></li><li><p>One session a week</p></li></ul>'
+    + '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://naisi.uk/courses?term=spring&amp;year=2027" title="The catalogue">the catalogue</a></p>';
   assert.equal(neuterRichTextHtml(html), html);
 });
 
