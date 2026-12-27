@@ -94,15 +94,17 @@ export async function readAskAudience(db: Firestore, reading: PlacingReading, no
     db.getAll(...open.map((person) => db.collection("users").doc(person.uid))),
     db.getAll(...open.map((person) => db.collection(FREE_ASKS_COLLECTION).doc(freeAskId(run.id, person.uid)))),
   ]);
+  // Each read back by its own document id, never by its place in the answer.
+  const accountOf = new Map(accounts.filter((snap) => snap.exists).map((snap) => [snap.id, (snap.data() ?? {}) as Record<string, unknown>] as const));
+  const claimOf = new Map(claims.filter((snap) => snap.exists).map((snap) => [snap.id, normalizeFreeAsk((snap.data() ?? {}) as Record<string, unknown>)] as const));
   const sendable: AskPerson[] = [];
-  open.forEach((person, at) => {
-    const claim = claims[at].exists ? normalizeFreeAsk((claims[at].data() ?? {}) as Record<string, unknown>) : null;
-    if (freeAskAtCap(claim, today)) return;
-    const account = accounts[at].exists ? ((accounts[at].data() ?? {}) as Record<string, unknown>) : undefined;
+  for (const person of open) {
+    if (freeAskAtCap(claimOf.get(freeAskId(run.id, person.uid)) ?? null, today)) continue;
+    const account = accountOf.get(person.uid);
     const to = addressOf(account);
-    if (!to) return;
+    if (!to) continue;
     sendable.push({ uid: person.uid, name: person.name, firstName: firstWord(goByNameOf(account) ?? ""), to });
-  });
+  }
   return { sendable, notEmailed: notYet.length - sendable.length };
 }
 

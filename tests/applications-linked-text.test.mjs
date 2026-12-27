@@ -815,6 +815,13 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/lib/applications/intakes/whenFree/askEmail.ts",
+    {
+      built: ["values.link"],
+      from: "the button of the email Ask N people sends: the person's own confirm page, built on the server from the site's own address and the term and course ids (freeConfirmUrl, freeConfirmPath, encoded), never from stored text",
+    },
+  ],
+  [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     {
       built: ["page.applyHref", "page.carryOnHref"],
