@@ -44,6 +44,18 @@
  * a plain move after marked weeks counts the new group's finished registers
  * of those weeks as absences, and somebody placed after week 1's session
  * with week 1 as their joined week is counted absent for it.
+ *
+ * ## The one figure that changes, on purpose
+ *
+ * The figures written INSIDE the save that arranges a visit were rebuilt from
+ * the place as it was about to be written, with the new visit put last. When
+ * a visit for an earlier week was arranged while a later one already stood,
+ * today's reading went through the weeks out of order and read some of them
+ * twice. The rule asks week by week and counts each week once, and the save
+ * now puts its visits in week order before anything counts from them. The
+ * last block below pins both numbers. Nothing stored is ever out of order
+ * (the normaliser sorts a place's visits), so no figure worked out from a
+ * stored place changes.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -371,5 +383,66 @@ describe("today's rollup and the one line a week, side by side", () => {
     const facts = sessions.map((session) => ({ sessionKey: session.sessionKey, weekNumber: session.weekNumber, occurrence: session.occurrence, ...stored.get(session.sessionKey) }));
     assert.deepEqual(strip(rollupOfLines(linesOf(place, reads), NOW)), strip(todaysRecompute(facts, { joinedWeekNumber: 1, now: NOW })));
     assert.equal(weekLineOf(place, 2, reads, 2).status, "absent");
+  });
+});
+
+describe("the one figure that changes: a place read with its visits out of week order counts each week once", () => {
+  /**
+   * In Group A, with a visit to Group B in week 4 standing and a visit to
+   * Group C in week 2 arranged after it, as the save once built the place
+   * (the new visit last). Every register of every group is finished; Group
+   * A's registers of weeks 2 and 4 say absent (they were elsewhere), every
+   * other line says present.
+   */
+  const run = runOf();
+  const sessions = new Map([A, B, C].map((id) => [id, sessionsFor(run, id)]));
+  const unsorted = {
+    ...normalizeCourseEnrolment(`${RUN}__p`, { runId: RUN, uid: "p", status: "active", role: "learner", joinedWeekNumber: 1, groupId: A }),
+    visits: [
+      { weekNumber: 4, groupId: B, arrangedByUid: "staff", arrangedAt: PUSHED },
+      { weekNumber: 2, groupId: C, arrangedByUid: "staff", arrangedAt: PUSHED },
+    ],
+  };
+  const registers = new Map();
+  for (const groupId of [A, B, C]) {
+    for (const week of WEEKS) {
+      const absent = groupId === A && (week === 2 || week === 4);
+      registers.set(attendanceDocId(RUN, groupId, week, 1), { runId: RUN, groupId, weekNumber: week, occurrence: 1, records: { p: absent ? "absent" : "present" }, online: {}, held: true, pushedAt: PUSHED });
+    }
+  }
+  const world = { sessionsOf: (id) => sessions.get(id) ?? null, registers };
+  const figures = (rollup) => ({ sessionsHeld: rollup.sessionsHeld, attendedInFull: rollup.attendedInFull, absent: rollup.absent });
+
+  test("today's reading read weeks 2, 3 and 4 twice (nine sessions in a six-week run); the rule counts each of the six weeks once, at the session they were due at", async () => {
+    assert.deepEqual(figures(todaysRecompute(todaysFacts(unsorted, world), { joinedWeekNumber: 1, now: NOW })), { sessionsHeld: 9, attendedInFull: 7, absent: 2 });
+    const reads = {
+      sessionsOf: world.sessionsOf,
+      registerOf: (groupId, session) => {
+        const stored = registers.get(attendanceDocId(RUN, groupId, session.weekNumber, session.occurrence));
+        return stored ? { held: stored.held, pushedAt: stored.pushedAt, status: stored.records.p ?? null, online: false } : null;
+      },
+    };
+    assert.deepEqual(figures(rollupOfLines(linesOf(unsorted, reads), NOW)), { sessionsHeld: 6, attendedInFull: 6, absent: 0 });
+    // The mirror handed that place, as the save hands it the place it is writing.
+    const docs = new Map([...registers].map(([id, doc]) => [`courseAttendance/${id}`, doc]));
+    for (const id of [A, B, C]) docs.set(`courseGroups/${id}`, groupData(id));
+    docs.set(`courseEnrolments/${RUN}__p`, { runId: RUN, uid: "p", status: "active", role: "learner", joinedWeekNumber: 1, groupId: A });
+    const db = { collection: (name) => ({ doc: (id) => ({ id, path: `${name}/${id}` }) }) };
+    const tx = { getAll: async (...refs) => refs.map((ref) => ({ id: ref.id, ref, exists: docs.has(ref.path), data: () => docs.get(ref.path) })) };
+    const plan = await readMirrorPlan(tx, db, {
+      runId: RUN,
+      run,
+      groupId: A,
+      sessions: sessions.get(A),
+      members: [{ uid: "p", joinedWeekNumber: 1 }],
+      placesAfter: new Map([["p", unsorted]]),
+      now: NOW,
+    });
+    assert.deepEqual(figures(plan.writes[0].rollup), { sessionsHeld: 6, attendedInFull: 6, absent: 0 });
+  });
+
+  test("with the visits in week order, as the save now builds the place and as every stored place is, today's reading and the rule agree", () => {
+    const sorted = { ...unsorted, visits: [...unsorted.visits].sort((a, b) => a.weekNumber - b.weekNumber) };
+    assert.deepEqual(figures(todaysRecompute(todaysFacts(sorted, world), { joinedWeekNumber: 1, now: NOW })), { sessionsHeld: 6, attendedInFull: 6, absent: 0 });
   });
 });

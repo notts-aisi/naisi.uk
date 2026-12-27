@@ -31,6 +31,7 @@ const askRoute = await w.courseRoute("groups", "[groupId]", "excused");
 const { excusedFor } = await w.loadTs(join("lib", "courses", "excused", "own.ts"));
 const { normalizeCourseRun } = await w.loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCourseGroup } = await w.loadTs(join("lib", "firestore", "courseGroups.ts"));
+const { resolveSessions } = await w.loadTs(join("lib", "courses", "sessions.ts"));
 const pushRoute = await w.courseRoute("groups", "[groupId]", "attendance", "push");
 const register = await w.courseRoute("groups", "[groupId]", "attendance");
 const { readVisitFacts, dbReader, weekChoices, standingVisits } = await w.loadTs(join("lib", "courses", "visit", "plan.ts"));
@@ -243,6 +244,27 @@ describe("3. Group D's Monday was called off after the fact, her own Tuesday has
     await arrange("chloe", 4, C);
     const shown = await visit("zach", "chloe", { weekNumber: 4, hostGroupId: D, preview: true });
     assert.deepEqual([shown.status, shown.body.error], [409, "Chloe already has a visit in week 4."]);
+  });
+
+  test("the place a save builds holds its visits in week order, a later one already standing included, so every reader of it counts each week once", async () => {
+    const { visitsWithArranged } = await w.loadTs(join("lib", "courses", "visit", "save.ts"));
+    const { sessionsWithGroup } = await w.loadTs(join("lib", "courses", "groupsByWeek.ts"));
+    const { dueSessionsOf } = await w.loadTs(join("lib", "courses", "dueAt", "rule.ts"));
+    const later = { weekNumber: 5, groupId: C, arrangedByUid: "zach", arrangedAt: new Date() };
+    const replaced = { weekNumber: 4, groupId: D, arrangedByUid: "zach", arrangedAt: new Date() };
+    const arranged = { weekNumber: 4, groupId: C, arrangedByUid: "zach", arrangedAt: new Date() };
+    const visits = visitsWithArranged([replaced, later], arranged, true);
+    assert.deepEqual(visits.map((each) => [each.weekNumber, each.groupId]), [[4, C], [5, C]]);
+    assert.deepEqual(visitsWithArranged([later], { ...arranged, weekNumber: 2 }, false).map((each) => each.weekNumber), [2, 5]);
+    // Every reader of the place built from them gives one answer: the old
+    // stretches and the rule name the same sessions, each week once.
+    const run = normalizeCourseRun(RUN.agi, read(`courseRuns/${RUN.agi}`));
+    const sessionsOf = (id) => resolveSessions(run, normalizeCourseGroup(id, read(`courseGroups/${id}`)));
+    const after = { ...seat("chloe"), visits: visitsWithArranged([later], { ...arranged, weekNumber: 2 }, false) };
+    const named = (pairs) => pairs.map((each) => `${each.session.weekNumber} ${each.groupId}`);
+    assert.deepEqual(named(sessionsWithGroup(after, sessionsOf)), named(dueSessionsOf(after, sessionsOf)));
+    const weeks = dueSessionsOf(after, sessionsOf).map((each) => each.session.weekNumber);
+    assert.equal(new Set(weeks).size, weeks.length, "each week once");
   });
 });
 
