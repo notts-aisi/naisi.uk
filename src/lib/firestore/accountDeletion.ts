@@ -3,6 +3,7 @@ import type { Auth } from "firebase-admin/auth";
 import {
   FieldPath,
   FieldValue,
+  type DocumentReference,
   type Firestore,
   type QueryDocumentSnapshot,
   type QuerySnapshot,
@@ -247,6 +248,15 @@ export type AccountDeletionSummary = {
    * alone, as the automatic reminders' markers are.
    */
   courseHandRemindersDeleted: number;
+  /**
+   * Asks to check a week and campuses (`courseNudges`, kind
+   * `free-confirm-reminder`) and asks whether somebody can get to another
+   * campus (kind `campus-elsewhere-ask`) that named this account, an admin or
+   * an intake's lead, as who pressed (`claimedByUid`, `byUid`). Each record
+   * is about the person asked, and stays, with nobody named. Counted once per
+   * record.
+   */
+  intakeAsksUnnamed: number;
   /**
    * Each week's claim on this account's "Week N is open" (`courseNudges`,
    * kind `week-open-person`, `wkopen__<run>__<uid>__<week>`), which says
@@ -1277,6 +1287,42 @@ export async function deleteCourseHandReminders(db: Firestore, uid: string): Pro
     await batch.commit();
   }
   return mine.length;
+}
+
+/**
+ * Take this account off the asks it pressed for somebody else: an ask to
+ * check a week and campuses (kind `free-confirm-reminder`,
+ * `courseFreeAsks.ts`) and an ask whether they can get to another campus
+ * (kind `campus-elsewhere-ask`, `courseElsewhereAsks.ts`) each name who
+ * claimed it (`claimedByUid`) and who pressed the one that went (`byUid`).
+ * Each record stays, because it is about the person asked and holds the
+ * caps, with nobody named. Found by one equality on each field and told
+ * apart by their kinds: the other records in the collection that carry
+ * either field are not this sweep's. Counts the records changed.
+ */
+export async function unnameIntakeAsks(db: Firestore, uid: string): Promise<number> {
+  const kinds: unknown[] = [FREE_ASK_KIND, ELSEWHERE_ASK_KIND];
+  const [claimed, pressed] = await Promise.all([
+    db.collection(HAND_REMINDERS_COLLECTION).where("claimedByUid", "==", uid).get(),
+    db.collection(HAND_REMINDERS_COLLECTION).where("byUid", "==", uid).get(),
+  ]);
+  const patches = new Map<string, { ref: DocumentReference; patch: Record<string, null> }>();
+  for (const [snap, field] of [[claimed, "claimedByUid"], [pressed, "byUid"]] as const) {
+    for (const doc of snap.docs) {
+      const data = doc.data() ?? {};
+      if (!kinds.includes(data.kind) || data[field] !== uid) continue;
+      const entry = patches.get(doc.ref.path) ?? { ref: doc.ref, patch: {} };
+      entry.patch[field] = null;
+      patches.set(doc.ref.path, entry);
+    }
+  }
+  const all = [...patches.values()];
+  for (let at = 0; at < all.length; at += 400) {
+    const batch = db.batch();
+    for (const { ref, patch } of all.slice(at, at + 400)) batch.update(ref, patch);
+    await batch.commit();
+  }
+  return all.length;
 }
 
 /**
@@ -2361,6 +2407,7 @@ export async function deleteAccountCascade(
     courseWeekWorkDeleted: 0,
     courseWorkLogDeleted: 0,
     courseHandRemindersDeleted: 0,
+    intakeAsksUnnamed: 0,
     courseWeekEmailClaimsDeleted: 0,
     courseFeedbackDeleted: 0,
     courseFeedbackCleared: 0,
@@ -2874,6 +2921,15 @@ export async function deleteAccountCascade(
     summary.courseHandRemindersDeleted = await deleteCourseHandReminders(db, uid);
   } catch (err) {
     console.error("[deleteAccount] course hand reminders delete failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // 5c, AND THE ASKS THIS ACCOUNT PRESSED for somebody else on an intake: each
+  //      stays with the person asked, with nobody named as who pressed.
+  try {
+    summary.intakeAsksUnnamed = await unnameIntakeAsks(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] intake asks unname failed:", uid, err);
     partialFailure = true;
   }
 

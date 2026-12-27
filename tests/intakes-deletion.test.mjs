@@ -580,6 +580,27 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.ok(batch.includes(`intakeDecisions/${TERM}__${INTAKE}__amara`), "the decision did not go with its application");
   });
 
+  test("her uid is taken off the asks she pressed for somebody else, of both kinds; each stays with the person asked, and nothing else in the collection is touched", async () => {
+    const ask = (kind, uid, claimedByUid, byUid) => ({ kind, runId: RUN, termId: TERM, intakeId: INTAKE, uid, count: 1, day: "2027-01-10", dayCount: 1, claimedByUid, byUid });
+    const seeded = world({
+      over: {
+        [`courseNudges/freeconfirm__${RUN}__dev`]: ask("free-confirm-reminder", "dev", "amara", "amara"),
+        [`courseNudges/freeelsewhere__${RUN}__dev`]: ask("campus-elsewhere-ask", "dev", "amara", "tess"),
+        [`courseNudges/freeelsewhere__${RUN}__wen`]: ask("campus-elsewhere-ask", "wen", "tess", "tess"),
+        [`courseNudges/handremind__${RUN}__dev__w01`]: { kind: "week-remind-by-hand", runId: RUN, uid: "dev", weekId: "w01", byUid: "amara", claimedByUid: "amara", count: 1 },
+      },
+    });
+    const { db, summary } = await deleteAmara(seeded);
+    const read = (path) => db.read(path);
+    assert.deepEqual([read(`courseNudges/freeconfirm__${RUN}__dev`).claimedByUid, read(`courseNudges/freeconfirm__${RUN}__dev`).byUid], [null, null]);
+    assert.deepEqual([read(`courseNudges/freeelsewhere__${RUN}__dev`).claimedByUid, read(`courseNudges/freeelsewhere__${RUN}__dev`).byUid], [null, "tess"]);
+    assert.equal(read(`courseNudges/freeconfirm__${RUN}__dev`).count, 1, "the record stays with Dev, and still holds the caps");
+    assert.deepEqual(read(`courseNudges/freeelsewhere__${RUN}__wen`), seeded[`courseNudges/freeelsewhere__${RUN}__wen`], "an ask somebody else pressed is as it was");
+    assert.deepEqual(read(`courseNudges/handremind__${RUN}__dev__w01`), seeded[`courseNudges/handremind__${RUN}__dev__w01`], "another kind's record is not this sweep's");
+    assert.equal(summary.intakeAsksUnnamed, 2);
+    assert.equal(summary.warning, undefined);
+  });
+
   test("an account with none of it deletes none of it, measured against a world that has some", async () => {
     const seeded = world({ over: { "users/yusuf": { uid: "yusuf", role: "committee" } } });
     const db = makeCascadeDb(seeded);

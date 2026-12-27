@@ -122,6 +122,7 @@ const HELD_BACK = {
   intakeEmailTestsCleared: "how many tests of an intake's emails named the person as the sender: what the committee did, not what the person gave",
   intakeBatchNamesCleared: "how many review batches named the person, as a reader or as an applicant: a fact about the review",
   intakeHeldBackCleared: "how many intakes held the person back from placing, or named them as who held somebody back: what staff decided about placing them",
+  intakeAsksUnnamed: "how many asks to check a week, or about another campus, named the person as the staff member who pressed: what the committee did, not what the person gave",
   intakeSetUpNamesCleared: "how many intakes' setting up named the person as the one who said a step was right or started it from another term: what the committee did, not what the person gave",
   intakeStageEmailNamesCleared: "how many emails a decider wrote to the people at a stage of an intake named the person, as one it was sent to or as its sender: a fact about what the committee wrote to applicants",
 };
