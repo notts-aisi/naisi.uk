@@ -57,9 +57,13 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  * The people holding a place FOR PLACING: on the intake's Everybody list
  * (`loadEverybodyOnIntake`, whose own gate is this one) as `coming` or
  * `placed`. An offer not yet answered is not here, nor anybody whose place
- * has ended or finished. The facilitators are the list's facilitators: the
- * people named on a group of the run that still meets, with whether they
- * still meet the bar they were named behind.
+ * has ended or finished, nor anybody whose place staff ended on their own
+ * application (`placeEnded`: taken off the course, or recorded as having
+ * left it), whatever the list says of them. Everything that counts or asks
+ * the people coming reads them from here ("Ask N people" too), so that one
+ * test keeps them out of all of it. The facilitators are the list's
+ * facilitators: the people named on a group of the run that still meets,
+ * with whether they still meet the bar they were named behind.
  *
  * ## What is read of each, by id
  *
@@ -266,18 +270,20 @@ export async function readPlacingWeeks(
   ]);
 
   const today = londonDateKey(now);
-  const people: PlacingPersonRead[] = holding.map((person) => {
+  const people: PlacingPersonRead[] = holding.flatMap((person) => {
     const record = isIdPart(person.uid) ? recordOf(weeks.get(availabilityId(person.uid))) : null;
     const snap = isIdPart(person.uid) ? applications.get(intakeApplicationId(termId, intakeId, person.uid)) : undefined;
     const stored = snap && snap.exists ? normaliseIntakeApplication(snap.id, snap.data()) : null;
     const application = stored && stored.uid === person.uid && stored.termId === termId && stored.intakeId === intakeId ? stored : null;
+    // A place staff ended is held by nobody for placing: not counted, not asked.
+    if (application?.placeEnded) return [];
     const sentCopy = application?.sharedSnapshot ?? null;
     const result = application?.result ?? null;
     const sentPlace = result && (result.outcome === "accept" || result.outcome === "invitation") ? result : null;
     // When their place was given: the offer's or the invitation's send, where one is on record.
     const givenAt = sentPlace ? sentPlace.sentAt : null;
     const week = placingWeekOf(record, sentCopy?.availability ?? null);
-    return {
+    return [{
       uid: person.uid,
       name: person.name,
       status: person.status,
@@ -287,7 +293,7 @@ export async function readPlacingWeeks(
       confirmedAt: record ? usualConfirmedSince(record, givenAt) : null,
       placeBy: placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today),
       offerUnanswered: application !== null && intakeSentPlace(application)?.status === "offered",
-    };
+    }];
   });
 
   const facilitators: PlacingFacilitatorRead[] = facilitating.map((person) => {

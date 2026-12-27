@@ -102,6 +102,18 @@ export const replyByLine = (day: string) => `Reply by ${day}`;
 export const wasDueLine = (day: string) => `Was due ${day}`;
 export const declinedOnLine = (day: string) => `On ${day}`;
 
+/**
+ * The Place pill's line under a place staff ended: who recorded it and when, as the person's page says it ("Taken off
+ * by …", "Recorded as left by …"). Taken off: "By {name} on {day}"; recorded as left: "Recorded by {name} on {day}".
+ * Either part alone ("On {day}", "By {name}"), or nothing when neither is known.
+ */
+export function endedLine(how: "left" | "taken-off", by: string | null, day: string | null): string | null {
+  const name = by?.trim() || null;
+  if (!name) return day ? declinedOnLine(day) : null;
+  const who = how === "left" ? `Recorded by ${name}` : `By ${name}`;
+  return day ? `${who} on ${day}` : who;
+}
+
 /** How often an application was read, in words: "once", "twice", "three times", then "{n} times". */
 function times(n: number): string {
   if (n === 1) return "once";

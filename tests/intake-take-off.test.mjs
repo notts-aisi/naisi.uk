@@ -37,6 +37,11 @@
  *  8. An admin's flag: both kinds, copied or written afresh; no flag reads
  *     nothing; a full record; the admin's own; nothing of it in any answer.
  *  9. The doors: the person's page and the Groups tab's card menu.
+ * 10. A place staff ended is held by nobody for placing: the page that asks
+ *     when they are free does not open and their card does not link to it,
+ *     the staff view of when people are free and its "Ask N people" leave
+ *     them out; the Offers view's Place pill says "Left" or "Taken off", red,
+ *     with who recorded it and when.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -82,6 +87,11 @@ const inviteLib = await w.lib("applications", "intakes", "decide", "invite.ts");
 const testLib = await w.lib("applications", "intakes", "decide", "outcomeTest.ts");
 const history = await w.lib("courses", "groupHistory", "load.ts");
 const everybodyLib = await w.lib("applications", "intakes", "everybody", "load.ts");
+const freePage = await w.lib("applications", "intakes", "apply", "freePage.ts");
+const whenFree = await w.lib("applications", "intakes", "whenFree", "read.ts");
+const whenFreeView = await w.lib("applications", "intakes", "whenFree", "view.ts");
+const askLib = await w.lib("applications", "intakes", "whenFree", "ask.ts");
+const offersLib = await w.lib("applications", "intakes", "decide", "offers.ts");
 const deletion = await w.lib("firestore", "accountDeletion.ts");
 const templates = await w.lib("surveys", "templates.ts");
 const items = await w.lib("surveys", "items.ts");
@@ -1243,5 +1253,103 @@ describe("9. the doors, and the lines by each reason box", () => {
     assert.match(html, /aria-describedby="t-reason-hint t-reason-may"/);
     assert.match(html, /aria-describedby="t-flag-may t-flag-personal"/);
     for (const id of ["t-reason-may", "t-flag-may"]) assert.match(html, new RegExp(`<p id="${id}" class="line">${WRITE_AS_IF_READ.replace(".", "\\.")}</p>`), id);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. A place staff ended, where people are placed and where offers stand
+// ---------------------------------------------------------------------------
+
+describe("10. a place staff ended is held by nobody for placing, and the Offers view says how it ended", () => {
+  /**
+   * Bea said yes and has a seat in no group: she holds a place for placing. Here her place is ended on her own
+   * application while the seat still stands, the shape a place ended with no seat to take off leaves, so what is held
+   * is the mark itself and not the seat.
+   */
+  const endBeasPlace = () => world.db.poke(appPath("bea", INTAKE), { placeEnded: { how: "taken-off", at: NOW, byUid: "tess" } });
+  const ownCard = async (uid) => (await mine.loadOwnApplicationPage(world.db, { uid, displayName: nameOf(uid) }, TERM, INTAKE, NOW)).outcome;
+
+  test("the page that asks when they are free: not opened for a place that ended, and their own card offers no way to it", async () => {
+    fresh();
+    const page = (uid) => freePage.loadFreeConfirmPage(world.db, uid, TERM, INTAKE, NOW);
+    assert.equal((await page("bea")).state, "page");
+    assert.match((await ownCard("bea")).offer.checkFree ?? "", /\/free$/, "while the place stands, the card links to it");
+    endBeasPlace();
+    assert.deepEqual(await page("bea"), { state: "missing" });
+    const card = await ownCard("bea");
+    assert.deepEqual([card.ended, card.offer.checkFree], ["Your place on AGI Strategy has ended.", null]);
+    // Taken off through the take-off itself: the same.
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.deepEqual(await page("amara"), { state: "missing" });
+    assert.equal((await ownCard("amara")).offer.checkFree, null);
+  });
+
+  test("the staff view of when people are free: not among the people coming, in its count or its rows", async () => {
+    fresh();
+    const coming = async () => (await whenFree.readPlacingWeeks(world.db, sessionOf("tess"), TERM, INTAKE, NOW)).reading.people.map((person) => person.uid).sort();
+    assert.ok((await coming()).includes("bea"));
+    const before = (await whenFreeView.loadWhenFreeView(world.db, sessionOf("tess"), TERM, INTAKE, NOW)).view;
+    endBeasPlace();
+    assert.ok(!(await coming()).includes("bea"));
+    const after = (await whenFreeView.loadWhenFreeView(world.db, sessionOf("zach"), TERM, INTAKE, NOW)).view;
+    assert.equal(after.people, before.people - 1);
+    assert.ok(!after.rows.some((row) => row.uid === "bea"));
+    // Taken off through the take-off itself: the same.
+    must((await takeOff("tess", "dev", { how: "left", reason: REASON, survey: false })).body, "Dev has left");
+    assert.ok(!(await coming()).includes("dev"));
+  });
+
+  test("Ask N people: never asks somebody whose place ended, nor counts them among those not emailed", async () => {
+    fresh();
+    const audience = async () => {
+      const read = await whenFree.readPlacingWeeks(world.db, sessionOf("tess"), TERM, INTAKE, NOW);
+      const asked = await askLib.readAskAudience(world.db, read.reading, NOW, "Thu 28 Jan");
+      return { sendable: asked.sendable.map((person) => person.uid), all: asked.sendable.length + asked.notEmailed };
+    };
+    const before = await audience();
+    assert.ok(before.sendable.includes("bea"), JSON.stringify(before));
+    endBeasPlace();
+    const after = await audience();
+    assert.ok(!after.sendable.includes("bea"));
+    assert.equal(after.all, before.all - 1, "not left out for a reason: not there at all");
+    assert.equal((await whenFreeView.loadWhenFreeView(world.db, sessionOf("tess"), TERM, INTAKE, NOW)).view.ask.count, after.sendable.length);
+  });
+
+  test("the Offers view: an ended place is red, in the People list's words, with who recorded it and when, filtered and sorted with the declined", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    must((await takeOff("zach", "dev", { how: "left", reason: REASON, survey: false })).body, "Dev has left");
+    for (const who of ["tess", "zach"]) {
+      const { view } = await offersLib.loadOffersView(world.db, sessionOf(who), TERM, INTAKE, NOW);
+      const place = (uid) => view.rows.find((row) => row.uid === uid).pills.place;
+      assert.deepEqual(
+        [place("amara").state, place("amara").label, place("amara").tone, place("amara").line],
+        ["taken-off", "Taken off", "danger", "By Tess Okoro on Tue 16 Feb"],
+        who,
+      );
+      assert.deepEqual([place("dev").state, place("dev").label, place("dev").tone, place("dev").line], ["left", "Left", "danger", "Recorded by Zach Levin on Tue 16 Feb"], who);
+      // Never "Accepted", and the place it ended promises no group.
+      assert.equal(place("rahul").label, "Accepted");
+      assert.equal(view.rows.find((row) => row.uid === "amara").pills.group.line, null);
+      // The filter offers both, and they sort after every place that stands, with the declined.
+      assert.deepEqual(view.filters.find((filter) => filter.key === "place").options.slice(-2), [
+        { value: "left", label: "Left" },
+        { value: "taken-off", label: "Taken off" },
+      ]);
+      const at = (uid) => view.rows.findIndex((row) => row.uid === uid);
+      for (const stands of ["rahul", "bea"]) {
+        assert.ok(at(stands) < at("amara") && at(stands) < at("dev"), `${who}: ${stands} before the ended places`);
+      }
+    }
+    // The pure answer: an ended place comes before any reply, however it was answered.
+    const ended = (how) => ({ result: { outcome: "accept", sentAt: NOW, replyBy: null }, reply: { answer: "coming", at: NOW }, placeEnded: { how, at: NOW, byUid: "tess" } });
+    const stands = await w.lib("applications", "intakes", "decide", "offerStands.ts");
+    assert.deepEqual(stands.placeStandsOf(ended("left"), "2027-02-16"), { state: "left", tone: "red", on: NOW, byUid: "tess" });
+    assert.equal(stands.placeStandsOf(ended("taken-off"), "2027-02-16").state, "taken-off");
+    const words = await w.lib("applications", "intakes", "decide", "offersWords.ts");
+    assert.deepEqual(
+      [words.endedLine("left", null, "Tue 16 Feb"), words.endedLine("taken-off", "Tess Okoro", null), words.endedLine("left", null, null)],
+      ["On Tue 16 Feb", "By Tess Okoro", null],
+    );
   });
 });

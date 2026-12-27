@@ -505,7 +505,9 @@ describe("3. what the Offers view says", () => {
       [
         ["Course review", ["Not read", "Read"]],
         ["Decision", ["None yet", "Waiting list", "Interview", "Accepted", "Turned down"]],
-        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined"]],
+        // A place staff ended (taken off the course, or recorded as having left it) is a state of its own: see
+        // `tests/intake-take-off.test.mjs`, section 10.
+        ["Place", ["Not emailed", "Emailed, no answer", "Accepted", "Declined", "Left", "Taken off"]],
         ["Group", ["Not emailed"]],
       ],
     );

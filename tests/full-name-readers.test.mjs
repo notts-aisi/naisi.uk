@@ -146,6 +146,11 @@ const READERS = new Map([
     proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "");'],
     why: "the admins a lead or a reviewer is told to ask, where an admin decides an application alone, named through `nameForViewer` for the session's own viewer: a lead and a reviewer are the committee or an admin, so they read the full name",
   }],
+  ["src/lib/applications/intakes/decide/offers.ts", {
+    who: "rule",
+    proof: ["await staffNamesFor(db, enders, user)"],
+    why: "who recorded a place staff ended, on the Offers view's Place pill, named through `staffNamesFor` with the session's own viewer, an intake's decider (an admin or its lead), read only when such a place is on the page",
+  }],
   ["src/app/api/events/[id]/audience/route.ts", {
     who: "rule",
     proof: ['chosenBy: chooser?.exists ? nameForViewer(viewer, accountNamesOf(chooser.data()), "NAISI member") : null,'],

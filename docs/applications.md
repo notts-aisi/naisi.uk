@@ -2578,7 +2578,14 @@ presses chooses to send it, the person's own row is made after the commit
 set a flag in the same act (`memberConductFlags`), never on their own record;
 a flag from anybody else is refused before the person is read. The sheet,
 the person page's "Take off the course" and the Groups tab's card menu are
-its doors (`src/lib/courses/takeOff/intake.ts`, `intakeWords.ts`).
+its doors (`src/lib/courses/takeOff/intake.ts`, `intakeWords.ts`). A place
+that has ended is held by nobody for placing: the page that asks the person
+whether their week is still right does not open for it and their card does
+not link to it (`placingHoldOf`), and the staff view of when people are free
+leaves them out of its count, its rows and "Ask N people"
+(`readPlacingWeeks`). On the Offers view its Place pill reads "Left" or
+"Taken off", red, with who recorded it and when, and sorts with the
+declined (`placeStandsOf`).
 
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)
