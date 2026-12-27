@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Chip from "@/components/ui/Chip";
+import { MARKER_NOT_LOADED, TALK_TO_AN_ADMIN_FIRST, adminFirstRefusal } from "@/lib/applications/intakes/decide/adminFirstWords";
 import { own } from "@/lib/applications/keys";
 import type { PreviewView, ReadyRow, ReadyView } from "@/lib/applications/intakes/decide/read";
 import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
@@ -19,7 +21,7 @@ import Modal from "@/components/ui/Modal";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import TestToChoice from "@/features/applications/kit/TestToChoice";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
-import { DecideError, loadPreview, loadReady, resendEmail, saveDecision, saveReplyBy, sendAll, sendOne, sendTest, type Told } from "./decideClient";
+import { DecideError, loadPreview, loadReady, loadReadyAdminFirst, resendEmail, saveDecision, saveReplyBy, sendAll, sendOne, sendTest, type Told } from "./decideClient";
 import OutcomeEmailBox from "./OutcomeEmailBox";
 import styles from "./decide.module.css";
 import review from "./intakeReview.module.css";
@@ -47,6 +49,13 @@ import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
  *    day for groups to go out, or the day to reply by gone) says why on its
  *    row and is not ticked; a suggestion that invites somebody to a course the
  *    caller does not lead says so on its row and has no Send.
+ *  - FOR A LEAD, the rows an admin decides alone are asked of the server once
+ *    the list is drawn, and again each time it is read again, through a POST
+ *    that records the showing (`loadReadyAdminFirst`). Such a row shows "Talk
+ *    to an admin first" and whom to ask, and has no tick and no send; "Send n
+ *    now" counts only rows it can send. When that answer cannot be had, the
+ *    list offers no send at all until "Try again" has it. The server refuses
+ *    such a send whatever the screen draws.
  *  - A SENT decision whose email did not go (held, suppressed or refused) is
  *    listed with "Send the email again". Nothing says an email went that did
  *    not.
@@ -91,6 +100,15 @@ export type Asking =
 
 /** A row "Send n now" can send: tested, the caller's to press, not a second place, and able to go now. */
 const canSend = (row: ReadyRow) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null;
+
+/**
+ * The marker's answer for a lead's Ready to send, kept with the list it was asked for (`view`) and the ask it
+ * answers (`asks`), so a list read again counts as not yet answered until its own answer comes.
+ */
+type ReadyAdminFirst =
+  | { view: ReadyView; asks: number; state: "clear" }
+  | { view: ReadyView; asks: number; state: "marked"; uids: string[]; admins: string[] }
+  | { view: ReadyView; asks: number; state: "failed"; error: string };
 
 /**
  * The words on the press that sends the ticked rows: "Send 3 now". With none
@@ -138,6 +156,32 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
   const [testTo, setTestTo] = useState<TestTo>("me");
   const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(initial.interviews.map((row) => [row.uid, row.notes])));
   const [asking, setAsking] = useState<Asking | null>(null);
+  // Which rows an admin decides alone, for a lead: asked once the list is drawn, and again each time it is read again.
+  const lead = view.role !== "admin";
+  const [marks, setMarks] = useState<ReadyAdminFirst | null>(null);
+  const [asks, setAsks] = useState(0);
+  useEffect(() => {
+    if (!lead) return;
+    let live = true;
+    loadReadyAdminFirst(paths.api).then(
+      (marker) => {
+        if (live) setMarks(marker ? { view, asks, state: "marked", uids: marker.uids, admins: marker.admins } : { view, asks, state: "clear" });
+      },
+      (err) => {
+        if (live) setMarks({ view, asks, state: "failed", error: err instanceof DecideError ? err.message : MARKER_NOT_LOADED });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [lead, paths.api, view, asks]);
+  // A list read again keeps the rows last marked until its own answer comes; a failure is only ever this list's own.
+  const adminFirst: { state: "asking" | "clear" } | ReadyAdminFirst =
+    !lead ? { state: "clear" } : marks && ((marks.view === view && marks.asks === asks) || marks.state === "marked") ? marks : { state: "asking" };
+  /** The row waits for an admin: its pill, and no tick and no send. */
+  const waitsForAdmin = (row: ReadyRow) => adminFirst.state === "marked" && adminFirst.uids.includes(row.uid);
+  /** A row this press can send: as `canSend`, not waiting for an admin, and nothing sent while the marker's answer failed. */
+  const sendable = (row: ReadyRow) => canSend(row) && !waitsForAdmin(row) && adminFirst.state !== "failed";
 
   /**
    * `onOver` is handed the two numbers when the server asks before going past the places: nothing went. `then` is
@@ -202,7 +246,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
     }
   }
 
-  const ticked = view.ready.filter((row) => canSend(row) && !off.includes(row.uid));
+  const ticked = view.ready.filter((row) => sendable(row) && !off.includes(row.uid));
   const untested = view.tests.filter((test) => test.state !== "fresh" && test.waiting > 0);
   const others = view.tests.filter((test) => test.state !== "fresh" && test.waiting === 0);
   const decideHref = (uid: string) => `${paths.page.replace(/\/ready$/, "/review")}/applications/${encodeURIComponent(uid)}`;
@@ -264,12 +308,13 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <input
                   type="checkbox"
                   aria-label={`Send ${row.name} now`}
-                  checked={canSend(row) && !off.includes(row.uid)}
-                  disabled={busy || !canSend(row)}
+                  checked={sendable(row) && !off.includes(row.uid)}
+                  disabled={busy || !sendable(row)}
                   onChange={() => setOff(off.includes(row.uid) ? off.filter((uid) => uid !== row.uid) : [...off, row.uid])}
                 />
                 <span className={styles.rowName}>{row.name}</span>
                 <span className={`${review.pill} ${row.outcome === "accept" ? review.pillAccent : ""}`}>{row.pill}</span>
+                {waitsForAdmin(row) ? <Chip tone="warning">{TALK_TO_AN_ADMIN_FIRST}</Chip> : null}
                 <span className={styles.rowSub}>{row.byLine}</span>
                 {row.kind ? (
                   <HydratedButton type="button" className={styles.outcome} aria-label={`Preview the email to ${row.name}`} onClick={() => void showPreview(row)}>
@@ -282,7 +327,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                   Open
                 </Link>
                 {row.needsTestOn ? <span className={styles.rowSub}>The Invitation email has to be tested on {row.needsTestOn}’s own Ready to send tab first.</span> : null}
-                {row.notTheirs ? (
+                {adminFirst.state === "marked" && waitsForAdmin(row) ? (
+                  <span className={styles.rowSub}>{adminFirstRefusal(adminFirst.admins)}</span>
+                ) : row.notTheirs ? (
                   <span className={styles.rowSub}>{row.notTheirs}</span>
                 ) : row.secondPlace ? (
                   view.role === "admin" ? (
@@ -302,7 +349,7 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     type="button"
                     className={styles.outcome}
                     aria-label={`Send ${row.name}’s decision`}
-                    disabled={busy || !row.tested || row.blocked !== null}
+                    disabled={busy || !row.tested || row.blocked !== null || adminFirst.state === "failed"}
                     onClick={() =>
                       void act(
                         async () => toldOf(await sendOne(paths.api, row.uid), "Sent", row.name),
@@ -371,9 +418,19 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
               disabled={busy || ticked.length === 0}
               onClick={() => sendTicked(ticked.map((row) => row.uid), ticked.filter((row) => row.kind !== null).length)}
             >
-              {sendNowWords(ticked.length, view.ready.filter(canSend).length)}
+              {sendNowWords(ticked.length, view.ready.filter(sendable).length)}
             </HydratedUiButton>
           </div>
+          {adminFirst.state === "failed" ? (
+            <div className={review.buttons}>
+              <p className={review.error} role="alert">
+                {adminFirst.error}
+              </p>
+              <HydratedButton type="button" className={styles.outcome} onClick={() => setAsks((n) => n + 1)}>
+                Try again
+              </HydratedButton>
+            </div>
+          ) : null}
           {others.length > 0 ? (
             <details>
               <summary>Other emails to test</summary>

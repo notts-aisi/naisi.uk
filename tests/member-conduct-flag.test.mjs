@@ -306,9 +306,14 @@ test("SENT: one person's record carries every flag with its reason and names, an
     { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-03-17T09:00:00Z"), where: "record" },
     { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-03-17T11:00:00Z"), where: "list" },
     { actorUid: "rowan", actorName: "Rowan Hale", at: new Date("2027-03-16T11:00:00Z"), where: "record" },
+    // Two showings of the marker to a lead on one day, and one to a reviewer the day before: apart from the openings.
+    { actorUid: "tess", actorName: "Tess Okoro", at: new Date("2027-03-17T10:00:00Z"), where: "marker" },
+    { actorUid: "tess", actorName: "Tess Okoro", at: new Date("2027-03-17T10:30:00Z"), where: "marker" },
+    { actorUid: "lloyd", actorName: "Lloyd Brandon", at: new Date("2027-03-16T15:00:00Z"), where: "marker" },
   ];
   const view = projectFlagRecordForAdmin(reworded, openings, TODAY);
-  assert.deepEqual(Object.keys(view).sort(), ["entries", "openings"]);
+  // CHANGED ON PURPOSE: the record also says who was shown the marker about the person, apart from the openings.
+  assert.deepEqual(Object.keys(view).sort(), ["entries", "openings", "shown"]);
   const [entry] = view.entries;
   assert.deepEqual(Object.keys(entry).sort(), [
     "about", "changedAt", "changedByName", "due", "id", "kind", "lookAgainOn", "reason", "reasonAt",
@@ -316,12 +321,17 @@ test("SENT: one person's record carries every flag with its reason and names, an
   ]);
   assert.equal(entry.reason, "New words.");
   assert.deepEqual([entry.setByName, entry.reasonByName, entry.reworded, entry.due], ["Zach Levin", "Rowan Hale", true, true]);
-  assert.doesNotMatch(JSON.stringify(view), /"(zach|rowan)"/, "an account id reached the admin's answer");
-  // Openings by admin and day: Zach's two today are one line.
+  assert.doesNotMatch(JSON.stringify(view), /"(zach|rowan|tess|lloyd)"/, "an account id reached the admin's answer");
+  // Openings by admin and day: Zach's two today are one line. A showing of the marker is never one of them.
   assert.deepEqual(
     view.openings.map((each) => [each.byName, each.day, each.count, each.where]),
     [["Zach Levin", TODAY, 2, ["record", "list"]], ["Rowan Hale", "2027-03-16", 1, ["record"]]],
   );
+  // Who was shown the marker, by person and day, with how many times: never where, never why.
+  assert.deepEqual(view.shown, [
+    { byName: "Tess Okoro", day: TODAY, count: 2 },
+    { byName: "Lloyd Brandon", day: "2027-03-16", count: 1 },
+  ]);
 });
 
 test("SENT: the Flags page carries whose, which kind, what about, who set it and when, and never a reason", () => {
@@ -341,6 +351,11 @@ test("WORDS: what each kind does says only admins see it, and nothing of a marke
     .map((path) => readFileSync(join(SRC, path), "utf8"))
     .join("\n");
   assert.doesNotMatch(everywhere, /Talk to an admin first|reply|replies|is the flag the reason/i);
+  // The card names the marker once, from the marker's own words, as the heading of who was shown it.
+  const card = readFileSync(join(SRC, "features", "admin", "flags", "FlagsCard.tsx"), "utf8");
+  assert.equal(card.split("TALK_TO_AN_ADMIN_FIRST").length - 1, 2, "the card names the marker somewhere besides the heading of who was shown it");
+  assert.ok(card.includes("Shown “{TALK_TO_AN_ADMIN_FIRST}”"));
+  assert.match(card, /import \{ TALK_TO_AN_ADMIN_FIRST \} from "@\/lib\/applications\/intakes\/decide\/adminFirstWords";/);
 });
 
 // ===========================================================================
@@ -427,7 +442,15 @@ test("MODEL: one person's record is recorded as opened before it is read, and st
   for (let i = 1; i < order.length; i += 1) assert.ok(order[i - 1][1] < order[i][1], `the opening route does ${order[i][0]} before ${order[i - 1][0]}`);
   assert.equal(code.split('collection("memberConductFlags")').length, 2, "the opening route reads a flag outside the recorded opening");
   assert.match(code, /if \(!opened\.ok\) return NextResponse\.json\(\{ error: NOT_RECORDED \}, \{ status: 500 \}\);/);
-  assert.match(code, /where: "record"/);
+  // CHANGED ON PURPOSE: where it was opened from is the body, read after who may and before anything is read or
+  // recorded: none is the record itself, exactly { where: "application" } the strip beside an application, and
+  // anything else a 400 (the handlers below run each).
+  const where = code.indexOf("const where = whereOpened(");
+  assert.ok(where > code.indexOf("uid === actor.uid") && where < code.indexOf("getAdminDb()"), "the body is read out of order");
+  assert.match(code, /if \(!where\) return NextResponse\.json\(\{ error: BODY_NOT_READ \}, \{ status: 400 \}\);/);
+  assert.match(code, /if \(body\.trim\(\) === ""\) return "record";/);
+  assert.match(code, /keys\.length === 1 && keys\[0\] === "where" && \(parsed as \{ where: unknown \}\)\.where === "application" \? "application" : null/);
+  assert.match(code, /subjectUid: uid, where \}/);
 });
 
 test("MODEL: the Flags page is read, recorded as one opening naming everybody on it, and only then answered", () => {
@@ -464,8 +487,23 @@ test("MODEL: the Flags page is read, recorded as one opening naming everybody on
  *  - `other`: a server file that imports the flags' module for something
  *    that is not a flag (a day, a word) and never reaches the collection.
  *
- * A file that reaches the collection and is not an opening, a write or the
- * account deletion fails, whatever it is listed as.
+ * THE MARKER, where a lead or a reviewer decides on somebody's application,
+ * adds four kinds, each allowed outside the admin area only at the exact
+ * paths in `MARKER_PLACES`:
+ *
+ *  - `marker`: the marker function's own file. It reads one record by id and
+ *    exports one function that returns one boolean (run below for every kind
+ *    of record).
+ *  - `shows`: a server file that calls the marker function and answers the
+ *    marker only after recording a showing of it (held below, in order).
+ *  - `decides`: a deciding writer that asks whether a decision waits for an
+ *    admin inside its own transaction, after who may decide, and answers that
+ *    only through the refusal that records the showing first.
+ *  - `shows-route`: a POST that answers what a `shows` file answers, and
+ *    nothing more.
+ *
+ * A file that reaches the collection and is not an opening, a write, the
+ * account deletion or the marker fails, whatever it is listed as.
  */
 const FLAG_READERS = new Map([
   ["app/api/admin/members/[uid]/conduct-flag/route.ts", { does: "writes", why: "adds a flag to a member's record; admin-only, answers { ok, id } and records an opening before the one refusal that says the record is full" }],
@@ -482,15 +520,54 @@ const FLAG_READERS = new Map([
   ["features/admin/MemberItem.tsx", { does: "screen", why: "draws the Flags card on a person's record in the admin area, behind the admin-only page gate, never on the admin's own" }],
   ["lib/firestore/accountDeletion.ts", { does: "deletes", why: "deleting an account deletes its flags at the uid without reading them, and says nothing of them in its answer" }],
   ["lib/firestore/recordOpenings.ts", { does: "log", why: "the record of openings: who opened whose record, where and when; it writes the rows and reads them back, and never names the collection" }],
+  // The marker, where a lead or a reviewer decides on somebody's application.
+  ["lib/firestore/conductFlagMarker.ts", { does: "marker", why: "the marker function: one record read by id through the reader it is handed, and one boolean out, true only for a Deprioritise flag; it records nothing, so only a file that records a showing calls it" }],
+  ["lib/applications/intakes/decide/adminFirst.ts", { does: "shows", why: "asks the marker inside a deciding transaction for anybody who is not an admin, and builds the refusal that carries it only after recording the showing, throwing when it cannot be recorded" }],
+  ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one application and on a lead's Ready to send, asked only of what the caller may already read, answered only after the showing is recorded naming each person and the caller" }],
+  ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide, inside its transaction, and refuses through the recorded refusal" }],
+  ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts", { does: "shows-route", why: "the POST that answers the marker on one application, view-as refused first, through markerOnApplication and nothing beside it" }],
+  ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts", { does: "shows-route", why: "the POST that answers which of a lead's own Ready to send rows show the marker, view-as refused first, through markersOnReadyToSend and nothing beside it" }],
+  ["features/applications/intakeReview/reviewClient.ts", { does: "screen", why: "the review screens' calls: asks the marker's POST for one application and hands back null or the admins to ask" }],
+  ["features/applications/intakeReview/decideClient.ts", { does: "screen", why: "the deciding screens' calls: asks the Ready to send marker's POST and hands back null or the rows and the admins to ask" }],
+  ["features/applications/intakeReview/useAdminFirst.ts", { does: "screen", why: "asks the marker once an application's page is drawn, for its lead or a reviewer, and never for an admin" }],
+  ["features/applications/intakeReview/OneApplication.tsx", { does: "screen", why: "draws the marker's pill and line on an application for its lead or a reviewer, from the POST's answer alone" }],
+  ["features/applications/intakeReview/DecidePanel.tsx", { does: "screen", why: "draws nothing that decides until the marker's answer has come, and the marker in place of every control that decides" }],
+  ["features/applications/intakeReview/DecidePanelSlot.tsx", { does: "screen", why: "the decide panel's place, and for an admin alone the Flags card beside the decision, closed until Open, on every application" }],
+  ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: the rows the marker's POST names show the pill and have no tick and no send" }],
 ]);
 /** The collection's own module: it defines the shape, the writes' rules and the projections, and reads nothing. */
 const FLAG_HOME = "lib/firestore/memberConductFlags.ts";
 const COLLECTION_NAME = /["'`]memberConductFlags["'`]/;
 const NAMES_A_FLAG =
-  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b/;
+  /\bprojectFlag(?:Record|List)ForAdmin\b|\bFlagsCard\b|\bFlagsList\b|\/conduct-flag\b|\/api\/admin\/flags\b|\bopenConductFlagRecorded\b|\brecordConductFlagsListOpened\b|\bconductFlagOpeningsOf\b|\bconductFlagMarker\b|\bneedsAnAdminFirst\b|\bwaitsForAnAdmin\b|\brefuseForAnAdmin\b|\bWAITS_FOR_AN_ADMIN\b|\bshowMarker\b|\brecordConductFlagMarkerShown\b|\bmarkerOnApplication\b|\bmarkersOnReadyToSend\b|\badminFirstMarkers\b|\buseAdminFirst\b|\bloadAdminFirst\b|\bloadReadyAdminFirst\b/;
 /** Where a flag may be reached: the admin area, the account deletion and the two modules of its own. */
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
 const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
+/** The kinds of file the marker adds. */
+const MARKER_KINDS = ["marker", "shows", "decides", "shows-route"];
+/**
+ * The marker reaches a lead and a reviewer, so its files sit outside the admin area: each at exactly one of these
+ * paths, never a folder. A screen here is one a lead or a reviewer is drawn.
+ */
+const MARKER_PLACES = [
+  "lib/firestore/conductFlagMarker.ts",
+  "lib/applications/intakes/decide/adminFirst.ts",
+  "lib/applications/intakes/decide/adminFirstMarkers.ts",
+  "lib/applications/intakes/decide/store.ts",
+  "lib/applications/intakes/decide/sendOne.ts",
+  "lib/applications/intakes/decide/interview.ts",
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts",
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts",
+  "features/applications/intakeReview/reviewClient.ts",
+  "features/applications/intakeReview/decideClient.ts",
+  "features/applications/intakeReview/useAdminFirst.ts",
+  "features/applications/intakeReview/OneApplication.tsx",
+  "features/applications/intakeReview/DecidePanel.tsx",
+  "features/applications/intakeReview/DecidePanelSlot.tsx",
+  "features/applications/intakeReview/ReadyToSendScreen.tsx",
+];
 
 /** The trees whose mutating handlers are every one a flag's: each is a write or an opening. */
 const FLAG_ROUTE_TREES = ["app/api/admin/flags", "app/api/admin/members/[uid]/conduct-flag"];
@@ -580,9 +657,16 @@ test("TREE: every file that reaches a flag is listed with its reason, both ways"
   assert.deepEqual([...FLAG_READERS.keys()].filter((path) => !found.includes(path)), [], "a listed file no longer reaches a flag");
   for (const [path, { does, why }] of FLAG_READERS) {
     assert.ok(why.length >= 40, `${path}: a reason is missing or too short to be one`);
-    assert.ok(ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path), `${path} is outside the admin area`);
-    assert.ok(["opens", "writes", "deletes", "log", "screen", "other"].includes(does), `${path}: ${does} is not a kind of reader`);
+    assert.ok(
+      ADMIN_AREA.some((prefix) => path.startsWith(prefix)) || OWN_MODULES.includes(path) || MARKER_PLACES.includes(path),
+      `${path} is outside the admin area`,
+    );
+    assert.ok(["opens", "writes", "deletes", "log", "screen", "other", ...MARKER_KINDS].includes(does), `${path}: ${does} is not a kind of reader`);
+    // A marker kind lives only at a marker place, and a marker place holds only the marker's kinds or a screen.
+    if (MARKER_KINDS.includes(does)) assert.ok(MARKER_PLACES.includes(path), `${path} is a ${does} away from the marker's places`);
+    if (MARKER_PLACES.includes(path)) assert.ok([...MARKER_KINDS, "screen"].includes(does), `${path} is at a marker place and listed as ${does}`);
   }
+  assert.deepEqual(MARKER_PLACES.filter((path) => !FLAG_READERS.has(path)), [], "a marker place is not listed");
 });
 
 test("TREE: whatever reaches the collection is an opening, a write or the account deletion, and nothing else reaches it", () => {
@@ -590,15 +674,17 @@ test("TREE: whatever reaches the collection is an opening, a write or the accoun
     if (!file.found || path === FLAG_HOME) continue;
     const { does } = FLAG_READERS.get(path) ?? {};
     if (file.reaches) {
-      assert.ok(["opens", "writes", "deletes"].includes(does), `${path} reaches the collection and is listed as ${does}`);
+      assert.ok(["opens", "writes", "deletes", "marker"].includes(does), `${path} reaches the collection and is listed as ${does}`);
     } else {
-      assert.ok(!["opens", "writes", "deletes"].includes(does), `${path} is listed as ${does} and no longer reaches the collection`);
+      assert.ok(!["opens", "writes", "deletes", "marker"].includes(does), `${path} is listed as ${does} and no longer reaches the collection`);
     }
     if (does === "opens") assert.match(file.code, /openConductFlagRecorded\(|recordConductFlagsListOpened\(/, `${path} reads a flag without recording an opening`);
     if (does === "deletes") assert.equal(path, "lib/firestore/accountDeletion.ts", "only the account deletion deletes a record without answering");
     if (does === "screen") assert.doesNotMatch(file.code, /firebase\/firestore|firebase-admin|getAdminDb/, `${path} reaches the database`);
     // Reading a stored record into flags is what a reader of the collection does, whatever it calls the collection.
-    if (!["opens", "writes"].includes(does)) assert.doesNotMatch(file.code, /normalizeMemberConductFlag\(/, `${path} reads a stored record and is listed as ${does}`);
+    if (!["opens", "writes", "marker"].includes(does)) assert.doesNotMatch(file.code, /normalizeMemberConductFlag\(/, `${path} reads a stored record and is listed as ${does}`);
+    // Only a file that records a showing calls the marker function.
+    if (/\bneedsAnAdminFirst\(/.test(file.code) && does !== "marker") assert.equal(does, "shows", `${path} asks the marker and is listed as ${does}`);
   }
   // The flags' own module and the record of openings never name the collection, and the module reads nothing.
   for (const path of [FLAG_HOME, "lib/firestore/recordOpenings.ts"]) {
@@ -606,6 +692,119 @@ test("TREE: whatever reaches the collection is an opening, a write or the accoun
     assert.deepEqual(exportedCollectionNames(TREE.get(path).code), [], `${path} exports the collection's name`);
   }
   assert.doesNotMatch(TREE.get(FLAG_HOME).code, /firebase-admin|getAdminDb|server-only/, "the flags' own module reaches the database");
+});
+
+// ===========================================================================
+// The marker: one boolean, and a showing recorded before every answer that carries it
+// ===========================================================================
+
+const MARKER_HOME = "lib/firestore/conductFlagMarker.ts";
+
+test("MARKER: its file reads one record by id, writes nothing, and exports one function", () => {
+  const listed = [...FLAG_READERS].filter(([, { does }]) => does === "marker").map(([path]) => path);
+  assert.deepEqual(listed, [MARKER_HOME], "one file, and one only, is the marker");
+  const code = TREE.get(MARKER_HOME).code;
+  assert.deepEqual([...code.matchAll(/\bexport\b[^\n]*/g)].map((m) => m[0]), [
+    "export async function needsAnAdminFirst(db: Firestore, uid: string, tx: Transaction | null = null): Promise<boolean> {",
+  ]);
+  assert.match(code, /const ref = db\.collection\(COLLECTION\)\.doc\(uid\);/);
+  assert.match(code, /const snap = tx \? await tx\.get\(ref\) : await ref\.get\(\);/);
+  assert.doesNotMatch(code, /\.where\(|getAll\(|\.collection\(COLLECTION\)\.get\(|\.(?:set|update|create|delete|commit)\(/, "the marker reads more than one record by id, or writes");
+  assert.match(code, /return record\.entries\.some\(\(entry\) => entry\.kind === "deprioritise"\);/);
+});
+
+test("MARKER: it answers one boolean, true only for a Deprioritise flag, through the reader it is handed", async () => {
+  const { needsAnAdminFirst } = await loadTs(MARKER_HOME);
+  const flag = (id, kind) => ({ id, kind, about: OTHER_ABOUT, reason: REASON, setByUid: "zach", setByName: "Zach Levin", setAt: AT, lookAgainOn: "2099-03-17" });
+  const records = {
+    none: undefined,
+    deprioritise: { uid: "amara", entries: [flag("markerflag01", "deprioritise")] },
+    among: { uid: "amara", entries: [flag("markerflag01", "prioritise"), flag("markerflag02", "record"), flag("markerflag03", "deprioritise")] },
+    prioritise: { uid: "amara", entries: [flag("markerflag01", "prioritise")] },
+    record: { uid: "amara", entries: [flag("markerflag01", "record")] },
+    earlier: { uid: "amara", flagged: true, reason: OLD_REASON, byUid: "zach", byName: "Zach Levin", at: AT },
+    empty: { uid: "amara", entries: [] },
+  };
+  const expected = { none: false, deprioritise: true, among: true, prioritise: false, record: false, earlier: false, empty: false };
+  for (const [name, data] of Object.entries(records)) {
+    const asked = [];
+    const snap = () => ({ exists: data !== undefined, data: () => structuredClone(data) });
+    const db = { collection: (collection) => ({ doc: (id) => ({ path: `${collection}/${id}`, get: async () => (asked.push(["db", `${collection}/${id}`]), snap()) }) }) };
+    const tx = { get: async (ref) => (asked.push(["tx", ref.path]), snap()) };
+    assert.equal(await needsAnAdminFirst(db, "amara"), expected[name], name);
+    assert.equal(await needsAnAdminFirst(db, "amara", tx), expected[name], name);
+    assert.deepEqual(asked, [["db", "memberConductFlags/amara"], ["tx", "memberConductFlags/amara"]], `${name}: read by id, through the reader handed`);
+  }
+});
+
+test("MARKER: every answer that carries it is given only after the showing is recorded, and when it cannot be, none is", () => {
+  const code = (path) => TREE.get(path).code;
+  // The refusal records first and throws when it cannot; a showing is recorded before the admins it names are read.
+  const first = code("lib/applications/intakes/decide/adminFirst.ts");
+  const between = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+  const waits = between(first, "export async function waitsForAnAdmin", "export async function refuseForAnAdmin");
+  assert.match(waits, /if \(roleOnIntake\(actor, access\) === "admin"\) return false;\s*return needsAnAdminFirst\(db, uid, tx\);/, "an admin is asked the marker, or the transaction's reader is not used");
+  const refuse = between(first, "export async function refuseForAnAdmin", "export async function showMarker");
+  assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') > -1, "the refusal records no showing");
+  assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') < refuse.indexOf("adminFirstRefusal("), "the refusal is worded before its showing is recorded");
+  assert.match(refuse, /if \(!shown\) throw new Error\(/);
+  const show = between(first, "export async function showMarker", "async function adminsNamedFor");
+  assert.ok(show.indexOf("await recordConductFlagMarkerShown(") > -1 && show.indexOf("await recordConductFlagMarkerShown(") < show.indexOf("adminsNamedFor("));
+  assert.match(show, /if \(!recorded\) return null;/);
+  // On a screen: what the caller may read first, never an admin, then the marker, then the showing, then the answer.
+  const markers = code("lib/applications/intakes/decide/adminFirstMarkers.ts");
+  for (const [name, read, where] of [
+    ["markerOnApplication", "await readIntakeApplication(db, user, termId, intakeId, uid)", '"application"'],
+    ["markersOnReadyToSend", "await readReadyToSend(db, user, termId, intakeId)", '"ready-to-send"'],
+  ]) {
+    const fn = between(markers, `export async function ${name}(`);
+    const steps = [read, '.role === "admin") return { ok: true, value: { marker: null } };', "needsAnAdminFirst(db, ", `await showMarker(db, user, `, "if (!shown) return NOT_SHOWN;", "marker: { "].map((step) => [step, fn.indexOf(step)]);
+    for (const [step, at] of steps) assert.ok(at > -1, `${name} no longer does ${step}`);
+    for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `${name} does ${steps[i][0]} before ${steps[i - 1][0]}`);
+    assert.ok(fn.includes(where), `${name} records the wrong place`);
+  }
+  assert.equal(markers.split("marker: { ").length - 1, 2, "an answer carries the marker outside the two recorded ones");
+  // A deciding writer asks inside its transaction, after who may and before any write, and answers through the refusal.
+  for (const [path, { does }] of FLAG_READERS) {
+    if (does !== "decides") continue;
+    const writer = code(path);
+    const tx = writer.indexOf("runTransaction(");
+    const may = writer.indexOf("if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);");
+    const asks = writer.indexOf("if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;");
+    const answers = writer.indexOf("if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);");
+    assert.ok(tx > -1 && may > tx && asks > may && answers > asks, `${path}: the marker is not asked inside the transaction after who may, or not answered through the refusal`);
+    assert.doesNotMatch(writer.slice(tx, asks), /\btx\.(?:set|update|create|delete)\(/, `${path} writes before it asks whether an admin decides it`);
+    assert.equal(writer.split("WAITS_FOR_AN_ADMIN").length - 1, 3, `${path} returns or answers the waiting refusal somewhere else`);
+    assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);
+  }
+  // A route answers what its function answers, and nothing beside it; the view-as guard first; no GET.
+  for (const [path, { does }] of FLAG_READERS) {
+    if (does !== "shows-route") continue;
+    const route = code(path);
+    assert.doesNotMatch(route, /export (async )?function GET/);
+    assert.ok(route.indexOf("assertNotImpersonating()") > -1 && route.indexOf("assertNotImpersonating()") < route.indexOf("getCurrentUser()"));
+    const answers = [...route.matchAll(/NextResponse\.json\((\{[^}]*\})/g)].map((m) => m[1]);
+    assert.deepEqual(answers, ["{ error: found.error }", "{ marker: found.value.marker }"], `${path} answers more than the marker`);
+    assert.match(route, /const found = await markers?On(?:Application|ReadyToSend)\(db, user, roundId, programmeId(?:, uid)?\);/);
+  }
+});
+
+test("MARKER: the combined form's review and decisions never ask it, and no other file does", () => {
+  for (const [path, file] of TREE) {
+    if (!file.found) continue;
+    for (const tree of ["lib/applications/review/", "features/applications/review/", "lib/applications/decide/", "app/api/admissions/rounds/"]) {
+      assert.ok(!path.startsWith(tree), `${path}: the combined form's review reaches a flag or the marker`);
+    }
+  }
+  const callers = [...TREE].filter(([, file]) => /\b(?:needsAnAdminFirst|waitsForAnAdmin|refuseForAnAdmin|showMarker)\(/.test(file.code)).map(([path]) => path).sort();
+  assert.deepEqual(callers, [
+    "lib/applications/intakes/decide/adminFirst.ts",
+    "lib/applications/intakes/decide/adminFirstMarkers.ts",
+    "lib/applications/intakes/decide/interview.ts",
+    "lib/applications/intakes/decide/sendOne.ts",
+    "lib/applications/intakes/decide/store.ts",
+    "lib/firestore/conductFlagMarker.ts",
+  ]);
 });
 
 /** The mutating handlers a route file exports, in every form Next accepts, and the forms the scan cannot read. */
@@ -950,7 +1149,8 @@ test("HANDLER: opening a record records who, whose, where and when first, then a
   const { w, route, openings } = await flagWorld();
   const opened = await w.call("rowan", route.open.POST, { uid: "amara" });
   assert.equal(opened.status, 200);
-  assert.deepEqual(Object.keys(opened.body).sort(), ["entries", "openings"]);
+  assert.deepEqual(Object.keys(opened.body).sort(), ["entries", "openings", "shown"]);
+  assert.deepEqual(opened.body.shown, [], "nobody has been shown the marker about Amara");
   assert.equal(opened.body.entries[0].reason, REASON);
   assert.equal(opened.body.entries[0].setByName, "Zach Levin");
   assert.deepEqual(opened.body.openings.map((each) => [each.byName, each.count, each.where]), [["Rowan Hale", 1, ["record"]]], "this opening is not in its own answer");

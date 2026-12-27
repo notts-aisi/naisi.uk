@@ -15,6 +15,7 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
 import { INTAKE_DECISIONS_COLLECTION } from "../staffCollections";
 import { termRefusesWrites } from "../writable";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { claimEmailResult, finishAfterSend, releaseEmail, releaseEmailMayHaveGone, type StillStands } from "./emailMarker";
 import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from "./facts";
 import { applyHandOver, planHandOver } from "./handOver";
@@ -60,6 +61,8 @@ import type { Done, Refusal } from "./store";
  *
  *  - the caller is not a decider of this intake, or it is their own
  *    application (`canDecide`): "Not found", whatever the reason;
+ *  - the decision waits for an admin and the caller is not one
+ *    (`./adminFirst.ts`): 403 with the marker's words, the showing recorded;
  *  - the term takes no writes;
  *  - nothing is waiting to be sent, because nothing was decided, it is on
  *    hold, or what is decided was sent already;
@@ -201,12 +204,14 @@ export async function sendDecision(
   if (!isIdPart(uid) || !isIdPart(intakeId)) return { ok: false, status: 404, error: NOT_FOUND_ERROR };
   const refuse = (status: Refusal["status"], error: string): Refusal => ({ ok: false, status, error });
 
-  return db.runTransaction(async (tx): Promise<Done<SentDecision> | SendRefusal> => {
+  const result = await db.runTransaction(async (tx): Promise<Done<SentDecision> | SendRefusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
+    // Then whether an admin decides this one (`./adminFirst.ts`), for a send and "Offer and send now" alike: nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
@@ -412,6 +417,9 @@ export async function sendDecision(
       },
     };
   });
+  // The showing is recorded before the refusal that carries the marker is answered.
+  if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+  return result;
 }
 
 /**

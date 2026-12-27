@@ -1404,6 +1404,20 @@ export const ROUTES = {
         "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Which of a lead's own Ready to send rows show the marker: a view-as session is refused first, then the session (401). Who may ask is asked as Ready to send's own GET asks it, and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (the lead with a row an admin decides alone and without one, an admin, a reviewer, the lead of another intake, a member, the showing recorded first and the refusal when it cannot be) are executed by tests/intake-admin-first.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Whether one application shows the marker: a view-as session is refused first, then the session (401). Who may ask is asked as the application's own GET asks it, and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (the lead and a reviewer with and without the marker, an admin, the lead of another intake, a member, the applicant, the showing recorded first and the refusal when it cannot be) are executed by tests/intake-admin-first.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": {
     GET: {
       expect: signedIn(404),
@@ -6910,6 +6924,15 @@ function noIntakeHere(what) {
   };
 }
 
+/** The marker asked about the world's programmes: as `noIntakeHere`, and its real answers are executed by tests/intake-admin-first.test.mjs. */
+function noIntakeToMark(what) {
+  const why = `${what}: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one "Not found", nothing is recorded, and the real answers are executed by tests/intake-admin-first.test.mjs.`;
+  return {
+    another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+    theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+  };
+}
+
 /** An admin's alone, decided on the session before anything is read; `admin` is what an admin meets next. */
 function adminAlone(what, admin) {
   return {
@@ -7291,6 +7314,8 @@ export const REAL_ROUTES = {
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready": { GET: noIntakeHere("Ready to send and what goes with it") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": { GET: noIntakeHere("Ready to send and what goes with it") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": { POST: noIntakeToMark("Which of a lead's Ready to send rows show the marker") },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker": { POST: noIntakeToMark("Whether one application shows the marker") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test": { POST: bodyFirst("Then the intake's deciders alone, from the term.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse": { POST: bodyFirst("Then an admin alone, from the term: the intake's lead is told \"Not found\" as everybody else is.") },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/stage-emails": { GET: noIntakeHere("The five groups of an intake's applicants and the emails sent to them") },

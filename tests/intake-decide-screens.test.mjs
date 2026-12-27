@@ -18,12 +18,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
 
+/** The stylesheets the marker's pill and notice and an admin's Flags card beside the decision bring with them. */
+const ADMIN_FIRST_STYLES = ["./Chip.module.css", "./Notice.module.css", "./AdminsOnly.module.css", "./ConfirmDialog.module.css", "./Dropdown.module.css", "./EmptyState.module.css", "./FlagForm.module.css", "./FlagsCard.module.css", "./Input.module.css", "./MayReadLine.module.css", "./ResponsiveSelect.module.css", "./MemberText.module.css"];
+
 const { loadTs } = createLoader({
   stubs: new Map([
     ["server-only", "export {};"],
     ["next/link", "export default (props) => globalThis.__decideH('a', { href: props.href, 'aria-label': props['aria-label'] }, props.children);"],
     // The decide panel's "Invite to interview" dialog draws the kit's radio rows and time field too.
-    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css"].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+    ...["./intakeReview.module.css", "./decide.module.css", "./Select.module.css", "./Button.module.css", "./Modal.module.css", "./OptionRow.module.css", "./TimeField.module.css", ...ADMIN_FIRST_STYLES].map((path) => [path, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ]),
 });
 globalThis.__decideH = createElement;
@@ -123,8 +126,11 @@ describe("Ready to send", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "features", "applications", "intakeReview", "ReadyToSendScreen.tsx"), "utf8");
     assert.match(source, /<HydratedUiButton\s+type="button"\s+variant=\{ticked\.length === 0 \? "secondary" : "primary"\}\s+disabled=\{busy \|\| ticked\.length === 0\}/);
     // Its words are told how many rows could go, whether ticked or not: the rows a box can tick.
-    assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(canSend\)\.length\)\}/);
-    assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => canSend\(row\) && !off\.includes\(row\.uid\)\);/);
+    // CHANGED ON PURPOSE: a row an admin decides alone is shown to a lead with the marker and has no tick, so the rows
+    // a box can tick are `sendable`: `canSend`, not waiting for an admin, and none while the marker's answer failed.
+    assert.match(source, /const sendable = \(row: ReadyRow\) => canSend\(row\) && !waitsForAdmin\(row\) && adminFirst\.state !== "failed";/);
+    assert.match(source, /\{sendNowWords\(ticked\.length, view\.ready\.filter\(sendable\)\.length\)\}/);
+    assert.match(source, /const ticked = view\.ready\.filter\(\(row\) => sendable\(row\) && !off\.includes\(row\.uid\)\);/);
     // Rows nobody can send (a kind not yet tested): the same.
     const untested = pressOf(view({ ready: [row({ tested: false })], sendable: 0 }));
     assert.match(untested, /class="btn secondary md"/);

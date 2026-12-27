@@ -18,8 +18,11 @@ import {
   type OverPlaces,
 } from "@/lib/applications/intakes/decide/model";
 import { reversalTemplate } from "@/lib/applications/intakes/decide/words";
+import Notice from "@/components/ui/Notice";
+import { AN_ADMIN_DECIDES, askAbout } from "@/lib/applications/intakes/decide/adminFirstWords";
 import AssessmentBlock from "./AssessmentBlock";
 import InterviewDialog from "./InterviewDialog";
+import type { AdminFirst } from "./useAdminFirst";
 import OutcomeEmailBox from "./OutcomeEmailBox";
 import { toldOf } from "./ReadyToSendScreen";
 import { DecideError, loadPanel, loadSentOffer, offerNow, reverseDecision, saveDecision } from "./decideClient";
@@ -53,13 +56,34 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * message. A send past the places asks "Send anyway?" as Ready to send does.
  * A place that was sent shows the day it asked to be answered by and "Read
  * the email", the email as it went.
+ *
+ * AN ADMIN DECIDES SOME APPLICATIONS ALONE. For the lead, the panel waits for
+ * the marker's answer (`adminFirst`, asked by the page through a POST that
+ * records each showing) before it draws anything that decides; with the
+ * marker it draws "An admin decides this one." and the admins to ask IN PLACE
+ * OF every control that decides (an outcome, On hold, Decline, Clear, Met and
+ * its notes, Invite to interview, Offer and send now, Add to Ready to send),
+ * and what was already sent stays readable. When the answer could not be had
+ * it draws the read's failure and Try again, and nothing that decides. The
+ * server refuses each of those presses anyway (`decide/adminFirst.ts`).
  */
 
 const FIRST_FOUR: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
 const AFTER_INTERVIEW: DecideOutcome[] = ["accept", "waiting-list", "suggest", "not-this-time"];
 const AFTER_WAITING_LIST: DecideOutcome[] = ["accept", "suggest", "not-this-time"];
 
-export default function DecidePanel({ api, uid }: { api: string; uid: string }) {
+export default function DecidePanel({
+  api,
+  uid,
+  adminFirst,
+  retryAdminFirst,
+}: {
+  api: string;
+  uid: string;
+  /** Whether an admin decides this one, for a lead; "clear" for an admin. Until it has come, nothing that decides is drawn. */
+  adminFirst?: AdminFirst;
+  retryAdminFirst?: () => void;
+}) {
   const [panel, setPanel] = useState<PanelView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -160,6 +184,29 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   }
 
   if (!panel) return <section className={styles.panel}><p className={review.note}>{error ?? "Loading."}</p></section>;
+  // Nothing that decides is drawn until the marker's answer has come; when it could not be had, the read's failure and Try again.
+  if (adminFirst?.state !== "clear" && adminFirst?.state !== "marked") {
+    return (
+      <section className={styles.panel}>
+        {adminFirst?.state === "failed" ? (
+          <>
+            <p className={review.error} role="alert">
+              {adminFirst.error}
+            </p>
+            {retryAdminFirst ? (
+              <HydratedButton type="button" className={styles.outcome} onClick={retryAdminFirst}>
+                Try again
+              </HydratedButton>
+            ) : null}
+          </>
+        ) : (
+          <p className={review.note}>Loading.</p>
+        )}
+      </section>
+    );
+  }
+  // An admin decides this one: what was sent stays readable, and the marker is drawn in place of every control that decides.
+  const decides = adminFirst.state === "clear";
 
   const wasDecline = panel.outcome === "decline";
   // What became of the last send's email, said as the other sends on these screens say it.
@@ -167,6 +214,11 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   const choices = panel.state === "interview-sent" ? AFTER_INTERVIEW : panel.state === "waiting-list" ? AFTER_WAITING_LIST : FIRST_FOUR;
   const met = panel.interview.metOn !== null;
   const canChoose = panel.state === "open" || panel.state === "waiting-list" || (panel.state === "interview-sent" && met);
+  const meetingLine = panel.meeting ? (
+    <p className={review.note}>
+      {panel.meeting.when}, {panel.meeting.mode === "in-person" ? `in person: ${panel.meeting.place}` : `remote: ${panel.meeting.link}`}
+    </p>
+  ) : null;
 
   function confirm() {
     if (picked === "hold") {
@@ -191,7 +243,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
     <section className={styles.panel} aria-label="Decide">
       <h2 className={styles.title}>Decide</h2>
 
-      {panel.secondPlace ? (
+      {panel.secondPlace && decides ? (
         <p className={review.note}>
           They already hold a place on another course this term. Accepting them is a second place: you can decide it, and only an admin can send it, with a message to them.
         </p>
@@ -258,20 +310,25 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
         <>
           {panel.state === "waiting-list" ? (
             <p>
-              On the waiting list since {panel.waitingListOn ?? "they were told"}. {emailLine} Choose what happens next, or invite them to interview.
+              On the waiting list since {panel.waitingListOn ?? "they were told"}. {emailLine}
+              {decides ? " Choose what happens next, or invite them to interview." : null}
             </p>
           ) : null}
-          {panel.state === "interview-sent" ? (
+          {panel.state === "interview-sent" && !decides ? (
+            <div className={styles.stack}>
+              <p>
+                Invited {panel.interview.invitedOn ?? ""}. {emailLine}
+              </p>
+              {meetingLine}
+            </div>
+          ) : null}
+          {panel.state === "interview-sent" && decides ? (
             <div className={styles.stack}>
               <p>
                 Invited {panel.interview.invitedOn ?? ""}. {emailLine}
                 {met ? null : " Mark them as met when you have talked, then choose what happens next."}
               </p>
-              {panel.meeting ? (
-                <p className={review.note}>
-                  {panel.meeting.when}, {panel.meeting.mode === "in-person" ? `in person: ${panel.meeting.place}` : `remote: ${panel.meeting.link}`}
-                </p>
-              ) : null}
+              {meetingLine}
               <label className={review.radio}>
                 <input type="checkbox" checked={met} disabled={busy} onChange={() => void act(() => saveDecision(api, uid, { kind: "met", notes }).then(() => undefined), "Saved.")} />
                 Met
@@ -290,7 +347,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
 
           {panel.waiting && panel.outcome ? (
             <p>
-              Waiting in Ready to send: <strong>{OUTCOME_LABEL[panel.outcome]}</strong>. Choose again to change it.
+              Waiting in Ready to send: <strong>{OUTCOME_LABEL[panel.outcome]}</strong>.{decides ? " Choose again to change it." : null}
             </p>
           ) : null}
           {panel.hold ? (
@@ -300,6 +357,13 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
             </p>
           ) : null}
 
+          {adminFirst.state === "marked" ? (
+            <Notice tone="warning" title={AN_ADMIN_DECIDES}>
+              {askAbout(adminFirst.admins)}
+            </Notice>
+          ) : null}
+          {decides ? (
+          <>
           <div className={styles.outcomes}>
             {choices.map((outcome) => (
               <HydratedButton
@@ -419,6 +483,8 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
               <span className={review.note}>This one sends straight away, from its own dialog, and emails {panel.firstName || "them"}.</span>
             </div>
           ) : null}
+          </>
+          ) : null}
         </>
       )}
       {inviting ? (
@@ -448,7 +514,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           }}
         />
       ) : null}
-      {panel.offer ? (
+      {panel.offer && decides ? (
         <Modal open={confirming} onClose={() => setConfirming(false)} ariaLabel={OFFER_DIALOG.title(panel.name)} width="md" sheet>
           {(dismiss) => (
             <div className={styles.dialog}>

@@ -522,6 +522,10 @@ const USES_THE_ROLE = new Map([
     "asks roleOnIntake whether the caller is an admin, to hold a second place to an admin's own send; the decision to send at all is asked of canDecide, which refuses the caller's own application",
   ],
   [
+    "src/lib/applications/intakes/decide/adminFirst.ts",
+    "asks roleOnIntake only whether the caller is an admin, whom a decision that waits for an admin never refuses; it is asked inside each deciding transaction after canDecide, which refuses the caller's own application, so nobody who may not decide reaches it, and it shows no application",
+  ],
+  [
     "src/lib/applications/intakes/formAccess.ts",
     "asks isDecider whether the caller may edit an intake's own QUESTIONS (a decider of that intake); no application is read, shown or decided on this path, so there is no applicant to leave out",
   ],

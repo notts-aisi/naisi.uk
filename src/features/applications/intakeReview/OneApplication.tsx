@@ -12,8 +12,12 @@ import { ordinal } from "@/lib/applications/intakes/review/ordinal";
 import type { DeciderApplicationView, QuestionView, ReviewerApplicationView, SectionView } from "@/lib/applications/intakes/review/project";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import AccessRequirementsBlock from "@/features/applications/review/AccessRequirementsBlock";
+import Chip from "@/components/ui/Chip";
+import Notice from "@/components/ui/Notice";
+import { AN_ADMIN_DECIDES, TALK_TO_AN_ADMIN_FIRST, adminFirstLine } from "@/lib/applications/intakes/decide/adminFirstWords";
 import DecidePanelSlot from "./DecidePanelSlot";
 import { useAccessMarkers } from "./useAccessMarkers";
+import { useAdminFirst } from "./useAdminFirst";
 import { saveReview, ReviewError } from "./reviewClient";
 import styles from "./intakeReview.module.css";
 import { HydratedButton } from "@/components/ui/Hydrated";
@@ -70,6 +74,7 @@ function mean(values: number[]): string | null {
 
 export default function OneApplication({ application, api, back, admin = false }: Props) {
   const markers = useAccessMarkers(api, admin);
+  const { adminFirst, retry } = useAdminFirst(api, application.uid, admin);
   const marker = own(markers, application.uid) ?? null;
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(application.sections.flatMap((s) => s.questions.filter((q) => q.myScore !== null).map((q) => [q.key, q.myScore as number]))),
@@ -123,12 +128,18 @@ export default function OneApplication({ application, api, back, admin = false }
       </Link>
       <div className={styles.head}>
         <h1 className={styles.headName}>{application.name || "No name"}</h1>
+        {adminFirst.state === "marked" ? <Chip tone="warning">{TALK_TO_AN_ADMIN_FIRST}</Chip> : null}
         <span className={styles.muted}>
           {application.sentLine} · {application.courseName}
           {application.place !== null ? ` ranked ${ordinal(application.place)}` : ""}
           {decider ? ` · ${application.email}` : ""}
         </span>
       </div>
+      {adminFirst.state === "marked" ? (
+        <Notice tone="warning" title={AN_ADMIN_DECIDES}>
+          {adminFirstLine(adminFirst.admins)}
+        </Notice>
+      ) : null}
 
       <div className={styles.split}>
         <main className={styles.main}>
@@ -318,7 +329,7 @@ export default function OneApplication({ application, api, back, admin = false }
                   </details>
                 ))}
               </section>
-              <DecidePanelSlot application={application} api={api} />
+              <DecidePanelSlot application={application} api={api} admin={admin} adminFirst={adminFirst} retryAdminFirst={retry} />
             </>
           ) : null}
         </aside>

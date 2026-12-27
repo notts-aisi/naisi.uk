@@ -54,6 +54,12 @@ export const loadPanel = (api: string, uid: string) => call<{ panel: PanelView }
 export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
+/**
+ * Which of the caller's own Ready to send rows show "Talk to an admin first", and the admins to ask; null when none
+ * does. A POST, because the server records the showing before it answers. Asks for no ids: the server works them out.
+ */
+export const loadReadyAdminFirst = async (api: string) =>
+  (await call<{ marker: { uids: string[]; admins: string[] } | null }>(`${decideApiOf(api)}/ready/marker`, "POST")).marker;
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
 /** "Read the email": a place's email as that person was sent it, kept when it went or drawn from today's words. */
 export const loadSentOffer = (api: string, uid: string) => call<SentEmailView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");

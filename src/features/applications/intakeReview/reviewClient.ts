@@ -57,6 +57,13 @@ export const changeReviewer = (api: string, change: { add: string } | { remove: 
 export const letThrough = (api: string, uid: string, anyway = false) =>
   call<{ ok: true }>(`${api}/applications/${encodeURIComponent(uid)}/let-through`, "POST", anyway ? { anyway: true } : undefined);
 
+/**
+ * Whether "Talk to an admin first" is shown on one application, for its lead or a reviewer: null, or the admins to
+ * ask. A POST, because the server records each showing before it answers.
+ */
+export const loadAdminFirst = async (api: string, uid: string): Promise<{ admins: string[] } | null> =>
+  (await call<{ marker: { admins: string[] } | null }>(`${api}/applications/${encodeURIComponent(uid)}/marker`, "POST")).marker;
+
 /** Where there is an access-requirements answer to open, for an admin: the marker's words by applicant. Says nothing of the content. */
 export const loadAccessMarkers = async (api: string): Promise<Record<string, string>> => {
   const found = await call<{ markers: Record<string, { label: string }> }>(`${api}/access-markers`, "GET");

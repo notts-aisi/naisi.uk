@@ -29,6 +29,11 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * skipped, with the sentence its send would be refused with, and is never
  * counted towards the places question.
  *
+ * A ROW WHOSE DECISION WAITS FOR AN ADMIN, sent by somebody who is not one,
+ * is refused by its own send (`./adminFirst.ts`, the showing recorded) and
+ * counted as skipped, with the marker's sentence as its refusal. The screen
+ * never ticks one; a list of ids made by hand meets the refusal.
+ *
  * PLACES ARE COUNTED FIRST. When the acceptances this press would send would
  * take the places held past the number set on the intake, nothing is sent:
  * the answer is the question ("That’s 13 offers for 12 places. Send

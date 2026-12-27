@@ -779,6 +779,16 @@ const NOT_COVERED = {
     coverWhen:
       "When an admin screen adds a course to a term, because from then on an intake made here is one applicants can be sent to.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker": {
+    reason:
+      "Whether an admin decides one application alone, asked by its page for the intake's lead or a reviewer: the showing recorded before the answer, the same answer for an admin and for nobody flagged, and the refusal when it cannot be recorded are executed by tests/intake-admin-first.test.mjs against the in-memory store, with the real route, as every kind of caller. The lead's page in tests/e2e-emulators/lead.spec.mjs asks it on every application it opens, and its seed holds no flag, so the spec meets only the answer with no marker.",
+    coverWhen: "When the emulator seed holds a person with a Deprioritise flag who applied to an intake, and a spec opens that application as its lead and as a reviewer.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": {
+    reason:
+      "Which of a lead's Ready to send rows an admin decides alone, worked out on the server from the lead's own list: the showing recorded before the answer, nothing recorded for an admin or a list with nobody flagged, and the refusal when it cannot be recorded are executed by tests/intake-admin-first.test.mjs against the in-memory store, with the real route.",
+    coverWhen: "When the emulator seed holds a person with a Deprioritise flag whose decision waits in an intake's Ready to send, and a spec opens that list as the intake's lead.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/intake/start-from": {
     reason:
       "Course hub: an admin's press that starts an intake from its course's intake on an earlier per-course term (its dates moved on to the term, its places, how people join and its weeks; nothing about a person), only into an intake with nothing of those set. Who may, what it copies, what it refuses to overwrite and what it leaves to be checked are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real route and writers.",

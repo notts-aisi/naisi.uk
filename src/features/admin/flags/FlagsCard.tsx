@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import AdminsOnly from "@/components/ui/AdminsOnly";
 import Button from "@/components/ui/Button";
@@ -18,6 +19,7 @@ import {
   type FlagOpeningView,
   type FlagRecordView,
 } from "@/lib/firestore/memberConductFlags";
+import { TALK_TO_AN_ADMIN_FIRST } from "@/lib/applications/intakes/decide/adminFirstWords";
 import { FLAG_TONES } from "./flagTones";
 import FlagForm from "./FlagForm";
 import { changeFlag, openRecord, readChoices, removeFlag } from "./flagCalls";
@@ -28,6 +30,10 @@ type Props = {
   /** The person's name as the record's heading says it. */
   name: string;
   firstName: string;
+  /** Where the card is drawn: the person's record (the default), or beside an application's decision. Each opening is recorded so. */
+  from?: "record" | "application";
+  /** The person's record in the admin area, linked from the card when it is drawn somewhere else. */
+  recordHref?: string;
 };
 
 const WHERE_WORDS: Record<FlagOpeningView["where"][number], string> = {
@@ -61,8 +67,16 @@ const at = (iso: string | null) => (iso ? new Date(iso) : null);
  *
  * MemberItem does not draw it on the admin's own record; the routes refuse
  * that record too.
+ *
+ * It is drawn beside an application's decision as well, for an admin alone
+ * (`from="application"`), on every application whether a flag exists or not,
+ * closed, so drawing it says nothing; there Open is recorded as opened from
+ * an application, and the card links to the person's record.
+ *
+ * Apart from the admins' openings it lists who was shown the marker about
+ * the person (a lead or a reviewer deciding on an application), by day.
  */
-export default function FlagsCard({ uid, name, firstName }: Props) {
+export default function FlagsCard({ uid, name, firstName, from = "record", recordHref }: Props) {
   const ids = useId();
   const [view, setView] = useState<FlagRecordView | null>(null);
   const [opening, setOpening] = useState(false);
@@ -78,7 +92,7 @@ export default function FlagsCard({ uid, name, firstName }: Props) {
     setOpening(true);
     setProblem(null);
     try {
-      setView(await openRecord(uid));
+      setView(await openRecord(uid, from));
       setSavedClosed(false);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Could not open the flags.");
@@ -236,10 +250,34 @@ export default function FlagsCard({ uid, name, firstName }: Props) {
             </ul>
           </div>
 
+          {view.shown.length > 0 && (
+            <div className={styles.openings}>
+              <h3 className={`meta ${styles.openingsTitle}`}>Shown “{TALK_TO_AN_ADMIN_FIRST}”</h3>
+              <p className={styles.quiet}>Leads and reviewers deciding on {firstName}’s applications see this, and never the flags.</p>
+              <ul className={styles.openingList}>
+                {view.shown.map((shown) => (
+                  <li key={`${shown.byName}-${shown.day}`} className={styles.opening}>
+                    <span className={styles.openingName}>{shown.byName}</span>
+                    <span className={styles.openingWhen}>
+                      {shown.day ? flagDayWords(shown.day) : "A day not recorded"}
+                      {shown.count > 1 ? `, ${shown.count} times` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <p className={styles.quiet}>
             {firstName} can ask to see their flags. Removing one deletes its words. The list of openings stays.
           </p>
         </>
+      )}
+
+      {recordHref && (
+        <Link className={styles.recordLink} href={recordHref}>
+          Open {firstName}’s record
+        </Link>
       )}
 
       {form && (

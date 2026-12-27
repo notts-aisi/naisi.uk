@@ -9,6 +9,7 @@ import type { IntakeDecisionDoc } from "../review/decision";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
 import { termRefusesWrites } from "../writable";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "./adminFirst";
 import { finalWasSent, interviewIsOpen, readDecisionFacts } from "./facts";
 import {
   ALREADY_SENT_NO_CHANGE,
@@ -37,7 +38,8 @@ import { OUTCOME_KIND_LABEL } from "./words";
  * waits in Ready to send.
  *
  * ONE TRANSACTION, everything asked inside it from what it read: who may
- * (`canDecide`, "Not found" for anybody else), whether the term takes writes,
+ * (`canDecide`, "Not found" for anybody else), whether the decision waits for
+ * an admin (`./adminFirst.ts`, refused to anybody else), whether the term takes writes,
  * that the application was sent, that nothing final has been sent on it (an
  * application on the waiting list may be invited), that the decision has room
  * for another send, that the day and time are still to come, and that the
@@ -100,12 +102,14 @@ export async function inviteToInterview(
   const { uid, message, meeting } = invite;
   if (!isIdPart(uid) || !isIdPart(intakeId)) return refuse(404, NOT_FOUND_ERROR);
 
-  return db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
+  const result = await db.runTransaction(async (tx): Promise<Done<SentDecision> | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const facts = await readDecisionFacts(db, tx, termSnap, termId, intakeId, uid);
     if (!facts) return refuse(404, NOT_FOUND_ERROR);
     // WHO MAY, from the entry this transaction read: a decider of this intake, never on their own application.
     if (!canDecide(actor, facts.access, { termId, intakeId, uid })) return refuse(404, NOT_FOUND_ERROR);
+    // Then whether an admin decides this one (`./adminFirst.ts`): nothing is written.
+    if (await waitsForAnAdmin(db, tx, actor, facts.access, uid)) return WAITS_FOR_AN_ADMIN;
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
@@ -196,4 +200,7 @@ export async function inviteToInterview(
       },
     };
   });
+  // The showing is recorded before the refusal that carries the marker is answered.
+  if (result === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
+  return result;
 }
