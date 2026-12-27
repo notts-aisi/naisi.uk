@@ -8,9 +8,10 @@ import styles from "./outcome.module.css";
 /**
  * ONE OUTCOME, DRAWN AS THE CARD A PERSON MEETS: a place, a meeting, another
  * course, an invitation, the waiting list, not this time, or (with no card at
- * all) closed. A place given back is the line that says so, and nothing more. A meeting with a day and a time shows them, in London time,
- * with the place or the link; the waiting list says what its email says, and
- * nothing more.
+ * all) closed. A place given back is the line that says so, and nothing
+ * more. A meeting with a day and a time shows them, in London time, with the
+ * place or the link; the waiting list says what its email says, and nothing
+ * more.
  *
  * It is handed what `readOutcomeCard` read from the person's own record and
  * draws exactly that: the decider's words are plain text (`AnswerText`, never

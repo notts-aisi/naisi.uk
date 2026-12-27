@@ -29,7 +29,8 @@ import styles from "../../applications.module.css";
  * own application, one card by outcome is drawn in the named place
  * (`OutcomeSlot`), above their answers; a `result` that cannot be read draws
  * nothing and the sentence stays. A place says it in its own head; a place
- * they gave back says that alone, without the sentence. An invitation to an intake joined by
+ * they gave back says that alone, without the sentence. An invitation to an
+ * intake joined by
  * invitation has no application, so its page is the card alone.
  *
  * In `(public)` for the combined form's reason (a pending account must reach
