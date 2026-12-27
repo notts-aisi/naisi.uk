@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prepareElsewhereTest, recordElsewhereTest, sendElsewhereTest } from "@/lib/applications/intakes/placing/elsewhere";
+import { sendElsewhereTest } from "@/lib/applications/intakes/placing/elsewhere";
+import { prepareElsewhereTest, recordElsewhereTest } from "@/lib/applications/intakes/placing/elsewhereTestRecord";
 import { ASK_REFUSAL } from "@/lib/applications/intakes/whenFree/words";
 import { NOT_DELIVERED_ME, testAddressFor } from "@/lib/applications/intakes/testDestination";
 import { idsOk, notFound } from "@/lib/applications/intakes/review/routeKit";

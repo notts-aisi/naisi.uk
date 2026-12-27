@@ -1,9 +1,6 @@
 import "server-only";
 import { FieldValue, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
 import WhenFreeReminderEmail from "@/emails/WhenFreeReminderEmail";
-import { own } from "@/lib/applications/keys";
-import { isId } from "@/lib/applications/normalise";
-import { formRef } from "@/lib/applications/repo";
 import { CAMPUS_LABEL } from "@/lib/courses/campusWords";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { sendEmail } from "@/lib/email/send";
@@ -14,19 +11,12 @@ import { freeAskAtCap, freeAskCapOf, normalizeFreeAsk } from "@/lib/firestore/co
 import { filterSuppressed } from "@/lib/firestore/suppression";
 import { goByNameOf } from "@/lib/names/staffName";
 import { TEST_SUBJECT_MARK } from "../confirmationWords";
-import { isDecider } from "../access";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
-import { WORDS_MOVED_OUTCOME as WORDS_MOVED } from "../decide/model";
-import { NO_INTAKE_TO_TEST, NO_SETTINGS_TO_TEST } from "../decide/outcomeRecord";
-import { normaliseIntakeSettings } from "../normalise";
-import { readTerm } from "../view";
 import { freeConfirmUrl } from "../whenFree/ask";
 import { countedLength, noGroupPossible, type FreePerson } from "../whenFree/counts";
 import { readPlacingWeeks } from "../whenFree/read";
 import { ASK_REFUSAL, leftOutLines } from "../whenFree/words";
-import { termRefusesWrites } from "../writable";
 import { ELSEWHERE_SAMPLE, elsewhereEmail } from "./elsewhereEmail";
-import { ELSEWHERE_TEST_KIND, elsewhereFingerprint, elsewhereTestIsCurrent } from "./elsewhereTest";
+import { elsewhereTested } from "./elsewhereTestRecord";
 import { ELSEWHERE_REFUSAL } from "./words";
 
 /**
@@ -53,7 +43,9 @@ import { ELSEWHERE_REFUSAL } from "./words";
  *     go only when the email did not go.
  *
  * TRANSACTIONAL (`tests/notification-classification.test.mjs`), as "Ask N
- * people" is: owed to the person by the press, about their own place.
+ * people" is: owed to the person by the press, about their own place. The
+ * test that comes first is sent here and recorded by
+ * `./elsewhereTestRecord.ts`.
  */
 
 export type ElsewhereTally = { sent: number; justAsked: number; suppressed: number; held: number; failed: number };
@@ -90,13 +82,6 @@ async function claim(db: Firestore, input: { runId: string; termId: string; inta
     );
     return true;
   });
-}
-
-/** Whether somebody has tested the email as it is worded now, for this intake: its settings, read by id. */
-export async function elsewhereTested(db: Firestore, termId: string, intakeId: string): Promise<boolean> {
-  if (!isId(termId) || !isIdPart(intakeId)) return false;
-  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId)).get();
-  return snap.exists && elsewhereTestIsCurrent(normaliseIntakeSettings(snap.id, snap.data()));
 }
 
 export async function askElsewhere(db: Firestore, actor: SessionUser, termId: string, intakeId: string, uid: string, now: Date = new Date()): Promise<ElsewhereOutcome> {
@@ -194,37 +179,6 @@ export async function askElsewhere(db: Firestore, actor: SessionUser, termId: st
 // The test that comes first
 // ---------------------------------------------------------------------------
 
-async function readIntake(db: Firestore, tx: Transaction | null, termId: string, intakeId: string) {
-  if (!isId(termId) || !isIdPart(intakeId)) return null;
-  const termRef = formRef(db, termId);
-  const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId));
-  const [termSnap, settingsSnap] = tx ? await Promise.all([tx.get(termRef), tx.get(settingsRef)]) : await Promise.all([termRef.get(), settingsRef.get()]);
-  if (!termSnap.exists) return null;
-  const term = readTerm(termSnap.id, termSnap.data());
-  if (!term || term.kind !== "per-course") return null;
-  const entry = own(term.term.programmes, intakeId);
-  if (!entry) return null;
-  return { entry, settingsRef, settingsSnap, closed: termRefusesWrites(termSnap.data()) };
-}
-
-const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; reviewerUids: readonly string[] }) => ({
-  termId,
-  intakeId,
-  leadUid: entry.leadUid,
-  reviewerUids: entry.reviewerUids,
-});
-
-export type PreparedElsewhereTest = { ok: false; status: 404 | 409; error: string } | { ok: true; fingerprint: string };
-
-/** Who may send the test (an admin or the intake's lead, `isDecider`, as every test of an intake's email). */
-export async function prepareElsewhereTest(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<PreparedElsewhereTest> {
-  const found = await readIntake(db, null, termId, intakeId);
-  if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-  if (found.closed) return { ok: false, status: 409, error: found.closed };
-  if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
-  return { ok: true, fingerprint: elsewhereFingerprint() };
-}
-
 /**
  * The test email, its subject marked, to the caller's own address: the
  * sample's first name and campus, and the confirm page's own address (the
@@ -241,27 +195,5 @@ export async function sendElsewhereTest(input: { to: string; byUid: string; term
     kind: "application-test",
     actorUid: input.byUid,
     referenceId: `${input.termId}__${input.intakeId}`,
-  });
-}
-
-/** Records the test after it went, asking again who may and whether the words are still the ones sent. */
-export async function recordElsewhereTest(
-  db: Firestore,
-  user: SessionUser,
-  termId: string,
-  intakeId: string,
-  sentWith: string,
-): Promise<{ ok: true } | { ok: false; status: 404 | 409; error: string }> {
-  return db.runTransaction(async (tx: Transaction) => {
-    const found = await readIntake(db, tx, termId, intakeId);
-    if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
-    if (found.closed) return { ok: false, status: 409, error: found.closed };
-    if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
-    if (elsewhereFingerprint() !== sentWith) return { ok: false, status: 409, error: WORDS_MOVED };
-    tx.update(found.settingsRef, {
-      [`emailTests.${ELSEWHERE_TEST_KIND}`]: { byUid: user.uid, at: FieldValue.serverTimestamp(), wording: sentWith, to: "me" },
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return { ok: true };
   });
 }

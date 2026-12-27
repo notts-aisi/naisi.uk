@@ -31,6 +31,8 @@ import { HOLD_REFUSAL } from "./words";
 
 export type HoldOutcome = { ok: true; held: boolean } | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
+const refuse = (status: 400 | 403 | 404 | 409, error: string): HoldOutcome => ({ ok: false, status, error });
+
 export async function setHeldBack(
   db: Firestore,
   actor: SessionUser,
@@ -54,9 +56,10 @@ export async function setHeldBack(
   const settingsRef = db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(reading.termId, reading.intakeId));
   return db.runTransaction(async (tx: Transaction): Promise<HoldOutcome> => {
     const [termSnap, settingsSnap] = await Promise.all([tx.get(formRef(db, reading.termId)), tx.get(settingsRef)]);
-    if (!termSnap.exists || !settingsSnap.exists) return { ok: false, status: 404, error: ASK_REFUSAL.notHere };
-    const closed = termRefusesWrites(termSnap.data());
-    if (closed) return { ok: false, status: 409, error: closed };
+    if (!termSnap.exists || !settingsSnap.exists) return refuse(404, ASK_REFUSAL.notHere);
+    const stored = termSnap.data();
+    const closed = termRefusesWrites(stored);
+    if (closed) return refuse(409, closed);
     const current = heldBackOf((settingsSnap.data() ?? {}).heldBack);
     if (held) {
       if (current.has(uid)) return { ok: true, held: true };
