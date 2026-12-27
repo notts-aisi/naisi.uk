@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { HydratedButton } from "@/components/ui/Hydrated";
 import type { PreviewView } from "@/lib/applications/intakes/decide/read";
 import { OFFER_DIALOG } from "@/lib/applications/intakes/decide/model";
 import styles from "./decide.module.css";
@@ -26,9 +27,9 @@ export default function OutcomeEmailBox({ email, heading, clipped = false }: { e
         <div className={styles.between}>
           {heading ? <span className={styles.eyebrow}>{heading}</span> : <span />}
           {clipped && !open ? (
-            <button type="button" className={styles.textButton} onClick={() => setOpen(true)}>
+            <HydratedButton type="button" className={styles.textButton} onClick={() => setOpen(true)}>
               {OFFER_DIALOG.readAll}
-            </button>
+            </HydratedButton>
           ) : null}
         </div>
       ) : null}
