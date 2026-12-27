@@ -523,8 +523,8 @@ export default function PeopleInGroups({ view, views, show = "columns" }: Props)
 
   // The card's own group is left out of its menu: moving somebody to where they are does nothing.
   const moveOptions = useCallback(
-    (row: AllocRow, columnId: string): DropdownOption[] => menuOptions(row, groups, seated, columnId === POOL ? null : columnId),
-    [groups, seated],
+    (row: AllocRow, columnId: string): DropdownOption[] => menuOptions(row, groups, seated, columnId === POOL ? null : columnId, view.perCourse === true),
+    [groups, seated, view.perCourse],
   );
 
   // -------------------------------------------------------------------------
@@ -1133,6 +1133,7 @@ export default function PeopleInGroups({ view, views, show = "columns" }: Props)
       onTakeOff={() => {
         if (subject.kind === "row") setTakingOff(subject.row.uid);
       }}
+      takeOffLabel={view.perCourse === true ? words.TAKE_OFF_COURSE : words.TAKE_OFF}
       onStopFacilitating={(group) => {
         if (subject.kind === "row") void stopFacilitating(subject.row.uid, group);
       }}

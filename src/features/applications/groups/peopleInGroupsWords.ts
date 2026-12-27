@@ -181,6 +181,9 @@ export function moveOptionWords(name: string, count: number, capacity: number | 
 /** The menu's last choice, for a seat still on the run. */
 export const TAKE_OFF = "Take off the run…";
 
+/** The same choice on an intake's course, where the one question asks which it is and why. */
+export const TAKE_OFF_COURSE = "Take off the course…";
+
 /**
  * Why the allocate route did not move somebody, from its reason's code, in a
  * sentence: "Pat Doe wasn’t moved: Group A is full." A move made mid-term

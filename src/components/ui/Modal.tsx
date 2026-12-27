@@ -26,8 +26,8 @@ type Props = {
    * dialog pushed, where calling `onClose` directly would leave it behind.
    */
   children: ReactNode | ((dismiss: () => void) => ReactNode);
-  /** `sm` = confirmations and single-field prompts; `md` = forms. */
-  width?: "sm" | "md";
+  /** `sm` = confirmations and single-field prompts; `md` = forms; `lg` = a form laid out in two columns. */
+  width?: "sm" | "md" | "lg";
   /**
    * At phone width the panel rises from the bottom edge as a sheet, the
    * whole width of the screen; wider, it is centred like any other. Off
