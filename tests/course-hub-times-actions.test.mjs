@@ -768,3 +768,19 @@ describe("7. the page hands its controls what the records say, and each dialog s
     assert.match(page, /\.\.\.offer, publishOpens: hubPageOpens\(perCourse, "groups\/publish"\)/);
   });
 });
+
+describe("8. a group dialog's buttons in the kit dialog's order", () => {
+  test("on a phone, where they stack, the one that acts comes first and Cancel beneath, as the kit's own dialog draws them", () => {
+    const actions = readFileSync(join(SRC, "features", "applications", "times", "TimesActions.tsx"), "utf8");
+    const flat = actions.replace(/\s+/g, " ");
+    assert.match(flat, /const stacked = useStackedButtons\(\);/);
+    assert.match(flat, /return <>\{stacked \? \[act, cancel\] : \[cancel, act\]\}<\/>;/);
+    // The kit decides when they stack, for its own dialog and for this one alike.
+    const hook = readFileSync(join(SRC, "components", "ui", "useStackedButtons.ts"), "utf8").replace(/\s+/g, " ");
+    assert.match(hook, /export function useStackedButtons\(\): boolean \{ return useSyncExternalStore\(subscribeStacked, stackedSnapshot, stackedServerSnapshot\); \}/);
+    assert.match(hook, /const STACKED = maxWidth\("sm"\);/);
+    const kit = readFileSync(join(SRC, "components", "ui", "ConfirmDialog.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.match(kit, /const stacked = useStackedButtons\(\);/);
+    assert.match(kit, /\{stacked \? \[main, quiet\] : \[quiet, main\]\}/);
+  });
+});

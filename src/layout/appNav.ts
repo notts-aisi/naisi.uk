@@ -804,7 +804,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     pages: [
       // Every programme a reader may open, and everything of a term's: its
       // page, its programmes' pages, and the term's own work beneath it.
-      { label: "Programmes", href: PROGRAMMES_PATH, match: isProgrammesPage, visible: ADMISSIONS, ownHead: true },
+      // Its tab reads "Courses": the page lists the courses and their terms.
+      { label: "Courses", href: PROGRAMMES_PATH, match: isProgrammesPage, visible: ADMISSIONS, ownHead: true },
       // The list of forms and the form editor, as they were.
       { label: "Application forms", href: FORMS_PATH, match: isApplicationFormsPage, visible: ADMISSIONS, ownHead: true },
       // The requests the people running a programme decide: in the admissions
@@ -817,7 +818,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     id: "courses",
     label: "Courses",
     pages: [
-      { label: "Courses", href: "/admin/courses", match: under("/admin/courses"), visible: (a) => a.isAdmin || a.canAuthorCourses, ownHeadAt: isCourseListOrPage },
+      // "Edit courses", as the menu names it: where a course's own content is edited.
+      { label: "Edit courses", href: "/admin/courses", match: under("/admin/courses"), visible: (a) => a.isAdmin || a.canAuthorCourses, ownHeadAt: isCourseListOrPage },
     ],
   },
   {

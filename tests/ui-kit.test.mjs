@@ -553,7 +553,10 @@ describe("asking before acting", () => {
     const source = read("components", "ui", "ConfirmDialog.tsx");
     assert.doesNotMatch(source, /size="sm"/, "a button under the 44px floor");
     // Drawn as they stand: the one that acts first below 36rem, the quiet one first wider.
-    assert.match(source, /const STACKED = maxWidth\("sm"\);/);
+    // CHANGED ON PURPOSE: when they stack is the kit's own hook, so a dialog that draws its own two buttons
+    // stacks them by the same width; the width itself is unchanged.
+    assert.match(read("components", "ui", "useStackedButtons.ts"), /const STACKED = maxWidth\("sm"\);/);
+    assert.match(source, /const stacked = useStackedButtons\(\);/);
     assert.match(source, /\{stacked \? \[main, quiet\] : \[quiet, main\]\}/);
   });
 

@@ -1326,6 +1326,13 @@ a.pill {
 }
 
 @media (max-width: 36rem) { /* --bp-sm */
+  /* The views of a group wrap onto a second line here, as the page's other rows of words and buttons do,
+     so none of them is cut off at the edge with no sign it is there. */
+  .tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
   .archivedCard {
     padding: var(--space-4);
   }

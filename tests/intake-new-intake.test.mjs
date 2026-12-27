@@ -963,6 +963,18 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     assert.match((await draw("zach", on(INTAKE))).text, /Applications have been opened\. They are opened and closed again on Settings\./);
   });
 
+  test("on a phone each step's Open is a touch target both ways, 44 by 44 however short its word", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(join(process.cwd(), "src", "features", "applications", "intakeSetUp", "setUp.module.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 48rem)"));
+    const rule = phone.slice(phone.indexOf(".checkRow > .textLink {"), phone.indexOf("}", phone.indexOf(".checkRow > .textLink {")));
+    assert.match(rule, /min-width: 2\.75rem;/);
+    assert.match(css.slice(css.indexOf(".textLink {"), css.indexOf("}", css.indexOf(".textLink {"))), /min-height: 2\.75rem;/);
+    // Each step's Open is the link the rule names, a child of its row.
+    fresh();
+    assert.match((await drawHome("zach")).html, /<li class="checkRow">(?:(?!<\/li>).)*<a href="[^"]+" class="textLink" aria-label="Open: [^"]+">Open<\/a><\/li>/s);
+  });
+
   test("what applicants will see says there is no limit when no number of places is set and people in a group is", async () => {
     fresh();
     world.db.poke(settingsPath(INTAKE_TWO), { peoplePerGroup: 6 });

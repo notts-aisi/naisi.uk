@@ -429,6 +429,19 @@ describe("2. the tabs", () => {
     assert.deepEqual(labels(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: false })).slice(0, 3), ["Home", "Review", "Ready to send"]);
   });
 
+  test("the bar, wider than its row, starts at Home whenever the current tab fits beside it, else just before the current tab", () => {
+    // A row 900 wide: People ends at 520, so the bar starts at Home and both are in view.
+    assert.equal(tabList.tabRowStart(900, { left: 440, right: 520 }, { left: 300 }), 0);
+    // Settings, the last of twelve, ends at 1300: the bar starts at the tab before it.
+    assert.equal(tabList.tabRowStart(900, { left: 1220, right: 1300 }, { left: 1120 }), 1120);
+    // Home itself, or the first tab past the row with nothing before it.
+    assert.equal(tabList.tabRowStart(900, { left: 0, right: 60 }, null), 0);
+    assert.equal(tabList.tabRowStart(300, { left: 400, right: 460 }, null), 400);
+    // The bar asks it with each place measured from the bar's own start.
+    const source = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeTabs.tsx"), "utf8").replace(/\s+/g, " ");
+    assert.match(source, /row\.scrollLeft = tabRowStart\( row\.clientWidth, \{ left: box\.left - from, right: box\.right - from \}, before \? \{ left: before\.getBoundingClientRect\(\)\.left - from \} : null, \);/);
+  });
+
   test("a combined form's bar is exactly as it was", () => {
     const lead = tabList.programmeTabs({ applications: 12, people: 8, groups: 3, canEdit: true, groupsOpen: true, weeks: 6 });
     assert.deepEqual(

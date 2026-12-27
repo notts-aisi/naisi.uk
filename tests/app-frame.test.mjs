@@ -314,15 +314,19 @@ describe("every admin page file belongs to exactly one page of one section", () 
     // the section, and holds a term's page and everything of the term's
     // beneath it (its programmes, its pooled applicants); Application forms
     // keeps the list of forms and the form editor.
-    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/x/pool"), "/admin/admissions/forms/x/pool").label, "Programmes");
+    // CHANGED ON PURPOSE: that page's tab reads "Courses" (it lists the courses and their terms), and the
+    // page that edits courses' content reads "Edit courses", as the menu names it. No address changes.
+    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/x/pool"), "/admin/admissions/forms/x/pool").label, "Courses");
     for (const path of ["/admin/admissions/programmes", "/admin/admissions/forms/x", "/admin/admissions/forms/x/programmes/p", "/admin/admissions/forms/x/programmes/p/overview", "/admin/admissions/forms/x/next-term"]) {
-      assert.equal(adminPageFor(adminSectionFor(path), path).label, "Programmes", path);
+      assert.equal(adminPageFor(adminSectionFor(path), path).label, "Courses", path);
     }
+    assert.equal(adminPageFor(adminSectionFor("/admin/courses/c1"), "/admin/courses/c1").label, "Edit courses");
+    assert.equal(adminPageFor(adminSectionFor("/admin/courses/c1"), "/admin/courses/c1").href, "/admin/courses");
     for (const path of ["/admin/admissions/forms", "/admin/admissions/forms/x/form", "/admin/admissions/forms/x/form/questions"]) {
       assert.equal(adminPageFor(adminSectionFor(path), path).label, "Application forms", path);
     }
     // A term's form named "form" is still the term's page, not the editor.
-    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/form"), "/admin/admissions/forms/form").label, "Programmes");
+    assert.equal(adminPageFor(adminSectionFor("/admin/admissions/forms/form"), "/admin/admissions/forms/form").label, "Courses");
     // The course pages are a section of their own.
     assert.equal(adminSectionFor("/admin/courses/c1/runs/r1").id, "courses");
     assert.equal(adminPageFor(adminSectionFor("/admin/admissions/x/appointments"), "/admin/admissions/x/appointments").label, "Older rounds");

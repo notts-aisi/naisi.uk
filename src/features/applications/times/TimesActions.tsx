@@ -4,6 +4,7 @@ import Link from "next/link";
 import { changeOnGroupPageWords, groupPagePath } from "@/lib/courses/groupPage/words";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useStackedButtons } from "@/components/ui/useStackedButtons";
 import Select from "@/components/ui/Select";
 import { DialogFrame } from "@/features/applications/editor/controls";
 import { PlusIcon } from "@/features/applications/editor/Icons";
@@ -296,7 +297,11 @@ function placesOf(text: string): number | null | undefined {
   return /^\d{1,3}$/.test(trimmed) ? Number(trimmed) : undefined;
 }
 
-/** Buttons at the foot of a dialog: Cancel, and the one that does it. */
+/**
+ * Buttons at the foot of a dialog: Cancel, and the one that does it. In the
+ * kit dialog's order: on a phone, where they stack, the one that does it
+ * first and Cancel beneath (`useStackedButtons`).
+ */
 function DialogButtons({
   confirm,
   busy,
@@ -310,16 +315,18 @@ function DialogButtons({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  return (
-    <>
-      <button type="button" className={shared.btn} onClick={onCancel} disabled={busy}>
-        {CANCEL}
-      </button>
-      <button type="button" className={kit.primary} onClick={onConfirm} disabled={busy || disabled}>
-        {busy ? SAVING : confirm}
-      </button>
-    </>
+  const stacked = useStackedButtons();
+  const cancel = (
+    <button key="cancel" type="button" className={shared.btn} onClick={onCancel} disabled={busy}>
+      {CANCEL}
+    </button>
   );
+  const act = (
+    <button key="act" type="button" className={kit.primary} onClick={onConfirm} disabled={busy || disabled}>
+      {busy ? SAVING : confirm}
+    </button>
+  );
+  return <>{stacked ? [act, cancel] : [cancel, act]}</>;
 }
 
 /** What the route or the form said was wrong, read out at once. */

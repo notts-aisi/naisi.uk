@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { emailsFact, withEmails } from "@/lib/words/emails";
-import { maxWidth } from "@/theme/breakpoints";
 import Button from "./Button";
 import { Textarea } from "./Input";
 import Modal from "./Modal";
+import { useStackedButtons } from "./useStackedButtons";
 import styles from "./ConfirmDialog.module.css";
 
 /**
@@ -96,15 +96,6 @@ type Props = {
   problem?: string | null;
 };
 
-/** Below this width the buttons stack, the one that acts on top. */
-const STACKED = maxWidth("sm");
-const subscribeStacked = (onChange: () => void) => {
-  const mq = window.matchMedia(STACKED);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-};
-const stackedSnapshot = () => window.matchMedia(STACKED).matches;
-const stackedServerSnapshot = () => false;
 
 /**
  * ASKING BEFORE ACTING, ONE WAY: the site's confirm, in place of the
@@ -152,7 +143,7 @@ export default function ConfirmDialog({
   problem,
 }: Props) {
   const id = useId();
-  const stacked = useSyncExternalStore(subscribeStacked, stackedSnapshot, stackedServerSnapshot);
+  const stacked = useStackedButtons();
   const panelRef = useRef<HTMLElement>(null);
   // The press latch: a ref so a second press in the same moment sees it, and
   // state so the button is drawn waiting at once.

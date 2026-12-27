@@ -95,6 +95,18 @@ export type IntakeTabInput = {
   invitation?: boolean;
 };
 
+/**
+ * WHERE AN INTAKE'S BAR STARTS SCROLLED, when its tabs are wider than its
+ * row (each place measured from the bar's own start): at its start whenever
+ * the current tab ends within the row, so Home and the current tab are both
+ * in view; otherwise at the tab before the current one, so the current tab is
+ * in view with the way back beside it.
+ */
+export function tabRowStart(rowWidth: number, current: { left: number; right: number }, before: { left: number } | null): number {
+  if (current.right <= rowWidth) return 0;
+  return (before ?? current).left;
+}
+
 /** The tabs of the applications a course people join by invitation does not have. */
 const APPLICATIONS_TABS: ReadonlySet<string> = new Set(["review", "ready", "form"]);
 
