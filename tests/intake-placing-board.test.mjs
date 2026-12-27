@@ -856,10 +856,32 @@ describe("7. holding somebody back", () => {
     assert.equal((await allocate("tess", [{ uid: "ada", groupId: null }])).status, 200);
     view = await boardOf("tess");
     assert.deepEqual([view.people.ada.heldBack, view.people.ada.where], [false, "Not placed"]);
-    // On a combined form's run, nothing is read or written of any intake's holds.
+    // On a combined form's run, nothing of any intake's holds is written.
     world.db.seed(`courseApplications/${RUN.agi}__amara`, { ...row("amara", RUN.agi), fromForm: { roundId: ROUND, programmeId: AGI } });
     assert.equal((await allocate("zach", [{ uid: "amara", groupId: "agi-autumn-2026-monday__grp00001" }], { runId: RUN.agi })).status, 200);
     assert.deepEqual(Object.keys(heldOf()), ["ben"]);
+  });
+
+  test("a hold on somebody named a facilitator of a group that still meets counts for nothing, whatever their seat says", async () => {
+    reset(seed());
+    assert.equal((await hold("tess", { uid: "ada", held: true })).status, 200);
+    // Named Group Thu's facilitator with no seat in it (a facilitator's row, or none): the hold stays stored, and reads as none.
+    world.db.poke(`courseGroups/${G.thu}`, { facilitatorUids: ["ada"] });
+    let view = await boardOf("tess");
+    assert.ok(heldOf().ada, "still stored");
+    assert.deepEqual([view.people.ada.heldBack, view.heldBackLine], [false, null]);
+    assert.equal(choiceOf(view, "all").cards.ada.status.text, "Can make 1 of 4 groups", "not \"Held back\"");
+    // Seated in it as an appointment seats somebody who holds a place: the same.
+    world.db.seed(`courseEnrolments/${SPRING}__ada`, seat("ada", G.thu));
+    view = await boardOf("tess");
+    assert.deepEqual([view.people.ada.heldBack, view.people.ada.where], [false, "Group Thu"]);
+    // A group that no longer meets puts nobody in a group: the stored hold counts again.
+    world.db.poke(`courseGroups/${G.thu}`, { archived: true });
+    view = await boardOf("tess");
+    assert.deepEqual([view.people.ada.heldBack, view.people.ada.where], [true, "Held back"]);
+    // The one rule, as a table.
+    const holds = new Set(["x"]);
+    assert.deepEqual([modelLib.heldNow(holds, "x", false), modelLib.heldNow(holds, "x", true), modelLib.heldNow(holds, "y", false)], [true, false, false]);
   });
 
   test("refused for somebody in a group, somebody not holding a place, a body that does not say, and past fifty", async () => {

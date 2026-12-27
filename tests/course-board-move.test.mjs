@@ -767,10 +767,13 @@ describe("11. every board that places or moves through the allocate route asks t
   /**
    * EVERY CLIENT FILE THAT ASKS THE ALLOCATE ROUTE TO PLACE OR MOVE, each
    * with why. Found two ways, outside the route handlers themselves
-   * (`src/app/api`): a string or template ending `/allocate` (a file that
-   * posts to the route), and `place` or `placeTogether` taken from
-   * `useAllocation(` (a file that places through the hook). Both ways round:
-   * a file found and listed nowhere fails, and so does a listed file not found.
+   * (`src/app/api`): a string or template ending `/allocate`, or one that is
+   * the path's last part on its own (`"allocate"`, a path joined from parts),
+   * is a file that posts to the route; `place` or `placeTogether` taken from
+   * `useAllocation(` by destructuring, or called on a value bound from it or
+   * on the call itself, is a file that places through the hook. Both ways
+   * round: a file found and listed nowhere fails, and so does a listed file
+   * not found.
    */
   const ASKERS = {
     "features/courses/AllocationBoard.tsx": "the run's own board: places and moves through useAllocation's place",
@@ -783,26 +786,65 @@ describe("11. every board that places or moves through the allocate route asks t
     "features/courses/useAllocation.ts": "the hook the run's own board and People in groups place through: it sends what its caller pressed, after its caller asked",
   };
 
-  /** What each file under `src` does with the route, found from its code alone (comments never count). */
+  /** What one file's source does with the route, from its code alone (comments never count). */
+  function usesOfAllocate(source) {
+    const literals = [];
+    const code = stripSource(source, { literals });
+    const posts = literals.some((body) => /(?:^|\/)allocate\/?$/.test(body));
+    const bound = [...code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useAllocation\(/g)].map((match) => match[1]);
+    const places =
+      /\{[^{}]*\b(?:place|placeTogether)\b[^{}]*\}\s*=\s*useAllocation\(/.test(code) ||
+      /\buseAllocation\([^()]*\)\s*\.\s*(?:place|placeTogether)\b/.test(code) ||
+      bound.some((name) => new RegExp(String.raw`(?<![\w$.])${name.replace(/\$/g, "\\$")}\s*\.\s*(?:place|placeTogether)\b`).test(code));
+    return { posts, places };
+  }
+
+  /** What each file under `src` does with the route. */
   function callersOfAllocate() {
     const posts = [];
     const places = [];
     for (const full of walkSource(SRC)) {
       const file = relative(SRC, full).split("\\").join("/");
       if (file.startsWith("app/api/")) continue;
-      const literals = [];
-      const code = stripSource(readFileSync(full, "utf8"), { literals });
-      if (literals.some((body) => /\/allocate$/.test(body))) posts.push(file);
-      if (/\{[^{}]*\b(?:place|placeTogether)\b[^{}]*\}\s*=\s*useAllocation\(/.test(code)) places.push(file);
+      const uses = usesOfAllocate(readFileSync(full, "utf8"));
+      if (uses.posts) posts.push(file);
+      if (uses.places) places.push(file);
     }
     return { posts, places };
   }
+
+  test("the search finds every shape of asking the route, and nothing in a comment or another hook's use", () => {
+    const found = (source) => {
+      const uses = usesOfAllocate(source);
+      return [uses.posts, uses.places];
+    };
+    assert.deepEqual(found("await fetch(`/api/courses/runs/${encodeURIComponent(id)}/allocate`, { method: \"POST\" });"), [true, false], "a template ending /allocate");
+    assert.deepEqual(found("await fetch(`${base}/allocate`, { method: \"POST\" });"), [true, false], "a template on a base");
+    assert.deepEqual(found("await fetch([\"/api/courses/runs\", id, \"allocate\"].join(\"/\"), { method: \"POST\" });"), [true, false], "a path joined from parts");
+    assert.deepEqual(found("await fetch(\"/api/courses/runs/\" + id + \"/allocate/\", { method: \"POST\" });"), [true, false], "a path added up, with a trailing slash");
+    assert.deepEqual(found("const { data, place } = useAllocation(runId);"), [false, true], "destructured");
+    assert.deepEqual(found("const { placeTogether: together } = useAllocation(runId);"), [false, true], "destructured and renamed");
+    assert.deepEqual(found("const board = useAllocation(runId);\nawait board.place([]);"), [false, true], "a value bound from the hook");
+    assert.deepEqual(found("const board = useAllocation(runId);\nawait board . placeTogether([]);"), [false, true], "a value bound from the hook, spaced");
+    assert.deepEqual(found("await useAllocation(runId).place([]);"), [false, true], "the call itself");
+    assert.deepEqual(found("// await fetch(`/api/courses/runs/${id}/allocate`)\n/* useAllocation(runId).place([]) */"), [false, false], "a comment is not a use");
+    assert.deepEqual(found("const { data, publishAllocation } = useAllocation(runId);\nconst other = useOther();\nother.place([]);"), [false, false], "another hook's place, and the hook used for nothing that places");
+    assert.deepEqual(found("const label = \"Reallocate\"; const path = \"/admin/allocated\";"), [false, false], "a word that only contains it");
+    // A new board asking either way, joined path or bound hook, is found and listed nowhere: it fails the guard.
+    for (const source of ["fetch([\"/api/courses/runs\", id, \"allocate\"].join(\"/\"));", "const board = useAllocation(runId);\nboard.place([]);"]) {
+      const uses = usesOfAllocate(source);
+      assert.deepEqual(unlistedOf(uses.posts || uses.places ? ["features/courses/NewBoard.tsx"] : []), ["features/courses/NewBoard.tsx"], source);
+    }
+  });
+
+  /** The files found asking the route that no registry lists: each fails the guard. */
+  const unlistedOf = (found) => found.filter((file) => !(file in ASKERS || file in TRANSPORTS));
 
   test("every file that asks the route to place or move is listed with why, both ways round", () => {
     const { posts, places } = callersOfAllocate();
     const found = [...new Set([...posts, ...places])].sort();
     const listed = [...Object.keys(ASKERS), ...Object.keys(TRANSPORTS)].sort();
-    for (const file of found) assert.ok(file in ASKERS || file in TRANSPORTS, `${file} asks the allocate route to place or move: list it in ASKERS (and have it ask askMidTermMoves) or in TRANSPORTS, with why`);
+    for (const file of unlistedOf(found)) assert.fail(`${file} asks the allocate route to place or move: list it in ASKERS (and have it ask askMidTermMoves) or in TRANSPORTS, with why`);
     for (const file of listed) assert.ok(found.includes(file), `${file} is listed but no longer asks the allocate route anything: take it off`);
     for (const file of Object.keys(TRANSPORTS)) assert.ok(posts.includes(file) && !places.includes(file), `${file} is a transport: it posts, and places through nobody`);
     for (const [file, why] of [...Object.entries(ASKERS), ...Object.entries(TRANSPORTS)]) assert.ok(why.length > 20, `${file} says why`);

@@ -5971,7 +5971,7 @@ const PER_COURSE_READERS = new Map([
       doors: [],
       why:
         "a press on an intake's run that says which warnings it was shown: asks them again through askWarningsAgain and the " +
-        "placing reader's gate, with the intake's ids from intakeNamingRun; a press with no list reaches no term",
+        "placing reader's gate, with the intake's ids from intakeNamingRun; a press with no list reaches the terms only to ask whether an intake names the run",
     },
   ],
   [

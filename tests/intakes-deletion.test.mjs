@@ -580,7 +580,7 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.ok(batch.includes(`intakeDecisions/${TERM}__${INTAKE}__amara`), "the decision did not go with its application");
   });
 
-  test("her uid is taken off the asks she pressed for somebody else, of both kinds; each stays with the person asked, and nothing else in the collection is touched", async () => {
+  test("Amara's uid is taken off the asks Amara pressed for somebody else, of both kinds; each stays with the person asked, and nothing else in the collection is touched", async () => {
     const ask = (kind, uid, claimedByUid, byUid) => ({ kind, runId: RUN, termId: TERM, intakeId: INTAKE, uid, count: 1, day: "2027-01-10", dayCount: 1, claimedByUid, byUid });
     const seeded = world({
       over: {
