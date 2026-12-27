@@ -332,6 +332,40 @@ function placeDaysNow(
   return offerPromise({ week1, groupsGoOutOn, replyBy }, today);
 }
 
+/**
+ * A place's email as it would go to this person now, for the panel's confirm; null when it cannot be drawn (a copy of
+ * the site that does not know its own address), so the panel is still read and its press is refused as a send would be.
+ */
+function placeEmailFor(
+  termId: string,
+  intakeId: string,
+  course: string,
+  term: string,
+  settings: Pick<IntakeSettingsDoc, "outcomeWording"> | null,
+  displayName: string,
+  days: OfferDays,
+): PreviewView | null {
+  try {
+    const drawn = drawOutcome({
+      kind: "accept",
+      to: "",
+      termId,
+      intakeId,
+      course,
+      term,
+      message: "",
+      bookingLink: "",
+      otherCourse: "",
+      wording: settings?.outcomeWording.accept ?? null,
+      firstName: firstNameOf(displayName),
+      offer: days,
+    });
+    return previewOf(drawn.lines);
+  } catch {
+    return null;
+  }
+}
+
 /** An email as drawn, as a screen shows it: its words and nothing of where it goes. */
 function previewOf(lines: OutcomeLines): PreviewView {
   return {
@@ -643,24 +677,7 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       tested: fresh ? { on: fresh.at ? londonDayLabel(fresh.at) : null, byYou: fresh.byUid === user.uid } : null,
       untested: fresh ? null : testFirst(OUTCOME_KIND_LABEL.accept),
       blocked: days.ok ? null : days.error,
-      email: days.ok
-        ? previewOf(
-            drawOutcome({
-              kind: "accept",
-              to: "",
-              termId,
-              intakeId,
-              course: entry.name,
-              term: world.context.term.round.label,
-              message: "",
-              bookingLink: "",
-              otherCourse: "",
-              wording: world.settings?.outcomeWording.accept ?? null,
-              firstName: firstNameOf(app.displayName),
-              offer: days.days,
-            }).lines,
-          )
-        : null,
+      email: days.ok ? placeEmailFor(termId, intakeId, entry.name, world.context.term.round.label, world.settings, app.displayName, days.days) : null,
     };
   }
   // A place that was sent: its own day to reply by, and whether its email can be read again as it went.
