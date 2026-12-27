@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { courseEnrolmentId } from "@/lib/firestore/courseEnrolments";
+import { placeEndedCleared } from "@/lib/courses/takeOff/placeEnded";
 import type { SessionUser } from "@/lib/firebase/session";
 import { canReverseSentDecision } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, intakeApplicationId, isIdPart } from "../collections";
@@ -160,8 +161,9 @@ export async function reverseDecision(
       ],
       updatedAt: FieldValue.serverTimestamp(),
     });
-    // Their reply goes with their result, in the same write, so an old "I'm coming" never sits beside the next outcome.
-    tx.update(facts.appRef, { result: null, reply: null, updatedAt: FieldValue.serverTimestamp() });
+    // Their reply goes with their result, in the same write, so an old "I'm coming" never sits beside the next outcome;
+    // and so does a mark that staff ended the place, so a place sent again does not begin ended.
+    tx.update(facts.appRef, { result: null, reply: null, ...placeEndedCleared(), updatedAt: FieldValue.serverTimestamp() });
     if (withdraw) tx.update(withdraw, { result: null, updatedAt: FieldValue.serverTimestamp() });
     if (giveBack && rowRef && entry.runId) {
       tx.delete(rowRef);

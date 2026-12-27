@@ -166,6 +166,8 @@ export const NEEDS_NO_MESSAGE_FOR_A_DECLINE = "They were never told anything, so
 export const NOTHING_TO_SEND_AGAIN = "There is no email waiting to be sent again for this application.";
 /** A place's email is not sent again once the person has answered it on their own page. */
 export const ANSWERED_NO_RESEND = "They have already answered about this place on their page, so its email is not sent again.";
+/** A place's email is not sent again once staff have ended the place (taken off the course, or recorded as having left it). */
+export const ENDED_NO_RESEND = "Their place has ended, so its email is not sent again.";
 export const NOT_DELIVERED_PREFIX = "The email did not go";
 
 /**

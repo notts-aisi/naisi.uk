@@ -2585,7 +2585,10 @@ not link to it (`placingHoldOf`), and the staff view of when people are free
 leaves them out of its count, its rows and "Ask N people"
 (`readPlacingWeeks`). On the Offers view its Place pill reads "Left" or
 "Taken off", red, with who recorded it and when, and sorts with the
-declined (`placeStandsOf`).
+declined (`placeStandsOf`). It awaits no reply, so Email by stage's
+"Accepted, no reply yet" leaves it out; its email is not sent again
+(`ENDED_NO_RESEND`, said in Ready to send in place of the button); and
+reversing the decision clears the mark with the result and the reply.
 
 **The admin screens for a term, a course and its intakes.** All of them are
 an admin's. The Programmes page makes a term (`POST /api/admissions/forms/terms`)

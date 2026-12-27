@@ -92,6 +92,11 @@ const whenFree = await w.lib("applications", "intakes", "whenFree", "read.ts");
 const whenFreeView = await w.lib("applications", "intakes", "whenFree", "view.ts");
 const askLib = await w.lib("applications", "intakes", "whenFree", "ask.ts");
 const offersLib = await w.lib("applications", "intakes", "decide", "offers.ts");
+const stageView = await w.lib("applications", "intakes", "stageEmail", "view.ts");
+const stagePress = await w.lib("applications", "intakes", "stageEmail", "press.ts");
+const readyLib = await w.lib("applications", "intakes", "decide", "read.ts");
+const resendLib = await w.lib("applications", "intakes", "decide", "resend.ts");
+const reverseLib = await w.lib("applications", "intakes", "decide", "reverse.ts");
 const deletion = await w.lib("firestore", "accountDeletion.ts");
 const templates = await w.lib("surveys", "templates.ts");
 const items = await w.lib("surveys", "items.ts");
@@ -1130,19 +1135,43 @@ describe("9. the doors, and the lines by each reason box", () => {
     door.open = true;
     sheetNow().buttons[0].props.onClick();
     assert.deepEqual([door.open, door.refreshed], [false, 1]);
+
+    // Closed by Escape or the dimmed page WHILE the press is going: the sheet's handlers are the ones it held when the
+    // press went. Closing reads nothing again (nothing has happened yet); the press then answers into a shut door, and
+    // the door's effect reads the page again at once, since no sheet is left to show the sentence on.
+    door.open = true;
+    const held = handlers();
+    held.close();
+    assert.deepEqual([door.open, door.said, door.refreshed], [false, null, 1]);
+    held.done(said);
+    const effect = () => {
+      if (doorLib.answeredWhileShut(door.open, door.said)) door.refreshed += 1;
+    };
+    effect();
+    assert.deepEqual([door.open, door.refreshed], [false, 2], "the page is read again once the press has gone");
+    // The effect asks for nothing while the sheet is open on what the press came to, nor before any press.
+    assert.deepEqual([doorLib.answeredWhileShut(true, said), doorLib.answeredWhileShut(false, null)], [false, false]);
+    // And the door runs that effect on its own state.
+    const doorCode = readFileSync(new URL("../src/features/courses/takeOff/TakeOffDoor.tsx", import.meta.url), "utf8");
+    assert.match(doorCode, /useEffect\(\(\) => \{\s*if \(answeredWhileShut\(open, said\)\) router\.refresh\(\);\s*\}, \[open, said, router\]\);/);
   });
 
-  test("the mark that a place ended is written in one file, and only the take-off and putting back reach its writers", () => {
+  test("the mark that a place ended is written in one file, and only the take-off, putting back and a reversal reach its writers", () => {
     const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "src");
     const all = [...walkSource(SRC)].map((file) => [relative(SRC, file).split(sep).join("/"), readFileSync(file, "utf8")]);
     // Writing the field: `placeEnded:` as a key of a write. The model, the reader and the card name it otherwise.
     const writing = all.filter(([, code]) => /\bplaceEnded:\s*(?:\{|FieldValue)/.test(code)).map(([file]) => file);
     assert.deepEqual(writing, ["lib/courses/takeOff/placeEnded.ts"]);
     const reaching = all
-      .filter(([, code]) => /from "@\/lib\/courses\/takeOff\/placeEnded"/.test(code) && /\b(?:endPlace|clearEndedPlace)\b/.test(code))
+      .filter(([, code]) => /from "@\/lib\/courses\/takeOff\/placeEnded"/.test(code) && /\b(?:endPlace|clearEndedPlace|placeEndedCleared)\b/.test(code))
       .map(([file]) => file)
       .sort();
-    assert.deepEqual(reaching, ["app/api/courses/runs/[runId]/allocate/route.ts", "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts"]);
+    assert.deepEqual(reaching, [
+      "app/api/courses/runs/[runId]/allocate/route.ts",
+      "app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
+      // A reversal clears it with the result and the reply.
+      "lib/applications/intakes/decide/reverse.ts",
+    ]);
   });
 
   test("the Groups tab's card menu reads Take off the course on an intake, and the run's words on a combined form", () => {
@@ -1351,5 +1380,67 @@ describe("10. a place staff ended is held by nobody for placing, and the Offers 
       [words.endedLine("left", null, "Tue 16 Feb"), words.endedLine("taken-off", "Tess Okoro", null), words.endedLine("left", null, null)],
       ["On Tue 16 Feb", "By Tess Okoro", null],
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. An ended place awaits no reply, is not emailed again, and does not outlive a reversal
+// ---------------------------------------------------------------------------
+
+describe("11. an ended place awaits no reply, its email is not sent again, and a reversal takes the mark with the place", () => {
+  test("Email by stage: Accepted, no reply yet leaves out a place staff ended, in its count and in who a send reaches", async () => {
+    fresh();
+    // Amara and Dev were sent a place and have not answered it (staff placed them all the same).
+    for (const uid of ["amara", "dev"]) world.db.poke(appPath(uid, INTAKE), { reply: null });
+    const count = async () => (await stageView.readStageView(world.db, sessionOf("tess"), TERM, INTAKE, NOW)).value.groups.find((group) => group.id === "accepted-no-reply").count;
+    const before = await count();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    assert.equal(await count(), before - 1);
+    // A send to the group: tested first, then sent; it reaches Dev and not Amara.
+    const words = { subject: "About your place, {first name}", body: "Hi {first name},\n\nplease tell us about your place: {link to their application}" };
+    const tested = await stagePress.pressStageTest(world.db, sessionOf("tess"), TERM, INTAKE, { group: "accepted-no-reply", words, draftId: null }, NOW);
+    assert.equal(tested.ok, true, JSON.stringify(tested));
+    world.mail.length = 0;
+    const sent = await stagePress.pressStageSend(world.db, sessionOf("tess"), TERM, INTAKE, { recordId: tested.value.recordId, group: "accepted-no-reply", words, only: "all" }, NOW);
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.deepEqual(world.mail.map((mail) => mail.to), ["dev@example.com"]);
+    // The other groups: none means holding a place. Started and in review or on hold need nothing sent, and Everyone
+    // who sent one still counts Amara, who did send one.
+    const groups = Object.fromEntries((await stageView.readStageView(world.db, sessionOf("tess"), TERM, INTAKE, NOW)).value.groups.map((group) => [group.id, group.count]));
+    assert.deepEqual(Object.keys(groups), ["started", "in-review", "on-hold", "accepted-no-reply", "everyone"]);
+    const stageGroups = await w.lib("applications", "intakes", "stageEmail", "groups.ts");
+    const ended = { uid: "x", stage: "sent", wasSent: true, resultOutcome: "accept", resultWasSent: true, invited: false, replyGiven: false, placeEnded: true, decision: null };
+    assert.deepEqual(stageGroups.groupsOf(ended, true), ["everyone"]);
+    assert.deepEqual(stageGroups.groupsOf({ ...ended, placeEnded: false }, true), ["accepted-no-reply", "everyone"]);
+  });
+
+  test("the email of a place that ended is not sent again, and Ready to send says why in place of its button", async () => {
+    fresh();
+    must((await takeOff("tess", "amara", { how: "taken-off", reason: REASON, survey: false })).body, "take Amara off");
+    const before = everything();
+    for (const who of ["tess", "zach"]) {
+      const refused = await resendLib.resendDecisionEmail(world.db, sessionOf(who), TERM, INTAKE, "amara", NOW);
+      assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, "Their place has ended, so its email is not sent again."], who);
+      const ready = await readyLib.readReadyToSend(world.db, sessionOf(who), TERM, INTAKE);
+      // In this world no place's email was marked as gone, so each is listed as not sent.
+      const notTheirs = (uid) => ready.value.emailNotSent.find((each) => each.uid === uid).notTheirs;
+      assert.equal(notTheirs("amara"), "Their place has ended, so its email is not sent again.", who);
+      // Somebody whose place stands is answered as before.
+      assert.equal(notTheirs("rahul"), "They have already answered about this place on their page, so its email is not sent again.", who);
+    }
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 2, "only the take-off's own emails");
+  });
+
+  test("a reversal clears the mark that the place ended in the write that clears the result and the reply", async () => {
+    fresh();
+    must((await takeOff("zach", "dev", { how: "left", reason: REASON, survey: false })).body, "Dev has left");
+    assert.equal(read(appPath("dev", INTAKE)).placeEnded.how, "left");
+    const reversed = await reverseLib.reverseDecision(world.db, sessionOf("zach"), TERM, INTAKE, "dev", { reason: "Decided again after they left.", message: "We have looked again at your application." }, NOW);
+    assert.equal(reversed.ok, true, JSON.stringify(reversed));
+    const application = read(appPath("dev", INTAKE));
+    assert.deepEqual([application.result, application.reply, "placeEnded" in application], [null, null, false]);
+    // So their own page carries no ended sentence over to whatever is sent next.
+    assert.equal(await mine.loadOwnApplicationPage(world.db, { uid: "dev", displayName: nameOf("dev") }, TERM, INTAKE, NOW).then((page) => page.outcome), null);
   });
 });

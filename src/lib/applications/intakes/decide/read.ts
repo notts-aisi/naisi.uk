@@ -29,6 +29,7 @@ import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
 import { finalWasSent, holdsAPlace, interviewIsOpen, lastSentOutcome, onWaitingListSince, pendingOutcome, waitingListIsOpen } from "./state";
 import {
   ANSWERED_NO_RESEND,
+  ENDED_NO_RESEND,
   EMAIL_KIND_OF,
   NOT_FOUND_ERROR,
   ONLY_THE_INVITED_COURSES_DECIDERS,
@@ -260,14 +261,17 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
         const invitedEntry = invited ? own(world.context.term.programmes, invited.intakeId) : undefined;
         const mayResend =
           invited === null || (invitedEntry !== undefined && canDecide(user, accessOfIntake(termId, invited.intakeId, invitedEntry), { termId, intakeId: invited.intakeId, uid: app.uid }));
-        // Refused as the resend refuses it: the invited course's, then a second place an admin's alone, then a place answered.
+        // Refused as the resend refuses it: the invited course's, then a second place an admin's alone, then a place staff
+        // ended, then a place answered.
         const notTheirs = !mayResend
           ? ONLY_THE_INVITED_COURSES_DECIDERS
           : entry?.second === true && role !== "admin"
             ? SECOND_PLACE_ADMIN_ONLY
-            : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
-              ? ANSWERED_NO_RESEND
-              : null;
+            : app.placeEnded !== null
+              ? ENDED_NO_RESEND
+              : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
+                ? ANSWERED_NO_RESEND
+                : null;
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });
       }
     }

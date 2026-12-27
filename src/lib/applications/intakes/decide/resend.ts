@@ -16,6 +16,7 @@ import { accessOfIntake } from "../review/world";
 import { readDecisionFacts } from "./facts";
 import {
   ANSWERED_NO_RESEND,
+  ENDED_NO_RESEND,
   EMAIL_KIND_OF,
   INTERVIEW_TIME_GONE_RESEND,
   NOTHING_TO_SEND_AGAIN,
@@ -51,7 +52,9 @@ import type { OutcomeEmailKind } from "./words";
  * Two of a send's own checks are asked again: a second place's email goes
  * again only from an admin, as it went at first (the intake's lead is told
  * `SECOND_PLACE_ADMIN_ONLY`); and a place's email is not sent again once the
- * person has answered it on their page, readable or not (`ANSWERED_NO_RESEND`).
+ * person has answered it on their page, readable or not (`ANSWERED_NO_RESEND`),
+ * nor once staff have ended the place (`placeEnded`, `ENDED_NO_RESEND`): they
+ * were already told it ended.
  *
  * A PLACE NEVER TELLS SOMEBODY A DAY THAT HAS PASSED OR A DAY THEY WERE NOT
  * TOLD. Whether its email may already have reached them is read off its
@@ -142,6 +145,8 @@ export async function resendDecisionEmail(
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // A second place is an admin's alone to send, again as at first.
     if (kind === "second-place" && roleOnIntake(actor, facts.access) !== "admin") return refuse(403, SECOND_PLACE_ADMIN_ONLY);
+    // A place staff ended (taken off the course, or recorded as having left it) is not emailed again: they were told it ended.
+    if (app.placeEnded) return refuse(409, ENDED_NO_RESEND);
     // A place the person has answered on their page is not emailed again; an answer that cannot be read is an answer.
     if (outcome === "accept" && (app.reply !== null || storedReplySaysAnswered((await tx.get(facts.appRef)).data()?.reply))) {
       return refuse(409, ANSWERED_NO_RESEND);

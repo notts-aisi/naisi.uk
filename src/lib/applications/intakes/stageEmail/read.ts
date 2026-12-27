@@ -110,6 +110,7 @@ export async function readPeople(db: Firestore, reader: Reader, open: StageOpen,
         resultWasSent: read.resultWasSent,
         invited: read.via === "invitation" && read.result?.outcome === "invitation",
         replyGiven: storedReplySaysAnswered(raw.reply),
+        placeEnded: read.placeEnded !== null,
         decision: decision
           ? {
               outcome: decision.outcome,

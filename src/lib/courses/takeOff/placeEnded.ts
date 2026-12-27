@@ -19,6 +19,9 @@ import { isId } from "@/lib/applications/keys";
  *    own application, so why stays on the course's History.
  *  - Putting them back on the run (the allocate route) CLEARS IT, in the
  *    transaction that puts their seat back, so the place counts again.
+ *  - Reversing the decision (`decide/reverse.ts`) CLEARS IT in the write that
+ *    clears the result and the reply: the mark goes with the place it marked,
+ *    so a place sent again does not begin ended (`placeEndedCleared`).
  *
  * PUTTING BACK NEVER MAKES A SECOND PLACE WITHOUT AN ADMIN. While the place
  * stood ended, the person may have been given one on another intake of the
@@ -107,4 +110,9 @@ export async function readEndedPlace(tx: Transaction, db: Firestore, at: IntakeO
  */
 export function clearEndedPlace(tx: Transaction, ended: EndedPlace, byUid: string): void {
   tx.update(ended.ref, { placeEnded: FieldValue.delete(), ...(ended.secondPlace ? { secondPlaceByUid: byUid } : {}) });
+}
+
+/** The field a reversal writes beside `result: null` and `reply: null`, in that one write: the mark goes with the place. */
+export function placeEndedCleared(): { placeEnded: FieldValue } {
+  return { placeEnded: FieldValue.delete() };
 }
