@@ -18,6 +18,8 @@ import WeekShown from "./WeekShown";
 import styles from "./free.module.css";
 
 const columnsOf = (days: readonly string[]): DayColumns => maskToColumns({ ...AVAILABILITY_GRID, days: [...days] }, AVAILABILITY_GRID);
+/** Whether a week has any time marked at all. */
+const hasTime = (days: readonly string[]): boolean => days.some((day) => /[1-9a-f]/i.test(day));
 const daysOf = (columns: DayColumns): string[] => columnsToMask(columns, AVAILABILITY_GRID).days;
 
 /** What the route answers: the record as it now stands, when the mark was made, or the refusal and the fresh week. */
@@ -40,6 +42,11 @@ type Answer = {
  * only if they changed it. A refusal says why in the line above the buttons,
  * in the route's own words; a week that moved since the page was drawn is
  * put on the page fresh, as When you're free does.
+ *
+ * A week with no time marked is never confirmed: the page opens with the
+ * painting grid already out (as "Change my week" opens it), and "Yes, this is
+ * right" cannot be pressed until a time is painted. Somebody who accepted an
+ * invitation was asked no week, so this is how they usually arrive.
  */
 export default function ConfirmFree({
   usual: drawn,
@@ -58,7 +65,10 @@ export default function ConfirmFree({
   const weekTitleId = useId();
   const [usual, setUsual] = useState<string[]>(drawn);
   const [columns, setColumns] = useState<DayColumns>(() => columnsOf(drawn));
-  const [editing, setEditing] = useState(false);
+  // Nothing marked yet: the grid opens painting, as "Change my week" would open it.
+  const [editing, setEditing] = useState(() => !hasTime(drawn));
+  // Only a press of "Change my week" moves the keyboard into the grid, never the page opening.
+  const pressedChange = useRef(false);
   const [said, setSaidCampuses] = useState<CampusAnswer>(saidAtFirst);
   const [campuses, setCampuses] = useState<CampusForm>(() => campusFormOf(saidAtFirst));
   const [campusMissing, setCampusMissing] = useState(false);
@@ -70,6 +80,7 @@ export default function ConfirmFree({
   const shown = useMemo(() => daysOf(columns), [columns]);
   const painted = shown.join("") !== usual.join("");
   const fromApplication = applicationWeek !== null && shown.join("") === applicationWeek.join("");
+  const nothingMarked = !hasTime(shown);
   const unsaved = painted || !sameTicks(campuses, campusFormOf(said));
 
   // Painting or ticks not yet sent are never lost silently: leaving asks first, in the browser's own words.
@@ -85,7 +96,7 @@ export default function ConfirmFree({
 
   // "Change my week" puts the keyboard in the painting grid it opened.
   useEffect(() => {
-    if (!editing) return;
+    if (!editing || !pressedChange.current) return;
     paintRef.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [editing]);
 
@@ -96,7 +107,7 @@ export default function ConfirmFree({
   }
 
   async function confirm() {
-    if (busy) return;
+    if (busy || nothingMarked) return;
     const body = usualRightBodyOf({ usual, shown, campuses });
     if (body === null) {
       setCampusMissing(true);
@@ -112,7 +123,7 @@ export default function ConfirmFree({
       if (res.ok && fresh && data?.confirmedAt) {
         setUsual(fresh.usual);
         setColumns(columnsOf(fresh.usual));
-        setEditing(false);
+        setEditing(!hasTime(fresh.usual));
         setSaidCampuses(fresh);
         setCampuses(campusFormOf(fresh));
         setConfirmedOn(londonDayLabel(new Date(data.confirmedAt)));
@@ -122,7 +133,7 @@ export default function ConfirmFree({
       if (fresh && res.status === 409) {
         setUsual(fresh.usual);
         setColumns(columnsOf(fresh.usual));
-        setEditing(false);
+        setEditing(!hasTime(fresh.usual));
       }
       setLine(data?.error ?? FREE_WORDS.notSaved);
     } catch {
@@ -180,11 +191,21 @@ export default function ConfirmFree({
         </p>
         <div className={styles.buttons}>
           {editing ? null : (
-            <HydratedUiButton type="button" variant="secondary" size="lg" fullWidth onClick={() => setEditing(true)} disabled={busy}>
+            <HydratedUiButton
+              type="button"
+              variant="secondary"
+              size="lg"
+              fullWidth
+              onClick={() => {
+                pressedChange.current = true;
+                setEditing(true);
+              }}
+              disabled={busy}
+            >
               {CHANGE_MY_WEEK}
             </HydratedUiButton>
           )}
-          <HydratedUiButton type="button" variant="primary" size="lg" fullWidth onClick={() => void confirm()} disabled={busy}>
+          <HydratedUiButton type="button" variant="primary" size="lg" fullWidth onClick={() => void confirm()} disabled={busy || nothingMarked}>
             {busy ? FREE_WORDS.saving : YES_THIS_IS_RIGHT}
           </HydratedUiButton>
         </div>

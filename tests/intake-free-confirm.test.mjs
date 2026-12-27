@@ -121,8 +121,10 @@ const seatPath = (uid) => `courseEnrolments/${RUN.agiSpring}__${uid}`;
 const rowPath = (uid) => `courseApplications/${RUN.agiSpring}__${uid}`;
 const HERE = `/applications/${TERM}/${INTAKE}/free`;
 
-/** The week Bea sent with her application: Tuesday and Thursday evenings. Her saved week starts as it. */
-const SENT_WEEK = week({ 2: [["17:00", "20:00"]], 4: [["17:00", "20:00"]] });
+/** The week Bea sent with her application: Monday afternoon and Friday morning. Her saved week starts as it. */
+const SENT_WEEK = week({ 1: [["13:00", "16:00"]], 5: [["10:00", "12:00"]] });
+/** A week Bea changes hers to: Saturday afternoon. */
+const CHANGED_WEEK = week({ 6: [["15:00", "18:00"]] });
 
 const accepted = (groupsBy = GROUPS_OUT) => ({
   outcome: "accept",
@@ -167,7 +169,7 @@ const sessionAt = (weekday, startTimeLocal, durationMinutes) => ({ weekday, star
  * offered one and has not answered, Cora gave hers back, Dina holds one on the run alone (an accepted row, no offer),
  * Ivy accepted an invitation, and Lena has a sent application that was not offered anything.
  */
-function seed({ groupsOut = GROUPS_OUT, mode = null, groups = [sessionAt(2, "18:00", 120)], published = false, over = {} } = {}) {
+function seed({ groupsOut = GROUPS_OUT, mode = null, groups = [sessionAt(4, "14:00", 120)], published = false, over = {} } = {}) {
   const base = applySeed({ intake: { week1: "2027-02-15" } });
   base[runPath()] = runDoc({
     label: "Spring 2027",
@@ -365,7 +367,7 @@ describe("2. what the page says", () => {
     assert.ok(!shown.includes("You confirmed this on"), "not confirmed yet");
     // The week, read only: seven days, the times as a list for a screen reader, nothing to press in it.
     for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) assert.ok(html.includes(`>${day}<`), day);
-    assert.ok(shown.includes("Tuesday, free 5pm to 8pm") && shown.includes("Thursday, free 5pm to 8pm"));
+    assert.ok(shown.includes("Monday, free 1pm to 4pm") && shown.includes("Friday, free 10am to 12pm"));
     assert.ok(!html.includes("Add times by typing instead"), "the painting grid waits for Change my week");
     assert.equal(html.match(/<button/g)?.length ?? 0, 2, "the two buttons and nothing else; the campus choices are inputs");
   });
@@ -380,10 +382,10 @@ describe("2. what the page says", () => {
     assert.equal(say(await lineFor({ mode: "in-person" })), "A session is 2 hours, on campus, at the same time each week.");
     assert.equal(say(await lineFor({ mode: "either" })), "A session is 2 hours, on campus, at the same time each week.");
     assert.equal(say(await lineFor({ mode: "online" })), "A session is 2 hours, online, at the same time each week.");
-    assert.equal(say(await lineFor({ groups: [sessionAt(2, "18:00", 90), sessionAt(4, "18:00", 90)] })), "A session is 90 minutes, on campus, at the same time each week.");
+    assert.equal(say(await lineFor({ groups: [sessionAt(1, "13:00", 90), sessionAt(5, "10:00", 90)] })), "A session is 90 minutes, on campus, at the same time each week.");
     assert.equal(say(await lineFor({ groups: [] })), "A session is on campus, at the same time each week.", "no group yet: no length known");
-    assert.equal(say(await lineFor({ groups: [sessionAt(2, "18:00", 90), sessionAt(4, "18:00", 120)] })), "A session is on campus, at the same time each week.", "groups that differ: no one length");
-    assert.equal(say(await lineFor({ groups: [sessionAt(2, "", 120)] })), "A session is on campus, at the same time each week.", "a group with no time yet says no length");
+    assert.equal(say(await lineFor({ groups: [sessionAt(1, "13:00", 90), sessionAt(5, "10:00", 120)] })), "A session is on campus, at the same time each week.", "groups that differ: no one length");
+    assert.equal(say(await lineFor({ groups: [sessionAt(1, "", 120)] })), "A session is on campus, at the same time each week.", "a group with no time yet says no length");
     assert.equal(say(await lineFor({ mode: "online", groups: [] })), null, "online with no length known: no line");
     reset(seed({ mode: "online", groups: [] }));
     const { html } = await draw(freePage, "bea");
@@ -424,7 +426,7 @@ describe("2. what the page says", () => {
   test("The times are from your application. only while the saved week reads exactly as the copy sent", async () => {
     reset(seed());
     assert.deepEqual((await load("bea")).applicationWeek, SENT_WEEK.days);
-    world.db.poke("availability/bea", { usualWeek: week({ 3: [["10:00", "12:00"]] }) });
+    world.db.poke("availability/bea", { usualWeek: CHANGED_WEEK });
     const moved = await draw(freePage, "bea");
     assert.ok(!text(moved.html).includes(words.FROM_YOUR_APPLICATION));
     assert.equal((await load("dina")).applicationWeek, null, "no application, no line");
@@ -448,11 +450,26 @@ describe("2. what the page says", () => {
     marked(t(3), { weekendCampuses: null });
     assert.equal((await load("bea")).confirmedOn, null, "a list not said");
     marked(t(3));
-    world.db.poke("availability/bea", { usualWeek: week({ 3: [["10:00", "12:00"]] }) });
+    world.db.poke("availability/bea", { usualWeek: CHANGED_WEEK });
     assert.equal((await load("bea")).confirmedOn, null, "the week changed since");
     // A place the run alone holds has no send on record: any mark that holds counts.
     world.db.seed("availability/dina", model.storedForm(model.withUsualRight({ ...model.emptyRecord(), mainCampus: "jubilee", weekdayCampuses: [], weekendCampuses: [] }, t(-30))));
     assert.equal((await load("dina")).confirmedOn, "Sun 13 Dec");
+  });
+
+  test("a week with no time marked opens painting, and Yes, this is right waits for a time to be painted", async () => {
+    reset(seed());
+    // Ivy accepted an invitation, which asks for no week: she has nothing saved.
+    assert.deepEqual((await load("ivy")).usual, model.emptyRecord().usualWeek.days);
+    const empty = text((await draw(freePage, "ivy")).html);
+    assert.ok(empty.includes(words.YES_THIS_IS_RIGHT), empty);
+    assert.ok(!empty.includes(words.CHANGE_MY_WEEK), "the grid is out already, as Change my week would put it");
+    const full = text((await draw(freePage, "bea")).html);
+    assert.ok(full.includes(words.CHANGE_MY_WEEK), "a week with time in it opens read only");
+    const source = readFileSync(join(ROOT, "src", "features", "applications", "applyIntake", "ConfirmFree.tsx"), "utf8");
+    assert.match(source, /useState\(\(\) => !hasTime\(drawn\)\)/, "opens painting on an empty week");
+    assert.match(source, /disabled=\{busy \|\| nothingMarked\}/, "the button waits for a time");
+    assert.match(source, /if \(busy \|\| nothingMarked\) return;/);
   });
 
   test("the loader hands on fields and no record: exactly these keys", async () => {
@@ -479,7 +496,7 @@ describe("3. what Yes, this is right sends", () => {
       weekdayCampuses: [],
       weekendCampuses: ["jubilee"],
     });
-    const changed = week({ 3: [["10:00", "12:00"]] }).days;
+    const changed = CHANGED_WEEK.days;
     assert.deepEqual(saveLib.usualRightBodyOf({ usual, shown: changed, campuses: form }).days, changed);
     assert.equal(saveLib.usualRightBodyOf({ usual, shown: usual, campuses: campusForm.campusFormOf({ mainCampus: null, weekdayCampuses: null, weekendCampuses: null }) }), null, "no main campus: the page asks for one");
     assert.equal(saveLib.USUAL_RIGHT_PATH, "/api/availability/usual/right");

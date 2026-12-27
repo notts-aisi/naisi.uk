@@ -128,21 +128,22 @@ function daysOf(runs) {
   return availability.encodeMask(columns, GRID);
 }
 
+/** The suite's own weeks and ticks: Monday afternoon and Friday morning, changed to a Tuesday evening; Sutton Bonington, with Jubilee on weekdays. */
 const USUAL = daysOf([
-  [2, 36, 44],
-  [4, 36, 44],
+  [1, 20, 32],
+  [5, 0, 8],
 ]);
-const CHANGED = daysOf([[3, 4, 12]]);
-const TICKS = { campus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: ["jubilee"] };
+const CHANGED = daysOf([[2, 28, 40]]);
+const TICKS = { campus: "sutton-bonington", weekdayCampuses: ["jubilee"], weekendCampuses: ["sutton-bonington"] };
 
 /** A record saved before the mark existed: a usual week, a main campus and both lists, and no mark. */
 const OLD_RECORD = (days = USUAL) => ({
   grid: { ...GRID },
   usualWeek: { ...GRID, days },
   weeks: {},
-  mainCampus: "jubilee",
+  mainCampus: "sutton-bonington",
   weekdayCampuses: [],
-  weekendCampuses: ["jubilee"],
+  weekendCampuses: ["sutton-bonington"],
   updatedAt: "2026-12-01T10:00:00.000Z",
 });
 
@@ -263,7 +264,7 @@ describe("the route, as every kind of caller", () => {
       assert.equal(res.body.confirmedAt, record.usualConfirmedAt, "the answer says when");
       assert.deepEqual(
         [record.mainCampus, record.weekdayCampuses, record.weekendCampuses],
-        ["jubilee", ["university-park"], ["jubilee"]],
+        ["sutton-bonington", ["jubilee"], ["sutton-bonington"]],
         "the three answers as ticked",
       );
       assert.deepEqual(res.body.availability.usual, USUAL, "the answer carries the record as it now stands");
@@ -279,7 +280,7 @@ describe("the route, as every kind of caller", () => {
     const record = recordOf();
     assert.deepEqual(record.usualWeek.days, CHANGED);
     assert.equal(record.usualConfirmedReading, CHANGED.join(""));
-    assert.deepEqual([record.weekdayCampuses, record.weekendCampuses], [["university-park"], []], "said, an empty list included");
+    assert.deepEqual([record.weekdayCampuses, record.weekendCampuses], [["jubilee"], []], "said, an empty list included");
     assert.deepEqual(model.usualMarkOf(record).lost, false);
   });
 
@@ -373,12 +374,26 @@ describe("the mark beside the other writers of the record", () => {
     assert.deepEqual(model.usualMarkOf(recordOf()), { confirmedAt: at, lost: false });
   });
 
-  test("a person with no record yet: confirming makes one, with the empty week and the ticks", async () => {
+  test("a week with no time marked is never confirmed: refused, and nothing written, the ticks included", async () => {
     asUser(person("pat", "member"));
     const empty = model.emptyRecord().usualWeek.days;
     const res = await press({ usual: empty, ...TICKS });
+    assert.deepEqual([res.status, res.body.error], [400, store.NOTHING_TO_CONFIRM]);
+    assert.equal(world.db.docs.has("availability/pat"), false, "no record is made");
+    // Nor by painting the week empty on the page.
+    world.db.docs.set("availability/pat", OLD_RECORD());
+    const emptied = await press({ usual: USUAL, days: empty, ...TICKS });
+    assert.equal(emptied.status, 400);
+    assert.deepEqual(recordOf().usualWeek.days, USUAL, "the week as it was");
+    assert.equal(recordOf().usualConfirmedAt, null, "no mark");
+  });
+
+  test("a person with no record yet: confirming a week they painted makes one, with the week and the ticks", async () => {
+    asUser(person("pat", "member"));
+    const empty = model.emptyRecord().usualWeek.days;
+    const res = await press({ usual: empty, days: CHANGED, ...TICKS });
     assert.equal(res.status, 200);
-    assert.equal(recordOf().usualConfirmedReading, empty.join(""));
-    assert.equal(recordOf().mainCampus, "jubilee");
+    assert.equal(recordOf().usualConfirmedReading, CHANGED.join(""));
+    assert.equal(recordOf().mainCampus, "sutton-bonington");
   });
 });

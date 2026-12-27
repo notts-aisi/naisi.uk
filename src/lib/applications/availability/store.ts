@@ -47,6 +47,13 @@ export const USUAL_MOVED =
 
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
+/**
+ * "Yes, this is right" of a usual week with no time marked: the route's own
+ * plain refusal, because a week with nothing in it says nothing to place a
+ * person by. The page holds its button until a time is painted, so only a
+ * request made by hand meets it.
+ */
+export const NOTHING_TO_CONFIRM = "Could not save your usual week.";
 
 /**
  * THE MAIN CAMPUS A SAVE CARRIES: one of the three real campuses, or the
@@ -284,7 +291,10 @@ export async function markWeekRight(
  *    it is written as the usual week, as `changeUsualWeek` writes one.
  *  - `campus` is the three answers as ticked (`campusSaveOf`), written as
  *    said (`withCampuses`, the shape `saveCampuses` writes).
- *  - Then the mark, from the usual week as it now stands (`withUsualRight`).
+ *  - Then the mark, from the usual week as it now stands (`withUsualRight`),
+ *    unless that week has no time marked: then nothing is written and the
+ *    press is refused (`NOTHING_TO_CONFIRM`), so an empty week is never
+ *    confirmed.
  *
  * The person's own record only: `uid` is the session's.
  */
@@ -306,6 +316,8 @@ export async function confirmUsualWeek(
     let record = normaliseAvailability(snap.exists ? snap.data() : null);
     stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (changed && changed.join("") !== record.usualWeek.days.join("")) record = withUsualWeek(record, changed, now);
+    // An empty week is never confirmed: nothing is written, the week and the ticks included.
+    if (!record.usualWeek.days.some((day) => /[1-9a-f]/i.test(day))) throw new AvailabilityError(NOTHING_TO_CONFIRM);
     record = withUsualRight(withCampuses(record, said, now), now);
     tx.set(ref, storedForm(record));
     return record;
