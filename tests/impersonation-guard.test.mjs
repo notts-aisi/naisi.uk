@@ -610,6 +610,14 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind/route.ts",
     "emails the people holding a place who have not said when they are free in the caller's name, and claims a marker for each for the day",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/route.ts",
+    "emails the people holding a place on an intake who have not confirmed their week and campuses, in the caller's name, and claims each person's record against the caps",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts",
+    "sends Ask N people's email to the caller's own address and records the test on the intake's settings",
+  ],
   // The application form's lifecycle. Opening a form lets real applicants
   // reach it, and settling writes every applicant's member record in the
   // caller's name. An admin viewing as somebody else must not do either.
