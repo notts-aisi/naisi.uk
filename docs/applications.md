@@ -2948,8 +2948,10 @@ views for the intake's deciders (`ApplicationsViews`, the kit's `ViewLinks`): To
 applications (`review?view=all`), Ready to send, Offers, Email by stage (`review?view=emails`) and Questions
 (`form`), with To review's number and how many decisions wait in Ready to send, each page reading its numbers
 once. Review's views are addresses, so a reload or a link opens the same one; a decider is shown All
-applications when none is named, a reviewer their queue whatever is named, and only the named view is read for
-the first paint (`servedViews.ts`). "Reviewers and batches" is not one of the six: it is a link at the head of
+applications when none is named, a reviewer their queue whatever is named. Only the named view is read on the
+server, a change of view draws the page again there, and that copy is the view's first paint, once
+(`servedViews.ts`): a copy handed back again (the router's own, on Back or Forward) is never drawn again, and the
+view is fetched. "Reviewers and batches" is not one of the six: it is a link at the head of
 All applications (`review?view=batches`). A reviewer's tab is Applications over their queue, with no row of
 views. A course people join by invitation has no Applications tab: Ready to send is a tab of its own there, its
 one page about applications, with no row of views, and its Review, Offers and Questions answer as pages that are

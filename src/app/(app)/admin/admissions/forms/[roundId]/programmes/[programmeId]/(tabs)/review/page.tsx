@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import IntakeReviewScreen from "@/features/applications/intakeReview/IntakeReviewScreen";
 import ApplicationsViews from "@/features/applications/intakeReview/ApplicationsViews";
 import { reviewViewFor, rowViewOfReview } from "@/features/applications/intakeReview/viewsRow";
@@ -29,8 +30,10 @@ import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
  *
  * Server-rendered on the Admin SDK for the view the address names, and that
  * view alone, through the same readers the GET routes use, which ask who the
- * caller is on THIS intake before they read an application. Every view opened
- * after that is fetched (`servedViews.ts`). Somebody with no role on it, and a
+ * caller is on THIS intake before they read an application. A change of view
+ * draws this page again on the server, and the copy it reads, marked with an
+ * id of its own, is that view's first paint, once (`servedViews.ts`): one
+ * handed back again is fetched instead. Somebody with no role on it, and a
  * programme of Autumn's combined form, are shown the same "there is no
  * programme here", and so is everybody on a course people join by
  * invitation, which takes no applications.
@@ -69,6 +72,8 @@ export default async function IntakeReviewPage({
     if (!setup.ok) return <NoProgrammeHere roundId={roundId} />;
     initialSetup = setup.value;
   }
+  // Which view was read for this drawing, with an id of that read: the screen draws a copy once.
+  const servedRead = initialAll || initialQueue || initialSetup ? { view, id: randomUUID() } : null;
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/review`;
   // For its deciders: the tab's views with their numbers, and once the early deadline has passed, the early round, named.
   const counts = decider ? await readApplicationsCounts(db, user, roundId, programmeId) : null;
@@ -81,6 +86,7 @@ export default async function IntakeReviewPage({
         paths={{ api: `/api/admissions/${base}`, page: `/admin/admissions/${base}` }}
         role={role}
         view={view}
+        servedRead={servedRead}
         initialAll={initialAll}
         initialSetup={initialSetup}
         initialQueue={initialQueue}
