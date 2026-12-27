@@ -41,7 +41,7 @@ export function weeklyDayWords(weekday: number): string {
   return day ? `${day}s` : "";
 }
 
-/** "5pm to 7pm": a group's weekly time, or "" with no time. */
+/** "{from} to {to}": a group's weekly time, or "" with no time. */
 export function weeklyTimeWords(startTimeLocal: string, minutes: number): string {
   const start = clockWords(startTimeLocal);
   if (!start) return "";
@@ -56,7 +56,7 @@ export function weeklyTimeWords(startTimeLocal: string, minutes: number): string
 // Over the board
 // ---------------------------------------------------------------------------
 
-/** "31 of 37 placed". */
+/** "{n} of {m} placed". */
 export function placedLine(placed: number, of: number): string {
   return `${placed} of ${of} placed`;
 }
@@ -75,7 +75,7 @@ export const MAIN_CAMPUS_IS_HERE = "Main campus is here";
 export const MORE_WHO_CAN_ALSO_GET_HERE = "More who can also get here";
 
 /**
- * The best time line with a campus chosen: "Thursdays, 6pm to 8pm" set apart,
+ * The best time line with a campus chosen: the slot ("Mondays, 9am to 11am") set apart,
  * then " has no group here yet. 2 can make all of it, and 2 more who can get
  * here." The last clause only when somebody who can also get there can make it.
  */
@@ -107,13 +107,13 @@ export const CAN_ALSO_GET_HERE = "Can also get here";
 export const HELD_BACK = "Held back";
 export const HELD_BACK_GET_NO_EMAIL = "Held back people get no email.";
 
-/** "Can make 1 of 6 groups". */
+/** "Can make {n} of {m} groups". */
 export function canMakeGroupsWords(count: number, of: number): string {
   return `Can make ${count} of ${plural(of, "group", "groups")}`;
 }
 
 /**
- * Group names said together: "Group D", "Groups D and G" when every one is
+ * Group names said together: "Group X", "Groups X and Y" when every one is
  * called "Group" and a short name, else "Spring A and Spring B".
  */
 export function groupNamesWords(names: readonly string[]): string {
@@ -123,17 +123,17 @@ export function groupNamesWords(names: readonly string[]): string {
   return listWords(names);
 }
 
-/** "Group F, at Jubilee": groups a card's person can make that meet at another campus. */
+/** "{group}, at {campus}": groups a card's person can make that meet at another campus. */
 export function atCampusWords(groups: string, campus: MainCampus): string {
   return `${groups}, at ${CAMPUS_LABEL[campus]}`;
 }
 
-/** "part of Group F": a group some, and not all, of which is in their time. */
+/** "part of {group}": a group some, and not all, of which is in their time. */
 export function partOfWords(group: string): string {
   return `part of ${group}`;
 }
 
-/** The parts of a card's line about the groups, joined: "Group C, part of Group F". */
+/** The parts of a card's line about the groups, joined with commas. */
 export function groupsLineWords(parts: readonly string[]): string {
   return parts.join(", ");
 }
@@ -161,12 +161,12 @@ export function sentencesWords(parts: readonly string[]): string {
   return parts.join(". ");
 }
 
-/** "Ravi Shah can’t get here. They’re under Sutton Bonington." */
+/** "{names} can’t get here. They’re under {campus}." */
 export function cantGetHereWords(names: readonly string[], campus: MainCampus): string {
   return `${listWords(names)} can’t get here. They’re under ${CAMPUS_LABEL[campus]}.`;
 }
 
-/** "2 offers are waiting for a reply: Isla Reid and Victor Lam. They join this list when they say yes." */
+/** "{n} offers are waiting for a reply: {names}. They join this list when they say yes." */
 export function offersWaitingWords(names: readonly string[]): string {
   const count = names.length;
   return `${count} ${count === 1 ? "offer is" : "offers are"} waiting for a reply: ${listWords(names)}. They join this list when they say yes.`;
@@ -186,12 +186,12 @@ export function weekendGroupWords(campus: MainCampus): string {
   return `At weekends, only people who ticked ${CAMPUS_LABEL[campus]} for weekends can make it.`;
 }
 
-/** "7 of 15": everybody the group's column lists, facilitators first, against its size. */
+/** "{n} of {N}": everybody the group's column lists, facilitators first, against its size. */
 export function countOfWords(count: number, size: number): string {
   return `${count} of ${size}`;
 }
 
-/** The drop place: "8 places left", or "2 over" once the group is over its size. */
+/** The drop place: "{n} places left", or "{n} over" once the group is over its size. */
 export function placesLeftWords(count: number, size: number): string {
   if (count > size) return `${count - size} over`;
   return plural(size - count, "place left", "places left");
@@ -202,7 +202,8 @@ export const NONE_OF_IT = "None of it";
 
 /**
  * How much of a group's session is in somebody's time, when it is some and
- * not all: "1 hour of 2", "30 minutes of 2", "1 hour of 90 minutes".
+ * not all: "{x} of {y}", whole hours of a whole-hour session as a bare number
+ * of hours ("{x} hours of {y}"), anything else in full.
  */
 export function partWords(freeMinutes: number, sessionMinutes: number): string {
   const whole = freeMinutes % 60 === 0 && sessionMinutes % 60 === 0;
@@ -228,12 +229,12 @@ export const NOT_PLACED_YET = "Not placed yet";
 export const AT_ANOTHER_CAMPUS = "At another campus";
 export const SHOW_ALL_CAMPUSES = "Show all campuses";
 
-/** On a short card: "1 clash: Jack Turner". */
+/** On a short card: "{n} clash: {names}". */
 export function clashesWords(names: readonly string[]): string {
   return `${names.length} ${names.length === 1 ? "clash" : "clashes"}: ${listWords(names)}`;
 }
 
-/** On a short card, after the warning mark: "Layla Haddad can’t get there". */
+/** On a short card, after the warning mark: "{name} can’t get there". */
 export function cantGetThereWords(name: string): string {
   return `${name} can’t get there`;
 }
@@ -242,7 +243,7 @@ export function cantGetThereWords(name: string): string {
 // The foot
 // ---------------------------------------------------------------------------
 
-/** "6 not placed". */
+/** "{n} not placed". */
 export function notPlacedPill(count: number): string {
   return `${count} not placed`;
 }
@@ -252,12 +253,12 @@ export function clashPill(count: number): string {
   return `${count} ${count === 1 ? "clash" : "clashes"}`;
 }
 
-/** "Group E has no room". */
+/** "{group} has no room". */
 export function noRoomPill(group: string): string {
   return `${group} has no room`;
 }
 
-/** "Group G is empty". */
+/** "{group} is empty". */
 export function emptyPill(group: string): string {
   return `${group} is empty`;
 }
@@ -272,15 +273,15 @@ export function noFacilitatorPill(count: number): string {
   return `${count} ${count === 1 ? "group" : "groups"} with no facilitator`;
 }
 
-/** "Group C is over 15". */
+/** "{group} is over {N}". */
 export function overPill(group: string, size: number): string {
   return `${group} is over ${size}`;
 }
 
 /**
  * The foot's sentence: "This counts every campus." and, when anything stops
- * groups being sent, "To send groups, place or hold back the 6, give Group E
- * a room, and fill or remove Group G." with only the clauses that hold.
+ * groups being sent, "To send groups, place or hold back the {n}, give
+ * {group} a room, and fill or remove {group}." with only the clauses that hold.
  */
 export function footSentence(input: { notPlaced: number; noRoom: readonly string[]; empty: readonly string[] }): string {
   const clauses: string[] = [];
@@ -331,7 +332,7 @@ export function twoGroupsBar(name: string, otherCourse: string): BarWords {
   return bar(`${name} also has a place on ${otherCourse}, and that group meets at the same time.`);
 }
 
-/** "Leave Raj unplaced". */
+/** "Leave {first name} unplaced". */
 export function leaveUnplacedWords(firstName: string): string {
   return `Leave ${firstName} unplaced`;
 }
@@ -345,14 +346,14 @@ export const PLACE_ANYWAY = "Place anyway";
 export const WHEN_THEYRE_FREE = "When they’re free";
 export const FILLED_IS_FREE = "Filled is free, the outlines are the groups.";
 
-/** "Confirmed on Sat 30 Jan." */
+/** "Confirmed on {day}." */
 export function confirmedOnWords(day: string): string {
   return `Confirmed on ${day}.`;
 }
 
 export const NOT_CONFIRMED = "Not confirmed since their place was offered.";
 
-/** "Place in Group C". */
+/** "Place in {group}". */
 export function placeInWords(group: string): string {
   return `Place in ${group}`;
 }
@@ -364,7 +365,7 @@ export const STOP_HOLDING_BACK = "Stop holding back";
 export const NOBODY_EMAILED_UNTIL_SENT = "Nobody is emailed until you send groups.";
 export const CLOSE = "Close";
 
-/** The panel's accessible name: "Chloe Bennett, picked". */
+/** The panel's accessible name: "{name}, picked". */
 export function panelLabel(name: string): string {
   return `${name}, picked`;
 }
@@ -383,7 +384,7 @@ export const HOLD_REFUSAL = {
 
 export const ASK_ELSEWHERE = "Ask if they can get elsewhere";
 
-/** Under the button: "Emails Ravi Shah a link to the form". */
+/** Under the button: "Emails {name} a link to the form". */
 export function emailsLinkWords(name: string): string {
   return `Emails ${name} a link to the form`;
 }

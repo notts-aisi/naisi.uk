@@ -9,7 +9,7 @@
   min-width: 0;
 }
 
-/* ── Beside the views: "31 of 37 placed" and Board | Week ───────────── */
+/* ── Beside the views: "{n} of {m} placed" and Board | Week ────────── */
 
 .beside {
   display: flex;

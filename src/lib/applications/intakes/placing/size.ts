@@ -1,5 +1,5 @@
 /**
- * HOW MANY PEOPLE A GROUP OF AN INTAKE IS FOR: the "N" of "7 of 15", the
+ * HOW MANY PEOPLE A GROUP OF AN INTAKE IS FOR: the "N" of "{n} of {N}", the
  * number its drop place counts down from, and the size the board warns at.
  * It never stops anybody being placed: on a run an intake names, the allocate
  * route refuses nobody for size (`src/app/api/courses/runs/[runId]/allocate/route.ts`).

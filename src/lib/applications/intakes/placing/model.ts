@@ -180,7 +180,7 @@ export type ColumnMember = {
   facilitator: boolean;
   /** Somebody holding a place, so pressing or dragging their row moves them. */
   movable: boolean;
-  /** "All of it", "1 hour of 2", "None of it", "No availability given", or null for a group with no time. */
+  /** "All of it", "{x} of {y}", "None of it", "No availability given", or null for a group with no time. */
   time: Line | null;
   /** "University Park", "Jubilee, can also get here", "⚠ Jubilee, group at University Park", or null. */
   campus: Line | null;
@@ -191,7 +191,7 @@ export type BoardGroupView = {
   name: string;
   /** "Mondays", or "". */
   day: string;
-  /** "5pm to 7pm", or "". */
+  /** "{from} to {to}", or "". */
   time: string;
   /** The room, or null for "No room yet". */
   room: string | null;
@@ -201,9 +201,9 @@ export type BoardGroupView = {
   count: number;
   /** Its places (`groupSizeOf`). */
   size: number;
-  /** "7 of 15". */
+  /** "{n} of {N}". */
   countLine: string;
-  /** "8 places left", or "2 over". */
+  /** "{n} places left", or "{n} over". */
   left: string;
   over: boolean;
   members: ColumnMember[];
@@ -217,9 +217,9 @@ export type BoardGroupView = {
 
 /** What a card says of one person, for one choice of campus. */
 export type CardView = {
-  /** "Can make 1 of 6 groups", or "Held back". */
+  /** "Can make {n} of {m} groups", or "Held back". */
   status: Line;
-  /** "Groups D and G", "Group F, at Jubilee", "Group C, part of Group F", or null. */
+  /** The groups they can be placed in, those at another campus ("{group}, at {campus}") and "part of {group}", or null. */
   groups: string | null;
   /** "University Park. Also Jubilee on weekdays", "Jubilee. Here on weekdays", or null. */
   campus: string | null;
@@ -244,7 +244,7 @@ export type ChoiceView = {
   notPlacedCount: number;
   notPlacedLine: string;
   sections: NotPlacedSection[];
-  /** "Ravi Shah can’t get here. They’re under Sutton Bonington.", one for each other campus. */
+  /** "{names} can’t get here. They’re under {campus}.", one for each other campus. */
   elsewhere: string[];
   cards: Record<string, CardView>;
   /** The groups drawn as columns, in the board's order. */
@@ -255,7 +255,7 @@ export type ChoiceView = {
 
 /** What placing one person into one group would be. */
 export type FitView = {
-  /** How much of the group's time is in theirs: "All of it", "1 hour of 2", "None of it", "No availability given". */
+  /** How much of the group's time is in theirs: "All of it", "{x} of {y}", "None of it", "No availability given". */
   time: Line;
   /** Picking them lights this group: some of its time is theirs, and nothing says they cannot get there. */
   lit: boolean;
@@ -270,13 +270,13 @@ export type FitView = {
 export type PersonView = {
   uid: string;
   name: string;
-  /** For "Leave Raj unplaced". */
+  /** For "Leave {first name} unplaced". */
   firstName: string;
   /** "Not placed", "Held back", or their group's name. */
   where: string;
   groupId: string | null;
   heldBack: boolean;
-  /** "Confirmed on Sat 30 Jan." or "Not confirmed since their place was offered." */
+  /** "Confirmed on {day}." or "Not confirmed since their place was offered." */
   confirmed: string;
   worth: Line | null;
   /** Each group of the run that still meets, by id. */
@@ -297,7 +297,7 @@ export type PlacingBoardView = {
   runId: string;
   /** The campus the address chose. */
   choice: CampusChoice;
-  /** "31 of 37 placed". */
+  /** "{n} of {m} placed". */
   placedLine: string;
   /** The run has no group that still meets. */
   noGroups: boolean;
@@ -454,8 +454,8 @@ const meetsAt = (group: BoardGroupIn, choice: CampusChoice) => choice === "all" 
 /**
  * A card's line about the groups it fits, for one choice: the groups they
  * can be placed in at the chosen campus (or online, or with no campus set),
- * then those at another campus ("Group F, at Jubilee"), then each group some
- * of which is in their time ("part of Group F").
+ * then those at another campus ("{group}, at {campus}"), then each group some
+ * of which is in their time ("part of {group}").
  */
 function cardGroupsLine(fits: Record<string, FitView>, groups: readonly BoardGroupIn[], choice: CampusChoice): string | null {
   const here: string[] = [];

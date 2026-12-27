@@ -405,7 +405,7 @@ describe("3. the board, as the seeded intake draws it", () => {
     assert.deepEqual(jubilee.outlines.map((group) => [group.name, group.main, group.also]), [["Group Mon", 1, 1], ["Group Sun", 0, 0]], "only this campus's groups are outlined");
     const sb = choiceOf(view, "sutton-bonington");
     assert.deepEqual(sb.best, { slot: "Mondays, 9am to 11am", rest: " has no group here yet. 1 can make all of it." });
-    assert.equal(words.bestHereParts("Tuesdays, 6pm to 8pm", 2, 3).rest, " has no group here yet. 2 can make all of it, and 3 more who can get here.");
+    assert.equal(words.bestHereParts("Fridays, 3pm to 5pm", 2, 3).rest, " has no group here yet. 2 can make all of it, and 3 more who can get here.");
   });
 
   test("Not placed for one campus: main campus, can also get here, who can't get here, the offers waiting", async () => {
