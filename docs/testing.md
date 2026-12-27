@@ -599,10 +599,14 @@ The same shape, older:
   one exported function, run for every kind of record to answer one
   boolean), the files that call it (each held in order to recording a
   showing before any answer that carries the marker), the deciding writers
-  (each asks inside its transaction, after `canDecide` and before any write,
-  and answers only through the recorded refusal) and the two POSTs. No file
-  of the combined form's review asks it. `tests/intake-admin-first.test.mjs`
-  runs the routes as the lead, a reviewer, an admin and everybody else.
+  (each asks inside its transaction, after `canDecide` and after the
+  application is found to be there and sent, before any write, and answers
+  only through the recorded refusal) and the two POSTs. No file of the
+  combined form's review asks it. `tests/intake-admin-first.test.mjs` runs
+  the routes as the lead, a reviewer, an admin and everybody else, and holds
+  that an account with no sent application of the intake answers exactly as
+  one with no flag. `tests/get-handlers-readonly.test.mjs` names every writer
+  of the record of openings, so a GET that called one fails.
 - `tests/full-name-readers.test.mjs` holds who reads a full name: every file
   under `src` that names the `fullName` field, a staff name or a function
   that returns one is listed with who reads it (the rule itself, a shape, the

@@ -2344,20 +2344,31 @@ application is from holds a Deprioritise flag (admins' flags,
 `memberConductFlags`), the intake's lead and its reviewers who are not admins
 are shown "Talk to an admin first" with the admins to ask, and nothing else of
 the flag: not its kind, its words, how many there are, who set one or when.
-Prioritise and For the record show nothing. The marker reaches a screen only
-through two POSTs (one application, and which of a lead's own Ready to send
-rows), each recording the showing in `recordOpenings` (kind
-`conduct-flag-marker`, who it was shown to, whom, where) before it answers;
-when that cannot be recorded, nothing of the marker is answered. No GET and
-no page drawn on the server differs for such a person. A decision by anybody
-who is not an admin (an outcome, on hold, clear, met, an interview, a send,
-Offer and send now) is refused inside its own transaction, after who may
-decide and by reading the flags through that transaction, with the marker's
-words; the refusal records its showing first and writes nothing else. An
-admin is never refused and never shown the marker: beside the decision an
-admin has the person's Flags card, closed until Open, on every application.
-The combined form's review never asks. `decide/adminFirst.ts`,
-`decide/adminFirstMarkers.ts`; `tests/intake-admin-first.test.mjs`.
+Prioritise and For the record show nothing. The marker and the refusal that
+carries it exist only for a SENT application of that intake the caller may
+already read and decide: for an account with no application, one on another
+intake only, a draft, one kept back or the caller's own, every press and
+both POSTs answer exactly as for an account with no flag, and nothing is
+recorded. The marker reaches a screen only through two POSTs (one sent
+application, and which of a lead's own Ready to send and Interviews rows),
+each recording the showing in `recordOpenings` (kind `conduct-flag-marker`,
+who it was shown to, whom, where) before it answers; when that cannot be
+recorded, nothing of the marker is answered. No GET and no page drawn on the
+server differs for such a person, and the lead's decide panel and Ready to
+send draw nothing that decides or sends until the POST has answered. A
+decision by anybody who is not an admin (an outcome, on hold, clear, met, an
+interview, a send, Offer and send now) is refused inside its own
+transaction, after who may decide, the term's own refusal and the check that
+the application is there and sent, by reading the flags through that
+transaction, with the marker's words and the marker itself, so the screen
+turns to it at once; the refusal records its showing first and writes
+nothing else. Refused presses are throttled by account (the limiter's own
+429, nothing recorded); "Send n now" skips a row whose showing cannot be
+recorded and goes on. An admin is never refused and never shown the marker:
+beside the decision an admin has the person's Flags card, closed until Open,
+on every application. The combined form's review never asks.
+`decide/adminFirst.ts`, `decide/adminFirstMarkers.ts`;
+`tests/intake-admin-first.test.mjs`.
 
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`
