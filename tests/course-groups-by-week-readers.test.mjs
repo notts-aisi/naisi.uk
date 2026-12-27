@@ -696,6 +696,7 @@ const RECORD_READERS = {
   "lib/courses/takeOff/send.ts": { kind: "not-a-place", why: "the removal plan's visits that end, each with whom to email, as the plan worked them out" },
   "lib/courses/takeOff/plan.ts": { kind: "not-a-place", why: "the visits a removal ends, as the removal's own plan of them worked them out, with whom each tells" },
   "lib/courses/takeOff/words.ts": { kind: "not-a-place", why: "the removal's facts about the visits that end, for the sentence that says so" },
+  "lib/courses/takeOff/intakeWords.ts": { kind: "not-a-place", why: "an intake's take-off question: the removal's facts about the visits that end, for the sentence on who is told" },
   "lib/courses/personPage/load.ts": { kind: "not-a-place", why: "the visits on the person's attendance as the Attendance tab worked it out (a map by week), never the place's record" },
   "app/api/courses/runs/[runId]/allocate/route.ts": { kind: "writes", why: "a move on the allocation board writes the place's group, deletes a record of groups by week on a plain move, and keeps the visits that still stand" },
   "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "writes", why: "placing somebody on an open run writes their group, deletes any record of groups by week and keeps the visits that still stand" },
