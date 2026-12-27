@@ -519,6 +519,15 @@ const READERS = {
       "the board is handed that course's name and which groups here clash, never the other seat or its group, and nobody " +
       "is shown or sent a placement",
   },
+  "lib/applications/intakes/placing/warningsAgain.ts": {
+    kind: "staff",
+    proof: ['if (board.status !== "ok" || board.view.runId !== runId) return { kind: "not-asked" };'],
+    why:
+      "the placing board's warnings asked again on a press to the allocate route, which has already passed its own gate: " +
+      "the one person's seat on the run, read by id only to be compared with what the write's own transaction reads; the " +
+      "board's own reader and gate (an admin or the intake's lead) decide whether anything is asked, and the answer is the " +
+      "warnings' kinds and words, never the seat",
+  },
   "lib/applications/programmes/list.ts": {
     kind: "staff",
     proof: ['if (programme.closed || !decided || !opensProgrammeGroups(role) || !read || read === "gone") continue;'],
