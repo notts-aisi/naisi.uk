@@ -1722,6 +1722,17 @@ const USERS = new Map([
     "renders the shared kit's pill, confirm dialog, choice sheet, empty state, email line, saved line and list " +
       "skeleton, .tsx components, to HTML with Modal and their stylesheets stubbed, and runs the email words module",
   ],
+  [
+    "choice-cards.test.mjs",
+    "renders the shared kit's choice cards and tick cards, .tsx components built on OptionRow, to HTML, so a card's " +
+      "own second line and a card that cannot be chosen are held as drawn; only their two stylesheets are stubbed",
+  ],
+  [
+    "intake-take-off.test.mjs",
+    "besides the people world's loader, it loads the take-off question and the person page's door on their own with " +
+      "Modal standing in as its content (a server render draws no dialog), so the sheet's done state and the door's " +
+      "handlers are read without a browser; every stylesheet and Next's navigation are stubbed",
+  ],
 ]);
 
 /**
