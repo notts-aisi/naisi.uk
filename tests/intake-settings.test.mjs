@@ -404,6 +404,114 @@ describe("3. what only an admin changes is shown to the lead and not offered", (
   });
 });
 
+describe("3b. people by their whole names, and the lead told why the admins' buttons are shut", () => {
+  test("Who leads and reviews names the lead and each reviewer in full, for an admin and for the lead", async () => {
+    for (const who of ["zach", "tess"]) {
+      fresh();
+      const drawn = await draw(who);
+      const view = viewOf(drawn);
+      assert.equal(view.lead.name, "Tess Okoro", who);
+      assert.deepEqual(view.reviewers.map((person) => person.name), [CAST.lloyd.displayName], who);
+      assert.match(drawn.text, /Tess Okoro/, who);
+      assert.match(drawn.text, new RegExp(CAST.lloyd.displayName), who);
+    }
+  });
+
+  test("beside each of the admins' two buttons, shut for the lead, the words the site says a control is an admin's by; an admin is not told", async () => {
+    fresh();
+    const lead = await draw("tess");
+    for (const label of ["Close applications", "Take it off the term"]) {
+      const beside = new RegExp(`<button[^>]*disabled=""[^>]*>(?:<[^>]+>)*${label}(?:<[^>]+>)*</button><p>${model.ONLY_AN_ADMIN_CHANGES.replace(/\./g, "\\.")}</p>`);
+      assert.match(lead.html, beside, label);
+    }
+    const admin = await draw("zach");
+    assert.doesNotMatch(admin.html, /<\/button><p>Only an admin changes this\.<\/p>/);
+  });
+});
+
+describe("3c. nothing typed in the dates is changed quietly, and every refusal names the page's own fields", () => {
+  const base = () => datesForm.datesFormOf({
+    opensAt: null, applyBy: null, rollingEndsAt: null, resultsBy: null, groupsOutOn: null, week1: null,
+    timeline: { phases: [{ id: "taught", name: "Taught weeks", colour: "programme" }], weeks: [1, 2, 3, 4, 5, 6].map((number) => ({ number, title: "", phaseId: "taught", summary: "" })) },
+    plan: null,
+  });
+  const stored = { phases: [{ id: "taught", name: "Taught weeks", colour: "programme" }], weeks: [1, 2, 3, 4, 5, 6].map((number) => ({ number, title: "", phaseId: "taught", summary: "" })) };
+  const save = (form) => datesForm.datesBody(form, base(), stored, false, null);
+
+  test("a count of weeks outside the course's range is kept as typed and refused in the route's own sentence, never cut", () => {
+    for (const typed of ["99", "21", "0", "", "2.5"]) {
+      const form = datesForm.withWeeksTyped(base(), typed);
+      assert.equal(form.weeksTyped, typed, typed);
+      assert.deepEqual(form.parts, base().parts, `${typed}: the parts are left as they were`);
+      assert.deepEqual(save(form), { ok: false, error: datesForm.WEEKS_RANGE }, typed);
+    }
+    // A count in the range sets the weeks, and nothing is left typed.
+    const eight = datesForm.withWeeksTyped(base(), "8");
+    assert.equal(eight.weeksTyped, null);
+    assert.equal(datesForm.totalWeeks(eight.parts), 8);
+    assert.equal(save(eight).ok, true);
+    // The box shows what was typed.
+    const drawn = renderToStaticMarkup(
+      createElement(DatesFields, { idPrefix: "t", form: datesForm.withWeeksTyped(base(), "99"), onChange() {}, plan: null, week1Fixed: false, withClosing: false }),
+    );
+    assert.match(drawn, /<input[^>]*id="t-weeks"[^>]*value="99"/);
+    assert.doesNotMatch(drawn, /Finishes on/);
+  });
+
+  test("a part's weeks that are not a whole number from 1, a part's name over its limit and half a date are refused, each in a plain line", () => {
+    for (const typed of ["0", "", "1.5", "-2"]) {
+      const form = datesForm.withPartWeeksTyped(base(), "taught", typed);
+      assert.equal(form.parts[0].weeks, 6, typed);
+      assert.deepEqual(save(form), { ok: false, error: "Give every part of the weeks a whole number of weeks, 1 or more." }, typed);
+    }
+    const four = datesForm.withPartWeeksTyped(base(), "taught", "4");
+    assert.deepEqual([four.parts[0].weeks, four.partWeeksTyped], [4, {}]);
+    const long = { ...base(), parts: [{ ...base().parts[0], name: "x".repeat(41) }] };
+    assert.deepEqual(save(long), { ok: false, error: "A part’s name is at most 40 characters." });
+    const half = datesForm.withDateTyped(base(), "resultsBy", "", true);
+    assert.deepEqual(half.unreadable, ["resultsBy"]);
+    assert.deepEqual(save(half), { ok: false, error: datesForm.DATES_NOT_REAL });
+    assert.deepEqual(datesForm.withDateTyped(half, "resultsBy", "2027-02-05", false).unreadable, []);
+    // The part's name box no longer cuts what is pasted into it.
+    const drawn = renderToStaticMarkup(
+      createElement(DatesFields, { idPrefix: "t", form: base(), onChange() {}, plan: null, week1Fixed: false, withClosing: true }),
+    );
+    assert.doesNotMatch(drawn, /maxlength/i);
+  });
+
+  test("a places box holding what is not a number is refused in its own line, never read as empty", async () => {
+    const places = await w.loadTs(join("features", "applications", "intakeSetUp", "PlacesFields.tsx"));
+    const from = places.placesFormOf({ places: 24, peoplePerGroup: 8, sessionsMode: "in-person" });
+    assert.deepEqual(places.placesBody({ ...from, places: "", unreadable: ["places"] }, from), { ok: false, error: places.NOT_PLACES });
+    assert.deepEqual(places.placesBody({ ...from, peoplePerGroup: "", unreadable: ["peoplePerGroup"] }, from), { ok: false, error: places.NOT_A_GROUP_SIZE });
+    // An empty box that is empty is no limit, as before.
+    assert.deepEqual(places.placesBody({ ...from, places: "" }, from), { ok: true, body: { places: null } });
+  });
+
+  test("every refusal these dates can meet names a field by the page's own label", async () => {
+    const write = await w.lib("applications", "intakes", "write.ts");
+    const parse = await w.lib("applications", "intakes", "parse.ts");
+    const drawn = renderToStaticMarkup(
+      createElement(DatesFields, { idPrefix: "t", form: base(), onChange() {}, plan: null, week1Fixed: false, withClosing: true }),
+    );
+    for (const label of ["Applications open", "Apply by", "Decisions by", "Groups go out", "Week 1 starts", "Applications close", "Weeks"]) {
+      assert.ok(drawn.includes(`>${label}<`), label);
+    }
+    assert.equal(write.RESULTS_BEFORE_DEADLINE, "Decisions by cannot be before the apply-by day.");
+    assert.equal(write.CLOSE_AFTER_OPEN, "Apply by has to come after applications open.");
+    assert.equal(parse.APPLY_BY_AFTER_OPEN, write.CLOSE_AFTER_OPEN);
+    const refusals = [
+      write.CLOSE_AFTER_OPEN, write.RESULTS_BEFORE_DEADLINE, write.WEEK1_BEFORE_DEADLINE, write.WEEK1_CANNOT_CLEAR,
+      write.NO_RUN_FOR_START, write.RUN_BEING_DESTROYED, write.RUN_STARTED, write.GROUPS_BEFORE_DECISIONS, write.GROUPS_AFTER_WEEK1,
+      write.ROLLING_NEEDS_APPLY_BY, write.ROLLING_BEFORE_DEADLINE, write.NEEDS_APPLY_BY,
+    ];
+    for (const sentence of refusals) {
+      // No field the page does not have: the older names for these fields.
+      assert.doesNotMatch(sentence, /Results by|first day|close after they open/i, sentence);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 4. The tab
 // ---------------------------------------------------------------------------

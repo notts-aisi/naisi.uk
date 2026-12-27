@@ -54,7 +54,7 @@ import {
 import { normaliseIntakeSettings, normalisePerCourseTerm } from "./normalise";
 import { confirmationTestIsCurrent } from "./confirmationTest";
 import { copyOfFormSetData } from "./formNormalise";
-import { ADMIN_ONLY_KEYS, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
+import { ADMIN_ONLY_KEYS, APPLY_BY_AFTER_OPEN, type AddCourse, type IntakeChange, type NewTerm } from "./parse";
 import { readTerm, termStartKey, type TermRead } from "./view";
 import { termRefusesWrites } from "./writable";
 
@@ -482,7 +482,7 @@ export async function addCourseToTerm(
     const entry: DocumentData = {
       kind: course.kind,
       name,
-      shortName: name.slice(0, L.programmeShortName).trim(),
+      shortName: shortNameFrom(name, L.programmeShortName),
       pitch: "",
       facts: "",
       starts: "",
@@ -582,6 +582,38 @@ export async function addCourseToTerm(
   });
 }
 
+/** Words a short name never ends on: it would read as cut. */
+const NOT_LAST = new Set(["and", "of", "the"]);
+
+/**
+ * THE SHORT NAME A NEW INTAKE IS GIVEN FROM ITS COURSE'S TITLE, at most `max`
+ * characters: the whole title when it fits, else the last whole word that
+ * fits, never cut inside a word and never ending on "and", "of", "the", a
+ * hyphen or a mark that joins on to more. A first word longer than `max` is
+ * the one case with no whole word to keep: it is cut at `max`, as the stored
+ * limit would cut it anyway. Only a new intake's name is made here; a stored
+ * one is never changed.
+ */
+export function shortNameFrom(name: string, max: number): string {
+  const whole = name.trim().replace(/\s+/g, " ");
+  if (whole.length <= max) return whole;
+  const words = whole.slice(0, max + 1).split(" ");
+  // The last piece is whole only when the cut fell on a space.
+  if (whole[max] !== " ") words.pop();
+  while (words.length > 0) {
+    const last = words[words.length - 1];
+    const bare = last.replace(/[-\u2010-\u2015,;:&/]+$/, "");
+    if (bare === "" || NOT_LAST.has(bare.toLowerCase())) {
+      words.pop();
+      continue;
+    }
+    words[words.length - 1] = bare;
+    break;
+  }
+  const kept = words.join(" ").trim();
+  return kept || whole.slice(0, max).trim();
+}
+
 // ---------------------------------------------------------------------------
 // Configuring an intake
 // ---------------------------------------------------------------------------
@@ -594,12 +626,12 @@ export const NO_INTAKE = "There is no intake here.";
 export const INVITATION_ONLY = "An intake people join by invitation has no application form, so it has no applications to open.";
 export const NEEDS_APPLY_BY = "Set the apply-by date before opening applications.";
 export const BACK_TO_DRAFT = "An intake that has opened cannot go back to a draft. Close its applications instead.";
-export const CLOSE_AFTER_OPEN = "Applications have to close after they open.";
-export const NO_RUN_FOR_START = "The course run for this intake is no longer on the site, so its first day cannot be changed.";
-export const RUN_BEING_DESTROYED = "The course run for this intake is being deleted, so its first day cannot be changed.";
-export const RUN_STARTED = "The course run for this intake has started, so its first day can no longer be changed.";
-export const WEEK1_CANNOT_CLEAR = "A first day, once set, can be changed but not cleared. Set the new first day instead.";
-export const RESULTS_BEFORE_DEADLINE = "Results by cannot be before the apply-by day.";
+export const CLOSE_AFTER_OPEN = APPLY_BY_AFTER_OPEN;
+export const NO_RUN_FOR_START = "The course run for this intake is no longer on the site, so the day week 1 starts cannot be changed.";
+export const RUN_BEING_DESTROYED = "The course run for this intake is being deleted, so the day week 1 starts cannot be changed.";
+export const RUN_STARTED = "The course run for this intake has started, so the day week 1 starts can no longer be changed.";
+export const WEEK1_CANNOT_CLEAR = "Once set, the day week 1 starts can be changed but not cleared. Set the new day instead.";
+export const RESULTS_BEFORE_DEADLINE = "Decisions by cannot be before the apply-by day.";
 export const WEEK1_BEFORE_DEADLINE = "Week 1 cannot start before the apply-by day.";
 export const UNOPENED_CLOSE = "Open applications before closing them.";
 export const NO_RUN_FOR_GROUPS = "The course run for this intake is no longer on the site, so the day groups go out cannot be set.";

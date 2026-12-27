@@ -357,6 +357,26 @@ export function applicationsRow(
   };
 }
 
+/** Applications switched on to open on a day still ahead: switched, and not open yet. */
+export function opensLater(view: Pick<SetUpView, "applications" | "status">): boolean {
+  return view.applications === "open" && view.status === "draft";
+}
+
+export const APPLICATIONS_OPENED = "Applications have been opened.";
+export const OPENED_ON_SETTINGS = "They are opened and closed again on Settings.";
+
+/**
+ * What the guided page's foot says once applications are switched on: while
+ * the opening day is still ahead, the Settings tab's own sentence for that
+ * state ("Not open yet. They open on Mon 4 Jan, 9am."), so the page agrees
+ * with its "Not open yet" pill, the head and Settings; once open or closed,
+ * that they have been opened. Either way, where they are opened and closed.
+ */
+export function switchedOnWords(view: Pick<SetUpView, "joinMode" | "status" | "applications" | "rollingEndsAt" | "opensAt">, now: Date): string {
+  const first = opensLater(view) ? applicationsRow(view, now).sentence : APPLICATIONS_OPENED;
+  return `${first} ${OPENED_ON_SETTINGS}`;
+}
+
 /** "Take this course off Spring 2027". */
 export function takeOffTitle(termLabel: string): string {
   return `Take this course off ${termLabel}`;

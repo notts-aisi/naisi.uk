@@ -123,7 +123,8 @@ export type FieldKey = "lead" | "joinMode" | "opens" | "applyBy" | "results" | "
  * is shown beside the button that was pressed.
  */
 export function fieldOfError(text: string): FieldKey | null {
-  if (/results by/i.test(text)) return "results";
+  // The intake's own pages call the field "Decisions by", and the route's sentence says so.
+  if (/results by|decisions by/i.test(text)) return "results";
   if (/week 1|first day/i.test(text)) return "week1";
   if (/places/i.test(text)) return "places";
   if (/\blead\b|cannot be named|has an account|choose the lead/i.test(text)) return "lead";

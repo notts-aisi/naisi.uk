@@ -8,10 +8,18 @@ import styles from "./setUp.module.css";
 /**
  * An intake's places, as fields: places in all, people in a group, and
  * whether sessions are in person, online or either. Controlled; the caller
- * sends what changed.
+ * sends what changed. A number box holding something the browser cannot read
+ * as a number (its value is then empty) is marked, and the save refused with
+ * the field's own line: never read as empty, which would clear it.
  */
 
-export type PlacesForm = { places: string; peoplePerGroup: string; sessionsMode: SessionsMode };
+export type PlacesForm = {
+  places: string;
+  peoplePerGroup: string;
+  sessionsMode: SessionsMode;
+  /** The number boxes holding something that is not a number. */
+  unreadable?: ("places" | "peoplePerGroup")[];
+};
 
 export const SESSIONS_OPTIONS: { value: SessionsMode; label: string }[] = [
   { value: "in-person", label: "In person" },
@@ -31,6 +39,7 @@ export function placesFormOf(view: { places: number | null; peoplePerGroup: numb
     places: view.places === null ? "" : String(view.places),
     peoplePerGroup: view.peoplePerGroup === null ? "" : String(view.peoplePerGroup),
     sessionsMode: view.sessionsMode,
+    unreadable: [],
   };
 }
 
@@ -40,6 +49,8 @@ export const NOT_A_GROUP_SIZE = `People in a group is a whole number from ${INTA
 /** What to send for what changed, or the sentence a field's value is refused with. */
 export function placesBody(form: PlacesForm, from: PlacesForm): { ok: true; body: Record<string, unknown> } | { ok: false; error: string } {
   const body: Record<string, unknown> = {};
+  if (form.unreadable?.includes("places")) return { ok: false, error: NOT_PLACES };
+  if (form.unreadable?.includes("peoplePerGroup")) return { ok: false, error: NOT_A_GROUP_SIZE };
   if (form.places.trim() !== from.places.trim()) {
     const text = form.places.trim();
     const n = Number(text);
@@ -70,6 +81,11 @@ export default function PlacesFields({
   disabled?: boolean;
 }) {
   const patch = (next: Partial<PlacesForm>) => onChange({ ...form, ...next });
+  /** A number box's change, marked when it holds what the browser cannot read as a number. */
+  const typed = (key: "places" | "peoplePerGroup") => (e: { target: HTMLInputElement }) => {
+    const others = (form.unreadable ?? []).filter((each) => each !== key);
+    patch({ [key]: e.target.value, unreadable: e.target.validity?.badInput === true ? [...others, key] : others });
+  };
   return (
     <div className={styles.fieldGrid}>
       <Field id={`${idPrefix}-places`} label="Places" hint="Leave empty for no limit.">
@@ -80,7 +96,8 @@ export default function PlacesFields({
           min={0}
           step={1}
           value={form.places}
-          onChange={(e) => patch({ places: e.target.value })}
+          onChange={typed("places")}
+          onBlur={typed("places")}
           disabled={disabled}
         />
       </Field>
@@ -93,7 +110,8 @@ export default function PlacesFields({
           max={INTAKE_LIMITS.maxPeoplePerGroup}
           step={1}
           value={form.peoplePerGroup}
-          onChange={(e) => patch({ peoplePerGroup: e.target.value })}
+          onChange={typed("peoplePerGroup")}
+          onBlur={typed("peoplePerGroup")}
           disabled={disabled}
         />
       </Field>

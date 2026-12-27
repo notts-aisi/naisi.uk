@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { normalizeUser } from "@/lib/firestore/users";
+import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import type { SessionUser } from "@/lib/firebase/session";
 import { programmePath } from "@/lib/courses/weeksTab/paths";
@@ -99,13 +100,15 @@ export async function loadIntakeSetUp(
   const view = intakeViewOf(read, intakeId, run ? { id: run.id, status: run.status, startDate: run.startDate } : null, now);
   if (!view) return { status: "none" };
 
-  // Names and whether each named person is an admin, read from their own accounts.
+  // Names and whether each named person is an admin, read from their own accounts. Each is named by the
+  // staff rule for the reader's own role (`nameForViewer`): this page is an admin's or the lead's, both held
+  // to the committee or an admin above, so it is the whole name, as the head over the intake names its lead.
   const people = new Map<string, { name: string; admin: boolean }>();
   for (const doc of accounts) {
     if (!doc.exists) continue;
     const account = normalizeUser(doc.id, doc.data() ?? {});
     people.set(doc.id, {
-      name: account.profile?.preferredName?.trim() || account.displayName?.trim() || "Somebody with no name set",
+      name: nameForViewer({ role: user.role }, accountNamesOf(doc.data()), "Somebody with no name set"),
       admin: account.role === "admin",
     });
   }

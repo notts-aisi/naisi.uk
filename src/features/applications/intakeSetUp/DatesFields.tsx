@@ -6,7 +6,17 @@ import { Field, Input } from "@/components/ui/Input";
 import Switch from "@/components/ui/Switch";
 import TimeField from "@/components/ui/TimeField";
 import { INTAKE_LIMITS } from "@/lib/applications/intakes/model";
-import { spansOf, totalWeeks, withPartAdded, withTotal, type DatesForm, type FormPart } from "@/lib/applications/intakes/setUp/datesForm";
+import {
+  spansOf,
+  totalWeeks,
+  withDateTyped,
+  withPartAdded,
+  withPartWeeksTyped,
+  withWeeksTyped,
+  type DateKey,
+  type DatesForm,
+  type FormPart,
+} from "@/lib/applications/intakes/setUp/datesForm";
 import { ONLY_AN_ADMIN_CHANGES, dayLabel, partDatesWords, weekEndsOn, type SetUpView } from "@/lib/applications/intakes/setUp/model";
 import styles from "./setUp.module.css";
 
@@ -17,6 +27,9 @@ import styles from "./setUp.module.css";
  * caller holds the form (`../../../lib/applications/intakes/setUp/datesForm.ts`)
  * and sends it. The Settings tab's Dates card and the guided page's Dates
  * step draw the same fields.
+ *
+ * Nothing typed is changed or dropped here: a box holding what the form
+ * cannot take keeps it, and the save says what is wanted (`datesBody`).
  *
  * Times are London time, said once at the top. A date only an admin may
  * change now (`adminOnly`, worked out by `datesOnlyAnAdminChanges`) is shown
@@ -62,6 +75,9 @@ export default function DatesFields({
   const closesLocked = adminOnly?.closes === true;
   const [editing, setEditing] = useState<string | null>(null);
   const patch = (next: Partial<DatesForm>) => onChange({ ...form, ...next });
+  /** A date box's change, with whether it holds half a date the browser could not read (its value is then empty). */
+  const dateTyped = (key: DateKey) => (e: { target: HTMLInputElement }) =>
+    onChange(withDateTyped(form, key, e.target.value, e.target.validity?.badInput === true));
   const total = totalWeeks(form.parts);
   const finishes = total > 0 ? dayLabel(weekEndsOn(form.week1 || null, plan, total)) : null;
   const spans = spansOf(form.parts);
@@ -78,7 +94,8 @@ export default function DatesFields({
               id={`${idPrefix}-opens`}
               type="date"
               value={form.opensDay}
-              onChange={(e) => patch({ opensDay: e.target.value })}
+              onChange={dateTyped("opensDay")}
+              onBlur={dateTyped("opensDay")}
               disabled={disabled || opensLocked}
             />
             <div role="group" aria-label="Applications open, time">
@@ -88,17 +105,38 @@ export default function DatesFields({
         </Field>
         <Field id={`${idPrefix}-apply-by`} label="Apply by" hint={APPLY_BY_HINT}>
           <div className={styles.dayAndTime}>
-            <Input id={`${idPrefix}-apply-by`} type="date" value={form.applyByDay} onChange={(e) => patch({ applyByDay: e.target.value })} disabled={disabled} />
+            <Input
+              id={`${idPrefix}-apply-by`}
+              type="date"
+              value={form.applyByDay}
+              onChange={dateTyped("applyByDay")}
+              onBlur={dateTyped("applyByDay")}
+              disabled={disabled}
+            />
             <div role="group" aria-label="Apply by, time">
               <TimeField value={form.applyByTime} onChange={(applyByTime) => patch({ applyByTime })} disabled={disabled} />
             </div>
           </div>
         </Field>
         <Field id={`${idPrefix}-results`} label="Decisions by" hint={DECISIONS_HINT}>
-          <Input id={`${idPrefix}-results`} type="date" value={form.resultsBy} onChange={(e) => patch({ resultsBy: e.target.value })} disabled={disabled} />
+          <Input
+            id={`${idPrefix}-results`}
+            type="date"
+            value={form.resultsBy}
+            onChange={dateTyped("resultsBy")}
+            onBlur={dateTyped("resultsBy")}
+            disabled={disabled}
+          />
         </Field>
         <Field id={`${idPrefix}-groups-out`} label="Groups go out" hint={GROUPS_OUT_HINT}>
-          <Input id={`${idPrefix}-groups-out`} type="date" value={form.groupsOut} onChange={(e) => patch({ groupsOut: e.target.value })} disabled={disabled} />
+          <Input
+            id={`${idPrefix}-groups-out`}
+            type="date"
+            value={form.groupsOut}
+            onChange={dateTyped("groupsOut")}
+            onBlur={dateTyped("groupsOut")}
+            disabled={disabled}
+          />
           {promised ? <p className={styles.quiet}>{promised}</p> : null}
         </Field>
         <Field id={`${idPrefix}-week1`} label="Week 1 starts" hint={WEEK1_HINT}>
@@ -106,7 +144,8 @@ export default function DatesFields({
             id={`${idPrefix}-week1`}
             type="date"
             value={form.week1}
-            onChange={(e) => patch({ week1: e.target.value })}
+            onChange={dateTyped("week1")}
+            onBlur={dateTyped("week1")}
             disabled={disabled || week1Fixed}
           />
         </Field>
@@ -117,7 +156,8 @@ export default function DatesFields({
                 id={`${idPrefix}-closes`}
                 type="date"
                 value={form.closesDay}
-                onChange={(e) => patch({ closesDay: e.target.value })}
+                onChange={dateTyped("closesDay")}
+                onBlur={dateTyped("closesDay")}
                 disabled={disabled || closesLocked}
               />
               <div role="group" aria-label="Applications close, time">
@@ -140,14 +180,11 @@ export default function DatesFields({
           min={1}
           max={INTAKE_LIMITS.maxTimelineWeeks}
           step={1}
-          value={total === 0 ? "" : String(total)}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            if (Number.isFinite(n)) patch({ parts: withTotal(form.parts, n) });
-          }}
+          value={form.weeksTyped ?? (total === 0 ? "" : String(total))}
+          onChange={(e) => onChange(withWeeksTyped(form, e.target.value))}
           disabled={disabled}
         />
-        {finishes && <span className={styles.quiet}>Finishes on {finishes}</span>}
+        {finishes && form.weeksTyped === null && <span className={styles.quiet}>Finishes on {finishes}</span>}
         <span className={styles.weeksAdd}>
           <HydratedUiButton
             type="button"
@@ -197,7 +234,6 @@ export default function DatesFields({
                     <Input
                       id={`${idPrefix}-part-${part.id}-name`}
                       value={part.name}
-                      maxLength={INTAKE_LIMITS.phaseName}
                       onChange={(e) => setPart(part.id, { name: e.target.value })}
                       disabled={disabled}
                     />
@@ -209,11 +245,8 @@ export default function DatesFields({
                       inputMode="numeric"
                       min={1}
                       step={1}
-                      value={String(part.weeks)}
-                      onChange={(e) => {
-                        const n = Math.floor(Number(e.target.value));
-                        if (Number.isFinite(n) && n >= 1) setPart(part.id, { weeks: n });
-                      }}
+                      value={form.partWeeksTyped[part.id] ?? String(part.weeks)}
+                      onChange={(e) => onChange(withPartWeeksTyped(form, part.id, e.target.value))}
                       disabled={disabled}
                     />
                   </Field>
@@ -231,7 +264,10 @@ export default function DatesFields({
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        patch({ parts: form.parts.filter((each) => each.id !== part.id) });
+                        patch({
+                          parts: form.parts.filter((each) => each.id !== part.id),
+                          partWeeksTyped: Object.fromEntries(Object.entries(form.partWeeksTyped).filter(([key]) => key !== part.id)),
+                        });
                         setEditing(null);
                       }}
                       disabled={disabled}

@@ -229,3 +229,20 @@ export function afterOpeningWords(opensAt: string | null, now: Date, label: (iso
   const later = opensAt && new Date(opensAt).getTime() > now.getTime() ? label(opensAt) : null;
   return later ? `After that, people can apply from ${later}. Nobody is emailed.` : "After that, people can apply straight away. Nobody is emailed.";
 }
+
+/** Said to the intake's lead wherever applications are opened: the press is an admin's. */
+export const ONLY_AN_ADMIN_OPENS = "Only an admin opens applications.";
+
+/**
+ * The foot's sentence once nothing is left to do, for an admin, who can open
+ * them: "Once you open applications, people can apply from Mon 4 Jan, 9am.
+ * Nobody is emailed." Built from the foot's own words ("Open applications",
+ * "people can apply from", "Nobody is emailed"), standing on its own where
+ * "After that" would follow nothing.
+ */
+export function openingWords(opensAt: string | null, now: Date, label: (iso: string) => string | null): string {
+  const later = opensAt && new Date(opensAt).getTime() > now.getTime() ? label(opensAt) : null;
+  return later
+    ? `Once you open applications, people can apply from ${later}. Nobody is emailed.`
+    : "Once you open applications, people can apply straight away. Nobody is emailed.";
+}

@@ -536,6 +536,8 @@ const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) 
 
 /** The counts the sentence says, read only by the home. Each is left out when it was not read. */
 export type SentenceFacts = {
+  /** While it is set up: its steps done, of all of them, and how many are left to do. */
+  setUp?: { done: number; of: number; left: number } | null;
   /** Applications sent, and started and not sent, while applications are open. */
   applications?: { sent: number; started: number } | null;
   /** At the rolling stage: sent by the deadline, and since. */
@@ -547,6 +549,12 @@ export type SentenceFacts = {
   /** In a week under way: how many groups this week has met, of how many, and the next to meet today or tomorrow. */
   thisWeek?: { met: number; of: number; next: { group: string; at: Date } | null } | null;
 };
+
+/** How far setting up has come, in the sentence under the line: "5 of 9 steps are done and 3 are left to do." */
+export function stepsLeftWords(done: number, of: number, left: number): string {
+  const rest = left === 0 ? "none are" : left === 1 ? "1 is" : `${left} are`;
+  return `${done} of ${of} steps are done and ${rest} left to do.`;
+}
 
 /** One sentence under the line: what is happening, in bold, then what is next. */
 export type LineSentence = { lead: string; rest: string };
@@ -566,16 +574,17 @@ export function lineSentenceOf(facts: StandsFacts, now: Date, said: SentenceFact
   const stage = stageOf(facts, now);
   const firstWeek = weekOneDay(facts);
   switch (stage) {
-    case "setting-up":
-      return {
-        lead: "Setting up.",
-        rest:
-          facts.joinMode === "invitation"
-            ? "Nobody has been invited yet."
-            : facts.opensAt
-              ? `Applications open on ${dayOf(facts.opensAt)}.`
-              : "No day is set for applications to open yet.",
-      };
+    case "setting-up": {
+      // How far setting up has come, when the checklist was read, then when applications open.
+      const steps = said.setUp ? stepsLeftWords(said.setUp.done, said.setUp.of, said.setUp.left) : null;
+      const opening =
+        facts.joinMode === "invitation"
+          ? "Nobody has been invited yet."
+          : facts.opensAt
+            ? `Applications open on ${dayOf(facts.opensAt)}.`
+            : "No day is set for applications to open yet.";
+      return { lead: "Setting up.", rest: steps ? `${steps} ${opening}` : opening };
+    }
     case "applying": {
       const rest: string[] = [];
       const apps = said.applications;

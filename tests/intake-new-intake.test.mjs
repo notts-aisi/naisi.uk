@@ -898,6 +898,71 @@ describe("5. an intake's home, while it is set up, is the checklist of the same 
     assert.doesNotMatch(lead.text, /Open applications/);
   });
 
+  test("once nothing waits, the foot says what opening does in a sentence of its own: to an admin with the way to open them, to the lead who opens them", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, {
+      [`programmes.${INTAKE_TWO}.applyBy`]: new Date("2027-01-29T17:00:00Z"),
+      [`programmes.${INTAKE_TWO}.opensAt`]: new Date("2027-01-04T09:00:00Z"),
+      [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"],
+    });
+    plantTest();
+    world.db.poke(settingsPath(INTAKE_TWO), { "checked.questions": { byUid: "nadia", at: NOW } });
+    const admin = await drawHome("zach");
+    assert.deepEqual(homeOf(admin).setUp.foot, {
+      title: "Open applications",
+      waiting: [],
+      lines: ["Once you open applications, people can apply from Mon 4 Jan, 9am. Nobody is emailed."],
+      openLink: true,
+    });
+    assert.doesNotMatch(admin.text, /After that/, "nothing comes before it to follow");
+    const lead = await drawHome("nadia");
+    assert.deepEqual(homeOf(lead).setUp.foot.lines, ["Only an admin opens applications.", "After that, people can apply from Mon 4 Jan, 9am. Nobody is emailed."]);
+    assert.equal(homeOf(lead).setUp.foot.openLink, false);
+    assert.match(lead.text, /Only an admin opens applications\. *After that, people can apply from Mon 4 Jan, 9am\./);
+    // With steps still to do the lead is told the same, after the list, as the guided page tells them.
+    fresh();
+    const waitingLead = homeOf(await drawHome("nadia")).setUp.foot;
+    assert.equal(waitingLead.title, "4 steps to do before you can open applications");
+    assert.deepEqual(waitingLead.lines[0], "Only an admin opens applications.");
+  });
+
+  test("the sentence under the line says how far setting up has come, then when applications open", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.opensAt`]: new Date("2027-01-04T09:00:00Z") });
+    for (const who of ["zach", "nadia"]) {
+      const home = homeOf(await drawHome(who));
+      const counted = home.setUp.done;
+      const left = home.setUp.steps.filter((step) => step.state === "to-do").length;
+      assert.deepEqual(home.sentence, {
+        lead: "Setting up.",
+        rest: `${counted.done} of ${counted.of} steps are done and ${left} are left to do. Applications open on Mon 4 Jan.`,
+      }, who);
+    }
+    const stands = await lib("applications", "intakes", "stands.ts");
+    assert.equal(stands.stepsLeftWords(8, 8, 0), "8 of 8 steps are done and none are left to do.");
+    assert.equal(stands.stepsLeftWords(7, 8, 1), "7 of 8 steps are done and 1 is left to do.");
+  });
+
+  test("switched on to open later: the head, the pill, the guided page, Settings and the home all say not open yet, and when", async () => {
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2027-01-04T09:00:00Z") });
+    const sentence = "Not open yet. They open on Mon 4 Jan, 9am.";
+    // The guided page: its pill and its foot.
+    const guided = await draw("zach", on(INTAKE));
+    assert.match(guided.html, /Not open yet<\/span>/);
+    assert.match(guided.text, new RegExp(`${sentence.replace(/\./g, "\\.")} They are opened and closed again on Settings\\.`));
+    assert.doesNotMatch(guided.text, /Applications have been opened/);
+    // The home: its foot says the same, and offers no opening.
+    const home = await w.draw(HomePage, "zach", on(INTAKE));
+    assert.deepEqual(homeOf(home).setUp.foot, { title: null, waiting: [], lines: [`${sentence} They are opened and closed again on Settings.`], openLink: false });
+    // The head over the intake's pages, and Settings' own row.
+    assert.equal(model.applicationsRow(propsOf(guided).view, NOW).sentence, sentence);
+    assert.equal(model.switchedOnWords(propsOf(guided).view, NOW), `${sentence} They are opened and closed again on Settings.`);
+    // Once open, the guided page says they have been opened.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.opensAt`]: new Date("2026-12-01T09:00:00Z") });
+    assert.match((await draw("zach", on(INTAKE))).text, /Applications have been opened\. They are opened and closed again on Settings\./);
+  });
+
   test("what applicants will see says there is no limit when no number of places is set and people in a group is", async () => {
     fresh();
     world.db.poke(settingsPath(INTAKE_TWO), { peoplePerGroup: 6 });
