@@ -1,6 +1,6 @@
 "use client";
 
-import type { FlagAbout, FlagKind, FlagListRow, FlagRecordView } from "@/lib/firestore/memberConductFlags";
+import type { FlagAbout, FlagKind, FlagListRow, FlagMarkView, FlagRecordView } from "@/lib/firestore/memberConductFlags";
 
 /**
  * The browser's half of the flag routes. `memberConductFlags/{uid}` is shut
@@ -51,6 +51,26 @@ export function openRecord(uid: string, from: "record" | "application" = "record
 /** Draw the Flags page: one opening naming everybody on it, recorded before it answers. */
 export function openList(): Promise<{ rows: FlagListRow[] }> {
   return ask<{ rows: FlagListRow[] }>("/api/admin/flags/open", { method: "POST" }, "Could not open the list of flags.");
+}
+
+/** Where an admin's flag column sits on a course: the intake's All applications, or the course's People tab. */
+export type CourseFlagList = "applications" | "people";
+
+/** How many people prioritised on All applications wait for a decision to go out, and where; the first by the oldest send. */
+export type NotOfferedView = { toDecide: number; onHold: number; offersReady: number; othersReady: number; first: string };
+
+export type CourseMarks = { marks: FlagMarkView[]; notOffered?: NotOfferedView | null };
+
+const coursePath = (roundId: string, programmeId: string) =>
+  `/api/admin/flags/courses/${encodeURIComponent(roundId)}/${encodeURIComponent(programmeId)}`;
+
+/**
+ * Draw a course list's flag column: the kinds held by each person the
+ * admin's own list names, worked out on the server from that list. One
+ * opening naming everybody answered a kind, recorded before it answers.
+ */
+export function openCourseMarks(roundId: string, programmeId: string, list: CourseFlagList): Promise<CourseMarks> {
+  return ask<CourseMarks>(`${coursePath(roundId, programmeId)}/${list}`, { method: "POST" }, "Could not open the flags.");
 }
 
 /** What a flag may be about, and the day a new one is looked at again unless changed. */

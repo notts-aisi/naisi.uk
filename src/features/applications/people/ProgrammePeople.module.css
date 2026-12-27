@@ -230,6 +230,15 @@
   width: 64px;
 }
 
+/* An admin's flag column: the kinds as pills, wrapping in their cell. */
+.colFlag {
+  width: 168px;
+}
+
+.flagsProblem {
+  margin-top: 16px;
+}
+
 .td {
   padding: 12px;
   border-bottom: 1px solid var(--color-border);
@@ -627,7 +636,8 @@
   .table .cellGroup,
   .table .cellComing,
   .table .cellFree,
-  .table .cellStatus {
+  .table .cellStatus,
+  .table .cellFlag {
     grid-column: 1 / -1;
     display: flex;
     align-items: baseline;
@@ -652,6 +662,11 @@
 
   .table .cellStatus {
     grid-row: 5;
+  }
+
+  /* An admin's flag column, last under the name: empty for nobody flagged. */
+  .table .cellFlag {
+    grid-row: 6;
   }
 
   .cellWord {

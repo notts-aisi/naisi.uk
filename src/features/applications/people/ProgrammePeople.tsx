@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import InitialsChip from "@/components/ui/InitialsChip";
+import { FlagColumnHeading, FlagMarkCell, FlagsProblem, usePeopleFlags } from "@/features/admin/flags/CourseFlags";
+import { FLAG_COLUMN } from "@/features/admin/flags/courseFlagWords";
 import { useHydrated } from "@/hooks/useHydrated";
 import { openedOn, rowMatches, rowMatchesSearch } from "@/lib/applications/people/filters";
 import { rowMenuOf } from "@/lib/applications/people/rowMenu";
@@ -57,6 +59,12 @@ import styles from "./ProgrammePeople.module.css";
  * AN INTAKE OF A PER-COURSE TERM (`view.perCourse`) is drawn with no "When
  * they’re free" column or filter, a search for names alone, and no line about
  * what a lead is shown: see `PeopleView.perCourse`.
+ *
+ * FOR AN ADMIN ALONE on an intake (`flags`, which the page hands nobody
+ * else): a last column "Flag", each person's kinds as pills and nothing else,
+ * read by its own POST once the table is drawn
+ * (`@/features/admin/flags/CourseFlags`). For anybody else it is neither
+ * drawn nor asked for.
  */
 
 function SearchIcon() {
@@ -120,8 +128,18 @@ function StatusCell({ row }: { row: PersonRow }) {
   );
 }
 
-export default function ProgrammePeople({ view, person = null }: { view: PeopleView; person?: string | null }) {
+export default function ProgrammePeople({
+  view,
+  person = null,
+  flags,
+}: {
+  view: PeopleView;
+  person?: string | null;
+  /** Handed by the page to an admin alone, on an intake: the admins' flag column is drawn. */
+  flags?: true;
+}) {
   const live = useHydrated();
+  const adminFlags = usePeopleFlags(flags ? { roundId: view.roundId, programmeId: view.programmeId } : null);
   // Opened on one person's row (`?person=`, from search): the filter, the search and the pages set so it is drawn.
   const [opened] = useState(() => openedOn(view.rows, person, PAGE_SIZE));
   const [filter, setFilter] = useState<PeopleFilter>(opened?.filter ?? "everyone");
@@ -165,7 +183,7 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
   // An intake's week is not read for staff: no column and no filter for it.
   const asksFree = view.perCourse !== true;
   const filters = asksFree ? PEOPLE_FILTERS : PEOPLE_FILTERS.filter((each) => each !== "not-said-free");
-  const columns = asksFree ? 6 : 5;
+  const columns = (asksFree ? 6 : 5) + (flags ? 1 : 0);
   const searchLabel = asksFree ? SEARCH_LABEL : SEARCH_NAMES_LABEL;
   const matching = view.rows.filter((row) => rowMatches(row, filter) && rowMatchesSearch(row, search));
   // "Gave their place back or left" once somebody under it left the run, as the sentence says them apart.
@@ -227,6 +245,11 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
           </p>
         ) : null}
       </div>
+      {flags && adminFlags.problem ? (
+        <div className={styles.flagsProblem}>
+          <FlagsProblem problem={adminFlags.problem} onRetry={() => void adminFlags.draw()} />
+        </div>
+      ) : null}
 
       <section className={styles.card} aria-label={TABLE_CAPTION}>
         <div className={styles.scroll}>
@@ -251,6 +274,11 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                 <th scope="col" className={`${styles.th} ${styles.colStatus}`}>
                   {COLUMNS.status}
                 </th>
+                {flags ? (
+                  <th scope="col" className={`${styles.th} ${styles.colFlag}`}>
+                    <FlagColumnHeading />
+                  </th>
+                ) : null}
                 <th scope="col" className={`${styles.th} ${styles.colMore}`}>
                   <span className={styles.srOnly}>{COLUMNS.more}</span>
                 </th>
@@ -322,6 +350,16 @@ export default function ProgrammePeople({ view, person = null }: { view: PeopleV
                           <StatusCell row={row} />
                         </span>
                       </td>
+                      {flags ? (
+                        <td className={`${styles.td} ${styles.cellFlag}`}>
+                          {adminFlags.marks?.has(row.uid) ? (
+                            <span className={styles.cellWord} aria-hidden="true">
+                              {FLAG_COLUMN}
+                            </span>
+                          ) : null}
+                          <FlagMarkCell mark={adminFlags.marks?.get(row.uid)} />
+                        </td>
+                      ) : null}
                       <td className={`${styles.td} ${styles.cellMore}`}>
                         {items.length > 0 && (
                           <button

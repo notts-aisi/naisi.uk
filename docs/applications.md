@@ -2374,6 +2374,24 @@ on every application. The combined form's review never asks.
 `decide/adminFirst.ts`, `decide/adminFirstMarkers.ts`;
 `tests/intake-admin-first.test.mjs`.
 
+**An admin's flag column beside an intake's lists.** On All applications and
+on the People tab of an intake, an admin alone is shown a last column "Flag"
+with each listed person's kinds (on All applications with what the newest is
+about), and on All applications "Prioritised" and "Deprioritised", which pick
+out rows the list already holds, and a strip when anybody prioritised is
+still waiting for a decision to go out. Never a reason, who set one, a day or
+how many. Each is read by its own POST under `/api/admin/flags/courses/`,
+which works its list out on the server from the admin's own reading of the
+intake (`readIntakeList`, every row; the tab's own `loadHubProgrammePeople`),
+never from ids the browser sends, reads those people's flags by id, records
+one `conduct-flags-list` opening naming exactly those answered a kind
+(`where` "applications" or "people"), then answers; when that cannot be
+recorded, nothing is. A flag changes no row, count, average or order of the
+list. The pages hand the intake to the screens for an admin alone, so a
+lead's and a reviewer's screens are as they were, and a programme of a
+combined form draws no column. `src/lib/applications/flagColumns.ts`;
+`tests/admin-flag-columns.test.mjs`.
+
 **A term being destroyed takes no writes.** Every writer of a term, an
 intake or one of its collections asks `termRefusesWrites`
 (`intakes/writable.ts`) inside the transaction that writes, of the term that

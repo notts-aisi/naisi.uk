@@ -825,6 +825,38 @@ export function projectFlagRecordForAdmin(
   return { entries: views, openings: opened, shown };
 }
 
+/**
+ * One person's flags as a list's column shows them, beside a list an admin
+ * already reads (an intake's All applications, a course's People): each kind
+ * they hold once, in the kinds' own order, and on All applications what the
+ * newest is about. NEVER a reason, who set one, a day, or how many there are.
+ */
+export type FlagMarkView = { uid: string; kinds: FlagKind[]; about?: string };
+
+/**
+ * THE MARKS OF A LIST'S FLAG COLUMN, for an admin: one for each person given
+ * who holds at least one flag, in the order given, and nobody else. `withAbout`
+ * adds what the newest flag is about (`flagAboutWords`), the newest being the
+ * last set. Called only after the list's opening, naming exactly the people
+ * answered, is recorded.
+ */
+export function projectFlagMarksForAdmin(people: readonly { uid: string; entries: readonly FlagEntry[] }[], withAbout: boolean): FlagMarkView[] {
+  const marks: FlagMarkView[] = [];
+  for (const person of people) {
+    if (person.entries.length === 0) continue;
+    const kinds = FLAG_KINDS.filter((kind) => person.entries.some((entry) => entry.kind === kind));
+    if (!withAbout) {
+      marks.push({ uid: person.uid, kinds });
+      continue;
+    }
+    // The newest: the latest set, and of two set at once (or with no day kept) the later in the list.
+    let newest = person.entries[0];
+    for (const entry of person.entries) if (time(entry.setAt) >= time(newest.setAt)) newest = entry;
+    marks.push({ uid: person.uid, kinds, about: flagAboutWords(newest.about) });
+  }
+  return marks;
+}
+
 /** One flag on the Flags page: whose it is, its kind, what it is about, who set it and when, its day. Never its reason. */
 export type FlagListRow = {
   uid: string;

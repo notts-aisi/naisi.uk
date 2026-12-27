@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Select from "@/components/ui/Select";
+import { FlagColumnHeading, FlagFilters, FlagMarkCell, FlagsProblem, NotOfferedStrip, holdsKind, useApplicationsFlags, type FlagCourseIds } from "@/features/admin/flags/CourseFlags";
+import { FLAG_LIST_FOOT } from "@/features/admin/flags/courseFlagWords";
 import type { ListedStage } from "@/lib/applications/intakes/review/model";
 import {
   ADMIN_LETS_THROUGH,
@@ -33,9 +35,16 @@ import { HydratedButton } from "@/components/ui/Hydrated";
  * answer), "Flagged" with its count, and the table. A started application
  * shows how many sections it has and nothing to review. The table scrolls
  * inside its own box.
+ *
+ * FOR AN ADMIN ALONE (`flags`, handed only to an admin): the admins' own
+ * flags, apart from the reviewers' Flags column above. A last column "Flag",
+ * "Prioritised" and "Deprioritised" on a row of their own, which pick out
+ * rows the list already holds, and a strip above when anybody prioritised is
+ * still waiting for a decision to go out (`@/features/admin/flags/CourseFlags`).
+ * For anybody else none of it is drawn or asked for.
  */
 
-function RowView({ row, base, marker }: { row: AllRow; base: string; marker: string | null }) {
+function RowView({ row, base, marker, flag }: { row: AllRow; base: string; marker: string | null; flag?: ReactNode }) {
   return (
     <tr>
       <td>
@@ -67,6 +76,7 @@ function RowView({ row, base, marker }: { row: AllRow; base: string; marker: str
           <span className={styles.muted}>None</span>
         )}
       </td>
+      {flag !== undefined ? <td>{flag}</td> : null}
     </tr>
   );
 }
@@ -136,10 +146,13 @@ export default function AllApplications({
   filters,
   onFilters,
   admin = false,
+  flags,
 }: {
   paths: ReviewPaths;
   /** The caller is an admin: they are shown where there is an access-requirements answer to open. */
   admin?: boolean;
+  /** The intake, handed only to an admin: the admins' flag column and its two filters are drawn from it. */
+  flags?: FlagCourseIds;
   initial: AllView | null;
   filters: FilterState;
   onFilters: (next: FilterState) => void;
@@ -174,9 +187,15 @@ export default function AllApplications({
   const markers = useAccessMarkers(paths.api, admin);
   const set = (patch: Partial<FilterState>) => onFilters({ ...filters, ...patch });
   const counts = view?.counts;
+  // An admin's own flags: the column, and the two filters over the rows the list already holds.
+  const adminFlags = useApplicationsFlags(flags ?? null);
+  const [only, setOnly] = useState<"prioritise" | "deprioritise" | null>(null);
+  const held = view?.rows ?? [];
+  const rows = flags && only ? held.filter((row) => holdsKind(adminFlags.marks, row.uid, only)) : held;
 
   return (
     <>
+      {flags && adminFlags.notOffered ? <NotOfferedStrip notOffered={adminFlags.notOffered} applications={`${paths.page}/applications`} /> : null}
       {view ? <WaitingBlock waiting={view.waiting} api={paths.api} onChanged={() => void fetchNow(filters)} /> : null}
       <div className={styles.tiles}>
         {STAGE_NAMES.map((stage: ListedStage) => (
@@ -257,6 +276,8 @@ export default function AllApplications({
           Flagged · {view?.flaggedCount ?? 0}
         </HydratedButton>
       </div>
+      {flags ? <FlagFilters marks={adminFlags.marks} uids={held.map((row) => row.uid)} only={only} onOnly={setOnly} /> : null}
+      {flags && adminFlags.problem ? <FlagsProblem problem={adminFlags.problem} onRetry={() => void adminFlags.draw()} /> : null}
 
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
 
@@ -272,15 +293,26 @@ export default function AllApplications({
               <th>Flags</th>
               <th>Notes</th>
               <th>Decision</th>
+              {flags ? (
+                <th>
+                  <FlagColumnHeading />
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
-            {(view?.rows ?? []).map((row) => (
-              <RowView key={row.uid} row={row} base={`${paths.page}/applications`} marker={own(markers, row.uid) ?? null} />
+            {rows.map((row) => (
+              <RowView
+                key={row.uid}
+                row={row}
+                base={`${paths.page}/applications`}
+                marker={own(markers, row.uid) ?? null}
+                {...(flags ? { flag: <FlagMarkCell mark={adminFlags.marks?.get(row.uid)} /> } : {})}
+              />
             ))}
-            {view && view.rows.length === 0 ? (
+            {view && rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className={styles.muted}>
+                <td colSpan={flags ? 9 : 8} className={styles.muted}>
                   {view.total === 0 ? "Nobody has applied to this course yet." : "No application matches those filters."}
                 </td>
               </tr>
@@ -291,6 +323,7 @@ export default function AllApplications({
       <p className={styles.note}>
         Admins and this course’s lead see this whole list. Reviewers see only “My queue”: their batch, their own scores, never anyone else’s scores, leans or flags.
       </p>
+      {flags ? <p className={styles.note}>{FLAG_LIST_FOOT}</p> : null}
     </>
   );
 }
