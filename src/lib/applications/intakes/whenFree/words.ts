@@ -243,7 +243,7 @@ export const OTHER_CAMPUSES_NOT_SAID = "Other campuses: not said yet";
 export const NOWHERE_ELSE = "Nowhere else";
 export const NOWHERE_AT_WEEKENDS = "Nowhere at weekends";
 
-/** "Jubilee", "Jubilee and Sutton Bonington". */
+/** "Jubilee", "University Park and Sutton Bonington". */
 export function campusesWords(campuses: readonly MainCampus[]): string {
   return listWords(campuses.map((campus) => CAMPUS_LABEL[campus]));
 }
