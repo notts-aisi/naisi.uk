@@ -1,6 +1,7 @@
 import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { lengthOptions } from "@/lib/applications/handover/times";
+import type { GroupCampus } from "@/lib/courses/campus";
 import { weeklySlotWords } from "@/lib/courses/facilitatingEmail";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
@@ -102,6 +103,24 @@ export type GroupAdded = {
  * run editor starts one: nobody in it, no facilitator, no room and no link.
  */
 export async function addGroup(db: Firestore, runId: string, wanted: NewGroup): Promise<GroupAdded | ActRefusal> {
+  return createGroup(db, runId, wanted, null);
+}
+
+/** Where a group started on the placing board meets: its campus (null for none chosen) and its room ("" for none yet). */
+export type GroupWhere = { campus: GroupCampus | null; room: string };
+
+/**
+ * Add a group to the run exactly as `addGroup` does (the same refusals, the
+ * same document), with its campus and its room in the same write: the
+ * placing board's "Start the group" (`./start.ts`). A group with no campus
+ * chosen is stored with none, as `addGroup` stores every group; a room is
+ * the field the run editor calls "Location". Nobody is emailed.
+ */
+export async function addGroupAt(db: Firestore, runId: string, wanted: NewGroup, where: GroupWhere): Promise<GroupAdded | ActRefusal> {
+  return createGroup(db, runId, wanted, where);
+}
+
+async function createGroup(db: Firestore, runId: string, wanted: NewGroup, where: GroupWhere | null): Promise<GroupAdded | ActRefusal> {
   const runRef = db.collection("courseRuns").doc(runId);
   const groupsQuery = db.collection("courseGroups").where("runId", "==", runId);
   return db.runTransaction(async (tx) => {
@@ -135,10 +154,12 @@ export async function addGroup(db: Firestore, runId: string, wanted: NewGroup): 
         weekday: wanted.slot.weekday,
         startTimeLocal: wanted.slot.startTimeLocal,
         durationMinutes: wanted.minutes,
-        location: "",
+        location: where?.room ?? "",
         meetingUrl: null,
         notes: "",
       },
+      // A campus only where one was chosen: `addGroup`'s groups are stored as they always were, with none.
+      ...(where?.campus ? { campus: where.campus } : {}),
       sessionOverrides: {},
       archived: false,
       createdAt: FieldValue.serverTimestamp(),
