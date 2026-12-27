@@ -2852,7 +2852,9 @@ groups go out. It hands the page fields, never a record.
   campus answers as ticked (`applyIntake/freeSave.ts`). `confirmUsualWeek` (`availability/store.ts`)
   does it in one transaction and one write: refused with the fresh view (409) when the stored usual
   week moved since the page was drawn; else the changed week as the usual week, the campuses as
-  said, and the mark.
+  said, and the mark. A week with no time marked is never confirmed: the page opens with the
+  painting grid out and holds "Yes, this is right" until a time is painted (somebody who accepted an
+  invitation was asked no week), and the route refuses a mark on an empty week, writing nothing.
 - THE MARK is `usualConfirmedAt` and `usualConfirmedReading` on `availability/{uid}`: when, and the
   usual week as it read then. It counts only while the usual week still reads that way
   (`usualMarkOf`), so a later change by any writer lapses it with no write to the mark; a record
@@ -2867,6 +2869,43 @@ groups go out. It hands the page fields, never a record.
 
 Nothing here emails anybody, and nobody but the person reads their week or campuses through it.
 Guards: `tests/availability-usual-right.test.mjs`, `tests/intake-free-confirm.test.mjs`.
+
+### "When people are free": the staff side of a place's week and campuses
+
+The one staff reader of a person's week and of where they can get to is `intakes/whenFree/read.ts`
+(`readPlacingWeeks`), for one intake. WHO: an admin, or THIS intake's lead while they meet the
+lead's bar, decided from the term's own document before anybody is read. Nobody else: not the
+run's track leads (the privacy policy names "the admins and the course's lead who place people"),
+not a reviewer (told the tab is the lead's and an admin's), a facilitator, a member, the lead of the
+term's other intake, or a view-as session, whoever it views as. A combined form's programme has no
+such reader. WHAT: for each person holding a place for placing (the Everybody list's `coming` or
+`placed`), their USUAL week (`placingWeekOf`: week-by-week changes left out, as a group meets every
+week), else the week sent with their application, else nothing on file; their three campus answers
+from the same place; and whether they have confirmed (`usualConfirmedSince`, and never for a week
+with no time marked). Beside them, the weeks of the people who facilitate the run's live groups.
+Reads are by id (`getAll`) and one equality on `runId`; no index. Each week is a predicate, never a
+mask, and the reader's answer stays on the server.
+
+`whenFree/counts.ts` works the view out from it, all through `placingFit` and the one reading of a
+week: each hour's count (with a campus chosen, the main campus's people and "+n" more who can also
+get there that kind of day); each group's; the best time a session of the counted length could
+start with no group then (chosen by everybody but people who marked under four hours, as the times
+picture chooses); each person's "Can make N of M" (start times by time alone), where else they can
+get to, and "Worth knowing" (their own group's time; "No group possible at their campus"; "No group
+fits"; a summary of their week). `whenFree/view.ts` hands the page counts and words only, field by
+field. The page is the Groups tab's `groups/free`, for an intake alone; an intake's views row reads
+Placing, When people are free, All groups, Facilitators. The sideways week is
+`features/applications/groups/WeekHours.tsx`, shared with the placing board.
+
+"Ask N people" (`POST .../when-free/ask`, `{ emails }`) emails everybody Not yet the approved
+"Two quick things before we place you in a group", with a button to the person's own confirm page,
+less anybody Publish has told their group, anybody with no address and anybody at a cap. It is
+refused until a test of the email as worded now is on record (`emailTests["free-confirm"]`,
+`.../when-free/ask/test`), and while the run's day for groups to go out is not set or has passed,
+because the email names it. Each person's claim (`courseNudges/freeconfirm__{runId}__{uid}`,
+`firestore/courseFreeAsks.ts`) holds the caps, one a day and three in all for one course run, and
+stops two presses at once emailing anybody twice; it goes with the person's account. Following the
+link records nothing. Guard: `tests/intake-when-free.test.mjs`.
 
 ### Reviewing an intake's applications
 
