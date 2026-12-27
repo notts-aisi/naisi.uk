@@ -1,14 +1,20 @@
 import type { IntakeApplicationDoc } from "../apply/model";
+import type { IntakeDecisionDoc } from "../review/decision";
+import { interviewIsOpen, lastSentOutcome, pendingOutcome, waitingListIsOpen } from "./state";
 
 /**
- * WHERE ONE PERSON'S PLACE STANDS, AND WHERE THEIR GROUP STANDS: the two
- * answers the Offers view draws as its Place and Group pills, worked out from
- * what is stored and never stored themselves. Pure, so the view, a test and
- * any other reader ask the same two functions.
+ * WHERE ONE PERSON STANDS, FOUR WAYS: the answers the Offers view draws as its
+ * four pills, in their one order, Course review, Decision, Place and Group,
+ * each worked out from what is stored and never stored itself. Pure, so the
+ * view, a test and any other reader ask the same four functions.
  *
  * A pill's tone: grey until it applies, amber while it waits on somebody,
  * green when done, red when it ended. Colour is never its only signal: each
  * answer carries its state, and the words for each state are here too.
+ *
+ * Each answer is a union on `state`, with a table of its words beside it, so
+ * a later state (a withdrawn offer, a place given by hand, the group's
+ * answers) is one more member and one more word, and no caller changes.
  *
  * THE GROUP CAN ONLY BE NOT TOLD YET for now, because no offer names a group:
  * with the day it is promised by when a place was sent before the groups were
@@ -18,6 +24,103 @@ import type { IntakeApplicationDoc } from "../apply/model";
  */
 
 export type PillTone = "grey" | "amber" | "green" | "red";
+
+// ---------------------------------------------------------------------------
+// Course review
+// ---------------------------------------------------------------------------
+
+export type CourseReviewStands =
+  /** No review of the application has been submitted yet. */
+  | { state: "not-read"; tone: "grey" }
+  /** At least one review of it has been submitted. */
+  | { state: "read"; tone: "green" };
+
+/** The Course review pill's words. */
+export const COURSE_REVIEW_PILL: Record<CourseReviewStands["state"], string> = {
+  "not-read": "Not read",
+  read: "Read",
+};
+
+/** Whether the application has been read: at least one of its reviews is submitted. A review saved for later is not a read. */
+export function courseReviewStandsOf(reviews: readonly { submittedAt: Date | null }[]): CourseReviewStands {
+  return reviews.some((review) => review.submittedAt !== null) ? { state: "read", tone: "green" } : { state: "not-read", tone: "grey" };
+}
+
+// ---------------------------------------------------------------------------
+// Decision
+// ---------------------------------------------------------------------------
+
+/**
+ * What a decider decided about the person, sent or waiting in Ready to send (`sent` says which). An outcome chosen
+ * and waiting is drawn as itself: a place decided and not yet sent is "Accepted", its Place still "Not emailed".
+ */
+export type DecisionStands =
+  /** Nothing decided, on hold (never emailed, a decider's parking spot), or a record that cannot be read. */
+  | { state: "none"; tone: "grey" }
+  /** The waiting list, decided and waiting to be sent, or sent and still open. */
+  | { state: "waiting-list"; tone: "amber"; sent: boolean }
+  /**
+   * Invited to interview, from the invitation until something else is decided: with the interview's own moment, or
+   * null for one sent with a booking link (it has no day) and for a Let’s talk decided and not yet sent.
+   */
+  | { state: "interview"; tone: "amber"; sent: boolean; at: Date | null }
+  /** A place. */
+  | { state: "accepted"; tone: "green"; sent: boolean }
+  /** Not this time, another course suggested, or declined (spam or not eligible, which emails nobody). */
+  | { state: "turned-down"; tone: "red"; sent: boolean; emailed: boolean };
+
+/** The Decision pill's words. */
+export const DECISION_PILL: Record<DecisionStands["state"], string> = {
+  none: "None yet",
+  "waiting-list": "Waiting list",
+  interview: "Interview",
+  accepted: "Accepted",
+  "turned-down": "Turned down",
+};
+
+/** An outcome as the Decision pill draws it, or null for one it does not know. */
+function decisionOf(outcome: string | null, sent: boolean, at: Date | null): DecisionStands | null {
+  switch (outcome) {
+    case "accept":
+      return { state: "accepted", tone: "green", sent };
+    case "waiting-list":
+      return { state: "waiting-list", tone: "amber", sent };
+    case "interview":
+      return { state: "interview", tone: "amber", sent, at };
+    case "not-this-time":
+    case "suggest":
+      return { state: "turned-down", tone: "red", sent, emailed: true };
+    case "decline":
+      return { state: "turned-down", tone: "red", sent, emailed: false };
+    default:
+      return null;
+  }
+}
+
+const NONE: DecisionStands = { state: "none", tone: "grey" };
+
+/**
+ * Where the decision stands, from the decision's record alone (null: nothing decided). An outcome chosen and
+ * waiting to be sent comes first, so after an interview the outcome decided is drawn, not the interview. Then what
+ * was last sent: an interview still open is "Interview" with its day (`interviewIsOpen`), the waiting list still
+ * open is "Waiting list" (`waitingListIsOpen`). On hold is nothing decided; a record that cannot be read is
+ * nothing decided, with no line.
+ */
+export function decisionStandsOf(decision: IntakeDecisionDoc | null): DecisionStands {
+  if (!decision || decision.unreadable) return NONE;
+  const pending = pendingOutcome(decision);
+  if (pending !== null) return decisionOf(pending, false, null) ?? NONE;
+  if (!decision.wasSent) return NONE;
+  if (interviewIsOpen(decision)) return { state: "interview", tone: "amber", sent: true, at: decision.meeting?.at ?? null };
+  if (waitingListIsOpen(decision)) return { state: "waiting-list", tone: "amber", sent: true };
+  // A record that says it was sent with nothing in its list of sends (an older shape) reads its chosen outcome.
+  const last = decision.sent.length > 0 ? lastSentOutcome(decision) : decision.outcome;
+  return decisionOf(last, true, null) ?? NONE;
+}
+
+// ---------------------------------------------------------------------------
+// Place
+// ---------------------------------------------------------------------------
 
 export type PlaceStands =
   /** No place has been sent: nothing decided, decided and waiting in Ready to send, another outcome, or reversed. */
@@ -54,6 +157,10 @@ export function placeStandsOf(app: Pick<IntakeApplicationDoc, "result" | "reply"
   const replyBy = result.outcome === "accept" ? result.replyBy : null;
   return { state: "emailed", tone: "amber", sentAt: result.sentAt, replyBy, pastReplyBy: replyBy !== null && replyBy < todayKey };
 }
+
+// ---------------------------------------------------------------------------
+// Group
+// ---------------------------------------------------------------------------
 
 export type GroupStands =
   /**
