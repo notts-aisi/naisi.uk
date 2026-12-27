@@ -7,7 +7,7 @@ import {
   Text,
 } from "@react-email/components";
 import { cleanRichText, richTextProblem } from "@/lib/html/cleanRichText";
-import { PART_TOO_LONG_TO_SHOW } from "@/lib/html/richTextSave";
+import { PART_TOO_LONG_TO_SHOW } from "@/lib/html/partTooLongWords";
 import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks";
 
 /**

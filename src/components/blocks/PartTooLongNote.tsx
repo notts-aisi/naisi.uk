@@ -9,7 +9,7 @@ import {
   canDraftEvent,
   canDraftNewsletter,
 } from "@/lib/firestore/users";
-import { PART_TOO_LONG_TO_SHOW } from "@/lib/html/richTextSave";
+import { PART_TOO_LONG_TO_SHOW } from "@/lib/html/partTooLongWords";
 import styles from "./PartTooLongNote.module.css";
 
 /**
