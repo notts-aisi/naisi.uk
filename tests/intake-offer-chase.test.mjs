@@ -649,9 +649,11 @@ describe("5. Needs you on the Offers view", () => {
     fresh({ replyBy: null });
     await offer("bea");
     for (let n = 0; n < 3; n += 1) await remind("tess", "bea", new Date(PAST.getTime() + n * DAY));
-    const dialog = (await offers("tess", new Date(PAST.getTime() + 4 * DAY))).view.chase.dialogs.bea;
+    const { view } = await offers("tess", new Date(PAST.getTime() + 4 * DAY));
+    const dialog = view.chase.dialogs.bea;
     assert.equal(dialog.withdraw, null);
     assert.equal(dialog.withdrawRefusal, chaseWords.NO_REPLY_BY_TO_WITHDRAW);
+    assert.deepEqual(view.chase.lines.find((each) => each.kind === "person").choices, ["more-time"], "no button for a withdrawal it cannot make");
   });
 });
 

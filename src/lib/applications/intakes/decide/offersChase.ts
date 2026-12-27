@@ -137,7 +137,12 @@ export async function offersChaseOf(
     const firstName = firstNameOf(each.app.displayName);
     const replyBy = civil(each.offer.replyBy);
     const past = each.offer.replyBy !== null && each.offer.replyBy < today;
-    const choices: ChaseChoice[] = why.kind === "past-due" ? ["remind", "more-time", "withdraw"] : ["more-time", "withdraw"];
+    // Withdraw is offered only for an offer that named a day to reply by: its email says that day.
+    const choices: ChaseChoice[] = [
+      ...(why.kind === "past-due" ? (["remind"] as const) : []),
+      "more-time",
+      ...(replyBy !== null ? (["withdraw"] as const) : []),
+    ];
     lines.push({
       kind: "person",
       uid: each.app.uid,
