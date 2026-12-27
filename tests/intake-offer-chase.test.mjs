@@ -40,7 +40,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
-import { CAST, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
+import { AGI, CAST, ROUND, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
@@ -548,6 +548,28 @@ describe("4. who may press, through the routes", () => {
     }
   });
 
+  test("a programme of Autumn's combined form: every press answers as the deciding routes do there, Not found, for an admin and its own lead, writing nothing", async () => {
+    fresh();
+    await offer("bea");
+    const presses = [
+      [remindRoute, { uid: "bea" }],
+      [moreTimeRoute, { uid: "bea", replyBy: LATER }],
+      [withdrawRoute, { uid: "bea", reason: "Why", message: "Hi Bea" }],
+      [everyoneRoute, { hours: 48, emails: 1 }],
+    ];
+    for (const who of ["zach", "claudia"]) {
+      for (const [route, body] of presses) {
+        const before = everything();
+        world.mail.length = 0;
+        const answer = await call(who, route.POST, { roundId: ROUND, programmeId: AGI }, { body });
+        assert.equal(answer.status, 404, `${who}: ${answer.status} ${JSON.stringify(answer.body)}`);
+        assert.equal(everything(), before);
+        assert.equal(world.mail.length, 0);
+      }
+      assert.deepEqual(await offersLib.loadOffersView(world.db, as(who), ROUND, AGI, PAST), { status: "none" }, who);
+    }
+  });
+
   test("never on their own application: the lead's own offer is not theirs to chase", async () => {
     fresh({ apps: ["bea", "tess"] });
     world.db.seed(appPath("tess"), { ...sentApp("bea"), uid: "tess", displayName: "Tess Okoro", email: "tess-zq@example.com" });
@@ -726,6 +748,21 @@ describe("7. the chase record goes with the person's account and with the run", 
     assert.match(deletion, /drainQuery\(db, "courseNudges", byRunId\("courseNudges"\)/, "the run's destroy drains every record by its run");
     assert.equal(world.db.read(chasePath("ines")).runId, RUN.agiSpring, "and the record carries its run");
   });
+
+  test("the run's whole destroy, executed: the chase record goes with the run's other markers", async () => {
+    fresh();
+    await offer("ines");
+    await remind("tess", "ines");
+    await moreTime("tess", "ines", "2027-02-02", new Date(PAST.getTime() + DAY));
+    assert.ok(world.db.read(chasePath("ines")));
+    const courseDeletion = await lib("firestore", "courseDeletion.ts");
+    // A run with people on it has to be settled before it can be destroyed, and no course may still lead to it.
+    world.db.poke(runPath(), { status: "completed" });
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.runId`]: null });
+    const result = await courseDeletion.destroyRunCascade(counting(world.courseDb), null, RUN.agiSpring, { actorUid: "zach", actorName: "Zach Levin" });
+    assert.ok(result.deleted.nudgeMarkers >= 1, JSON.stringify(result.deleted));
+    assert.equal(world.db.read(chasePath("ines")), undefined, "the record went with the run");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -758,6 +795,19 @@ describe("9. the words and the source", () => {
       wordsLib.withdrawnMessageTemplate({ firstName: "Bea", course: "AGI Strategy", offeredOn: "Sun 17 Jan", replyBy: "Fri 22 Jan" }),
       "Hi Bea, we offered you a place on AGI Strategy on Sun 17 Jan and asked for an answer by Fri 22 Jan. We haven’t heard from you, so we have withdrawn the offer. If you’d still like a place, reply to this email and tell us.",
     );
+  });
+
+  test("nothing the person reads holds a word applicants never see: the withdrawn page's sentences and the three emails' lines", () => {
+    const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|waiting[\s-]+lists?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;
+    for (const said of [
+      outcomeLib.withdrawnOfferSaid("AGI Strategy", "Sun 17 Jan", "Fri 22 Jan"),
+      wordsLib.OFFER_REMINDER_LINE,
+      wordsLib.moreTimeLine("Tue 2 Feb"),
+      wordsLib.withdrawnSubject("AGI Strategy"),
+      wordsLib.withdrawnMessageTemplate({ firstName: "Bea", course: "AGI Strategy", offeredOn: "Sun 17 Jan", replyBy: "Fri 22 Jan" }),
+    ]) {
+      assert.doesNotMatch(said, BANNED, said);
+    }
   });
 
   test("the Accepted email's fingerprint is what it was: a chase's line is never in the sample", () => {
@@ -1067,3 +1117,27 @@ describe("11. the home's Needs you lines about offers", () => {
     }
   });
 });
+
+/**
+ * The store, with `count()` on every query it hands out, answered by counting what the query returns, for the run's
+ * destroy, whose manifest counts. Everything else is the store's own.
+ */
+function counting(target) {
+  return new Proxy(target, {
+    get(object, property) {
+      const value = object[property];
+      if (property === "count" && object.isQuery) {
+        return () => ({
+          get: async () => {
+            const snap = await object.get();
+            return { data: () => ({ count: snap.docs.length }) };
+          },
+        });
+      }
+      if (typeof value === "function" && ["collection", "doc", "where", "limit", "select"].includes(property)) {
+        return (...args) => counting(value.apply(object, args));
+      }
+      return typeof value === "function" ? value.bind(object) : value;
+    },
+  });
+}

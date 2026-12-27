@@ -3104,6 +3104,61 @@ the waiting list under it in its order (`waitingListOrder`). It writes nothing; 
 two buttons open the person's application. Its reviewer is sent to Review; anybody else, a view-as session, a
 combined form and a course joined by invitation are told there is no programme here.
 
+**Chasing an offer nobody has answered** (`decide/chase*.ts`, `decide/remind.ts`, `decide/moreTime.ts`,
+`decide/withdraw.ts`, `decide/offersChase.ts`). NOTHING LAPSES OR MOVES BY ITSELF: past the day to reply by, an
+offer stands until somebody presses something. Needs you sits above Offers' table, for the intake's deciders: each
+person past their day ("Remind", "Give more time", "Withdraw the offer"), each person who has had three reminders,
+past their day or not (the last two), and "Remind everyone who hasn't answered". Offers' number in the row of views is
+how many lines Needs you has, drawn on the Offers page alone (working it out reads the email log, so the other pages
+draw Offers with no number). The intake's home says the same from the list of everybody it already reads: who is past
+their day, whose reply is due tomorrow, and how many others wait (`home/offerLines.ts`). Every chase acts on an
+ordinary place the person has not answered, readable or not (`offerAwaitingAnswer`); a second place and an invitation
+keep their own ways (the admin's reversal; Ready to send's resend). Each is an admin's or the intake's lead's, never on
+their own application, a view-as session refused first, the term asked whether it takes writes, all asked again in
+the press's own transaction (`readChaseFacts`).
+
+- **Remind** sends the person their offer again, drawn from today's words with the days this offer named (a day to
+  reply by that has passed is kept; a promised day for the group that has passed refuses, as a new offer does), with
+  one line above it: "A reminder: we haven’t had your answer yet." At most three for one offer, counted on the offer's
+  chase record, `courseNudges/offerremind__{run}__{uid}__{send}` (`src/lib/firestore/offerReminders.ts`: the term,
+  the intake, the run, the person, which send it chases, the count, each reminder's who and when, and the press's
+  claim; never an address or a word of the email). The claim is taken in the transaction that asks everything, so two
+  presses send one email; an email that did not go gives its claim back and is not counted. A later offer to the same
+  person is another send, so another record. A single Remind has no rule about hours.
+- **Give more time** moves the person's own `result.replyBy` to a later day (today or later, never the same one), with
+  who and when on their application (`moreTimeByUid`, `moreTimeAt`, the latest; the person's readers never hand them
+  on) and each one on the chase record, and sends the offer again with the new day and the line "We’ve given you a
+  little longer: please answer by [new day]." Its email goes after the commit behind a claim on the chase record
+  (`claims.t{n}`). It is not a reminder. The send's own entry keeps the day it went with, so "Read the email" stays the
+  email as it went.
+- **Withdraw the offer**, the lead's as well as an admin's, only for an offer that asked for a day to reply by (the email
+  names it) and a person in no group of the run: a reason for the team (needed, at most 500 characters, kept on the
+  decision and never sent, with "Write this as if the person may read it." beside it) and the email, from the approved
+  words, for the sender to edit. Its own email kind, "Offer withdrawn", needs its test as every kind does. ONE
+  TRANSACTION: a further entry on the decision's `sent` (outcome `withdrawn`, who, when, the reason, the message and its
+  copy) with the decision's `outcome` saying the same, as the waiting list's does; the person's `result` a withdrawn one
+  (its day, the day it was offered and the day it asked for, never a staff id); their row on the run closed
+  (`withdrawn`, the counts moved) exactly as their own Decline closes it, never deleted. It is NOT FINAL
+  (`NOT_FINAL_OUTCOMES`): any decider can decide them again, never on hold or declined, and a new place reopens the
+  row. It is not the reversal, which is an admin's alone, empties `sent` and deletes the row. The email goes after the
+  commit behind the decision's own marker; one that did not go is on Ready to send's "the email did not go" row and goes
+  again with the message as it was sent. After it, Decision stays "Accepted", Place reads red "Withdrawn" with who and
+  when, and the person's page says the email's first two sentences and offers nothing to press.
+- **Remind everyone who hasn't answered** reaches everybody waiting to answer, the reader's own left out, less anybody
+  last emailed within the 24, 48 or 72 hours chosen (48 first), less anybody with three reminders for this offer, less
+  anybody whose promised day for the group has passed; the dialog says how many are left out and why, and each person
+  gets exactly what Remind sends them, through its claim and cap. "Last emailed" is read from the email log
+  (`decide/lastEmailed.ts`): one range read on `sentAt` over 72 hours, matched on the server against the addresses the
+  offers went to, an email held or suppressed not counted. Only who each window reaches leaves the server; the table's
+  "Last sent" and "When" come from the offer's own records. The press reads everything again and refuses a number that
+  is not the one the dialog showed.
+
+The decide panel says, under a place that was sent, each reminder and each more time with who and when, and after a
+withdrawal who withdrew it, when and why, with the choices of what happens next. The three emails are the Accepted
+email with one line above it (logged `offer-reminder` and `offer-more-time`) and the withdrawal's own kind (logged
+`offer-withdrawn`), each transactional, with the site's reply address; a reminder's and more time's buttons only open
+the person's own page.
+
 **Who sees what** is `intakes/access.ts` and nothing else. A reviewer reads the sent applications in their
 batch (every sent one when the intake is stored as "everyone"), sees names and not addresses, and reads
 and writes their own review alone. A decider (an admin, or the intake's lead) reads every application,
