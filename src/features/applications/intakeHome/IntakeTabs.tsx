@@ -10,7 +10,8 @@ import styles from "./IntakeFrame.module.css";
  * THE TABS ACROSS AN INTAKE'S PAGES, for an intake of a per-course term: the
  * kit's tabs, drawn from `intakeTabs` (which tab is drawn, and why). Every
  * tab is a link to a page that opens for the reader. Applications is the
- * current tab on each of its pages (`intakeTabKey`).
+ * current tab on each of its pages (`intakeTabKey`); on a course people join
+ * by invitation, which has no Applications tab, Ready to send is its own.
  *
  * When the tabs are wider than the row, it scrolls inside itself. When the
  * page opens, the row starts at Home whenever the current tab fits in view
@@ -35,7 +36,7 @@ export default function IntakeTabs({
   groupsOut: boolean;
   groups: number | null;
   weeks: number | null;
-  /** People join it by invitation: no Applications tab. */
+  /** People join it by invitation: no Applications tab, and Ready to send a tab of its own. */
   invitation?: boolean;
   /** The number beside Applications, or null to draw none. */
   applications?: number | null;
@@ -64,7 +65,7 @@ export default function IntakeTabs({
     <div ref={box} className={styles.tabs}>
       <SectionTabs
         ariaLabel="Sections"
-        current={intakeTabKey(active) ?? ""}
+        current={intakeTabKey(active, invitation) ?? ""}
         tabs={tabs.map((tab) => ({
           key: tab.segment,
           label: tab.label,

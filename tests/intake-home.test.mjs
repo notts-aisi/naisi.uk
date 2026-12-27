@@ -437,9 +437,17 @@ describe("2. the tabs", () => {
     for (const page of ["home", "people", "groups", "weeks", "settings", "surveys"]) assert.equal(tabList.intakeTabKey(page), page, page);
     assert.equal(tabList.intakeTabKey(null), null);
     assert.deepEqual([...tabList.APPLICATIONS_PAGES].sort(), ["form", "offers", "ready", "review"]);
-    // The bar draws its current tab by that key.
+    // ADDED (December 2026): a course people join by invitation has no Applications tab, so each page is its own key,
+    // and its Ready to send, a tab of its own on that bar, is the current tab on its page.
+    for (const page of ["review", "ready", "offers", "form", "home", "people"]) assert.equal(tabList.intakeTabKey(page, true), page, `${page}, joined by invitation`);
+    assert.equal(tabList.intakeTabKey(null, true), null);
+    const invited = tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: true });
+    assert.ok(invited.some((tab) => tab.segment === tabList.intakeTabKey("ready", true)), "the key of Ready to send names a tab of the invited course's bar");
+    assert.ok(!invited.some((tab) => tab.segment === tabList.intakeTabKey("ready", false)), "Applications' key names no tab there");
+    // The bar draws its current tab by that key, told whether the course is joined by invitation.
+    // CHANGED ON PURPOSE (December 2026): the second argument, so an invited course's Ready to send is drawn current.
     const source = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeTabs.tsx"), "utf8");
-    assert.match(source, /current=\{intakeTabKey\(active\) \?\? ""\}/);
+    assert.match(source, /current=\{intakeTabKey\(active, invitation\) \?\? ""\}/);
   });
 
   test("a course people join by invitation takes no applications: no Review or Application form on its bar, and Ready to send stays, where its invitation email is tested", () => {
@@ -1347,6 +1355,39 @@ describe("5. the Courses page", () => {
     const Ready = (await w.loadTs(join(HUB_TABS, "ready", "page.tsx"))).default;
     for (const who of ["zach", "nadia"]) {
       assert.doesNotMatch((await w.draw(Ready, who, on(INTAKE_TWO))).text, /There is no programme here/, `ready, ${who}`);
+    }
+    // ADDED (December 2026): it is that course's one page about applications. For an admin and its lead it draws no row
+    // of views, and nothing on it leads to a Review, Offers or Questions the course does not have. Its reviewer, whom
+    // the other pages send to a Review it does not have, is told there is no programme here, as Review tells everybody.
+    const toApplications = new RegExp(`href="[^"]*/programmes/${INTAKE_TWO}/(review|offers|form)["?#]`);
+    for (const who of ["zach", "nadia"]) {
+      const drawn = await w.draw(Ready, who, on(INTAKE_TWO));
+      assert.match(drawn.text, /Ready to send · /, who);
+      assert.doesNotMatch(drawn.html, /aria-label="Views"/, `${who}: a row of views`);
+      assert.doesNotMatch(drawn.html, toApplications, `${who}: a way to a page this course does not have`);
+      assert.doesNotMatch(drawn.text, /Go to Review/, who);
+    }
+    const reviewerReady = await w.draw(Ready, "lloyd", on(INTAKE_TWO));
+    assert.match(reviewerReady.text, /There is no programme here/);
+    assert.doesNotMatch(reviewerReady.html, toApplications);
+    assert.doesNotMatch(reviewerReady.text, /Go to Review/);
+    // The course people apply to keeps its row of views, and its reviewer's way to Review.
+    assert.match((await w.draw(Ready, "zach", on(INTAKE))).html, /aria-label="Views"/);
+    assert.match((await w.draw(Ready, "lloyd", on(INTAKE))).text, /Go to Review/);
+    // On the bar, Ready to send is the tab on screen on its page, and the only one; on the course people apply to,
+    // Applications is. Its reviewer is drawn no bar there either.
+    const sections = (html) => /<nav[^>]*aria-label="Sections"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
+    ui.segment = "ready";
+    try {
+      for (const who of ["zach", "nadia"]) {
+        const bar = sections((await drawLayout(who, on(INTAKE_TWO))).html);
+        assert.match(bar, new RegExp(`<a href="[^"]*/programmes/${INTAKE_TWO}/ready"[^>]*aria-current="page"[^>]*>Ready to send<`), who);
+        assert.equal((bar.match(/aria-current=/g) ?? []).length, 1, who);
+      }
+      assert.match(sections((await drawLayout("zach", on(INTAKE))).html), new RegExp(`<a href="[^"]*/programmes/${INTAKE}/review"[^>]*aria-current="page"[^>]*>Applications`));
+      assert.doesNotMatch((await drawLayout("lloyd", on(INTAKE_TWO))).html, /aria-label="Sections"/);
+    } finally {
+      ui.segment = "home";
     }
   });
 

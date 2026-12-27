@@ -7,6 +7,7 @@ import { isAddressableId } from "@/lib/addressableId";
 import { readReadyToSend } from "@/lib/applications/intakes/decide/read";
 import { readApplicationsCounts } from "@/lib/applications/intakes/review/applicationsCounts";
 import { intakeRoleFor } from "@/lib/applications/intakes/review/read";
+import { joinsByInvitation } from "@/lib/applications/intakes/review/world";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -18,8 +19,15 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * to its Review tab (`ReviewerRefusal`), asked of the term alone once the
  * reader has said no. The lead of another intake, somebody with no role on
  * it and a programme of Autumn's combined form are all shown the same "there
- * is no programme here", as before. A course people join by invitation
- * keeps this page: its invitation email is tested here.
+ * is no programme here", as before.
+ *
+ * A COURSE PEOPLE JOIN BY INVITATION keeps this page, for an admin and its
+ * lead: its invitation email is tested here. It has no Applications tab, so
+ * this is its one page about applications, drawn with no row of views and no
+ * early round, and nothing on it leads to a Review, Offers or Questions it
+ * does not have. Its reviewer, whom every other page would send to a Review
+ * this course does not have, is shown "there is no programme here", as its
+ * Review, Offers and Questions show everybody.
  *
  * Server-rendered on the Admin SDK for its first view, through the reader the
  * GET route uses, which asks who the caller is on THIS intake. Above it, once
@@ -34,10 +42,12 @@ export default async function IntakeReadyPage({ params }: { params: Promise<{ ro
   const [{ roundId, programmeId }, user] = await Promise.all([params, requireAdmissionsPage()]);
   const db = getAdminDb();
   if (!db || !isAddressableId(roundId) || !isAddressableId(programmeId)) return <NoProgrammeHere roundId={roundId} />;
+  // Asked of the term alone: a course people join by invitation has no Applications tab, and no Review.
+  const invitation = await joinsByInvitation(db, roundId, programmeId);
   const first = await readReadyToSend(db, user, roundId, programmeId);
   if (!first.ok) {
-    // The role alone, from the term: an intake's reviewer, and nobody else, is sent to its Review.
-    if ((await intakeRoleFor(db, user, roundId, programmeId)) === "reviewer") {
+    // The role alone, from the term: an intake's reviewer, and nobody else, is sent to its Review, if it has one.
+    if (!invitation && (await intakeRoleFor(db, user, roundId, programmeId)) === "reviewer") {
       return (
         <ReviewerRefusal roundId={roundId} programmeId={programmeId} perCourse title="Ready to send is for the lead and admins">
           This course’s lead and admins decide its applications and send what they decided. You can still read the applications.
@@ -47,6 +57,9 @@ export default async function IntakeReadyPage({ params }: { params: Promise<{ ro
     return <NoProgrammeHere roundId={roundId} />;
   }
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
+  const screen = <ReadyToSendScreen paths={{ api: `/api/admissions/${base}/decide`, page: `/admin/admissions/${base}/ready` }} initial={first.value} />;
+  // A course people join by invitation: this page alone, with no row of views and no early round.
+  if (invitation) return screen;
   // The tab's views with their numbers (this page's own count of what waits), and the early round, named, once its deadline has passed.
   const counts = await readApplicationsCounts(db, user, roundId, programmeId, { ready: first.value.ready.length });
   const early = await readEarlyRound(db, user, roundId, programmeId, new Date());
@@ -54,7 +67,7 @@ export default async function IntakeReadyPage({ params }: { params: Promise<{ ro
     <>
       {counts ? <ApplicationsViews roundId={roundId} programmeId={programmeId} current="ready" counts={counts} /> : null}
       {early ? <EarlyRoundHead lines={early} /> : null}
-      <ReadyToSendScreen paths={{ api: `/api/admissions/${base}/decide`, page: `/admin/admissions/${base}/ready` }} initial={first.value} />
+      {screen}
     </>
   );
 }
