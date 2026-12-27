@@ -275,10 +275,11 @@ describe("the screen keeps the promises a browser would test", () => {
     assert.match(hook, /campusChanged/);
   });
 
-  test("a send first saves the ticks it shows when the lists are not said yet, before the gate flushes", () => {
+  test("a send first saves the ticks it showed when the lists are not said yet, before the gate flushes", () => {
     const send = screen.slice(screen.indexOf("async function send()"));
-    const ticked = send.indexOf("const ticked = listsSaid ? null : campusSaveOfForm(campuses);");
-    assert.ok(ticked !== -1, "the ticks shown are taken as the answer");
+    const ticked = send.indexOf("const ticked = listsSaid || !timeSeen ? null : campusSaveOfForm(campuses);");
+    assert.ok(ticked !== -1, "the ticks shown are taken as the answer, and only once the time step has been on the screen");
+    assert.match(screen, /if \(steps\.find\(\(each\) => each\.id === id\)\?\.kind === "time"\) setTimeSeen\(true\);/, "going to the time step is seeing it");
     assert.ok(ticked < send.indexOf("saver.campusChanged(ticked)") && send.indexOf("saver.campusChanged(ticked)") < send.indexOf("whatStopsASend"), "queued before the gate's flush");
   });
 

@@ -167,6 +167,9 @@ export default function IntakeApply(props: ApplyProps) {
   const secondSummary = !props.started && props.ranking.needed && props.otherCourses.length > 0;
   const firstTodo = steps.find((step) => step.kind !== "about" && step.kind !== "check" && !step.done);
   const [at, setAt] = useState<string>(() => (secondSummary ? "summary" : (firstTodo?.id ?? "check")));
+  // Whether the time step, and with it the campus ticks, has been on the screen in this visit: a tick never shown
+  // is no answer, so a send stores the ticks only once they have been seen.
+  const [timeSeen, setTimeSeen] = useState(() => steps.find((each) => each.id === at)?.kind === "time");
   const [question, setQuestion] = useState(0);
   const [attempted, setAttempted] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
@@ -213,6 +216,7 @@ export default function IntakeApply(props: ApplyProps) {
   const goTo = (id: string, last = false) => {
     void saver.flush(false, true);
     if (leavingRank && id !== "rank") void reorder(order);
+    if (steps.find((each) => each.id === id)?.kind === "time") setTimeSeen(true);
     setAt(id);
     setQuestion(last ? 9999 : 0);
     closeSections(false);
@@ -291,7 +295,7 @@ export default function IntakeApply(props: ApplyProps) {
     setSendError(null);
     setSending(true);
     // A tick shown by default is an answer once the person sends: what is ticked now is what is stored.
-    const ticked = listsSaid ? null : campusSaveOfForm(campuses);
+    const ticked = listsSaid || !timeSeen ? null : campusSaveOfForm(campuses);
     if (ticked) {
       saver.campusChanged(ticked);
       setListsSaid(true);
