@@ -18,7 +18,7 @@ import { videoEmbedFromUrl, type Block } from "@/lib/firestore/newsletterBlocks"
  * call: there, a rich text block too long to draw is drawn as one plain
  * paragraph saying so, so whoever previews sees a part is missing before
  * anything is sent. Off unless passed, so a real send draws nothing for such a
- * block, as the cleaner leaves it; `tests/raw-html-sinks.test.mjs` holds that
+ * block, as the cleaner leaves it; `tests/rich-text-writers.test.mjs` holds that
  * nothing else passes it.
  */
 export default function BlockRenderer({ block, staffPreview = false }: { block: Block; staffPreview?: boolean }) {

@@ -10,7 +10,7 @@ import { richTextProblem, type RichTextProblem, type RichTextRules } from "./cle
  * list the blocks will be drawn with (both, when a page and an email draw
  * them), and writes nothing when one fails. The editors ask before they write
  * to the store; the routes ask before they write, and answer 400 with the
- * same line. `tests/raw-html-sinks.test.mjs` holds that every writer asks.
+ * same line. `tests/rich-text-writers.test.mjs` holds that every writer asks.
  *
  * Pure: no store, no clock. The same in the browser and on the server.
  */
