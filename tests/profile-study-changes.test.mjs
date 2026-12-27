@@ -826,6 +826,10 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/lib/courses/drawCard/model.ts", { of: "a course", why: "the pathways and cases card's model: every week of the course as a group reads it (`readDrawWeeks`), handed in as `course`" }],
   ["src/lib/applications/adminFlags/lists.ts", { of: "a course", why: "what a flag set for next time from a finished course's People tab keeps it is about: that course's ids and name" }],
   ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { of: "a course", why: "flagging several people of a finished course at once: each flag is about that course, as the tab's list names it" }],
+  // ADDED (December 2026): chasing an offer nobody has answered.
+  ["src/lib/applications/intakes/decide/remind.ts", { of: "a course", why: "what a reminder of an offer names for its email: the course the offer is for" }],
+  ["src/lib/applications/intakes/decide/moreTime.ts", { of: "a course", why: "what more time on an offer names for its email: the course the offer is for" }],
+  ["src/lib/applications/intakes/decide/offersChase.ts", { of: "a course", why: "the withdrawal's email words in the Offers view's dialog: the course the offer is for" }],
 ]);
 
 /**
