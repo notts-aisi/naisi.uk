@@ -2,6 +2,7 @@ import Link from "next/link";
 import AnswerText from "@/components/answers/AnswerText";
 import type { OutcomeCard as Card } from "@/lib/applications/intakes/apply/ownOutcome";
 import OutcomeReply from "./OutcomeReply";
+import { CHECK_WHEN_FREE } from "./freeWords";
 import * as W from "./outcomeWords";
 import styles from "./outcome.module.css";
 
@@ -53,14 +54,24 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
             {/* Somebody already placed in a group is promised no group "by email": this page has no words for their group yet. */}
             {offer.groupsBy || !offer.inAGroup ? <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2> : null}
             <ol className={styles.steps}>
-              {W.OFFER_STEPS.map((step, at) => (
-                <li key={at} className={styles.step}>
-                  <span className={styles.stepNumber} aria-hidden="true">
-                    {at + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
+              {W.OFFER_STEPS.map((step, at) => {
+                // Once accepted, the first step is the way to check their week, while that page is theirs to open.
+                const link = at === 0 ? offer.checkFree : null;
+                return (
+                  <li key={at} className={link ? `${styles.step} ${styles.stepWithLink}` : styles.step}>
+                    <span className={styles.stepNumber} aria-hidden="true">
+                      {at + 1}
+                    </span>
+                    {link ? (
+                      <Link href={link} className={`${styles.link} ${styles.stepLink}`}>
+                        {CHECK_WHEN_FREE}
+                      </Link>
+                    ) : (
+                      <span>{step}</span>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           </div>
           {!accepted && offer.replyBy ? (
@@ -80,6 +91,11 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
           <h2 className={styles.title}>{W.inviteTitle(card.course)}</h2>
           <p className={styles.body}>{W.INVITE_BODY}</p>
           <OutcomeReply termId={termId} intakeId={intakeId} mode="invitation" said={card.reply} />
+          {card.checkFree ? (
+            <Link href={card.checkFree} className={`${styles.link} ${styles.stepLink}`}>
+              {CHECK_WHEN_FREE}
+            </Link>
+          ) : null}
         </section>
       );
 
