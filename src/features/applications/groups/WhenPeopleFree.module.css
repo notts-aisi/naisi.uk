@@ -1,0 +1,337 @@
+/* "When people are free" on an intake's Groups tab (WhenPeopleFree.tsx): two cards, the week and who has confirmed.
+   The week and the table each scroll sideways inside their card, never the page. Every colour is a theme token. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.lede {
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.switchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+}
+
+.best {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-body);
+}
+
+.best strong {
+  color: var(--color-text);
+}
+
+/* ── "Ask N people" ─────────────────────────────────────────────────── */
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.askLine {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.refusal {
+  max-width: 32rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-body);
+}
+
+/* A sentence of its own on its own line: "Nobody can be asked just now.", a
+   reason a person is left out, the count above them in the dialog. */
+.reason {
+  display: block;
+}
+
+.problem {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-danger-text);
+}
+
+/* ── The filters and the search ─────────────────────────────────────── */
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.filter {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filter:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.filter:focus-visible,
+.showAll:focus-visible,
+.searchInput:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.filterOn {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.filterCount {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.search {
+  position: relative;
+  display: block;
+  flex: 0 1 15rem;
+  min-width: 12rem;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px 0 40px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* ── The table ──────────────────────────────────────────────────────── */
+
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 56rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.th {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-meta);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.row + .row .name,
+.row + .row .td {
+  border-top: 1px solid var(--color-border);
+}
+
+.name,
+.td {
+  padding: var(--space-3);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+  color: var(--color-text);
+}
+
+.name {
+  font-weight: 600;
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.campus {
+  display: block;
+}
+
+.campusLine {
+  display: block;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* "Other campuses: not said yet": the words say it; the colour only underlines it. */
+.notSaid {
+  color: var(--color-warning);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.worth_warn {
+  color: var(--color-danger-text);
+}
+
+.worth_caution {
+  color: var(--color-warning);
+}
+
+.worth_quiet {
+  color: var(--color-text-muted);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.showing {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.showAll {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  .card {
+    padding: var(--space-4);
+  }
+  .search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .ask {
+    width: 100%;
+  }
+}

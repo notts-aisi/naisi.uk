@@ -145,14 +145,25 @@ function world({ intake = {}, intakeTwo = {}, over = {} } = {}) {
     "savedAnswers/dev": { uid: "dev", answers: { year: "First year" } },
     // Each with a main campus and where else they can get to, kept with the week: they go with the record, and
     // only the person's.
+    // Amara's and Dev's each carry "Yes, this is right" on the usual week, which goes with the record too.
     "availability/amara": {
       uid: "amara",
       usualWeek: { mon: ["18:00"] },
       mainCampus: "sutton-bonington",
       weekdayCampuses: ["university-park"],
       weekendCampuses: [],
+      usualConfirmedAt: "2027-01-20T09:30:00.000Z",
+      usualConfirmedReading: "zq-amara-reading",
     },
-    "availability/dev": { uid: "dev", usualWeek: { tue: ["18:00"] }, mainCampus: "jubilee", weekdayCampuses: ["university-park"], weekendCampuses: ["jubilee"] },
+    "availability/dev": {
+      uid: "dev",
+      usualWeek: { tue: ["18:00"] },
+      mainCampus: "jubilee",
+      weekdayCampuses: ["university-park"],
+      weekendCampuses: ["jubilee"],
+      usualConfirmedAt: "2027-01-21T09:30:00.000Z",
+      usualConfirmedReading: "zq-dev-reading",
+    },
     "courseTestimonials/t1": { courseId: COURSE.agi, quote: "The reading groups were the best part of my week." },
     // The intakes' runs.
     [`courseRuns/${RUN.agiSpring}`]: { courseId: COURSE.agi, label: "Spring 2027", status: "draft" },
@@ -472,6 +483,8 @@ describe("deleting an account that applied to intakes, leads one and reviews ano
     assert.equal(db.read("availability/dev")?.mainCampus, "jubilee", "and nobody else's");
     assert.deepEqual(db.read("availability/dev")?.weekdayCampuses, ["university-park"], "nor anybody else's lists");
     assert.equal(db.read("availability/amara"), undefined, "Amara's lists went with the record");
+    assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("zq-amara-reading"), "Amara's mark that the week is right went with the record");
+    assert.equal(db.read("availability/dev")?.usualConfirmedReading, "zq-dev-reading", "and nobody else's mark");
     assert.ok(!JSON.stringify(db.paths().map((path) => db.read(path))).includes("zq-kept-reversal-message"), "the message kept on a reversal goes with the decision document");
   });
 

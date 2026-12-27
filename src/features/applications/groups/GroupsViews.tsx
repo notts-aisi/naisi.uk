@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { hubPageOpens } from "@/lib/applications/intakes/hubPages";
+import { PLACING, WHEN_PEOPLE_ARE_FREE } from "@/lib/applications/intakes/whenFree/words";
 import { ALL_GROUPS } from "@/lib/courses/allGroups/words";
 import { withShow, type BoardShow } from "./boardShow";
 import styles from "./GroupsViews.module.css";
@@ -24,7 +25,10 @@ import styles from "./GroupsViews.module.css";
  *
  * On an intake of a per-course term (`perCourse`) only the views whose pages
  * open for an intake are drawn (`hubPageOpens`): Times and Pitches wait for
- * theirs.
+ * theirs. An intake's first view is called Placing, and the second is its
+ * own, When people are free (when the people coming are free, by hour and by
+ * campus, and who has confirmed): Placing, When people are free, All groups,
+ * Facilitators. A combined form's row is as it always was.
  *
  * Circles was a view of its own here until it became People in groups shown
  * as Rings; its address forwards there. Whether People in groups is shown as
@@ -33,10 +37,16 @@ import styles from "./GroupsViews.module.css";
  * view shows it the way it was last looked at.
  */
 
-export type GroupsView = "sessions" | "people" | "times" | "facilitators" | "pitches";
+export type GroupsView = "sessions" | "people" | "free" | "times" | "facilitators" | "pitches";
 
-const VIEWS: readonly { view: GroupsView; label: string; segment: string }[] = [
-  { view: "people", label: "People in groups", segment: "" },
+/**
+ * Every view, in the row's order. `intakeLabel` is what an intake calls it;
+ * `intakeOnly` is a view an intake has and a combined form's programme does
+ * not ("When people are free", which reads the weeks an intake's people save).
+ */
+const VIEWS: readonly { view: GroupsView; label: string; segment: string; intakeLabel?: string; intakeOnly?: true }[] = [
+  { view: "people", label: "People in groups", segment: "", intakeLabel: PLACING },
+  { view: "free", label: WHEN_PEOPLE_ARE_FREE, segment: "/free", intakeOnly: true },
   { view: "sessions", label: ALL_GROUPS, segment: "/sessions" },
   { view: "times", label: "Times", segment: "/times" },
   { view: "facilitators", label: "Facilitators", segment: "/facilitators" },
@@ -73,11 +83,13 @@ export default function GroupsViews({
   perCourse?: boolean;
 }) {
   const shown = VIEWS.filter(
-    ({ view, segment }) => (view !== "pitches" || pitches || current === "pitches") && hubPageOpens(perCourse, `groups${segment}`),
+    ({ view, segment, intakeOnly }) =>
+      (view !== "pitches" || pitches || current === "pitches") && (perCourse || !intakeOnly) && hubPageOpens(perCourse, `groups${segment}`),
   );
   return (
     <nav className={styles.views} aria-label="Groups views">
-      {shown.map(({ view, label }) => {
+      {shown.map(({ view, label: named, intakeLabel }) => {
+        const label = perCourse && intakeLabel ? intakeLabel : named;
         const here = view === current;
         return (
           <Link

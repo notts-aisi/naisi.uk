@@ -815,6 +815,13 @@ function addressesIn(file) {
  */
 const BUILT = new Map([
   [
+    "src/lib/applications/intakes/whenFree/askEmail.ts",
+    {
+      built: ["values.link"],
+      from: "the button of the email Ask N people sends: the person's own confirm page, built on the server from the site's own address and the term and course ids (freeConfirmUrl, freeConfirmPath, encoded), never from stored text",
+    },
+  ],
+  [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     {
       built: ["page.applyHref", "page.carryOnHref"],
@@ -845,8 +852,8 @@ const BUILT = new Map([
   [
     "src/features/applications/applyIntake/OutcomeCard.tsx",
     {
-      built: ["card.link.href", "card.meeting.link.href", "other.href"],
-      from: "the booking link and an interview's Meet link, each an https address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address, through `bookingLinkTarget`) and nothing else, the address it wrote out and never the typed text, opened in a new tab with `noopener noreferrer nofollow`; and the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form",
+      built: ["card.checkFree", "card.link.href", "card.meeting.link.href", "link", "other.href"],
+      from: "the booking link and an interview's Meet link, each an https address the site's link rule found a target for (`answerLinkTarget`, which refuses a look-alike or local address, through `bookingLinkTarget`) and nothing else, the address it wrote out and never the typed text, opened in a new tab with `noopener noreferrer nofollow`; the suggested course's button, a path on this site the server built from term and course ids (encoded) or the mailing list's own fixed form; and the way to check when they are free (`card.checkFree`, and `link`, a place's own `checkFree`), a path on this site built by `freeConfirmPath` from the term and course ids of the person's own application (encoded) and a fixed path, never from stored text",
     },
   ],
   [

@@ -861,6 +861,12 @@ const USERS = new Map([
       "running it shows the counts add up",
   ],
   [
+    "availability-usual-right.test.mjs",
+    "executes the real route, library and model for a person's own \"Yes, this is right\" on their usual week, " +
+      "against an in-memory Admin SDK, so the gate, the transaction that refuses a week moved since the page was " +
+      "drawn, the one write of week, campuses and mark, and the reading that lapses the mark are the shipping ones",
+  ],
+  [
     "availability-usual-week.test.mjs",
     "executes the real routes, library and staff reader for a person's usual week and week-by-week changes, " +
       "against an in-memory Admin SDK, so the gate, the codec, the week arithmetic and the paintedWeekOf " +

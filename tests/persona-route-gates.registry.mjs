@@ -1074,6 +1074,13 @@ export const ROUTES = {
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (the main campus, then a Monday, the week's seven days and the usual week the page was drawn from) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
     },
   },
+  "/api/availability/usual/right": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (the main campus, then the usual week the page was drawn from) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
   "/api/availability/week/right": {
     POST: {
       expect: signedIn(400, { rejected: 403 }),
@@ -1779,6 +1786,24 @@ export const ROUTES = {
         "button said it emails) is checked before anything is read, so every signed-in persona meets " +
         "the same 400 on an empty body. Then the role from the form, and an admin's alone: the " +
         "programme's lead never has the table, which reads a group's session at a time.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Ask N people on an intake's When people are free: the body (how many the button said it emails) is checked " +
+        "before anything is read, so every signed-in persona meets the same 400 on an empty body. Then the placing " +
+        "reader's own gate, from the term: an admin or the intake's lead.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A view-as session is refused first, then the session (401). No body is read. The battery's ids name no " +
+        "per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no " +
+        "role on it. The real answers are executed by tests/intake-when-free.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
@@ -5952,6 +5977,15 @@ export const PAGES = {
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: When people are free is an intake's " +
+      "lead's and an admin's, so a reviewer is told so before the run is read, and a programme the caller has no role on, " +
+      "one that does not exist, or a programme of a combined form, renders 'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -7497,6 +7531,21 @@ export const REAL_ROUTES = {
         participant: c(404, "Holding a place is no role on the form: answered as a programme that is not there."),
       },
     },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask": {
+    POST: bodyFirst(
+      "Then the placing reader's own gate, an admin or the intake's lead, from the term; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, a member, a view-as session) are executed by tests/intake-when-free.test.mjs.",
+    ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test": {
+    POST: (() => {
+      const why =
+        "A test of Ask N people's email: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" and the real answers are executed by tests/intake-when-free.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     POST: {
@@ -9553,6 +9602,20 @@ export const REAL_PAGES = {
     },
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times": programmePage("the Times view."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which has no When people are free (an intake's view alone): drawn 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which has no When people are free (an intake's view alone): drawn 'there is no programme here'."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": programmePage("the Facilitators view."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people": programmePage("everybody who holds a place, by name, with their replies."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {

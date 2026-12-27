@@ -22,6 +22,7 @@ The following surfaces are committee-facing tools used predominantly on desktop,
 
 - **Admin tables** — per-row action buttons on `/admin/members`, `/admin/subscriptions`, `/admin/deliverability`. These use `<Button size="sm">` (≈36px) by explicit opt-in.
 - **`<SegmentedControl>` options** — filter chips in admin tables; small by default, with a `size="md"` opt-in available for callers that need the larger target.
+- **`<SegmentedControl touch>`**: the opt-in that holds every option to 44px tall below `--bp-md`, for a control on a page held to the touch floor (the campus switch above the week on an intake's Groups tab, `CampusSwitch`).
 - **Task board card inline controls** — committee task management is desktop-shaped; phone use is best-effort. Card-level tap target (whole card) is enforced; per-card inline actions are not.
 - **Rich-text editor toolbars** — newsletter and event editors. Editing on phone is a degraded experience by design.
 

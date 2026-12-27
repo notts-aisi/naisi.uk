@@ -608,6 +608,16 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind/route.ts#sendFreeReminders": T(
     "Remind on a programme's Overview, pressed by its lead or an admin: the reminders below, one to each person the card names whose week is still theirs to add, each about their own place. One call, which loops over them.",
   ),
+  "src/lib/applications/intakes/whenFree/ask.ts#sendEmail": T(
+    "Ask N people on an intake's When people are free, pressed by its lead or an admin: one email to each person holding a place who has not yet confirmed their week and where they can get to (\"Two quick things before we place you in a group\"), about their own place, with a button to the page that asks it, as Publish's group email is owed to its person by the press; at most once a day and three times in all to one person for one course run, by a claim each. And the same email marked as a test to the address on the presser's own session, before the first press. Two calls.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/route.ts#sendFreeAsks": T(
+    "The call site of Ask N people: once per press, after who may, the day, the test and the count on the button have been checked, looping over the people it names.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts#sendFreeAskTest": T(
+    "\"Send a test to me\" before Ask N people: the email a person would get, marked as a test, to the address on the caller's own session and nobody else.",
+  ),
   "src/lib/courses/getReady/remind.ts#sendEmail": T(
     "Remind on a programme's Overview before its groups have met: one email to each person holding a place who sent the form with no week painted, about their own place (\"Tell us when you’re free for AGI Strategy\"), while that is still theirs to add, pressed by the programme's lead or an admin. Once a person a day, by a marker.",
   ),

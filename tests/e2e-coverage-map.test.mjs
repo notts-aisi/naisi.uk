@@ -1032,6 +1032,18 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed a session that has ended with its register unfinished and its check-in not opened, so an admin can press Remind on the table and the facilitator's email can be read from the suite's mail catcher.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask": {
+    reason:
+      "Ask N people on an intake's When people are free, an admin's or the intake's lead's press; tests/intake-when-free.test.mjs executes it as every kind of caller, with the count it must match, the day groups go out (not set, passed), the test that comes first, two presses at once, the caps of one a day and three in all, and the email's words.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose run has a day for its groups to go out and people holding a place who have not confirmed their week, with its lead signed in and the suite's mail catcher reading the email.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test": {
+    reason:
+      "Send a test to me before Ask N people, an admin's or the intake's lead's press; tests/intake-when-free.test.mjs executes it as every kind of caller, to the caller's own address only, and the record it leaves.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with people holding a place, with its lead signed in and the suite's mail catcher reading the test.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     reason:
       "Course hub: Remind on the Overview's card of who has not said when they are free; tests/course-hub-get-ready.test.mjs executes it as every kind of caller, with the count it must match, once a person a day, and a failed send given back.",
@@ -2557,6 +2569,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
+  "/api/availability/usual/right": {
+    reason:
+      "Saying the caller's own usual week is right, with their campuses, from the confirm step a place leads to. Executed by tests/availability-usual-right.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, another person's record): the mark, its lapsing, the changed week and the ticks in one write, the 409 with the fresh week, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as somebody who accepted a place, opens Check when you're free, ticks their campuses, changes their week and presses Yes, this is right.",
+  },
   "/api/availability/week/right": {
     reason:
       "Marking a week right on the caller's own record. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",
@@ -2568,6 +2586,18 @@ const NOT_COVERED = {
       "When you're free: the signed-in person's own usual week and week-by-week changes, in the public group so that an account still waiting for approval can reach it. The routes behind it are executed by tests/availability-usual-week.test.mjs, but no browser spec drives the page yet.",
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
+    reason:
+      "When people are free on an intake's Groups tab: when the people coming are free by hour and by campus, the groups outlined, the best time without a group, who has confirmed their week and where they can get to, and Ask N people. Rendered by tests/intake-when-free.test.mjs for an admin, the intake's lead and its reviewer, with its counts worked out from a seeded intake; no browser spec drives it yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks and campuses, so a browser spec can open the view as its lead, choose a campus and filter the table.",
+  },
+  "/(public)/applications/[roundId]/[intakeId]/free": {
+    reason:
+      "Is this still when you're free?: a person holding a place on an intake checks their week and the campuses they can get to before they are placed. Rendered by tests/intake-free-confirm.test.mjs for the person with a place, an offer not answered, a place given back, a seat left, another intake, a rejected account, signed out and in a view-as session, with the session line, the day line and the mark; the route behind its button is executed by tests/availability-usual-right.test.mjs. No browser spec drives it yet.",
+    coverWhen:
+      "When a browser spec signs in as somebody who accepted a place, opens Check when you're free from their application page, ticks their campuses, changes their week and presses Yes, this is right.",
   },
   "/(public)/applications/[roundId]/free": {
     reason:

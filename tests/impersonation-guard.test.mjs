@@ -610,6 +610,14 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind/route.ts",
     "emails the people holding a place who have not said when they are free in the caller's name, and claims a marker for each for the day",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/route.ts",
+    "emails the people holding a place on an intake who have not confirmed their week and campuses, in the caller's name, and claims each person's record against the caps",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts",
+    "sends Ask N people's email to the caller's own address and records the test on the intake's settings",
+  ],
   // The application form's lifecycle. Opening a form lets real applicants
   // reach it, and settling writes every applicant's member record in the
   // caller's name. An admin viewing as somebody else must not do either.
@@ -637,6 +645,7 @@ const MUST_GUARD = [
   ["src/app/api/admissions/applications/me/university-email/route.ts", "stores a university address on the caller's own account and emails a confirmation link to it, through the intake applicant's gate, which refuses a view-as session first"],
   ["src/app/api/availability/usual/route.ts", "writes a person's own usual week, through the intake applicant's gate, which refuses a view-as session first"],
   ["src/app/api/availability/week/route.ts", "writes one week of a person's own record, through the intake applicant's gate, which refuses a view-as session first"],
+  ["src/app/api/availability/usual/right/route.ts", "says a person's own usual week is right, with their campuses, on their own record, through the intake applicant's gate, which refuses a view-as session first"],
   ["src/app/api/availability/week/right/route.ts", "marks one week of a person's own record right, through the intake applicant's gate, which refuses a view-as session first"],
   ["src/app/api/admissions/forms/[roundId]/application/availability/route.ts", "changes the week a place painted, in its owner's own application, until groups go out"],
   ["src/app/api/admissions/forms/[roundId]/application/reply/route.ts", "records an applicant's reply to their offer or invitation in their own name, which can give their place back, and accepting an invitation approves their own account if it was still waiting"],

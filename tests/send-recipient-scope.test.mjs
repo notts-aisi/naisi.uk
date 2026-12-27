@@ -857,6 +857,19 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/whenFree/ask.ts#input.uid",
+    {
+      reads: 2,
+      origin: "assembled",
+      sourceOutsideScan:
+        "One person of the audience the ask route assembled on the server (readAskAudience in the same file): the people " +
+        "the placing reader (readPlacingWeeks, an admin's or the intake's lead's) says hold a place and have not confirmed " +
+        "their week and campuses, less anybody Publish has told their group, anybody with no address and anybody at a cap. " +
+        "The request names nobody, only how many the button said.",
+      why: "Whose record a press claims before their email goes (the id of the record, and the uid written on it), so two presses at once email nobody twice and the caps hold.",
+    },
+  ],
+  [
     "src/lib/courses/groupWeekWork/remind.ts#input.uid",
     {
       reads: 2,

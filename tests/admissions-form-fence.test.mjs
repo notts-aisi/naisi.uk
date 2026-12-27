@@ -480,6 +480,16 @@ const ROUND_SURFACES = {
       "only through loadProgrammeRun and the getReady reader, each of which starts from the form's own loader and " +
       "answers 'none' or null for a round that is not a form, and the page then says there is no programme here",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's own view of its Groups tab, When people are free, through loadHubProgrammeRun and loadWhenFreeView, " +
+      "which read a term of either kind and serve an intake alone; a combined form's programme is drawn as no programme here",
+    why:
+      "one intake's Groups tab, its When people are free view. It reaches the round only through loadHubProgrammeRun and " +
+      "the placing reader, each of which answers 'none' for a round of the older kind",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators": {
     kind: "form",
     perCourse: "serves",
@@ -954,6 +964,18 @@ const ROUND_SURFACES = {
       "the per-course term's own page for one application, beside the combined form's. It reaches the round " +
       "only through loadApplyContext, which answers a combined form and a round of the older kind as no " +
       "form, and reads nothing the committee wrote",
+  },
+  "/(public)/applications/[roundId]/[intakeId]/free": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "asks one person holding a place on one course of a per-course term whether their week and campuses are still " +
+      "right, through loadFreeConfirmPage, which reads the round through loadApplyContext and answers a combined form " +
+      "and a round of the older kind as no application form",
+    why:
+      "the per-course term's own page about a place's week, beside the application's page. It reaches the round only " +
+      "through loadApplyContext, which answers a combined form and a round of the older kind as no form, and reads " +
+      "nothing the committee wrote",
   },
   "/(public)/apply/[roundId]/[intakeId]": {
     kind: "form",
@@ -1457,6 +1479,26 @@ const ROUND_SURFACES = {
       "emails the facilitators of one group of the run a programme names that a session's check-in or register " +
       "is not done, an admin's press. It reaches the round only through loadProgrammeRun, which starts from the " +
       "form's own loader and answers 'none' for a round that is not a form, so nobody is emailed for one",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ask N people on an intake's When people are free, through readPlacingWeeks, which reads the round through " +
+      "loadTermForHub and answers a combined form and a round of the older kind as none, so nobody is emailed for either",
+    why:
+      "emails the people holding a place on an intake who have not confirmed their week and campuses. It reaches the " +
+      "round only through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ask N people's email as a test to its sender, through prepareFreeAskTest and recordFreeAskTest, which read the " +
+      "round through the per-course term's own reader and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to Ask N people's email as a test, through prepareFreeAskTest and recordFreeAskTest. " +
+      "It reaches the round only through readTerm, which answers anything but a per-course term as the one \"Not found\"",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     kind: "form",
@@ -3290,6 +3332,18 @@ const ROUND_READERS = new Map([
       why:
         "reads a round alone, in readRoleOnIntake, to ask the caller's role on one intake before anything of the intake is read: it answers a combined form and a round of the older kind as no role; " +
         "and in joinsByInvitation, to tell an intake's Review and Application form whether the course takes applications, answering a combined form as not joined by invitation",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/whenFree/askTestRecord.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of Ask N people's email, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of Ask N people's email, on one intake of a per-course term; anything else is the one \"Not found\"",
     },
   ],
   [
@@ -5693,6 +5747,10 @@ const PER_COURSE_READERS = new Map([
     { doors: ["loadApplyPage"], why: "what the apply page draws for a signed-in person: the intake's sections as fields, with their own answers" },
   ],
   [
+    "src/lib/applications/intakes/apply/freePage.ts",
+    { doors: ["loadFreeConfirmPage"], why: "the page that asks a person with a place on one intake whether their week and campuses are still right, read by the session's uid" },
+  ],
+  [
     "src/lib/applications/intakes/apply/mine.ts",
     { doors: ["listOwnIntakeApplications", "listOwnIntakeApplicationsOrNone", "loadOwnApplicationPage"], why: "a person's own applications to the courses of per-course terms: one line each, and one application read back" },
   ],
@@ -5751,6 +5809,35 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/applications/intakes/decide/outcomeRecord.ts",
     { doors: ["prepareOutcomeTest", "recordOutcomeTest"], why: "sending an intake's decider one of its outcome emails as a test, and recording it" },
+  ],
+  [
+    "src/lib/applications/intakes/whenFree/askTestRecord.ts",
+    { doors: ["prepareFreeAskTest", "recordFreeAskTest"], why: "who may send Ask N people's email as a test on an intake, and recording it" },
+  ],
+  [
+    "src/lib/applications/intakes/whenFree/read.ts",
+    {
+      doors: ["readPlacingWeeks"],
+      why:
+        "the placing reader: the weeks and campuses of the people holding a place on one intake, for an admin and the intake's " +
+        "lead, through loadTermForHub and loadEverybodyOnIntake; a combined form is none. Hands on the intake's name and kind",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/whenFree/view.ts",
+    { doors: ["loadWhenFreeView"], why: "When people are free for one intake, worked out from the placing reader into counts and words" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/route.ts",
+    { doors: [], why: "Ask N people on an intake, through the placing reader's own gate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/ask/test/route.ts",
+    { doors: [], why: "a test of Ask N people's email to its sender, through prepareFreeAskTest and recordFreeAskTest" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free/page.tsx",
+    { doors: [], why: "When people are free's gate (the Groups tab's, then the placing reader's), for an intake alone" },
   ],
   [
     "src/lib/applications/intakes/stageEmail/read.ts",
@@ -5932,6 +6019,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
     { doors: [], why: "one application to a per-course term read back to its owner, through loadOwnApplicationPage" },
+  ],
+  [
+    "src/app/(public)/applications/[roundId]/[intakeId]/free/page.tsx",
+    { doors: [], why: "a person's own page about whether their week and campuses are still right, for a place on one course of a per-course term, through loadFreeConfirmPage" },
   ],
   [
     "src/app/(public)/applications/page.tsx",

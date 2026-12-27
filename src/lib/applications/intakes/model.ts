@@ -226,12 +226,22 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
 
 /**
  * Every email an intake words and tests: each outcome's, the interview with a
- * day and a time, and the confirmation an applicant is sent when they send an
- * application.
+ * day and a time, the confirmation an applicant is sent when they send an
+ * application, and the email that asks the people holding a place to check
+ * their week and campuses before groups go out (`free-confirm`, tested only:
+ * it has no wording of the intake's own).
  */
-export type IntakeEmailKind = IntakeOutcome | "interview" | "invitation" | "reversal" | "second-place" | "confirmation";
+export type IntakeEmailKind = IntakeOutcome | "interview" | "invitation" | "reversal" | "second-place" | "confirmation" | "free-confirm";
 
-export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [...INTAKE_OUTCOMES, "interview", "invitation", "reversal", "second-place", "confirmation"];
+export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
+  ...INTAKE_OUTCOMES,
+  "interview",
+  "invitation",
+  "reversal",
+  "second-place",
+  "confirmation",
+  "free-confirm",
+];
 
 /**
  * Where an intake's sessions are held: in person, online, or either (people

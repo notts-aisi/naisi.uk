@@ -170,6 +170,18 @@ const WRITERS = {
     asks: false,
     why: "is called only from inside sendDecision's transaction, after that transaction has asked termRefusesWrites of the term it read, and writes the one row that transaction planned, with the run's counts and, for a draft run, its move on to Applications open",
   },
+  "src/lib/applications/intakes/whenFree/askTestRecord.ts#recordFreeAskTest": {
+    asks: false,
+    why: "records a decider's test of Ask N people's email: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
+  "src/lib/applications/intakes/whenFree/ask.ts#sendFreeAsks": {
+    asks: false,
+    why: "gives back a person's claim when their email did not go, and stamps who pressed and when on one that went; it writes no term, intake, setting or application, only the press's own claim in courseNudges",
+  },
+  "src/lib/applications/intakes/whenFree/ask.ts#claimAsk": {
+    asks: false,
+    why: "claims one person's ask in courseNudges before their email goes, so a press emails nobody twice and the caps hold; it writes no term, intake, setting or application, only the press's own claim, as an email's marker is written",
+  },
   "src/lib/applications/intakes/decide/outcomeRecord.ts#recordOutcomeTest": {
     asks: false,
     why: "records a decider's test of one of an intake's outcome emails: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",

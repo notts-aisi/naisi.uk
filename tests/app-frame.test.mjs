@@ -1174,6 +1174,8 @@ const NOT_UNDER_THE_BAR = {
   "features/admin/adminLock.module.css .overlay": WHOLE_SCREEN,
   "features/maintenance/StatusPage.module.css .modalBackdrop": OUTSIDE,
   "features/applications/apply/form.module.css .bottomBar": OUTSIDE,
+  // The confirm page a place leads to (`/applications/<term>/<course>/free`), in the public tree beside the form.
+  "features/applications/applyIntake/free.module.css .foot": OUTSIDE,
   "app/(auth)/register/registerSignIn.module.css .navPane": OUTSIDE,
   "features/courses/perCourse/perCourse.module.css .barSlot": OUTSIDE,
 };

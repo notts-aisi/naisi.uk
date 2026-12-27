@@ -1,4 +1,5 @@
-import { readWeek, type AvailabilityRecord } from "../availability/model";
+import type { AvailabilityMask } from "@/lib/admissions/availability";
+import { AVAILABILITY_GRID, readWeek, type AvailabilityRecord } from "../availability/model";
 import type { ApplicationDoc } from "../model";
 import { paintedWeekOf, type PaintedWeek } from "./paintedWeek";
 
@@ -18,13 +19,34 @@ import { paintedWeekOf, type PaintedWeek } from "./paintedWeek";
  * whether somebody is free, whether they marked little time, or where the
  * nearest group is measured from.
  *
- * NO LOADER CALLS THIS YET. Every loader that reads a painted week today
- * serves a combined form alone and reads `paintedWeekOf` from the sent
- * application. Whoever makes one serve a per-course term reads from here for
- * it, behind that loader's own gate, and for a person's own record only.
+ * NO LOADER CALLS THIS ONE YET: a week with its differences is for a screen
+ * about one named week. Placing people in groups reads the usual week
+ * instead (`placingWeekOf`, below), because a group meets every week.
  */
 export function paintedWeekOfAvailability(record: AvailabilityRecord | null, monday: string): PaintedWeek {
   if (!record) return { kind: "not-on-file" };
   const week = { availability: readWeek(record, monday).mask } as unknown as Pick<ApplicationDoc, "sent">["sent"];
   return paintedWeekOf(record.grid, { sent: week });
+}
+
+/**
+ * THE WEEK PLACING READS FOR ONE PERSON ON AN INTAKE: their USUAL week, with
+ * every week-by-week change left out (a group meets every week, so one week's
+ * change says nothing about when it can meet); with no record of their own,
+ * the week they sent with their application on the intake (`sent`, the sent
+ * copy's `availability`); with neither, `not-on-file`.
+ *
+ * The same reading as every other screen (`paintedWeekOf`): a predicate and
+ * each day's first mark, never the week. Its one caller is the placing
+ * reader (`src/lib/applications/intakes/whenFree/read.ts`), behind its own
+ * gate (an admin, or the intake's lead).
+ */
+export function placingWeekOf(record: AvailabilityRecord | null, sent: AvailabilityMask | null): PaintedWeek {
+  if (record) {
+    const week = { availability: record.usualWeek } as unknown as Pick<ApplicationDoc, "sent">["sent"];
+    return paintedWeekOf(record.grid, { sent: week });
+  }
+  if (!sent) return { kind: "not-on-file" };
+  const week = { availability: sent } as unknown as Pick<ApplicationDoc, "sent">["sent"];
+  return paintedWeekOf(AVAILABILITY_GRID, { sent: week });
 }

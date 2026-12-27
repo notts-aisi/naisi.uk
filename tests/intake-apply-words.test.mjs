@@ -42,6 +42,13 @@ const FILES = [
   "src/features/applications/applyIntake/OutcomeCard.tsx",
   "src/features/applications/applyIntake/OutcomeReply.tsx",
   "src/features/applications/applyIntake/outcomeWords.ts",
+  // "Is this still when you're free?", a place's page about the person's week and campuses, and the way to it.
+  "src/features/applications/applyIntake/freeWords.ts",
+  "src/features/applications/applyIntake/freeSave.ts",
+  "src/features/applications/applyIntake/ConfirmFree.tsx",
+  "src/features/applications/applyIntake/WeekShown.tsx",
+  "src/lib/applications/intakes/apply/freePage.ts",
+  "src/lib/applications/intakes/apply/placing.ts",
   "src/features/applications/home/newsLine.ts",
   "src/lib/applications/intakes/apply/replyRules.ts",
   "src/lib/applications/intakes/apply/replyStore.ts",
@@ -56,6 +63,7 @@ const FILES = [
   "src/emails/ApplicationReceivedEmail.tsx",
   "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
   "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
+  "src/app/(public)/applications/[roundId]/[intakeId]/free/page.tsx",
 ];
 
 const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|waiting[\s-]+lists?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;

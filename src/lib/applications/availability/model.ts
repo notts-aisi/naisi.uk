@@ -50,6 +50,15 @@ import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/
  *    `campusListOf` (`src/lib/courses/campus.ts`): anything that is not one
  *    of the three is dropped.
  *
+ *  - `usualConfirmedAt` and `usualConfirmedReading`: "Yes, this is right" for
+ *    the USUAL week, said on the confirm step a place leads to: when (an
+ *    instant), and the usual week as it read at that moment (its seven days,
+ *    joined). Both absent until then, and a record saved before the step
+ *    existed has neither, so it reads as not confirmed. Written only by the
+ *    person, with the week and the campuses, in one write (`withUsualRight`).
+ *    Read only through `usualMarkOf` and `usualConfirmedSince`, never as two
+ *    fields by hand.
+ *
  * Changing the usual week leaves every stored week's differences as they
  * are: a difference is a difference from whatever the usual week then is.
  *
@@ -71,7 +80,9 @@ import { addDaysToKey, daysBetween, isValidDateKey, londonDateKey } from "@/lib/
  * writers of the usual week get this for free: `saveUsualWeek` is a
  * merge-write with no read by design, and it is the reader that compares.
  * A week's days are twelve hex characters a day (48 quarter hours), 84 in
- * all.
+ * all. The usual week's own mark works the same way: it counts only while
+ * the usual week still reads as it did at the press, so any later change to
+ * the usual week, by any writer, lapses it with no write to the mark.
  *
  * ## Limits
  *
@@ -109,6 +120,10 @@ export type AvailabilityRecord = {
   weekdayCampuses: CampusList;
   /** Where they can get to at weekends, or null while not said. */
   weekendCampuses: CampusList;
+  /** When they said "Yes, this is right" of the usual week (an instant, ISO), or null. Read through `usualMarkOf`. */
+  usualConfirmedAt: string | null;
+  /** The usual week as it read at that press: its seven days joined. The mark counts only while it still reads so. */
+  usualConfirmedReading: string | null;
   updatedAt: string | null;
 };
 
@@ -134,6 +149,8 @@ export function emptyRecord(): AvailabilityRecord {
     mainCampus: null,
     weekdayCampuses: null,
     weekendCampuses: null,
+    usualConfirmedAt: null,
+    usualConfirmedReading: null,
     updatedAt: null,
   };
 }
@@ -295,7 +312,75 @@ export function normaliseAvailability(raw: unknown): AvailabilityRecord {
   for (const key of Object.keys(stored).filter(isMonday).sort().slice(-MAX_WEEK_ENTRIES)) {
     weeks[key] = normaliseWeek(own(stored, key));
   }
-  return { grid: { ...AVAILABILITY_GRID }, usualWeek, weeks, ...campuses, updatedAt: instantOf(data.updatedAt) };
+  // The usual week's mark: a reading of the right shape with a readable instant, or no mark at all.
+  const usualReading =
+    typeof data.usualConfirmedReading === "string" && READING.test(data.usualConfirmedReading) ? data.usualConfirmedReading : null;
+  const usualConfirmedAt = usualReading ? instantOf(data.usualConfirmedAt) : null;
+  return {
+    grid: { ...AVAILABILITY_GRID },
+    usualWeek,
+    weeks,
+    ...campuses,
+    usualConfirmedAt,
+    usualConfirmedReading: usualConfirmedAt ? usualReading : null,
+    updatedAt: instantOf(data.updatedAt),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The usual week's own mark
+// ---------------------------------------------------------------------------
+
+/**
+ * What a record says of its usual week's "Yes, this is right": `confirmedAt`,
+ * when it was said, while the usual week still reads exactly as it did then
+ * (null otherwise), and `lost`, said once and no longer true because the
+ * usual week has changed since. The one reader of the two stored fields.
+ */
+export type UsualMark = { confirmedAt: string | null; lost: boolean };
+
+export function usualMarkOf(record: AvailabilityRecord): UsualMark {
+  if (record.usualConfirmedAt === null || record.usualConfirmedReading === null) return { confirmedAt: null, lost: false };
+  const stands = record.usualConfirmedReading === record.usualWeek.days.join("");
+  return { confirmedAt: stands ? record.usualConfirmedAt : null, lost: !stands };
+}
+
+/**
+ * Whether a week has any time marked at all: some quarter hour of some day
+ * free. Seven days of the grid as stored (hex), read as they are.
+ */
+export function weekHasTime(days: readonly string[]): boolean {
+  return days.some((day) => /[1-9a-f]/i.test(day));
+}
+
+/**
+ * What a person is told while their week has no time marked and "Yes, this is
+ * right" waits: beside the held button on their confirm page, and as the
+ * route's refusal of a request made by hand. Pure words, so the page and the
+ * route say the same.
+ */
+export const ADD_AN_HOUR_TO_CONFIRM = "Add at least one hour you’re free, then confirm.";
+
+/**
+ * WHETHER THE PERSON HAS CONFIRMED THEIR WEEK FOR A PLACE, and when: the
+ * instant of the usual week's mark when the mark holds (`usualMarkOf`), was
+ * made AFTER the place was given (`givenAt`, the send of the offer or the
+ * invitation; null for a place no send is on record for, when any mark that
+ * holds counts), both campus lists are said, and the usual week has some time
+ * marked (`weekHasTime`: an empty week says nothing to place a person by, so a
+ * mark on one is never a confirmation, whoever reads it). Null otherwise. One
+ * confirmation can serve two places in a term; one made before a place was
+ * given never counts for it. Every reader of "confirmed" asks this, the
+ * person's own page and the staff reader alike.
+ */
+export function usualConfirmedSince(record: AvailabilityRecord, givenAt: Date | string | null): string | null {
+  const { confirmedAt } = usualMarkOf(record);
+  if (confirmedAt === null || record.weekdayCampuses === null || record.weekendCampuses === null) return null;
+  if (!weekHasTime(record.usualWeek.days)) return null;
+  if (givenAt === null) return confirmedAt;
+  const given = typeof givenAt === "string" ? new Date(givenAt) : givenAt;
+  if (Number.isNaN(given.getTime())) return null;
+  return new Date(confirmedAt).getTime() > given.getTime() ? confirmedAt : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -382,6 +467,19 @@ export function withWeekRight(record: AvailabilityRecord, monday: string, now: D
 }
 
 /**
+ * Stamps "Yes, this is right" on the usual week, as it stands in `record`:
+ * the instant, and the week's seven days joined. Every week stays as it is.
+ */
+export function withUsualRight(record: AvailabilityRecord, now: Date): AvailabilityRecord {
+  return {
+    ...record,
+    usualConfirmedAt: now.toISOString(),
+    usualConfirmedReading: record.usualWeek.days.join(""),
+    updatedAt: now.toISOString(),
+  };
+}
+
+/**
  * What a save carries about campuses: the main campus, and each list as the
  * person ticked it when they saved, or null when the save does not carry it.
  */
@@ -396,8 +494,16 @@ export function withCampuses(record: AvailabilityRecord, save: CampusSave, now: 
   return { ...record, ...withCampusAnswer(record, save), updatedAt: now.toISOString() };
 }
 
-/** What a stored record is written as: plain fields, no undefined. */
+/**
+ * What a stored record is written as: plain fields, no undefined. The usual
+ * week's mark is written only while there is one, so a record that never had
+ * one is stored exactly as it was before the mark existed.
+ */
 export function storedForm(record: AvailabilityRecord): Record<string, unknown> {
+  const mark =
+    record.usualConfirmedAt !== null && record.usualConfirmedReading !== null
+      ? { usualConfirmedAt: record.usualConfirmedAt, usualConfirmedReading: record.usualConfirmedReading }
+      : {};
   return {
     grid: { ...record.grid },
     usualWeek: { ...record.usualWeek, days: [...record.usualWeek.days] },
@@ -410,6 +516,7 @@ export function storedForm(record: AvailabilityRecord): Record<string, unknown> 
     mainCampus: record.mainCampus,
     weekdayCampuses: record.weekdayCampuses === null ? null : [...record.weekdayCampuses],
     weekendCampuses: record.weekendCampuses === null ? null : [...record.weekendCampuses],
+    ...mark,
     updatedAt: record.updatedAt,
   };
 }

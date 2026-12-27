@@ -195,6 +195,7 @@ const DERIVED = {
   freeInWords: "src/lib/applications/freedPlaces/words.ts",
   freeOnInTheirWeek: "src/lib/applications/freedPlaces/words.ts",
   paintedWeekOf: "src/lib/applications/handover/paintedWeek.ts",
+  placingWeekOf: "src/lib/applications/handover/paintedWeekOfAvailability.ts",
   personWeekFor: "src/lib/applications/people/week.ts",
   boardWeeksFor: "src/lib/applications/people/week.ts",
   whyOfferedFor: "src/lib/applications/handover/whyOffered.ts",
@@ -223,11 +224,15 @@ const WEEK_READERS = {
   // The one reading of a week as fits, and the screens of the programme's team.
   "src/lib/applications/handover/paintedWeek.ts": "the one reading the course side asks: a predicate and the first marks, never the week",
   "src/lib/applications/handover/paintedWeekOfAvailability.ts":
-    "the second source of the one reading: a person's own availability record for a named week, handed to paintedWeekOf as a sent week would be, so the two cannot disagree; no loader calls it yet, and it hands back a predicate and the first marks, never the week",
+    "the second source of the one reading: a person's own availability record (one named week, or the usual week for placing, else the week sent with their application) handed to paintedWeekOf as a sent week would be, so the two cannot disagree; it hands back a predicate and the first marks, never the week, and placingWeekOf's one caller is the placing reader",
   "src/lib/applications/availability/model.ts":
-    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, which no loader calls yet",
+    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, whose usual-week reading only the placing reader asks",
+  "src/lib/applications/intakes/whenFree/read.ts":
+    "the placing reader, the one staff reader of the weeks and campuses of the people holding a place on an intake (and of its groups' facilitators): an admin or the intake's lead (roleOnProgramme, opensProgrammeGroups), asked before anybody is read, never a track lead, reviewer, facilitator or member, and never a view-as session; placingWeekOf hands it a predicate, and its screens hand a browser counts and words only",
   "src/features/applications/applyIntake/IntakeApply.tsx":
     "the apply screen's time step: the signed-in person's own usual week, painted and saved on their own record, drawn back to them only",
+  "src/features/applications/applyIntake/ConfirmFree.tsx":
+    "the page that asks a person holding a place whether their week is still right: the signed-in person's own usual week, drawn back to them read only and as they paint it after Change my week, their own record only",
   "src/features/applications/availability/WhenYoureFreePage.tsx":
     "the person's own When you're free page: their own usual week and weeks, drawn back to them as they paint, for the signed-in person's own record only",
   "src/lib/applications/handover/board.ts": "the allocation board's fit marks, for the rows rowIsServedTo serves (an admin, and the lead whose programme's hand-over wrote them)",

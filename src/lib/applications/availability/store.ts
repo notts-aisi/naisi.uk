@@ -5,17 +5,20 @@ import { campusListOf, mainCampusOf, type MainCampus } from "@/lib/courses/campu
 import { MAIN_CAMPUS_REFUSED } from "@/lib/courses/campusWords";
 import { AVAILABILITY_COLLECTION, availabilityId } from "../intakes/collections";
 import {
+  ADD_AN_HOUR_TO_CONFIRM,
   AVAILABILITY_GRID,
   isChangeableWeek,
   normaliseAvailability,
   readDays,
   storedForm,
   withCampuses,
+  withUsualRight,
   withUsualWeek,
   withWeek,
   withWeekRight,
   readWeek,
   viewOf,
+  weekHasTime,
   type AvailabilityRecord,
   type CampusSave,
 } from "./model";
@@ -46,6 +49,13 @@ export const USUAL_MOVED =
 
 export const WEEK_REFUSED = "That week can’t be changed. Pick this week or one of the next twelve.";
 export const DAYS_REFUSED = "Send the week as seven days of the grid.";
+/**
+ * "Yes, this is right" of a usual week with no time marked: refused, because a
+ * week with nothing in it says nothing to place a person by. The same words
+ * the page shows beside its held button, so a request made by hand is told
+ * what the page tells everybody else.
+ */
+export const NOTHING_TO_CONFIRM = ADD_AN_HOUR_TO_CONFIRM;
 
 /**
  * THE MAIN CAMPUS A SAVE CARRIES: one of the three real campuses, or the
@@ -266,6 +276,51 @@ export async function markWeekRight(
     stillDrawnFrom(record, drawnFrom, now, snap.exists);
     if (readWeek(record, monday).mask.days.join("") !== week.join("")) record = withWeek(record, monday, week, now);
     record = withCampus(withWeekRight(record, monday, now), campus, now);
+    tx.set(ref, storedForm(record));
+    return record;
+  });
+}
+
+/**
+ * "YES, THIS IS RIGHT" FOR THE USUAL WEEK, the confirm step a place leads to,
+ * in one transaction and one write:
+ *
+ *  - `usual` is the usual week the page was drawn from. If the stored one is
+ *    no longer that, nothing is written and the refusal carries the fresh
+ *    view (`stillDrawnFrom`, the one check every save here makes).
+ *  - `days` is the week as the person changed it on the page, or null (or
+ *    absent) when they did not touch it. When it differs from what is stored
+ *    it is written as the usual week, as `changeUsualWeek` writes one.
+ *  - `campus` is the three answers as ticked (`campusSaveOf`), written as
+ *    said (`withCampuses`, the shape `saveCampuses` writes).
+ *  - Then the mark, from the usual week as it now stands (`withUsualRight`),
+ *    unless that week has no time marked: then nothing is written and the
+ *    press is refused (`NOTHING_TO_CONFIRM`), so an empty week is never
+ *    confirmed.
+ *
+ * The person's own record only: `uid` is the session's.
+ */
+export async function confirmUsualWeek(
+  db: Firestore,
+  uid: string,
+  days: unknown,
+  usual: unknown,
+  now: Date,
+  campus: CampusSave,
+): Promise<AvailabilityRecord> {
+  const drawnFrom = readDays(usual);
+  const changed = days === null || days === undefined ? null : readDays(days);
+  if (!drawnFrom || (days !== null && days !== undefined && !changed)) throw new AvailabilityError(DAYS_REFUSED);
+  const said = { ...campus, mainCampus: requireMainCampus(campus.mainCampus) };
+  return db.runTransaction(async (tx) => {
+    const ref = refOf(db, uid);
+    const snap = await tx.get(ref);
+    let record = normaliseAvailability(snap.exists ? snap.data() : null);
+    stillDrawnFrom(record, drawnFrom, now, snap.exists);
+    if (changed && changed.join("") !== record.usualWeek.days.join("")) record = withUsualWeek(record, changed, now);
+    // An empty week is never confirmed: nothing is written, the week and the ticks included.
+    if (!weekHasTime(record.usualWeek.days)) throw new AvailabilityError(NOTHING_TO_CONFIRM);
+    record = withUsualRight(withCampuses(record, said, now), now);
     tx.set(ref, storedForm(record));
     return record;
   });

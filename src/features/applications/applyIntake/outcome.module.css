@@ -275,6 +275,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Once a place is accepted, the first step is a link to check when they are free: the row centres on the link's 44px. */
+.stepWithLink {
+  align-items: center;
+}
+
+.stepLink {
+  justify-self: start;
+  align-self: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+}
+
 .answerBy {
   color: var(--color-text);
 }

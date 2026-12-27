@@ -20,6 +20,8 @@ type Props<T extends string> = {
   size?: "sm" | "md";
   /** Active-pill colour: accent (default) or success (e.g. a live/approved state). */
   tone?: "accent" | "success";
+  /** Every option at least 44px tall on a phone. Off by default: the admin tables keep their compact options. */
+  touch?: boolean;
 };
 
 /**
@@ -35,12 +37,13 @@ export default function SegmentedControl<T extends string>({
   ariaLabel,
   size = "md",
   tone = "accent",
+  touch = false,
 }: Props<T>) {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`${styles.group} ${styles[`size_${size}`]} ${styles[`tone_${tone}`]} ${disabled ? styles.disabled : ""}`}
+      className={`${styles.group} ${styles[`size_${size}`]} ${styles[`tone_${tone}`]} ${touch ? styles.touch : ""} ${disabled ? styles.disabled : ""}`}
     >
       {options.map((opt) => {
         const active = opt.value === value;

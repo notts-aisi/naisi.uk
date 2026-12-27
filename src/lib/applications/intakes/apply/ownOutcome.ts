@@ -8,6 +8,7 @@ import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
 import { promisedGroupsDay } from "./offerDays";
+import { freeConfirmPath, offersTheWayIn, type PlacingSeat } from "./placing";
 import { sentLabelOf } from "./view";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
@@ -21,7 +22,9 @@ import { formatRunStartShort } from "@/lib/courses/window";
  * It reads the person's OWN record (the `result` a send wrote and the `reply`
  * they gave, both through the fail-closed readers in `./outcome.ts`) and, for a
  * suggestion, the other intake's term and switch, live; for a place, whether
- * they hold a seat in a group they have been told about. It reads nothing the committee wrote, so
+ * they hold a seat in a group they have been told about; and, once a place or
+ * an invitation is said yes to, whether the run's groups have gone out, for
+ * the way to "Is this still when you're free?". It reads nothing the committee wrote, so
  * `tests/applications-boundary.test.mjs` lets the page import it: what a place
  * promised is copied onto the person's own result when it is sent. A `result`
  * that cannot be read gives NO card.
@@ -76,15 +79,25 @@ export type MeetingShown = {
  * when it was sent), null when it promised none or once that day has gone; `replyBy` is the day to answer by that was
  * sent with the place, null when it asked for none or once that day has gone (nothing lapses: both choices stay, and
  * the page asks as it does with no day). `inAGroup` is true once they hold a seat in one of the run's groups (staff
- * placed them) and Publish has told them about it: the page then promises no group "by email".
+ * placed them) and Publish has told them about it: the page then promises no group "by email". `checkFree` is the
+ * address of the page that asks whether their week is still right, once they have accepted, exactly while that page
+ * opens for them (`offersTheWayIn`); null otherwise.
  */
-export type OfferShown = { firstName: string; week1: string | null; groupsBy: string | null; replyBy: string | null; inAGroup: boolean };
+export type OfferShown = {
+  firstName: string;
+  week1: string | null;
+  groupsBy: string | null;
+  replyBy: string | null;
+  inAGroup: boolean;
+  checkFree: string | null;
+};
 
 export type OutcomeCard =
   | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown }
   | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
-  | { kind: "invitation"; course: string; reply: ReplySaid | null }
+  /** `checkFree`: as a place's (`OfferShown`), once the invitation is accepted. */
+  | { kind: "invitation"; course: string; reply: ReplySaid | null; checkFree: string | null }
   | { kind: "waiting-list"; message: string }
   | { kind: "not-this-time"; message: string }
   | { kind: "decline" };
@@ -130,19 +143,39 @@ async function suggestedCourse(db: Firestore, uid: string, termId: string, intak
 /** A civil date as the site says it, or null. */
 const dayLabel = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
 
+/** The person's own learner's seat on the run, as placing reads it, and whether it is in a group they have been told about. */
+type OwnSeat = { seat: PlacingSeat | null; inAGroup: boolean };
+
+const NO_SEAT: OwnSeat = { seat: null, inAGroup: false };
+
 /**
- * Whether the person holds a seat in one of the run's groups that they have been told about: their own seat on the
- * run (`courseEnrolments`, one document, theirs, never shown), a learner's, taking part or finished, with a group,
- * and told (`placementIsTold`). A seat an admin placed that Publish has not told them about is as no seat: nothing on
- * their page may act on it before Publish has, and Publish is the email their page still promises.
+ * The person's own seat on the run (`courseEnrolments`, one document, theirs, never shown), a learner's, and whether
+ * they hold it in one of the run's groups that they have been told about: taking part or finished, with a group, and
+ * told (`placementIsTold`). A seat an admin placed that Publish has not told them about is as no seat in a group:
+ * nothing on their page may act on it before Publish has, and Publish is the email their page still promises.
  */
-async function holdsAToldSeat(db: Firestore, runId: string | null, uid: string): Promise<boolean> {
-  if (!runId || !isId(runId) || !isIdPart(uid)) return false;
+async function ownSeat(db: Firestore, runId: string | null, uid: string): Promise<OwnSeat> {
+  if (!runId || !isId(runId) || !isIdPart(uid)) return NO_SEAT;
   const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
-  if (!snap.exists) return false;
+  if (!snap.exists) return NO_SEAT;
   const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
-  const inAGroup = seat.uid === uid && seat.role === "learner" && (seat.status === "active" || seat.status === "completed") && seat.groupId !== null;
-  return inAGroup && placementIsTold(seat);
+  if (seat.uid !== uid || seat.role !== "learner") return NO_SEAT;
+  const inAGroup = (seat.status === "active" || seat.status === "completed") && seat.groupId !== null;
+  return { seat: { status: seat.status, groupId: seat.groupId }, inAGroup: inAGroup && placementIsTold(seat) };
+}
+
+/**
+ * The way from the person's own page to the one that asks whether their week is still right, for a place they said
+ * yes to or an invitation they accepted: its address while that page opens for them (`offersTheWayIn`), else null.
+ * A run that is gone, or being destroyed, holds no seat, as the page reads it.
+ */
+async function wayIn(db: Firestore, application: IntakeApplicationDoc, runId: string | null, known: OwnSeat | null): Promise<string | null> {
+  const here = freeConfirmPath(application.termId, application.intakeId);
+  if (!runId || !isId(runId)) return offersTheWayIn(application, null) ? here : null;
+  const [runSnap, mine] = await Promise.all([db.collection("courseRuns").doc(runId).get(), known ?? ownSeat(db, runId, application.uid)]);
+  const run = runSnap.exists ? ((runSnap.data() ?? {}) as Record<string, unknown>) : null;
+  if (!run || run.destroying === true) return offersTheWayIn(application, null) ? here : null;
+  return offersTheWayIn(application, mine.seat) ? here : null;
 }
 
 /** The first word of the name on the person's own application: what their page greets them by. */
@@ -169,6 +202,7 @@ export async function readOutcomeCard(
       // day to answer by, each said only while it is still to come.
       const today = londonDateKey(now);
       const reply = await said(db, application, runId);
+      const mine = reply?.answer === "cannot" ? NO_SEAT : await ownSeat(db, runId, application.uid);
       return {
         kind: "accept",
         course,
@@ -178,12 +212,15 @@ export async function readOutcomeCard(
           week1: dayLabel(week1),
           groupsBy: promisedGroupsDay(result.groupsBy, today),
           replyBy: result.replyBy && result.replyBy >= today ? dayLabel(result.replyBy) : null,
-          inAGroup: reply?.answer === "cannot" ? false : await holdsAToldSeat(db, runId, application.uid),
+          inAGroup: mine.inAGroup,
+          checkFree: reply?.answer === "coming" ? await wayIn(db, application, runId, mine) : null,
         },
       };
     }
-    case "invitation":
-      return { kind: "invitation", course, reply: await said(db, application, runId) };
+    case "invitation": {
+      const reply = await said(db, application, runId);
+      return { kind: "invitation", course, reply, checkFree: reply?.answer === "accepted" ? await wayIn(db, application, runId, null) : null };
+    }
     case "interview": {
       const target = result.bookingLink ? bookingLinkTarget(result.bookingLink) : null;
       const meeting = result.meeting;

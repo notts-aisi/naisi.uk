@@ -575,7 +575,15 @@ describe("6. the person's answer, on their own page", () => {
       assert.equal(world.db.read(seatPath(uid)), undefined, "and nobody is placed in a group");
     }
     const page = await mineLib.loadOwnApplicationPage(world.db, { uid: "bea", email: null, role: "member", displayName: NAMES.bea }, TERM, INTAKE, NOW);
-    assert.deepEqual(page.outcome.offer, { firstName: "Bea", week1: "Mon 15 Feb", groupsBy: "Wed 28 Jan", replyBy: "Fri 22 Jan", inAGroup: false });
+    assert.deepEqual(page.outcome.offer, {
+      firstName: "Bea",
+      week1: "Mon 15 Feb",
+      groupsBy: "Wed 28 Jan",
+      replyBy: "Fri 22 Jan",
+      inAGroup: false,
+      // Accepted, and the groups have not gone out: the first step is the way to check when she is free.
+      checkFree: `/applications/${TERM}/${INTAKE}/free`,
+    });
     assert.equal(page.outcome.reply.answer, "coming");
     assert.equal(world.mail.length, 0, "an answer emails nobody");
   });

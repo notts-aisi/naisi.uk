@@ -1,0 +1,17 @@
+/* The campus switch above the sideways week: each option's name, then its
+   count, lighter. The options' size and the phone's touch floor are the
+   kit's segmented control's own. */
+
+.option {
+  white-space: nowrap;
+}
+
+.count {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 48rem) { /* --bp-md */
+  /* The kit's `touch` holds each option to 44px; the switch wraps inside its row. */
+}
