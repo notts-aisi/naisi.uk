@@ -3,8 +3,8 @@ import { formatRunStartShort } from "@/lib/courses/window";
 
 /**
  * THE EARLY ROUND'S TWO LINES, in the words the intake's applications head
- * says them: "Early round: 41 sent by Sun 24 Jan. Decisions by Fri 29 Jan."
- * then "Rolling: 9 since." The deadline is an instant, said as its London
+ * says them: "Early round: {n} sent by {day}. Decisions by {day}." then
+ * "Rolling: {n} since." The deadline is an instant, said as its London
  * day; the day decisions are due is a civil date. With nothing sent by the
  * deadline there is no early round to decide, so no day is given for it, as
  * the intake's own head leaves it out. Pure.

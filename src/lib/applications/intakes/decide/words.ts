@@ -119,7 +119,7 @@ export type OutcomeValues = {
   /** The interview changes the day, time or place of one still open: its first sentence says so. */
   moved?: boolean;
   /**
-   * A place's days, as the site says them in London ("Wed 3 Feb"): when week 1 starts ("" when the intake has no
+   * A place's days, as the site says them in London ("Wed 10 Feb"): when week 1 starts ("" when the intake has no
    * first day), when the person's group's day, time and campus will be confirmed by (the day groups go out), and the
    * day to answer by ("" when none was set). Read by the Accepted email alone, which is never drawn without the second.
    */
@@ -195,9 +195,9 @@ export const INTERVIEW_MOVED_FIRST = "We’ve found a new time for our conversat
 /** The interview email's closing line, its first words in bold. */
 export const INTERVIEW_CANT_MAKE_IT = { strong: "If you can’t make it, reply to this email", rest: " and we’ll find another time." } as const;
 export { INTERVIEW_FIRST, WAITING_LIST_FIRST, WAITING_LIST_WE_WILL_EMAIL };
-/** A place's subject: "You’re in: Technical AI Safety, Spring 2027". */
+/** A place's subject: "You’re in: {course}, {term}". */
 export const offerSubject = (course: string, term: string) => `You’re in: ${course}, ${term}`;
-/** "Week 1 starts on Mon 8 Feb.", after the welcome, in the email. */
+/** "Week 1 starts on Mon 15 Feb.", after the welcome, in the email. */
 export const weekOneStartsOn = (day: string) => `Week 1 starts on ${day}.`;
 /** What follows the promised day in the email: the page says the promise alone. */
 export const OFFER_ASK_AGAIN = ". If you can’t make it, you can ask for a different one then.";

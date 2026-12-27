@@ -66,7 +66,7 @@ export type GroupStands =
 export const GROUP_PILL: Record<GroupStands["state"], string> = {
   "not-told": "Not emailed",
 };
-/** "Timings by Wed 3 Feb", under the Group pill. */
+/** "Timings by Wed 10 Feb", under the Group pill. */
 export const timingsBy = (day: string) => `Timings by ${day}`;
 
 /** What the Group pill is worked out from. More facts join this as the ways a group can stand do. */

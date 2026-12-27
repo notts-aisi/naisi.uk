@@ -116,9 +116,9 @@ const NAMES = { bea: "Bea Lindqvist", ines: "Ines Carvalho", cora: "Cora Hale", 
 const DAY = 24 * 60 * 60 * 1000;
 /** The suite's own days: decisions made and sent in late January, the course starting in February. */
 const t = (days) => new Date(Date.UTC(2027, 0, 12, 10) + days * DAY);
-const NOW = t(6); // Mon 18 Jan
-const TODAY = "2027-01-18";
-const REPLY_BY = "2027-01-27";
+const NOW = t(5); // Sun 17 Jan
+const TODAY = "2027-01-17";
+const REPLY_BY = "2027-01-22";
 /** A day to reply by far ahead of the machine's clock, for the routes, which read it. */
 const REPLY_LATER = "2099-01-21";
 const P = () => ({ roundId: TERM, programmeId: INTAKE });
@@ -143,12 +143,12 @@ function testedSettings(intakeId = INTAKE, kinds = wordsLib.OUTCOME_EMAIL_KINDS)
 
 /** Spring 2027 with sent applications, every email tested, the run under way and its groups' day set. */
 function seed({ replyBy = null, groupsOut = GROUPS_OUT, apps = ["bea", "ines", "cora"], tested = true, places = 24, over = {} } = {}) {
-  const base = applySeed({ intake: { places } });
+  const base = applySeed({ intake: { places, week1: "2027-02-15" } });
   for (const uid of apps) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = { ...(tested ? testedSettings() : testedSettings(INTAKE, [])), ...(replyBy ? { offerReplyBy: replyBy } : {}) };
   base[settingsPath(INTAKE_TWO)] = testedSettings(INTAKE_TWO);
   for (const uid of ["cora", "dina", "yusuf"]) base[`users/${uid}`] = userDoc(CAST[uid]);
-  base[runPath()] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-08", ...(groupsOut ? { groupsGoOutOn: groupsOut } : {}) });
+  base[runPath()] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15", ...(groupsOut ? { groupsGoOutOn: groupsOut } : {}) });
   base[runPath(RUN_TWO)] = { ...base[runPath(RUN_TWO)], status: "running", groupsGoOutOn: GROUPS_OUT };
   return { ...base, ...over };
 }
@@ -243,7 +243,7 @@ describe("2. offer and send now", () => {
       assert.equal(decision.decidedByUid, actor);
       assert.equal(decision.sentByUid, actor);
       assert.equal(decision.sent.length, 1);
-      assert.deepEqual([decision.sent[0].outcome, decision.sent[0].groupsBy, decision.sent[0].week1], ["accept", GROUPS_OUT, "2027-02-08"]);
+      assert.deepEqual([decision.sent[0].outcome, decision.sent[0].groupsBy, decision.sent[0].week1], ["accept", GROUPS_OUT, "2027-02-15"]);
       assert.equal(world.db.read(appPath("bea")).result.outcome, "accept");
       assert.equal(world.db.read(rowPath("bea")).status, "accepted", "handed onto the run as any place is");
       assert.equal(world.db.read(seatPath("bea")), undefined, "nobody is given a seat in a group");
@@ -421,12 +421,12 @@ describe("4. a place promises the day groups go out, and is never sent without i
   });
 
   test("the promise's days, said in London", () => {
-    assert.deepEqual(daysLib.offerPromise({ week1: "2027-02-08", groupsGoOutOn: "2027-02-03", replyBy: REPLY_BY }, TODAY), {
+    assert.deepEqual(daysLib.offerPromise({ week1: "2027-02-15", groupsGoOutOn: "2027-02-10", replyBy: REPLY_BY }, TODAY), {
       ok: true,
-      days: { week1: "Mon 8 Feb", groupsBy: "Wed 3 Feb", replyBy: "Wed 27 Jan" },
+      days: { week1: "Mon 15 Feb", groupsBy: "Wed 10 Feb", replyBy: "Fri 22 Jan" },
     });
-    assert.deepEqual(daysLib.offerPromise({ week1: null, groupsGoOutOn: TODAY, replyBy: null }, TODAY).days, { week1: "", groupsBy: "Mon 18 Jan", replyBy: "" }, "today is still a day to come");
-    assert.equal(daysLib.promisedGroupsDay("2027-01-17", TODAY), null);
+    assert.deepEqual(daysLib.offerPromise({ week1: null, groupsGoOutOn: TODAY, replyBy: null }, TODAY).days, { week1: "", groupsBy: "Sun 17 Jan", replyBy: "" }, "today is still a day to come");
+    assert.equal(daysLib.promisedGroupsDay("2027-01-16", TODAY), null);
   });
 });
 
@@ -436,27 +436,27 @@ describe("4. a place promises the day groups go out, and is never sent without i
 
 describe("5. the email of a place offered before the groups are made", () => {
   const values = (replyBy) => ({
-    course: "Technical AI Safety",
-    term: "Spring 2027",
+    course: "Sample course",
+    term: "Sample term",
     applicationUrl: "https://example.org/applications/t/i",
     message: "",
     bookingLink: "",
     otherCourse: "",
-    firstName: "Sam",
-    offer: { week1: "Mon 8 Feb", groupsBy: "Wed 3 Feb", replyBy },
+    firstName: "Noor",
+    offer: { week1: "Mon 15 Feb", groupsBy: "Wed 10 Feb", replyBy },
   });
 
   test("its words exactly, with a day to answer by", () => {
-    const lines = wordsLib.outcomeLines("accept", values("Wed 27 Jan"), null);
-    assert.equal(lines.subject, "You’re in: Technical AI Safety, Spring 2027");
-    assert.equal(lines.greeting, "Hi Sam,");
-    assert.equal(lines.received, "We’d love you to join us. Week 1 starts on Mon 8 Feb.");
+    const lines = wordsLib.outcomeLines("accept", values("Fri 22 Jan"), null);
+    assert.equal(lines.subject, "You’re in: Sample course, Sample term");
+    assert.equal(lines.greeting, "Hi Noor,");
+    assert.equal(lines.received, "We’d love you to join us. Week 1 starts on Mon 15 Feb.");
     assert.deepEqual(lines.offer.promise, {
       before: "Your group’s day, time and campus will be confirmed by ",
-      day: "Wed 3 Feb",
+      day: "Wed 10 Feb",
       after: ". If you can’t make it, you can ask for a different one then.",
     });
-    assert.equal(lines.offer.answerBy, "Please answer by Wed 27 Jan.");
+    assert.equal(lines.offer.answerBy, "Please answer by Fri 22 Jan.");
     assert.deepEqual(lines.offer.choices.map((choice) => choice.label), ["Accept my place", "Decline"]);
     assert.deepEqual(lines.paragraphs, []);
     assert.equal(lines.signOff, "NAISI");
@@ -467,8 +467,8 @@ describe("5. the email of a place offered before the groups are made", () => {
   test("with no day to answer by, that line is left out and nothing else changes", () => {
     const lines = wordsLib.outcomeLines("accept", values(""), null);
     assert.equal(lines.offer.answerBy, null);
-    assert.equal(lines.received, "We’d love you to join us. Week 1 starts on Mon 8 Feb.");
-    const noWeek = wordsLib.outcomeLines("accept", { ...values(""), offer: { week1: "", groupsBy: "Wed 3 Feb", replyBy: "" } }, null);
+    assert.equal(lines.received, "We’d love you to join us. Week 1 starts on Mon 15 Feb.");
+    const noWeek = wordsLib.outcomeLines("accept", { ...values(""), offer: { week1: "", groupsBy: "Wed 10 Feb", replyBy: "" } }, null);
     assert.equal(noWeek.received, "We’d love you to join us.");
   });
 
@@ -488,7 +488,7 @@ describe("5. the email of a place offered before the groups are made", () => {
     const page = hrefs.filter((href) => href.includes("/applications/"));
     assert.ok(page.length >= 3, "the two choices and the footer link");
     for (const href of page) assert.match(href, new RegExp(`/applications/${TERM}/${INTAKE}$`), "the page itself, with nothing that answers");
-    assert.ok(html.includes("Please answer by Wed 27 Jan."));
+    assert.ok(html.includes("Please answer by Fri 22 Jan."));
     assert.ok(html.includes("Wed 28 Jan"), "the day groups go out, in bold");
     const before = everything();
     const read = await mineLib.loadOwnApplicationPage(world.db, { uid: "bea", email: null, role: "member", displayName: NAMES.bea }, TERM, INTAKE, NOW);
@@ -521,7 +521,7 @@ describe("6. the person's answer, on their own page", () => {
       assert.equal(world.db.read(seatPath(uid)), undefined, "and nobody is placed in a group");
     }
     const page = await mineLib.loadOwnApplicationPage(world.db, { uid: "bea", email: null, role: "member", displayName: NAMES.bea }, TERM, INTAKE, NOW);
-    assert.deepEqual(page.outcome.offer, { firstName: "Bea", week1: "Mon 8 Feb", groupsBy: "Wed 28 Jan", replyBy: "Wed 27 Jan" });
+    assert.deepEqual(page.outcome.offer, { firstName: "Bea", week1: "Mon 15 Feb", groupsBy: "Wed 28 Jan", replyBy: "Fri 22 Jan" });
     assert.equal(page.outcome.reply.answer, "coming");
     assert.equal(world.mail.length, 0, "an answer emails nobody");
   });
@@ -576,7 +576,7 @@ describe("7. what staff read of one place", () => {
     await decide("tess", "ines");
     for (const who of ["tess", "zach"]) {
       const panel = (await readLib.readDecisionPanel(world.db, as(who), TERM, INTAKE, "bea")).value;
-      assert.deepEqual([panel.offer.placesLeft, panel.offer.ready, panel.offer.replyBy], [8, 1, "Wed 27 Jan"], who);
+      assert.deepEqual([panel.offer.placesLeft, panel.offer.ready, panel.offer.replyBy], [8, 1, "Fri 22 Jan"], who);
       assert.deepEqual(panel.offer.tested, { on: "Tue 12 Jan", byYou: who === "zach" });
       assert.equal(panel.offer.blocked, null);
       assert.equal(panel.offer.email.subject, "You’re in: AGI Strategy Fellowship, Spring 2027");
@@ -635,28 +635,28 @@ describe("7. what staff read of one place", () => {
 
 describe("8. the early round, named", () => {
   test("its words, from dates and counts", () => {
-    const applyBy = new Date("2027-01-24T23:59:00Z");
-    assert.deepEqual(earlyWords.earlyRoundLines({ early: 41, since: 9, applyBy, resultsBy: "2027-01-29" }), {
-      early: "Early round: 41 sent by Sun 24 Jan. Decisions by Fri 29 Jan.",
-      rolling: "Rolling: 9 since.",
+    const applyBy = new Date("2027-01-21T23:59:00Z");
+    assert.deepEqual(earlyWords.earlyRoundLines({ early: 12, since: 3, applyBy, resultsBy: "2027-01-23" }), {
+      early: "Early round: 12 sent by Thu 21 Jan. Decisions by Sat 23 Jan.",
+      rolling: "Rolling: 3 since.",
     });
-    assert.equal(earlyWords.earlyRoundLines({ early: 0, since: 3, applyBy, resultsBy: "2027-01-29" }).early, "Early round: 0 sent by Sun 24 Jan.", "no early round, no day for it");
-    assert.equal(earlyWords.earlyRoundLines({ early: 2, since: 0, applyBy, resultsBy: null }).early, "Early round: 2 sent by Sun 24 Jan.");
+    assert.equal(earlyWords.earlyRoundLines({ early: 0, since: 3, applyBy, resultsBy: "2027-01-23" }).early, "Early round: 0 sent by Thu 21 Jan.", "no early round, no day for it");
+    assert.equal(earlyWords.earlyRoundLines({ early: 2, since: 0, applyBy, resultsBy: null }).early, "Early round: 2 sent by Thu 21 Jan.");
   });
 
   test("for the lead and an admin once the deadline has passed; nobody else, and not before", async () => {
     fresh({ over: {} });
-    const deadline = new Date(Date.UTC(2027, 0, 24, 23, 59));
-    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applyBy`]: deadline, [`programmes.${INTAKE}.resultsBy`]: "2027-01-29" });
+    const deadline = new Date(Date.UTC(2027, 0, 21, 23, 59));
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.applyBy`]: deadline, [`programmes.${INTAKE}.resultsBy`]: "2027-01-23" });
     world.db.poke(appPath("cora"), { afterDeadline: true });
-    const after = new Date(Date.UTC(2027, 0, 26, 10));
+    const after = new Date(Date.UTC(2027, 0, 22, 10));
     for (const who of ["tess", "zach"]) {
       assert.deepEqual(await earlyLib.readEarlyRound(world.db, as(who), TERM, INTAKE, after), {
-        early: "Early round: 2 sent by Sun 24 Jan. Decisions by Fri 29 Jan.",
+        early: "Early round: 2 sent by Thu 21 Jan. Decisions by Sat 23 Jan.",
         rolling: "Rolling: 1 since.",
       });
     }
-    assert.equal(await earlyLib.readEarlyRound(world.db, as("tess"), TERM, INTAKE, new Date(Date.UTC(2027, 0, 20))), null, "before the deadline");
+    assert.equal(await earlyLib.readEarlyRound(world.db, as("tess"), TERM, INTAKE, new Date(Date.UTC(2027, 0, 17))), null, "before the deadline");
     for (const who of ["lloyd", "nadia", "bea"]) assert.equal(await earlyLib.readEarlyRound(world.db, as(who), TERM, INTAKE, after), null, who);
   });
 });
@@ -695,20 +695,20 @@ describe("10. where a place and a group stand", () => {
     assert.equal(placeOf({ result: result("waiting-list"), reply: null }).state, "not-emailed");
     const waiting = placeOf({ result: result("accept", { replyBy: REPLY_BY }), reply: null });
     assert.deepEqual([waiting.state, waiting.tone, waiting.replyBy, waiting.pastReplyBy], ["emailed", "amber", REPLY_BY, false]);
-    assert.equal(standsLib.placeStandsOf({ result: result("accept", { replyBy: REPLY_BY }), reply: null }, "2027-01-28").pastReplyBy, true);
-    assert.equal(standsLib.placeStandsOf({ result: result("accept", { replyBy: REPLY_BY }), reply: null }, "2027-01-28").state, "emailed", "nothing lapses");
+    assert.equal(standsLib.placeStandsOf({ result: result("accept", { replyBy: REPLY_BY }), reply: null }, "2027-01-23").pastReplyBy, true);
+    assert.equal(standsLib.placeStandsOf({ result: result("accept", { replyBy: REPLY_BY }), reply: null }, "2027-01-23").state, "emailed", "nothing lapses");
     assert.deepEqual([placeOf({ result: result("accept"), reply: { answer: "coming", at: t(3), reason: "" } }).state, placeOf({ result: result("invitation"), reply: { answer: "accepted", at: t(3), reason: "" } }).tone], ["accepted", "green"]);
     assert.deepEqual([placeOf({ result: result("accept"), reply: { answer: "cannot", at: t(3), reason: "" } }).state, placeOf({ result: result("invitation"), reply: { answer: "declined", at: t(3), reason: "" } }).tone], ["declined", "red"]);
     assert.equal(standsLib.PLACE_PILL.emailed, "Emailed, no answer");
   });
 
   test("the group: not told yet, with the day it is promised by while the place is waiting or held", () => {
-    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), groupsGoOutOn: "2027-02-03" });
-    assert.deepEqual(groupOf({ result: result("accept"), reply: null }), { state: "not-told", tone: "grey", promisedBy: "2027-02-03" });
-    assert.deepEqual(groupOf({ result: result("accept"), reply: { answer: "coming", at: t(3), reason: "" } }).promisedBy, "2027-02-03");
+    const groupOf = (app) => standsLib.groupStandsOf({ place: placeOf(app), groupsGoOutOn: "2027-02-10" });
+    assert.deepEqual(groupOf({ result: result("accept"), reply: null }), { state: "not-told", tone: "grey", promisedBy: "2027-02-10" });
+    assert.deepEqual(groupOf({ result: result("accept"), reply: { answer: "coming", at: t(3), reason: "" } }).promisedBy, "2027-02-10");
     assert.equal(groupOf({ result: result("accept"), reply: { answer: "cannot", at: t(3), reason: "" } }).promisedBy, null);
     assert.equal(groupOf({ result: null, reply: null }).promisedBy, null);
-    assert.equal(standsLib.timingsBy("Wed 3 Feb"), "Timings by Wed 3 Feb");
+    assert.equal(standsLib.timingsBy("Wed 10 Feb"), "Timings by Wed 10 Feb");
   });
 });
 

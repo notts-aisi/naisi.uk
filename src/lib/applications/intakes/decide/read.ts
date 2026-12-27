@@ -133,7 +133,7 @@ export type ReadyView = {
   sendable: number;
   /** The society's shared inbox, which a test can be sent to beside the decider's own address, or null when none is set. */
   sharedInbox: string | null;
-  /** The day places sent from now ask to be answered by: the stored day ("2027-01-27") and how the site says it, or nulls. */
+  /** The day places sent from now ask to be answered by: the stored day ("2027-01-22") and how the site says it, or nulls. */
   replyBy: { key: string | null; label: string | null };
   /** Why no place can go now, in the one sentence a send of one would be refused with; null while places can go. */
   placesBlocked: string | null;
@@ -305,7 +305,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   };
 }
 
-/** A civil date as the site says it ("Wed 27 Jan"), or null. */
+/** A civil date as the site says it ("Fri 22 Jan"), or null. */
 function dayOfKey(key: string | null): string | null {
   return key ? (formatRunStartShort(key) ?? null) : null;
 }
@@ -616,7 +616,7 @@ export type PanelView = {
     email: PreviewView | null;
   } | null;
   /**
-   * A place that was sent: the day it asked to be answered by ("Wed 27 Jan", or null when it asked for none), and
+   * A place that was sent: the day it asked to be answered by ("Fri 22 Jan", or null when it asked for none), and
    * whether its email can be read again as it went (a place sent before its email named a day cannot). Null for
    * anything else.
    */

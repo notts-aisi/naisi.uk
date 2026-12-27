@@ -53,12 +53,12 @@ export const INTERVIEW_FIRST = "Thank you for applying. We’d like to talk to y
 /**
  * A PLACE OFFERED BEFORE THE GROUPS ARE MADE: the sentences its email and the
  * person's own page share, written here once so the two cannot drift. The
- * days in them are the intake's own, said in London ("Wed 3 Feb").
+ * days in them are the intake's own, said in London ("Wed 10 Feb").
  */
 export const OFFER_WELCOME = "We’d love you to join us.";
 /** "Your group’s day, time and campus will be confirmed by", before the day. */
 export const OFFER_CONFIRMED_BY = "Your group’s day, time and campus will be confirmed by";
-/** "Please answer by Wed 27 Jan." */
+/** "Please answer by Fri 22 Jan." */
 export const answerBy = (day: string) => `Please answer by ${day}.`;
 /** The two choices on a place offered without a group, in the email and on the page. */
 export const ACCEPT_MY_PLACE = "Accept my place";
@@ -113,7 +113,7 @@ export type ApplicationResult = {
   meeting: ResultMeeting | null;
   /**
    * The day a place was sent asking to be answered by, a London civil date
-   * ("2027-01-27"), copied from the intake's setting when it was sent. Null
+   * ("2027-01-22"), copied from the intake's setting when it was sent. Null
    * for every other outcome, for a place sent with no such day set, and for
    * one sent before places carried a day. Nothing lapses on it.
    */

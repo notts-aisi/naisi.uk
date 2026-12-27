@@ -307,7 +307,7 @@ export type IntakeSettingsDoc = {
   checked: Record<CheckedStep, CheckedMark | null>;
   /**
    * The day an offer sent from now asks to be answered by, a London civil
-   * date ("2027-01-27"), or null while nobody has set one. Set on Ready to
+   * date ("2027-01-22"), or null while nobody has set one. Set on Ready to
    * send. Each send of a place copies it onto the person's own result and
    * onto that send's entry on the decision, so changing it later leaves the
    * offers already sent as they were. Nothing lapses on the day.

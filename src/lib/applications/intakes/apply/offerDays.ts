@@ -4,7 +4,7 @@ import { formatRunStartShort } from "@/lib/courses/window";
 
 /**
  * THE DAYS A PLACE OFFERED BEFORE THE GROUPS ARE MADE NAMES, as the site says
- * them in London ("Wed 3 Feb"), from the intake's own settings: when week 1
+ * them in London ("Wed 10 Feb"), from the intake's own settings: when week 1
  * starts, the day the person's group's day, time and campus will be confirmed
  * by (the day the intake's groups go out, as its run stores it), and the day
  * to answer by (the one copied onto the person's result when it was sent).
@@ -20,11 +20,11 @@ import { formatRunStartShort } from "@/lib/courses/window";
  */
 
 export type OfferDays = {
-  /** "Mon 8 Feb", or "" when the intake has no first day. */
+  /** "Mon 15 Feb", or "" when the intake has no first day. */
   week1: string;
-  /** "Wed 3 Feb": never empty. */
+  /** "Wed 10 Feb": never empty. */
   groupsBy: string;
-  /** "Wed 27 Jan", or "" when the place asks for no day. */
+  /** "Fri 22 Jan", or "" when the place asks for no day. */
   replyBy: string;
 };
 

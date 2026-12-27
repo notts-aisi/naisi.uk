@@ -3013,8 +3013,8 @@ WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecond
 that decides it: planning an invitation, the decide panel's and Ready to send's reads, the send (and so "Send n now"),
 and the person's own yes to an invitation. Today it answers yes for any other intake of the term.
 
-The head of an intake's applications names the early round once the deadline has passed ("Early round: 41 sent by Sun
-24 Jan. Decisions by Fri 29 Jan." then "Rolling: 9 since."), for its deciders, from the intake's dates and two counts
+The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
+{day}. Decisions by {day}." then "Rolling: {n} since."), for its deciders, from the intake's dates and two counts
 (`intakes/review/earlyRound.ts`). Where one person's place and group stand, as the Offers view draws them, are two pure
 answers in `decide/offerStands.ts`; the group can only be "not told yet" until an offer can name one.
 

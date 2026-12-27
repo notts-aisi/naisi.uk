@@ -131,7 +131,7 @@ export const INTERVIEW_SAME_AS_BEFORE = "They already have that day, time and pl
 export const INTERVIEW_CHANGED_SINCE = "This application changed since you opened it. Close this and open it again.";
 export const INTERVIEW_TIME_GONE_RESEND = "That interview’s time has passed, so its email is not sent again. Change the interview to a new time instead.";
 export const SENT_TOO_OFTEN = "This application has had twelve decisions sent. Ask an admin to look at the record.";
-/** An offer would ask to be answered by a day already gone in London: "The day to reply by, Wed 27 Jan, has passed. …" */
+/** An offer would ask to be answered by a day already gone in London: "The day to reply by, Fri 22 Jan, has passed. …" */
 export const replyByGone = (day: string) => `The day to reply by, ${day}, has passed. Change it on Ready to send, then send this again.`;
 export const DECIDED_OFFLINE = "This decision cannot be read, so it cannot be changed. Ask an admin.";
 export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which only an admin can send. An admin will send it.";
@@ -186,13 +186,13 @@ export const OFFER_PLACE = {
   sendNow: "Offer and send now",
   addToReady: "Add to Ready to send",
   how: "Send now emails 1 person, after asking you once more. Ready to send emails nobody until you send it from there.",
-  /** "11 places are left after this one, counting the 22 offers in Ready to send." */
+  /** "{n} places are left after this one, counting the {m} offers in Ready to send." */
   placesLeft: (left: number, ready: number) =>
     `${placesLeftAfter(left)}${ready > 0 ? `, counting the ${ready} ${ready === 1 ? "offer" : "offers"} in Ready to send` : ""}.`,
   secondPlace: "This is a second place, so it goes from Ready to send, where an admin writes the message to them.",
 } as const;
 
-/** "11 places are left after this one", "1 place is left after this one", "No places are left after this one". */
+/** "{n} places are left after this one", "1 place is left after this one", "No places are left after this one". */
 function placesLeftAfter(left: number): string {
   if (left <= 0) return "No places are left after this one";
   return `${left} ${left === 1 ? "place is" : "places are"} left after this one`;
@@ -201,25 +201,25 @@ function placesLeftAfter(left: number): string {
 export const OFFER_DIALOG = {
   title: (name: string) => `Offer ${name.trim() || "them"} a place and email them now?`,
   onPeople: "They appear on People as Offered.",
-  /** "They have until Tue 2 Feb to say they’re coming, or that they can’t make it." Only when a day to reply by is set. */
+  /** "They have until Fri 22 Jan to say they’re coming, or that they can’t make it." Only when a day to reply by is set. */
   until: (day: string) => `They have until ${day} to say they’re coming, or that they can’t make it.`,
   stayOpen: "Applications stay open.",
-  /** "11 places are left after this one, counting the 22 ready to send." */
+  /** "{n} places are left after this one, counting the {m} ready to send." */
   placesLeft: (left: number, ready: number) => `${placesLeftAfter(left)}${ready > 0 ? `, counting the ${ready} ready to send` : ""}.`,
   theEmail: "The email",
   readAll: "Read all of it",
-  /** "You sent yourself a test of this email on Mon 18 Jan." */
+  /** "You sent yourself a test of this email on Tue 12 Jan." */
   testedByYou: (day: string) => `You sent yourself a test of this email on ${day}.`,
   /** Somebody else's test, which counts for every decider of the intake. */
   testedOn: (day: string) => `This email was tested on ${day}.`,
   back: "Back",
-  /** A button that emails one person names them: "Offer and email Ella". */
+  /** A button that emails one person names them: "Offer and email {first name}". */
   send: (firstName: string) => `Offer and email ${firstName.trim() || "them"}`,
 } as const;
 
 /** What staff read of a place once it is sent: the day it asked to be answered by, and the email as it went. */
 export const SENT_OFFER = {
-  /** "Reply by Wed 27 Jan." */
+  /** "Reply by Fri 22 Jan." */
   replyBy: (day: string) => `Reply by ${day}.`,
   noReplyBy: "No day to reply by was set.",
   readTheEmail: "Read the email",

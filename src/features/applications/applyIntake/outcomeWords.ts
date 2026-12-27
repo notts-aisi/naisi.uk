@@ -31,19 +31,19 @@ export const ACCEPT_HINT = "Saying you’re coming is optional. If you can’t m
 
 // A place, offered before the groups are made (its email says the same days)
 export { ACCEPT_MY_PLACE, DECLINE_THE_PLACE } from "@/lib/applications/intakes/apply/outcome";
-/** "You’re in, Aisha", or "You’re in" with no name. */
+/** "You’re in, {first name}", or "You’re in" with no name. */
 export const offerTitle = (firstName: string) => (firstName.trim() ? `You’re in, ${firstName.trim()}` : "You’re in");
 /** "{Course} · {Term}", beside the course's crest. */
 export const courseAndTerm = (course: string, term: string) => `${course} · ${term}`;
-/** "We’d love you to join us. The course starts in the week of Mon 8 Feb." */
+/** "We’d love you to join us. The course starts in the week of Mon 15 Feb." */
 export const offerLead = (week1: string | null) => (week1 ? `${OFFER_WELCOME} The course starts in the week of ${week1}.` : OFFER_WELCOME);
-/** "Your group’s day, time and campus will be confirmed by Wed 3 Feb", or, with no day to promise, by email. */
+/** "Your group’s day, time and campus will be confirmed by Wed 10 Feb", or, with no day to promise, by email. */
 export const OFFER_CONFIRMED_BY_EMAIL = "Your group’s day, time and campus will be confirmed by email.";
 export const groupPromise = (day: string | null) => (day ? `${OFFER_CONFIRMED_BY} ${day}` : OFFER_CONFIRMED_BY_EMAIL);
 export const OFFER_STEPS = ["Accept, then check when you’re free.", "We’ll email your group. You can accept it or ask for a different one."] as const;
 /** "Please answer by", before the day in bold. */
 export const PLEASE_ANSWER_BY = "Please answer by";
-/** "You accepted your place on Tue 19 Jan." */
+/** "You accepted your place on Thu 21 Jan." */
 export const acceptedOn = (label: string | null) => (label ? `You accepted your place on ${label}.` : "You accepted your place.");
 export const YOUR_PLACE = "Your place";
 

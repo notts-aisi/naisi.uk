@@ -32,7 +32,7 @@ import { formatRunStartShort } from "@/lib/courses/window";
 export type ReplySaid = {
   answer: ReplyAnswer;
   label: string | null;
-  /** The same day as the site says a day in London ("Tue 19 Jan"), for a place's card; null with no day on record. */
+  /** The same day as the site says a day in London ("Thu 21 Jan"), for a place's card; null with no day on record. */
   on: string | null;
   /**
    * For "cannot": whether the person's place was really given back (their row
@@ -69,7 +69,7 @@ export type MeetingShown = {
 
 /**
  * A place, offered before the groups are made: the first name on the person's application, and the days as the site
- * says them in London. `week1` is when the course starts ("Mon 8 Feb"), null with no first day set; `groupsBy` is the
+ * says them in London. `week1` is when the course starts ("Mon 15 Feb"), null with no first day set; `groupsBy` is the
  * day their group's day, time and campus will be confirmed by (the day the intake's groups go out, as its run says it
  * now), null with none set or once it has gone; `replyBy` is the day to answer by that was sent with the place, null
  * when it asked for none.
