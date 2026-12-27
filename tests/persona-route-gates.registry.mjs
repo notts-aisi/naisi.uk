@@ -5843,7 +5843,8 @@ export const PAGES = {
       "when they're free only through the one gated read (personWeekFor, canReadApplication), else one sentence and nothing of the week; " +
       "Claude and Pangram, the address, the account, events and activity for an admin alone. " +
       "On an intake, the reason somebody gave when their place ended (they left the run, or gave the place back) is in Place " +
-      "for the intake's lead and an admin, the two this page opens for, and read for nobody else " +
+      "for the intake's lead and an admin, the two this page opens for (a seat they enrolled on themselves, for an admin alone), " +
+      "and read for nobody else " +
       "(executed per reader in tests/course-hub-people-intake.test.mjs).",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/move": {

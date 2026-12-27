@@ -1974,6 +1974,8 @@ const joinRules = await loadTs("lib/applications/applicant/join.ts");
 const keptAnswers = await loadTs("features/applications/apply/keptAnswers.ts");
 const keptVersions = await loadTs("lib/applications/versions/kept.ts");
 const releaseReasons = await loadTs("lib/applications/status/reasons.ts");
+/** A place on a run, and the one rule for who a leaver's reason is read out to. */
+const enrolmentDocs = await loadTs("lib/firestore/courseEnrolments.ts");
 
 describe("the application form passage", () => {
   const formWriter = read("src/lib/applications/editor/write.ts");
@@ -3797,20 +3799,19 @@ describe("the course hub passage", () => {
       "the policy no longer names the reasons people give for leaving among what a programme's lead sees",
     );
     assert.ok(hubPassageOf("<strong>Deleting your account.</strong>").includes(" your places on programmes,"), "the policy no longer says a deletion removes somebody's places on programmes");
-    // Every file that names it, and why it may. Two read it out, each to a
-    // course's lead and admins alone: a programme's Overview, and an intake's
-    // person page (CHANGED ON PURPOSE: an intake's lead reads it as a
-    // programme's lead does, which is what the Leaving sentence says).
+    // Every file that names it, and why it may. CHANGED ON PURPOSE: the
+    // Overview named it itself and was "the one reader"; now nothing reads it
+    // out but through `leaverReasonFor` beside the field, which gives a seat
+    // somebody enrolled on themselves to admins alone (their leave page told
+    // them only admins read it), and is asked by two readers, held below.
     assertExactlyTheseFiles(
       sourceFilesNaming(/\bdropOutReason\b/),
       new Map([
-        ["src/lib/firestore/courseEnrolments.ts", "the place's own shape, where the reason is kept, and its length limit"],
-        ["src/lib/courses/leaveRun.ts", "the one writer: leaving puts the reason on the place, and nowhere else"],
-        ["src/lib/courses/programmeOverview.ts", "a reader: the programme's Overview, which is built for its lead and admins"],
         [
-          "src/lib/courses/personPage/load.ts",
-          "a reader: an intake's person page, which reads it for the intake's lead and admins alone, beside where the place stands",
+          "src/lib/firestore/courseEnrolments.ts",
+          "the place's own shape, where the reason is kept, its length limit, and leaverReasonFor, the one rule for who it is read out to",
         ],
+        ["src/lib/courses/leaveRun.ts", "the one writer: leaving puts the reason on the place, and nowhere else"],
         ["src/app/api/courses/runs/[runId]/enrol/route.ts", "leaving from the programme page trims what was typed to the place's limit"],
         ["src/app/api/admissions/forms/[roundId]/application/reply/route.ts", "\"I can't make it\" from somebody in a group trims the reason to the place's limit and leaves"],
         ["src/app/api/courses/runs/[runId]/allocate/route.ts", "putting somebody who left back on the board clears the reason"],
@@ -3825,6 +3826,33 @@ describe("the course hub passage", () => {
         "that outlives the place, the sentence is wrong and a new version has " +
         "to say so.",
     );
+    // Who it is read out to, asked in one place: admins, and the course's lead
+    // for a place the form or an offer gave, never for a seat somebody enrolled
+    // on themselves. Two pages read it out, each built for a course's lead and
+    // admins alone: a programme's Overview, and an intake's person page (an
+    // intake's lead reads it as a programme's lead does, which is what the
+    // Leaving sentence says).
+    assertExactlyTheseFiles(
+      sourceFilesNaming(/\bleaverReasonFor\(/),
+      new Map([
+        ["src/lib/firestore/courseEnrolments.ts", "the rule itself, beside the field it reads"],
+        ["src/lib/courses/programmeOverview.ts", "a reader: the programme's Overview, which is built for its lead and admins"],
+        [
+          "src/lib/courses/personPage/load.ts",
+          "a reader: an intake's person page, which reads it for the intake's lead and admins alone, beside where the place stands",
+        ],
+      ]),
+      "reading out the reason somebody gave for leaving",
+      "Read it out through leaverReasonFor only on a page built for a course's lead and admins, and list the page here with why.",
+    );
+    const readOut = enrolmentDocs.leaverReasonFor;
+    const seatLeft = (over) => ({ status: "withdrawn", dropOutReason: "Too much on.", selfEnrolled: false, ...over });
+    assert.equal(readOut(seatLeft({}), { isAdmin: false }), "Too much on.", "the lead no longer reads the reason of a place the form gave");
+    assert.equal(readOut(seatLeft({}), { isAdmin: true }), "Too much on.");
+    assert.equal(readOut(seatLeft({ selfEnrolled: true }), { isAdmin: false }), null, "the lead reads the reason of somebody told only admins read it");
+    assert.equal(readOut(seatLeft({ selfEnrolled: true }), { isAdmin: true }), "Too much on.");
+    assert.equal(readOut(seatLeft({ status: "removed" }), { isAdmin: true }), null, "a seat staff took off is read as a leaver's reason");
+    assert.equal(readOut(seatLeft({ dropOutReason: null }), { isAdmin: true }), null);
     // On an intake, "I can’t make it" keeps its reason with that reply, on the
     // person's own application (`reply.reason`). One file reads it out: an
     // intake's person page, for the intake's lead and admins, as a programme's
@@ -3862,11 +3890,11 @@ describe("the course hub passage", () => {
     // those two. tests/course-hub-people-intake.test.mjs runs it as every other kind of reader too.
     const personLoad = withoutComments(read("src/lib/courses/personPage/load.ts"));
     const gated = personLoad.indexOf("const gate = await loadHubProgrammeRun(");
-    const saidRead = personLoad.indexOf("saidWhenTheirPlaceEnded(db, {");
+    const saidRead = personLoad.indexOf("reasonWhenTheirPlaceEnded(db, {");
     assert.ok(gated !== -1 && saidRead !== -1 && gated < saidRead, "an intake's person page reads a leaver's reason before its gate");
     assert.match(
       personLoad,
-      /perCourse && \(isAdmin \|\| gate\.view\.viewer === "lead"\)\s*\?\s*saidWhenTheirPlaceEnded\(db, \{/,
+      /perCourse && \(isAdmin \|\| gate\.view\.viewer === "lead"\)\s*\?\s*reasonWhenTheirPlaceEnded\(db, \{/,
       "an intake's person page reads a leaver's reason for somebody other than the intake's lead and admins",
     );
 

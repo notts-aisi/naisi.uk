@@ -38,6 +38,7 @@ import { joinedWeekFacts } from "@/lib/courses/joinedWeek";
 import { runEndOf } from "@/lib/courses/finishing/runEnd";
 import { copiesOf, readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { addDaysToKey, isValidDateKey, londonDateKey, londonWallClockToInstant, weekOpensOn } from "@/lib/courses/weekPlan";
+import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { mayRateWorkOf } from "@/lib/courses/workRatings/access";
 import { readPersonRatings } from "@/lib/courses/workRatings/readers";
 import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole } from "@/lib/courses/writtenAnswers/access";
@@ -50,6 +51,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import {
   courseEnrolmentId,
   groupToldAbout,
+  leaverReasonFor,
   movedSinceTold,
   normalizeCourseEnrolment,
   ownGroupForWeek,
@@ -158,9 +160,10 @@ import {
  *    the day Publish's email about it went; whether they said they're coming.
  *    On an intake, for somebody who left the run by themselves or gave their
  *    place back, the reason they gave, if they gave one, beside the day
- *    (`saidWhenTheirPlaceEnded`): read for the intake's lead and an admin,
- *    the readers a combined form's Overview reads a leaver's reason for, and
- *    absent for everybody else. The People tab's list never carries it.
+ *    (`reasonWhenTheirPlaceEnded`): read for the intake's lead and an admin,
+ *    the readers a combined form's Overview reads a leaver's reason for (a
+ *    seat they enrolled on themselves, for an admin alone, `leaverReasonFor`),
+ *    and absent for everybody else. The People tab's list never carries it.
  *  - WHEN THEY'RE FREE: the one gated read of the week they marked
  *    (`personWeekFor`, `src/lib/applications/people/week.ts`), which answers
  *    the week only where `canReadApplication` admits this reader (an admin,
@@ -481,15 +484,16 @@ function termOf(run: CourseRunDoc, liveGroups: readonly CourseGroupDoc[], now: D
 }
 
 /**
- * WHAT SOMEBODY SAID WHEN THEIR PLACE ON AN INTAKE ENDED, in the words a
- * programme's Overview says a leaver's reason in (`leaverSaidWords`), or null
- * when they gave none. Asked only for an intake's lead and an admin, the two
- * readers this page opens for, as a combined form's Overview reads a
- * leaver's reason for its lead and admins alone.
+ * WHAT SOMEBODY SAID WHEN THEIR PLACE ON AN INTAKE ENDED, or null when they
+ * gave nothing this reader may read. Asked only for an intake's lead and an
+ * admin, the two readers this page opens for, as a combined form's Overview
+ * reads a leaver's reason for its lead and admins alone. The caller words it
+ * as the Overview does (`leaverSaidWords`, with the name they go by).
  *
  *  - LEFT THE RUN BY THEMSELVES: the reason leaving kept with their place on
- *    the run (`dropOutReason` on their seat, while it is withdrawn), as the
- *    Overview reads it. Never for somebody staff took off.
+ *    the run, through the one rule the Overview asks (`leaverReasonFor`): a
+ *    seat they left, never one staff took them off; and for a seat they
+ *    enrolled on themselves, an admin's alone, as their leave page told them.
  *  - GAVE THEIR PLACE BACK ("I can’t make it" before they were in a group):
  *    the reason kept with that reply on their own application to the intake.
  *    "No thanks" to an invitation keeps none.
@@ -497,24 +501,23 @@ function termOf(run: CourseRunDoc, liveGroups: readonly CourseGroupDoc[], now: D
  * Two reads by id, each of the person's own document at the one address that
  * is theirs. Nothing is logged, as nothing is when the Overview reads one.
  */
-async function saidWhenTheirPlaceEnded(
+async function reasonWhenTheirPlaceEnded(
   db: Firestore,
-  input: { termId: string; intakeId: string; runId: string | null; uid: string; status: PersonStatus; firstName: string },
+  input: { termId: string; intakeId: string; runId: string | null; uid: string; status: PersonStatus; isAdmin: boolean },
 ): Promise<string | null> {
   const { status, uid } = input;
   let reason: string | null = null;
   if (status.kind === "left" && status.by === "themselves" && input.runId) {
     const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(input.runId, uid)).get();
     const seat = snap.exists ? normalizeCourseEnrolment(snap.id, snap.data() ?? {}) : null;
-    if (seat && seat.uid === uid && seat.runId === input.runId && seat.status === "withdrawn") reason = seat.dropOutReason;
+    if (seat && seat.uid === uid && seat.runId === input.runId) reason = leaverReasonFor(seat, { isAdmin: input.isAdmin });
   } else if (status.kind === "gave-back" && isIdPart(input.intakeId) && isIdPart(uid)) {
     const id = intakeApplicationId(input.termId, input.intakeId, uid);
     const snap = await db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(id).get();
     const application = snap.exists ? normaliseIntakeApplication(snap.id, snap.data()) : null;
     if (application && application.uid === uid && application.reply?.answer === "cannot") reason = application.reply.reason;
   }
-  const words = reason?.trim() ?? "";
-  return words ? leaverSaidWords(input.firstName, words) : null;
+  return reason?.trim() || null;
 }
 
 /** "Group C · Wednesdays at 3pm" for a group, or "Not in a group yet". */
@@ -555,7 +558,7 @@ export async function loadTeamPersonPage(
   const self = actor.uid === uid;
   // The combined form, for what only it holds; nothing of it is read for an intake.
   const form = perCourse ? null : await loadForm(db, gate.view.roundId);
-  const [accountSnap, application, sets, assessment, said] = await Promise.all([
+  const [accountSnap, application, sets, assessment, reason] = await Promise.all([
     // Their account, by address: the name they go by, when they joined, and for an admin alone their address.
     db.collection("users").doc(uid).get(),
     // Their application on this form, never about the reader themselves: what may be shown of it is asked below, of
@@ -569,17 +572,20 @@ export async function loadTeamPersonPage(
     // What they said when their place on an intake ended: its lead's and an admin's, the two readers the gate above
     // admits, as a combined form's Overview reads a leaver's reason for its lead and admins. Read for nobody else.
     perCourse && (isAdmin || gate.view.viewer === "lead")
-      ? saidWhenTheirPlaceEnded(db, {
+      ? reasonWhenTheirPlaceEnded(db, {
           termId: gate.view.roundId,
           intakeId: gate.view.programmeId,
           runId: gate.view.run?.id ?? null,
           uid,
           status: row.status,
-          firstName: row.firstName,
+          isAdmin,
         })
       : Promise.resolve(null),
   ]);
-  const { about, email } = aboutOf(accountSnap.exists ? ((accountSnap.data() ?? {}) as Record<string, unknown>) : null, uid);
+  const account = accountSnap.exists ? ((accountSnap.data() ?? {}) as Record<string, unknown>) : null;
+  const { about, email } = aboutOf(account, uid);
+  // In the Overview's words, naming them as the Overview names a leaver: the first word of the name they go by.
+  const said = reason ? leaverSaidWords(firstNameOfUser(account ?? {}) || row.name, reason) : null;
   // The application's line and the day the place became theirs: only where the People tab hands its link.
   const appFacts = form && row.applicationHref ? applicationFactsOf(form, sets, gate.view.programmeId, application) : { line: null, since: null };
   const foot = whoSeesWeekWords(gate.view.programmeName);

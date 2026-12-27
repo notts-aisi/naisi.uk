@@ -323,9 +323,10 @@ export type CourseEnrolmentDoc = {
    */
   putBackAt: Date | null;
   /**
-   * Optional free text from the leave form (see `ENROLMENT_LIMITS`). Read by
-   * the programme's lead and admins (the programme's Overview), and by nobody
-   * else; the leave form says so.
+   * Optional free text from the leave form (see `ENROLMENT_LIMITS`). Read out
+   * only through `leaverReasonFor`: by admins, and by the course's lead for a
+   * seat its owner did not enrol on themselves (a programme's Overview, an
+   * intake's person page), and by nobody else; the leave form says so.
    */
   dropOutReason: string | null;
   /**
@@ -444,6 +445,28 @@ export function courseEnrolmentId(runId: string, uid: string): string {
  */
 export function enrolmentHasLeft(status: string): boolean {
   return status === "withdrawn" || status === "removed";
+}
+
+/**
+ * THE REASON SOMEBODY GAVE WHEN THEY LEFT A RUN, for one reader, or null when
+ * there is none for them. The one rule, asked by every page that reads a
+ * leaver's reason out (a programme's Overview, an intake's person page),
+ * whose own gate has already admitted only the course's lead and admins.
+ *
+ * Only a seat its owner left (`withdrawn`) carries a reason to read; staff
+ * taking somebody off writes none. A seat somebody took by enrolling
+ * themselves (`selfEnrolled`, an open run's seat) was left from a page that
+ * told them only admins read the reason, so it is an admin's alone: the
+ * course's lead is given nothing for it. A place the term's form or an offer
+ * gave was left from a page that names the lead, who reads it too.
+ */
+export function leaverReasonFor(
+  seat: Pick<CourseEnrolmentDoc, "status" | "dropOutReason" | "selfEnrolled">,
+  reader: { isAdmin: boolean },
+): string | null {
+  if (seat.status !== "withdrawn" || !seat.dropOutReason) return null;
+  if (seat.selfEnrolled && !reader.isAdmin) return null;
+  return seat.dropOutReason;
 }
 
 /**

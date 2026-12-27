@@ -41,7 +41,7 @@ import { OPEN_WEEK_ONE, WEEK_ONE_NOT_READY, weekOneLine } from "@/lib/courses/we
 import { weekIsReady } from "@/lib/courses/weekReady";
 import { courseNudgeSessionWhere } from "@/lib/email/courseNudgeEmail";
 import { readCoursesConfig, type CoursesConfig } from "@/lib/firestore/config";
-import { ownGroupForWeek, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { leaverReasonFor, ownGroupForWeek, visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseAttendance, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
 import { campusForWeek, sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -77,7 +77,9 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  *    starts). After the registers' lines, as it too follows a session that
  *    has ended, and before the leavers, which say what has happened;
  *  - somebody who left, whether or not a register marked them, with what
- *    they said when they gave a reason (it goes if they are put back).
+ *    they said when they gave a reason (it goes if they are put back); the
+ *    reason of somebody who enrolled themselves is an admin's alone, as
+ *    their leave page told them (`leaverReasonFor`).
  *
  * NOT BUILT, and so not drawn: the design's "Email Freya" (a lead writing to
  * one person through the site is new, and its email is not designed), the
@@ -791,9 +793,9 @@ export async function buildProgrammeOverview(
   for (const { enrolment, name, leftDateKey, entry } of leavers) {
     const first = firstNameOfUser(records.accounts.get(enrolment.uid) ?? {}) || name;
     const sentences: string[] = [];
-    if (enrolment.status === "withdrawn" && enrolment.dropOutReason) {
-      sentences.push(leaverSaidWords(first, enrolment.dropOutReason));
-    }
+    // What they said, where this reader reads it (`leaverReasonFor`): never the lead's for a seat they enrolled on themselves.
+    const said = leaverReasonFor(enrolment, viewer);
+    if (said) sentences.push(leaverSaidWords(first, said));
     // The register they are off: the group of theirs a register last marked
     // them in, or the group their seat names. A removal clears the seat's group, so
     // somebody taken off before any register marked them is off none.

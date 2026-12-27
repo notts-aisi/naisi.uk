@@ -520,6 +520,34 @@ describe("3. needs attention", () => {
     assert.ok(!rows.includes("una") && !rows.includes("zoe"), "a leaver no register marked is no row of the grid");
   });
 
+  // Somebody who took an open run's seat by enrolling themselves was told, on
+  // the page they left from, that only admins read their reason: the lead's
+  // Overview names them and the day, and carries nothing of what they said.
+  test("the reason of somebody who enrolled themselves is an admin's alone; a place the form gave is read by the lead too", async () => {
+    const UNA_SAID = "My timetable changed.";
+    world.db.poke(`courseEnrolments/${RUN.agi}__una`, {
+      status: "withdrawn",
+      selfEnrolled: true,
+      allocatedEmailAt: new Date("2026-10-28T18:00:00Z"),
+      droppedOutAt: new Date("2026-11-10T10:00:00Z"),
+      dropOutReason: UNA_SAID,
+    });
+    const leftCards = (model) => model.attention.filter((item) => item.kind === "left").map((item) => [item.title, item.detail]);
+    const lead = await draw("claudia");
+    assert.deepEqual(leftCards(lead.model), [
+      ["Una Byrne left on Tue 10 Nov", "Una’s off Group C’s register from week 2."],
+      ["Sam Whitfield left on Fri 6 Nov", `Sam said: “${SAM_SAID}” Sam’s off Group A’s register from week 3.`],
+      ["Omar Haddad left", "Omar’s off Group B’s register."],
+    ]);
+    assert.ok(!JSON.stringify(lead.model).includes(UNA_SAID) && !lead.text.includes(UNA_SAID), "the lead is handed the reason of somebody who enrolled themselves");
+    const admin = await draw("zach");
+    assert.deepEqual(leftCards(admin.model), [
+      ["Una Byrne left on Tue 10 Nov", `Una said: “${UNA_SAID}” Una’s off Group C’s register from week 2.`],
+      ["Sam Whitfield left on Fri 6 Nov", `Sam said: “${SAM_SAID}” Sam’s off Group A’s register from week 3.`],
+      ["Omar Haddad left", "Omar’s off Group B’s register."],
+    ]);
+  });
+
   test("after a restore, a session that passed while the group was archived asks for nothing: no attention row, no promise, no Remind", async () => {
     // Group D was archived over its week 3 session (Mon 16 Nov) and restored the next morning.
     world.db.seed("config/scheduler", switches({ reminders: true }));
