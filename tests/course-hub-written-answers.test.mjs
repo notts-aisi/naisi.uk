@@ -578,7 +578,7 @@ describe("4. the pages, as the boards draw them", () => {
       "Your session: Tue 10 Nov, 6pm, Hallward B12. Your work stays open after it: anything you add or change after it shows as late to the people who read your work, with how late. This week stays open until the programme closes, at the end of Wed 23 Dec.",
       "0 of 2 done",
       "Saved as you go",
-      "Section 2",
+      "Part 2",
       "20 to 40 words",
       "Your lamp plan, the week’s written answer",
       "This is the week’s written answer.",
@@ -656,9 +656,7 @@ describe("4. the pages, as the boards draw them", () => {
     assert.equal((await w.reopenWeek("sofia", "chloe", 2)).status, 200);
     page = await w.weekPage("chloe", 2);
     assert.doesNotMatch(page.text, /reopened this week/);
-    // The page reads as it did: This week's count, and the box above the week saying it saves as you go.
-    assert.match(page.text, /This week 1 of 2 done/);
-    assert.match(page.text, /Saved as you go/);
+    assert.match(page.text, /1 of 2 done Saved as you go/);
     assert.match(page.html, />Feedback from Rahul<\/a>/);
   });
 

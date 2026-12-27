@@ -570,8 +570,9 @@ describe("7. weeks stored today that are not all sections", () => {
       "Why this week",
       "Content note",
       "Before the session",
-      "Section 1",
-      "Section 5",
+      // Each part headed as its author wrote it and This week's rows say it, "Part N", as before sections.
+      "Part 1",
+      "Part 5",
       "Your case study",
       "In the session",
       "Go further (optional)",
@@ -607,6 +608,31 @@ describe("7. weeks stored today that are not all sections", () => {
     const nav = html.slice(html.indexOf('aria-label="This week’s sections"'), html.indexOf("</nav>", html.indexOf('aria-label="This week’s sections"')));
     assert.ok(nav.includes("Your case study"), "the case study at the top of the week is a row of This week");
     w.world.db.seed(`courseRuns/${RUN.agi}/weeks/w02`, stored);
+  });
+
+  test("a week with a This week of its own is never drawn in sections, wherever the block sits, so the sections page is never handed one", async () => {
+    // The page reads its This week and asks `drawnInSections` of the same list of blocks, so a This week of the
+    // week's own and the sections page can never meet: the page keeps no way of drawing one there.
+    const ownThisWeek = { id: "tw-own", type: "thisWeek", rows: [{ type: "none", what: "Nothing to hand in", time: "None this week", note: "" }], total: "", note: [] };
+    const weeks = [sectionedWeekBlocks(), ...[1, 2].map((n) => w.world.db.read(`courseRuns/${RUN.agi}/weeks/w0${n}`).blocks)];
+    for (const blocks of weeks) {
+      const without = blocks.filter((block) => block.type !== "thisWeek");
+      assert.equal(sectionsLib.drawnInSections(without), true, "a week of sections with no This week is drawn in sections");
+      for (let place = 0; place <= without.length; place += 1) {
+        const withOwn = [...without.slice(0, place), ownThisWeek, ...without.slice(place)];
+        assert.equal(sectionsLib.drawnInSections(withOwn), false, `a This week of its own at ${place}`);
+      }
+    }
+    // On the page: week 2, stored with its own, draws its This week as written and no This week of sections.
+    at("2026-11-08T12:00:00Z");
+    const stored = await w.weekPage("chloe", 2);
+    assert.doesNotMatch(stored.html, /id="block-this-week"/);
+    assert.match(stored.html, /In all:/);
+    // Week 3, with none, draws the This week of sections, with nothing of a stored one under it.
+    const sectioned = await w.weekPage("chloe", 3);
+    const box = sectioned.html.slice(sectioned.html.indexOf('id="block-this-week"'), sectioned.html.indexOf("</section>", sectioned.html.indexOf('id="block-this-week"')));
+    assert.ok(box.length > 0);
+    assert.doesNotMatch(box, /In all:|Nothing to do this week:/);
   });
 
   test("an older week, written before blocks, is drawn exactly as before: no sections", async () => {

@@ -6,7 +6,9 @@ import type { SectionCloses, SectionRow } from "./sections";
  * "40 min", "1 hour 50 min", what finishes each section ("tick both pieces",
  * "write a sentence or two", "leave a link and a short answer", "send your
  * answer"), "2 of 4 sections done", and the chip on the section to do next.
- * A Part is a section on every page; the word "part" is never shown.
+ * A Part is a section on every page drawn in sections, where the word "part"
+ * is never shown; a week drawn as it always was (`drawnInSections`) keeps its
+ * author's "Part 2".
  *
  * Pure, with nothing but words.
  */

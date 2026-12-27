@@ -10,7 +10,7 @@ import { formRef } from "../../repo";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "../collections";
 import { countPlaces, readPlaceHolders } from "../decide/places";
 import { readCourses } from "../load";
-import { applicationsStandOf, headLineOf, reviewerHeadLineOf, stageOf, type IntakeStage, type StandsFacts } from "../stands";
+import { headLineOf, reviewerHeadLineOf, stageOf, type IntakeStage, type StandsFacts } from "../stands";
 import { intakeViewOf, readTerm, type IntakeView } from "../view";
 
 /**
@@ -204,10 +204,7 @@ export async function loadIntakeStanding(
   const stage = stageOf(facts, now);
 
   if (!staff) {
-    // While applications roll in, how many came by the deadline (a count, no application read): with none, the
-    // reviewer's line leaves out the day early decisions are due by, as the staff head does.
-    const early = applicationsStandOf(facts).stand === "rolling" ? await countEarlyRound(db, termId, intakeId) : null;
-    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now, early), run: null, groups: [], end: null, takingPart: null };
+    return { view, facts, stage, head: reviewerHeadLineOf(facts, view.places, now), run: null, groups: [], end: null, takingPart: null };
   }
   // What the head says beside the stage, read only at the stage that says it.
   const held = stage === "rolling" ? countPlaces(view.places, await readPlaceHolders(db, termId, intakeId), { termId, intakeId }).held : null;

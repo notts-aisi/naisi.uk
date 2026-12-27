@@ -28,6 +28,7 @@ import {
   inAllWords,
   itemsWords,
   ofWords,
+  partWords,
   readOutWords,
   reflectionsReadByWords,
   taskWhenWords,
@@ -627,8 +628,7 @@ export default function BlockWeek({
     if (block.type === "goFurther" || block.type === "handsOn") placePredictions();
     switch (block.type) {
       case "thisWeek":
-        // A week in sections lists them in This week, worked out from them, in its own place.
-        if (sectioned) break;
+        // Only a week drawn as it always was has a This week of its own (`drawnInSections`).
         rail.push({ id: anchor(block.id), label: THIS_WEEK, count: participant && counts.of > 0 ? ofWords(counts.done, counts.of) : null, mark: null, indent: false });
         body.push(
           <ThisWeekBox
@@ -713,6 +713,7 @@ export default function BlockWeek({
           <PartView
             part={block}
             number={number}
+            sectioned={sectioned}
             done={done}
             chip={chip}
             draft={draft}
@@ -838,8 +839,6 @@ export default function BlockWeek({
   const sharedNotesSections = sharedNotes?.sections ?? [];
   if (sharedNotesSections.length > 0) rail.push({ id: "shared-notes", label: SHARED_NOTES_SHORT, count: null, mark: null, indent: false });
 
-  /** Whether a task of the week's own This week covers this section. */
-  const storedCovers = (id: string): boolean => (thisWeekBlock?.rows ?? []).some((row) => row.type === "task" && row.covers.includes(id));
   /** The talk a row covers, as its line says it: the case given and the person's own mark. */
   const talkLineOf = (talkId: string): { hasCases: boolean; caseTitle: string | null; ready: boolean } | null => {
     const talk = allBlocks(blocks).find((candidate): candidate is CasesBlock => candidate.type === "cases" && candidate.id === talkId);
@@ -848,38 +847,21 @@ export default function BlockWeek({
     return { hasCases: talk.groups.some((group) => group.cases.length > 0), caseTitle: found ? found.item.title : null, ready: picks.isReady(talk.id) };
   };
 
-  // This week, worked out from the sections: the stored block's count and its lines under it stay the
-  // count every other page shows (the one count), and a week with none counts its sections.
+  // This week, worked out from the sections, counting them: a week in sections has no This week of its own.
   const thisWeekNode = sectioned ? (
     <SectionsThisWeek
       rows={sections.rows}
       totalMinutes={sections.totalMinutes}
       count={
-        participant
-          ? thisWeekBlock
-            ? counts.of > 0
-              ? { words: doneWords(counts.done, counts.of), done: counts.done, of: counts.of }
-              : null
-            : sectionCounts.of > 0
-              ? { words: sectionsDoneWords(sectionCounts.done, sectionCounts.of), done: sectionCounts.done, of: sectionCounts.of }
-              : null
+        participant && sectionCounts.of > 0
+          ? { words: sectionsDoneWords(sectionCounts.done, sectionCounts.of), done: sectionCounts.done, of: sectionCounts.of }
           : null
       }
-      stored={thisWeekBlock}
       learner={participant}
       done={sectionDone}
       next={nextSection?.id ?? null}
       selected={selectedId}
       onPick={goToSection}
-      whenOf={(row) => {
-        // When it is due, for the reader's own group: the stored This week task that covers it, as before.
-        const index = (thisWeekBlock?.rows ?? []).findIndex((each) => each.type === "task" && each.covers.includes(row.id));
-        const stored = index >= 0 ? thisWeekBlock?.rows[index] : undefined;
-        if (!stored || stored.type !== "task") return null;
-        const fromOverview = overviewWeek?.thisWeek?.rows[index];
-        const dueOn = fromOverview && fromOverview.type === "task" && fromOverview.what === stored.what ? fromOverview.due : null;
-        return taskWhenWords(stored.when, dueOn, { first, todayKey, dayBeforeTime: overviewWeek?.thisWeek?.dayBeforeTime ?? null, whenText: stored.whenText });
-      }}
       waitsOf={(row) => participant && taskWaitsOn(row.needs, waiting, state) !== null}
       lineOf={(row) => {
         if (!participant) return null;
@@ -901,8 +883,8 @@ export default function BlockWeek({
                 {YOUR_CASE_LABEL} {talk.caseTitle ?? NOT_GIVEN_YET}
               </p>
             )}
-            {/* The ready mark, where This week counts the talk: the case study, or a pitch a task of the week covers. */}
-            {talk && !talk.ready && (talk.hasCases || !thisWeekBlock || storedCovers(row.id)) && <p className={styles.taskWhen}>{NOT_READY_YET}</p>}
+            {/* The ready mark: This week counts the talk, the case study or a pitch. */}
+            {talk && !talk.ready && <p className={styles.taskWhen}>{NOT_READY_YET}</p>}
             {row.needs.answerIds.length > 0
               ? answerTaskLine(row.needs.answerIds, null)
               : draft && <p className={fillIn.taskDraft}>{draftFilledWords(boxesFilled(row.needs, state.isWritten).filled, row.needs.fillInIds.length)}</p>}
@@ -1249,36 +1231,29 @@ function UncountedRow({ row }: { row: Extract<ThisWeekRow, { type: "none" | "opt
 
 /**
  * THIS WEEK FOR A WEEK IN SECTIONS: each section (and a case study at the top
- * of a week written before sections) with its time and what finishes it, a
- * done mark for somebody taking part, "Next" on the first not done, the
- * week's time when every section has its minutes, and the count with its
- * bar. Each row takes the reader to its section (and names it, for a screen
- * reader, by `aria-controls`). Under the rows, the stored This week's rows
- * that count nothing (nothing to do this week, only offered) with their own
- * words, time and note, then what it says under its table, and its "In all",
- * all as before: a week stored before sections reads with every line its
- * authors wrote.
+ * of the week) with its time and what finishes it, a done mark for somebody
+ * taking part, "Next" on the first not done, the week's time when every
+ * section has its minutes, and the count with its bar. Each row takes the
+ * reader to its section (and names it, for a screen reader, by
+ * `aria-controls`). A week with a This week of its own is never drawn in
+ * sections (`drawnInSections`), so there is never a stored one to draw here.
  */
 function SectionsThisWeek({
   rows,
   totalMinutes,
   count,
-  stored,
   learner,
   done,
   next,
   selected,
   onPick,
   waitsOf,
-  whenOf,
   lineOf,
 }: {
   rows: readonly SectionRow[];
   totalMinutes: number | null;
   /** The count and its words, or null for somebody only reading, or a week that counts nothing. */
   count: { words: string; done: number; of: number } | null;
-  /** The week's own This week block, for its rows that count nothing and the lines under its table; null for a week with none. */
-  stored: ThisWeekBlock | null;
   learner: boolean;
   done: (row: SectionRow) => boolean;
   next: string | null;
@@ -1286,8 +1261,6 @@ function SectionsThisWeek({
   onPick: (id: string) => void;
   /** All that is left of a row waits on the facilitator's slip: its mark says Waiting. */
   waitsOf: (row: SectionRow) => boolean;
-  /** When a row is due for the reader's group, from the stored This week task that covers it, or null. */
-  whenOf: (row: SectionRow) => string | null;
   /** A row's line about the reader's own work in it (a written answer, boxes started, a slip waiting), or null. */
   lineOf: (row: SectionRow) => ReactNode;
 }) {
@@ -1335,17 +1308,11 @@ function SectionsThisWeek({
                   </Chip>
                 ) : null)}
               </HydratedButton>
-              {whenOf(row) && <p className={styles.sectionWhen}>{whenOf(row)}</p>}
               {lineOf(row)}
             </li>
           );
         })}
-        {(stored?.rows ?? []).map((row, index) =>
-          row.type === "none" || row.type === "optional" ? <UncountedRow key={`stored-${index}`} row={row} /> : null,
-        )}
       </ul>
-      {stored?.total && <p className={styles.inAll}>{inAllWords(stored.total)}</p>}
-      {stored && <Prose prose={stored.note} className={styles.twNote} linkClassName={styles.inlineLink} tableClassName={styles.table} codeClassName={styles.code} />}
     </section>
   );
 }
@@ -1518,6 +1485,7 @@ function ContentNote({ block }: { block: ContentNoteBlock }) {
 function PartView({
   part,
   number,
+  sectioned,
   done,
   chip = null,
   draft = null,
@@ -1525,6 +1493,8 @@ function PartView({
 }: {
   part: PartBlock;
   number: number;
+  /** Drawn in sections: headed "Section 2". A week drawn as it always was keeps its author's "Part 2". */
+  sectioned: boolean;
   done: boolean;
   /** A written answer's part: "Draft" or "Sent" in place of Done. */
   chip?: string | null;
@@ -1543,7 +1513,7 @@ function PartView({
     <section id={id} className={styles.part} aria-labelledby={`${id}-title`}>
       <div className={styles.partHead}>
         <p className={styles.partEyebrow}>
-          <span className={styles.partNumber}>{sectionWords(number)}</span>
+          <span className={styles.partNumber}>{sectioned ? sectionWords(number) : partWords(number)}</span>
           {part.time && (
             <>
               <span className={styles.partSep} aria-hidden="true">

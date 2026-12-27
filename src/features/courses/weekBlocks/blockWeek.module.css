@@ -1345,7 +1345,6 @@
   color: var(--color-text-muted);
 }
 
-.sectionWhen,
 .sectionItem > .taskWhen,
 .sectionItem > .taskDone,
 .sectionItem > p {
