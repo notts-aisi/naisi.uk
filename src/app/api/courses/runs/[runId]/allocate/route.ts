@@ -811,6 +811,8 @@ export async function POST(req: Request, ctx: Ctx) {
             patch.timeAnswer = FieldValue.delete();
             patch.droppedOutAt = null;
             patch.dropOutReason = null;
+            // Who recorded the leaving on an intake's course goes with it.
+            patch.leaveRecordedByUid = FieldValue.delete();
             // THEIR PLACE ON THE FORM IS THEIRS AGAIN (`restorePlaces`, after
             // this loop), so the form says they hold it and the seat keeps no
             // record that it was put back: a later "I can’t make it" then

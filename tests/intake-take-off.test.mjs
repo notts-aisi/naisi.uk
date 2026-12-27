@@ -683,6 +683,21 @@ describe("4. the places count, putting somebody back, and a second place", () =>
     assert.equal(await held(), before);
   });
 
+  test("put back after \"They've left\": who recorded the leaving goes with it, so a later leave of their own reads as theirs", async () => {
+    fresh();
+    must((await takeOff("zach", "amara", { how: "left", reason: REASON, survey: false })).body, "Amara has left");
+    assert.equal(read(seatPath("amara")).leaveRecordedByUid, "zach");
+    const back = await w.call("tess", R.allocate.POST, { runId: SPRING }, { body: { placements: [{ uid: "amara", groupId: SPRING_A }] }, course: true });
+    assert.deepEqual([back.status, back.body.placed], [200, 1], JSON.stringify(back.body));
+    const seated = read(seatPath("amara"));
+    assert.deepEqual([seated.status, seated.droppedOutAt, seated.dropOutReason, "leaveRecordedByUid" in seated], ["active", null, null, false]);
+    assert.equal(read(appPath("amara", INTAKE)).placeEnded, undefined);
+    // Leaving later by their own hand, as leaving writes the seat: the question says they left, not that staff took them off.
+    world.db.poke(seatPath("amara"), { status: "withdrawn", droppedOutAt: NOW, dropOutReason: null });
+    const asked = await ask("tess", "amara");
+    assert.deepEqual([asked.status, asked.body.error], [409, "They left on Tue 16 Feb, so their seat is already free and there’s nothing to remove."]);
+  });
+
   /** Amara taken off AGI Strategy, then invited to Alignment Research by its lead and saying yes, meanwhile. */
   async function placedElsewhere() {
     fresh();
