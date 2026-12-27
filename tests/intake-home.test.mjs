@@ -439,7 +439,7 @@ describe("2. the tabs", () => {
     assert.equal(tabList.tabRowStart(300, { left: 400, right: 460 }, null), 400);
     // The bar asks it with each place measured from the bar's own start.
     const source = readFileSync(join(REPO_ROOT, "src", "features", "applications", "intakeHome", "IntakeTabs.tsx"), "utf8").replace(/\s+/g, " ");
-    assert.match(source, /row\.scrollLeft = tabRowStart\( row\.clientWidth, \{ left: box\.left - from, right: box\.right - from \}, before \? \{ left: before\.getBoundingClientRect\(\)\.left - from \} : null, \);/);
+    assert.match(source, /row\.scrollLeft = tabRowStart\( row\.clientWidth, \{ left: rect\.left - from, right: rect\.right - from \}, before \? \{ left: before\.getBoundingClientRect\(\)\.left - from \} : null, \);/);
   });
 
   test("a combined form's bar is exactly as it was", () => {

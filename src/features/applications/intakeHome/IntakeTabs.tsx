@@ -45,11 +45,11 @@ export default function IntakeTabs({
     const here = row?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!row || !here || row.scrollWidth <= row.clientWidth) return;
     const from = row.getBoundingClientRect().left - row.scrollLeft;
-    const box = here.getBoundingClientRect();
+    const rect = here.getBoundingClientRect();
     const before = here.previousElementSibling as HTMLElement | null;
     row.scrollLeft = tabRowStart(
       row.clientWidth,
-      { left: box.left - from, right: box.right - from },
+      { left: rect.left - from, right: rect.right - from },
       before ? { left: before.getBoundingClientRect().left - from } : null,
     );
   }, [active]);
