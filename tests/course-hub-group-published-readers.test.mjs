@@ -510,6 +510,15 @@ const READERS = {
       "(lib/applications/intake/secondPlace.ts), which is an admin's alone and asks canRunTerm first: it names no group " +
       "and shows nobody a placement",
   },
+  "lib/applications/intakes/placing/load.ts": {
+    kind: "staff",
+    proof: ['if (seat.runId !== other.runId || seat.uid !== uid || seat.role !== "learner" || enrolmentHasLeft(seat.status) || !seat.groupId) continue;'],
+    why:
+      "an intake's placing board, for an admin or the intake's lead alone (the placing reader's gate, asked first): each " +
+      "person's seat on the term's OTHER courses, read by id only to say whether a group here would meet at the same time; " +
+      "the board is handed that course's name and which groups here clash, never the other seat or its group, and nobody " +
+      "is shown or sent a placement",
+  },
   "lib/applications/programmes/list.ts": {
     kind: "staff",
     proof: ['if (programme.closed || !decided || !opensProgrammeGroups(role) || !read || read === "gone") continue;'],

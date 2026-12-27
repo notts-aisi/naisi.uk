@@ -41,13 +41,12 @@ import {
   panelLabel,
   placeInWords,
 } from "@/lib/applications/intakes/placing/words";
-import { SEND_A_TEST, SENDING, SENDING_THE_TEST, testSentWords } from "@/lib/applications/intakes/whenFree/words";
+import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords } from "@/lib/applications/intakes/whenFree/words";
 import type { WeekChartView } from "@/lib/courses/personPage/model";
 import { Chart } from "./BoardPersonPanel";
 import CampusSwitch from "./CampusSwitch";
 import { GroupsFrame, groupsPath } from "./GroupsViews";
 import { GO_TO_ALL_GROUPS, NO_GROUPS_INTAKE, notMovedWords } from "./peopleInGroupsWords";
-import { AskedLine } from "./WhenPeopleFree";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
 
@@ -99,6 +98,12 @@ async function call(path: string, method: "POST" | "GET", body?: unknown): Promi
     return { ok: false, body: {} };
   }
 }
+
+/** The ask route's answer, counted: what the panel says back ("Emailed 1 person."). */
+const tallyOf = (body: Record<string, unknown>) => {
+  const n = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? Math.max(0, Math.floor(body[key] as number)) : 0);
+  return { sent: n("sent"), failed: n("failed"), held: n("held"), suppressed: n("suppressed") };
+};
 
 /** The route's own sentence, or the site's plain one when it gave none. */
 const problemOf = (body: Record<string, unknown>) => (typeof body.error === "string" && body.error ? body.error : "That didn’t go. Try again in a minute.");
@@ -387,7 +392,11 @@ function Panel({
             <span className={`${styles.line} ${styles.quiet}`}>{emailsLinkWords(person.name)}</span>
             {view.askElsewhereTested ? null : <span className={`${styles.line} ${styles.quiet}`}>{ELSEWHERE_REFUSAL.testFirst}</span>}
             {note ? <p className={styles.line} role="status">{note}</p> : null}
-            {asked ? <AskedLine answer={asked} className={styles.line} /> : null}
+            {asked ? (
+              <p className={styles.line} role="status">
+                {askedWords(tallyOf(asked))}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {problem ? (
