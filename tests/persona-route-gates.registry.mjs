@@ -1856,6 +1856,25 @@ export const ROUTES = {
         "role on it. The real answers are executed by tests/intake-placing-board.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/slot": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "Who could come to a new group, for the placing board's Start a group dialog: the placing reader's own gate from " +
+        "the term comes before the question is read, and it answers a combined form's programme as none, so every " +
+        "signed-in persona meets the same 404 on the battery's ids. The real answers are executed by " +
+        "tests/intake-start-group.test.mjs. Nothing is written.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Start the group on an intake's placing board: view-as is refused first, then the session, then the body (a " +
+        "name, a day, a start, a length, the places, the campus, the room, the facilitator and who to put in) is checked " +
+        "before anything is read, then the role from the term. Only the intake's lead and admins start one.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     POST: {
       expect: signedIn(400),
@@ -7644,6 +7663,21 @@ export const REAL_ROUTES = {
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
       };
     })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/slot": {
+    GET: (() => {
+      const why =
+        "Who could come to a new group on an intake's placing board: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona is answered as a course that is not there and the real answers are executed by tests/intake-start-group.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/start": {
+    POST: bodyFirst(
+      "Then the intake's own gate from the term, an admin or the intake's lead, and a combined form's programme is refused; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-start-group.test.mjs.",
+    ),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/when-free/remind": {
     POST: {
