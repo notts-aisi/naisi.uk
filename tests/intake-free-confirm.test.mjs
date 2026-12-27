@@ -573,7 +573,8 @@ describe("5. on a phone", () => {
   });
 
   test("the buttons stay at the foot, the painting grid scrolls in its own box, and the stylesheet ends with its phone blocks", () => {
-    assert.match(css, /\.foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/);
+    assert.match(css, /\.foot\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*var\(--app-bottom-inset, 0px\);/, "above the phone's bottom bar");
+    assert.match(css, /\.foot\s*\{[^}]*background:\s*var\(--color-floor\);/, "with the floor behind it, so the page does not show through");
     assert.match(css, /\.paint\s*\{[^}]*overflow-x:\s*auto;/);
     assert.match(css, /@media \(max-width: 36rem\)[\s\S]*\}\s*$/);
     assert.match(css, /@media \(max-width: 48rem\)/);

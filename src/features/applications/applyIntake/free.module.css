@@ -156,11 +156,11 @@
   color: var(--color-text);
 }
 
-/* === The two buttons, in a bar that stays at the foot of the screen. === */
+/* === The two buttons, in a bar that stays at the foot of the screen, above the phone's bottom bar where there is one. === */
 
 .foot {
   position: sticky;
-  bottom: 0;
+  bottom: var(--app-bottom-inset, 0px);
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -175,10 +175,6 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
-}
-
-.status:empty {
-  display: none;
 }
 
 .status[data-ok="false"] {

@@ -67,7 +67,7 @@ export default function YourApplications({ rows }: { rows: YourApplicationRow[] 
             row.toAnswer ? (
               <OutcomeCard
                 key={`invitation-${row.roundId}`}
-                card={{ kind: "invitation", course: row.toAnswer.course, reply: null }}
+                card={{ kind: "invitation", course: row.toAnswer.course, reply: null, checkFree: null }}
                 termId={row.toAnswer.termId}
                 intakeId={row.toAnswer.intakeId}
               />
