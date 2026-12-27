@@ -765,6 +765,16 @@ const PUBLIC_HANDLERS = new Map([
     },
   ],
   [
+    "src/app/api/availability/usual/right/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Says the signed-in person's own usual week is right, with their campuses. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing.",
+    },
+  ],
+  [
     "src/app/api/availability/week/right/route.ts#POST",
     {
       anonymous: false,

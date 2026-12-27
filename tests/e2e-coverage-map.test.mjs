@@ -2557,6 +2557,12 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
+  "/api/availability/usual/right": {
+    reason:
+      "Saying the caller's own usual week is right, with their campuses, from the confirm step a place leads to. Executed by tests/availability-usual-right.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member, another person's record): the mark, its lapsing, the changed week and the ticks in one write, the 409 with the fresh week, no browser spec yet.",
+    coverWhen:
+      "When a browser spec signs in as somebody who accepted a place, opens Check when you're free, ticks their campuses, changes their week and presses Yes, this is right.",
+  },
   "/api/availability/week/right": {
     reason:
       "Marking a week right on the caller's own record. Executed by tests/availability-usual-week.test.mjs as every kind of caller (signed out, a rejected account, a view-as session, a pending account, a member): the week saved, its differences, the mark and its clearing, the caller's own record only, no browser spec yet.",

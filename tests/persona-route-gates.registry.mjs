@@ -1074,6 +1074,13 @@ export const ROUTES = {
         "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (the main campus, then a Monday, the week's seven days and the usual week the page was drawn from) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
     },
   },
+  "/api/availability/usual/right": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "The applicant lane for an intake (requireIntakeApplicant): a view-as session is refused first, then a signed-out caller (401) and a rejected account (403); a pending account is an applicant and is admitted. The body (the main campus, then the usual week the page was drawn from) is checked before any document is touched, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
   "/api/availability/week/right": {
     POST: {
       expect: signedIn(400, { rejected: 403 }),
