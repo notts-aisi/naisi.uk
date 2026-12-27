@@ -24,7 +24,7 @@ export const ELSEWHERE_BUTTON = "Tell us where I can get to";
 export type ElsewhereValues = {
   /** The person's first name, or "" to greet them as "there". */
   firstName: string;
-  /** Their main campus, as a page names it: "Sutton Bonington". */
+  /** Their main campus, as a page names it. */
   campus: string;
   /** The absolute address of the person's confirm page. */
   link: string;

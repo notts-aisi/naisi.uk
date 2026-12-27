@@ -133,7 +133,8 @@ export type BoardPersonIn = {
   uid: string;
   name: string;
   status: "coming" | "placed";
-  group: { id: string; name: string } | null;
+  /** Their group, with whether they have been told it (absent reads as not told). */
+  group: { id: string; name: string; told?: boolean } | null;
   week: PaintedWeek;
   campuses: CampusAnswer;
   confirmedAt: string | null;
@@ -183,20 +184,20 @@ export type ColumnMember = {
   movable: boolean;
   /** "All of it", "{x} of {y}", "None of it", "No availability given", or null for a group with no time. */
   time: Line | null;
-  /** "University Park", "Jubilee, can also get here", "⚠ Jubilee, group at University Park", or null. */
+  /** "{campus}", "{campus}, can also get here", "⚠ {campus}, group at {campus}", "⚠ {campus}, not at weekends", or null. */
   campus: Line | null;
 };
 
 export type BoardGroupView = {
   id: string;
   name: string;
-  /** "Mondays", or "". */
+  /** "{Day}s", or "". */
   day: string;
   /** "{from} to {to}", or "". */
   time: string;
   /** The room, or null for "No room yet". */
   room: string | null;
-  /** "University Park", "Online", or "" with no campus set. */
+  /** The campus's name, "Online", or "" with no campus set. */
   campus: string;
   /** Everybody the column lists, facilitators first, each once. */
   count: number;
@@ -222,7 +223,7 @@ export type CardView = {
   status: Line | null;
   /** The groups they can be placed in, those at another campus ("{group}, at {campus}") and "part of {group}", or null. */
   groups: string | null;
-  /** "University Park. Also Jubilee on weekdays", "Jubilee. Here on weekdays", or null. */
+  /** "{campus}. Also {campus} on weekdays", "{campus}. Here on weekdays", or null. */
   campus: string | null;
 };
 
@@ -230,13 +231,13 @@ export type NotPlacedSection = { heading: string | null; uids: string[] };
 
 export type ChoiceView = {
   choice: CampusChoice;
-  /** "All", "Jubilee". */
+  /** "All", or the campus's name. */
   label: string;
   /** The switch's count: everybody not placed, or those whose main campus it is. */
   count: number;
   cells: Count[][];
   outlines: GroupOutline[];
-  /** "of 6" after an outline's count with every campus; null with a campus chosen. */
+  /** "of {n}" after an outline's count with every campus; null with a campus chosen. */
   of: number | null;
   split: boolean;
   /** The best time line, the slot set apart, or null. */
@@ -244,6 +245,8 @@ export type ChoiceView = {
   /** How many cards Not placed lists for this choice. */
   notPlacedCount: number;
   notPlacedLine: string;
+  /** With a campus chosen, how many people not placed have no main campus on file (listed under All alone); 0 with All. */
+  noMainCampus: number;
   sections: NotPlacedSection[];
   /** "{names} can’t get here. They’re under {campus}.", one for each other campus. */
   elsewhere: string[];
@@ -276,6 +279,8 @@ export type PersonView = {
   /** "Not placed", "Held back", or their group's name. */
   where: string;
   groupId: string | null;
+  /** In a group they have been told about: a move asks the question every board asks before a move made mid-term. */
+  told: boolean;
   heldBack: boolean;
   /** "Confirmed on {day}." or "Not confirmed since their place was offered." */
   confirmed: string;
@@ -397,14 +402,24 @@ export function meetAtOnce(a: SessionSlot, b: SessionSlot): boolean {
   return startA < startB + b.durationMinutes && startB < startA + a.durationMinutes;
 }
 
-/** A person's line in a group's column about its campus. */
-function memberCampusLine(campuses: CampusAnswer, group: BoardGroupIn): Line | null {
+/**
+ * A person's line in a group's column about its campus: their main campus;
+ * "{campus}, can also get here" where that is why they fit; and, warned,
+ * where they said they cannot get there: on a weekday "⚠ {their campus},
+ * group at {its campus}", and at a weekend "⚠ {its campus}, not at weekends",
+ * the group's own campus, which is the one they left out of their weekends
+ * (their own campus, when the group meets there, is no problem on a weekday).
+ */
+export function memberCampusLine(campuses: CampusAnswer, group: { session: SessionSlot; campus: GroupCampus | null }): Line | null {
   const main = campuses.mainCampus;
   if (main === null) return null;
   const fit = campusFitOf(campuses, group);
   const meets = campusOf(group.campus);
   if (fit === "can-also-get-to") return { text: canAlsoGetHereWords(main), tone: "quiet" };
-  if (fit === "cannot-get-to" && meets !== null && meets !== "online") return { text: `${WARNING_MARK} ${groupAtWords(main, meets)}`, tone: "warn" };
+  if (fit === "cannot-get-to" && meets !== null && meets !== "online") {
+    const said = isWeekendDay(group.session.weekday) ? notAtWeekendsWords(meets) : groupAtWords(main, meets);
+    return { text: `${WARNING_MARK} ${said}`, tone: "warn" };
+  }
   return { text: campusName(main), tone: "quiet" };
 }
 
@@ -555,6 +570,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       firstName: firstWordOf(person.name),
       where: group ? (person.group?.name ?? NOT_PLACED) : heldBack ? HELD_BACK : NOT_PLACED,
       groupId: group,
+      told: group !== null && person.group?.told === true,
       heldBack,
       confirmed: person.confirmedAt ? confirmedOnWords(londonDayLabel(new Date(person.confirmedAt))) : NOT_CONFIRMED,
       worth: worth ? { text: worth.text, tone: toneOf(worth.tone) } : null,
@@ -629,7 +645,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       members,
       note: heading || noteLines.length > 0 ? { heading, lines: noteLines } : null,
       problems,
-      sizeBar: sizeBar(group.name, count),
+      sizeBar: sizeBar(group.name, count, size),
     };
   }
 
@@ -700,6 +716,8 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
       best: best ? (campus ? bestHereParts(slot, best.main, best.also) : bestAllParts(slot, best.main, notPlaced.length)) : null,
       notPlacedCount: listed.size,
       notPlacedLine: notPlacedLine(campus),
+      // Nobody with no main campus on file is on a campus's list: they are under All, and a line says so.
+      noMainCampus: campus ? notPlaced.filter((person) => person.campuses.mainCampus === null).length : 0,
       sections,
       elsewhere,
       cards,
@@ -758,22 +776,42 @@ function toneOf(tone: WorthTone): Tone {
 }
 
 /**
- * The bars a placement of `uid` into `groupId` asks before anything is
+ * THE THREE WARNINGS, each a kind the allocate route is told back: placed
+ * where they said they cannot get to (`campus`), into a group at or over its
+ * size (`size`), at the same time as their group on another course this term
+ * (`two-groups`). None ever refuses.
+ */
+export const PLACING_WARNING_KINDS = ["campus", "size", "two-groups"] as const;
+
+export type PlacingWarningKind = (typeof PLACING_WARNING_KINDS)[number];
+
+/** One warning a placement asks before anything is written: its kind, and the bar's words. */
+export type PlacingWarning = { kind: PlacingWarningKind; words: BarWords };
+
+/**
+ * The warnings a placement of `uid` into `groupId` asks before anything is
  * written, in the order the board shows them: they said they cannot get to
  * its campus that kind of day; it already has its size in it; it meets at the
  * same time as their group on another course this term. None asks for a
- * campus they can also get to: that is the column's quiet note.
+ * campus they can also get to: that is the column's quiet note. The board
+ * asks it of the view it drew; the allocate route asks it again of a view
+ * read at the press (`./warningsAgain.ts`).
  */
-export function barsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">, uid: string, groupId: string): BarWords[] {
+export function warningsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">, uid: string, groupId: string): PlacingWarning[] {
   const person = own(view.people, uid);
   const group = own(view.groups, groupId);
   if (!person || !group || person.groupId === groupId) return [];
   const fit = own(person.fits, groupId);
-  const bars: BarWords[] = [];
-  if (fit?.campusBar) bars.push(fit.campusBar);
-  if (group.count >= group.size) bars.push(group.sizeBar);
-  if (fit?.twoGroups && person.twoGroupsBar) bars.push(person.twoGroupsBar);
-  return bars;
+  const warnings: PlacingWarning[] = [];
+  if (fit?.campusBar) warnings.push({ kind: "campus", words: fit.campusBar });
+  if (group.count >= group.size) warnings.push({ kind: "size", words: group.sizeBar });
+  if (fit?.twoGroups && person.twoGroupsBar) warnings.push({ kind: "two-groups", words: person.twoGroupsBar });
+  return warnings;
+}
+
+/** The bars of `warningsOfPlacing`, words alone. */
+export function barsOfPlacing(view: Pick<PlacingBoardView, "people" | "groups">, uid: string, groupId: string): BarWords[] {
+  return warningsOfPlacing(view, uid, groupId).map((warning) => warning.words);
 }
 
 /** The campus choice an address asks for: one of the three, else every campus. */

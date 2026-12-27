@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
-import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { isId } from "@/lib/applications/normalise";
+import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { heldBackOf } from "@/lib/applications/intakes/placing/heldBack";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { askWarningsAgain, parseWarningsSeen, stillAsChecked, type WarningsChecked } from "@/lib/applications/intakes/placing/warningsAgain";
 import { readPlaceToRestore, restorePlaces, type PlaceToRestore } from "@/lib/applications/status/restore";
 import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -23,6 +27,7 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import { visitsAfterGroupChange } from "@/lib/courses/groupsByWeek";
 import {
+  CHANGED_SINCE_CHECKED,
   mayBeMidTerm,
   midTermLeadOnlyRefusal,
   midTermToPoolRefusal,
@@ -115,9 +120,10 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
  * A SEAT SUCH A MOVE FREES IS FREE BEFORE IT IS TAKEN, as the boards send
  * their placements (`placementOrder` in
  * `src/lib/applications/arrange/changes.ts`). Every capacity check reads the
- * count its own transaction read, so no group is ever over its capacity at
- * any commit, and a move made mid-term frees its seat only when it is
- * written. So the press goes in rounds: the placements in their chunks, then
+ * count its own transaction read, so on a run no intake names no group is
+ * ever over its capacity at any commit (on an intake's run a group's places
+ * are no wall: see below), and a move made mid-term frees its seat only when
+ * it is written. So the press goes in rounds: the placements in their chunks, then
  * the moves made mid-term one by one; then every placement of the press
  * still refused because its group was full (in that round or an earlier
  * one), into a group a move made mid-term has just left, is tried again, in
@@ -197,6 +203,33 @@ import { assertNotImpersonating } from "@/lib/firebase/impersonation";
  *    any first placement. The row keeps its id, so it is still the one row
  *    the person has on the run. Their facilitating is unchanged, because it
  *    lives on the group (`facilitatorUids`), not on the row.
+ * ────────────────────────────────────────────────────────────────────────────
+ *
+ * ── ON A RUN AN INTAKE NAMES ────────────────────────────────────────────────
+ * A run an intake of a per-course term names (`intakeNamingRun`) is placed
+ * from that intake's placing board, which warns and never blocks:
+ *  · A GROUP'S PLACES ARE NO WALL. No first placement, move, move together
+ *    or move made mid-term there is refused `group-full`; the board warns at
+ *    a group's size instead. Every other refusal is as on any run.
+ *  · THE WARNINGS ARE ASKED AGAIN. A press of one placement that says which
+ *    of the board's warnings the person pressing was shown and said yes to
+ *    (`warningsSeen`: a list of their kinds, empty when none was shown) has
+ *    them worked out again from what is stored then (`askWarningsAgain` in
+ *    `src/lib/applications/intakes/placing/warningsAgain.ts`: the board's own
+ *    reader and model, behind the board's own gate, an admin or the
+ *    intake's lead; a list from anybody else is not read). A warning that
+ *    applies and is not on the list writes nothing: the answer is a 409
+ *    whose sentence is the question and whose `warnings` carries each
+ *    warning's kind and words, and the same press naming them goes through.
+ *    A warning never refuses. The group moved into and the person's seat,
+ *    which the warnings were worked out from, are read again inside the
+ *    write's own transaction (the chunk's, or a move made mid-term's); if
+ *    either has changed, nothing is written and the warnings are asked
+ *    again. A press with no list is answered exactly as always.
+ *  · A HOLD ENDS WHEN THE PERSON IS PLACED. Somebody their intake held back
+ *    from placing (`intakeSettings.heldBack`, the intake whose form wrote
+ *    their row) who is placed into a group here comes off that list in the
+ *    same transaction as their seat, whichever board placed them.
  * ────────────────────────────────────────────────────────────────────────────
  */
 
@@ -320,6 +353,12 @@ export async function POST(req: Request, ctx: Ctx) {
   if (together && parsed.length > TOGETHER_LIMIT) {
     return NextResponse.json({ error: `At most ${TOGETHER_LIMIT} people can be moved together.` }, { status: 400 });
   }
+  // The warnings the person pressing was shown, on a press of one placement (see the note at the top), or null.
+  const seenRead = parseWarningsSeen(body);
+  if (!seenRead.ok || (seenRead.seen !== null && (preview || parsed.length !== 1))) {
+    return NextResponse.json({ error: "Malformed placements" }, { status: 400 });
+  }
+  const warningsSeen = seenRead.seen;
   const placements = dedupeByUid(parsed);
   if (placements.length === 0) {
     return NextResponse.json(preview ? { ok: true, preview: [] } : { ok: true, placed: 0, rejected: [] });
@@ -341,9 +380,10 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const now = new Date();
 
-  // Whether an intake names this run, read once and only when a group is at its places.
-  let intakeRun: Promise<boolean> | null = null;
-  const namedByIntake = () => (intakeRun ??= runNamedByIntake(db, runId));
+  // Which intake names this run, if any, read once and only when it is asked.
+  let intakeRead: Promise<{ termId: string; intakeId: string } | null> | null = null;
+  const intakeOfRun = () => (intakeRead ??= intakeNamingRun(db, runId));
+  const namedByIntake = async () => (await intakeOfRun()) !== null;
 
   /**
    * The refusal of taking this person out of every group, when that would be
@@ -401,6 +441,26 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ ok: true, preview: out });
   }
 
+  // THE WARNINGS, ASKED AGAIN (see the note at the top): for a press that
+  // says which it was shown, on a run an intake names. `warned.checked` is
+  // what the write's own transaction must find unchanged; null asks nothing.
+  const warned: { checked: WarningsChecked | null; rounds: number } = { checked: null, rounds: 0 };
+  const askAgain = async (): Promise<NextResponse | null> => {
+    warned.checked = null;
+    const only = placements[0];
+    const intake = warningsSeen !== null && only?.groupId ? await intakeOfRun() : null;
+    if (!intake || !only?.groupId) return null;
+    // Asked again each time the transaction finds things changed, a few times at most.
+    warned.rounds += 1;
+    if (warned.rounds > 3) return NextResponse.json({ ok: true, placed: 0, rejected: [{ uid: only.uid, reason: "changed" }] });
+    const again = await askWarningsAgain(db, actor, intake, runId, { uid: only.uid, groupId: only.groupId }, warningsSeen ?? [], now);
+    if (again.kind === "ask") return NextResponse.json({ error: again.question, warnings: again.warnings }, { status: 409 });
+    if (again.kind === "clear") warned.checked = again.checked;
+    return null;
+  };
+  const question = await askAgain();
+  if (question) return question;
+
   let placed = 0;
   // Each person's refusal, by uid: one tried again in a later round loses its earlier refusal.
   const rejectedByUid = new Map<string, Rejection>();
@@ -431,6 +491,8 @@ export async function POST(req: Request, ctx: Ctx) {
       leadOnly: { uid: string; fromName: string }[];
       /** A move together that stopped, with nothing written. */
       stopped: Stopped | null;
+      /** What the warnings were worked out from has changed: nothing written, and they are asked again. */
+      again?: boolean;
     };
     try {
       // Accumulators live INSIDE the callback (returned, not captured):
@@ -520,6 +582,20 @@ export async function POST(req: Request, ctx: Ctx) {
           [...sourceGroupIds].forEach((id, idx) => groupById.set(id, snaps[idx]));
         }
 
+        // The warnings asked again just before (see the note at the top) were
+        // worked out from the group and the seat this transaction has just
+        // read: changed since, nothing is written and they are asked again.
+        const checked = warned.checked;
+        if (checked) {
+          const groupSnap = groupById.get(checked.groupId);
+          const seatSnap = enrolmentByUid.get(chunk[0]?.uid ?? "");
+          const group = groupSnap?.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
+          const seat = seatSnap?.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+          if (!stillAsChecked(checked, group, seat)) {
+            return { placed: 0, rejected: [], midTerm: [], toPool: [], leadOnly: [], stopped: null, again: true };
+          }
+        }
+
         // Each person's row on the run's list, when it is one this caller may
         // place: accepted, and served to them. Only ACCEPTED applicants may be
         // placed, so allocation follows admissions and never sidesteps it. (Direct
@@ -569,6 +645,23 @@ export async function POST(req: Request, ctx: Ctx) {
           if (!mayBeMidTerm(seat) || seat.groupId === groupId) continue;
           midTermByUid.set(uid, await readIsMidTerm((refs) => tx.getAll(...refs), db, run, seat, runGroups, now));
         }
+
+        // Fifth read phase, still before any write: who the intake whose form
+        // wrote each row placed into a group holds back (see the note at the
+        // top). Somebody held back and placed here comes off that list in
+        // this transaction, with their seat.
+        const settingsIdOf = (uid: string): string | null => {
+          const from = servedRowByUid.get(uid)?.fromForm;
+          return from && isId(from.roundId) && isIdPart(from.programmeId) ? intakeSettingsId(from.roundId, from.programmeId) : null;
+        };
+        const settingsIds = [...new Set(chunk.flatMap(({ uid, groupId }) => (groupId && settingsIdOf(uid) ? [settingsIdOf(uid) as string] : [])))];
+        const settingsSnaps = settingsIds.length > 0 ? await tx.getAll(...settingsIds.map((id) => db.collection(INTAKE_SETTINGS_COLLECTION).doc(id))) : [];
+        const heldIn = new Map(settingsIds.map((id, at) => [id, heldBackOf(settingsSnaps[at]?.exists ? (settingsSnaps[at].data() ?? {}).heldBack : undefined)] as const));
+        const holdsEnding = new Map<string, string[]>();
+        const endHold = (uid: string) => {
+          const id = settingsIdOf(uid);
+          if (id && heldIn.get(id)?.has(uid)) holdsEnding.set(id, [...(holdsEnding.get(id) ?? []), uid]);
+        };
 
         // ── Decide, then write ────────────────────────────────────────────
         // Counter deltas accumulate per group and are written ONCE per group
@@ -741,6 +834,7 @@ export async function POST(req: Request, ctx: Ctx) {
               updatedAt: FieldValue.serverTimestamp(),
             }));
             bumpDelta(groupId, 1);
+            endHold(uid);
             chunkPlaced += 1;
             continue;
           }
@@ -843,6 +937,7 @@ export async function POST(req: Request, ctx: Ctx) {
           if (ended) write(() => clearEndedPlace(tx, ended, actor.uid));
           if (wasCounted && enrolment.groupId) bumpDelta(enrolment.groupId, -1);
           if (groupId) bumpDelta(groupId, 1);
+          if (groupId) endHold(uid);
           chunkPlaced += 1;
         }
 
@@ -904,6 +999,14 @@ export async function POST(req: Request, ctx: Ctx) {
             updatedAt: FieldValue.serverTimestamp(),
           });
         }
+        // And each hold on somebody placed into a group ends, in the same
+        // transaction as their seat (see the note at the top).
+        for (const [id, uids] of holdsEnding) {
+          tx.update(db.collection(INTAKE_SETTINGS_COLLECTION).doc(id), {
+            ...Object.fromEntries(uids.map((uid) => [`heldBack.${uid}`, FieldValue.delete()])),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
         // And each place on the form a seat put back gets again, with its
         // form's counters, in the same transaction as the seat.
         if (restoring.length > 0) restorePlaces(tx, restoring);
@@ -926,6 +1029,13 @@ export async function POST(req: Request, ctx: Ctx) {
         { status: 500 },
       );
     }
+    // What the warnings were worked out from changed: nothing was written; ask again, then this chunk again.
+    if (outcome.again) {
+      const asked = await askAgain();
+      if (asked) return asked;
+      i -= CHUNK_SIZE;
+      continue;
+    }
     // A move together is one transaction: everybody, or nobody and who stopped it.
     if (together) {
       if (outcome.stopped) {
@@ -947,13 +1057,27 @@ export async function POST(req: Request, ctx: Ctx) {
     for (const { uid, fromName } of outcome.toPool) rejectedByUid.set(uid, { uid, ...(await midTermToPoolRefusal(db, uid, fromName)) });
     for (const { uid, fromName } of outcome.leadOnly) rejectedByUid.set(uid, { uid, ...(await midTermLeadOnlyRefusal(db, uid, fromName)) });
     // Each move made mid-term on its own: one person's refusal never loses another's move.
+    // On an intake's run a group's places are no wall, and the warnings' group and seat are read again in the move's own transaction.
+    let askedAgain = false;
     for (const move of outcome.midTerm) {
       if (!move.groupId) continue;
       try {
-        const saved = await saveBoardMove(db, { run, uid: move.uid, toGroupId: move.groupId, fromWeek: move.fromWeek ?? null, actor, now });
+        const checked = warned.checked;
+        const saved = await saveBoardMove(db, {
+          run,
+          uid: move.uid,
+          toGroupId: move.groupId,
+          fromWeek: move.fromWeek ?? null,
+          actor,
+          now,
+          placesNoWall: await namedByIntake(),
+          stillAsChecked: checked ? (to, seat) => stillAsChecked(checked, to, seat) : undefined,
+        });
         if (saved.ok) {
           placed += 1;
           freed.add(saved.leftGroupId);
+        } else if (saved.refusal.reason === CHANGED_SINCE_CHECKED) {
+          askedAgain = true;
         } else {
           rejectedByUid.set(move.uid, { uid: move.uid, ...saved.refusal });
         }
@@ -961,6 +1085,13 @@ export async function POST(req: Request, ctx: Ctx) {
         console.error("[courses allocate] move made mid-term failed", runId, err);
         rejectedByUid.set(move.uid, { uid: move.uid, reason: "failed" });
       }
+    }
+    // A press with a list is one placement, so nothing has been written: ask again, then this chunk again.
+    if (askedAgain) {
+      const asked = await askAgain();
+      if (asked) return asked;
+      i -= CHUNK_SIZE;
+      continue;
     }
     // The round's last chunk: the next round tries again EVERY placement of
     // the press still refused because its group was full, from this round or

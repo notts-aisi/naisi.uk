@@ -144,7 +144,7 @@ export async function loadPlacingBoard(
       uid: person.uid,
       name: person.name,
       status: person.status,
-      group: person.group ? { id: person.group.id, name: person.group.name } : null,
+      group: person.group ? { id: person.group.id, name: person.group.name, told: person.group.told } : null,
       week: person.week,
       campuses: person.campuses,
       confirmedAt: person.confirmedAt,

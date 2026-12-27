@@ -4,6 +4,7 @@ import { clockWords } from "@/lib/courses/sessionChange/words";
 import { lengthWords } from "@/lib/courses/sessionLength";
 import { emailedLine } from "@/lib/words/emails";
 import { testFirst } from "../decide/model";
+import { ALL_CAMPUSES } from "../whenFree/words";
 import { ELSEWHERE_SUBJECT } from "./elsewhereEmail";
 
 /**
@@ -35,7 +36,7 @@ export function listWords(items: readonly string[]): string {
 /** Index = `Date.getDay()`, 0 = Sunday. */
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** "Mondays": the day a group meets each week, or "" with no day. */
+/** "{Day}s": the day a group meets each week, or "" with no day. */
 export function weeklyDayWords(weekday: number): string {
   const day = DAYS[weekday];
   return day ? `${day}s` : "";
@@ -75,9 +76,10 @@ export const MAIN_CAMPUS_IS_HERE = "Main campus is here";
 export const MORE_WHO_CAN_ALSO_GET_HERE = "More who can also get here";
 
 /**
- * The best time line with a campus chosen: the slot ("Mondays, 9am to 11am") set apart,
- * then " has no group here yet. 2 can make all of it, and 2 more who can get
- * here." The last clause only when somebody who can also get there can make it.
+ * The best time line with a campus chosen: the slot ("{days}, {from} to {to}") set
+ * apart, then " has no group here yet. {n} can make all of it, and {m} more who
+ * can get here." The last clause only when somebody who can also get there can
+ * make it.
  */
 export function bestHereParts(slot: string, main: number, also: number): { slot: string; rest: string } {
   return {
@@ -86,7 +88,7 @@ export function bestHereParts(slot: string, main: number, also: number): { slot:
   };
 }
 
-/** The best time line with every campus: " has no group yet, and 5 of the 6 can make all of it." */
+/** The best time line with every campus: " has no group yet, and {n} of the {m} can make all of it." */
 export function bestAllParts(slot: string, count: number, of: number): { slot: string; rest: string } {
   return { slot, rest: ` has no group yet, and ${count} of the ${of} can make all of it.` };
 }
@@ -138,17 +140,17 @@ export function groupsLineWords(parts: readonly string[]): string {
   return parts.join(", ");
 }
 
-/** A card's campus line: "University Park". */
+/** A card's campus line: "{campus}". */
 export function campusName(campus: MainCampus): string {
   return CAMPUS_LABEL[campus];
 }
 
-/** A card's weekend mark: "University Park, not at weekends". */
+/** A card's weekend mark: "{campus}, not at weekends". */
 export function notAtWeekendsWords(campus: MainCampus): string {
   return `${CAMPUS_LABEL[campus]}, not at weekends`;
 }
 
-/** After a card's main campus: "Also Jubilee on weekdays". */
+/** After a card's main campus: "Also {campuses} on weekdays". */
 export function alsoOnWeekdaysWords(campuses: readonly MainCampus[]): string {
   return `Also ${listWords(campuses.map((campus) => CAMPUS_LABEL[campus]))} on weekdays`;
 }
@@ -156,9 +158,20 @@ export function alsoOnWeekdaysWords(campuses: readonly MainCampus[]): string {
 export const HERE_ON_WEEKDAYS = "Here on weekdays";
 export const HERE_AT_WEEKENDS = "Here at weekends";
 
-/** The parts of a card's campus line, each a sentence: "Jubilee. Here on weekdays". */
+/** The parts of a card's campus line, each a sentence: "{campus}. Here on weekdays". */
 export function sentencesWords(parts: readonly string[]): string {
   return parts.join(". ");
+}
+
+/**
+ * Above a campus's list, for the people not placed with no main campus on
+ * file: "{n} people haven’t said a main campus. They are under All." ("1
+ * person hasn’t …"), in three parts so "All" can be the switch's own way
+ * there.
+ */
+export function noMainCampusParts(count: number): { before: string; all: string; after: string } {
+  const who = count === 1 ? "1 person hasn’t" : `${count} people haven’t`;
+  return { before: `${who} said a main campus. They are under `, all: ALL_CAMPUSES, after: "." };
 }
 
 /** "{names} can’t get here. They’re under {campus}." */
@@ -181,7 +194,7 @@ export const FACILITATOR = "Facilitator";
 export const NO_FACILITATOR_YET = "No facilitator yet";
 export const NOBODY_IN_IT_YET = "Nobody is in it yet.";
 
-/** A weekend group's note: "At weekends, only people who ticked University Park for weekends can make it." */
+/** A weekend group's note: "At weekends, only people who ticked {campus} for weekends can make it." */
 export function weekendGroupWords(campus: MainCampus): string {
   return `At weekends, only people who ticked ${CAMPUS_LABEL[campus]} for weekends can make it.`;
 }
@@ -210,12 +223,12 @@ export function partWords(freeMinutes: number, sessionMinutes: number): string {
   return `${lengthWords(freeMinutes)} of ${whole ? String(sessionMinutes / 60) : lengthWords(sessionMinutes)}`;
 }
 
-/** A person in a column who can also get to the group's campus: "Jubilee, can also get here". */
+/** A person in a column who can also get to the group's campus: "{their campus}, can also get here". */
 export function canAlsoGetHereWords(main: MainCampus): string {
   return `${CAMPUS_LABEL[main]}, can also get here`;
 }
 
-/** A person in a column who said they cannot get to its campus: "Jubilee, group at University Park" (after the warning mark). */
+/** A person in a column who said they cannot get to its campus on a weekday: "{their campus}, group at {its campus}" (after the warning mark). */
 export function groupAtWords(main: MainCampus, campus: MainCampus): string {
   return `${CAMPUS_LABEL[main]}, group at ${CAMPUS_LABEL[campus]}`;
 }
@@ -322,14 +335,27 @@ export function weekendBar(name: string, campus: MainCampus, group: string, week
   return bar(`${name} hasn’t said they can get to ${CAMPUS_LABEL[campus]} at weekends. ${group} meets on ${weeklyDayWords(weekday)}.`);
 }
 
-/** Placed in a group already at or over its size. */
-export function sizeBar(group: string, count: number): BarWords {
-  return bar(`${group} already has ${count}, the group size for this course.`);
+/**
+ * Placed in a group already at its size: "{group} already has {n}, the group
+ * size for this course."; over it, "{group} already has {n}, over its size of
+ * {N}." (`size`, when given; without it the count is read as the size).
+ */
+export function sizeBar(group: string, count: number, size: number = count): BarWords {
+  return bar(count > size ? `${group} already has ${count}, over its size of ${size}.` : `${group} already has ${count}, the group size for this course.`);
 }
 
 /** Placed so that their group here meets at the same time as their group on another course this term. */
 export function twoGroupsBar(name: string, otherCourse: string): BarWords {
   return bar(`${name} also has a place on ${otherCourse}, and that group meets at the same time.`);
+}
+
+/**
+ * The allocate route's question when it finds, at the press, a warning the
+ * person pressing was not shown: the bars' bold parts, then "Nobody is
+ * emailed." once, as the board's bar draws them.
+ */
+export function warningQuestion(bars: readonly BarWords[]): string {
+  return `${bars.map((each) => each.lead).join(" ")} ${NOBODY_IS_EMAILED}`;
 }
 
 /** "Leave {first name} unplaced". */
