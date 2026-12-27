@@ -6,7 +6,9 @@
  *
  *  - TYPING IS NEVER LOST: what is waiting is sent when the screen is put
  *    away (`dispose`, which every in-app way out reaches), and a screen
- *    nobody typed in saves nothing;
+ *    nobody typed in saves nothing; a person who leaves has every request
+ *    started at once and kept alive, what a save in flight had not finished
+ *    among them;
  *  - a refusal for good (closed, sent, signed out) stops saving and says why in
  *    the server's own sentence; a refusal of one request does not, and only
  *    that request is dropped; a lost connection and a fault are tried again;
@@ -134,6 +136,116 @@ describe("typing is never lost", () => {
     assert.equal(sent.length, 1);
     assert.equal(sent[0].leaving, false);
     await q.dispose();
+  });
+
+  /** A queue whose network answers only when the test says so: each request is kept with the way to answer it. */
+  function slowQueue() {
+    const sent = [];
+    const states = [];
+    const q = new SaveQueue({
+      termId: TERM,
+      intakeId: INTAKE,
+      started: true,
+      onState: (state) => states.push(state),
+      send: (body, leaving) => new Promise((answer) => sent.push({ body, leaving, answer })),
+    });
+    return { q, sent, states };
+  }
+  const TAKEN = { ok: true, body: { created: false } };
+  const CUT_OFF = { ok: false, status: 0, error: "We could not reach the site. Check your connection.", retry: true };
+  const WEEK = ["f", "f", "f", "f", "f", "f", "f"];
+  const kinds = (sent) => sent.map((each) => (each.leaving ? `${each.body.kind}, kept alive` : each.body.kind));
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+  test("leaving with three things waiting starts all three at once, each kept alive, before any is answered", async () => {
+    const { q, sent, states } = slowQueue();
+    q.changed("set-a", "hope", "words typed a moment ago");
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const left = q.flush(true);
+    assert.deepEqual(kinds(sent), ["answers, kept alive", "week, kept alive", "campus, kept alive"], "a page that is going runs nothing after its last line");
+    assert.equal(q.dirty, false);
+    for (const each of sent) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(states.at(-1).kind, "saved");
+  });
+
+  test("leaving while a save is on its way sends again what that save had not finished, and the save sends nothing more", async () => {
+    const { q, sent, states } = slowQueue();
+    q.changed("set-a", "hope", "words typed a moment ago");
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const movingOn = q.flush();
+    assert.deepEqual(kinds(sent), ["answers"], "one request at a time while the screen is there");
+    const left = q.flush(true);
+    assert.deepEqual(kinds(sent), ["answers", "answers, kept alive", "week, kept alive", "campus, kept alive"]);
+    // The request that was on its way dies with the page.
+    sent[0].answer(CUT_OFF);
+    await turn();
+    assert.equal(sent.length, 4, "the save that was in flight sends nothing more of its own");
+    assert.equal(states.at(-1).kind, "saving", "nothing is said to be saved, or lost, before the kept-alive requests are answered");
+    assert.equal(q.failure(), null);
+    for (const each of sent.slice(1)) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(await movingOn, true);
+    assert.equal(states.at(-1).kind, "saved");
+    assert.equal(q.dirty, false);
+  });
+
+  test("what was changed after a save set off is newer: on leaving it is the one that goes", async () => {
+    const { q, sent } = slowQueue();
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const movingOn = q.flush();
+    q.campusChanged(campuses("university-park"));
+    q.changed("set-a", "hope", "words typed since");
+    const left = q.flush(true);
+    const alive = sent.filter((each) => each.leaving).map((each) => each.body);
+    assert.deepEqual(alive.map((body) => body.kind), ["answers", "week", "campus"]);
+    assert.equal(alive.at(-1).campus, "university-park");
+    assert.equal(sent.filter((each) => each.body.kind === "campus").length, 1, "the campus chosen first is never sent");
+    for (const each of sent) each.answer(TAKEN);
+    assert.equal(await left, true);
+    assert.equal(await movingOn, true);
+  });
+
+  test("a kept-alive request that did not go is waiting again, and goes if the screen is still there", async () => {
+    const { q, sent, states } = slowQueue();
+    q.weekChanged(WEEK);
+    q.campusChanged(campuses("jubilee"));
+    const left = q.flush(true);
+    sent[0].answer(TAKEN);
+    sent[1].answer(CUT_OFF);
+    assert.equal(await left, false);
+    assert.equal(q.dirty, true);
+    assert.equal(states.at(-1).kind, "failed");
+    const again = q.flush();
+    assert.deepEqual(kinds(sent).slice(2), ["campus"], "only what did not go, and one at a time again");
+    sent[2].answer(TAKEN);
+    assert.equal(await again, true);
+    assert.equal(states.at(-1).kind, "saved");
+    await q.dispose();
+  });
+
+  test("leaving twice sends nothing twice, with a save on its way or without", async () => {
+    const plain = slowQueue();
+    plain.q.weekChanged(WEEK);
+    const once = plain.q.flush(true);
+    const twice = plain.q.flush(true);
+    assert.equal(plain.sent.length, 1);
+    plain.sent[0].answer(TAKEN);
+    assert.deepEqual([await once, await twice], [true, true]);
+
+    const midway = slowQueue();
+    midway.q.weekChanged(WEEK);
+    midway.q.campusChanged(campuses("jubilee"));
+    const movingOn = midway.q.flush();
+    const first = midway.q.flush(true);
+    const second = midway.q.flush(true);
+    assert.deepEqual(kinds(midway.sent), ["week", "week, kept alive", "campus, kept alive"]);
+    for (const each of midway.sent) each.answer(TAKEN);
+    assert.deepEqual([await movingOn, await first, await second], [true, true, true]);
+    assert.equal(midway.states.at(-1).kind, "saved");
   });
 });
 

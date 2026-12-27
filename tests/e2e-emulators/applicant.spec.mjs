@@ -188,6 +188,9 @@ test("applicant: joins through the site, applies, is locked after sending, and m
       await page.getByLabel("Which evenings suit you best?").fill("Tuesday and Thursday");
       await carryOn(page);
       await page.getByRole("heading", { name: W.STEP_NAMES.check }).waitFor({ timeout: WAIT });
+      // The screen moves on at once and saves behind it (the answer, the week, the campuses): the step is
+      // answered when the screen itself says so. It has said "Saving…" since the first change on this step.
+      await page.getByText(/^Saved (just now|\d+ seconds ago)/).first().waitFor({ timeout: WAIT });
     });
 
     await step(STEPS.applicant[7], async () => {
