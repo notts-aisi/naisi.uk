@@ -57,8 +57,11 @@ export type DecisionMeeting = ResultMeeting & { byUid: string };
  * time and place or link (`meeting`), and `moved` when it changed the time of an interview still open, so the history
  * says every time a person was given and who gave it. A place's send keeps the day it asked to be answered by
  * (`replyBy`, a civil date), or null when it asked for none, and the two days its email named as they stood when it
- * went (`groupsBy`, the day the group was promised by; `week1`, when week 1 starts, null when none was set), so the
- * email can be read again exactly as it was sent. Every other send carries none of the three.
+ * went (`groupsBy`, the day the group was promised by; `week1`, when week 1 starts, null when none was set), so it
+ * can be sent again with the days the person was told. A second place names none of the three: its email is the
+ * admin's own message. Every place's send also keeps its email's subject and plain-text part as it went (`copy`), so
+ * "Read the email" shows that email and not today's words; a place sent before the site kept a copy has none. Every
+ * other send carries none of these.
  */
 export type DecisionSend = {
   at: Date | null;
@@ -69,6 +72,7 @@ export type DecisionSend = {
   replyBy: string | null;
   groupsBy: string | null;
   week1: string | null;
+  copy: { subject: string; text: string } | null;
 };
 
 /**
@@ -157,6 +161,7 @@ function readSends(v: unknown): DecisionSend[] {
       replyBy: outcome === "accept" ? readReplyBy(raw.replyBy) : null,
       groupsBy: outcome === "accept" ? readReplyBy(raw.groupsBy) : null,
       week1: outcome === "accept" ? readReplyBy(raw.week1) : null,
+      copy: outcome === "accept" && typeof raw.subject === "string" && typeof raw.text === "string" ? { subject: raw.subject, text: raw.text } : null,
     };
   });
 }

@@ -396,15 +396,19 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                 <div key={row.uid} className={styles.row}>
                   <span className={styles.rowName}>{row.name}</span>
                   <span className={styles.rowSub}>{row.kindLabel}</span>
-                  <HydratedButton
-                    type="button"
-                    className={styles.outcome}
-                    aria-label={`Send the email to ${row.name} again`}
-                    disabled={busy}
-                    onClick={() => void act(async () => toldOf(await resendEmail(paths.api, row.uid), "Sent again"))}
-                  >
-                    Send the email again
-                  </HydratedButton>
+                  {row.notTheirs ? (
+                    <span className={styles.rowSub}>{row.notTheirs}</span>
+                  ) : (
+                    <HydratedButton
+                      type="button"
+                      className={styles.outcome}
+                      aria-label={`Send the email to ${row.name} again`}
+                      disabled={busy}
+                      onClick={() => void act(async () => toldOf(await resendEmail(paths.api, row.uid), "Sent again"))}
+                    >
+                      Send the email again
+                    </HydratedButton>
+                  )}
                 </div>
               ))}
             </div>

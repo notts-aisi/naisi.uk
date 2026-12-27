@@ -2,7 +2,7 @@ import "server-only";
 import { FieldValue, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { isReviewable } from "../apply/model";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
-import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
+import { outcomeCopy, sendIntakeOutcome } from "@/lib/email/intakeOutcome";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -100,6 +100,11 @@ import type { Done, Refusal } from "./store";
  * run (`./handOver.ts`). An accept carries the intake's day to reply by as it
  * is set now (`offerReplyBy`), on that entry and on the result, and is refused
  * when that day has already gone in London; with none set it asks for none.
+ * It keeps the day it promised the group by on both too, and the day week 1
+ * starts on the entry. A second place keeps none of the three: its email is
+ * the admin's own message and names no day. Every place keeps its email's
+ * subject and plain-text part on its entry (`outcomeCopy`), drawn from what the
+ * email itself is drawn from, for "Read the email".
  *
  * THE EMAIL goes AFTER the commit, once, behind a claimed marker
  * (`./emailMarker.ts`). A person whose application is declined is sent
@@ -277,13 +282,17 @@ export async function sendDecision(
 
     // THE DAY TO REPLY BY: a place asks for the intake's day as it is set now, copied onto this send and onto the
     // person's own result, so a later change of the setting leaves this offer as it was sent. A day already gone in
-    // London is never asked for. Every other outcome carries none.
-    const replyBy = outcome === "accept" ? (settings?.offerReplyBy ?? null) : null;
+    // London is never asked for. A second place asks for none (its email is the admin's own message and names no day),
+    // and every other outcome carries none.
+    const replyBy = outcome === "accept" && !secondPlace ? (settings?.offerReplyBy ?? null) : null;
     if (replyBy && replyBy < londonDateKey(now)) return refuse(409, replyByGone(formatRunStartShort(replyBy) ?? replyBy));
     // THE PROMISE: a place names the day its group's day, time and campus will be confirmed by, the day the intake's
     // groups go out, as its run stores it. With no such day, or one already gone in London, nothing is sent.
     const promise = plan && plan.ok ? offerPromise({ week1: entry.week1, groupsGoOutOn: plan.read.run.groupsGoOutOn, replyBy }, londonDateKey(now)) : null;
     if (promise && !promise.ok) return refuse(409, promise.error);
+    // The days a place's email names, kept on its send and the day it promised on the person's own result: a second
+    // place's email names none of them, so it keeps none.
+    const promised = promise && promise.ok && plan && plan.ok && !secondPlace ? { groupsBy: plan.read.run.groupsGoOutOn as string, week1: entry.week1 } : null;
 
     // PLACES, COUNTED, in this transaction: an acceptance that would take the places held past the number set is
     // asked about first, whoever sends it. Everybody else's applications are counted, and this one is added.
@@ -293,9 +302,19 @@ export async function sendDecision(
       if (over) return { ok: false, status: 409, error: overPlacesQuestion(over), overPlaces: over };
     }
 
-    // Everything is read; now write, together.
     const words = secondPlace ? message : offerNow || !decision ? "" : decision.message;
     const bookingLink = outcome === "interview" && decision ? decision.bookingLink : "";
+    const wording = invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null;
+    const firstName = kind === "waiting-list" || kind === "accept" ? firstNameOf(app.displayName) : undefined;
+    const offer = promise && promise.ok && kind === "accept" ? promise.days : undefined;
+    // A PLACE KEEPS ITS EMAIL AS IT GOES: the subject and the plain-text part, drawn here from exactly what the email
+    // below is drawn from, so "Read the email" shows what this person was sent.
+    const copy =
+      outcome === "accept" && kind
+        ? await outcomeCopy({ kind, to: "", termId, intakeId, course: entry.name, term: facts.term.round.label, message: words, bookingLink, otherCourse: "", wording, firstName, offer })
+        : null;
+
+    // Everything is read; now write, together.
     const sentList = [
       ...sendHistory(decision),
       {
@@ -304,8 +323,9 @@ export async function sendDecision(
         outcome,
         ...(secondPlace || invitation?.secondPlace ? { second: true } : {}),
         ...(replyBy ? { replyBy } : {}),
-        // The two days the place's email names, as they stand now, so it can be read again exactly as it went.
-        ...(promise && promise.ok && plan && plan.ok ? { groupsBy: plan.read.run.groupsGoOutOn, ...(entry.week1 ? { week1: entry.week1 } : {}) } : {}),
+        // The two days the place's email names, as they stand now, so it is sent again with the days the person was told.
+        ...(promised ? { groupsBy: promised.groupsBy, ...(promised.week1 ? { week1: promised.week1 } : {}) } : {}),
+        ...(copy ? { subject: copy.subject, text: copy.text } : {}),
       },
     ];
     if (offerNow) {
@@ -350,6 +370,8 @@ export async function sendDecision(
         bookingLink: bookingLink || null,
         suggestedIntake: suggested,
         ...(replyBy ? { replyBy } : {}),
+        // The day this place promised the person their group by: what their own page says, whatever the intake's day becomes.
+        ...(promised ? { groupsBy: promised.groupsBy } : {}),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -380,13 +402,13 @@ export async function sendDecision(
         message: invitation ? invitation.message : words,
         bookingLink,
         otherCourse: otherEntry?.name ?? "",
-        wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
+        wording,
         marker: `emails.s${reversalsBefore}_${sentBefore}`,
         handedOver,
         ...(approval === "unconfirmed" ? { accountStillWaiting: true as const } : {}),
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
-        ...(kind === "waiting-list" || kind === "accept" ? { firstName: firstNameOf(app.displayName) } : {}),
-        ...(promise && promise.ok ? { offer: promise.days } : {}),
+        ...(firstName !== undefined ? { firstName } : {}),
+        ...(offer ? { offer } : {}),
       },
     };
   });
@@ -407,6 +429,7 @@ export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): R
     ...(each.replyBy ? { replyBy: each.replyBy } : {}),
     ...(each.groupsBy ? { groupsBy: each.groupsBy } : {}),
     ...(each.week1 ? { week1: each.week1 } : {}),
+    ...(each.copy ? { subject: each.copy.subject, text: each.copy.text } : {}),
   }));
 }
 

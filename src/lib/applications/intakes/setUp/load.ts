@@ -124,6 +124,9 @@ export async function loadIntakeSetUp(
         })
       : null;
   const counted = countPlaces(entry.places, holders, { termId, intakeId });
+  // Places sent and not withdrawn (a reversal clears the result), answered or not, that promised the day stored now.
+  const groupsOutOn = run?.groupsGoOutOn ?? null;
+  const promised = groupsOutOn ? holders.filter((app) => app.result?.outcome === "accept" && app.result.groupsBy === groupsOutOn).length : 0;
   const week1Fixed =
     run !== null &&
     (["running", "completed", "cancelled"].includes(run.status) || runData?.allocationPublishedAt != null);
@@ -158,6 +161,7 @@ export async function loadIntakeSetUp(
       places: entry.places,
       held: counted.held,
       coming: counted.coming,
+      promisedGroupsBy: promised > 0 ? promised : null,
       peoplePerGroup: settings.peoplePerGroup,
       sessionsMode: settings.sessionsMode,
       lead: entry.leadUid ? { uid: entry.leadUid, name: nameOf(entry.leadUid) } : null,

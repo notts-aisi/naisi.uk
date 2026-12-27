@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
-import type { PanelView, PreviewView } from "@/lib/applications/intakes/decide/read";
+import type { PanelView, SentEmailView } from "@/lib/applications/intakes/decide/read";
 import {
   DECIDE_LIMITS,
   INTERVIEW_DIALOG,
@@ -76,7 +76,7 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
   // "Offer and send now": its confirm, the question when it would go past the places, and "Read the email".
   const [confirming, setConfirming] = useState(false);
   const [asking, setAsking] = useState<OverPlaces | null>(null);
-  const [reading, setReading] = useState<PreviewView | null>(null);
+  const [reading, setReading] = useState<SentEmailView | null>(null);
 
   const show = useCallback((loaded: PanelView) => {
     setPanel(loaded);
@@ -522,7 +522,17 @@ export default function DecidePanel({ api, uid }: { api: string; uid: string }) 
           reading ? (
             <div className={styles.dialog}>
               <h2 className={styles.title}>{SENT_OFFER.readTheEmail}</h2>
-              <OutcomeEmailBox email={reading} />
+              {reading.kept ? (
+                <div className={styles.previewBox} aria-label={reading.subject}>
+                  <strong>{reading.subject}</strong>
+                  <span className={styles.keptText}>{reading.text}</span>
+                </div>
+              ) : (
+                <>
+                  <p className={review.note}>{reading.note}</p>
+                  <OutcomeEmailBox email={reading.email} />
+                </>
+              )}
               <div className={styles.askButtons}>
                 <HydratedButton type="button" className={styles.outcome} onClick={dismiss}>
                   {SENT_OFFER.close}

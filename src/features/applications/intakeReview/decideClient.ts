@@ -1,7 +1,7 @@
 "use client";
 
 import type { OverPlaces } from "@/lib/applications/intakes/decide/model";
-import type { PanelView, PreviewView, ReadyView } from "@/lib/applications/intakes/decide/read";
+import type { PanelView, PreviewView, ReadyView, SentEmailView } from "@/lib/applications/intakes/decide/read";
 import type { TestTo } from "@/lib/applications/intakes/testDestination";
 import type { SendAllReceipt } from "@/lib/applications/intakes/decide/sendAll";
 
@@ -55,8 +55,8 @@ export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
-/** "Read the email": a place's email as that person was sent it. */
-export const loadSentOffer = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");
+/** "Read the email": a place's email as that person was sent it, kept when it went or drawn from today's words. */
+export const loadSentOffer = (api: string, uid: string) => call<SentEmailView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");
 /** "Offer and send now": a place decided and sent in one press; `confirmOverPlaces` after the sender was asked. */
 export const offerNow = (api: string, uid: string, confirmOverPlaces = false) =>
   call<Told>(`${decideApiOf(api)}/send`, "POST", confirmOverPlaces ? { uid, message: "", offerNow: true, confirmOverPlaces } : { uid, message: "", offerNow: true });

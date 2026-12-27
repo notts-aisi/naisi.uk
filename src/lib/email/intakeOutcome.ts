@@ -1,4 +1,5 @@
 import "server-only";
+import { render } from "@react-email/render";
 import ApplicationOutcomeEmail from "@/emails/ApplicationOutcomeEmail";
 import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords";
 import { intakeApplicationUrl, NO_SITE_ADDRESS } from "@/lib/email/intakeConfirmation";
@@ -75,6 +76,23 @@ function valuesOf(args: Args): OutcomeValues {
 export function drawOutcome(args: Args) {
   const values = valuesOf(args);
   return { values, lines: outcomeLines(args.kind, values, args.wording) };
+}
+
+/**
+ * THE COPY A SEND OF A PLACE KEEPS: the email's subject and its plain-text part, drawn from the same values and the
+ * same template as `sendIntakeOutcome` and turned to text the way the mail door turns it (`render`, plain text), so
+ * "Read the email" shows the email as it went whatever its words or the course's name become later. Null when it
+ * cannot be drawn (a copy of the site that does not know its own address, which cannot send it either).
+ */
+export async function outcomeCopy(args: Args): Promise<{ subject: string; text: string } | null> {
+  let drawn: ReturnType<typeof drawOutcome>;
+  try {
+    drawn = drawOutcome(args);
+  } catch {
+    return null;
+  }
+  const text = await render(ApplicationOutcomeEmail({ lines: drawn.lines, applicationUrl: drawn.values.applicationUrl }), { plainText: true });
+  return { subject: drawn.lines.subject, text };
 }
 
 /** The one email, to the one address the caller names. Never to anybody else. */

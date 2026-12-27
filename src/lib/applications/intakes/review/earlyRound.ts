@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { loadApplyContext, readerOf } from "../apply/context";
 import { INTAKE_APPLICATIONS_COLLECTION } from "../collections";
+import { applicationsStandOf } from "../stands";
 import { earlyRoundLines, type EarlyRoundLines } from "./earlyRoundWords";
 import { readRoleOnIntake } from "./world";
 
@@ -15,6 +16,13 @@ import { readRoleOnIntake } from "./world";
  * reading an application (`afterDeadline`, stamped on each when it was sent).
  * Nothing is stored for it.
  *
+ * "Rolling: {n} since." is said only while the intake is taking rolling
+ * applications, asked of the one answer every head takes for where the
+ * applications stand (`applicationsStandOf`, which says "Rolling
+ * applications" by the same rule): switched off, closed by its own closing
+ * day or its term, or never rolling, it is not said, and nothing since is
+ * counted.
+ *
  * Null for anybody who does not decide on the intake (asked of the term alone,
  * before anything else is read), for an intake with no deadline, and while the
  * deadline is still ahead. Staff only.
@@ -25,9 +33,10 @@ export async function readEarlyRound(db: Firestore, user: SessionUser, termId: s
   if (!opened || (opened.role !== "admin" && opened.role !== "lead")) return null;
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now, { withSets: false });
   if (!loaded.ok) return null;
-  const { entry } = loaded.context;
+  const { entry, view } = loaded.context;
   if (!entry.applyBy || now.getTime() <= entry.applyBy.getTime()) return null;
-  const [early, since] = await Promise.all([countSent(db, termId, intakeId, false), countSent(db, termId, intakeId, true)]);
+  const rolling = applicationsStandOf(view).stand === "rolling";
+  const [early, since] = await Promise.all([countSent(db, termId, intakeId, false), rolling ? countSent(db, termId, intakeId, true) : Promise.resolve(null)]);
   return earlyRoundLines({ early, since, applyBy: entry.applyBy, resultsBy: entry.resultsBy });
 }
 

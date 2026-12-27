@@ -8,7 +8,7 @@ import styles from "./outcome.module.css";
 /**
  * ONE OUTCOME, DRAWN AS THE CARD A PERSON MEETS: a place, a meeting, another
  * course, an invitation, the waiting list, not this time, or (with no card at
- * all) closed. A meeting with a day and a time shows them, in London time,
+ * all) closed. A place given back is the line that says so, and nothing more. A meeting with a day and a time shows them, in London time,
  * with the place or the link; the waiting list says what its email says, and
  * nothing more.
  *
@@ -31,14 +31,12 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
       return <p className={styles.closedLine}>{W.CLOSED_LINE}</p>;
 
     case "accept": {
-      // A place given back reads as it always has: the place's card and what they said.
+      // A place given back says what they told us and what became of the place, in the words that answer has always
+      // had, and nothing that says they are in.
       if (card.reply?.answer === "cannot") {
         return (
-          <section className={`${styles.card} ${styles.accept}`} aria-label={W.CHIP.accept}>
-            <Chip kind="Accept">{W.CHIP.accept}</Chip>
-            <h2 className={styles.title}>{W.ACCEPT_TITLE}</h2>
-            <p className={styles.body}>{W.acceptBody(card.course)}</p>
-            <OutcomeReply termId={termId} intakeId={intakeId} mode="accept" said={card.reply} />
+          <section className={styles.card}>
+            <p className={styles.said}>{W.saidCannot(card.reply.label, card.reply.placeGone === true)}</p>
           </section>
         );
       }
@@ -51,7 +49,8 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
           <p className={styles.lead}>{W.offerLead(offer.week1)}</p>
           {accepted ? <p className={styles.said}>{W.acceptedOn(accepted.on)}</p> : null}
           <div className={styles.promise}>
-            <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2>
+            {/* Somebody already placed in a group is promised no group "by email": this page has no words for their group yet. */}
+            {offer.groupsBy || !offer.inAGroup ? <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2> : null}
             <ol className={styles.steps}>
               {W.OFFER_STEPS.map((step, at) => (
                 <li key={at} className={styles.step}>

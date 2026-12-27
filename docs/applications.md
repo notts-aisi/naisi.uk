@@ -2986,14 +2986,28 @@ never reads a number of places.
 **A place offered before the groups are made.** Every place an intake sends is offered without a group: no offer
 names one yet. It PROMISES A DAY: the person's group's day, time and campus will be confirmed by the day the intake's
 groups go out, as its run stores it (`groupsGoOutOn`, set in Settings under Dates or on the Groups tab). With no such
-day, or one already gone in London, no place is sent, by one send or by "Send n now", and the refusal says to set it
-and where (`intakes/apply/offerDays.ts`, `offerPromise`). It may ask for AN ANSWER BY A DAY: the intake's
+day no place is sent, by one send or by "Send n now", and the refusal says to set it and where; with one already gone
+in London none is sent either, and the refusal says groups were due to go out on that day, sending nobody to move it,
+because the day is what everybody already offered was promised (`intakes/apply/offerDays.ts`, `offerPromise`). The
+day a place promised is copied onto the person's own `result.groupsBy` and onto its send's entry, so their page says
+the day THEY were promised whatever the intake's day becomes, and Settings says under that field how many places
+sent and not withdrawn promised the day stored now ("Changing this does not tell them."). It may ask for AN ANSWER BY A
+DAY: the intake's
 `offerReplyBy`, set on Ready to send through the intake's own settings route by the lead or an admin (never a day
 already gone), is copied at each send of a place onto the person's `result.replyBy` and onto that send's entry in
 `sent[]`, so changing it later leaves the places already sent as they were; with none set a place asks for none, and an
-invitation carries none. A send whose day to reply by has gone is refused. Nothing lapses on the day: an answer after
-it is taken. The send's entry also keeps the two days its email named (`groupsBy`, `week1`), so "Read the email" on
-the application shows the email exactly as it went, to the intake's deciders alone.
+invitation and a second place carry none. A send whose day to reply by has gone is refused. Nothing lapses on the
+day: an answer after it is taken, and once it has passed the person's page stops asking for it. The send's entry also
+keeps the days its email named (`groupsBy`, `week1`) and, for every place, the email's subject and plain-text part as
+the mail door was handed them (`subject`, `text`, drawn by `outcomeCopy` in `src/lib/email/intakeOutcome.ts`). "Read
+the email" on the application shows that copy, to the intake's deciders alone; a place sent before copies were kept
+is shown drawn from today's words, under the line "Sent before the site kept a copy. This is how that email reads
+today." "SEND THE EMAIL AGAIN" on a place never tells somebody a day that has passed or a day they were not told
+(`decide/resend.ts`, `decide/placeDays.ts`): an email whose claim was never let go may have reached them, so it goes
+with the days stored on its send, and is refused once its day to reply by or its promised day has passed; an email
+whose claim was let go told them nothing, so it goes with the days a first send would use today, refused as a first
+send is, and those become the days stored on it and on the person's result. An invitation a suggestion made is sent
+again only by an admin or the invited course's own lead, as it was sent at first.
 
 "OFFER AND SEND NOW" on one application decides a place and sends it in the one transaction of a send
 (`sendDecision` with `offerNow`, through `POST …/decide/send`), after a confirm that says they appear on People as
@@ -3006,7 +3020,8 @@ Ready to send, where an admin writes the message. The person is on People as Off
 The person's page for a place says when the course starts, the day their group is promised by with the two steps
 (accept, then check when they are free; the group email follows), the day to answer by, and two choices: "Accept my
 place", recorded as "I'm coming" is, and "Decline", today's "I can't make it", asked once more with its optional
-reason. Both choices in the email only OPEN that page: following a link records nothing, so a mail scanner answers
+reason. Somebody already placed in a group is promised no group "by email". After "Decline" the page says what they
+told us and nothing that says they are in or that applications are being read. Both choices in the email only OPEN that page: following a link records nothing, so a mail scanner answers
 for nobody. Nobody is given a seat in a group by any of it.
 
 WHO A SECOND PLACE IS FOR is one question (`intakes/heldAlongside.ts`, `isSecondPlaceBeside`), asked by every place
@@ -3014,7 +3029,8 @@ that decides it: planning an invitation, the decide panel's and Ready to send's 
 and the person's own yes to an invitation. Today it answers yes for any other intake of the term.
 
 The head of an intake's applications names the early round once the deadline has passed ("Early round: {n} sent by
-{day}. Decisions by {day}." then "Rolling: {n} since."), for its deciders, from the intake's dates and two counts
+{day}. Decisions by {day}." then, only while the intake takes rolling applications by the rule every head asks,
+`applicationsStandOf`, "Rolling: {n} since."), for its deciders, from the intake's dates and two counts
 (`intakes/review/earlyRound.ts`). Where one person's place and group stand, as the Offers view draws them, are two pure
 answers in `decide/offerStands.ts`; the group can only be "not told yet" until an offer can name one.
 

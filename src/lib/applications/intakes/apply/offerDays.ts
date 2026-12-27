@@ -10,10 +10,12 @@ import { formatRunStartShort } from "@/lib/courses/window";
  * to answer by (the one copied onto the person's result when it was sent).
  *
  * The day groups go out IS THE PROMISE. An offer is never sent without it,
- * and never with one already gone: `offerPromise` says so in one sentence a
- * sender can act on, and every writer that sends a place asks it. The
- * person's page asks `promisedGroupsDay`, which reads a day that has gone as
- * none, as every sentence naming that day does (`groupsGoOutDay`).
+ * and never with one already gone: `offerPromise` says so in one sentence,
+ * and every writer that sends a place asks it. The day a send promised is
+ * kept on the person's own result (`result.groupsBy`) and on the send's entry;
+ * the person's page asks `promisedGroupsDay` of the one on their result,
+ * which reads a day that has gone as none, as every sentence naming that day
+ * does (`groupsGoOutDay`).
  *
  * Pure, with no server import: the deciding package, the email and the
  * person's own page read the same days.
@@ -32,9 +34,12 @@ export type OfferDays = {
 export const SET_GROUPS_DAY_FIRST =
   "Set when groups go out, in Settings under Dates, before you send an offer: the email promises people their group by that day.";
 
-/** What a send of a place is refused with when that day has gone. */
-export const groupsDayGone = (day: string) =>
-  `The day groups go out, ${day}, has passed, so an offer can’t promise it. Change it in Settings under Dates, then send this again.`;
+/**
+ * What a send of a place is refused with when that day has gone, on every path that sends one (the first send, Send n
+ * now, sending the email again) and every screen that says why one cannot go. It does not send staff to move the day:
+ * the day is what everybody already offered was promised.
+ */
+export const groupsDayGone = (day: string) => `Groups were due to go out on ${day}, so a place can’t be offered without a group now.`;
 
 /** A civil date as the site says it, or "" for none. */
 const label = (key: string | null | undefined): string => (key && isValidDateKey(key) ? (formatRunStartShort(key) ?? "") : "");

@@ -133,6 +133,13 @@ export const INTERVIEW_TIME_GONE_RESEND = "That interview’s time has passed, s
 export const SENT_TOO_OFTEN = "This application has had twelve decisions sent. Ask an admin to look at the record.";
 /** An offer would ask to be answered by a day already gone in London: "The day to reply by, Fri 22 Jan, has passed. …" */
 export const replyByGone = (day: string) => `The day to reply by, ${day}, has passed. Change it on Ready to send, then send this again.`;
+/** A place's email that may already have reached the person is not sent again asking for a day that has gone. */
+export const replyByGoneResend = (day: string) => `That offer’s day to reply by, ${day}, has passed, so its email is not sent again.`;
+/**
+ * "Read the email" for a place sent before the site kept a copy of each one: the email is drawn from today's words,
+ * under this line.
+ */
+export const SENT_BEFORE_A_COPY = "Sent before the site kept a copy. This is how that email reads today.";
 export const DECIDED_OFFLINE = "This decision cannot be read, so it cannot be changed. Ask an admin.";
 export const SECOND_PLACE_ADMIN_ONLY = "This is a second place this term, which only an admin can send. An admin will send it.";
 export const NEEDS_THE_MESSAGE = "A second place goes with your message to them. Write it first.";

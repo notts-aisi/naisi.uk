@@ -118,6 +118,14 @@ export type ApplicationResult = {
    * one sent before places carried a day. Nothing lapses on it.
    */
   replyBy: string | null;
+  /**
+   * The day a place promised the person their group's day, time and campus
+   * by, a London civil date: the intake's day for its groups to go out as it
+   * stood when the place was sent. What their own page says, whatever that day
+   * becomes. Null for every other outcome, for a second place (its email names
+   * no day), and for a place sent before it was kept.
+   */
+  groupsBy: string | null;
 };
 
 /** What the person answered. */
@@ -217,10 +225,11 @@ export function readResult(v: unknown): ApplicationResult | null {
     suggestedIntake: outcome === "suggest" ? readSuggestion(v.suggestedIntake) : null,
     meeting: outcome === "interview" ? readMeeting(v.meeting) : null,
     replyBy: outcome === "accept" ? readReplyBy(v.replyBy) : null,
+    groupsBy: outcome === "accept" ? readReplyBy(v.groupsBy) : null,
   };
 }
 
-/** A day to reply by as stored: a real "YYYY-MM-DD", or null. */
+/** A day to reply by (or any other civil date a result keeps) as stored: a real "YYYY-MM-DD", or null. */
 export function readReplyBy(v: unknown): string | null {
   return typeof v === "string" && isValidDateKey(v) ? v : null;
 }

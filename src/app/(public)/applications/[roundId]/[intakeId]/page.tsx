@@ -28,7 +28,8 @@ import styles from "../../applications.module.css";
  * COMMITTEE WROTE. Once a send has written a readable `result` on the person's
  * own application, one card by outcome is drawn in the named place
  * (`OutcomeSlot`), above their answers; a `result` that cannot be read draws
- * nothing and the sentence stays. An invitation to an intake joined by
+ * nothing and the sentence stays. A place says it in its own head; a place
+ * they gave back says that alone, without the sentence. An invitation to an intake joined by
  * invitation has no application, so its page is the card alone.
  *
  * In `(public)` for the combined form's reason (a pending account must reach
@@ -145,6 +146,16 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
           {answers}
         </div>
       </section>
+    );
+  }
+  // A PLACE GIVEN BACK: what they told us, and nothing that says we are still reading or that they are in.
+  if (page.outcome?.kind === "accept") {
+    return shell(
+      <>
+        <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
+        {answers}
+      </>,
+      title,
     );
   }
   return shell(

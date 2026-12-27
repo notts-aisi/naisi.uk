@@ -9,7 +9,7 @@ import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
 import { promisedGroupsDay } from "./offerDays";
 import { sentLabelOf } from "./view";
-import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
@@ -20,9 +20,11 @@ import { formatRunStartShort } from "@/lib/courses/window";
  *
  * It reads the person's OWN record (the `result` a send wrote and the `reply`
  * they gave, both through the fail-closed readers in `./outcome.ts`) and, for a
- * suggestion, the other intake's term and switch, live. It reads nothing the
- * committee wrote, so `tests/applications-boundary.test.mjs` lets the page
- * import it. A `result` that cannot be read gives NO card.
+ * suggestion, the other intake's term and switch, live; for a place, their own
+ * seat on the run. It reads nothing the committee wrote, so
+ * `tests/applications-boundary.test.mjs` lets the page import it: what a place
+ * promised is copied onto the person's own result when it is sent. A `result`
+ * that cannot be read gives NO card.
  *
  * Every field is written out here, one by one: what leaves this file is what
  * the screens may be handed as props, and nothing else of the record does.
@@ -70,11 +72,13 @@ export type MeetingShown = {
 /**
  * A place, offered before the groups are made: the first name on the person's application, and the days as the site
  * says them in London. `week1` is when the course starts ("Mon 15 Feb"), null with no first day set; `groupsBy` is the
- * day their group's day, time and campus will be confirmed by (the day the intake's groups go out, as its run says it
- * now), null with none set or once it has gone; `replyBy` is the day to answer by that was sent with the place, null
- * when it asked for none.
+ * day their group's day, time and campus will be confirmed by, as THEIR place promised it (kept on their own result
+ * when it was sent), null when it promised none or once that day has gone; `replyBy` is the day to answer by that was
+ * sent with the place, null when it asked for none or once that day has gone (nothing lapses: both choices stay, and
+ * the page asks as it does with no day). `inAGroup` is true once they hold a seat in one of the run's groups (staff
+ * placed them): the page then promises no group "by email".
  */
-export type OfferShown = { firstName: string; week1: string | null; groupsBy: string | null; replyBy: string | null };
+export type OfferShown = { firstName: string; week1: string | null; groupsBy: string | null; replyBy: string | null; inAGroup: boolean };
 
 export type OutcomeCard =
   | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown }
@@ -126,6 +130,18 @@ async function suggestedCourse(db: Firestore, uid: string, termId: string, intak
 /** A civil date as the site says it, or null. */
 const dayLabel = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
 
+/**
+ * Whether the person holds a seat in one of the run's groups: their own seat on the run (`courseEnrolments`, one
+ * document, theirs), a learner's, taking part or finished, with a group.
+ */
+async function holdsASeat(db: Firestore, runId: string | null, uid: string): Promise<boolean> {
+  if (!runId || !isId(runId) || !isIdPart(uid)) return false;
+  const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
+  if (!snap.exists) return false;
+  const seat = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
+  return seat.uid === uid && seat.role === "learner" && (seat.status === "active" || seat.status === "completed") && seat.groupId !== null;
+}
+
 /** The first word of the name on the person's own application: what their page greets them by. */
 const firstNameOf = (displayName: string) => displayName.trim().split(/\s+/)[0] ?? "";
 
@@ -146,17 +162,20 @@ export async function readOutcomeCard(
   if (!result) return null;
   switch (result.outcome) {
     case "accept": {
-      // The day groups go out, as the intake's run says it now: what the person's group is promised by.
-      const groupsGoOutOn = runId && isId(runId) ? await readGroupsGoOut(db, runId) : null;
+      // The days THIS place was sent with, from the person's own result: the day their group was promised by and the
+      // day to answer by, each said only while it is still to come.
+      const today = londonDateKey(now);
+      const reply = await said(db, application, runId);
       return {
         kind: "accept",
         course,
-        reply: await said(db, application, runId),
+        reply,
         offer: {
           firstName: firstNameOf(application.displayName),
           week1: dayLabel(week1),
-          groupsBy: promisedGroupsDay(groupsGoOutOn, londonDateKey(now)),
-          replyBy: dayLabel(result.replyBy),
+          groupsBy: promisedGroupsDay(result.groupsBy, today),
+          replyBy: result.replyBy && result.replyBy >= today ? dayLabel(result.replyBy) : null,
+          inAGroup: reply?.answer === "cannot" ? false : await holdsASeat(db, runId, application.uid),
         },
       };
     }
