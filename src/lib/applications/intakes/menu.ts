@@ -66,6 +66,8 @@ export function intakesListedFor(user: SessionUser, read: TermRead, now: Date): 
     if (!entry || entry.closed) continue;
     const role = roleOnIntake(user, { termId: term.round.id, intakeId, leadUid: entry.leadUid, reviewerUids: entry.reviewerUids });
     if (!role) continue;
+    // A course people join by invitation takes no applications, so its reviewer has nothing of it to open.
+    if (role === "reviewer" && entry.joinMode === "invitation") continue;
     // The run is not read: whether people can apply is the intake's switch and dates alone.
     const status = intakeViewOf(read, intakeId, null, now)?.status ?? "closed";
     out.push({

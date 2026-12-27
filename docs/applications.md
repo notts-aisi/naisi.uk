@@ -3077,7 +3077,10 @@ Its number is the menu's "Review N" for the reader, and so is the To review numb
 three come from ONE KEPT READING, the copy the menu keeps for a minute per reader and intake
 (`keptIntakeWaiting`, through `reviewCountFor` in `review/applicationsCounts.ts`), asked only while the intake
 takes applications (`reviewIsCounted`). Neither the head nor a page reads the intake's applications for that
-number outside that reading. Each number stays as it was drawn until the page, or the head, is drawn again:
+number outside that reading. The head does read applications for its line, as it did before the tab was one:
+past the day to apply by and before the early decisions go out (the stage `rolling`), it reads the applications
+that hold a place (`readPlaceHolders`, in `home/standing.ts`) to say how many places are offered, and the early
+round's count. Each number stays as it was drawn until the page, or the head, is drawn again:
 moving between the intake's pages draws the page again and not the head. Each of the four pages draws one row of
 views for the intake's deciders (`ApplicationsViews`, the kit's `ViewLinks`): To review (`review?view=mine`), All
 applications (`review?view=all`), Ready to send, Offers, Email by stage (`review?view=emails`) and Questions

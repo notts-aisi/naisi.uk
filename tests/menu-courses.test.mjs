@@ -659,6 +659,17 @@ describe("4. the intakes under Courses, as every kind of reader", () => {
     assert.equal((await menuAs("tess"))[0].programmes[0].review, 2);
   });
 
+  test("a reviewer of a course people join by invitation is shown no entry for it: it has no Review to open", async () => {
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.reviewerUids`]: ["lloyd"] });
+    assert.deepEqual((await menuAs("lloyd"))[0].programmes.map((p) => p.href), [`${HUB}/${INTAKE}/review`, `${HUB}/${INTAKE_TWO}/review`]);
+    globalThis.__menuCache.store.clear();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE_TWO}.joinMode`]: "invitation" });
+    assert.deepEqual((await menuAs("lloyd"))[0].programmes.map((p) => p.href), [`${HUB}/${INTAKE}/review`]);
+    // Its lead and an admin keep its entry, at its own address.
+    assert.ok((await menuAs("nadia"))[0].programmes.some((p) => p.href === `${HUB}/${INTAKE_TWO}`));
+    assert.ok((await menuAs("zach"))[0].programmes.some((p) => p.href === `${HUB}/${INTAKE_TWO}`));
+  });
+
   test("nobody is shown an intake they are not on: a member, another course's lead, a committee member on nothing", async () => {
     for (const uid of ["nobody", "claudia", "yusuf"]) assert.deepEqual(await menuAs(uid), [], uid);
   });
