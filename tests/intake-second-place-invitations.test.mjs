@@ -17,7 +17,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -60,8 +60,8 @@ function seed({ over = {}, holds = true } = {}) {
   base[settingsPath(INTAKE_TWO)] = tested(INTAKE_TWO);
   base[`users/cora`] = userDoc(CAST.cora);
   for (const uid of ["nadia", "tess"]) base[`users/${uid}`] = base[`users/${uid}`] ?? userDoc(CAST[uid]);
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
-  base[`courseRuns/${RUN_TWO}`] = { ...base[`courseRuns/${RUN_TWO}`], status: "running" };
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
+  base[`courseRuns/${RUN_TWO}`] = { ...base[`courseRuns/${RUN_TWO}`], status: "running", groupsGoOutOn: GROUPS_OUT };
   if (holds) base[appPath("bea", INTAKE)] = sentApp("bea", INTAKE, { result: result("accept") });
   return { ...base, ...over };
 }

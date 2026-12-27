@@ -64,6 +64,11 @@ const setDoc = (scope, label, questions, over = {}) => ({
   ...over,
 });
 
+/**
+ * The day the intake's groups go out, as its run stores it: a place's email promises it, and a place is never sent
+ * without one. Far ahead of every clock these suites read (their fixed days and the machine's own), so it never passes.
+ */
+export const GROUPS_OUT = "2099-01-28";
 export const setPath = (id) => `admissionRounds/${TERM}/questionSets/${id}`;
 export const settingsPath = (intakeId) => `intakeSettings/${TERM}__${intakeId}`;
 export const appPath = (uid, intakeId = INTAKE) => `intakeApplications/${TERM}__${intakeId}__${uid}`;

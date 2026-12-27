@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INTAKE, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
@@ -44,7 +44,7 @@ function fresh() {
     termId: TERM, intakeId: INTAKE, reviewMode: "everyone", reviewsNeeded: 1, batches: [], questionsLockedAt: null, outcomeWording: {},
     emailTests: { accept: { byUid: "zach", at: new Date(), wording: testLib.outcomeWordingFingerprint("accept", { outcomeWording: {} }) } },
   };
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   reset(base);
 }
 

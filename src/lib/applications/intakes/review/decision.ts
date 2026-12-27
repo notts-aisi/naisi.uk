@@ -1,6 +1,6 @@
 import "server-only";
 import { isId } from "../../keys";
-import { readMeeting, type ResultMeeting } from "../apply/outcome";
+import { readMeeting, readReplyBy, type ResultMeeting } from "../apply/outcome";
 import { parseIntakeApplicationId } from "../collections";
 
 /**
@@ -55,9 +55,21 @@ export type DecisionMeeting = ResultMeeting & { byUid: string };
 /**
  * One send of the decision to the applicant: when, by whom, and what it was. An interview's send also keeps its day,
  * time and place or link (`meeting`), and `moved` when it changed the time of an interview still open, so the history
- * says every time a person was given and who gave it.
+ * says every time a person was given and who gave it. A place's send keeps the day it asked to be answered by
+ * (`replyBy`, a civil date), or null when it asked for none, and the two days its email named as they stood when it
+ * went (`groupsBy`, the day the group was promised by; `week1`, when week 1 starts, null when none was set), so the
+ * email can be read again exactly as it was sent. Every other send carries none of the three.
  */
-export type DecisionSend = { at: Date | null; byUid: string; outcome: DecisionOutcome | null; meeting: ResultMeeting | null; moved: boolean };
+export type DecisionSend = {
+  at: Date | null;
+  byUid: string;
+  outcome: DecisionOutcome | null;
+  meeting: ResultMeeting | null;
+  moved: boolean;
+  replyBy: string | null;
+  groupsBy: string | null;
+  week1: string | null;
+};
 
 /**
  * One reversal of a sent decision: when, by whom, and why, and the message to
@@ -135,7 +147,17 @@ function readSends(v: unknown): DecisionSend[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, DECISION_LIMITS.maxSent).map((entry) => {
     const raw = asRecord(entry);
-    return { at: tsToDate(raw.at), byUid: isId(raw.byUid) ? raw.byUid : "", outcome: readOutcome(raw.outcome), meeting: readMeeting(raw.meeting), moved: raw.moved === true };
+    const outcome = readOutcome(raw.outcome);
+    return {
+      at: tsToDate(raw.at),
+      byUid: isId(raw.byUid) ? raw.byUid : "",
+      outcome,
+      meeting: readMeeting(raw.meeting),
+      moved: raw.moved === true,
+      replyBy: outcome === "accept" ? readReplyBy(raw.replyBy) : null,
+      groupsBy: outcome === "accept" ? readReplyBy(raw.groupsBy) : null,
+      week1: outcome === "accept" ? readReplyBy(raw.week1) : null,
+    };
   });
 }
 

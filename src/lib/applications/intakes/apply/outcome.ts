@@ -1,5 +1,6 @@
 import { answerLinkTarget } from "@/lib/answers/answerLink";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import { isValidDateKey } from "@/lib/courses/weekPlan";
 import { isId } from "../../keys";
 import { isIdPart } from "../collections";
 
@@ -49,6 +50,20 @@ export const WAITING_LIST_WE_WILL_EMAIL = "If we can offer you one, we’ll emai
 /** An interview with a day and a time: its first line, in the email and on the page. */
 export const INTERVIEW_FIRST = "Thank you for applying. We’d like to talk to you before we decide:";
 
+/**
+ * A PLACE OFFERED BEFORE THE GROUPS ARE MADE: the sentences its email and the
+ * person's own page share, written here once so the two cannot drift. The
+ * days in them are the intake's own, said in London ("Wed 3 Feb").
+ */
+export const OFFER_WELCOME = "We’d love you to join us.";
+/** "Your group’s day, time and campus will be confirmed by", before the day. */
+export const OFFER_CONFIRMED_BY = "Your group’s day, time and campus will be confirmed by";
+/** "Please answer by Wed 27 Jan." */
+export const answerBy = (day: string) => `Please answer by ${day}.`;
+/** The two choices on a place offered without a group, in the email and on the page. */
+export const ACCEPT_MY_PLACE = "Accept my place";
+export const DECLINE_THE_PLACE = "Decline";
+
 /** How an interview is held: in a room the decider names, or remotely by a link they paste. */
 export type MeetingMode = "in-person" | "remote";
 
@@ -96,6 +111,13 @@ export type ApplicationResult = {
   suggestedIntake: SuggestedIntakeRef | null;
   /** An interview's day, time and place or link; null for every other outcome and for an interview sent with a booking link. */
   meeting: ResultMeeting | null;
+  /**
+   * The day a place was sent asking to be answered by, a London civil date
+   * ("2027-01-27"), copied from the intake's setting when it was sent. Null
+   * for every other outcome, for a place sent with no such day set, and for
+   * one sent before places carried a day. Nothing lapses on it.
+   */
+  replyBy: string | null;
 };
 
 /** What the person answered. */
@@ -194,7 +216,13 @@ export function readResult(v: unknown): ApplicationResult | null {
     bookingLink: readBookingLink(v.bookingLink),
     suggestedIntake: outcome === "suggest" ? readSuggestion(v.suggestedIntake) : null,
     meeting: outcome === "interview" ? readMeeting(v.meeting) : null,
+    replyBy: outcome === "accept" ? readReplyBy(v.replyBy) : null,
   };
+}
+
+/** A day to reply by as stored: a real "YYYY-MM-DD", or null. */
+export function readReplyBy(v: unknown): string | null {
+  return typeof v === "string" && isValidDateKey(v) ? v : null;
 }
 
 /**

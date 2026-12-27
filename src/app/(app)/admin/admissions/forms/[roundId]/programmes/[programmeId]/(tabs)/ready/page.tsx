@@ -1,4 +1,6 @@
 import ReadyToSendScreen from "@/features/applications/intakeReview/ReadyToSendScreen";
+import EarlyRoundHead from "@/features/applications/intakeReview/EarlyRoundHead";
+import { readEarlyRound } from "@/lib/applications/intakes/review/earlyRound";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
 import { readReadyToSend } from "@/lib/applications/intakes/decide/read";
@@ -16,7 +18,10 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * is no programme here", as before.
  *
  * Server-rendered on the Admin SDK for its first view, through the reader the
- * GET route uses, which asks who the caller is on THIS intake. THIS PAGE IS
+ * GET route uses, which asks who the caller is on THIS intake. Above it, once
+ * the early deadline has passed, the early round is named: how many were sent
+ * by the deadline, when their decisions are due, and how many since
+ * (`readEarlyRound`). THIS PAGE IS
  * NOT UNDER THE "ONE ADMIN USES A PAGE AT A TIME" LEASE, as the review pages
  * are not (`src/features/admin/leaseExempt.ts`): every write goes through a
  * route that asks again inside its transaction.
@@ -38,5 +43,12 @@ export default async function IntakeReadyPage({ params }: { params: Promise<{ ro
     return <NoProgrammeHere roundId={roundId} />;
   }
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}`;
-  return <ReadyToSendScreen paths={{ api: `/api/admissions/${base}/decide`, page: `/admin/admissions/${base}/ready` }} initial={first.value} />;
+  // The early round, named, once its deadline has passed.
+  const early = await readEarlyRound(db, user, roundId, programmeId, new Date());
+  return (
+    <>
+      {early ? <EarlyRoundHead lines={early} /> : null}
+      <ReadyToSendScreen paths={{ api: `/api/admissions/${base}/decide`, page: `/admin/admissions/${base}/ready` }} initial={first.value} />
+    </>
+  );
 }

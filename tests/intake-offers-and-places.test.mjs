@@ -35,7 +35,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INTAKE, INTAKE_TWO, OWN_A, SHARED_A, TERM, appPath, applySeed, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, SHARED_A, TERM, appPath, applySeed, settingsPath, words } from "./lib/intakeApplyWorld.mjs";
 import { CAST, COURSE, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -96,7 +96,7 @@ function seed({ status = "draft", places = 24, over = {}, intake = {}, without =
   for (const uid of Object.keys(NAMES)) if (!without.includes(uid)) base[appPath(uid)] = sentApp(uid);
   base[settingsPath(INTAKE)] = tested(INTAKE);
   for (const uid of ["cora", "dina"]) base[`users/${uid}`] = userDoc(CAST[uid]);
-  base[runPath()] = runDoc({ label: "Spring 2027", status, startDate: "2027-02-01" });
+  base[runPath()] = runDoc({ label: "Spring 2027", status, startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return { ...base, ...over };
 }
 
@@ -220,7 +220,7 @@ describe("2. an offer never starts a run, and any decider sends one", () => {
       { kind: "week", weekNumber: 1, weekId: "w02" },
       { kind: "week", weekNumber: 2, weekId: "w01" },
     ];
-    reset(seed({ over: { [runPath()]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01", weekPlan: drifted }) } }));
+    reset(seed({ over: { [runPath()]: runDoc({ label: "Spring 2027", status: "draft", startDate: "2027-02-01", weekPlan: drifted, groupsGoOutOn: GROUPS_OUT }) } }));
     await decide("tess", "bea");
     const refused = await send("tess", "bea");
     assert.equal(refused.status, 409);

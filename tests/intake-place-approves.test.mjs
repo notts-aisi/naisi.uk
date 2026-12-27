@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { join as joinPath } from "node:path";
-import { INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -71,7 +71,7 @@ function seed(over = {}) {
   // Wen has confirmed her university email (the world's own leaves it unchecked); Wen Two has not.
   base["users/wen"].profile.uniEmailVerifiedAt = AT;
   base["users/wen2"].profile.uniEmailVerifiedAt = null;
-  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  base[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   return { ...base, ...over };
 }
 const fresh = (over) => reset(seed(over));

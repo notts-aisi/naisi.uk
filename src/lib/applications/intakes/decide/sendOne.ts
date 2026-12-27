@@ -3,6 +3,8 @@ import { FieldValue, type DocumentReference, type Firestore } from "firebase-adm
 import { isReviewable } from "../apply/model";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { sendIntakeOutcome } from "@/lib/email/intakeOutcome";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
 import type { SessionUser } from "@/lib/firebase/session";
 import { own } from "../../keys";
 import { formRef } from "../../repo";
@@ -18,8 +20,10 @@ import { finalWasSent, interviewIsOpen, pendingOutcome, readDecisionFacts } from
 import { applyHandOver, planHandOver } from "./handOver";
 import { applyInvitation, planInvitation, type InvitationPlan } from "./invite";
 import {
+  ALREADY_SENT_NO_CHANGE,
   COULD_NOT_SEND_DECISION,
   DECIDED_OFFLINE,
+  FINAL_AFTER_MET,
   EMAIL_KIND_OF,
   MAX_SENDS,
   NEEDS_THE_MESSAGE,
@@ -31,6 +35,7 @@ import {
   SECOND_PLACE_ADMIN_ONLY,
   SENT_TOO_OFTEN,
   overPlacesQuestion,
+  replyByGone,
   testFirst,
   type DecideOutcome,
   type OverPlaces,
@@ -38,8 +43,10 @@ import {
 import { outcomeTestIsCurrent } from "./outcomeTest";
 import { countPlaces, overPlaces, readPlaceHolders } from "./places";
 import { holdsAPlace } from "./state";
+import { isSecondPlaceBeside } from "../heldAlongside";
 import { OUTCOME_KIND_LABEL, type OutcomeEmailKind } from "./words";
 import type { ResultMeeting } from "../apply/outcome";
+import { offerPromise, type OfferDays } from "../apply/offerDays";
 import type { IntakeDecisionDoc } from "../review/decision";
 import type { Done, Refusal } from "./store";
 
@@ -65,6 +72,10 @@ import type { Done, Refusal } from "./store";
  *    on another intake of the term) and the caller is not an admin, or the
  *    admin has not written their message;
  *  - it is an accept and the person cannot be handed onto the intake's run;
+ *  - it is an accept and the intake has no day for its groups to go out, or
+ *    that day has gone in London: the offer promises it, so with none it
+ *    says to set it and where (`../apply/offerDays.ts`);
+ *  - it is an accept and the day to reply by set for offers has gone;
  *  - it is an accept, the intake has a number of places, the places held
  *    with this one would go past it, and the caller has not said yes to
  *    that (`confirmOverPlaces`). The refusal carries the two numbers, and the
@@ -73,6 +84,12 @@ import type { Done, Refusal } from "./store";
  *    meet: whichever commits second has read the first one's result and is
  *    asked.
  *
+ * OFFER AND SEND NOW (`offerNow`) is a place decided and sent in this same
+ * transaction, from one application's page: it may be chosen where the
+ * decide panel could choose a place (`offerNowRefusal`), it replaces whatever
+ * was decided and waiting or on hold, and every refusal above is asked of it
+ * exactly as of any send. Refused, nothing is decided either.
+ *
  * ANY DECIDER'S ACCEPTANCE IS SENT, the first or not, an admin's or the
  * lead's (a second place stays an admin's). Sending one never starts the
  * course's run and never closes applications: a run still a draft moves on to
@@ -80,7 +97,9 @@ import type { Done, Refusal } from "./store";
  *
  * It then writes TOGETHER: the decision (`sentAt`, `sentByUid`, one entry in
  * `sent`) and the person's `result`, and for an accept the hand-over onto the
- * run (`./handOver.ts`).
+ * run (`./handOver.ts`). An accept carries the intake's day to reply by as it
+ * is set now (`offerReplyBy`), on that entry and on the result, and is refused
+ * when that day has already gone in London; with none set it asks for none.
  *
  * THE EMAIL goes AFTER the commit, once, behind a claimed marker
  * (`./emailMarker.ts`). A person whose application is declined is sent
@@ -121,6 +140,8 @@ export type SentDecision = {
   senderName?: string;
   /** The interview changes the day, time or place of one still open. */
   moved?: true;
+  /** A place's days, as its email says them: when week 1 starts, the day the group is promised by, the day to answer by. */
+  offer?: OfferDays;
   /** A reversal only: whether a place on the run was given back (false: there was none to give). */
   placeGivenBack?: boolean;
   /**
@@ -169,7 +190,7 @@ export async function sendDecision(
   termId: string,
   intakeId: string,
   uid: string,
-  input: { message: string; confirmOverPlaces?: boolean },
+  input: { message: string; confirmOverPlaces?: boolean; offerNow?: boolean },
   now: Date = new Date(),
 ): Promise<Done<SentDecision> | SendRefusal> {
   if (!isIdPart(uid) || !isIdPart(intakeId)) return { ok: false, status: 404, error: NOT_FOUND_ERROR };
@@ -186,15 +207,26 @@ export async function sendDecision(
     if (closed) return refuse(409, closed);
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
-    if (!decision) return refuse(409, NOTHING_DECIDED);
-    if (decision.unreadable) return refuse(409, DECIDED_OFFLINE);
-    const pending = pendingOutcome(decision);
-    if (pending === null) return refuse(409, decision.wasSent ? NOTHING_TO_SEND : NOTHING_DECIDED);
+    // OFFER AND SEND NOW decides a place and sends it in this one transaction, where choosing a place could be made:
+    // never after something final went, and after an interview only once they have met. Whatever was decided and
+    // waiting, or on hold, is replaced by the place. Every check below is a send's, asked exactly as for any send.
+    const offerNow = input.offerNow === true;
+    if (offerNow) {
+      const why = offerNowRefusal(decision);
+      if (why) return refuse(409, why);
+    } else {
+      if (!decision) return refuse(409, NOTHING_DECIDED);
+      if (decision.unreadable) return refuse(409, DECIDED_OFFLINE);
+    }
+    const pending = offerNow ? "accept" : pendingOutcome(decision);
+    if (pending === null) return refuse(409, decision?.wasSent ? NOTHING_TO_SEND : NOTHING_DECIDED);
     const outcome = pending as DecideOutcome;
+    const sentBefore = decision?.sent.length ?? 0;
+    const reversalsBefore = decision?.reversals.length ?? 0;
     // The record keeps twelve sends, and its email markers are numbered by them, so a thirteenth is refused.
-    if (sendsStored(facts.decisionRaw, decision.sent.length) >= MAX_SENDS) return refuse(409, SENT_TOO_OFTEN);
+    if (sendsStored(facts.decisionRaw, sentBefore) >= MAX_SENDS) return refuse(409, SENT_TOO_OFTEN);
     // A result is only ever written by a send, so one with nothing sent behind it cannot be read as fresh.
-    if (app.resultWasSent && decision.sent.length === 0) return refuse(409, NOTHING_TO_SEND);
+    if (app.resultWasSent && sentBefore === 0) return refuse(409, NOTHING_TO_SEND);
 
     // Whether this accept is a second place: the person already holds one on another intake of this term.
     let secondPlace = false;
@@ -202,7 +234,7 @@ export async function sendDecision(
       const others = await tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid));
       for (const doc of others.docs) {
         const read = normaliseIntakeApplication(doc.id, doc.data());
-        if (read && read.intakeId !== intakeId && read.uid === uid && holdsAPlace(read)) secondPlace = true;
+        if (read && read.uid === uid && holdsAPlace(read) && isSecondPlaceBeside({ termId, intakeId }, read)) secondPlace = true;
       }
     }
     const message = input.message.trim();
@@ -211,7 +243,7 @@ export async function sendDecision(
       if (!message) return refuse(400, NEEDS_THE_MESSAGE);
     }
 
-    const suggested = outcome === "suggest" ? decision.suggestedIntake : null;
+    const suggested = outcome === "suggest" && decision ? decision.suggestedIntake : null;
     const otherEntry = suggested && suggested.termId === termId ? own(facts.term.programmes, suggested.intakeId) : undefined;
     if (outcome === "suggest" && !otherEntry) return refuse(409, NOTHING_TO_SEND);
 
@@ -243,6 +275,16 @@ export async function sendDecision(
     const plan = outcome === "accept" ? await planHandOver(db, tx, termId, intakeId, entry, uid, now) : null;
     if (plan && !plan.ok) return refuse(409, plan.error);
 
+    // THE DAY TO REPLY BY: a place asks for the intake's day as it is set now, copied onto this send and onto the
+    // person's own result, so a later change of the setting leaves this offer as it was sent. A day already gone in
+    // London is never asked for. Every other outcome carries none.
+    const replyBy = outcome === "accept" ? (settings?.offerReplyBy ?? null) : null;
+    if (replyBy && replyBy < londonDateKey(now)) return refuse(409, replyByGone(formatRunStartShort(replyBy) ?? replyBy));
+    // THE PROMISE: a place names the day its group's day, time and campus will be confirmed by, the day the intake's
+    // groups go out, as its run stores it. With no such day, or one already gone in London, nothing is sent.
+    const promise = plan && plan.ok ? offerPromise({ week1: entry.week1, groupsGoOutOn: plan.read.run.groupsGoOutOn, replyBy }, londonDateKey(now)) : null;
+    if (promise && !promise.ok) return refuse(409, promise.error);
+
     // PLACES, COUNTED, in this transaction: an acceptance that would take the places held past the number set is
     // asked about first, whoever sends it. Everybody else's applications are counted, and this one is added.
     if (outcome === "accept" && entry.places !== null && input.confirmOverPlaces !== true) {
@@ -252,19 +294,54 @@ export async function sendDecision(
     }
 
     // Everything is read; now write, together.
-    const words = secondPlace ? message : decision.message;
-    const bookingLink = outcome === "interview" ? decision.bookingLink : "";
+    const words = secondPlace ? message : offerNow || !decision ? "" : decision.message;
+    const bookingLink = outcome === "interview" && decision ? decision.bookingLink : "";
     const sentList = [
       ...sendHistory(decision),
-      { at: now, byUid: actor.uid, outcome, ...(secondPlace || invitation?.secondPlace ? { second: true } : {}) },
+      {
+        at: now,
+        byUid: actor.uid,
+        outcome,
+        ...(secondPlace || invitation?.secondPlace ? { second: true } : {}),
+        ...(replyBy ? { replyBy } : {}),
+        // The two days the place's email names, as they stand now, so it can be read again exactly as it went.
+        ...(promise && promise.ok && plan && plan.ok ? { groupsBy: plan.read.run.groupsGoOutOn, ...(entry.week1 ? { week1: entry.week1 } : {}) } : {}),
+      },
     ];
-    tx.update(facts.decisionRef, {
-      sentAt: now,
-      sentByUid: actor.uid,
-      sent: sentList,
-      ...(outcome === "interview" ? { "interview.invitedAt": now } : {}),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+    if (offerNow) {
+      // Decided and sent at once: the decision is the place, by this decider, now, with what a decision is made with.
+      tx.set(
+        facts.decisionRef,
+        {
+          ...(decision
+            ? {}
+            : { reversals: [], interview: { invitedAt: null, metAt: null, notes: "" }, createdAt: FieldValue.serverTimestamp() }),
+          termId,
+          intakeId,
+          uid,
+          outcome: "accept",
+          hold: null,
+          message: "",
+          bookingLink: "",
+          suggestedIntake: null,
+          decidedByUid: actor.uid,
+          decidedAt: now,
+          sentAt: now,
+          sentByUid: actor.uid,
+          sent: sentList,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } else {
+      tx.update(facts.decisionRef, {
+        sentAt: now,
+        sentByUid: actor.uid,
+        sent: sentList,
+        ...(outcome === "interview" ? { "interview.invitedAt": now } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
     tx.update(facts.appRef, {
       result: {
         outcome,
@@ -272,6 +349,7 @@ export async function sendDecision(
         message: outcome === "decline" || outcome === "not-this-time" ? "" : words,
         bookingLink: bookingLink || null,
         suggestedIntake: suggested,
+        ...(replyBy ? { replyBy } : {}),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -303,11 +381,12 @@ export async function sendDecision(
         bookingLink,
         otherCourse: otherEntry?.name ?? "",
         wording: invitation ? (invitation.settings.outcomeWording[invitation.secondPlace ? "second-place" : "invitation"] ?? null) : kind && settings ? (settings.outcomeWording[kind] ?? null) : null,
-        marker: `emails.s${decision.reversals.length}_${decision.sent.length}`,
+        marker: `emails.s${reversalsBefore}_${sentBefore}`,
         handedOver,
         ...(approval === "unconfirmed" ? { accountStillWaiting: true as const } : {}),
         ...(invitation && suggested ? { linkIntakeId: suggested.intakeId } : {}),
-        ...(kind === "waiting-list" ? { firstName: firstNameOf(app.displayName) } : {}),
+        ...(kind === "waiting-list" || kind === "accept" ? { firstName: firstNameOf(app.displayName) } : {}),
+        ...(promise && promise.ok ? { offer: promise.days } : {}),
       },
     };
   });
@@ -325,7 +404,24 @@ export function sendHistory(decision: Pick<IntakeDecisionDoc, "sent"> | null): R
     outcome: each.outcome,
     ...(each.meeting ? { meeting: { at: each.meeting.at, mode: each.meeting.mode, place: each.meeting.place, link: each.meeting.link } } : {}),
     ...(each.moved ? { moved: true } : {}),
+    ...(each.replyBy ? { replyBy: each.replyBy } : {}),
+    ...(each.groupsBy ? { groupsBy: each.groupsBy } : {}),
+    ...(each.week1 ? { week1: each.week1 } : {}),
   }));
+}
+
+/**
+ * Why a place cannot be decided and sent at once ("Offer and send now"), asked of the decision as the transaction read
+ * it; null when it can. The rules of choosing a place on the decide panel (`./store.ts`): never once something final has
+ * gone, and after an interview only once they have met. Nothing decided, something waiting, on hold, or the waiting
+ * list are all places a place can be offered from.
+ */
+export function offerNowRefusal(decision: IntakeDecisionDoc | null): string | null {
+  if (!decision) return null;
+  if (decision.unreadable) return DECIDED_OFFLINE;
+  if (finalWasSent(decision)) return ALREADY_SENT_NO_CHANGE;
+  if (interviewIsOpen(decision) && !decision.interview.metAt) return FINAL_AFTER_MET;
+  return null;
 }
 
 /** How many sends the stored record holds, readable or not: what refuses a thirteenth. */
@@ -379,6 +475,7 @@ export async function deliverSentDecision(
       meeting: sent.meeting,
       senderName: sent.senderName,
       moved: sent.moved === true,
+      offer: sent.offer ?? null,
     });
     if (result.delivered.length > 0) {
       // It went: from here the claim is never let go, whatever happens to the finish writes (an account id is logged, never an address).

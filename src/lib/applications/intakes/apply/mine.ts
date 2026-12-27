@@ -16,6 +16,7 @@ import { sentLabelOf } from "./view";
 import { termRefusesWrites } from "../writable";
 import { intakeTaking } from "./window";
 import { HAVE_CLOSED } from "./model";
+import type { ShownCrest } from "@/lib/crests/resolve";
 
 /**
  * WHAT A PERSON READS OF THEIR OWN APPLICATIONS: the one line each on
@@ -171,6 +172,8 @@ export type OwnApplicationPage =
       acceptsAccess: boolean;
       /** What a send said to this person, or null while we are reading (and for a result nobody can read). */
       outcome: OutcomeCard | null;
+      /** The course's crest as the intake's page shows it (the resolver's answer), or null for the NAISI emblem: drawn beside its name on a place. */
+      shownCrest: ShownCrest;
     }
   | {
       /** An invitation to an intake joined by invitation: no application, only the card. */
@@ -234,7 +237,7 @@ export async function loadOwnApplicationPage(
   // An invitation to an intake joined by invitation: the person has no application, so there is
   // nothing to read back, only what they were sent. A result nobody can read is no invitation.
   if (application.via === "invitation") {
-    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now);
+    const outcome = await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1);
     if (!outcome || outcome.kind !== "invitation") return { state: "missing" };
     return { state: "invited", course: ctx.entry.name, term: ctx.term.round.label, outcome };
   }
@@ -265,7 +268,8 @@ export async function loadOwnApplicationPage(
       ...(fit.strays.length > 0 ? { strayAnswers: fit.strays } : {}),
       hadWeek: snapshot?.availability !== null && snapshot?.availability !== undefined,
       acceptsAccess: termRefusesWrites(ctx.stored) === null,
-      outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now),
+      outcome: await readOutcomeCard(db, application, ctx.entry.name, ctx.entry.runId, now, ctx.entry.week1),
+      shownCrest: ctx.view.crest,
     };
   }
 

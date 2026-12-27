@@ -218,6 +218,108 @@
   text-underline-offset: 3px;
 }
 
+/* === A place offered before the groups are made ===
+   Drawn on the page's own ground, as the board draws it: the lead,
+   one box with the day the group is promised by and the two steps,
+   the day to answer by, and the two choices full width. */
+
+.offer {
+  align-items: stretch;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.promise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.promiseTitle {
+  margin: 0;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.stepNumber {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.answerBy {
+  color: var(--color-text);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.choices > .primary,
+.choices > .secondary {
+  width: 100%;
+  min-height: 48px;
+}
+
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondary:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+
 /* === Giving the place back === */
 
 .ask {
@@ -276,6 +378,12 @@
 @media (max-width: 48rem) { /* --bp-md */
   .card {
     padding: var(--space-5);
+  }
+  .offer {
+    padding: 0;
+  }
+  .promise {
+    padding: var(--space-4);
   }
 }
 

@@ -42,15 +42,20 @@ type Args = {
   senderName?: string;
   /** The interview changes one still open: its first sentence says it is a new time. */
   moved?: boolean;
+  /** A place's days, as the site says them: the Accepted email is never drawn without the day its group is promised by. */
+  offer?: { week1: string; groupsBy: string; replyBy: string } | null;
 };
 
 /** Said when an Interview email is asked for with no day, time and place: it is never drawn half. */
 export const NO_MEETING = "no-meeting";
+/** Said when an Accepted email is asked for with no day its group is promised by: it is never drawn half. */
+export const NO_OFFER_DAY = "no-offer-day";
 
 function valuesOf(args: Args): OutcomeValues {
   const applicationUrl = intakeApplicationUrl(args.termId, args.intakeId);
   if (!applicationUrl) throw new Error(NO_SITE_ADDRESS);
   if (args.kind === "interview" && !args.meeting) throw new Error(NO_MEETING);
+  if (args.kind === "accept" && !args.offer?.groupsBy.trim()) throw new Error(NO_OFFER_DAY);
   return {
     course: args.course,
     term: args.term,
@@ -62,6 +67,7 @@ function valuesOf(args: Args): OutcomeValues {
     meeting: args.meeting ?? null,
     senderName: args.senderName ?? "",
     moved: args.moved === true,
+    offer: args.offer ?? null,
   };
 }
 

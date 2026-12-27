@@ -7,6 +7,8 @@ import OutcomeSlot from "@/features/applications/applyIntake/OutcomeSlot";
 import SentAccessRequirements from "@/features/applications/applyIntake/SentAccessRequirements";
 import ReadOnlyAnswers from "@/features/applications/applyIntake/ReadOnlyAnswers";
 import * as W from "@/features/applications/applyIntake/words";
+import * as O from "@/features/applications/applyIntake/outcomeWords";
+import ProgrammeMark from "@/components/ProgrammeMark";
 import { VIEW_AS_NOTICE } from "@/features/applications/viewAsNotice";
 import { loadOwnApplicationPage } from "@/lib/applications/intakes/apply/mine";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -114,13 +116,8 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       title,
     );
   }
-  return shell(
+  const answers = (
     <>
-      <Card padding="lg" className={styles.empty}>
-        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack, W.onlyTheCheckLeft(page.confirm))}</p>
-        {page.confirm ? <div className={styles.emptyBody}><ConfirmEmailButton target={page.confirm} /></div> : null}
-      </Card>
-      <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
       {page.acceptsAccess ? (
         <Card padding="lg" className={styles.empty}>
           <SentAccessRequirements termId={roundId} intakeId={intakeId} />
@@ -129,6 +126,35 @@ export default async function OwnIntakeApplicationPage({ params }: Params) {
       <h2 className={styles.rowTitle}>{W.YOUR_ANSWERS}</h2>
       <p className={styles.rowBlurb}>{W.SHOWN_AS_SENT}{page.hadWeek ? ` ${W.WEEK_SENT}` : ""}</p>
       <ReadOnlyAnswers about={page.about} sections={page.sections} strays={page.strayAnswers} />
+    </>
+  );
+  // A PLACE NOT GIVEN BACK: the course and its term beside its crest, "You're in" with their name, and the place's own
+  // card in the named place, then what they sent. No bar of tabs: nobody on this page has a course yet.
+  if (page.outcome?.kind === "accept" && page.outcome.reply?.answer !== "cannot") {
+    return (
+      <section className={styles.page}>
+        <div className="container">
+          <header className={styles.hero}>
+            <p className={styles.courseLine}>
+              <ProgrammeMark shown={page.shownCrest} size={28} />
+              <span>{O.courseAndTerm(page.course, page.term)}</span>
+            </p>
+            <h1 className={styles.title}>{O.offerTitle(page.outcome.offer.firstName)}</h1>
+          </header>
+          <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
+          {answers}
+        </div>
+      </section>
+    );
+  }
+  return shell(
+    <>
+      <Card padding="lg" className={styles.empty}>
+        <p className={styles.emptyBody}>{W.sentOn(page.sentLabel, page.keptBack, W.onlyTheCheckLeft(page.confirm))}</p>
+        {page.confirm ? <div className={styles.emptyBody}><ConfirmEmailButton target={page.confirm} /></div> : null}
+      </Card>
+      <OutcomeSlot termId={roundId} intakeId={intakeId} outcome={page.outcome} />
+      {answers}
     </>,
     title,
   );

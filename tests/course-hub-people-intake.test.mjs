@@ -70,7 +70,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, groupDoc, runDoc } from "./lib/handoverWorld.mjs";
-import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { AGI, COURSE, ROUND, RUN, makePeopleWorld } from "./lib/peopleWorld.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
@@ -242,8 +242,9 @@ async function makeSpring() {
     status: "running",
     startDate: "2027-02-01",
     weekPlan: Array.from({ length: 8 }, (_, i) => ({ kind: "week", weekNumber: i + 1, weekId: `w0${i + 1}` })),
+    groupsGoOutOn: GROUPS_OUT,
   });
-  seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running" };
+  seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running", groupsGoOutOn: GROUPS_OUT };
   for (const [uid, who] of Object.entries(extra)) seed[`users/${uid}`] = userDoc(who);
   for (const uid of ["amara", "lena"]) {
     seed[`users/${uid}`] = { ...seed[`users/${uid}`], policyVersion: "terms.1+privacy.15", policyAgreedAt: AGREED, courseworkUseAgreedAt: AGREED };

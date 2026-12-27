@@ -97,8 +97,8 @@ export type ParsedTimeline = { phases: ParsedPhase[]; weeks: TimelineWeek[] };
  * `null` clears a date, the places, the people in a group or the lead.
  *
  * `opensAt`, `applyBy` and `rollingEndsAt` are instants (what the browser
- * worked out from London time); `resultsBy`, `week1` and `groupsOutOn` are
- * civil dates. `checked` marks a step right (`true`) or not yet (`false`).
+ * worked out from London time); `resultsBy`, `week1`, `groupsOutOn` and
+ * `offerReplyBy` are civil dates. `checked` marks a step right (`true`) or not yet (`false`).
  * `takeOff` takes the course off its term. `writeWeekPlan` writes the run's
  * week plan from the timeline sent beside it.
  */
@@ -118,6 +118,8 @@ export type IntakeChange = {
   timeline?: ParsedTimeline;
   writeWeekPlan?: true;
   checked?: Partial<Record<CheckedStep, boolean>>;
+  /** The day offers sent from now ask to be answered by, a civil date, or null to ask for none. Set on Ready to send. */
+  offerReplyBy?: string | null;
   takeOff?: true;
   /**
    * The intake this one is being started from. Never read from a request:
@@ -233,7 +235,7 @@ export function parseIntakeChange(raw: unknown): Parsed<IntakeChange> {
       change.rollingEndsAt = at;
     }
   }
-  for (const key of ["resultsBy", "week1", "groupsOutOn"] as const) {
+  for (const key of ["resultsBy", "week1", "groupsOutOn", "offerReplyBy"] as const) {
     if (!(key in body)) continue;
     const value = body[key];
     if (value === null) {

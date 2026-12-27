@@ -70,7 +70,7 @@ import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, COURSE, RUN, groupDoc, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
-import { INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { COURSE_TWO, RUN_TWO } from "./lib/perCourseTermWorld.mjs";
 import { A as AUTUMN_A, AGI, B as AUTUMN_B, C as AUTUMN_C, ROUND, TAIS, peopleSeed, ANSWER as AUTUMN_ANSWER, ACCESS as AUTUMN_ACCESS, SAM_SAID } from "./lib/peopleWorld.mjs";
 
@@ -246,7 +246,7 @@ async function springWorld() {
   term.programmes[INTAKE_TWO].joinMode = "invitation";
   seed[settingsPath(INTAKE)] = tested(INTAKE);
   seed[settingsPath(INTAKE_TWO)] = tested(INTAKE_TWO);
-  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01" });
+  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-01", groupsGoOutOn: GROUPS_OUT });
   seed[`courseRuns/${RUN_TWO}`] = { ...seed[`courseRuns/${RUN_TWO}`], status: "running" };
   for (const [uid, who] of Object.entries(extra)) seed[`users/${uid}`] = userDoc(who);
   seed[`courseGroups/${SPRING_A}`] = groupDoc({ runId: RUN.agiSpring, name: "Group A", facilitatorUids: ["rahul"] });

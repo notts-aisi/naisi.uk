@@ -610,6 +610,7 @@ export const ROLLING_BEFORE_DEADLINE = "Applications have to close after the app
 export const NO_RUN_FOR_WEEKS = "The course run for this intake is no longer on the site, so its weeks cannot be set.";
 export const WEEKS_NOT_IN_ORDER = "Number the weeks 1, 2, 3 in order, with none missing.";
 export const TAKEN_OFF = "This course has been taken off its term, so its intake can’t be changed.";
+export const REPLY_BY_PASSED = "Choose a day to reply by that is today or later.";
 
 /**
  * EVERYTHING OPENING APPLICATIONS STILL WAITS FOR, named in one refusal, in
@@ -798,6 +799,9 @@ function timelineToStore(
  *    judges each;
  *  - people in a group, where sessions are held and the two checked marks,
  *    into `intakeSettings`;
+ *  - the day offers sent from now ask to be answered by, into
+ *    `intakeSettings` (set on Ready to send), never a day already gone in
+ *    London; the offers already sent keep the day each was sent with;
  *  - taking the course off its term (`closed: true`, nothing deleted),
  *    refused while anybody holds a place: on the intake's applications
  *    (`readPlaceHolders`, `countPlaces`) or a seat on its run.
@@ -892,6 +896,8 @@ export async function updateIntake(
     }
     // A first day, once set, is changed and never cleared: the run keeps the last one.
     if (change.week1 === null && entry.week1 !== null) return refuse(400, WEEK1_CANNOT_CLEAR);
+    // The day offers ask to be answered by: never a day already gone, in London. Clearing it is always allowed.
+    if (change.offerReplyBy && change.offerReplyBy < londonDateKey(now)) return refuse(400, REPLY_BY_PASSED);
     // The day rolling applications end, after the apply-by instant, when this save touches either.
     if (rollingEndsAt && (change.rollingEndsAt !== undefined || change.applyBy !== undefined)) {
       if (!applyBy) return refuse(400, ROLLING_NEEDS_APPLY_BY);
@@ -1004,6 +1010,7 @@ export async function updateIntake(
     if (change.timeline) settingsUpdates.timeline = timelineToStore(change.timeline, settings.timeline.phases);
     if (change.peoplePerGroup !== undefined) settingsUpdates.peoplePerGroup = change.peoplePerGroup;
     if (change.sessionsMode !== undefined) settingsUpdates.sessionsMode = change.sessionsMode;
+    if (change.offerReplyBy !== undefined) settingsUpdates.offerReplyBy = change.offerReplyBy;
     if (change.startedFrom) {
       settingsUpdates.startedFrom = {
         termId: change.startedFrom.termId,

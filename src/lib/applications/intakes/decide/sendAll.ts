@@ -24,6 +24,11 @@ import { deliverSentDecision, sendDecision, type SendRefusal } from "./sendOne";
  * inside the budget and its answer is unchanged: `left` is only there when
  * something was left.
  *
+ * A PLACE THAT CANNOT GO NOW (the intake has no day for its groups to go
+ * out, or the day to reply by has gone) is left where it is and counted as
+ * skipped, with the sentence its send would be refused with, and is never
+ * counted towards the places question.
+ *
  * PLACES ARE COUNTED FIRST. When the acceptances this press would send would
  * take the places held past the number set on the intake, nothing is sent:
  * the answer is the question ("That’s 13 offers for 12 places. Send
@@ -76,7 +81,7 @@ export async function sendAllReady(
   const receipt: SendAllReceipt = { sent: 0, emailed: 0, notEmailed: 0, skipped: 0, untested: 0, firstRefusal: null };
   const rows = view.value.ready.filter((each) => only === null || only.includes(each.uid)).slice(0, DECIDE_LIMITS.maxSendAll);
   // The acceptances this press would send, against the places held now: past the number set, it asks before anything goes.
-  const offers = rows.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.outcome === "accept").length;
+  const offers = rows.filter((row) => row.tested && row.mayPress && !row.secondPlace && row.blocked === null && row.outcome === "accept").length;
   if (offers > 0 && !confirmOverPlaces) {
     const count = await readIntakePlaces(db, termId, intakeId);
     const over = count ? overPlaces(count, offers) : null;
@@ -86,7 +91,7 @@ export async function sendAllReady(
   for (const [at, row] of rows.entries()) {
     // Out of time: stop taking new ones, and say how many that would have gone are still waiting.
     if (clock() - startedAt >= STAGE_SEND_BUDGET_MS) {
-      const left = rows.slice(at).filter((each) => each.tested && !each.secondPlace && each.mayPress).length;
+      const left = rows.slice(at).filter((each) => each.tested && !each.secondPlace && each.mayPress && each.blocked === null).length;
       if (left > 0) receipt.left = left;
       break;
     }
@@ -96,6 +101,12 @@ export async function sendAllReady(
     }
     if (row.secondPlace || !row.mayPress) {
       receipt.skipped += 1;
+      continue;
+    }
+    // A place that cannot go now (no day for groups to go out, or the day to reply by gone) is left, and says why.
+    if (row.blocked !== null) {
+      receipt.skipped += 1;
+      receipt.firstRefusal ??= row.blocked;
       continue;
     }
     const sent = await sendDecision(db, actor, termId, intakeId, row.uid, { message: "", confirmOverPlaces }, now);

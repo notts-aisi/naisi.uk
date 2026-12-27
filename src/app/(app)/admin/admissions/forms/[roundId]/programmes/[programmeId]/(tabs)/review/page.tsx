@@ -1,4 +1,6 @@
 import IntakeReviewScreen from "@/features/applications/intakeReview/IntakeReviewScreen";
+import EarlyRoundHead from "@/features/applications/intakeReview/EarlyRoundHead";
+import { readEarlyRound } from "@/lib/applications/intakes/review/earlyRound";
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import { isAddressableId } from "@/lib/addressableId";
 import { intakeRoleFor, readIntakeList, readReviewSetup } from "@/lib/applications/intakes/review/read";
@@ -9,7 +11,9 @@ import { NO_FILTERS } from "@/lib/applications/intakes/review/parse";
 /**
  * An intake's Review tab: "All applications" and "Reviewers and batches" for
  * its deciders (admins and the course's lead), "My queue" for everybody who
- * reviews. A reviewer is drawn "My queue" alone.
+ * reviews. A reviewer is drawn "My queue" alone. Above it, for the deciders
+ * alone and once the early deadline has passed, the early round is named
+ * (`readEarlyRound`).
  *
  * Server-rendered on the Admin SDK for its first view, through the same
  * reader the GET route uses, which asks who the caller is on THIS intake
@@ -36,7 +40,11 @@ export default async function IntakeReviewPage({
   if (!first.ok) return <NoProgrammeHere roundId={roundId} />;
   const setup = decider ? await readReviewSetup(db, user, roundId, programmeId) : null;
   const base = `forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/review`;
+  // For its deciders, once the early deadline has passed: the early round, named.
+  const early = decider ? await readEarlyRound(db, user, roundId, programmeId, new Date()) : null;
   return (
+    <>
+    {early ? <EarlyRoundHead lines={early} /> : null}
     <IntakeReviewScreen
       paths={{ api: `/api/admissions/${base}`, page: `/admin/admissions/${base}` }}
       role={role}
@@ -44,5 +52,6 @@ export default async function IntakeReviewPage({
       initialSetup={setup && setup.ok ? setup.value : null}
       initialQueue={first.value.view.kind === "queue" ? first.value.view : null}
     />
+    </>
   );
 }

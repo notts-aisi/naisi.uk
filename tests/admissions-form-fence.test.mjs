@@ -5594,6 +5594,15 @@ const PER_COURSE_READERS = new Map([
     { doors: ["saveMyReview"], why: "one reviewer's own review of one sent application of an intake" },
   ],
   [
+    "src/lib/applications/intakes/review/earlyRound.ts",
+    {
+      doors: ["readEarlyRound"],
+      why:
+        "the early round of one intake for its deciders, named at the head of its applications: the role from the term alone " +
+        "(readRoleOnIntake), then the intake's deadline and decisions day through loadApplyContext, and two counts; it hands on two lines of words",
+    },
+  ],
+  [
     "src/lib/applications/intakes/review/settingsWrite.ts",
     { doors: ["setIntakeReviewers", "changeReviewSettings"], why: "who reviews an intake, and how its applications are shared between them" },
   ],
@@ -5648,11 +5657,14 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ready/page.tsx",
-    { doors: [], why: "an intake's Ready to send tab for its deciders, through readReadyToSend, and its reviewer turned away through intakeRoleFor" },
+    {
+      doors: [],
+      why: "an intake's Ready to send tab for its deciders, through readReadyToSend and readEarlyRound, and its reviewer turned away through intakeRoleFor",
+    },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",
-    { doors: [], why: "an intake's Review tab for its deciders and reviewers, through intakeRoleFor and readIntakeList" },
+    { doors: [], why: "an intake's Review tab for its deciders and reviewers, through intakeRoleFor and readIntakeList, and readEarlyRound for its deciders" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/page.tsx",
@@ -5751,7 +5763,10 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/decide/read.ts",
-    { doors: ["readReadyToSend", "readPreview"], why: "an intake's waiting decisions, holds and interviews for its deciders, read through loadWorld" },
+    {
+      doors: ["readReadyToSend", "readPreview", "readSentOffer"],
+      why: "an intake's waiting decisions, holds and interviews for its deciders, and a sent place's email read back, read through loadWorld",
+    },
   ],
   [
     "src/lib/applications/intakes/decide/store.ts",

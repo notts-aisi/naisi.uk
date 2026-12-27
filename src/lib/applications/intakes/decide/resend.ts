@@ -8,6 +8,9 @@ import { canDecide } from "../access";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { termRefusesWrites } from "../writable";
+import { offerPromise, type OfferDays } from "../apply/offerDays";
+import { readRunIn } from "../../handover/run";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import { readDecisionFacts } from "./facts";
 import {
   EMAIL_KIND_OF,
@@ -106,6 +109,15 @@ export async function resendDecisionEmail(
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // An interview whose time has gone is not sent again: nobody is invited to a time that has passed.
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
+    // A place is sent again with the day it asked to be answered by, as stored on the person's result, and the days the
+    // intake gives now; it is refused, as a first send is, while the intake has no day for its groups to go out.
+    let offer: OfferDays | null = null;
+    if (kind === "accept") {
+      const run = entry.runId ? await readRunIn(tx, db, entry.runId) : null;
+      const promise = offerPromise({ week1: entry.week1, groupsGoOutOn: run?.run.groupsGoOutOn ?? null, replyBy: app.result.replyBy }, londonDateKey(now));
+      if (!promise.ok) return refuse(409, promise.error);
+      offer = promise.days;
+    }
     // Whoever sent the interview signs it again, by the name their account gives now.
     let senderName = "";
     if (meeting) {
@@ -146,7 +158,8 @@ export async function resendDecisionEmail(
         marker,
         handedOver: false,
         ...(invites && suggested ? { linkIntakeId: suggested.intakeId } : {}),
-        ...(kind === "waiting-list" || kind === "interview" ? { firstName: firstNameOf(app.displayName) } : {}),
+        ...(kind === "waiting-list" || kind === "interview" || kind === "accept" ? { firstName: firstNameOf(app.displayName) } : {}),
+        ...(offer ? { offer } : {}),
         ...(meeting ? { meeting, senderName } : {}),
         // A change to an interview still open says so again: it is the same email.
         ...(meeting && last.moved ? { moved: true as const } : {}),

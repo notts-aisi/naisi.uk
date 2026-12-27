@@ -55,6 +55,13 @@ export const saveDecision = (api: string, uid: string, body: DecideBody) =>
   call<{ ok: true }>(`${decideApiOf(api)}/applications/${encodeURIComponent(uid)}`, "PUT", body);
 export const loadReady = (api: string) => call<ReadyView>(`${decideApiOf(api)}/ready`, "GET");
 export const loadPreview = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}`, "GET");
+/** "Read the email": a place's email as that person was sent it. */
+export const loadSentOffer = (api: string, uid: string) => call<PreviewView>(`${decideApiOf(api)}/preview?uid=${encodeURIComponent(uid)}&sent=1`, "GET");
+/** "Offer and send now": a place decided and sent in one press; `confirmOverPlaces` after the sender was asked. */
+export const offerNow = (api: string, uid: string, confirmOverPlaces = false) =>
+  call<Told>(`${decideApiOf(api)}/send`, "POST", confirmOverPlaces ? { uid, message: "", offerNow: true, confirmOverPlaces } : { uid, message: "", offerNow: true });
+/** The day places sent from now ask to be answered by ("2027-01-27"), or null for none: the intake's own setting. */
+export const saveReplyBy = (api: string, day: string | null) => call<{ intake: unknown }>(`${decideApiOf(api).replace(/\/decide$/, "")}/intake`, "PUT", { offerReplyBy: day });
 export type Told = { ok: true; emailed: boolean; why: string | null; accountStillWaiting?: true };
 /** `confirmOverPlaces` is the sender's yes to going past the places: sent only after they were asked. */
 export const sendOne = (api: string, uid: string, message = "", confirmOverPlaces = false) =>

@@ -7,7 +7,12 @@ import type { IntakeApplicationDoc } from "./model";
 import { mailingListPath } from "@/features/courses/perCourse/applyState";
 import { courseApplicationId } from "@/lib/firestore/courseApplications";
 import { bookingLinkTarget, meetingWhen, readResult, type ReplyAnswer } from "./outcome";
+import { promisedGroupsDay } from "./offerDays";
 import { sentLabelOf } from "./view";
+import { readGroupsGoOut } from "@/lib/courses/groupsGoOutRead";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { londonDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
 
 /**
  * WHAT A PERSON IS TOLD ABOUT THEIR OWN APPLICATION, once something has been
@@ -27,6 +32,8 @@ import { sentLabelOf } from "./view";
 export type ReplySaid = {
   answer: ReplyAnswer;
   label: string | null;
+  /** The same day as the site says a day in London ("Tue 19 Jan"), for a place's card; null with no day on record. */
+  on: string | null;
   /**
    * For "cannot": whether the person's place was really given back (their row
    * on the run is closed), so the card says so only when it is true. Null for
@@ -60,8 +67,17 @@ export type MeetingShown = {
   link: { text: string; href: string; host: string } | null;
 };
 
+/**
+ * A place, offered before the groups are made: the first name on the person's application, and the days as the site
+ * says them in London. `week1` is when the course starts ("Mon 8 Feb"), null with no first day set; `groupsBy` is the
+ * day their group's day, time and campus will be confirmed by (the day the intake's groups go out, as its run says it
+ * now), null with none set or once it has gone; `replyBy` is the day to answer by that was sent with the place, null
+ * when it asked for none.
+ */
+export type OfferShown = { firstName: string; week1: string | null; groupsBy: string | null; replyBy: string | null };
+
 export type OutcomeCard =
-  | { kind: "accept"; course: string; reply: ReplySaid | null }
+  | { kind: "accept"; course: string; reply: ReplySaid | null; offer: OfferShown }
   | { kind: "interview"; message: string; link: { href: string; host: string } | null; meeting: MeetingShown | null }
   | { kind: "suggest"; message: string; other: SuggestedCourse | null }
   | { kind: "invitation"; course: string; reply: ReplySaid | null }
@@ -87,7 +103,7 @@ async function said(db: Firestore, application: IntakeApplicationDoc, runId: str
       placeGone = data?.status === "withdrawn" && data?.uid === application.uid && from?.roundId === application.termId && from?.programmeId === application.intakeId;
     }
   }
-  return { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null, placeGone };
+  return { answer: reply.answer, label: reply.at ? sentLabelOf(reply.at) : null, on: reply.at ? londonDayLabel(reply.at) : null, placeGone };
 }
 
 /** The suggested intake's own state, for the button. Null when it cannot be read. */
@@ -107,9 +123,16 @@ async function suggestedCourse(db: Firestore, uid: string, termId: string, intak
   return { name, action: "next", href: mailingList(entry.courseId) };
 }
 
+/** A civil date as the site says it, or null. */
+const dayLabel = (key: string | null): string | null => (key ? (formatRunStartShort(key) ?? null) : null);
+
+/** The first word of the name on the person's own application: what their page greets them by. */
+const firstNameOf = (displayName: string) => displayName.trim().split(/\s+/)[0] ?? "";
+
 /**
  * The card for one application, or null when nothing readable was sent. The
- * caller has already established the application is the person's.
+ * caller has already established the application is the person's. `week1` is
+ * the intake's first day as its entry says it, for a place's card.
  */
 export async function readOutcomeCard(
   db: Firestore,
@@ -117,12 +140,26 @@ export async function readOutcomeCard(
   course: string,
   runId: string | null,
   now: Date,
+  week1: string | null = null,
 ): Promise<OutcomeCard | null> {
   const result = application.result;
   if (!result) return null;
   switch (result.outcome) {
-    case "accept":
-      return { kind: "accept", course, reply: await said(db, application, runId) };
+    case "accept": {
+      // The day groups go out, as the intake's run says it now: what the person's group is promised by.
+      const groupsGoOutOn = runId && isId(runId) ? await readGroupsGoOut(db, runId) : null;
+      return {
+        kind: "accept",
+        course,
+        reply: await said(db, application, runId),
+        offer: {
+          firstName: firstNameOf(application.displayName),
+          week1: dayLabel(week1),
+          groupsBy: promisedGroupsDay(groupsGoOutOn, londonDateKey(now)),
+          replyBy: dayLabel(result.replyBy),
+        },
+      };
+    }
     case "invitation":
       return { kind: "invitation", course, reply: await said(db, application, runId) };
     case "interview": {

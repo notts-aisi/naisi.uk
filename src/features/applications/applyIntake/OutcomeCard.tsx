@@ -30,15 +30,48 @@ export default function OutcomeCard({ card, termId, intakeId }: Props) {
     case "decline":
       return <p className={styles.closedLine}>{W.CLOSED_LINE}</p>;
 
-    case "accept":
+    case "accept": {
+      // A place given back reads as it always has: the place's card and what they said.
+      if (card.reply?.answer === "cannot") {
+        return (
+          <section className={`${styles.card} ${styles.accept}`} aria-label={W.CHIP.accept}>
+            <Chip kind="Accept">{W.CHIP.accept}</Chip>
+            <h2 className={styles.title}>{W.ACCEPT_TITLE}</h2>
+            <p className={styles.body}>{W.acceptBody(card.course)}</p>
+            <OutcomeReply termId={termId} intakeId={intakeId} mode="accept" said={card.reply} />
+          </section>
+        );
+      }
+      // A place offered before the groups are made: when the course starts, the day the group is promised by, the
+      // two steps, the day to answer by, and the two choices. Once accepted, the day they did, and Decline alone.
+      const accepted = card.reply?.answer === "coming" ? card.reply : null;
+      const { offer } = card;
       return (
-        <section className={`${styles.card} ${styles.accept}`} aria-label={W.CHIP.accept}>
-          <Chip kind="Accept">{W.CHIP.accept}</Chip>
-          <h2 className={styles.title}>{W.ACCEPT_TITLE}</h2>
-          <p className={styles.body}>{W.acceptBody(card.course)}</p>
-          <OutcomeReply termId={termId} intakeId={intakeId} mode="accept" said={card.reply} />
+        <section className={`${styles.card} ${styles.offer}`} aria-label={W.YOUR_PLACE}>
+          <p className={styles.lead}>{W.offerLead(offer.week1)}</p>
+          {accepted ? <p className={styles.said}>{W.acceptedOn(accepted.on)}</p> : null}
+          <div className={styles.promise}>
+            <h2 className={styles.promiseTitle}>{W.groupPromise(offer.groupsBy)}</h2>
+            <ol className={styles.steps}>
+              {W.OFFER_STEPS.map((step, at) => (
+                <li key={at} className={styles.step}>
+                  <span className={styles.stepNumber} aria-hidden="true">
+                    {at + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {!accepted && offer.replyBy ? (
+            <p className={styles.body}>
+              {W.PLEASE_ANSWER_BY} <strong className={styles.answerBy}>{offer.replyBy}</strong>.
+            </p>
+          ) : null}
+          <OutcomeReply termId={termId} intakeId={intakeId} mode="offer" said={card.reply} />
         </section>
       );
+    }
 
     case "invitation":
       return (
