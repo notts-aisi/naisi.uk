@@ -3825,6 +3825,22 @@ describe("the course hub passage", () => {
         "that outlives the place, the sentence is wrong and a new version has " +
         "to say so.",
     );
+    // On an intake, "I can’t make it" keeps its reason with that reply, on the
+    // person's own application (`reply.reason`). One file reads it out: an
+    // intake's person page, for the intake's lead and admins, as a programme's
+    // Overview reads a leaver's.
+    assertExactlyTheseFiles(
+      sourceFilesNaming(/\breply\??\.reason\b/),
+      new Map([
+        [
+          "src/lib/courses/personPage/load.ts",
+          "an intake's person page, which reads it for the intake's lead and admins alone, beside where the place stands",
+        ],
+      ]),
+      "reading the reason somebody gave when they gave a place on an intake back",
+      "Only an intake's lead and admins read it, as the Leaving sentence says. " +
+        "If this file shows it to anybody else, the sentence is wrong and a new version has to say so.",
+    );
     // The Overview is built for the programme's lead and admins alone: its one
     // page answers anybody else before building it.
     const overviewPage = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview/page.tsx";
